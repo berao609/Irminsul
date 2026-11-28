@@ -88,3 +88,13 @@ Relevant implementation: CodexScreen.kt, EnhancementCalculatorSection.kt, Charac
 Tests: Updated CharacterReleaseOrderTest.kt for newest-first behavior; added EnhancementCatalogueReleaseOrderTest.kt for oldest-first weapon dates and unknown-date fallback.
 
 Verification: CI for the latest branch head is pending. No new APK or physical-device acceptance is claimed. The user must retest the compact materials list, full-screen nested navigation, and both chronological selection grids after CI produces a fresh APK.
+
+
+## Retest follow-up - 2026-11-29 (compact initialization and icon fallback)
+
+User reported that material rows initially had wide spacing until tapping `Own (Set 0)`, and some material icons did not visibly render.
+
+- Replaced the oversized `TextButton` in the unknown-inventory state with a compact inline clickable control (34×20dp) so row dimensions do not change when inventory is first set to zero.
+- Added a fallback material icon source (Ambr asset endpoint) after the primary Enka URL fails. This fallback URL pattern has not yet been runtime-verified for all material IDs; final icon coverage remains subject to device testing.
+- Commits: `3ad32c89e17855891a20fee31145f4a21c6c6ddb`, `a9155b79d6c250105107670a9455de59a0c83e52`.
+- CI and physical-device retest pending. Acceptance requires compact spacing from first open and visibly correct icons, including icons that previously failed.
