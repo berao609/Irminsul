@@ -56,6 +56,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.irminsul.codex.data.catalogue.BundledCharacterProgressionCandidateRepository
 import com.irminsul.codex.data.catalogue.BundledEnhancementCatalogueRepository
+import com.irminsul.codex.data.catalogue.BundledMaterialVisualMetadataRepository
+import com.irminsul.codex.data.catalogue.MaterialVisualMetadata
 import com.irminsul.codex.data.catalogue.BundledWeaponAscensionCandidateRepository
 import com.irminsul.codex.data.catalogue.CharacterFullUpgradePlanCandidateCalculator
 import com.irminsul.codex.data.catalogue.CharacterTalentLevelRange
@@ -79,7 +81,7 @@ import kotlinx.coroutines.withContext
 import coil.compose.SubcomposeAsyncImage
 
 private enum class CalculatorPage { CHOOSE_TYPE, CHOOSE_ITEM, PLAN }
-private data class CalculatorMaterial(val id: String, val name: String, val required: Long, val iconUrl: String)
+private data class CalculatorMaterial(val id: String, val name: String, val required: Long, val iconUrl: String, val fallbackIconUrl: String, val rarity: Int?)
 private data class CalculatorResult(val materials: List<CalculatorMaterial>, val issue: String? = null)
 private val calculatorLevelCaps = listOf(20, 40, 50, 60, 70, 80, 90)
 
@@ -95,6 +97,7 @@ internal fun EnhancementCalculatorSection(
     var subjectType by remember { mutableStateOf(EnhancementSubjectType.CHARACTER) }
     var catalogue by remember { mutableStateOf<List<EnhancementCatalogueEntry>>(emptyList()) }
     var filterIconMetadata by remember { mutableStateOf<com.irminsul.codex.data.catalogue.EnhancementFilterIconMetadata?>(null) }
+    var materialVisualMetadata by remember { mutableStateOf<Map<String, MaterialVisualMetadata>>(emptyMap()) }
     var loading by remember { mutableStateOf(true) }
     var catalogueError by remember { mutableStateOf<String?>(null) }
     var selectedElementFilter by remember { mutableStateOf<String?>(null) }
@@ -131,11 +134,15 @@ internal fun EnhancementCalculatorSection(
         loading = true
         try {
             val loaded = withContext(Dispatchers.IO) {
-                BundledEnhancementCatalogueRepository.loadAll(context) to
-                    BundledEnhancementCatalogueRepository.loadFilterIconMetadata(context)
+                Triple(
+                    BundledEnhancementCatalogueRepository.loadAll(context),
+                    BundledEnhancementCatalogueRepository.loadFilterIconMetadata(context),
+                    BundledMaterialVisualMetadataRepository.load(context)
+                )
             }
             catalogue = loaded.first
             filterIconMetadata = loaded.second
+            materialVisualMetadata = loaded.third
             catalogueError = null
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -237,7 +244,10 @@ internal fun EnhancementCalculatorSection(
                         if (fullPlan.status != CharacterUpgradePlanCandidateStatus.COMPLETE_CANDIDATE_DATA) {
                             CalculatorResult(emptyList(), fullPlan.issue ?: "Complete character cost data is unavailable.")
                         } else CalculatorResult(fullPlan.requirements.map {
-                            CalculatorMaterial(it.itemId, it.itemName, it.quantity, calculatorMaterialIconUrl(it.itemId))
+                            run {
+                                val visual = BundledMaterialVisualMetadataRepository.find(materialVisualMetadata, it.itemId)
+                                CalculatorMaterial(it.itemId, it.itemName, it.quantity, visual.iconUrl, visual.fallbackIconUrl, visual.rarity)
+                            }
                         })
                     } else {
                         val rarity = if (entry.rarity == 4) WeaponExperienceRarity.FOUR_STAR
@@ -261,7 +271,10 @@ internal fun EnhancementCalculatorSection(
                         if (plan.status != WeaponUpgradePlanCandidateStatus.COMPLETE_CANDIDATE_DATA) {
                             CalculatorResult(emptyList(), plan.issue ?: "Complete weapon cost data is unavailable.")
                         } else CalculatorResult(plan.requirements.map {
-                            CalculatorMaterial(it.itemId, it.itemName, it.quantity, calculatorMaterialIconUrl(it.itemId))
+                            run {
+                                val visual = BundledMaterialVisualMetadataRepository.find(materialVisualMetadata, it.itemId)
+                                CalculatorMaterial(it.itemId, it.itemName, it.quantity, visual.iconUrl, visual.fallbackIconUrl, visual.rarity)
+                            }
                         })
                     }
                 }
@@ -471,7 +484,12 @@ internal fun EnhancementCalculatorSection(
                         Text("Required", Modifier.width(58.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         Text("Needed", Modifier.width(54.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
-                    plan.materials.forEachIndexed { index, material ->
+                    val orderedMaterials = plan.materials.sortedWith(
+                        compareByDescending<CalculatorMaterial> { it.rarity ?: 0 }
+                            .thenBy { if (it.id == "104319") 0 else 1 }
+                            .thenBy { it.name.lowercase() }
+                    )
+                    orderedMaterials.forEachIndexed { index, material ->
                         val legacyStorageKey = "enhancement_owned_" +
                             selected?.subjectType?.name + ":" + selected?.id + ":" + material.id
                         val storageKey = "enhancement_owned_material_" + material.id
@@ -536,8 +554,16 @@ private fun calculatorWeaponTypeFilterOptions(icons: Map<String, String>): List<
     ).mapNotNull { (key, label) ->
         icons[key]?.let { CalculatorFilterOption(key, label, it) }
     }
-private fun calculatorMaterialIconUrl(id: String): String = "https://enka.network/ui/UI_ItemIcon_$id.png"
-private fun calculatorMaterialFallbackIconUrl(id: String): String = "https://api.ambr.top/assets/UI/UI_ItemIcon_$id.png"
+private fun calculatorMaterialIconUrl(id: String): String = "https://api.ambr.top/assets/UI/UI_ItemIcon_$id.png"
+private fun calculatorMaterialFallbackIconUrl(id: String): String = "https://enka.network/ui/UI_ItemIcon_$id.png"
+private fun calculatorMaterialRarityBackground(rarity: Int?): Color = when (rarity) {
+    5 -> Color(0xFFFFC857).copy(alpha = 0.42f)
+    4 -> Color(0xFFB388FF).copy(alpha = 0.42f)
+    3 -> Color(0xFF64B5F6).copy(alpha = 0.42f)
+    2 -> Color(0xFF81C784).copy(alpha = 0.42f)
+    1 -> Color(0xFFB0BEC5).copy(alpha = 0.42f)
+    else -> Color(0xFF9E9E9E).copy(alpha = 0.18f)
+}
 
 @Composable
 private fun CalculatorIconFilterRow(title: String, options: List<CalculatorFilterOption>, selected: String?, onSelected: (String?) -> Unit) {
@@ -636,9 +662,9 @@ private fun CalculatorMaterialRow(
     ) {
         var useAlternateIcon by remember(material.id) { mutableStateOf(false) }
         SubcomposeAsyncImage(
-            model = if (useAlternateIcon) calculatorMaterialFallbackIconUrl(material.id) else material.iconUrl,
+            model = if (useAlternateIcon) material.fallbackIconUrl else material.iconUrl,
             contentDescription = "${material.name} icon",
-            modifier = Modifier.size(26.dp).clip(RoundedCornerShape(5.dp)),
+            modifier = Modifier.size(26.dp).clip(RoundedCornerShape(5.dp)).background(calculatorMaterialRarityBackground(material.rarity)),
             contentScale = ContentScale.Fit,
             loading = { Text("✦", style = MaterialTheme.typography.labelSmall) },
             error = {
