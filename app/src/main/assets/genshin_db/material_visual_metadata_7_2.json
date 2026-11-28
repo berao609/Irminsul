@@ -1106,12 +1106,14 @@
     {
       "id": "113003",
       "icon": "UI_ItemIcon_113003",
-      "rarity": null
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/dvalinsplume.json"
     },
     {
       "id": "113004",
       "icon": "UI_ItemIcon_113004",
-      "rarity": null
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/dvalinsclaw.json"
     },
     {
       "id": "113005",
@@ -1122,12 +1124,14 @@
     {
       "id": "113006",
       "icon": "UI_ItemIcon_113006",
-      "rarity": null
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/tailofboreas.json"
     },
     {
       "id": "113007",
       "icon": "UI_ItemIcon_113007",
-      "rarity": null
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/ringofboreas.json"
     },
     {
       "id": "113009",
@@ -1158,12 +1162,14 @@
     {
       "id": "113014",
       "icon": "UI_ItemIcon_113014",
-      "rarity": null
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/shardofafoullegacy.json"
     },
     {
       "id": "113015",
       "icon": "UI_ItemIcon_113015",
-      "rarity": null
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/shadowofthewarrior.json"
     },
     {
       "id": "113016",
@@ -1173,12 +1179,14 @@
     {
       "id": "113018",
       "icon": "UI_ItemIcon_113018",
-      "rarity": null
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/bloodjadebranch.json"
     },
     {
       "id": "113019",
       "icon": "UI_ItemIcon_113019",
-      "rarity": null
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/gildedscale.json"
     },
     {
       "id": "113020",
@@ -1209,7 +1217,8 @@
     {
       "id": "113026",
       "icon": "UI_ItemIcon_113026",
-      "rarity": null
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/hellfirebutterfly.json"
     },
     {
       "id": "113027",
@@ -1252,7 +1261,8 @@
     {
       "id": "113034",
       "icon": "UI_ItemIcon_113034",
-      "rarity": null
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/themeaningofaeons.json"
     },
     {
       "id": "113035",
@@ -1321,7 +1331,8 @@
     {
       "id": "113047",
       "icon": "UI_ItemIcon_113047",
-      "rarity": null
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/primordialgreenbloom.json"
     },
     {
       "id": "113048",
@@ -1380,17 +1391,20 @@
     {
       "id": "113058",
       "icon": "UI_ItemIcon_113058",
-      "rarity": null
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/cloudseamscale.json"
     },
     {
       "id": "113059",
       "icon": "UI_ItemIcon_113059",
-      "rarity": null
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/fragmentofagoldenmelody.json"
     },
     {
       "id": "113060",
       "icon": "UI_ItemIcon_113060",
-      "rarity": null
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/fadingcandle.json"
     },
     {
       "id": "113061",
@@ -1412,22 +1426,26 @@
     {
       "id": "113065",
       "icon": "UI_ItemIcon_113065",
-      "rarity": null
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/overripeflamegranate.json"
     },
     {
       "id": "113066",
       "icon": "UI_ItemIcon_113066",
-      "rarity": null
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/goldinscribedsecretsourcecore.json"
     },
     {
       "id": "113067",
       "icon": "UI_ItemIcon_113067",
-      "rarity": null
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/ensnaringgaze.json"
     },
     {
       "id": "113068",
       "icon": "UI_ItemIcon_113068",
-      "rarity": null
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/erodedhorn.json"
     },
     {
       "id": "113069",
