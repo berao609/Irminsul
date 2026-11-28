@@ -6264,3 +6264,11 @@ Check CI for the latest branch head, correct any build/test failures, publish a 
 - Character release order changed to newest-first. Calculator catalogue sorts characters and weapons by first release date, newest first; weapon dates are bundled from GachaTracker. Unknown dates sort last.
 - Added/updated release-order tests.
 - CI and physical-device retest pending. Do not mark accepted until the user verifies the latest APK.
+
+
+## Milestone 120 - Material list initial compactness and icon fallback correction
+
+- Device retest identified that the unknown-inventory `Set 0` button was larger than the compact stepper and caused the row to expand before interaction. Replaced the TextButton with a small inline clickable control (34×20dp) so the unknown state uses compact dimensions from initial render.
+- Material icons now retry from the Ambr asset endpoint if the primary Enka icon fails to load. This fallback endpoint is not yet independently runtime-verified for all material IDs.
+- Commits: `3ad32c89e17855891a20fee31145f4a21c6c6ddb` (compact unknown-inventory control), `a9155b79d6c250105107670a9455de59a0c83e52` (alternate icon source).
+- CI and device verification pending. Icon fallback coverage and initial row density require a fresh APK retest; no physical-device acceptance claimed.
