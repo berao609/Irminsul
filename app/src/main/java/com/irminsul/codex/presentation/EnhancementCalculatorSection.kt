@@ -537,6 +537,7 @@ private fun calculatorWeaponTypeFilterOptions(icons: Map<String, String>): List<
         icons[key]?.let { CalculatorFilterOption(key, label, it) }
     }
 private fun calculatorMaterialIconUrl(id: String): String = "https://enka.network/ui/UI_ItemIcon_$id.png"
+private fun calculatorMaterialFallbackIconUrl(id: String): String = "https://api.ambr.top/assets/UI/UI_ItemIcon_$id.png"
 
 @Composable
 private fun CalculatorIconFilterRow(title: String, options: List<CalculatorFilterOption>, selected: String?, onSelected: (String?) -> Unit) {
@@ -633,13 +634,17 @@ private fun CalculatorMaterialRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
+        var useAlternateIcon by remember(material.id) { mutableStateOf(false) }
         SubcomposeAsyncImage(
-            model = material.iconUrl,
+            model = if (useAlternateIcon) calculatorMaterialFallbackIconUrl(material.id) else material.iconUrl,
             contentDescription = "${material.name} icon",
             modifier = Modifier.size(26.dp).clip(RoundedCornerShape(5.dp)),
             contentScale = ContentScale.Fit,
             loading = { Text("✦", style = MaterialTheme.typography.labelSmall) },
-            error = { Text("✦", style = MaterialTheme.typography.labelSmall) }
+            error = {
+                if (!useAlternateIcon) useAlternateIcon = true
+                else Text("✦", style = MaterialTheme.typography.labelSmall)
+            }
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Text(material.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, maxLines = 1)
