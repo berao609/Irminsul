@@ -98,3 +98,13 @@ User reported that material rows initially had wide spacing until tapping `Own (
 - Added a fallback material icon source (Ambr asset endpoint) after the primary Enka URL fails. This fallback URL pattern has not yet been runtime-verified for all material IDs; final icon coverage remains subject to device testing.
 - Commits: `3ad32c89e17855891a20fee31145f4a21c6c6ddb`, `a9155b79d6c250105107670a9455de59a0c83e52`.
 - CI and physical-device retest pending. Acceptance requires compact spacing from first open and visibly correct icons, including icons that previously failed.
+
+
+## Retest follow-up - 2026-11-29 (material rarity order and bundled item icons)
+
+- Added offline item-ID-to-icon metadata for 304 material IDs used by the bundled character progression candidates. The icon map uses Project Amber's documented `UI_ItemIcon_<itemId>.png` asset convention, with Enka as the alternate host; this specifically covers weekly-boss drops that were missing or unreliable through the previous single-host lookup.
+- Material rows now sort by verified rarity descending, with Crown of Insight (104319) pinned first among 5-star items. Rarity backgrounds: 5★ gold, 4★ purple, 3★ blue, 2★ green, 1★ gray. Unknown rarity stays neutral and sorts after verified entries rather than being guessed.
+- Rarity is explicitly source-verified for 57 bundled entries so far, including 50 weekly-boss/related drops. The remaining records have icon mappings but intentionally retain unknown rarity pending exact item-record verification; do not describe rarity coverage as complete.
+- Added parser coverage for rarity/icon metadata and a deterministic ordering test.
+- Implementation commits: `2a05463`, `61948d4`, `143788c`, `b83b466`, `7c8d763`, `29c0190`, `d64dba8`, `251c7fa`, `ffb8793`.
+- Verification: CI #1299 for head `251c7fa4a5bacf52a4d52402a108d20c59745d35` was queued at last check; later commits require a fresh CI run. No physical-device verification has been performed.
