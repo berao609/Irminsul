@@ -81,7 +81,14 @@ import kotlinx.coroutines.withContext
 import coil.compose.SubcomposeAsyncImage
 
 private enum class CalculatorPage { CHOOSE_TYPE, CHOOSE_ITEM, PLAN }
-private data class CalculatorMaterial(val id: String, val name: String, val required: Long, val iconUrl: String, val fallbackIconUrl: String, val rarity: Int?)
+internal data class CalculatorMaterial(val id: String, val name: String, val required: Long, val iconUrl: String, val fallbackIconUrl: String, val rarity: Int?)
+
+internal fun sortCalculatorMaterialsByRarity(materials: List<CalculatorMaterial>): List<CalculatorMaterial> =
+    materials.sortedWith(
+        compareByDescending<CalculatorMaterial> { it.rarity ?: 0 }
+            .thenBy { if (it.id == "104319") 0 else 1 }
+            .thenBy { it.name.lowercase() }
+    )
 private data class CalculatorResult(val materials: List<CalculatorMaterial>, val issue: String? = null)
 private val calculatorLevelCaps = listOf(20, 40, 50, 60, 70, 80, 90)
 
@@ -484,11 +491,7 @@ internal fun EnhancementCalculatorSection(
                         Text("Required", Modifier.width(58.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         Text("Needed", Modifier.width(54.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
-                    val orderedMaterials = plan.materials.sortedWith(
-                        compareByDescending<CalculatorMaterial> { it.rarity ?: 0 }
-                            .thenBy { if (it.id == "104319") 0 else 1 }
-                            .thenBy { it.name.lowercase() }
-                    )
+                    val orderedMaterials = sortCalculatorMaterialsByRarity(plan.materials)
                     orderedMaterials.forEachIndexed { index, material ->
                         val legacyStorageKey = "enhancement_owned_" +
                             selected?.subjectType?.name + ":" + selected?.id + ":" + material.id
