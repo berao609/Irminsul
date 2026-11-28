@@ -660,10 +660,15 @@ private fun CalculatorMaterialRow(
                         color = MaterialTheme.colorScheme.surfaceVariant
                     ) { Box(contentAlignment = Alignment.Center) { Text("+", style = MaterialTheme.typography.labelMedium) } }
                 } else {
-                    TextButton(
-                        onClick = onConfirmZero,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 3.dp, vertical = 0.dp)
-                    ) { Text("Set 0", style = MaterialTheme.typography.labelSmall) }
+                    Box(
+                        modifier = Modifier.size(34.dp, 20.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable(onClick = onConfirmZero),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Set 0", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
                 }
             }
         }
