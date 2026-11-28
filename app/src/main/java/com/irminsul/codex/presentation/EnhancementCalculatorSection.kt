@@ -557,8 +557,6 @@ private fun calculatorWeaponTypeFilterOptions(icons: Map<String, String>): List<
     ).mapNotNull { (key, label) ->
         icons[key]?.let { CalculatorFilterOption(key, label, it) }
     }
-private fun calculatorMaterialIconUrl(id: String): String = "https://api.ambr.top/assets/UI/UI_ItemIcon_$id.png"
-private fun calculatorMaterialFallbackIconUrl(id: String): String = "https://enka.network/ui/UI_ItemIcon_$id.png"
 private fun calculatorMaterialRarityBackground(rarity: Int?): Color = when (rarity) {
     5 -> Color(0xFFFFC857).copy(alpha = 0.42f)
     4 -> Color(0xFFB388FF).copy(alpha = 0.42f)
