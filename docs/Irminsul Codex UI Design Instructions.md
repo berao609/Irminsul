@@ -35,13 +35,13 @@ The selected direction is **very close HoYoLAB recreation**, not a loose inspira
 
 Recreate the visual and interaction intent in native Compose. Do not copy HoYoLAB source code, proprietary internals, or protected assets. Do not embed the website, load remote CSS/components, or make production UI depend on HoYoLAB availability.
 
-The current reference set contains five calculator HTML captures, seven Battle Chronicle HTML captures, and three valid CSS sources: `docs/calc-all.css`, `docs/batt-chronicle-all.css`, and the shared `docs/m_55ae43ba.css`. The two aggregate stylesheets are the intentional replacements for the four deleted incomplete CSS files; do not recreate or rename the old files. Use `docs/HOYOLAB_DESIGN_TOKENS.md` and `docs/HOYOLAB_SOURCE_EXTRACTION_AUDIT.md` as the token and evidence authorities. The aggregates pass structural checks and contain no `[object Promise]` placeholders. Their HTML class-token coverage is 89.6% for Calculator and 95.4% for Battle Chronicle; this is not proof of complete cascade or runtime computed-style recovery. Thirty-three original hashed stylesheet chunks are absent individually, but that does not establish that their rules are missing from the aggregate files. No browser `getComputedStyle()` snapshots exist. Preserve these limitations, verify screen-specific selectors and responsive rules before relying on them, and label unresolved behavior rather than guessing.
+The current reference set contains five calculator HTML captures, seven Battle Chronicle HTML captures, and three valid CSS sources: `docs/calc-all.css`, `docs/batt-chronicle-all.css`, and the shared `docs/m_55ae43ba.css`. The two aggregate stylesheets are the intentional replacements for the four deleted incomplete CSS files; do not recreate or rename the old files. Use `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md` as the consolidated source, token, screen-reference, and evidence authority. The aggregates pass structural checks and contain no `[object Promise]` placeholders. Their HTML class-token coverage is 89.6% for Calculator and 95.4% for Battle Chronicle; this is not proof of complete cascade or runtime computed-style recovery. Thirty-three original hashed stylesheet chunks are absent individually, but that does not establish that their rules are missing from the aggregate files. No browser `getComputedStyle()` snapshots exist. Preserve these limitations, verify screen-specific selectors and responsive rules before relying on them, and label unresolved behavior rather than guessing.
 
 ### 2.2 Battle Chronicle: Screen Composition Authority
 
 Battle Chronicle governs WHAT applicable account and Genshin screens present and HOW their content is composed. Preserve its relevant layout, character artwork prominence, identity hierarchy, background treatments, information grouping, progression presentation, and meaningful interactions.
 
-Use `docs/BATTLE_CHRONICLE_REFERENCE_ANALYSIS.md` and the captured references. Distinguish observed facts from assumptions. Battle Chronicle is a development-time blueprint, not a runtime dependency.
+Use `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md` and the captured references. Distinguish observed facts from assumptions. Battle Chronicle is a development-time blueprint, not a runtime dependency.
 
 ### 2.3 Irminsul Anti-Slop Discipline: Quality Filter
 
@@ -299,7 +299,7 @@ Irminsul supports Light, Dark, and System themes and uses edge-to-edge rendering
 Battle Chronicles research is a one-time, offline development process. Repeat targeted research only when a concrete unresolved design question or new scope requires it.
 
 ### Research method
-1. Read docs/BATTLE_CHRONICLE_REFERENCE_ANALYSIS.md and the relevant captured materials.
+1. Read docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md and the relevant captured materials.
 2. Inspect the relevant screenshots and states. Do not assume a screenshot proves interaction behavior.
 3. Explore controls only when needed to resolve a real implementation question. Record observed behavior separately from assumptions.
 4. Use screenshots and layout inspection together. Do not infer exact Android dp measurements from CSS pixels or screenshot pixels without accounting for scale and density.
@@ -310,7 +310,7 @@ Battle Chronicles research is a one-time, offline development process. Repeat ta
 ### Evidence guardrails
 - Do not invent reference behavior, measurements, colors, or structure. Distinguish confirmed observations from assumptions.
 - Do not exhaustively inspect every control unless implementation needs it.
-- Use docs/BATTLE_CHRONICLE_REFERENCE_ANALYSIS.md as the research record. Do not create duplicate reference documentation without a concrete need.
+- Use docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md as the research record. Do not create duplicate reference documentation without a concrete need.
 - Reference screenshots, DOM captures, and CSS are research artifacts, not production dependencies.
 - Do not copy HoYoLAB source code, private implementation, or protected assets.
 - Do not embed Battle Chronicles in WebView or load remote CSS, HTML, or components to recreate the design.
