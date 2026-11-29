@@ -55,7 +55,7 @@ Source inspection of the current PR branch's `IrminsulDatabase.kt` confirms sche
 
 ## Source reference
 
-See `docs/BATTLE_CHRONICLE_REFERENCE_ANALYSIS.md`, Section 6.6, for the original screenshot-based UI direction. This retest feedback supersedes any prior implication that the current calculator UI was accepted.
+See `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md`, Section 6.6, for the original screenshot-based UI direction. This retest feedback supersedes any prior implication that the current calculator UI was accepted.
 
 
 ## Retest follow-up - 2026-11-28
