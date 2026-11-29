@@ -12,6 +12,7 @@ import com.irminsul.codex.domain.repository.AccountRepository
 import com.irminsul.codex.domain.repository.AccountSnapshotStore
 import com.irminsul.codex.domain.repository.CredentialStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,6 +50,36 @@ class AccountViewModel(
 ) : ViewModel() {
     // The session secret is deliberately private and never published through StateFlow.
     private var sessionCookie: String? = null
+    private var activeSessionUid: String? = null
+    private var sessionGeneration: Long = 0L
+    private var restoreJob: Job? = null
+    private var retrievalJob: Job? = null
+
+    /**
+     * Starts a new account generation when identity changes. Cancellation is immediate;
+     * generation checks also reject late completions from non-cooperative dependencies.
+     */
+    private fun activateSession(uid: String): Long {
+        if (activeSessionUid != uid) {
+            invalidateSession()
+            activeSessionUid = uid
+        }
+        return sessionGeneration
+    }
+
+    private fun isCurrentSession(uid: String, generation: Long): Boolean =
+        activeSessionUid == uid && sessionGeneration == generation
+
+    private fun invalidateSession() {
+        sessionGeneration += 1
+        restoreJob?.cancel()
+        retrievalJob?.cancel()
+        restoreJob = null
+        retrievalJob = null
+        activeSessionUid = null
+        sessionCookie = null
+        _uiState.value = AccountExportUiState()
+    }
 
     suspend fun loadSavedCookie(): Result<String?> = withContext(ioDispatcher) {
         try {
@@ -75,17 +106,19 @@ class AccountViewModel(
         }
     }
 
-    suspend fun clearSavedCredentials(): Result<Unit> = withContext(ioDispatcher) {
-        try {
-            val store = credentialStore ?: error("Credential storage is not configured.")
-            store.clearCookie()
-            sessionCookie = null
-            _uiState.value = AccountExportUiState()
-            Result.success(Unit)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            Result.failure(error)
+    suspend fun clearSavedCredentials(): Result<Unit> {
+        // Invalidate first so an in-flight response cannot repopulate state during sign-out.
+        invalidateSession()
+        return withContext(ioDispatcher) {
+            try {
+                val store = credentialStore ?: error("Credential storage is not configured.")
+                store.clearCookie()
+                Result.success(Unit)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
         }
     }
     private val _uiState = MutableStateFlow(AccountExportUiState())
@@ -97,12 +130,15 @@ class AccountViewModel(
      */
     fun restoreLatestSnapshot(uid: String) {
         val normalizedUid = uid.trim()
-        if (normalizedUid.isBlank() || _uiState.value.isRestoringSnapshot || _uiState.value.isExporting) return
+        if (normalizedUid.isBlank()) return
+        val generation = activateSession(normalizedUid)
         if (_uiState.value.snapshot?.identity?.uid == normalizedUid &&
             _uiState.value.intelligenceOverview != null
         ) return
+        if (_uiState.value.isExporting) return
 
-        viewModelScope.launch {
+        restoreJob?.cancel()
+        restoreJob = viewModelScope.launch {
             _uiState.update { state ->
                 if (state.snapshot?.identity?.uid != normalizedUid) {
                     state.copy(
@@ -118,44 +154,49 @@ class AccountViewModel(
             }
             try {
                 val cached = snapshotStore.getLatest(normalizedUid)
+                if (!isCurrentSession(normalizedUid, generation)) return@launch
                 if (cached != null && cached.snapshot.identity.uid == normalizedUid) {
                     _uiState.update {
-                        it.copy(
+                        if (isCurrentSession(normalizedUid, generation)) it.copy(
                             snapshot = cached.snapshot,
                             pendingExport = null,
                             errorMessage = null,
                             intelligenceErrorMessage = null
-                        )
+                        ) else it
                     }
-                    analyzeSnapshot(cached.snapshot)
+                    analyzeSnapshot(cached.snapshot, normalizedUid, generation)
                 } else {
                     if (cached != null) {
                         throw IllegalStateException("Saved snapshot UID does not match the signed-in account.")
                     }
                     _uiState.update {
-                        it.copy(
+                        if (isCurrentSession(normalizedUid, generation)) it.copy(
                             snapshot = null,
                             intelligenceOverview = null,
                             intelligenceErrorMessage = null
-                        )
+                        ) else it
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _uiState.update {
-                    it.copy(
-                        intelligenceErrorMessage = "Could not restore the saved account analysis: ${error.message ?: "local storage error"}"
-                    )
+                if (isCurrentSession(normalizedUid, generation)) {
+                    _uiState.update {
+                        it.copy(
+                            intelligenceErrorMessage = "Could not restore the saved account analysis: ${error.message ?: "local storage error"}"
+                        )
+                    }
                 }
             } finally {
-                _uiState.update { it.copy(isRestoringSnapshot = false) }
+                if (isCurrentSession(normalizedUid, generation)) {
+                    _uiState.update { it.copy(isRestoringSnapshot = false) }
+                }
             }
         }
     }
 
     fun exportAccount(uid: String, cookie: String) {
-        retrieveAccount(uid, cookie, prepareJsonExport = true)
+        startRetrieval(uid, cookie, prepareJsonExport = true)
     }
 
     /**
@@ -163,68 +204,102 @@ class AccountViewModel(
      * Account intelligence is a first-class in-app action, independent of export.
      */
     fun analyzeAccount(uid: String, cookie: String) {
+        startRetrieval(uid, cookie, prepareJsonExport = false)
+    }
+
+    private fun startRetrieval(uid: String, cookie: String, prepareJsonExport: Boolean) {
         val normalizedUid = uid.trim()
         val normalizedCookie = cookie.trim()
         if (normalizedUid.isBlank() || normalizedCookie.isBlank()) {
             _uiState.update { it.copy(errorMessage = "Sign in with HoYoLAB first.") }
             return
         }
-
-        // A screen refresh can race the initial UID-scoped cache restoration.
-        // Queue the network retrieval behind that restore instead of silently
-        // dropping the account channel because isRestoringSnapshot is true.
-        restoreLatestSnapshot(normalizedUid)
-        viewModelScope.launch {
-            uiState.first { !it.isRestoringSnapshot }
-            retrieveAccount(normalizedUid, normalizedCookie, prepareJsonExport = false)
+        val generation = activateSession(normalizedUid)
+        restoreJob?.cancel()
+        retrievalJob?.cancel()
+        retrievalJob = viewModelScope.launch {
+            if (_uiState.value.snapshot?.identity?.uid != normalizedUid) {
+                restoreCachedSnapshot(normalizedUid, generation)
+            }
+            if (isCurrentSession(normalizedUid, generation)) {
+                retrieveAccount(normalizedUid, normalizedCookie, prepareJsonExport, generation)
+            }
         }
     }
 
-    private fun retrieveAccount(uid: String, cookie: String, prepareJsonExport: Boolean) {
-        if (uid.isBlank() || cookie.isBlank()) {
-            _uiState.update { it.copy(errorMessage = "Sign in with HoYoLAB first.") }
-            return
-        }
-        if (_uiState.value.isExporting || _uiState.value.isRestoringSnapshot) return
-
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    isExporting = true,
-                    progress = if (prepareJsonExport) "Starting extraction..." else "Retrieving account for analysis...",
-                    errorMessage = null,
-                    pendingExport = null,
-                    intelligenceErrorMessage = null,
-                    isAnalyzingIntelligence = false,
-                )
+    private suspend fun restoreCachedSnapshot(uid: String, generation: Long) {
+        _uiState.update { it.copy(isRestoringSnapshot = true) }
+        try {
+            val cached = snapshotStore.getLatest(uid)
+            if (!isCurrentSession(uid, generation)) return
+            if (cached != null && cached.snapshot.identity.uid == uid) {
+                _uiState.update { if (isCurrentSession(uid, generation)) it.copy(snapshot = cached.snapshot) else it }
+                analyzeSnapshot(cached.snapshot, uid, generation)
+            } else if (cached != null) {
+                throw IllegalStateException("Saved snapshot UID does not match the signed-in account.")
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (isCurrentSession(uid, generation)) {
+                _uiState.update { it.copy(intelligenceErrorMessage = "Could not restore the saved account analysis: ${error.message ?: "local storage error"}") }
+            }
+        } finally {
+            if (isCurrentSession(uid, generation)) _uiState.update { it.copy(isRestoringSnapshot = false) }
+        }
+    }
 
-            try {
-                val result = repository.fetchAccountExport(uid.trim(), cookie.trim()) { message ->
+    private suspend fun retrieveAccount(
+        uid: String,
+        cookie: String,
+        prepareJsonExport: Boolean,
+        generation: Long
+    ) {
+        if (!isCurrentSession(uid, generation)) return
+        _uiState.update {
+            it.copy(
+                isExporting = true,
+                progress = if (prepareJsonExport) "Starting extraction..." else "Retrieving account for analysis...",
+                errorMessage = null,
+                pendingExport = null,
+                intelligenceErrorMessage = null,
+                isAnalyzingIntelligence = false,
+            )
+        }
+
+        try {
+            val result = repository.fetchAccountExport(uid, cookie) { message ->
+                if (isCurrentSession(uid, generation)) {
                     _uiState.update { state -> state.copy(progress = message) }
                 }
-                result.fold(
-                    onSuccess = { export ->
-                        var persistenceError: String? = null
-                        try {
-                            snapshotStore.save(export)
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            persistenceError = "Account retrieved, but local saving failed: ${error.message ?: "unknown storage error"}"
-                        }
-                        _uiState.update {
-                            it.copy(
-                                isExporting = false,
-                                progress = null,
-                                errorMessage = persistenceError,
-                                snapshot = export.snapshot,
-                                pendingExport = if (prepareJsonExport) export else null
-                            )
-                        }
-                        analyzeSnapshot(export.snapshot)
-                    },
-                    onFailure = { error ->
+            }
+            if (!isCurrentSession(uid, generation)) return
+            result.fold(
+                onSuccess = { export ->
+                    if (!isCurrentSession(uid, generation)) return@fold
+                    var persistenceError: String? = null
+                    try {
+                        if (!isCurrentSession(uid, generation)) return@fold
+                        snapshotStore.save(export)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        persistenceError = "Account retrieved, but local saving failed: ${error.message ?: "unknown storage error"}"
+                    }
+                    if (!isCurrentSession(uid, generation)) return@fold
+                    _uiState.update {
+                        it.copy(
+                            isExporting = false,
+                            progress = null,
+                            errorMessage = persistenceError,
+                            snapshot = export.snapshot,
+                            pendingExport = if (prepareJsonExport) export else null
+                        )
+                    }
+                    analyzeSnapshot(export.snapshot, uid, generation)
+                },
+                onFailure = { error ->
+                    if (isCurrentSession(uid, generation)) {
                         _uiState.update {
                             it.copy(
                                 isExporting = false,
@@ -233,10 +308,12 @@ class AccountViewModel(
                             )
                         }
                     }
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
+                }
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (isCurrentSession(uid, generation)) {
                 _uiState.update {
                     it.copy(
                         isExporting = false,
@@ -245,10 +322,15 @@ class AccountViewModel(
                     )
                 }
             }
+        } finally {
+            if (isCurrentSession(uid, generation)) {
+                _uiState.update { it.copy(isExporting = false, progress = null) }
+            }
         }
     }
 
-    private suspend fun analyzeSnapshot(snapshot: AccountSnapshot) {
+    private suspend fun analyzeSnapshot(snapshot: AccountSnapshot, uid: String, generation: Long) {
+        if (!isCurrentSession(uid, generation)) return
         _uiState.update {
             it.copy(
                 isAnalyzingIntelligence = true,
@@ -260,7 +342,7 @@ class AccountViewModel(
             val overview = withContext(cpuDispatcher) {
                 analyzeIntelligence(snapshot, CharacterDevelopmentGoal.BALANCED_DEVELOPMENT)
             }
-            _uiState.update {
+            if (isCurrentSession(uid, generation)) _uiState.update {
                 it.copy(
                     isAnalyzingIntelligence = false,
                     intelligenceOverview = overview,
@@ -268,10 +350,10 @@ class AccountViewModel(
                 )
             }
         } catch (cancelled: CancellationException) {
-            _uiState.update { it.copy(isAnalyzingIntelligence = false) }
+            if (isCurrentSession(uid, generation)) _uiState.update { it.copy(isAnalyzingIntelligence = false) }
             throw cancelled
         } catch (error: Exception) {
-            _uiState.update {
+            if (isCurrentSession(uid, generation)) _uiState.update {
                 it.copy(
                     isAnalyzingIntelligence = false,
                     intelligenceOverview = null,
