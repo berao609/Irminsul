@@ -6203,3 +6203,50 @@ The schema v3 snapshot was reconstructed from the generated CI artifact and chec
 ### Next action
 
 Inspect the current `main` Compose screen implementations and map them to the 12 reference captures and extracted semantic tokens. Then begin the Battle Chronicle presentation track without changing data ownership or retrieval behavior.
+
+
+---
+
+## Milestone 119 - Development records reconciled into Progress Milestones
+
+**Date recorded:** 2026-11-29  
+**Status:** Consolidation completed; source-document cleanup follows this record.
+
+### Record authority
+
+- `docs/PROGRESS_MILESTONES.md` is the canonical development history, including planned work, implementation, decisions, CI, device acceptance, and outstanding tasks.
+- Detailed audit findings are summarized here as remediation status. Historical milestone entries and source commits retain the implementation evidence.
+- UI scope and acceptance requirements are carried forward into the approved Batch 10 milestone. Do not re-open or re-implement completed Batches 8-9.
+
+### Codebase optimization audit reconciliation
+
+The full audit (AUD-001 through AUD-011) is complete. Findings and remediation status:
+
+- **Cleared:** Batch 1 (AUD-008 credential protection and AUD-009 Room migration integrity); Batch 2 (AUD-003 export save-result integrity); Batch 3 (AUD-006 off-main-thread processing and AUD-011 Chronicle rendering); Batch 5 (AUD-005 lazy roster); completed portions of Batch 6; Batch 7 (AUD-004 lifecycle-aware collection).
+- **CI passed, tagged-release path untested:** Batch 4 (AUD-007 release test gate).
+- **Outstanding verification:** Batch 6 Step 22 root-screen extraction device verification; Batch 7 device verification is not independently recorded; Batch 8/AUD-010 agent-context retrieval implementation CI/read-back verification remains pending in the audit record.
+- **Not a measured claim:** static audit risks do not establish measured performance defects. Do not infer performance gains without profiling.
+- **Deferred follow-up:** add safe cancellation UX to an active JSON save operation; this does not reopen the completed false-success fix.
+- Do not resume the audit implementation queue automatically. Continue the approved UI Revamp unless the user explicitly authorizes a specific audit follow-up.
+
+### Batch 9 retest feedback reconciliation
+
+The 2026-11-28 and 2026-11-29 device-retest notes documented rejected UI behavior and corrections: icon-based selection grids, no search or keyboard-triggering numeric inputs, concealed wheel pickers, compact material rows with aligned Required/Owned/Needed quantities, unknown inventory distinct from zero, dedicated full-screen calculator navigation, newest-first catalogues, correct material icon/rarity metadata, and visible Cryo fallback.
+
+The earlier pending CI/device statements in the retest file are superseded by consolidated PR #18: CI #1308 passed and the user confirmed device testing all clear; merge commit `3767c0cec575d6b9fb9fd66c2b579a0a0edcd2d4` is on `main`, with main CI #1309 passed. Batch 9 remains completed. Do not reintroduce rejected controls or reopen these changes without a new regression.
+
+### UI implementation roadmap reconciliation
+
+- Batches 1-7 are historical completed work; Batch 7 was merged through PR #15 and device-tested.
+- Batch 8 (multi-channel data fetching) is merged in PR #16; portable account data, private Daily Note/profile data, and assets remain separate owners. No redundant coordinator or duplicate Battle Chronicle cache.
+- Batch 9 (character/weapon fidelity) is merged in PR #18 and device-accepted as above.
+- **Batch 10 is the next approved UI task:** close visual fidelity gaps for Battle Chronicle and Enhancement Calculator using the 12 HTML captures, three valid aggregate CSS sources, semantic token evidence, and native Compose implementation. Preserve existing data ownership, retrieval, catalogue, calculation safeguards, and navigation behavior. Batch 10's full approved scope, locked constraints, reference evidence, verification gates, and next action are recorded in Milestone 118 immediately above; that milestone remains authoritative.
+- Batch 10 acceptance requires screen-specific reference comparison, Light/Dark and narrow-layout testing, focused tests/full CI, fresh APK evidence, and explicit physical-device acceptance. No implementation is yet claimed.
+
+### Consolidation decision
+
+The three tracking documents reconciled by this milestone are no longer independent status authorities. Their essential current-state information is preserved in milestones 118-119; source files will be removed to prevent status drift. Detailed historical code and commits remain retrievable from GitHub history.
+
+### Next action
+
+Begin Batch 10 with a current-main source map of Battle Chronicle and Enhancement Calculator composables, state ownership, navigation, and reference-screen correspondence. Keep the audit follow-ups listed above visible but inactive unless newly authorized.
