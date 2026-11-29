@@ -378,16 +378,16 @@ class AccountViewModelTest {
     }
 
 
-    private class FakeCredentialStore(var cookie: String? = null) : CredentialStore {
+    private class FakeCredentialStore(var storedCookie: String? = null) : CredentialStore {
         var saveCount = 0
         var clearCount = 0
-        override fun getCookie(): String? = cookie
+        override fun getCookie(): String? = storedCookie
         override fun saveCookie(cookie: String) {
-            this.cookie = cookie
+            this.storedCookie = cookie
             saveCount++
         }
         override fun clearCookie() {
-            cookie = null
+            storedCookie = null
             clearCount++
         }
     }
