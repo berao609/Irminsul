@@ -8,6 +8,7 @@ import com.irminsul.codex.domain.analysis.AccountIntelligenceEngine
 import com.irminsul.codex.domain.model.CharacterDevelopmentGoal
 import com.irminsul.codex.domain.repository.AccountRepository
 import com.irminsul.codex.domain.repository.AccountSnapshotStore
+import com.irminsul.codex.integration.security.CredentialStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -375,5 +376,78 @@ class AccountViewModelTest {
             Dispatchers.resetMain()
         }
     }
+
+
+    private class FakeCredentialStore(var cookie: String? = null) : CredentialStore {
+        var saveCount = 0
+        var clearCount = 0
+        override fun getCookie(): String? = cookie
+        override fun saveCookie(cookie: String) {
+            this.cookie = cookie
+            saveCount++
+        }
+        override fun clearCookie() {
+            cookie = null
+            clearCount++
+        }
+    }
+
+    private fun credentialTestViewModel(credentials: CredentialStore): AccountViewModel =
+        AccountViewModel(
+            repository = object : AccountRepository {
+                override suspend fun fetchAccountExport(
+                    uid: String,
+                    cookie: String,
+                    onProgress: (String) -> Unit
+                ): Result<AccountExport> = Result.failure(IllegalStateException("unused"))
+            },
+            snapshotStore = NoOpSnapshotStore(),
+            credentialStore = credentials,
+            ioDispatcher = UnconfinedTestDispatcher()
+        )
+
+    @Test
+    fun loadsSavedCookieWithoutPublishingSecretInUiState() = runBlocking {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            val viewModel = credentialTestViewModel(FakeCredentialStore("private-cookie"))
+            assertEquals("private-cookie", viewModel.loadSavedCookie().getOrThrow())
+            assertFalse(viewModel.uiState.value.toString().contains("private-cookie"))
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun savesCookieThroughInjectedCredentialStore() = runBlocking {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            val credentials = FakeCredentialStore()
+            val viewModel = credentialTestViewModel(credentials)
+            viewModel.saveCookie("new-private-cookie").getOrThrow()
+            assertEquals("new-private-cookie", credentials.cookie)
+            assertEquals(1, credentials.saveCount)
+            assertFalse(viewModel.uiState.value.toString().contains("new-private-cookie"))
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun signOutClearsCredentialAndAccountUiState() = runBlocking {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            val credentials = FakeCredentialStore("active-cookie")
+            val viewModel = credentialTestViewModel(credentials)
+            viewModel.loadSavedCookie().getOrThrow()
+            viewModel.clearSavedCredentials().getOrThrow()
+            assertNull(credentials.cookie)
+            assertEquals(1, credentials.clearCount)
+            assertEquals(AccountExportUiState(), viewModel.uiState.value)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
 
 }

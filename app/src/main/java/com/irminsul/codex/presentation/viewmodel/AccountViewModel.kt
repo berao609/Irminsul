@@ -10,6 +10,7 @@ import com.irminsul.codex.domain.model.AccountSnapshot
 import com.irminsul.codex.domain.model.CharacterDevelopmentGoal
 import com.irminsul.codex.domain.repository.AccountRepository
 import com.irminsul.codex.domain.repository.AccountSnapshotStore
+import com.irminsul.codex.integration.security.CredentialStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -42,8 +43,51 @@ class AccountViewModel(
     private val snapshotStore: AccountSnapshotStore,
     private val cpuDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val analyzeIntelligence: (AccountSnapshot, CharacterDevelopmentGoal) -> AccountIntelligenceOverview =
-        AccountIntelligenceEngine::analyze
+        AccountIntelligenceEngine::analyze,
+    private val credentialStore: CredentialStore? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
+    // The session secret is deliberately private and never published through StateFlow.
+    private var sessionCookie: String? = null
+
+    suspend fun loadSavedCookie(): Result<String?> = withContext(ioDispatcher) {
+        try {
+            val store = credentialStore ?: error("Credential storage is not configured.")
+            store.getCookie().also { sessionCookie = it }
+                .let { Result.success(it) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    suspend fun saveCookie(cookie: String): Result<Unit> = withContext(ioDispatcher) {
+        try {
+            val store = credentialStore ?: error("Credential storage is not configured.")
+            store.saveCookie(cookie)
+            sessionCookie = cookie.takeIf { it.isNotBlank() }
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    suspend fun clearSavedCredentials(): Result<Unit> = withContext(ioDispatcher) {
+        try {
+            val store = credentialStore ?: error("Credential storage is not configured.")
+            store.clearCookie()
+            sessionCookie = null
+            _uiState.value = AccountExportUiState()
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
     private val _uiState = MutableStateFlow(AccountExportUiState())
     val uiState: StateFlow<AccountExportUiState> = _uiState.asStateFlow()
 
@@ -246,12 +290,14 @@ class AccountViewModel(
         private val snapshotStore: AccountSnapshotStore,
         private val cpuDispatcher: CoroutineDispatcher = Dispatchers.Default,
         private val analyzeIntelligence: (AccountSnapshot, CharacterDevelopmentGoal) -> AccountIntelligenceOverview =
-            AccountIntelligenceEngine::analyze
+            AccountIntelligenceEngine::analyze,
+        private val credentialStore: CredentialStore? = null,
+        private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(AccountViewModel::class.java)) {
-                return AccountViewModel(repository, snapshotStore, cpuDispatcher, analyzeIntelligence) as T
+                return AccountViewModel(repository, snapshotStore, cpuDispatcher, analyzeIntelligence, credentialStore, ioDispatcher) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }

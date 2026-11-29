@@ -58,7 +58,6 @@ import com.irminsul.codex.data.local.IrminsulDatabase
 import com.irminsul.codex.data.local.repository.RoomAccountSnapshotStore
 import com.irminsul.codex.data.local.repository.RoomPrivateAccountDataStore
 import com.irminsul.codex.ui.HoYoLabLoginDialog
-import com.irminsul.codex.integration.security.HoYoLabCredentialStore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -74,15 +73,13 @@ internal fun CodexScreen(
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE) }
-    val credentialStore = remember(context) { HoYoLabCredentialStore(context.applicationContext) }
-    val storedCookieResult = remember(credentialStore) { runCatching { credentialStore.getCookie() } }
     val scope = rememberCoroutineScope()
     val accountExportState by accountViewModel.uiState.collectAsStateWithLifecycle()
 
     var uid by remember { mutableStateOf(prefs.getString("uid", "") ?: "") }
-    var credentialLoadError by remember { mutableStateOf(storedCookieResult.isFailure) }
-    var cookie by remember { mutableStateOf(storedCookieResult.getOrNull().orEmpty()) }
-    var showCredentials by remember { mutableStateOf(uid.isBlank() || cookie.isBlank()) }
+    var credentialLoadError by remember { mutableStateOf(false) }
+    var cookie by remember { mutableStateOf("") }
+    var showCredentials by remember { mutableStateOf(uid.isBlank()) }
     var showWebLogin by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(CodexTab.HOME) }
     var visualsBackStack by rememberSaveable { mutableStateOf(listOf(VisualsDestination.OVERVIEW)) }
@@ -147,15 +144,16 @@ internal fun CodexScreen(
             errorMessage = "Enter both your UID and HoYoLAB cookie."
             return
         }
-        try {
-            credentialStore.saveCookie(targetCookie.trim())
-        } catch (_: Exception) {
-            errorMessage = "Could not securely save HoYoLAB credentials. Clear saved credentials and sign in again."
-            return
-        }
-        prefs.edit().putString("uid", targetUid.trim()).apply()
-        credentialLoadError = false
         scope.launch {
+            val saved = accountViewModel.saveCookie(targetCookie.trim())
+            if (saved.isFailure) {
+                errorMessage = "Could not securely save HoYoLAB credentials. Clear saved credentials and sign in again."
+                credentialLoadError = true
+                return@launch
+            }
+            prefs.edit().putString("uid", targetUid.trim()).apply()
+            credentialLoadError = false
+            cookie = targetCookie.trim()
             isLoading = true
             errorMessage = null
 
@@ -287,20 +285,18 @@ internal fun CodexScreen(
 
     fun handleWebLoginSuccess(capturedCookie: String) {
         showWebLogin = false
-        try {
-            credentialStore.saveCookie(capturedCookie.trim())
-        } catch (_: Exception) {
-            cookie = ""
-            credentialLoadError = true
-            showCredentials = true
-            errorMessage = "Could not securely save the HoYoLAB session. Clear saved credentials and sign in again."
-            return
-        }
-        cookie = capturedCookie.trim()
         privateDataUid = ""
-        credentialLoadError = false
-
         scope.launch {
+            val saved = accountViewModel.saveCookie(capturedCookie.trim())
+            if (saved.isFailure) {
+                cookie = ""
+                credentialLoadError = true
+                showCredentials = true
+                errorMessage = "Could not securely save the HoYoLAB session. Clear saved credentials and sign in again."
+                return@launch
+            }
+            cookie = capturedCookie.trim()
+            credentialLoadError = false
             isLoading = true
             errorMessage = null
             HoYoLabClient.fetchGenshinUid(capturedCookie)
@@ -320,20 +316,26 @@ internal fun CodexScreen(
     }
 
     fun clearSavedCredentials() {
-        credentialStore.clearCookie()
-        prefs.edit().remove("uid").apply()
-        uid = ""
-        cookie = ""
-        dailyNoteChannel = RetrievalChannelState()
-        accountProfileChannel = RetrievalChannelState()
-        privateDataUid = ""
-        exportedJson = null
-        exportStatus = null
-        showJsonPreview = false
-        showCredentials = true
-        showWebLogin = false
-        credentialLoadError = false
-        errorMessage = null
+        scope.launch {
+            val cleared = accountViewModel.clearSavedCredentials()
+            if (cleared.isFailure) {
+                errorMessage = "Could not clear saved HoYoLAB credentials. Please retry."
+                return@launch
+            }
+            prefs.edit().remove("uid").apply()
+            uid = ""
+            cookie = ""
+            dailyNoteChannel = RetrievalChannelState()
+            accountProfileChannel = RetrievalChannelState()
+            privateDataUid = ""
+            exportedJson = null
+            exportStatus = null
+            showJsonPreview = false
+            showCredentials = true
+            showWebLogin = false
+            credentialLoadError = false
+            errorMessage = null
+        }
     }
 
     LaunchedEffect(uid) {
@@ -343,8 +345,19 @@ internal fun CodexScreen(
     }
 
     LaunchedEffect(Unit) {
-        if (uid.isNotBlank() && cookie.isNotBlank()) {
-            refreshData()
+        val loaded = accountViewModel.loadSavedCookie()
+        loaded.onSuccess { savedCookie ->
+            cookie = savedCookie.orEmpty()
+            credentialLoadError = false
+            showCredentials = uid.isBlank() || cookie.isBlank()
+            if (uid.isNotBlank() && cookie.isNotBlank()) {
+                refreshData()
+            }
+        }.onFailure {
+            cookie = ""
+            credentialLoadError = true
+            showCredentials = true
+            errorMessage = "Saved HoYoLAB credentials could not be decrypted. Clear them and sign in again."
         }
     }
 

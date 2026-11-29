@@ -80,7 +80,8 @@ class MainActivity : ComponentActivity() {
             this,
             AccountViewModel.Factory(
                 HoYoLabAccountRepository(),
-                RoomAccountSnapshotStore(IrminsulDatabase.getInstance(applicationContext))
+                RoomAccountSnapshotStore(IrminsulDatabase.getInstance(applicationContext)),
+                credentialStore = HoYoLabCredentialStore(applicationContext)
             )
         )[AccountViewModel::class.java]
         WindowCompat.setDecorFitsSystemWindows(window, false)
