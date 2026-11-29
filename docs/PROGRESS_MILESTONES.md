@@ -3920,7 +3920,7 @@ Static inspection found that the Chronicle renderer recursively composed every n
 This change defers nested traversal and lazy-composes expanded array rows. A measurable FPS improvement is not claimed until device retesting or comparable profiling confirms it. The original #542 build remains the comparison point; Batch 3 is not cleared yet.
 
 
-## Milestone 063 - Replace Generic Chronicle Payload Rendering
+## Milestone 063 - Chronicle Renderer Replacement and Build Correction
 
 **Date recorded:** 2026-11-27  
 **Scope:** Remove the failed generic raw-payload Chronicle renderer and replace it with allowlisted section-specific summaries.
@@ -3934,24 +3934,17 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Known limitation:** The export's exact exploration and mode payload variants are not fully represented by repository fixtures. The new presentation intentionally shows only supported allowlisted fields; unsupported variants remain hidden rather than falling back to raw rendering.
 
 
-## Milestone 064 - Correct Chronicle Renderer Compilation Error
+### Corrective build record
 
-**Date recorded:** 2026-11-27  
-**Scope:** Correct the duplicate Compose annotation identified by Debug CI #550.
-
-**Trigger:** CI #550 failed during `app:compileDebugKotlin` with `MainActivity.kt:2837:1: This annotation is not repeatable.` Inspection confirmed two consecutive `@Composable` annotations immediately before `ChronicleOverviewSection`.
-
-**Correction:** Removed the duplicate annotation. The function retains one `@Composable` annotation. No presentation behavior, source data, or export logic was changed.
-
-**Files changed:**
-- `app/src/main/java/com/irminsul/codex/MainActivity.kt`
-- `docs/CODEBASE_OPTIMIZATION_AUDIT.md`
-- `docs/PROGRESS_MILESTONES.md`
-
-**Verification status:** Correction committed; fresh CI pending. CI #550 did not reach unit tests, APK build, signature verification, or artifact upload. Physical-device verification of the allowlisted Chronicle renderer remains pending. No performance improvement is claimed.
+- The initial implementation triggered CI #550 failure: duplicate `@Composable` annotation before `ChronicleOverviewSection`.
+- Removed the duplicate annotation; the function retains one annotation.
+- This correction changed no presentation behavior, source data, or export logic.
+- Correction commit and affected files are retained in the original Git history; CI #550 did not reach tests, APK build, signing, or artifact upload.
+- The original milestone's pending fresh-CI and physical-device verification remain pending; no later verification is inferred here.
 
 
-## Milestone 065 - Release Unit-Test Gate
+
+## Milestone 063 - Release Unit-Test Gate
 
 **Date recorded:** 2026-11-27  
 **Scope:** Prevent official Release APK signing and publication when tagged-source JVM unit tests fail.
@@ -3975,7 +3968,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Coverage boundary:** Official releases run JVM unit tests against the tagged source. Room instrumentation tests are not repeated per release; they remain gated by relevant Debug workflow changes or manual full-test runs.
 
 
-## Milestone 066 - Lazy Character Roster Grid
+## Milestone 064 - Lazy Character Roster Grid
 
 **Date recorded:** 2026-11-27  
 **Scope:** Reduce eager composition of the expanded character roster while preserving its existing behavior.
@@ -4013,7 +4006,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 - Add a subtle selection highlight without replacing the permanent rarity background.
 
 
-## Milestone 067 - Extract Account Chronicle Presentation
+## Milestone 065 - Extract Account Chronicle Presentation
 
 **Date recorded:** 2026-11-27  
 **Scope:** Begin AUD-002 by separating cohesive Account Chronicle UI from the oversized MainActivity source file.
@@ -4036,7 +4029,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Boundary:** This is a structural extraction, not a UI redesign or performance optimization claim.
 
 
-## Milestone 068 - Extract Lineup Simulator Presentation
+## Milestone 066 - Extract Lineup Simulator Presentation
 
 **Date recorded:** 2026-11-27  
 **Scope:** Continue AUD-002 by separating the Lineup Simulator UI from the oversized MainActivity source file.
@@ -4066,7 +4059,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Result:** Extraction verified and cleared. Structural extraction only; no performance improvement is claimed.
 
 
-## Milestone 069 - Extract Character Showcase Presentation
+## Milestone 067 - Character Showcase Presentation Extraction and Verification
 
 **Date recorded:** 2026-11-27  
 **Scope:** Continue AUD-002 by separating the Character Showcase UI from the oversized MainActivity source file.
@@ -4108,22 +4101,16 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Boundary:** Structural extraction only. No performance improvement is claimed.
 
 
-## Milestone 070 - Character Showcase Extraction Verification
+### Verification closeout
 
-**Date recorded:** 2026-11-27  
-**Scope:** Close AUD-002 Character Showcase presentation extraction after automated and physical-device verification.
-
-**Verification:**
 - Debug CI runs #579, #580, and #581 passed after the initial compile issues were corrected.
 - Run #581 verified compilation, unit tests, Debug APK build, Room schema verification, signature verification, and artifact upload.
 - User installed build #581 and confirmed all Character Showcase device checklist items passed.
-
-**Result:** Character Showcase extraction is cleared. Continue AUD-002 with one focused presentation extraction at a time.
-
-**Boundary:** No measured performance improvement is claimed.
+- Extraction is cleared. No measured performance improvement is claimed.
 
 
-## Milestone 071 - Extract Materials Planner Presentation
+
+## Milestone 068 - Extract Materials Planner Presentation
 
 **Date recorded:** 2026-11-27  
 **Scope:** Continue AUD-002 by separating the Materials Planner UI and its presentation-local persistence helpers from MainActivity.
@@ -4143,7 +4130,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Boundary:** Structural extraction only; no measured performance improvement is claimed.
 
 
-## Milestone 072 - Genshin DB Progression Candidate Import Foundation
+## Milestone 068 - Genshin DB Progression Candidate Import Foundation
 
 **Date recorded:** 2026-11-27  
 **Scope:** Connect the existing Genshin-DB cost parser to stable character/weapon progression identities while preserving the candidate-versus-verified trust boundary.
@@ -4200,7 +4187,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Result:** Progression data can now be imported as stable, provenance-carrying candidates. This is not yet a complete or user-facing automatic materials calculator.
 
 
-## Milestone 073 - Character EXP Progression Candidate Calculator
+## Milestone 069 - Character EXP Progression Candidate Calculator
 
 **Date recorded:** 2026-11-27  
 **Scope:** Add the shared character level EXP curve and a deterministic candidate calculator without bypassing the verified-cost trust boundary.
@@ -4242,7 +4229,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Result:** Character EXP requirements can now be calculated deterministically for a target level range, including ascension-phase rounding and material totals. This is a tested candidate calculation foundation, not yet a user-facing or verified production calculator.
 
 
-## Milestone 074 - 4-Star and 5-Star Weapon EXP Candidate Calculator
+## Milestone 070 - 4-Star and 5-Star Weapon EXP Candidate Calculator
 
 **Date recorded:** 2026-11-27  
 **Scope:** Add ore-only weapon enhancement calculations for 4-star and 5-star weapons. Lower-rarity weapons and weapon fodder are explicitly outside this calculator's scope.
@@ -4288,7 +4275,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 
 **Result:** A tested-in-progress candidate foundation exists for ore-only enhancement of 4-star and 5-star weapons. It does not yet constitute a complete user-facing automatic weapon calculator.
 
-## Milestone 075 - Weapon Ascension Candidate Cost Calculator
+## Milestone 071 - Weapon Ascension Candidate Cost Calculator
 
 **Date recorded:** 2026-11-27  
 **Scope:** Add deterministic calculation for weapon ascension materials using the existing Genshin-DB candidate importer output. This increment does not approve candidate data or connect a production dataset to the Materials Planner.
@@ -4324,7 +4311,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 
 **Result:** A deterministic stage-aware weapon ascension candidate calculator now exists and is covered by regression tests. It is not yet wired to a bundled weapon-cost dataset or the user-facing calculator.
 
-## Milestone 076 - Weapon EXP Plans Across Ascension Gates
+## Milestone 072 - Cross-Ascension Weapon Upgrade Planning and Regression Coverage
 
 **Date recorded:** 2026-11-27  
 **Scope:** Allow the weapon EXP calculator to calculate a desired target level beyond the weapon's current ascension cap, while preserving the current level/EXP validation and per-phase ore rounding.
@@ -4360,35 +4347,19 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Result:** The weapon EXP calculator can now calculate ore requirements across planned ascension phases instead of incorrectly rejecting every target above the current cap. Ascension materials are not yet included in the displayed totals.
 
 
-## Milestone 077 - Combined Weapon Upgrade Plan Regression Matrix
+### Combined-plan regression coverage
 
-**Date recorded:** 2026-11-27  
-**Scope:** Strengthen end-to-end regression coverage for the integrated 4-star/5-star weapon EXP and ascension candidate planner.
-
-**Implemented:**
 - Added target-level coverage for 20, 40, 50, 60, 70, 80, and 90 for both supported weapon rarities.
 - Added combined-plan checks with current partial EXP for both rarities.
 - Added repeated ascension material-ID aggregation coverage across multiple stages.
-- Retained existing checks for Mora aggregation, completed ascension exclusion, missing-stage total withholding, invalid current EXP, conflicting material names, and quantity overflow.
-
-**Files changed:**
-- `app/src/test/java/com/irminsul/codex/data/catalogue/WeaponUpgradePlanCandidateCalculatorTest.kt`
-
-**Verification:** CI and physical-device verification are pending. Record actual workflow run, artifact, and user device confirmation before marking either complete.
-
-**Current boundary:**
-- The combined weapon calculator is integrated into the Materials Planner.
-- The current display provides material names, required quantities, optional owned quantities, and remaining quantities. Material icon/metadata presentation remains incomplete.
-- Weapon cost records remain candidate data pending source permission and human review.
-- Only 4-star and 5-star weapons are supported. Weapon fodder remains excluded.
-
-**Next work:**
-- Verify the regression suite and Debug APK workflow.
-- Complete material icon/metadata presentation without fabricating missing metadata.
-- Perform physical-device checks for cross-ascension plans and owned/remaining quantities.
+- Retained checks for Mora aggregation, completed ascension exclusion, missing-stage total withholding, invalid current EXP, conflicting material names, and quantity overflow.
+- The combined weapon calculator is integrated into the Materials Planner. Its current display provides material names, required quantities, optional owned quantities, and remaining quantities. Material icon/metadata presentation remains incomplete.
+- Weapon cost records remain candidate data pending source permission and human review. Only 4-star and 5-star weapons are supported; weapon fodder remains excluded.
+- CI #692 later passed the unit-test suite after correcting a combined-plan fixture expectation recorded in the subsequent dataset milestone. This is CI evidence for the regression suite, not physical-device acceptance.
 
 
-## Milestone 078 - Offline Character Progression Candidate Dataset
+
+## Milestone 073 - Offline Character Progression Candidate Dataset
 
 **Date recorded:** 2026-11-27  
 **Scope:** Bundle version-pinned character ascension and talent-cost source records for offline use. This milestone establishes the character progression dataset and loader; it does not yet connect the character calculator to the Materials Planner UI.
@@ -4447,7 +4418,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 
 
 
-## Milestone 079 - Character Level and Ascension Planner Integration
+## Milestone 074 - Character Level and Ascension Planner Integration
 
 **Date recorded:** 2026-11-27  
 **Scope:** Connect the version-pinned offline character progression candidates and existing character EXP/ascension calculations to the Materials Planner. This increment covers character level progression only; talent costs remain a separate milestone.
@@ -4485,7 +4456,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Result:** Character level/ascension candidate calculations are now connected to the Materials Planner UI. CI and physical-device verification remain pending.
 
 
-## Milestone 080 - Automatic Character Materials Preview and Planner Separation
+## Milestone 074 - Automatic Character Materials Preview and Planner Separation
 
 **Date recorded:** 2026-11-27  
 **Scope:** Deliver the requested character-first enhancement workflow using the bundled version-pinned candidate dataset. Keep candidate costs explicitly distinct from approved production cost records.
@@ -4534,7 +4505,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Result:** The Materials Planner now has a character-first automatic cost preview and a separate weapon workflow. Production approval and physical-device verification are not complete.
 
 
-## Milestone 081 - Tools Navigation and Materials Calculator Relocation
+## Milestone 075 - Tools Navigation and Materials Calculator Relocation
 
 **Date recorded:** 2026-11-27
 
@@ -4561,7 +4532,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Result:** The calculator now lives in Tools, while Visuals remains focused on account analysis and visual information. No calculation logic or saved preference keys were intentionally changed.
 
 
-## Milestone 082 - Dashboard Metric Presentation Extraction
+## Milestone 076 - Dashboard Metric Presentation Extraction
 
 **Date recorded:** 2026-11-27
 
@@ -4583,7 +4554,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Device verification:** User confirmed the app was tested and passed after CI #727. Exact device checklist details were not separately itemized in the confirmation.
 
 
-## Milestone 083 - Bottom Navigation Presentation Extraction
+## Milestone 077 - Bottom Navigation Presentation Extraction
 
 **Date recorded:** 2026-11-27
 
@@ -4604,7 +4575,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Verification status:** CI #738 succeeded. User confirmed physical-device navigation testing passed, including navigation order, tab selection, central AI action, and Account access. No performance improvement is claimed.
 
 
-## Milestone 084 - Visual Dashboard Presentation Extraction
+## Milestone 078 - Visual Dashboard Presentation Extraction
 
 **Date recorded:** 2026-11-27
 
@@ -4635,7 +4606,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Result:** Visual Dashboard presentation is extracted and CI-verified. Device verification remains outstanding; no performance improvement is claimed.
 
 
-## Milestone 085 - Home-Only Visual Dashboard and Coverage Panel Removal
+## Milestone 079 - Home-Only Visual Dashboard and Coverage Panel Removal
 
 **Date recorded:** 2026-11-27
 
@@ -4671,7 +4642,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Result:** Dashboard presentation is limited to Home and no longer includes the account data coverage panel. Automated and physical-device verification are pending.
 
 
-## Milestone 086 - Home Daily Note Presentation Extraction
+## Milestone 080 - Home Daily Note Presentation Extraction
 
 **Date recorded:** 2026-11-27
 
@@ -4708,7 +4679,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Result:** Daily Note presentation is separated from MainActivity while state and data retrieval remain screen-owned. CI #756 passed, and the user confirmed successful physical-device testing.
 
 
-## Milestone 087 - Account Data Export Presentation Extraction
+## Milestone 081 - Account Data Export Presentation Extraction
 
 **Date recorded:** 2026-11-27
 
@@ -4738,7 +4709,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Result:** Account Data Export presentation is separated from MainActivity. Export behavior remains screen-owned and unchanged. CI #767 passed, and the user confirmed successful physical-device testing.
 
 
-## Milestone 088 - Centered First-Run Sign-In
+## Milestone 082 - Centered First-Run Sign-In
 
 **Date recorded:** 2026-11-27
 
@@ -4771,7 +4742,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Result:** First-run sign-in presentation is simplified; manual credential recovery remains available under Account. CI #774 passed and the user confirmed successful physical-device testing.
 
 
-## Milestone 089 - Lineup Simulator Relocation to Tools
+## Milestone 083 - Lineup Simulator Relocation to Tools
 
 **Date recorded:** 2026-11-27
 
@@ -4803,7 +4774,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Result:** Lineup Simulator is now grouped with the app's calculators and utilities in Tools. CI #778 passed and the user confirmed successful physical-device testing. Its existing selection behavior and trust limitations are unchanged.
 
 
-## Milestone 090 - Account Settings and Credentials Presentation Extraction
+## Milestone 084 - Account Settings and Credentials Presentation Extraction
 
 **Date recorded:** 2026-11-27
 
@@ -4833,7 +4804,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Boundary:** Structural extraction only; no performance improvement is claimed.
 
 
-## Milestone 091 - AI Assistant Sheet Presentation Extraction
+## Milestone 085 - AI Assistant Sheet Presentation Extraction
 
 **Date recorded:** 2026-11-27
 
@@ -4861,7 +4832,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Boundary:** Structural extraction only; AI remains inactive.
 
 
-## Milestone 092 - Home Account Overview Presentation Extraction
+## Milestone 086 - Home Account Overview Presentation Extraction
 
 **Date recorded:** 2026-11-27
 
@@ -4892,7 +4863,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Boundary:** Structural presentation extraction only. No performance improvement is claimed.
 
 
-## Milestone 093 - Tools Destination Presentation Extraction
+## Milestone 087 - Tools Destination Presentation Extraction
 
 **Date recorded:** 2026-11-27
 
@@ -4925,7 +4896,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Boundary:** Structural presentation extraction only. No performance improvement or new calculator/lineup capability is claimed.
 
 
-## Milestone 094 - Visuals Destination Presentation Extraction
+## Milestone 088 - Visuals Destination Presentation Extraction
 
 **Date recorded:** 2026-11-27
 
@@ -4960,7 +4931,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Boundary:** Structural presentation extraction only. No performance improvement is claimed.
 
 
-## Milestone 095 - Shared Screen Feedback Presentation Extraction
+## Milestone 089 - Shared Screen Feedback Presentation Extraction
 
 **Date recorded:** 2026-11-27
 
@@ -4988,7 +4959,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Boundary:** Structural presentation extraction only. No performance improvement is claimed.
 
 
-## Milestone 096 - Home Destination Composition Extraction
+## Milestone 090 - Home Destination Composition Extraction
 
 **Date recorded:** 2026-11-27
 
@@ -5015,7 +4986,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Boundary:** Structural presentation extraction only. No performance improvement is claimed.
 
 
-## Milestone 097 - Account Destination Composition Extraction
+## Milestone 091 - Account Destination Composition Extraction
 
 **Date recorded:** 2026-11-27
 
@@ -5043,7 +5014,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 
 
 
-## Milestone 098 - Screen Header Presentation Extraction
+## Milestone 092 - Screen Header Presentation Extraction
 
 **Date recorded:** 2026-11-27
 
@@ -5073,7 +5044,7 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Boundary:** Structural presentation extraction only. No performance improvement is claimed.
 
 
-## Milestone 099 - Theme and System-Bar Presentation Extraction
+## Milestone 093 - Theme and System-Bar Presentation Extraction
 
 **Date recorded:** 2026-11-27  
 **Development phase:** Batch 6 - AUD-002 incremental UI responsibility extraction  
@@ -5110,7 +5081,7 @@ The two extraction steps shared one presentation boundary and substantially iden
 
 ---
 
-## Milestone 100 - App Theme Composition Extraction
+## Milestone 094 - App Theme Composition Extraction
 
 **Date recorded:** 2026-11-27  
 **Development phase:** Batch 6 - AUD-002 incremental UI responsibility extraction  
@@ -5142,7 +5113,7 @@ The user confirmed the final physical-device test was all clear. The original ch
 Composition extraction only. Theme selection, preference persistence, and screen state remain caller-owned. No visual or performance improvement is claimed.
 
 
-## Milestone 101 - Root Screen Composable Extraction
+## Milestone 095 - Root Screen Composable Extraction
 
 **Date recorded:** 2026-11-27  
 **Development phase:** Batch 6 - AUD-002 incremental UI responsibility extraction  
@@ -5176,7 +5147,7 @@ Move the existing root screen composable out of MainActivity while preserving it
 File/responsibility relocation only. Screen state ownership and behavior are unchanged. No performance improvement is claimed.
 
 
-## Milestone 102 - Agent Context Retrieval Efficiency
+## Milestone 096 - Agent Context Retrieval Efficiency
 
 **Date recorded:** 2026-11-27  
 **Development phase:** Batch 8 - AUD-010 agent workflow efficiency  
@@ -5205,7 +5176,7 @@ Reduce unnecessary repository context loading for narrow tasks without weakening
 This is an agent workflow instruction change. It does not alter application source, runtime behavior, build configuration, dependencies, or product architecture.
 
 
-## Milestone 103 - UI Revamp Batch 1: Design-System Foundation
+## Milestone 097 - UI Revamp Batch 1: Design-System Foundation
 
 **Date recorded:** 2026-11-27  
 **Development phase:** UI Revamp - Batch 1  
@@ -5246,7 +5217,7 @@ Establish the shared theme foundation for the agreed high-fidelity Battle Chroni
 Theme and shared-token foundation only. No individual screen redesign is included in Batch 1.
 
 
-## Milestone 104 - UI Revamp Batch 2: Home Destination
+## Milestone 098 - UI Revamp Batch 2: Home Destination
 
 **Date recorded:** 2026-11-27  
 **Development phase:** UI Revamp - Batch 2  
@@ -5291,7 +5262,7 @@ Reconstruct Home as a coherent, touch-first account landing page using the share
 Home presentation only. No account retrieval, persistence, data model, analysis, navigation architecture, dependency, or SDK changes.
 
 
-## Milestone 105 - Home Profile Identity and Parametric Transformer
+## Milestone 099 - Home Profile Identity and Parametric Transformer
 
 **Date recorded:** 2026-11-27  
 **Development phase:** Home follow-up  
@@ -5343,7 +5314,7 @@ Home/profile and Daily Note presentation/data mapping only. No account snapshot 
 
 
 
-## Milestone 106 - UI Revamp Batch 3: Visuals Destination
+## Milestone 100 - UI Revamp Batch 3: Visuals Destination
 
 **Date recorded:** 2026-11-27  
 **Development phase:** UI Revamp - Batch 3  
@@ -5393,12 +5364,12 @@ Visual presentation and composition only. No account retrieval, persistence, ana
 - Re-reviewed the actual HTML exports after the first Batch 3 CI attempt. The first implementation did not fully reflect the reference: the account summary lacked its primary/secondary expandable metric hierarchy, and the character showcase lacked the compact horizontal portrait selector.
 - Added the horizontal, release-ordered character portrait selector before the selected character detail, matching the reference's selector/detail relationship. The existing expanded roster remains available as a supplementary selection surface.
 - Corrected game-mode primary metrics: Best Floor for Spiral Abyss and Difficulty for Imaginarium Theater, with Stars as fallback.
-- The account summary hierarchy and exact `Main Areas Only` label were not actually completed in this correction; they were completed in Milestone 107.
+- The account summary hierarchy and exact `Main Areas Only` label were not actually completed in this correction; they were completed in Milestone 104.
 - The current `AccountSnapshot` has no Stygian Onslaught section. The reference includes it, but this batch does not fabricate or add a data source for it.
 - Added the missing `dp` import to `VisualsSection.kt`, which caused CI run #877 to fail during Kotlin compilation.
 - GitHub Actions run #878 succeeded for merge commit `e74f2c1ff7360444415ef097dd4b3f50264e6888`; Debug APK artifact ID `15198589056` (`irminsul-codex-debug-v1.0.0-dev.878-vc880`). Physical-device verification remains pending.
 
-## Milestone 107 - UI Revamp Batch 3.1: Reference Fidelity Completion
+## Milestone 101 - UI Revamp Batch 3.1: Reference Fidelity Completion
 
 **Date recorded:** 2026-11-27  
 **Development phase:** UI Revamp - Batch 3.1  
@@ -5446,7 +5417,7 @@ Close the verified Batch 3 presentation gaps using the consolidated Battle Chron
 Presentation-only reference fidelity work. No account retrieval, raw source schema, persistence, analysis calculations, navigation architecture, dependencies, or SDK changes.
 
 
-## Milestone 108 - UI Revamp Batch 4: Expanded Battle Chronicle Coverage
+## Milestone 102 - UI Revamp Batch 4: Expanded Battle Chronicle Coverage
 
 **Date recorded:** 2026-11-27  
 **Development phase:** UI Revamp - Batch 4  
@@ -5515,7 +5486,7 @@ This is the continuation of the existing UI revamp. It does not create a separat
 
 ## Current verified position
 
-- Milestones 106-108 established the Visuals overview, reference-aligned account/exploration/character presentation, and typed Chronicle coverage.
+- Milestones 103-105 established the Visuals overview, reference-aligned account/exploration/character presentation, and typed Chronicle coverage.
 - PRs #7 and #8 delivered the initial Stygian summary and Theater mapping; the latest relevant implementation merge is `2272910489dbf672466f165e19d4a4ec6e88a621`. The latest reference-document commit on `main` is `3dc6ad9610843b1e566ef8851b61365d4e801121`.
 - User device check (2026-11-28): Spiral Abyss, Imaginarium Theater, and Stygian Onslaught all appear in Visuals and are expanded on entry.
 - Batch 5's compact Visuals overview, nested destinations, Lucide registry, and Android 17 platform modernization are merged on `main`; PR #13 and CI #929 succeeded, and the user confirmed device testing.
@@ -5685,7 +5656,7 @@ Complete Batch 7's source-backed hierarchy mapping and detail presentation. Run 
 
 ---
 
-## Milestone 109 - UI Revamp Batch 5: Visuals Navigation Foundation
+## Milestone 103 - UI Revamp Batch 5: Visuals Navigation Foundation
 
 **Date recorded:** 2026-11-28  
 **Development phase:** UI Revamp - Batch 5  
@@ -5745,7 +5716,7 @@ Run the Debug build and unit tests for this branch. Resolve any Lucide dependenc
 
 ---
 
-## Milestone 110 - UI Revamp Batch 5: Android 17 API 37.1 Modernization
+## Milestone 104 - UI Revamp Batch 5: Android 17 API 37.1 Modernization
 
 **Date recorded:** 2026-11-28  
 **Development phase:** UI Revamp - Batch 5 integrated platform modernization  
@@ -5800,7 +5771,7 @@ Check the next CI run after integrating the latest `main` head and the JVM 11 co
 
 ---
 
-## Milestone 111 - UI Revamp Batch 6: Chronicle Detail Data and Presentation
+## Milestone 105 - UI Revamp Batch 6: Chronicle Detail Data and Presentation
 
 **Date recorded:** 2026-11-28  
 **Development phase:** UI Revamp - Batch 6  
@@ -5864,7 +5835,7 @@ Batch 6 is complete. Continue with the next planned UI Revamp task.
 
 ---
 
-## Milestone 112 - UI Revamp Batch 6: Consistent Expanded Endgame Cards
+## Milestone 106 - UI Revamp Batch 6: Consistent Expanded Endgame Cards
 
 **Date recorded:** 2026-11-28  
 **Development phase:** UI Revamp - Batch 6  
@@ -5893,12 +5864,12 @@ Batch 6 is complete. Continue with the next planned UI Revamp task.
 
 ### Next action
 
-No further work is pending for Milestone 112.
+No further work is pending for Milestone 109.
 
 
 ---
 
-## Milestone 113 - UI Revamp Batch 7: World Exploration Hierarchy
+## Milestone 107 - UI Revamp Batch 7: World Exploration Hierarchy
 
 **Date recorded:** 2026-11-28  
 **Development phase:** UI Revamp - Batch 7  
@@ -6019,7 +5990,7 @@ Batch 7 is complete. Continue with the next planned UI Revamp task without reope
 
 ---
 
-## Milestone 114 - UI Revamp Roadmap: Multi-Channel Data Fetching Inserted as Batch 8
+## Milestone 108 - UI Revamp Roadmap: Multi-Channel Data Fetching Inserted as Batch 8
 
 **Date recorded:** 2026-11-28  
 **Development phase:** UI Revamp planning  
@@ -6047,7 +6018,7 @@ Start Batch 8 by inspecting the existing HoYoLAB retrieval coordinator, account 
 
 ---
 
-## Milestone 115 - UI Revamp Batch 8: Multi-Channel Data Fetching (Initial Implementation)
+## Milestone 109 - UI Revamp Batch 8: Multi-Channel Data Fetching (Initial Implementation)
 
 **Date recorded:** 2026-11-28  
 **Development phase:** UI Revamp - Batch 8  
@@ -6098,7 +6069,7 @@ Verify CI #1046 and the generated Room schema v3 artifact, then continue the rem
 
 ---
 
-## Milestone 116 - Batch 8 implementation review and CI build ready
+## Milestone 110 - Batch 8 implementation review and CI build ready
 
 **Date recorded:** 2026-11-28  
 **Status:** Implementation complete and CI-verified; physical-device acceptance pending.
@@ -6130,7 +6101,7 @@ The schema v3 snapshot was reconstructed from the generated CI artifact and chec
 
 ---
 
-## Milestone 117 - UI Revamp Batch 10: HoYoLAB Battle Chronicle and Enhancement Calculator Fidelity
+## Milestone 111 - UI Revamp Batch 10: HoYoLAB Battle Chronicle and Enhancement Calculator Fidelity
 
 **Date recorded:** 2026-11-29  
 **Development phase:** UI Revamp planning - Batch 10  
@@ -6184,7 +6155,7 @@ Inspect the current `main` Compose screen implementations and map them to the 12
 
 ---
 
-## Milestone 118 - Development records reconciled into Progress Milestones
+## Milestone 112 - Development records reconciled into Progress Milestones
 
 **Date recorded:** 2026-11-29  
 **Status:** Consolidation completed; source-document cleanup follows this record.
@@ -6217,7 +6188,7 @@ The earlier pending CI/device statements in the retest file are superseded by co
 - Batches 1-7 are historical completed work; Batch 7 was merged through PR #15 and device-tested.
 - Batch 8 (multi-channel data fetching) is merged in PR #16; portable account data, private Daily Note/profile data, and assets remain separate owners. No redundant coordinator or duplicate Battle Chronicle cache.
 - Batch 9 (character/weapon fidelity) is merged in PR #18 and device-accepted as above.
-- **Batch 10 is the next approved UI task:** close visual fidelity gaps for Battle Chronicle and Enhancement Calculator using the 12 HTML captures, three valid aggregate CSS sources, semantic token evidence, and native Compose implementation. Preserve existing data ownership, retrieval, catalogue, calculation safeguards, and navigation behavior. Batch 10's full approved scope, locked constraints, reference evidence, verification gates, and next action are recorded in Milestone 117 immediately above; that milestone remains authoritative.
+- **Batch 10 is the next approved UI task:** close visual fidelity gaps for Battle Chronicle and Enhancement Calculator using the 12 HTML captures, three valid aggregate CSS sources, semantic token evidence, and native Compose implementation. Preserve existing data ownership, retrieval, catalogue, calculation safeguards, and navigation behavior. Batch 10's full approved scope, locked constraints, reference evidence, verification gates, and next action are recorded in Milestone 114 immediately above; that milestone remains authoritative.
 - Batch 10 acceptance requires screen-specific reference comparison, Light/Dark and narrow-layout testing, focused tests/full CI, fresh APK evidence, and explicit physical-device acceptance. No implementation is yet claimed.
 
 ### Consolidation decision
