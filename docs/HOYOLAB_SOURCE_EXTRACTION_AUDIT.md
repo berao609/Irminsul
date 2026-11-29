@@ -2,7 +2,7 @@
 
 **Status:** Re-extraction completed against the current committed source set. App behavior and screen layouts were not changed.
 
-**Repository snapshot:** `berao609/Irminsul-codex`, branch `main`, commit `1524efb88ac27974651a111bc3ac3e859b3fb7ed` (2026-11-29).
+**Repository snapshot:** `berao609/Irminsul-codex`, branch `main`, commit `3a28d714dd9f5d44431832c52663526ca67e71cf` (2026-11-29).
 
 ## 1. Current HTML capture inventory
 
