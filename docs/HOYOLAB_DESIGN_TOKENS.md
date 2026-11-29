@@ -1,20 +1,24 @@
 # HoYoLAB Design Tokens (WebView Extract Reference)
 
-> **Approved scale policy:** Treat **1 `--gpx` = 1.dp** for layout dimensions, spacing, padding, radii, borders, and icon sizes; treat **1 `--gpx` = 1.sp** for typography (`font-size`, `line-height`, and `letter-spacing`). This is an explicit Android baseline policy, not a claim that the original runtime's `--gpx` variable was recovered. Every converted value below preserves its raw `--gpx` coefficient so the layer can be rescaled centrally later.
+> **Approved Android scale policy:** Treat **1 `--gpx` = 1.dp** for layout dimensions, spacing, padding, radii, borders, and icon sizes; treat **1 `--gpx` = 1.sp** for typography. This remains the approved native baseline.
 >
-> **Conversion:** for a CSS declaration `calc(N * var(--gpx))`, Android layout token = `N.dp`; typography token = `N.sp`. For fixed CSS pixel declarations in these extracts that do not use `--gpx`, this reference records the raw value separately and does not silently reinterpret it as a `--gpx` coefficient. Percentages, viewport units, `rem` values, and data-driven inline colors remain contextual rather than global tokens.
+> **Verified source scale:** The 12 current HTML captures set the root style to `font-size: 104.8px; --gpx: 0.01rem`. At that captured root size, 1 `--gpx` resolves to **1.048 CSS px**. The approved 1:1 dp/sp mapping is therefore an intentional Android adaptation, not literal CSS-pixel parity. Preserve raw coefficients so the native scale can be changed centrally if approved.
+>
+> For `calc(N * var(--gpx))`, record the source coefficient `N`; the approved Android token remains `N.dp` or `N.sp`. Fixed CSS px, percentages, viewport units, `rem` values, and data-driven inline colors remain contextual unless explicitly mapped. Full evidence and validation are in `docs/HOYOLAB_SOURCE_EXTRACTION_AUDIT.md`.
 
 ## Scope and evidence
 
-Inspected these five files on PR #17 branch `ui-revamp/batch-9-character-weapon-fidelity`:
+**Current authoritative re-extraction:** `main` at commit `1524efb88ac27974651a111bc3ac3e859b3fb7ed`.
 
-- `docs/m_55ae43ba.css`
-- `docs/index-page-info.html`
-- `docs/body-detail.html`
-- `docs/enhancement-calculator-body.html`
-- `docs/share-page.html`
+The current source set contains 12 HTML captures covering all five calculator states and seven Battle Chronicle/account/game-mode states, plus three committed CSS sources:
 
-The HTML files are extracted page fragments. The CSS does not define `--gpx`; the approved scale policy above supplies the Android mapping. The calculator extract is its landing/body fragment, not the calculator's character-selection, weapon-selection, or material-detail sub-pages. Those sub-page entries below are explicitly marked **shared/inferred**, not directly observed.
+- `docs/calc-all.css` — calculator aggregate stylesheet
+- `docs/batt-chronicle-all.css` — Battle Chronicle aggregate stylesheet
+- `docs/m_55ae43ba.css` — shared HoYoLAB stylesheet
+- `docs/calc-home.html`, `docs/calc-char-select.html`, `docs/calc-char-matts.html`, `docs/calc-weap-select.html`, `docs/weap-calc-matts.html`
+- `docs/battle-chro.html`, `docs/char-roster.html`, `docs/char-view.html`, `docs/explo.html`, `docs/abyss.html`, `docs/theater.html`, `docs/stygian.html`
+
+The older five-file extraction below remains useful for its original component observations, but its source-scope and missing-subpage statements are superseded by the current audit. The current captures define `--gpx` on the root HTML element; the aggregate CSS files contain the actual stylesheet declarations. Original hashed stylesheet chunks are not all retained individually, so this is a validated aggregate extraction, not a complete browser-computed-style dump. See `docs/HOYOLAB_SOURCE_EXTRACTION_AUDIT.md` for blob SHAs, validation counts, missing chunk references, and exact limitations.
 
 ## Typography
 
@@ -132,27 +136,29 @@ Colors below are CSS source values, not substitutions from the native app theme.
 | Centered flex content | `.tw-flex-center` | `display:flex; align-items:center; justify-content:center` |
 | Split row | `.tw-justify-between` | `justify-content:space-between` |
 
-### Calculator sub-screen tokens (shared / inferred)
+### Calculator sub-screen shared baselines
 
-The supplied calculator HTML contains the landing page and does **not** contain character/weapon catalogue grids or material-detail rows. Do not present their exact structure as source-observed.
+The current source set includes dedicated character selection, weapon selection, character material, and weapon material captures. The table below remains a **shared utility baseline** from common classes, not a claim that every selector tile, filter, or material row uses these exact values. Use the matching HTML/CSS selector evidence in the current extraction audit before treating a component measurement as exact.
 
 | Intended component | Shared classes available in `m_55ae43ba.css` | Safe shared baseline | Evidence status |
 |---|---|---|---|
-| Character / weapon selector tiles | `.tw-flex`, `.tw-grid`, `.tw-items-center`, `.tw-gap-2`, `.tw-rounded-lg`, `.tw-w-7`, `.tw-h-7`, `.tw-px-3` | 8.dp gap, 8.dp radius, 28.dp icon frame, 12.dp horizontal inset | Shared/inferred; no exact selector-grid column count in calculator fragment |
-| Filter chips | `.tw-rounded-full`, `.tw-px-2`, `.tw-py-1.5`, `.tw-text-xs-m`, `.tw-font-medium` | Pill radius, 8.dp horizontal and 6.dp vertical padding, 12.sp/16.sp, Medium | Shared/inferred |
-| Material rows | `.tw-flex`, `.tw-items-center`, `.tw-gap-2`, `.tw-h-[0.5px]`, `.tw-text-xs-m` | Horizontal aligned row, 8.dp gap, optional 0.5.dp divider, 12.sp/16.sp | Shared/inferred |
-| Numeric stat / quantity | `.tw-text-base-m`, `.tw-font-semibold`, `.tw-justify-between` | 16.sp/20.sp, SemiBold, split row | Shared/inferred |
+| Character / weapon selector tiles | `.tw-flex`, `.tw-grid`, `.tw-items-center`, `.tw-gap-2`, `.tw-rounded-lg`, `.tw-w-7`, `.tw-h-7`, `.tw-px-3` | 8.dp gap, 8.dp radius, 28.dp icon frame, 12.dp horizontal inset | Shared utility baseline; confirm the component's own matching selector before using as an exact measurement |
+| Filter chips | `.tw-rounded-full`, `.tw-px-2`, `.tw-py-1.5`, `.tw-text-xs-m`, `.tw-font-medium` | Pill radius, 8.dp horizontal and 6.dp vertical padding, 12.sp/16.sp, Medium | Shared utility baseline; component-specific rule requires selector confirmation |
+| Material rows | `.tw-flex`, `.tw-items-center`, `.tw-gap-2`, `.tw-h-[0.5px]`, `.tw-text-xs-m` | Horizontal aligned row, 8.dp gap, optional 0.5.dp divider, 12.sp/16.sp | Shared utility baseline; component-specific rule requires selector confirmation |
+| Numeric stat / quantity | `.tw-text-base-m`, `.tw-font-semibold`, `.tw-justify-between` | 16.sp/20.sp, SemiBold, split row | Shared utility baseline; component-specific rule requires selector confirmation |
 
-**Grid caution:** `.tw-grid-cols-2` is present in the Chronicle markup/CSS and proves a two-column grid utility. It does not prove the calculator selector uses two columns. No four-column calculator selector is present in the five extracts. Any four-column Compose layout must be a product decision, not an extracted HoYoLAB fact.
+**Grid caution:** A grid utility in shared CSS does not prove the column count of a particular calculator selector. Derive selector layout only from the calculator page's own markup and its matching CSS rule; do not transfer Chronicle grid evidence to calculator screens.
 
 ## Source gaps and interpretation rules
 
-- `--gpx` is used by the CSS but is not defined in the supplied stylesheet or HTML fragments. The 1:1 mapping is the user-approved implementation policy.
+- All 12 current HTML captures define `--gpx: 0.01rem` with root `font-size: 104.8px`. The older five-file extraction's statement that `--gpx` was undefined applies only to that historical subset.
+- The 12 captures reference 35 unique stylesheets. One shared relative stylesheet (`m_55ae43ba.css`) is retained individually; 33 relative hashed chunks are absent as separate files. The committed aggregate CSS files provide high class coverage, but do not prove every original chunk or every runtime cascade state was recovered.
+- No browser `getComputedStyle` snapshots are included. This reference records CSS declarations, HTML inline styles, and aggregate stylesheet rules; it does not claim full runtime-computed styles.
 - Some HTML inline styles use `rem`, `vw`, raw `px`, percentages, gradients, and per-region colors. These remain source-specific and are not silently normalized into global tokens.
-- Class names such as `exploration-card`, `area-item`, `prop-item`, `home-module`, and `user-card` occur in HTML, but their component-specific rules are not present in this CSS extract. Their structure is recorded, but their exact radius/padding/color is not guessed.
-- Inline region background colors and gradients represent individual game regions. They are data/art direction, not general surface tokens.
+- Data-driven region backgrounds and gradients represent individual game regions. They are not general app surface tokens.
+- The older class-specific gaps remain unresolved wherever the matching original stylesheet chunk is absent. Do not infer exact component radius, padding, or color from a class name alone.
 - This is a token reference layer only. It does not prescribe or modify any Compose screen.
 
 ## Provenance
 
-All CSS class names and raw declarations above are from `docs/m_55ae43ba.css`; component class evidence is from the named HTML fragment in the layout table. The Kotlin layer is in `app/src/main/java/com/irminsul/codex/presentation/HoYoLabTokens.kt`.
+The legacy component tables retain their original observations from `docs/m_55ae43ba.css` and the earlier extracts. The current 12-capture aggregate extraction, CSS validation, and source limitations are recorded in `docs/HOYOLAB_SOURCE_EXTRACTION_AUDIT.md`. The Kotlin layer is in `app/src/main/java/com/irminsul/codex/presentation/HoYoLabTokens.kt`.

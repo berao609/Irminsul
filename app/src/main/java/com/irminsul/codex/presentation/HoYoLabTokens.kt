@@ -8,16 +8,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * HoYoLAB WebView design tokens transcribed from docs/m_55ae43ba.css and the
- * five HTML extracts in docs/.
+ * HoYoLAB WebView design tokens transcribed from the shared stylesheet,
+ * calculator and Battle Chronicle aggregate CSS, and the 12 HTML captures
+ * under docs/. See docs/HOYOLAB_SOURCE_EXTRACTION_AUDIT.md for source hashes,
+ * extraction coverage, and unresolved external stylesheet chunks.
  *
- * Approved conversion policy: 1 --gpx = 1.dp for layout dimensions and
- * 1 --gpx = 1.sp for typography. Each value below is the original --gpx
- * coefficient under that policy. If the app later adopts another scale,
- * change this layer rather than individual screen values.
+ * Approved Android conversion policy: 1 --gpx = 1.dp for layout dimensions
+ * and 1 --gpx = 1.sp for typography. The current captures define --gpx as
+ * 0.01rem at a 104.8px root font size (1.048 CSS px); the 1:1 mapping is the
+ * approved native adaptation, not literal CSS-pixel parity.
  *
- * Tokens marked "shared/inferred" in the companion reference are not claims
- * about calculator sub-screens absent from enhancement-calculator-body.html.
+ * Values here are shared native tokens, not an exhaustive transcription of
+ * every screen-specific CSS rule or browser-computed style.
  */
 internal object HoYoLabSpacing {
     val hairline: Dp = 0.5.dp // tw-h-[0.5px]

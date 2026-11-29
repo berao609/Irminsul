@@ -1,5 +1,7 @@
 # HoYoLAB Source Extraction Inventory
 
+> **Historical snapshot notice (2026-11-29):** This inventory records the earlier five-file source set from PR #17, not the current 12-capture source set on `main`. Its statement that `--gpx` is undefined and its calculator-subpage exclusions apply only to that older source set. The current re-extraction and verified aggregate CSS sources are documented in `docs/HOYOLAB_SOURCE_EXTRACTION_AUDIT.md`.
+
 > Generated from the five supplied source extracts on PR #17 branch `ui-revamp/batch-9-character-weapon-fidelity`. This is a forensic reference companion to `HOYOLAB_DESIGN_TOKENS.md`, not a claim that every class has been reconstructed into Compose. Preserve the original extracts until this inventory has been reviewed.
 
 ## Extraction policy
