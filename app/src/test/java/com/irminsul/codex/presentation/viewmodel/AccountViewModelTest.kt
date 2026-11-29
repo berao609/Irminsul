@@ -425,7 +425,7 @@ class AccountViewModelTest {
             val credentials = FakeCredentialStore()
             val viewModel = credentialTestViewModel(credentials)
             viewModel.saveCookie("new-private-cookie").getOrThrow()
-            assertEquals("new-private-cookie", credentials.cookie)
+            assertEquals("new-private-cookie", credentials.storedCookie)
             assertEquals(1, credentials.saveCount)
             assertFalse(viewModel.uiState.value.toString().contains("new-private-cookie"))
         } finally {
@@ -441,7 +441,7 @@ class AccountViewModelTest {
             val viewModel = credentialTestViewModel(credentials)
             viewModel.loadSavedCookie().getOrThrow()
             viewModel.clearSavedCredentials().getOrThrow()
-            assertNull(credentials.cookie)
+            assertNull(credentials.storedCookie)
             assertEquals(1, credentials.clearCount)
             assertEquals(AccountExportUiState(), viewModel.uiState.value)
         } finally {
