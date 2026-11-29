@@ -449,3 +449,46 @@ This plan governs the visual migration. It does not authorize screen implementat
 - Capture before/after evidence for each migrated screen.
 - Keep the migration reversible by making focused changes and retaining semantic token boundaries.
 - Do not start Phases 1–7 until Phase 0 has passed its user-approval exit gate.
+
+
+## 17. Consolidated Native UI Interaction Standard
+
+This section absorbs the former `docs/NATIVE_UI_STANDARD.md`. It is the native implementation policy; HoYoLAB and Battle Chronicle evidence is summarized in `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md`. When the source reference and these native rules appear to conflict, follow Section 1 priorities and adapt for Android without flattening a distinctive reference screen.
+
+
+### Surface and layout rules
+
+- Borderless tonal surfaces are the default. Do not add borders, `BorderStroke`, or `OutlinedCard` to ordinary containers unless the reference or a meaningful functional distinction requires them.
+- Avoid card-in-card nesting and excessive surface depth. Prefer page background, tonal contrast, whitespace, typography, and meaningful grouping. Reference-backed compositions may use distinct surfaces when needed.
+- Repeated data should normally use flat rows, spacing, or subtle dividers rather than individual bordered cards.
+- Keep surfaces, outlines, shadows, padding, and radii purposeful. These are quality defaults, not absolute bans that override reference fidelity.
+- Use the established spacing family (4, 8, 12, 16, 20, 24, 32 dp) by default. Reference geometry may justify deviations.
+
+### Calculator interaction baseline
+
+Use the current approved calculator flow and active UI batch as the authority. General reference pattern: item selection, target setup, one calculation action, and readable material totals. Selection grids, filters, tabs, and controls are allowed only when approved for the current design. Do not reintroduce removed sorting/search/filter controls just because they appear in source captures or older standards.
+
+- Prefer touch-based selection, steppers, and concealed wheel pickers over keyboard-entry controls for app-managed numeric values when the workflow supports them.
+- Never place wheel pickers inline. Open them through a compact trigger in a modal sheet or dialog; dismiss after confirmation or outside tap.
+- Material results should be a compact, readable list with aligned required/owned/remaining values. Unknown ownership or incomplete catalog data must not be treated as zero or complete.
+- Preserve separate character talent inputs and valid ascension/level constraints. Do not fabricate rank, ownership, or material data.
+
+### Screen-specific surface defaults
+
+- **World Exploration:** region title and hierarchy on the page background; use contextual single-level tonal elements rather than an oversized enclosing card.
+- **Tools:** flat headings and entries. Avoid wrapping a calculator in a Tools card.
+- **Spiral Abyss and game modes:** use screen-specific composition and meaningful grouping. Do not force nested cards or generic tables when the reference provides another layout.
+- **Account Overview:** use as the baseline for tonal contrast, typography, whitespace, and expansion affordances, subject to the current reference direction.
+
+
+### Input, expansion, and accessibility
+
+- Avoid keyboard-opening text fields for app-managed values when a suitable native selection control exists. This is a design preference, not a blanket prohibition; text input is appropriate when the task genuinely requires it. HoYoLAB authentication remains in its dedicated WebView flow.
+- Expansion triggers should be visually restrained but have accessible descriptions and sufficiently large touch targets.
+- Sheets/dialogs must be dismissible, respect insets, and keep primary controls reachable.
+- Review all UI changes for borders, outlined containers, inline wheel pickers, and keyboard inputs; each hit is contextually reviewed rather than blindly rejected.
+- Run relevant unit/UI tests and Debug builds. CI results and physical-device acceptance are separate evidence and must be reported accurately.
+
+### Supersession
+
+The standalone `NATIVE_UI_STANDARD.md` is retired by consolidation. Its rules are integrated here with context-sensitive exceptions for high-fidelity Battle Chronicle composition and the approved ongoing calculator redesign. This section does not authorize screen changes outside the active implementation batch.
