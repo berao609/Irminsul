@@ -8,7 +8,7 @@ import com.irminsul.codex.domain.analysis.AccountIntelligenceEngine
 import com.irminsul.codex.domain.model.CharacterDevelopmentGoal
 import com.irminsul.codex.domain.repository.AccountRepository
 import com.irminsul.codex.domain.repository.AccountSnapshotStore
-import com.irminsul.codex.integration.security.CredentialStore
+import com.irminsul.codex.domain.repository.CredentialStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking

@@ -1,4 +1,4 @@
-package com.irminsul.codex.integration.security
+package com.irminsul.codex.domain.repository
 
 /**
  * Synchronous credential persistence contract.
