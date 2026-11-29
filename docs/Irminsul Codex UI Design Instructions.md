@@ -35,7 +35,7 @@ The selected direction is **very close HoYoLAB recreation**, not a loose inspira
 
 Recreate the visual and interaction intent in native Compose. Do not copy HoYoLAB source code, proprietary internals, or protected assets. Do not embed the website, load remote CSS/components, or make production UI depend on HoYoLAB availability.
 
-The captured Enhancement Calculator is the strongest currently available source for the blue/slate light and dark palette. Treat its verified values as the initial palette baseline, not as proof that every HoYoLAB screen uses identical colors. Use the captured HoYoLAB HTML and valid stylesheet evidence to resolve screen-specific details. The files `docs/hoyolab-calc-all.css` and `docs/char-roster.css` currently contain `[object Promise]` placeholders and are invalid CSS evidence; do not use them as stylesheets. The older `docs/m_55ae43ba.css` is a usable captured stylesheet reference.
+The current reference set contains five calculator HTML captures, seven Battle Chronicle HTML captures, and three valid CSS sources: `docs/calc-all.css`, `docs/batt-chronicle-all.css`, and the shared `docs/m_55ae43ba.css`. The two aggregate stylesheets are the intentional replacements for the four deleted incomplete CSS files; do not recreate or rename the old files. Use `docs/HOYOLAB_DESIGN_TOKENS.md` and `docs/HOYOLAB_SOURCE_EXTRACTION_AUDIT.md` as the token and evidence authorities. The aggregates pass structural checks and contain no `[object Promise]` placeholders. Their HTML class-token coverage is 89.6% for Calculator and 95.4% for Battle Chronicle; this is not proof of complete cascade or runtime computed-style recovery. Thirty-three original hashed stylesheet chunks are absent individually, but that does not establish that their rules are missing from the aggregate files. No browser `getComputedStyle()` snapshots exist. Preserve these limitations, verify screen-specific selectors and responsive rules before relying on them, and label unresolved behavior rather than guessing.
 
 ### 2.2 Battle Chronicle: Screen Composition Authority
 
@@ -367,15 +367,15 @@ The target is a native HoYoLAB-style Genshin companion with Battle Chronicle-lev
 
 This plan governs the visual migration. It does not authorize screen implementation before the design specification is approved. Work must proceed in dependency order; do not mix unrelated feature changes into a visual migration batch.
 
-### Phase 0 — Specification and Reference Audit (current)
+### Phase 0 — Specification and Reference Audit (completed)
 
-- Settle this document as the single project-wide design authority.
-- Reconcile the captured HoYoLAB HTML, valid CSS, and screenshots. Treat `[object Promise]` CSS captures as invalid.
-- Record confirmed palette, typography, component, density, and interaction observations; label unknowns rather than guessing.
-- Inventory current theme consumers, hard-coded colors, screen-specific palettes, shell components, and existing screenshot/test coverage.
-- No screen layouts or screen behavior may change in this phase.
+- This document is the approved project-wide design authority for the HoYoLAB visual direction and native implementation constraints.
+- The current HTML/CSS source inventory has been rechecked and token extraction rerun. The replacement aggregate CSS files are `docs/calc-all.css` and `docs/batt-chronicle-all.css`; the four earlier incomplete files were intentionally deleted and must not be recreated.
+- Confirmed token observations, source scale, palette cross-checks, class coverage, missing individual stylesheet references, and extraction limitations are recorded in `docs/HOYOLAB_DESIGN_TOKENS.md` and `docs/HOYOLAB_SOURCE_EXTRACTION_AUDIT.md`.
+- Remaining selector/cascade/runtime gaps are explicit. Missing individual stylesheet chunks are not treated as proof that their rules are absent from the aggregates; no computed-style parity is claimed.
+- The user has approved proceeding to native screen implementation using the available evidence, with unresolved details verified or labelled during implementation.
 
-**Exit gate:** user approval of this specification and migration order; reference evidence and unresolved assumptions are documented.
+**Exit gate:** Passed for the Batch 10 scope. The approved next work is native Battle Chronicle and Enhancement Calculator fidelity implementation; Phase 0 does not certify complete CSS/runtime extraction.
 
 ### Phase 1 — Global Theme Foundation
 
