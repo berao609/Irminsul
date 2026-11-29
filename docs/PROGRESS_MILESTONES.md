@@ -5073,63 +5073,42 @@ This change defers nested traversal and lazy-composes expanded array rows. A mea
 **Boundary:** Structural presentation extraction only. No performance improvement is claimed.
 
 
-## Milestone 099 - Theme Color-Scheme Presentation Extraction
+## Milestone 099 - Theme and System-Bar Presentation Extraction
 
 **Date recorded:** 2026-11-27  
 **Development phase:** Batch 6 - AUD-002 incremental UI responsibility extraction  
-**Status:** User confirmed successful CI/build and physical-device testing. Exact workflow run and artifact identifiers were not supplied in the confirmation.
+**Status:** Implemented and committed; user confirmed successful CI/build and physical-device verification for both extraction steps. Exact workflow run and artifact identifiers were not supplied.
 
 ### Objective
-Move the existing Material 3 light and dark color-scheme definitions out of MainActivity without changing theme behavior.
+
+Extract the existing Material 3 light/dark color-scheme definitions and system-bar icon-appearance side effect from MainActivity into focused presentation components without changing theme behavior.
 
 ### Implementation
-- Added `presentation/CodexThemeColors.kt` with the existing `CodexDarkColors` and `CodexLightColors` definitions.
-- MainActivity imports and applies those definitions.
-- All color values remain unchanged.
-- Theme selection, preference persistence, system-bar icon handling, and MaterialTheme ownership remain in MainActivity.
+
+- Added `presentation/CodexThemeColors.kt` with the existing `CodexDarkColors` and `CodexLightColors` definitions; all color values remain unchanged.
+- Added `presentation/CodexSystemBars.kt` to apply the existing status-bar and navigation-bar icon appearance using `WindowInsetsControllerCompat`.
+- MainActivity imports and applies the extracted color definitions and system-bar effect, supplying the existing theme state, Compose view, and Activity window.
+- Preserved the original `SideEffect` and both system-bar appearance assignments.
+- Theme selection, preference persistence, edge-to-edge setup, and MaterialTheme ownership remain outside these extracted components.
 
 ### Files changed
+
 - `app/src/main/java/com/irminsul/codex/MainActivity.kt`
 - `app/src/main/java/com/irminsul/codex/presentation/CodexThemeColors.kt`
-
-### Verification
-- Source changes are committed on `main`.
-- CI verification: pending.
-- Debug APK artifact: pending.
-- Physical-device verification: pending.
-
-### Remaining work
-Run Debug CI, inspect the resulting artifact, and verify System/Light/Dark appearance plus all existing destinations and navigation on the physical device.
-
-
-## Milestone 100 - System-Bar Appearance Presentation Extraction
-
-**Date recorded:** 2026-11-27  
-**Development phase:** Batch 6 - AUD-002 incremental UI responsibility extraction  
-**Status:** Implemented and committed; CI and physical-device verification pending.
-
-### Objective
-Move the existing system-bar icon appearance side effect out of MainActivity without changing behavior.
-
-### Implementation
-- Added `presentation/CodexSystemBars.kt` to apply the existing status-bar and navigation-bar icon appearance using `WindowInsetsControllerCompat`.
-- MainActivity supplies the existing `useDarkTheme`, current Compose view, and Activity window.
-- Preserved the original SideEffect and both appearance assignments.
-- Theme selection, preference persistence, edge-to-edge setup, and MaterialTheme ownership remain in MainActivity.
-
-### Files changed
-- `app/src/main/java/com/irminsul/codex/MainActivity.kt`
 - `app/src/main/java/com/irminsul/codex/presentation/CodexSystemBars.kt`
 
 ### Verification
-- Source changes committed on `main`.
-- CI verification: pending.
-- Debug APK artifact: pending.
-- Physical-device verification: pending.
 
-### Remaining work
-Run Debug CI, inspect the resulting artifact, and verify status/navigation bar icon contrast in System, Light, and Dark modes, plus existing navigation and account functionality.
+- Source changes are committed on `main`.
+- The user subsequently confirmed both milestones 099 and 100 were all clear, including CI/build and physical-device testing.
+- Exact CI workflow run and APK artifact identifiers were not supplied in that confirmation.
+- Device verification covered the combined System, Light, and Dark appearance behavior, including status/navigation bar icon contrast and existing app behavior, as confirmed by the user.
 
+### Closure
+
+The two extraction steps shared one presentation boundary and substantially identical verification scope. They are therefore recorded as one milestone. No implementation work or verification result has been discarded. The later app-theme composition extraction remains a separate milestone because it establishes the higher-level composition boundary over these extracted responsibilities.
+
+---
 
 ## Milestone 101 - App Theme Composition Extraction
 
@@ -5152,9 +5131,9 @@ Extract the existing app-level theme composition from MainActivity without chang
 
 ### Verification
 - Source changes committed on `main`.
-- CI verification: pending.
-- Debug APK artifact: pending.
-- Physical-device verification: pending.
+- CI run #845 passed, as recorded for this implementation.
+- The user confirmed physical-device verification.
+- Exact APK artifact identifiers were not supplied in this milestone record.
 
 ### Device checklist
 1. Verify System, Light, and Dark modes, including status/navigation bar icon contrast.
