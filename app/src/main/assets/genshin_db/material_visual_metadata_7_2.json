@@ -1,0 +1,1588 @@
+{
+  "schemaVersion": 1,
+  "gameVersion": "7.2",
+  "source": "Genshin-DB item IDs + Project Amber game asset naming convention",
+  "sourceCommit": "8e5badd60b5d894284ccc927a56c9683529d2592",
+  "iconBaseUrl": "https://api.ambr.top/assets/UI/",
+  "fallbackIconBaseUrl": "https://enka.network/ui/",
+  "entries": [
+    {
+      "id": "202",
+      "icon": "UI_ItemIcon_202",
+      "rarity": 3,
+      "raritySource": "src/data/English/materials/mora.json"
+    },
+    {
+      "id": "100022",
+      "icon": "UI_ItemIcon_100022",
+      "rarity": null
+    },
+    {
+      "id": "100023",
+      "icon": "UI_ItemIcon_100023",
+      "rarity": null
+    },
+    {
+      "id": "100024",
+      "icon": "UI_ItemIcon_100024",
+      "rarity": null
+    },
+    {
+      "id": "100025",
+      "icon": "UI_ItemIcon_100025",
+      "rarity": null
+    },
+    {
+      "id": "100027",
+      "icon": "UI_ItemIcon_100027",
+      "rarity": null
+    },
+    {
+      "id": "100028",
+      "icon": "UI_ItemIcon_100028",
+      "rarity": null
+    },
+    {
+      "id": "100029",
+      "icon": "UI_ItemIcon_100029",
+      "rarity": null
+    },
+    {
+      "id": "100030",
+      "icon": "UI_ItemIcon_100030",
+      "rarity": null
+    },
+    {
+      "id": "100031",
+      "icon": "UI_ItemIcon_100031",
+      "rarity": null
+    },
+    {
+      "id": "100033",
+      "icon": "UI_ItemIcon_100033",
+      "rarity": null
+    },
+    {
+      "id": "100034",
+      "icon": "UI_ItemIcon_100034",
+      "rarity": null
+    },
+    {
+      "id": "100055",
+      "icon": "UI_ItemIcon_100055",
+      "rarity": null
+    },
+    {
+      "id": "100056",
+      "icon": "UI_ItemIcon_100056",
+      "rarity": null
+    },
+    {
+      "id": "100058",
+      "icon": "UI_ItemIcon_100058",
+      "rarity": null
+    },
+    {
+      "id": "101201",
+      "icon": "UI_ItemIcon_101201",
+      "rarity": null
+    },
+    {
+      "id": "101202",
+      "icon": "UI_ItemIcon_101202",
+      "rarity": null
+    },
+    {
+      "id": "101203",
+      "icon": "UI_ItemIcon_101203",
+      "rarity": null
+    },
+    {
+      "id": "101204",
+      "icon": "UI_ItemIcon_101204",
+      "rarity": null
+    },
+    {
+      "id": "101205",
+      "icon": "UI_ItemIcon_101205",
+      "rarity": null
+    },
+    {
+      "id": "101206",
+      "icon": "UI_ItemIcon_101206",
+      "rarity": null
+    },
+    {
+      "id": "101207",
+      "icon": "UI_ItemIcon_101207",
+      "rarity": null
+    },
+    {
+      "id": "101208",
+      "icon": "UI_ItemIcon_101208",
+      "rarity": null
+    },
+    {
+      "id": "101209",
+      "icon": "UI_ItemIcon_101209",
+      "rarity": null
+    },
+    {
+      "id": "101213",
+      "icon": "UI_ItemIcon_101213",
+      "rarity": null
+    },
+    {
+      "id": "101214",
+      "icon": "UI_ItemIcon_101214",
+      "rarity": null
+    },
+    {
+      "id": "101215",
+      "icon": "UI_ItemIcon_101215",
+      "rarity": null
+    },
+    {
+      "id": "101217",
+      "icon": "UI_ItemIcon_101217",
+      "rarity": null
+    },
+    {
+      "id": "101220",
+      "icon": "UI_ItemIcon_101220",
+      "rarity": null
+    },
+    {
+      "id": "101222",
+      "icon": "UI_ItemIcon_101222",
+      "rarity": null
+    },
+    {
+      "id": "101223",
+      "icon": "UI_ItemIcon_101223",
+      "rarity": null
+    },
+    {
+      "id": "101224",
+      "icon": "UI_ItemIcon_101224",
+      "rarity": null
+    },
+    {
+      "id": "101225",
+      "icon": "UI_ItemIcon_101225",
+      "rarity": null
+    },
+    {
+      "id": "101232",
+      "icon": "UI_ItemIcon_101232",
+      "rarity": null
+    },
+    {
+      "id": "101235",
+      "icon": "UI_ItemIcon_101235",
+      "rarity": null
+    },
+    {
+      "id": "101236",
+      "icon": "UI_ItemIcon_101236",
+      "rarity": null
+    },
+    {
+      "id": "101237",
+      "icon": "UI_ItemIcon_101237",
+      "rarity": null
+    },
+    {
+      "id": "101238",
+      "icon": "UI_ItemIcon_101238",
+      "rarity": null
+    },
+    {
+      "id": "101239",
+      "icon": "UI_ItemIcon_101239",
+      "rarity": null
+    },
+    {
+      "id": "101240",
+      "icon": "UI_ItemIcon_101240",
+      "rarity": null
+    },
+    {
+      "id": "101241",
+      "icon": "UI_ItemIcon_101241",
+      "rarity": null
+    },
+    {
+      "id": "101247",
+      "icon": "UI_ItemIcon_101247",
+      "rarity": null
+    },
+    {
+      "id": "101248",
+      "icon": "UI_ItemIcon_101248",
+      "rarity": null
+    },
+    {
+      "id": "101249",
+      "icon": "UI_ItemIcon_101249",
+      "rarity": null
+    },
+    {
+      "id": "101250",
+      "icon": "UI_ItemIcon_101250",
+      "rarity": null
+    },
+    {
+      "id": "101252",
+      "icon": "UI_ItemIcon_101252",
+      "rarity": null
+    },
+    {
+      "id": "101253",
+      "icon": "UI_ItemIcon_101253",
+      "rarity": null
+    },
+    {
+      "id": "101254",
+      "icon": "UI_ItemIcon_101254",
+      "rarity": null
+    },
+    {
+      "id": "101255",
+      "icon": "UI_ItemIcon_101255",
+      "rarity": null
+    },
+    {
+      "id": "101257",
+      "icon": "UI_ItemIcon_101257",
+      "rarity": null
+    },
+    {
+      "id": "101261",
+      "icon": "UI_ItemIcon_101261",
+      "rarity": null
+    },
+    {
+      "id": "101263",
+      "icon": "UI_ItemIcon_101263",
+      "rarity": null
+    },
+    {
+      "id": "101268",
+      "icon": "UI_ItemIcon_101268",
+      "rarity": null
+    },
+    {
+      "id": "101269",
+      "icon": "UI_ItemIcon_101269",
+      "rarity": null
+    },
+    {
+      "id": "101272",
+      "icon": "UI_ItemIcon_101272",
+      "rarity": null
+    },
+    {
+      "id": "101273",
+      "icon": "UI_ItemIcon_101273",
+      "rarity": null
+    },
+    {
+      "id": "101275",
+      "icon": "UI_ItemIcon_101275",
+      "rarity": null
+    },
+    {
+      "id": "101276",
+      "icon": "UI_ItemIcon_101276",
+      "rarity": null
+    },
+    {
+      "id": "101277",
+      "icon": "UI_ItemIcon_101277",
+      "rarity": null
+    },
+    {
+      "id": "104101",
+      "icon": "UI_ItemIcon_104101",
+      "rarity": 2,
+      "raritySource": "src/data/English/materials/brilliantdiamondsliver.json"
+    },
+    {
+      "id": "104102",
+      "icon": "UI_ItemIcon_104102",
+      "rarity": 3,
+      "raritySource": "src/data/English/materials/brilliantdiamondfragment.json"
+    },
+    {
+      "id": "104103",
+      "icon": "UI_ItemIcon_104103",
+      "rarity": null
+    },
+    {
+      "id": "104104",
+      "icon": "UI_ItemIcon_104104",
+      "rarity": null
+    },
+    {
+      "id": "104111",
+      "icon": "UI_ItemIcon_104111",
+      "rarity": null
+    },
+    {
+      "id": "104112",
+      "icon": "UI_ItemIcon_104112",
+      "rarity": null
+    },
+    {
+      "id": "104113",
+      "icon": "UI_ItemIcon_104113",
+      "rarity": null
+    },
+    {
+      "id": "104114",
+      "icon": "UI_ItemIcon_104114",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/agnidusagategemstone.json"
+    },
+    {
+      "id": "104121",
+      "icon": "UI_ItemIcon_104121",
+      "rarity": null
+    },
+    {
+      "id": "104122",
+      "icon": "UI_ItemIcon_104122",
+      "rarity": null
+    },
+    {
+      "id": "104123",
+      "icon": "UI_ItemIcon_104123",
+      "rarity": null
+    },
+    {
+      "id": "104124",
+      "icon": "UI_ItemIcon_104124",
+      "rarity": null
+    },
+    {
+      "id": "104131",
+      "icon": "UI_ItemIcon_104131",
+      "rarity": null
+    },
+    {
+      "id": "104132",
+      "icon": "UI_ItemIcon_104132",
+      "rarity": null
+    },
+    {
+      "id": "104133",
+      "icon": "UI_ItemIcon_104133",
+      "rarity": null
+    },
+    {
+      "id": "104134",
+      "icon": "UI_ItemIcon_104134",
+      "rarity": null
+    },
+    {
+      "id": "104141",
+      "icon": "UI_ItemIcon_104141",
+      "rarity": null
+    },
+    {
+      "id": "104142",
+      "icon": "UI_ItemIcon_104142",
+      "rarity": null
+    },
+    {
+      "id": "104143",
+      "icon": "UI_ItemIcon_104143",
+      "rarity": null
+    },
+    {
+      "id": "104144",
+      "icon": "UI_ItemIcon_104144",
+      "rarity": null
+    },
+    {
+      "id": "104151",
+      "icon": "UI_ItemIcon_104151",
+      "rarity": null
+    },
+    {
+      "id": "104152",
+      "icon": "UI_ItemIcon_104152",
+      "rarity": null
+    },
+    {
+      "id": "104153",
+      "icon": "UI_ItemIcon_104153",
+      "rarity": null
+    },
+    {
+      "id": "104154",
+      "icon": "UI_ItemIcon_104154",
+      "rarity": null
+    },
+    {
+      "id": "104161",
+      "icon": "UI_ItemIcon_104161",
+      "rarity": null
+    },
+    {
+      "id": "104162",
+      "icon": "UI_ItemIcon_104162",
+      "rarity": null
+    },
+    {
+      "id": "104163",
+      "icon": "UI_ItemIcon_104163",
+      "rarity": null
+    },
+    {
+      "id": "104164",
+      "icon": "UI_ItemIcon_104164",
+      "rarity": null
+    },
+    {
+      "id": "104171",
+      "icon": "UI_ItemIcon_104171",
+      "rarity": null
+    },
+    {
+      "id": "104172",
+      "icon": "UI_ItemIcon_104172",
+      "rarity": null
+    },
+    {
+      "id": "104173",
+      "icon": "UI_ItemIcon_104173",
+      "rarity": null
+    },
+    {
+      "id": "104174",
+      "icon": "UI_ItemIcon_104174",
+      "rarity": null
+    },
+    {
+      "id": "104301",
+      "icon": "UI_ItemIcon_104301",
+      "rarity": null
+    },
+    {
+      "id": "104302",
+      "icon": "UI_ItemIcon_104302",
+      "rarity": null
+    },
+    {
+      "id": "104303",
+      "icon": "UI_ItemIcon_104303",
+      "rarity": null
+    },
+    {
+      "id": "104304",
+      "icon": "UI_ItemIcon_104304",
+      "rarity": null
+    },
+    {
+      "id": "104305",
+      "icon": "UI_ItemIcon_104305",
+      "rarity": null
+    },
+    {
+      "id": "104306",
+      "icon": "UI_ItemIcon_104306",
+      "rarity": null
+    },
+    {
+      "id": "104307",
+      "icon": "UI_ItemIcon_104307",
+      "rarity": null
+    },
+    {
+      "id": "104308",
+      "icon": "UI_ItemIcon_104308",
+      "rarity": null
+    },
+    {
+      "id": "104309",
+      "icon": "UI_ItemIcon_104309",
+      "rarity": null
+    },
+    {
+      "id": "104310",
+      "icon": "UI_ItemIcon_104310",
+      "rarity": null
+    },
+    {
+      "id": "104311",
+      "icon": "UI_ItemIcon_104311",
+      "rarity": null
+    },
+    {
+      "id": "104312",
+      "icon": "UI_ItemIcon_104312",
+      "rarity": null
+    },
+    {
+      "id": "104313",
+      "icon": "UI_ItemIcon_104313",
+      "rarity": null
+    },
+    {
+      "id": "104314",
+      "icon": "UI_ItemIcon_104314",
+      "rarity": null
+    },
+    {
+      "id": "104315",
+      "icon": "UI_ItemIcon_104315",
+      "rarity": null
+    },
+    {
+      "id": "104316",
+      "icon": "UI_ItemIcon_104316",
+      "rarity": null
+    },
+    {
+      "id": "104317",
+      "icon": "UI_ItemIcon_104317",
+      "rarity": null
+    },
+    {
+      "id": "104318",
+      "icon": "UI_ItemIcon_104318",
+      "rarity": null
+    },
+    {
+      "id": "104319",
+      "icon": "UI_ItemIcon_104319",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/crownofinsight.json"
+    },
+    {
+      "id": "104320",
+      "icon": "UI_ItemIcon_104320",
+      "rarity": null
+    },
+    {
+      "id": "104321",
+      "icon": "UI_ItemIcon_104321",
+      "rarity": null
+    },
+    {
+      "id": "104322",
+      "icon": "UI_ItemIcon_104322",
+      "rarity": null
+    },
+    {
+      "id": "104323",
+      "icon": "UI_ItemIcon_104323",
+      "rarity": null
+    },
+    {
+      "id": "104324",
+      "icon": "UI_ItemIcon_104324",
+      "rarity": null
+    },
+    {
+      "id": "104325",
+      "icon": "UI_ItemIcon_104325",
+      "rarity": null
+    },
+    {
+      "id": "104326",
+      "icon": "UI_ItemIcon_104326",
+      "rarity": null
+    },
+    {
+      "id": "104327",
+      "icon": "UI_ItemIcon_104327",
+      "rarity": null
+    },
+    {
+      "id": "104328",
+      "icon": "UI_ItemIcon_104328",
+      "rarity": null
+    },
+    {
+      "id": "104329",
+      "icon": "UI_ItemIcon_104329",
+      "rarity": null
+    },
+    {
+      "id": "104330",
+      "icon": "UI_ItemIcon_104330",
+      "rarity": null
+    },
+    {
+      "id": "104331",
+      "icon": "UI_ItemIcon_104331",
+      "rarity": null
+    },
+    {
+      "id": "104332",
+      "icon": "UI_ItemIcon_104332",
+      "rarity": null
+    },
+    {
+      "id": "104333",
+      "icon": "UI_ItemIcon_104333",
+      "rarity": null
+    },
+    {
+      "id": "104334",
+      "icon": "UI_ItemIcon_104334",
+      "rarity": null
+    },
+    {
+      "id": "104335",
+      "icon": "UI_ItemIcon_104335",
+      "rarity": null
+    },
+    {
+      "id": "104336",
+      "icon": "UI_ItemIcon_104336",
+      "rarity": null
+    },
+    {
+      "id": "104337",
+      "icon": "UI_ItemIcon_104337",
+      "rarity": null
+    },
+    {
+      "id": "104338",
+      "icon": "UI_ItemIcon_104338",
+      "rarity": null
+    },
+    {
+      "id": "104339",
+      "icon": "UI_ItemIcon_104339",
+      "rarity": null
+    },
+    {
+      "id": "104340",
+      "icon": "UI_ItemIcon_104340",
+      "rarity": null
+    },
+    {
+      "id": "104341",
+      "icon": "UI_ItemIcon_104341",
+      "rarity": null
+    },
+    {
+      "id": "104342",
+      "icon": "UI_ItemIcon_104342",
+      "rarity": null
+    },
+    {
+      "id": "104343",
+      "icon": "UI_ItemIcon_104343",
+      "rarity": null
+    },
+    {
+      "id": "104344",
+      "icon": "UI_ItemIcon_104344",
+      "rarity": null
+    },
+    {
+      "id": "104345",
+      "icon": "UI_ItemIcon_104345",
+      "rarity": null
+    },
+    {
+      "id": "104346",
+      "icon": "UI_ItemIcon_104346",
+      "rarity": null
+    },
+    {
+      "id": "104347",
+      "icon": "UI_ItemIcon_104347",
+      "rarity": null
+    },
+    {
+      "id": "104348",
+      "icon": "UI_ItemIcon_104348",
+      "rarity": null
+    },
+    {
+      "id": "104349",
+      "icon": "UI_ItemIcon_104349",
+      "rarity": null
+    },
+    {
+      "id": "104350",
+      "icon": "UI_ItemIcon_104350",
+      "rarity": null
+    },
+    {
+      "id": "104351",
+      "icon": "UI_ItemIcon_104351",
+      "rarity": null
+    },
+    {
+      "id": "104352",
+      "icon": "UI_ItemIcon_104352",
+      "rarity": null
+    },
+    {
+      "id": "104353",
+      "icon": "UI_ItemIcon_104353",
+      "rarity": null
+    },
+    {
+      "id": "104354",
+      "icon": "UI_ItemIcon_104354",
+      "rarity": null
+    },
+    {
+      "id": "104355",
+      "icon": "UI_ItemIcon_104355",
+      "rarity": null
+    },
+    {
+      "id": "104356",
+      "icon": "UI_ItemIcon_104356",
+      "rarity": null
+    },
+    {
+      "id": "104357",
+      "icon": "UI_ItemIcon_104357",
+      "rarity": null
+    },
+    {
+      "id": "104358",
+      "icon": "UI_ItemIcon_104358",
+      "rarity": null
+    },
+    {
+      "id": "104359",
+      "icon": "UI_ItemIcon_104359",
+      "rarity": null
+    },
+    {
+      "id": "104360",
+      "icon": "UI_ItemIcon_104360",
+      "rarity": null
+    },
+    {
+      "id": "104361",
+      "icon": "UI_ItemIcon_104361",
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/philosophiesofelysium.json"
+    },
+    {
+      "id": "104365",
+      "icon": "UI_ItemIcon_104365",
+      "rarity": null
+    },
+    {
+      "id": "104366",
+      "icon": "UI_ItemIcon_104366",
+      "rarity": null
+    },
+    {
+      "id": "104367",
+      "icon": "UI_ItemIcon_104367",
+      "rarity": null
+    },
+    {
+      "id": "104368",
+      "icon": "UI_ItemIcon_104368",
+      "rarity": null
+    },
+    {
+      "id": "104369",
+      "icon": "UI_ItemIcon_104369",
+      "rarity": null
+    },
+    {
+      "id": "104370",
+      "icon": "UI_ItemIcon_104370",
+      "rarity": null
+    },
+    {
+      "id": "104371",
+      "icon": "UI_ItemIcon_104371",
+      "rarity": null
+    },
+    {
+      "id": "104372",
+      "icon": "UI_ItemIcon_104372",
+      "rarity": null
+    },
+    {
+      "id": "104373",
+      "icon": "UI_ItemIcon_104373",
+      "rarity": null
+    },
+    {
+      "id": "112002",
+      "icon": "UI_ItemIcon_112002",
+      "rarity": null
+    },
+    {
+      "id": "112003",
+      "icon": "UI_ItemIcon_112003",
+      "rarity": null
+    },
+    {
+      "id": "112004",
+      "icon": "UI_ItemIcon_112004",
+      "rarity": null
+    },
+    {
+      "id": "112005",
+      "icon": "UI_ItemIcon_112005",
+      "rarity": 1,
+      "raritySource": "src/data/English/materials/damagedmask.json"
+    },
+    {
+      "id": "112008",
+      "icon": "UI_ItemIcon_112008",
+      "rarity": null
+    },
+    {
+      "id": "112009",
+      "icon": "UI_ItemIcon_112009",
+      "rarity": null
+    },
+    {
+      "id": "112010",
+      "icon": "UI_ItemIcon_112010",
+      "rarity": null
+    },
+    {
+      "id": "112011",
+      "icon": "UI_ItemIcon_112011",
+      "rarity": null
+    },
+    {
+      "id": "112012",
+      "icon": "UI_ItemIcon_112012",
+      "rarity": null
+    },
+    {
+      "id": "112013",
+      "icon": "UI_ItemIcon_112013",
+      "rarity": null
+    },
+    {
+      "id": "112032",
+      "icon": "UI_ItemIcon_112032",
+      "rarity": null
+    },
+    {
+      "id": "112033",
+      "icon": "UI_ItemIcon_112033",
+      "rarity": null
+    },
+    {
+      "id": "112034",
+      "icon": "UI_ItemIcon_112034",
+      "rarity": null
+    },
+    {
+      "id": "112035",
+      "icon": "UI_ItemIcon_112035",
+      "rarity": null
+    },
+    {
+      "id": "112036",
+      "icon": "UI_ItemIcon_112036",
+      "rarity": null
+    },
+    {
+      "id": "112037",
+      "icon": "UI_ItemIcon_112037",
+      "rarity": null
+    },
+    {
+      "id": "112038",
+      "icon": "UI_ItemIcon_112038",
+      "rarity": null
+    },
+    {
+      "id": "112039",
+      "icon": "UI_ItemIcon_112039",
+      "rarity": null
+    },
+    {
+      "id": "112040",
+      "icon": "UI_ItemIcon_112040",
+      "rarity": null
+    },
+    {
+      "id": "112044",
+      "icon": "UI_ItemIcon_112044",
+      "rarity": null
+    },
+    {
+      "id": "112045",
+      "icon": "UI_ItemIcon_112045",
+      "rarity": null
+    },
+    {
+      "id": "112046",
+      "icon": "UI_ItemIcon_112046",
+      "rarity": null
+    },
+    {
+      "id": "112053",
+      "icon": "UI_ItemIcon_112053",
+      "rarity": null
+    },
+    {
+      "id": "112054",
+      "icon": "UI_ItemIcon_112054",
+      "rarity": null
+    },
+    {
+      "id": "112055",
+      "icon": "UI_ItemIcon_112055",
+      "rarity": null
+    },
+    {
+      "id": "112059",
+      "icon": "UI_ItemIcon_112059",
+      "rarity": null
+    },
+    {
+      "id": "112060",
+      "icon": "UI_ItemIcon_112060",
+      "rarity": null
+    },
+    {
+      "id": "112061",
+      "icon": "UI_ItemIcon_112061",
+      "rarity": null
+    },
+    {
+      "id": "112065",
+      "icon": "UI_ItemIcon_112065",
+      "rarity": null
+    },
+    {
+      "id": "112066",
+      "icon": "UI_ItemIcon_112066",
+      "rarity": null
+    },
+    {
+      "id": "112067",
+      "icon": "UI_ItemIcon_112067",
+      "rarity": null
+    },
+    {
+      "id": "112080",
+      "icon": "UI_ItemIcon_112080",
+      "rarity": null
+    },
+    {
+      "id": "112081",
+      "icon": "UI_ItemIcon_112081",
+      "rarity": null
+    },
+    {
+      "id": "112082",
+      "icon": "UI_ItemIcon_112082",
+      "rarity": null
+    },
+    {
+      "id": "112083",
+      "icon": "UI_ItemIcon_112083",
+      "rarity": null
+    },
+    {
+      "id": "112084",
+      "icon": "UI_ItemIcon_112084",
+      "rarity": null
+    },
+    {
+      "id": "112085",
+      "icon": "UI_ItemIcon_112085",
+      "rarity": null
+    },
+    {
+      "id": "112101",
+      "icon": "UI_ItemIcon_112101",
+      "rarity": null
+    },
+    {
+      "id": "112102",
+      "icon": "UI_ItemIcon_112102",
+      "rarity": null
+    },
+    {
+      "id": "112103",
+      "icon": "UI_ItemIcon_112103",
+      "rarity": null
+    },
+    {
+      "id": "112104",
+      "icon": "UI_ItemIcon_112104",
+      "rarity": null
+    },
+    {
+      "id": "112105",
+      "icon": "UI_ItemIcon_112105",
+      "rarity": null
+    },
+    {
+      "id": "112106",
+      "icon": "UI_ItemIcon_112106",
+      "rarity": null
+    },
+    {
+      "id": "112122",
+      "icon": "UI_ItemIcon_112122",
+      "rarity": null
+    },
+    {
+      "id": "112123",
+      "icon": "UI_ItemIcon_112123",
+      "rarity": null
+    },
+    {
+      "id": "112124",
+      "icon": "UI_ItemIcon_112124",
+      "rarity": null
+    },
+    {
+      "id": "112125",
+      "icon": "UI_ItemIcon_112125",
+      "rarity": null
+    },
+    {
+      "id": "112126",
+      "icon": "UI_ItemIcon_112126",
+      "rarity": null
+    },
+    {
+      "id": "112127",
+      "icon": "UI_ItemIcon_112127",
+      "rarity": null
+    },
+    {
+      "id": "112146",
+      "icon": "UI_ItemIcon_112146",
+      "rarity": null
+    },
+    {
+      "id": "112147",
+      "icon": "UI_ItemIcon_112147",
+      "rarity": null
+    },
+    {
+      "id": "112148",
+      "icon": "UI_ItemIcon_112148",
+      "rarity": null
+    },
+    {
+      "id": "112149",
+      "icon": "UI_ItemIcon_112149",
+      "rarity": null
+    },
+    {
+      "id": "112150",
+      "icon": "UI_ItemIcon_112150",
+      "rarity": null
+    },
+    {
+      "id": "112151",
+      "icon": "UI_ItemIcon_112151",
+      "rarity": null
+    },
+    {
+      "id": "113001",
+      "icon": "UI_ItemIcon_113001",
+      "rarity": null
+    },
+    {
+      "id": "113002",
+      "icon": "UI_ItemIcon_113002",
+      "rarity": null
+    },
+    {
+      "id": "113003",
+      "icon": "UI_ItemIcon_113003",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/dvalinsplume.json"
+    },
+    {
+      "id": "113004",
+      "icon": "UI_ItemIcon_113004",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/dvalinsclaw.json"
+    },
+    {
+      "id": "113005",
+      "icon": "UI_ItemIcon_113005",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/dvalinssigh.json"
+    },
+    {
+      "id": "113006",
+      "icon": "UI_ItemIcon_113006",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/tailofboreas.json"
+    },
+    {
+      "id": "113007",
+      "icon": "UI_ItemIcon_113007",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/ringofboreas.json"
+    },
+    {
+      "id": "113009",
+      "icon": "UI_ItemIcon_113009",
+      "rarity": null
+    },
+    {
+      "id": "113010",
+      "icon": "UI_ItemIcon_113010",
+      "rarity": null
+    },
+    {
+      "id": "113011",
+      "icon": "UI_ItemIcon_113011",
+      "rarity": null
+    },
+    {
+      "id": "113012",
+      "icon": "UI_ItemIcon_113012",
+      "rarity": null
+    },
+    {
+      "id": "113013",
+      "icon": "UI_ItemIcon_113013",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/tuskofmonoceroscaeli.json"
+    },
+    {
+      "id": "113014",
+      "icon": "UI_ItemIcon_113014",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/shardofafoullegacy.json"
+    },
+    {
+      "id": "113015",
+      "icon": "UI_ItemIcon_113015",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/shadowofthewarrior.json"
+    },
+    {
+      "id": "113016",
+      "icon": "UI_ItemIcon_113016",
+      "rarity": null
+    },
+    {
+      "id": "113018",
+      "icon": "UI_ItemIcon_113018",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/bloodjadebranch.json"
+    },
+    {
+      "id": "113019",
+      "icon": "UI_ItemIcon_113019",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/gildedscale.json"
+    },
+    {
+      "id": "113020",
+      "icon": "UI_ItemIcon_113020",
+      "rarity": null
+    },
+    {
+      "id": "113022",
+      "icon": "UI_ItemIcon_113022",
+      "rarity": null
+    },
+    {
+      "id": "113023",
+      "icon": "UI_ItemIcon_113023",
+      "rarity": null
+    },
+    {
+      "id": "113024",
+      "icon": "UI_ItemIcon_113024",
+      "rarity": null
+    },
+    {
+      "id": "113025",
+      "icon": "UI_ItemIcon_113025",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/moltenmoment.json"
+    },
+    {
+      "id": "113026",
+      "icon": "UI_ItemIcon_113026",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/hellfirebutterfly.json"
+    },
+    {
+      "id": "113027",
+      "icon": "UI_ItemIcon_113027",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/ashenheart.json"
+    },
+    {
+      "id": "113028",
+      "icon": "UI_ItemIcon_113028",
+      "rarity": null
+    },
+    {
+      "id": "113029",
+      "icon": "UI_ItemIcon_113029",
+      "rarity": null
+    },
+    {
+      "id": "113030",
+      "icon": "UI_ItemIcon_113030",
+      "rarity": null
+    },
+    {
+      "id": "113031",
+      "icon": "UI_ItemIcon_113031",
+      "rarity": null
+    },
+    {
+      "id": "113032",
+      "icon": "UI_ItemIcon_113032",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/mudraofthemaleficgeneral.json"
+    },
+    {
+      "id": "113033",
+      "icon": "UI_ItemIcon_113033",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/tearsofthecalamitousgod.json"
+    },
+    {
+      "id": "113034",
+      "icon": "UI_ItemIcon_113034",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/themeaningofaeons.json"
+    },
+    {
+      "id": "113035",
+      "icon": "UI_ItemIcon_113035",
+      "rarity": null
+    },
+    {
+      "id": "113036",
+      "icon": "UI_ItemIcon_113036",
+      "rarity": null
+    },
+    {
+      "id": "113037",
+      "icon": "UI_ItemIcon_113037",
+      "rarity": null
+    },
+    {
+      "id": "113038",
+      "icon": "UI_ItemIcon_113038",
+      "rarity": null
+    },
+    {
+      "id": "113039",
+      "icon": "UI_ItemIcon_113039",
+      "rarity": null
+    },
+    {
+      "id": "113040",
+      "icon": "UI_ItemIcon_113040",
+      "rarity": null
+    },
+    {
+      "id": "113041",
+      "icon": "UI_ItemIcon_113041",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/puppetstrings.json"
+    },
+    {
+      "id": "113042",
+      "icon": "UI_ItemIcon_113042",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/mirrorofmushin.json"
+    },
+    {
+      "id": "113043",
+      "icon": "UI_ItemIcon_113043",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/dakasbell.json"
+    },
+    {
+      "id": "113044",
+      "icon": "UI_ItemIcon_113044",
+      "rarity": null
+    },
+    {
+      "id": "113045",
+      "icon": "UI_ItemIcon_113045",
+      "rarity": null
+    },
+    {
+      "id": "113046",
+      "icon": "UI_ItemIcon_113046",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/worldspanfern.json"
+    },
+    {
+      "id": "113047",
+      "icon": "UI_ItemIcon_113047",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/primordialgreenbloom.json"
+    },
+    {
+      "id": "113048",
+      "icon": "UI_ItemIcon_113048",
+      "rarity": 5
+    },
+    {
+      "id": "113049",
+      "icon": "UI_ItemIcon_113049",
+      "rarity": null
+    },
+    {
+      "id": "113050",
+      "icon": "UI_ItemIcon_113050",
+      "rarity": null
+    },
+    {
+      "id": "113051",
+      "icon": "UI_ItemIcon_113051",
+      "rarity": null
+    },
+    {
+      "id": "113052",
+      "icon": "UI_ItemIcon_113052",
+      "rarity": null
+    },
+    {
+      "id": "113053",
+      "icon": "UI_ItemIcon_113053",
+      "rarity": null
+    },
+    {
+      "id": "113054",
+      "icon": "UI_ItemIcon_113054",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/lightlesssilkstring.json"
+    },
+    {
+      "id": "113055",
+      "icon": "UI_ItemIcon_113055",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/lightlesseyeofthemaelstrom.json"
+    },
+    {
+      "id": "113056",
+      "icon": "UI_ItemIcon_113056",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/lightlessmass.json"
+    },
+    {
+      "id": "113057",
+      "icon": "UI_ItemIcon_113057",
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/waterthatfailedtotranscend.json"
+    },
+    {
+      "id": "113058",
+      "icon": "UI_ItemIcon_113058",
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/cloudseamscale.json"
+    },
+    {
+      "id": "113059",
+      "icon": "UI_ItemIcon_113059",
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/fragmentofagoldenmelody.json"
+    },
+    {
+      "id": "113060",
+      "icon": "UI_ItemIcon_113060",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/fadingcandle.json"
+    },
+    {
+      "id": "113061",
+      "icon": "UI_ItemIcon_113061",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/silkenfeather.json"
+    },
+    {
+      "id": "113062",
+      "icon": "UI_ItemIcon_113062",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/denialandjudgment.json"
+    },
+    {
+      "id": "113064",
+      "icon": "UI_ItemIcon_113064",
+      "rarity": null
+    },
+    {
+      "id": "113065",
+      "icon": "UI_ItemIcon_113065",
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/overripeflamegranate.json"
+    },
+    {
+      "id": "113066",
+      "icon": "UI_ItemIcon_113066",
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/goldinscribedsecretsourcecore.json"
+    },
+    {
+      "id": "113067",
+      "icon": "UI_ItemIcon_113067",
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/ensnaringgaze.json"
+    },
+    {
+      "id": "113068",
+      "icon": "UI_ItemIcon_113068",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/erodedhorn.json"
+    },
+    {
+      "id": "113069",
+      "icon": "UI_ItemIcon_113069",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/erodedsunfire.json"
+    },
+    {
+      "id": "113070",
+      "icon": "UI_ItemIcon_113070",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/erodedscalefeather.json"
+    },
+    {
+      "id": "113071",
+      "icon": "UI_ItemIcon_113071",
+      "rarity": null
+    },
+    {
+      "id": "113072",
+      "icon": "UI_ItemIcon_113072",
+      "rarity": null
+    },
+    {
+      "id": "113073",
+      "icon": "UI_ItemIcon_113073",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/ascendedsampleknight.json"
+    },
+    {
+      "id": "113074",
+      "icon": "UI_ItemIcon_113074",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/ascendedsamplerook.json"
+    },
+    {
+      "id": "113076",
+      "icon": "UI_ItemIcon_113076",
+      "rarity": null
+    },
+    {
+      "id": "113077",
+      "icon": "UI_ItemIcon_113077",
+      "rarity": null
+    },
+    {
+      "id": "113078",
+      "icon": "UI_ItemIcon_113078",
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/lightbearingscalefeather.json"
+    },
+    {
+      "id": "113079",
+      "icon": "UI_ItemIcon_113079",
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/radiantantler.json"
+    },
+    {
+      "id": "113080",
+      "icon": "UI_ItemIcon_113080",
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/cyclicmilitarykuuvahkicore.json"
+    },
+    {
+      "id": "113081",
+      "icon": "UI_ItemIcon_113081",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/maskofthevirtuousdoctor.json"
+    },
+    {
+      "id": "113082",
+      "icon": "UI_ItemIcon_113082",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/madmansrestraint.json"
+    },
+    {
+      "id": "113083",
+      "icon": "UI_ItemIcon_113083",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/elixiroftheheretic.json"
+    },
+    {
+      "id": "113084",
+      "icon": "UI_ItemIcon_113084",
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/remnantofthedreadwing.json"
+    },
+    {
+      "id": "113085",
+      "icon": "UI_ItemIcon_113085",
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/prismaticseveredtail.json"
+    },
+    {
+      "id": "113086",
+      "icon": "UI_ItemIcon_113086",
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/plumeofthefallenwatcher.json"
+    },
+    {
+      "id": "113087",
+      "icon": "UI_ItemIcon_113087",
+      "rarity": null
+    },
+    {
+      "id": "113088",
+      "icon": "UI_ItemIcon_113088",
+      "rarity": null
+    },
+    {
+      "id": "113089",
+      "icon": "UI_ItemIcon_113089",
+      "rarity": 5,
+      "raritySource": "src/data/English/materials/profanedsprout.json"
+    },
+    {
+      "id": "113090",
+      "icon": "UI_ItemIcon_113090",
+      "rarity": null
+    },
+    {
+      "id": "113091",
+      "icon": "UI_ItemIcon_113091",
+      "rarity": null
+    },
+    {
+      "id": "113092",
+      "icon": "UI_ItemIcon_113092",
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/vagabondscrackedarmor.json"
+    },
+    {
+      "id": "113093",
+      "icon": "UI_ItemIcon_113093",
+      "rarity": 4,
+      "raritySource": "src/data/English/materials/shatteredstabilityanchor.json"
+    }
+  ],
+  "rarityVerification": "Only entries with raritySource have explicit rarity verified against the pinned Genshin-DB item record. Null rarity remains intentionally unknown."
+}
