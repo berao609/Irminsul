@@ -24,16 +24,16 @@ This document is the active sequence for the UI Revamp. Completed batch numbers 
 
 #### Authoritative reference set
 
-- Token analysis: `docs/HOYOLAB_DESIGN_TOKENS.md`.
-- Extraction validation and limitations: `docs/HOYOLAB_SOURCE_EXTRACTION_AUDIT.md`.
+- Token analysis: `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md`.
+- Extraction validation and limitations: `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md`.
 - Calculator HTML: `docs/calc-home.html`, `docs/calc-char-select.html`, `docs/calc-char-matts.html`, `docs/calc-weap-select.html`, `docs/weap-calc-matts.html`.
 - Battle Chronicle HTML: `docs/battle-chro.html`, `docs/char-roster.html`, `docs/char-view.html`, `docs/explo.html`, `docs/abyss.html`, `docs/theater.html`, `docs/stygian.html`.
 - Calculator aggregate stylesheet: `docs/calc-all.css`.
 - Battle Chronicle aggregate stylesheet: `docs/batt-chronicle-all.css`.
 - Shared stylesheet: `docs/m_55ae43ba.css`.
 - Project-wide design authority: `docs/Irminsul Codex UI Design Instructions.md`.
-- Native interaction/surface constraints: `docs/NATIVE_UI_STANDARD.md`.
-- Existing Chronicle composition analysis: `docs/BATTLE_CHRONICLE_REFERENCE_ANALYSIS.md`.
+- Native interaction/surface constraints: `docs/Irminsul Codex UI Design Instructions.md`.
+- Existing Chronicle composition analysis: `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md`.
 - Existing calculator retest feedback and user acceptance constraints: `docs/BATCH9_ENHANCEMENT_CALCULATOR_RETEST_FEEDBACK.md`.
 
 The deleted files `hoyolab-calc-all.css`, `char-roster.css`, `explo.css`, and `game-modes.css` are intentionally not part of the source set. Do not recreate them or rename the aggregate replacements.
@@ -77,7 +77,7 @@ Requirements:
 
 #### Token and source-evidence rules
 
-- Use `docs/HOYOLAB_DESIGN_TOKENS.md` for extracted semantic roles and raw `--gpx` coefficients. The approved Android adaptation remains 1 `--gpx` = 1.dp for layout and 1.sp for typography; this is intentionally not literal CSS-pixel parity. Preserve raw coefficients in token mapping.
+- Use `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md` for extracted semantic roles and raw `--gpx` coefficients. The approved Android adaptation remains 1 `--gpx` = 1.dp for layout and 1.sp for typography; this is intentionally not literal CSS-pixel parity. Preserve raw coefficients in token mapping.
 - The current source set contains 12 HTML captures and three valid CSS files. The aggregate files have no `[object Promise]` placeholders and passed structural checks.
 - Aggregate-to-HTML class-token coverage is 89.6% for the five calculator captures (285/318 classes) and 95.4% for the seven Chronicle captures (783/821 classes). These are coverage indicators, not proof of full selector activation or runtime computed-style parity.
 - Thirty-three original hashed CSS chunks are not retained as individual files. Their absence as separate files does **not** prove their rules are absent from the aggregate stylesheets. Do not claim exact source completeness without direct source-to-aggregate comparison.
@@ -97,7 +97,7 @@ Requirements:
 #### Scope boundaries and acceptance
 
 - UI/presentation fidelity only unless a narrowly required state/presentation adapter is justified by inspection. No speculative endpoint, new backend, Room schema change, duplicate account cache, new asset pipeline, or unrelated architecture refactor.
-- Preserve the native UI rules in `docs/NATIVE_UI_STANDARD.md`: borderless tonal surfaces, no card-in-card nesting, flat dense lists, no keyboard-triggering app inputs, concealed wheel pickers, and subdued centered expansion affordances.
+- Preserve the native UI rules in `docs/Irminsul Codex UI Design Instructions.md`: borderless tonal surfaces, no card-in-card nesting, flat dense lists, prefer touch-first controls where appropriate, concealed wheel pickers, and accessible expansion affordances; exceptions are context-sensitive.
 - Preserve current platform/toolchain, signing, persistence, data-export, and account-retrieval behavior.
 - Acceptance requires: reference-backed screen structure and tokens; no data/functionality regression; tests and CI passing; Debug APK artifact verified; and explicit user device confirmation. CI and device acceptance are separate gates.
 
