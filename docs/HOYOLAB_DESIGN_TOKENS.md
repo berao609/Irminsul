@@ -8,7 +8,7 @@
 
 ## Scope and evidence
 
-**Current authoritative re-extraction:** `main` at commit `1524efb88ac27974651a111bc3ac3e859b3fb7ed`.
+**Current authoritative re-extraction:** `main` at commit `3a28d714dd9f5d44431832c52663526ca67e71cf`.
 
 The current source set contains 12 HTML captures covering all five calculator states and seven Battle Chronicle/account/game-mode states, plus three committed CSS sources:
 
