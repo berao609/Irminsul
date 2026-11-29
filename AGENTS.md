@@ -41,7 +41,7 @@ Default branch: main
 Read `AGENTS.md` first. Then read only the repository files required for the active task:
 
 - **All tasks:** Inspect the exact source files, tests, and config files that the change can affect. Check the current branch and recent commits before editing.
-- **Product behavior or UI:** Read the relevant `README.md` sections for implemented behavior, navigation, and limits. Read `docs/NATIVE_UI_STANDARD.md` for UI rules. Read `docs/SPECS.md` when the task changes agreed product behavior, architecture, data ownership, privacy, or technical boundaries.
+- **Product behavior or UI:** Read the relevant `README.md` sections for implemented behavior, navigation, and limits. Read `docs/Irminsul Codex UI Design Instructions.md` for UI rules. Read `docs/SPECS.md` when the task changes agreed product behavior, architecture, data ownership, privacy, or technical boundaries.
 - **Architecture or data models:** Read the relevant sections of `docs/SPECS.md` and the affected domain, data, and presentation source and tests.
 - **Active milestones or UI batches:** Read the relevant entries in `docs/PROGRESS_MILESTONES.md`, `docs/UI_IMPLEMENTATION_BATCHES.md`, and the active audit or plan.
 - **Build, dependencies, or CI:** Inspect `app/build.gradle.kts`, `gradle/libs.versions.toml`, `settings.gradle.kts`, and the affected `.github/workflows/` file. Verify dependency usage before adding, updating, or removing packages.
@@ -125,7 +125,7 @@ Security rules apply to all tasks, even when security is not the primary objecti
 
 ## 9. UI, Accessibility, and Design System
 
-- **Native UI standard:** Follow `docs/NATIVE_UI_STANDARD.md`: borderless tonal surfaces, no card-in-card nesting, flat dense lists, subdued centered expansion handles, and concealed wheel pickers in modal bottom sheets.
+- **Native UI standard:** Follow `docs/Irminsul Codex UI Design Instructions.md`: context-sensitive native Compose rules consolidated in the UI Design Instructions in modal bottom sheets.
 - **Keyboard-free app inputs:** Do not introduce `TextField`, `BasicTextField`, `EditText`, search bars, or keyboard-triggering numeric inputs for app-managed values. Use icon chips, artwork grids, scaled steppers, and concealed wheel pickers. The HoYoLAB sign-in WebView is the sole current exception; any future BYOAI text input requires explicit authorization.
 - **Light and Dark theme parity:** Verify every new or modified surface and Android `View` interop in both Light and Dark themes. Never pair hardcoded dark background colors with dynamic `MaterialTheme.colorScheme` text tokens. Theme native `NumberPicker` widgets explicitly for both themes.
 - **Safe interactive controls:** Keep interactive touch targets at least `48.dp` × `48.dp`, even when visual icons are `10.dp`–`12.dp`. Match controls to value scale (do not use `+1`/`-1` steppers for thousand- or million-unit totals). When updating Android `NumberPicker` bounds, set `maxValue` before `minValue` whenever the new minimum exceeds the current maximum.
