@@ -371,7 +371,7 @@ This plan governs the visual migration. It does not authorize screen implementat
 
 - This document is the approved project-wide design authority for the HoYoLAB visual direction and native implementation constraints.
 - The current HTML/CSS source inventory has been rechecked and token extraction rerun. The replacement aggregate CSS files are `docs/calc-all.css` and `docs/batt-chronicle-all.css`; the four earlier incomplete files were intentionally deleted and must not be recreated.
-- Confirmed token observations, source scale, palette cross-checks, class coverage, missing individual stylesheet references, and extraction limitations are recorded in `docs/HOYOLAB_DESIGN_TOKENS.md` and `docs/HOYOLAB_SOURCE_EXTRACTION_AUDIT.md`.
+- Confirmed token observations, source scale, palette cross-checks, class coverage, missing individual stylesheet references, and extraction limitations are recorded in `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md`.
 - Remaining selector/cascade/runtime gaps are explicit. Missing individual stylesheet chunks are not treated as proof that their rules are absent from the aggregates; no computed-style parity is claimed.
 - The user has approved proceeding to native screen implementation using the available evidence, with unresolved details verified or labelled during implementation.
 
