@@ -82,7 +82,7 @@ Statuses used:
 **Finding AUD-001 - Public account-specific reference capture**
 - **Part:** 1 (inventory discovery; detailed privacy review in Part 7)
 - **Classification:** High-priority privacy risk (not a credential/security compromise claim)
-- **Evidence:** `docs/share-page.html` is publicly tracked; its content scan confirmed a UID-like identifier. `docs/BATTLE_CHRONICLE_REFERENCE_ANALYSIS.md` also notes the capture contains account-specific profile information and explicitly recommends sanitization.
+- **Evidence:** `docs/share-page.html` is publicly tracked; its content scan confirmed a UID-like identifier. `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md` also notes the capture contains account-specific profile information and explicitly recommends sanitization.
 - **Impact:** Publishing account identifiers in a development reference capture exposes personal game-account metadata. A UID is not an authentication secret, but it can enable account lookup or unwanted correlation.
 - **Confidence:** Verified presence; impact depends on user privacy preference and identifier sensitivity.
 - **Recommendation:** Remove or sanitize account-specific identifiers and review embedded URLs/content before retaining a public reference capture. Preserve a sanitized reference if it remains useful for implementation.
