@@ -145,6 +145,7 @@ Security rules apply to all tasks, even when security is not the primary objecti
 - **Deterministic unit coverage:** Add or update unit tests for parsing, mapping, status handling, and calculations. Cover missing, null, malformed, boundary, overlap, and failure cases.
 - **Concurrency and network tests:** Use `StandardTestDispatcher` (not only `UnconfinedTestDispatcher`) to test async ordering, cancellation, and duplicate-request guards. Use `MockWebServer` to test redirects, HTTP status errors, malformed bodies, query encoding, and auth-expiry aborts.
 - **Regression discipline:** When fixing a defect, identify the root cause, add a regression test that reproduces it, fix the cause (not only the symptom), and check adjacent paths.
+- **Correction-to-enforcement loop:** When an implementation mistake or policy violation recurs, assess prevention in this order: architecture boundary, static analysis, automated regression test, then runtime verification. Update written instructions alone only when a stronger deterministic guard is impractical.
 - **Dependency discipline:** Do not add dependencies without a clear need, license check, and Kotlin/AGP compatibility check.
 
 ## 12. Versioning, Signing, and CI

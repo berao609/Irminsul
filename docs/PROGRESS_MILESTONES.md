@@ -6198,3 +6198,47 @@ The three tracking documents reconciled by this milestone are no longer independ
 ### Next action
 
 Begin Batch 10 with a current-main source map of Battle Chronicle and Enhancement Calculator composables, state ownership, navigation, and reference-screen correspondence. Keep the audit follow-ups listed above visible but inactive unless newly authorized.
+
+
+---
+
+## Milestone 116 - Agent Reliability and Enforcement Initiative
+
+**Date recorded:** 2026-11-29  
+**Status:** Implementation in progress; CI verification pending.
+
+### Objective and separation
+
+- Close the verified gap between repository engineering rules and executable enforcement.
+- This is a separate engineering initiative. It does not replace, reorder, or reopen UI Revamp Batch 10 or the completed AUD-001–011 remediation queue.
+- Preserve the single-module Kotlin/Compose architecture, existing data ownership, signing certificates, and current product behavior.
+
+### Baseline
+
+- Base branch: `main`; base commit: `611611cc159370228980783057e8511f477e8eb9`.
+- Implementation branch: `engineering/agent-reliability`.
+- Baseline CI: Build Debug APK run #1348 succeeded for commit `611611cc159370228980783057e8511f477e8eb9`; unit tests, Debug APK assembly, schema verification, signature verification, and artifact upload passed. Room instrumentation was skipped for this documentation-only push.
+- No branch-protection or repository ruleset changes are included in this initiative without separate approval.
+
+### Approved workstreams
+
+1. **CI and reproducibility:** correct push/PR Room-test diff selection; include credential-security and Room-schema paths; add `lintDebug`; add the official Gradle 9.7.0 Wrapper with distribution checksum; use the wrapper in Debug and Release; pin Actions to full commit SHAs; scope Debug signing secrets to the signing/build step; preserve existing certificates and release behavior.
+2. **Architecture enforcement:** move credential, Room, preferences, sync, catalogue, inventory persistence, and network work out of Composables; retain existing responsibilities and lightweight composition; add executable boundary checks after violations are corrected.
+3. **Runtime verification:** map existing feature entry points to automated and manual verification, then add focused Compose UI smoke tests incrementally with fake repositories and controlled state.
+4. **Correction feedback:** recurring implementation mistakes must be evaluated for deterministic prevention before relying on written guidance alone.
+
+### Current implementation slice
+
+- CI workflow changes and Gradle Wrapper files are being introduced on this branch.
+- The Room gate now compares push event `before` and `after` SHAs and PR base SHA to merge SHA; missing base evidence fails safe by running instrumentation.
+- Instrumentation path matching includes `integration/security/**` and `app/schemas/**`.
+- Debug and Release use the same Wrapper/toolchain; `lintDebug` is added to both CI gates.
+- GitHub Actions references are pinned to verified full commit SHAs; Debug checkout disables credential persistence; Debug signing secrets are no longer exported through `GITHUB_ENV`.
+- Existing presentation-layer violations remain pending and are not considered fixed by the CI slice.
+
+### Verification and next action
+
+- Implementation status is not CI verification. The branch must pass wrapper validation, Android Lint, unit tests, Room instrumentation for a database/security/schema-triggering change, Debug APK build, schema verification, and signature verification.
+- Then inspect and refactor the three confirmed presentation boundary violations before adding architecture guards: `CodexScreen.kt`, `EnhancementCalculatorSection.kt`, and `WeaponPassiveLookup.kt`.
+- Record CI run URLs, artifact evidence, and any device testing separately. No physical-device result is claimed by this milestone.
+
