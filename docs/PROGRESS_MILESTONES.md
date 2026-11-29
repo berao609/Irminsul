@@ -5532,7 +5532,7 @@ This milestone adds typed Stygian summary mapping, Visuals presentation, and a d
 # Active UI Revamp Continuation Plan
 **Updated:** 2026-11-28  
 **Plan status:** Active; Batch 7 implementation in progress  
-**Reference authority:** `docs/BATTLE_CHRONICLE_REFERENCE_ANALYSIS.md`, especially its updated Section 10, plus `docs/Irminsul Codex UI Design Instructions.md`.
+**Reference authority:** `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md`, especially its updated Section 10, plus `docs/Irminsul Codex UI Design Instructions.md`.
 
 This is the continuation of the existing UI revamp. It does not create a separate product task or supersede completed milestones 107-109.
 
@@ -6184,7 +6184,7 @@ The schema v3 snapshot was reconstructed from the generated CI artifact and chec
 
 ### Locked constraints
 
-- Use `docs/HOYOLAB_DESIGN_TOKENS.md`, `docs/HOYOLAB_SOURCE_EXTRACTION_AUDIT.md`, and `docs/Irminsul Codex UI Design Instructions.md` as the design evidence/authority.
+- Use `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md`, `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md`, and `docs/Irminsul Codex UI Design Instructions.md` as the design evidence/authority.
 - Use native Kotlin/Jetpack Compose. No runtime HoYoLAB WebView, CSS, JavaScript, remote component dependency, or source-code copying.
 - Preserve the global HoYoLAB blue/slate palette on shared chrome; retain Battle Chronicle/game-mode colors only where contextually supported.
 - Preserve the approved 1 gpx -> 1.dp/1.sp adaptation and raw source coefficients.
