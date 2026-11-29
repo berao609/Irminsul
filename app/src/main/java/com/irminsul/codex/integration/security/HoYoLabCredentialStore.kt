@@ -1,9 +1,9 @@
 package com.irminsul.codex.integration.security
 
 import android.content.Context
-import android.util.Base64
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.util.Base64
 import java.nio.charset.StandardCharsets
 import java.security.GeneralSecurityException
 import java.security.KeyStore
@@ -13,73 +13,83 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Stores the HoYoLAB session cookie as authenticated ciphertext.
+ * Stores the HoYoLAB session cookie as authenticated ciphertext in a dedicated
+ * preferences file. Existing encrypted and plaintext values in irminsul_prefs
+ * are migrated without replacing a missing or invalid decryption key.
  *
- * The AES key is generated inside Android Keystore and is never persisted
- * in application preferences or exported by this class.
+ * All public methods perform blocking disk/Keystore work and must be called
+ * from Dispatchers.IO. Keystore and migration operations are serialized.
  */
-class HoYoLabCredentialStore(context: Context) {
+class HoYoLabCredentialStore(context: Context) : CredentialStore {
     private val appContext = context.applicationContext
     private val preferences = appContext.getSharedPreferences(
         PREFERENCES_NAME,
         Context.MODE_PRIVATE
     )
+    private val legacyPreferences = appContext.getSharedPreferences(
+        LEGACY_PREFERENCES_NAME,
+        Context.MODE_PRIVATE
+    )
 
-    /**
-     * Returns the saved cookie. A legacy plaintext value is encrypted and
-     * removed only after encryption succeeds.
-     *
-     * Decryption errors are deliberately propagated so callers can ask the
-     * user to clear the unusable credential rather than silently treating it
-     * as an absent session.
-     */
-    fun getCookie(): String? {
-        val encryptedCookie = preferences.getString(ENCRYPTED_COOKIE_KEY, null)
-        if (encryptedCookie != null) {
-            return decrypt(encryptedCookie)
+    override fun getCookie(): String? = synchronized(KEYSTORE_LOCK) {
+        preferences.getString(ENCRYPTED_COOKIE_KEY, null)?.let(::decrypt)?.let { return@synchronized it }
+
+        val legacyEncrypted = legacyPreferences.getString(ENCRYPTED_COOKIE_KEY, null)
+        if (legacyEncrypted != null) {
+            // Existing ciphertext must be decrypted with its existing key before
+            // migration. A missing/invalid key is an explicit failure.
+            val cookie = decrypt(legacyEncrypted)
+            persistEncrypted(legacyEncrypted)
+            check(legacyPreferences.edit()
+                .remove(ENCRYPTED_COOKIE_KEY)
+                .remove(LEGACY_COOKIE_KEY)
+                .commit()) { "Could not finish migrating saved HoYoLAB credentials." }
+            return@synchronized cookie
         }
 
-        val legacyCookie = preferences.getString(LEGACY_COOKIE_KEY, null)
-            ?: return null
-
+        val legacyCookie = legacyPreferences.getString(LEGACY_COOKIE_KEY, null)
+            ?: return@synchronized null
         if (legacyCookie.isBlank()) {
-            preferences.edit().remove(LEGACY_COOKIE_KEY).apply()
-            return null
+            check(legacyPreferences.edit().remove(LEGACY_COOKIE_KEY).commit()) {
+                "Could not clear the empty legacy HoYoLAB credential."
+            }
+            return@synchronized null
         }
 
-        saveCookie(legacyCookie)
-        return legacyCookie
+        val encrypted = encrypt(legacyCookie)
+        persistEncrypted(encrypted)
+        check(legacyPreferences.edit().remove(LEGACY_COOKIE_KEY).commit()) {
+            "Could not finish migrating saved HoYoLAB credentials."
+        }
+        legacyCookie
     }
 
-    fun saveCookie(cookie: String) {
+    override fun saveCookie(cookie: String) = synchronized(KEYSTORE_LOCK) {
         if (cookie.isBlank()) {
             clearCookie()
-            return
+            return@synchronized
         }
-
-        val encryptedCookie = encrypt(cookie)
-        preferences.edit()
-            .putString(ENCRYPTED_COOKIE_KEY, encryptedCookie)
-            .remove(LEGACY_COOKIE_KEY)
-            .apply()
+        persistEncrypted(encrypt(cookie))
     }
 
-    /**
-     * Removes both current and legacy cookie values and retires the key.
-     * Removing the preference first ensures the credential is no longer
-     * available even if Android Keystore cleanup itself fails.
-     */
-    fun clearCookie() {
-        preferences.edit()
+    override fun clearCookie() = synchronized(KEYSTORE_LOCK) {
+        check(preferences.edit()
+            .remove(ENCRYPTED_COOKIE_KEY)
+            .commit()) { "Could not clear saved HoYoLAB credentials." }
+        check(legacyPreferences.edit()
             .remove(ENCRYPTED_COOKIE_KEY)
             .remove(LEGACY_COOKIE_KEY)
-            .apply()
+            .commit()) { "Could not clear legacy HoYoLAB credentials." }
 
-        runCatching {
-            val keyStore = loadKeyStore()
-            if (keyStore.containsAlias(KEY_ALIAS)) {
-                keyStore.deleteEntry(KEY_ALIAS)
-            }
+        val keyStore = loadKeyStore()
+        if (keyStore.containsAlias(KEY_ALIAS)) {
+            keyStore.deleteEntry(KEY_ALIAS)
+        }
+    }
+
+    private fun persistEncrypted(value: String) {
+        check(preferences.edit().putString(ENCRYPTED_COOKIE_KEY, value).commit()) {
+            "Could not durably save HoYoLAB credentials."
         }
     }
 
@@ -87,42 +97,38 @@ class HoYoLabCredentialStore(context: Context) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         cipher.updateAAD(appContext.packageName.toByteArray(StandardCharsets.UTF_8))
-
         val encrypted = cipher.doFinal(plainText.toByteArray(StandardCharsets.UTF_8))
-        val payload = cipher.iv + encrypted
-        return FORMAT_PREFIX + Base64.encodeToString(payload, Base64.NO_WRAP)
+        return FORMAT_PREFIX + Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
     }
 
     private fun decrypt(storedValue: String): String {
         if (!storedValue.startsWith(FORMAT_PREFIX)) {
             throw GeneralSecurityException("Unsupported encrypted credential format")
         }
-
-        val payload = Base64.decode(
-            storedValue.removePrefix(FORMAT_PREFIX),
-            Base64.NO_WRAP
-        )
+        val payload = Base64.decode(storedValue.removePrefix(FORMAT_PREFIX), Base64.NO_WRAP)
         if (payload.size <= IV_LENGTH_BYTES + GCM_TAG_LENGTH_BITS / 8) {
             throw GeneralSecurityException("Encrypted credential payload is incomplete")
         }
-
         val iv = payload.copyOfRange(0, IV_LENGTH_BYTES)
         val encrypted = payload.copyOfRange(IV_LENGTH_BYTES, payload.size)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(
             Cipher.DECRYPT_MODE,
-            getOrCreateKey(),
+            getExistingKey(),
             GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv)
         )
         cipher.updateAAD(appContext.packageName.toByteArray(StandardCharsets.UTF_8))
-
         return String(cipher.doFinal(encrypted), StandardCharsets.UTF_8)
     }
 
-    private fun getOrCreateKey(): SecretKey {
+    private fun getExistingKey(): SecretKey {
         val keyStore = loadKeyStore()
-        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        return keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+            ?: throw GeneralSecurityException("HoYoLAB credential encryption key is unavailable.")
+    }
 
+    private fun getOrCreateKey(): SecretKey {
+        getExistingKeyOrNull()?.let { return it }
         val generator = KeyGenerator.getInstance(
             KeyProperties.KEY_ALGORITHM_AES,
             ANDROID_KEY_STORE
@@ -140,11 +146,16 @@ class HoYoLabCredentialStore(context: Context) {
         return generator.generateKey()
     }
 
+    private fun getExistingKeyOrNull(): SecretKey? =
+        loadKeyStore().getKey(KEY_ALIAS, null) as? SecretKey
+
     private fun loadKeyStore(): KeyStore =
         KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
 
     private companion object {
-        const val PREFERENCES_NAME = "irminsul_prefs"
+        val KEYSTORE_LOCK = Any()
+        const val PREFERENCES_NAME = "irminsul_hoyolab_credentials"
+        const val LEGACY_PREFERENCES_NAME = "irminsul_prefs"
         const val LEGACY_COOKIE_KEY = "cookie"
         const val ENCRYPTED_COOKIE_KEY = "cookie_encrypted"
         const val KEY_ALIAS = "irminsul_hoyolab_cookie_aes_gcm_v1"
