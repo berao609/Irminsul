@@ -5110,7 +5110,7 @@ The two extraction steps shared one presentation boundary and substantially iden
 
 ---
 
-## Milestone 101 - App Theme Composition Extraction
+## Milestone 100 - App Theme Composition Extraction
 
 **Date recorded:** 2026-11-27  
 **Development phase:** Batch 6 - AUD-002 incremental UI responsibility extraction  
@@ -5144,7 +5144,7 @@ Extract the existing app-level theme composition from MainActivity without chang
 Composition extraction only. Theme selection, preference persistence, and screen state remain caller-owned. No visual or performance improvement is claimed.
 
 
-## Milestone 102 - Root Screen Composable Extraction
+## Milestone 101 - Root Screen Composable Extraction
 
 **Date recorded:** 2026-11-27  
 **Development phase:** Batch 6 - AUD-002 incremental UI responsibility extraction  
@@ -5178,7 +5178,7 @@ Move the existing root screen composable out of MainActivity while preserving it
 File/responsibility relocation only. Screen state ownership and behavior are unchanged. No performance improvement is claimed.
 
 
-## Milestone 103 - Agent Context Retrieval Efficiency
+## Milestone 102 - Agent Context Retrieval Efficiency
 
 **Date recorded:** 2026-11-27  
 **Development phase:** Batch 8 - AUD-010 agent workflow efficiency  
@@ -5207,7 +5207,7 @@ Reduce unnecessary repository context loading for narrow tasks without weakening
 This is an agent workflow instruction change. It does not alter application source, runtime behavior, build configuration, dependencies, or product architecture.
 
 
-## Milestone 104 - UI Revamp Batch 1: Design-System Foundation
+## Milestone 103 - UI Revamp Batch 1: Design-System Foundation
 
 **Date recorded:** 2026-11-27  
 **Development phase:** UI Revamp - Batch 1  
@@ -5248,7 +5248,7 @@ Establish the shared theme foundation for the agreed high-fidelity Battle Chroni
 Theme and shared-token foundation only. No individual screen redesign is included in Batch 1.
 
 
-## Milestone 105 - UI Revamp Batch 2: Home Destination
+## Milestone 104 - UI Revamp Batch 2: Home Destination
 
 **Date recorded:** 2026-11-27  
 **Development phase:** UI Revamp - Batch 2  
@@ -5293,7 +5293,7 @@ Reconstruct Home as a coherent, touch-first account landing page using the share
 Home presentation only. No account retrieval, persistence, data model, analysis, navigation architecture, dependency, or SDK changes.
 
 
-## Milestone 106 - Home Profile Identity and Parametric Transformer
+## Milestone 105 - Home Profile Identity and Parametric Transformer
 
 **Date recorded:** 2026-11-27  
 **Development phase:** Home follow-up  
@@ -5345,7 +5345,7 @@ Home/profile and Daily Note presentation/data mapping only. No account snapshot 
 
 
 
-## Milestone 107 - UI Revamp Batch 3: Visuals Destination
+## Milestone 106 - UI Revamp Batch 3: Visuals Destination
 
 **Date recorded:** 2026-11-27  
 **Development phase:** UI Revamp - Batch 3  
@@ -5395,12 +5395,12 @@ Visual presentation and composition only. No account retrieval, persistence, ana
 - Re-reviewed the actual HTML exports after the first Batch 3 CI attempt. The first implementation did not fully reflect the reference: the account summary lacked its primary/secondary expandable metric hierarchy, and the character showcase lacked the compact horizontal portrait selector.
 - Added the horizontal, release-ordered character portrait selector before the selected character detail, matching the reference's selector/detail relationship. The existing expanded roster remains available as a supplementary selection surface.
 - Corrected game-mode primary metrics: Best Floor for Spiral Abyss and Difficulty for Imaginarium Theater, with Stars as fallback.
-- The account summary hierarchy and exact `Main Areas Only` label were not actually completed in this correction; they were completed in Milestone 108.
+- The account summary hierarchy and exact `Main Areas Only` label were not actually completed in this correction; they were completed in Milestone 107.
 - The current `AccountSnapshot` has no Stygian Onslaught section. The reference includes it, but this batch does not fabricate or add a data source for it.
 - Added the missing `dp` import to `VisualsSection.kt`, which caused CI run #877 to fail during Kotlin compilation.
 - GitHub Actions run #878 succeeded for merge commit `e74f2c1ff7360444415ef097dd4b3f50264e6888`; Debug APK artifact ID `15198589056` (`irminsul-codex-debug-v1.0.0-dev.878-vc880`). Physical-device verification remains pending.
 
-## Milestone 108 - UI Revamp Batch 3.1: Reference Fidelity Completion
+## Milestone 107 - UI Revamp Batch 3.1: Reference Fidelity Completion
 
 **Date recorded:** 2026-11-27  
 **Development phase:** UI Revamp - Batch 3.1  
@@ -5448,7 +5448,7 @@ Close the verified Batch 3 presentation gaps using the consolidated Battle Chron
 Presentation-only reference fidelity work. No account retrieval, raw source schema, persistence, analysis calculations, navigation architecture, dependencies, or SDK changes.
 
 
-## Milestone 109 - UI Revamp Batch 4: Expanded Battle Chronicle Coverage
+## Milestone 108 - UI Revamp Batch 4: Expanded Battle Chronicle Coverage
 
 **Date recorded:** 2026-11-27  
 **Development phase:** UI Revamp - Batch 4  
@@ -5513,11 +5513,11 @@ This milestone adds typed Stygian summary mapping, Visuals presentation, and a d
 **Plan status:** Active; Batch 7 implementation in progress  
 **Reference authority:** `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md`, especially its updated Section 10, plus `docs/Irminsul Codex UI Design Instructions.md`.
 
-This is the continuation of the existing UI revamp. It does not create a separate product task or supersede completed milestones 107-109.
+This is the continuation of the existing UI revamp. It does not create a separate product task or supersede completed milestones 106-108.
 
 ## Current verified position
 
-- Milestones 107-109 established the Visuals overview, reference-aligned account/exploration/character presentation, and typed Chronicle coverage.
+- Milestones 106-108 established the Visuals overview, reference-aligned account/exploration/character presentation, and typed Chronicle coverage.
 - PRs #7 and #8 delivered the initial Stygian summary and Theater mapping; the latest relevant implementation merge is `2272910489dbf672466f165e19d4a4ec6e88a621`. The latest reference-document commit on `main` is `3dc6ad9610843b1e566ef8851b61365d4e801121`.
 - User device check (2026-11-28): Spiral Abyss, Imaginarium Theater, and Stygian Onslaught all appear in Visuals and are expanded on entry.
 - Batch 5's compact Visuals overview, nested destinations, Lucide registry, and Android 17 platform modernization are merged on `main`; PR #13 and CI #929 succeeded, and the user confirmed device testing.
@@ -5687,7 +5687,7 @@ Complete Batch 7's source-backed hierarchy mapping and detail presentation. Run 
 
 ---
 
-## Milestone 110 - UI Revamp Batch 5: Visuals Navigation Foundation
+## Milestone 109 - UI Revamp Batch 5: Visuals Navigation Foundation
 
 **Date recorded:** 2026-11-28  
 **Development phase:** UI Revamp - Batch 5  
@@ -5747,7 +5747,7 @@ Run the Debug build and unit tests for this branch. Resolve any Lucide dependenc
 
 ---
 
-## Milestone 111 - UI Revamp Batch 5: Android 17 API 37.1 Modernization
+## Milestone 110 - UI Revamp Batch 5: Android 17 API 37.1 Modernization
 
 **Date recorded:** 2026-11-28  
 **Development phase:** UI Revamp - Batch 5 integrated platform modernization  
@@ -5802,7 +5802,7 @@ Check the next CI run after integrating the latest `main` head and the JVM 11 co
 
 ---
 
-## Milestone 112 - UI Revamp Batch 6: Chronicle Detail Data and Presentation
+## Milestone 111 - UI Revamp Batch 6: Chronicle Detail Data and Presentation
 
 **Date recorded:** 2026-11-28  
 **Development phase:** UI Revamp - Batch 6  
@@ -5866,7 +5866,7 @@ Batch 6 is complete. Continue with the next planned UI Revamp task.
 
 ---
 
-## Milestone 113 - UI Revamp Batch 6: Consistent Expanded Endgame Cards
+## Milestone 112 - UI Revamp Batch 6: Consistent Expanded Endgame Cards
 
 **Date recorded:** 2026-11-28  
 **Development phase:** UI Revamp - Batch 6  
@@ -5895,12 +5895,12 @@ Batch 6 is complete. Continue with the next planned UI Revamp task.
 
 ### Next action
 
-No further work is pending for Milestone 113.
+No further work is pending for Milestone 112.
 
 
 ---
 
-## Milestone 114 - UI Revamp Batch 7: World Exploration Hierarchy
+## Milestone 113 - UI Revamp Batch 7: World Exploration Hierarchy
 
 **Date recorded:** 2026-11-28  
 **Development phase:** UI Revamp - Batch 7  
@@ -6021,7 +6021,7 @@ Batch 7 is complete. Continue with the next planned UI Revamp task without reope
 
 ---
 
-## Milestone 115 - UI Revamp Roadmap: Multi-Channel Data Fetching Inserted as Batch 8
+## Milestone 114 - UI Revamp Roadmap: Multi-Channel Data Fetching Inserted as Batch 8
 
 **Date recorded:** 2026-11-28  
 **Development phase:** UI Revamp planning  
@@ -6049,7 +6049,7 @@ Start Batch 8 by inspecting the existing HoYoLAB retrieval coordinator, account 
 
 ---
 
-## Milestone 116 - UI Revamp Batch 8: Multi-Channel Data Fetching (Initial Implementation)
+## Milestone 115 - UI Revamp Batch 8: Multi-Channel Data Fetching (Initial Implementation)
 
 **Date recorded:** 2026-11-28  
 **Development phase:** UI Revamp - Batch 8  
@@ -6100,7 +6100,7 @@ Verify CI #1046 and the generated Room schema v3 artifact, then continue the rem
 
 ---
 
-## Milestone 117 - Batch 8 implementation review and CI build ready
+## Milestone 116 - Batch 8 implementation review and CI build ready
 
 **Date recorded:** 2026-11-28  
 **Status:** Implementation complete and CI-verified; physical-device acceptance pending.
@@ -6132,7 +6132,7 @@ The schema v3 snapshot was reconstructed from the generated CI artifact and chec
 
 ---
 
-## Milestone 118 - UI Revamp Batch 10: HoYoLAB Battle Chronicle and Enhancement Calculator Fidelity
+## Milestone 117 - UI Revamp Batch 10: HoYoLAB Battle Chronicle and Enhancement Calculator Fidelity
 
 **Date recorded:** 2026-11-29  
 **Development phase:** UI Revamp planning - Batch 10  
@@ -6186,7 +6186,7 @@ Inspect the current `main` Compose screen implementations and map them to the 12
 
 ---
 
-## Milestone 119 - Development records reconciled into Progress Milestones
+## Milestone 118 - Development records reconciled into Progress Milestones
 
 **Date recorded:** 2026-11-29  
 **Status:** Consolidation completed; source-document cleanup follows this record.
@@ -6219,12 +6219,12 @@ The earlier pending CI/device statements in the retest file are superseded by co
 - Batches 1-7 are historical completed work; Batch 7 was merged through PR #15 and device-tested.
 - Batch 8 (multi-channel data fetching) is merged in PR #16; portable account data, private Daily Note/profile data, and assets remain separate owners. No redundant coordinator or duplicate Battle Chronicle cache.
 - Batch 9 (character/weapon fidelity) is merged in PR #18 and device-accepted as above.
-- **Batch 10 is the next approved UI task:** close visual fidelity gaps for Battle Chronicle and Enhancement Calculator using the 12 HTML captures, three valid aggregate CSS sources, semantic token evidence, and native Compose implementation. Preserve existing data ownership, retrieval, catalogue, calculation safeguards, and navigation behavior. Batch 10's full approved scope, locked constraints, reference evidence, verification gates, and next action are recorded in Milestone 118 immediately above; that milestone remains authoritative.
+- **Batch 10 is the next approved UI task:** close visual fidelity gaps for Battle Chronicle and Enhancement Calculator using the 12 HTML captures, three valid aggregate CSS sources, semantic token evidence, and native Compose implementation. Preserve existing data ownership, retrieval, catalogue, calculation safeguards, and navigation behavior. Batch 10's full approved scope, locked constraints, reference evidence, verification gates, and next action are recorded in Milestone 117 immediately above; that milestone remains authoritative.
 - Batch 10 acceptance requires screen-specific reference comparison, Light/Dark and narrow-layout testing, focused tests/full CI, fresh APK evidence, and explicit physical-device acceptance. No implementation is yet claimed.
 
 ### Consolidation decision
 
-The three tracking documents reconciled by this milestone are no longer independent status authorities. Their essential current-state information is preserved in milestones 118-119; source files will be removed to prevent status drift. Detailed historical code and commits remain retrievable from GitHub history.
+The three tracking documents reconciled by this milestone are no longer independent status authorities. Their essential current-state information is preserved in milestones 117-118; source files will be removed to prevent status drift. Detailed historical code and commits remain retrievable from GitHub history.
 
 ### Next action
 
