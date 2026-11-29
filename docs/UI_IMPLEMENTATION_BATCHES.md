@@ -1,70 +1,110 @@
 # UI Implementation Batches
 
 **Repository:** `berao609/Irminsul-codex`  
-**Current completed batch:** Batch 7 - World Exploration  
-**Roadmap status:** Batch 8 implementation complete and CI-verified; physical-device acceptance pending. Later approved work renumbered.
+**Canonical branch:** `main`  
+**Current completed batch:** Batch 9 - Character and Weapon Fidelity  
+**Next approved batch:** Batch 10 - HoYoLAB Battle Chronicle and Enhancement Calculator Fidelity  
+**Roadmap status:** Batches 8-9 are merged to `main`; combined PR #18 CI #1308 passed and the user confirmed the device test all clear. Batch 10 is approved for implementation but has not started.
 
-This document is the active sequence for the UI Revamp implementation. Completed batches retain their historical numbers. The new data-retrieval work is inserted after Batch 7; later planned work moves forward by one number without changing its approved scope.
+This document is the active sequence for the UI Revamp. Completed batch numbers remain historical. The canonical development target is `main`; feature work must be reconciled back into `main` after review and verification.
 
 ## Completed
 
 - **Batches 1-7:** Completed. See the corresponding UI Revamp entries in `docs/PROGRESS_MILESTONES.md`. Batch 7 (World Exploration) was merged in PR #15, merge commit `c699d3c3636eda2cb50fbfbb73d7d00a7af70360`, and user-tested.
+- **Batch 8 - Multi-Channel Data Fetching:** Implemented and merged in PR #16. Portable account export, app-private Daily Note/profile cache, and existing Coil asset loading retain separate ownership. Battle Chronicle remains in the portable account export contract; no duplicate private cache or redundant umbrella coordinator was introduced.
+- **Batch 9 - Character and Weapon Fidelity:** Implemented and merged through consolidated PR #18. The integration preserved Batch 8 Room schema v3/private-data flows and added calculator/roster fidelity, material metadata and ID-to-icon mappings, rarity ordering/backgrounds, compact selection grids, icon filters, wheel pickers, and nested calculator navigation. PR #18 merged to `main` at `3767c0cec575d6b9fb9fd66c2b579a0a0edcd2d4`. PR-head CI #1308 passed; the user confirmed the #1308 device test all clear. Main-branch follow-up CI #1309 passed on the merge commit. Later documentation-only token extraction audit is recorded at `3a28d714dd9f5d44431832c52663526ca67e71cf`.
 
-## Completed and upcoming
+## Upcoming
 
-### Batch 8 - Multi-Channel Data Fetching
+### Batch 10 - HoYoLAB Battle Chronicle and Enhancement Calculator Fidelity
 
-**Objective:** Separate retrieved account information by purpose and lifecycle, instead of treating one JSON export as the only durable output.
+**Objective:** Reconstruct the native Android Battle Chronicle and Enhancement Calculator experiences as very-close HoYoLAB copies, using the validated HTML captures, aggregate CSS, and extracted HoYoLAB token analysis as the design evidence. This is a presentation/fidelity batch, not a second implementation of the already merged account retrieval, character/weapon catalogues, or calculator data pipeline.
 
-**Implementation status:** Implemented and CI-verified on `ui-revamp/batch-8-multi-channel-fetching`. The three channel boundaries are resolved without adding a redundant umbrella coordinator: portable account retrieval/snapshot/export remains in the established pipeline; app-private Daily Note/profile retrieval and Room cache are independently coordinated; visual assets remain in the existing Coil pipeline. Battle Chronicle remains in the portable export contract, with no duplicate cache. Physical-device acceptance is pending. See Milestones 116-117.
+**Status:** Approved and planned. No Batch 10 screen implementation is claimed yet. The current starting point is `main` after `3a28d714dd9f5d44431832c52663526ca67e71cf`.
 
-**Logical channels**
+#### Authoritative reference set
 
-1. **Portable account-data channel**
-   - Collect the clean, debloated account-data JSON intended for user access.
-   - Keep the data usable and understandable outside the app.
-   - Let the user inspect/interact with the JSON and explicitly save or export it to external storage.
-   - Preserve source values and meaningful null/missing distinctions; do not silently fabricate unavailable fields.
+- Token analysis: `docs/HOYOLAB_DESIGN_TOKENS.md`.
+- Extraction validation and limitations: `docs/HOYOLAB_SOURCE_EXTRACTION_AUDIT.md`.
+- Calculator HTML: `docs/calc-home.html`, `docs/calc-char-select.html`, `docs/calc-char-matts.html`, `docs/calc-weap-select.html`, `docs/weap-calc-matts.html`.
+- Battle Chronicle HTML: `docs/battle-chro.html`, `docs/char-roster.html`, `docs/char-view.html`, `docs/explo.html`, `docs/abyss.html`, `docs/theater.html`, `docs/stygian.html`.
+- Calculator aggregate stylesheet: `docs/calc-all.css`.
+- Battle Chronicle aggregate stylesheet: `docs/batt-chronicle-all.css`.
+- Shared stylesheet: `docs/m_55ae43ba.css`.
+- Project-wide design authority: `docs/Irminsul Codex UI Design Instructions.md`.
+- Native interaction/surface constraints: `docs/NATIVE_UI_STANDARD.md`.
+- Existing Chronicle composition analysis: `docs/BATTLE_CHRONICLE_REFERENCE_ANALYSIS.md`.
+- Existing calculator retest feedback and user acceptance constraints: `docs/BATCH9_ENHANCEMENT_CALCULATOR_RETEST_FEEDBACK.md`.
 
-2. **Private app-data channel**
-   - Retrieve and retain app-specific presentation data and HoYoLAB-specific elements needed by Irminsul, such as profile/showcase presentation and HoYoLAB modules.
-   - Keep this data in app-private storage with appropriate protection; sensitive values must use the established secured/encrypted storage approach.
-   - Do not mix app-internal implementation data into the portable account JSON unless it is deliberately part of that export contract.
+The deleted files `hoyolab-calc-all.css`, `char-roster.css`, `explo.css`, and `game-modes.css` are intentionally not part of the source set. Do not recreate them or rename the aggregate replacements.
 
-3. **Asset channel**
-   - Retrieve/cache visual assets such as character portraits, regional emblems, and backgrounds through the established asset-loading path.
-   - Keep asset caching separate from account-data persistence and the portable JSON export.
-   - Reuse the existing approved image-loading/cache path; do not introduce a parallel asset pipeline without a demonstrated need.
+#### Track A - Battle Chronicle native copy
 
-**Retrieval coordination and behavior**
+Reconstruct and refine the seven captured Chronicle experiences while preserving the already implemented data and navigation behavior:
 
-- Reuse one authenticated HoYoLAB session and a shared retrieval coordinator; do not create separate login flows or duplicate authentication state for each channel.
-- Run independent retrieval tasks for portable account sections, app-specific visuals/data, HoYoLAB modules (including Daily Note and Battle Chronicle where supported), and assets.
-- Give each independently retrieved section/channel its own validation, freshness timestamp, and loading/success/partial/failure state.
-- A failure in one channel must not erase valid results from another channel or invalidate an otherwise usable cached snapshot.
-- Preserve partial-success semantics. Distinguish missing, null, malformed, unavailable, stale, and failed data.
-- Keep network and disk work off the main thread, propagate coroutine cancellation, and preserve the existing layered architecture.
-- Do not introduce a mandatory backend, transmit HoYoLAB credentials to AI providers, or claim complete account coverage where source endpoints do not provide it.
+1. Account Chronicle overview: `battle-chro.html`.
+2. Character roster: `char-roster.html`.
+3. Character detail: `char-view.html`.
+4. World Exploration: `explo.html`.
+5. Spiral Abyss: `abyss.html`.
+6. Imaginarium Theater: `theater.html`.
+7. Stygian Onslaught: `stygian.html`.
 
-**Scope boundary:** This batch establishes the retrieval, ownership, persistence, and export boundaries needed by the UI. It does not authorize speculative endpoints, invented data, a new backend, or a wholesale rewrite of the existing account model. Inspect current retrieval and persistence code before deciding the smallest compatible implementation.
+Requirements:
+- Preserve each screen's recognizable Battle Chronicle composition, hierarchy, grouping, contextual artwork, character prominence, progress/record presentation, and mode identity.
+- Apply the HoYoLAB global blue/slate design language to shared app chrome and common controls. Keep reference-backed Battle Chronicle/game-mode colors contextual to their content; do not let them replace the global app palette.
+- Match the captured information density, typography hierarchy, spacing rhythm, radii, tonal surfaces, selection/expansion behavior, and responsive relationships where evidence supports them.
+- Preserve source-backed values and existing missing/null/unavailable/stale/failed distinctions. Do not fabricate fields, records, assets, or progress.
+- Keep Real-Time Notes on Home only. Do not add a duplicate Chronicle data pipeline or cache.
 
-**Verification:** Deterministic tests cover independent channel success/failure, cancellation, stale/cache preservation, malformed cache isolation, Room migration/storage, and export UI. CI run #1050 succeeded with the Room schema check and Debug APK. The checked-in Room schema v3 snapshot is based on that generated CI artifact; its JSON structure/version/table list was validated, but a new workflow run was not triggered by the documentation/schema-only commits. Physical-device verification remains the final acceptance step.
+#### Track B - Enhancement Calculator native copy
 
-### Batch 9 - Character and Weapon Fidelity
+Reconstruct the five captured calculator states:
 
-This is the former Batch 8. Its scope and acceptance intent remain unchanged; only its number moves.
+1. Calculator home: `calc-home.html`.
+2. Character selection: `calc-char-select.html`.
+3. Character material requirements: `calc-char-matts.html`.
+4. Weapon selection: `calc-weap-select.html`.
+5. Weapon material requirements: `weap-calc-matts.html`.
 
-- Reconstruct the character and weapon roster/detail experiences with high Battle Chronicles fidelity.
-- Preserve character-first presentation, relevant character/weapon information, and established native Android interaction.
-- Include the previously planned roster and detail refinements, including weapon rarity and weapon-type filters where they are useful and supported by the source data.
-- Do not reintroduce controls the user has explicitly rejected, such as an unnecessary character rarity filter or redundant sorting controls.
-- Use source-backed data and existing approved game assets; do not invent missing values or artwork.
-- Preserve the existing app architecture and verify the result with tests, CI, and physical-device testing.
+Requirements:
+- Reproduce the HoYoLAB calculator's compact visual hierarchy, selection catalogue, ownership tabs, icon-only element/weapon-type filters, target-level setup, concealed wheel pickers, material summary, rarity presentation, and primary action hierarchy.
+- Retain the merged Batch 9 functionality: character/weapon catalogue, newest-first release ordering, icon mappings, rarity ordering/backgrounds, owned quantities, material details, nested full-screen navigation, and existing calculation completeness safeguards.
+- Keep character and weapon selection flows visually consistent while preserving their distinct metadata and filters.
+- Material requirements remain a compact continuous list with correct icons/names and aligned Required, Owned, and Needed quantities. Unknown inventory must remain distinct from confirmed zero.
+- Do not reintroduce rejected controls: selection-page search bars, character rarity filters, redundant sorting controls, keyboard-triggering numeric inputs, sliders, visible EXP-already-earned fields, or current-ascension-rank fields. Use the approved concealed wheel picker pattern.
+- Do not promote candidate upgrade-cost data to production-trusted totals. Preserve explicit incomplete/candidate-data handling.
+
+#### Token and source-evidence rules
+
+- Use `docs/HOYOLAB_DESIGN_TOKENS.md` for extracted semantic roles and raw `--gpx` coefficients. The approved Android adaptation remains 1 `--gpx` = 1.dp for layout and 1.sp for typography; this is intentionally not literal CSS-pixel parity. Preserve raw coefficients in token mapping.
+- The current source set contains 12 HTML captures and three valid CSS files. The aggregate files have no `[object Promise]` placeholders and passed structural checks.
+- Aggregate-to-HTML class-token coverage is 89.6% for the five calculator captures (285/318 classes) and 95.4% for the seven Chronicle captures (783/821 classes). These are coverage indicators, not proof of full selector activation or runtime computed-style parity.
+- Thirty-three original hashed CSS chunks are not retained as individual files. Their absence as separate files does **not** prove their rules are absent from the aggregate stylesheets. Do not claim exact source completeness without direct source-to-aggregate comparison.
+- No browser `getComputedStyle()` snapshots exist. Distinguish directly observed CSS/HTML declarations from inferred or unresolved runtime behavior.
+- Before finalizing screen-specific details, perform targeted checks for unmatched classes/selectors, route-specific rules, responsive/media behavior, referenced variables/fallbacks, and cascade-sensitive declarations. Mark unresolved styles as unverified; do not guess.
+- Never embed HoYoLAB pages, CSS, scripts, or remote web components in production. Implement the visual and interaction intent in native Kotlin/Jetpack Compose using the existing architecture.
+
+#### Implementation order
+
+1. Inspect the current `main` source and tests for the affected Chronicle and calculator screens; map existing composables, state owners, navigation, and theme consumers to the reference pages.
+2. Build/verify the shared HoYoLAB semantic token and component layer needed by these screens. Reuse existing tokens where semantically correct; do not blindly alias unrelated roles or add decorative abstractions.
+3. Implement Track A screen-by-screen against the corresponding HTML/CSS evidence.
+4. Implement Track B calculator flow against all five calculator captures, preserving all Batch 9 behavior and acceptance feedback.
+5. Compare representative before/after screenshots in Light and Dark themes; verify narrow-screen density, scrolling, selection, expansion, pickers, long material lists, and empty/stale/error states.
+6. Run focused unit/UI tests and the full configured CI workflow. Publish a fresh Debug APK and request user physical-device acceptance. Merge into canonical `main` only after review, successful CI, and user acceptance.
+
+#### Scope boundaries and acceptance
+
+- UI/presentation fidelity only unless a narrowly required state/presentation adapter is justified by inspection. No speculative endpoint, new backend, Room schema change, duplicate account cache, new asset pipeline, or unrelated architecture refactor.
+- Preserve the native UI rules in `docs/NATIVE_UI_STANDARD.md`: borderless tonal surfaces, no card-in-card nesting, flat dense lists, no keyboard-triggering app inputs, concealed wheel pickers, and subdued centered expansion affordances.
+- Preserve current platform/toolchain, signing, persistence, data-export, and account-retrieval behavior.
+- Acceptance requires: reference-backed screen structure and tokens; no data/functionality regression; tests and CI passing; Debug APK artifact verified; and explicit user device confirmation. CI and device acceptance are separate gates.
 
 ## Numbering and change control
 
-- Batch 7 remains completed and unchanged.
-- Multi-Channel Data Fetching is the new Batch 8.
-- Character and Weapon Fidelity is now Batch 9; its scope is not otherwise changed.
-- No further numbered UI batch is currently defined in this roadmap. Add later batches only when their scope is explicitly agreed.
-- Update this document when a batch is approved, started, completed, or materially re-scoped. Record implementation and verification evidence in `docs/PROGRESS_MILESTONES.md`.
+- Batches 1-7 remain completed historical work.
+- Batch 8 is Multi-Channel Data Fetching; merged in PR #16.
+- Batch 9 is Character and Weapon Fidelity; merged through PR #18 and user-tested on the combined #1308 APK.
+- Batch 10 is HoYoLAB Battle Chronicle and Enhancement Calculator Fidelity; approved, not yet implemented.
+- Update this document when Batch 10 starts, changes scope, passes CI, or receives device acceptance. Record implementation evidence in a new milestone in `docs/PROGRESS_MILESTONES.md`.
