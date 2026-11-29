@@ -119,3 +119,67 @@ internal val CodexTypography = Typography(
 internal val CodexTabularNumericStyle = TextStyle(
     fontFeatureSettings = "tnum"
 )
+
+/**
+ * Compact geometry roles reconstructed from the mobile HoYoLAB captures.
+ *
+ * These are native Android dp design choices informed by recurring reference
+ * patterns, not one-to-one conversions from CSS px or gpx measurements.
+ */
+internal object CodexReferenceSpacing {
+    val hairline = 2.dp
+    val compact = 6.dp
+    val controlGap = 8.dp
+    val sectionGap = 12.dp
+    val contentInset = 16.dp
+    val largeSectionGap = 20.dp
+    val heroInset = 24.dp
+}
+
+/**
+ * Contextual radii for dense reference-led surfaces. Use only where the
+ * component's role calls for compact geometry; keep CodexShapes as the app
+ * default and avoid nesting surfaces just to apply a radius.
+ */
+internal object CodexReferenceRadii {
+    val chip = RoundedCornerShape(4.dp)
+    val compactPanel = RoundedCornerShape(7.dp)
+    val standardPanel = RoundedCornerShape(12.dp)
+    val dialog = RoundedCornerShape(16.dp)
+    val featurePanel = RoundedCornerShape(17.dp)
+    val hero = RoundedCornerShape(20.dp)
+}
+
+/**
+ * Dense information roles for calculator rows, material lists, and metadata.
+ * The source captures use a mobile gpx scale, so these Android sp values are
+ * readability-oriented role equivalents rather than literal CSS conversions.
+ */
+internal object CodexDenseTypography {
+    val metadata = TextStyle(
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.Normal
+    )
+    val compactLabel = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Medium
+    )
+    val compactBody = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Normal
+    )
+    val emphasizedValue = TextStyle(
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.SemiBold
+    )
+    val featureTitle = TextStyle(
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        fontWeight = FontWeight.SemiBold
+    )
+}
+

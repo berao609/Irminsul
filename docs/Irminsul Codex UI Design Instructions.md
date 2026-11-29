@@ -2,71 +2,73 @@
 
 > Target: AI coding agents and contributors implementing the Irminsul Codex native Android UI.
 > Platform: Kotlin, Jetpack Compose, Material 3. This is not a Flutter project.
-> Design Objective: High-fidelity Battle Chronicles presentation, disciplined anti-slop design, and modern Android touch usability.
+> Design Objective: Very-close HoYoLAB visual and interaction recreation as a native Android app, with high-fidelity Battle Chronicle screen compositions, disciplined anti-slop quality, and modern Android usability.
 >
-> Irminsul Codex must feel like a faithful, premium Genshin account companion designed specifically for Android. Do not flatten distinctive reference layouts into generic dashboards. Do not transplant a web page into Android. Reconstruct the reference's visual and interaction intent, then adapt it into a native, maintainable, touch-first experience.
+> Irminsul Codex must feel like a native HoYoLAB companion for Genshin Impact: use HoYoLAB as the global visual authority for app identity, color, surfaces, typography, controls, density, and interaction patterns. Reconstruct those patterns in Kotlin and Jetpack Compose. Preserve the distinctive Battle Chronicle composition on screens where it is the content reference. Never transplant a website, source code, or runtime dependency into Android.
 
 ---
 
 ## 1. Binding Design Priorities
 
-All UI work must follow these priorities. Do not reinterpret or reorder them to make implementation easier.
+All UI work must follow these priorities:
 
-1. Functional correctness and data integrity. Preserve working features, accurate account data, correct states, and meaningful behavior.
-2. Battle Chronicles fidelity. Treat the reference as the primary visual and interaction benchmark for applicable account, character, exploration, and game-mode screens.
-3. Android usability. Adapt the design for touch, accessibility, navigation, system insets, responsive layouts, and platform behavior.
-4. Anti-slop quality. Remove needless decoration, generic component stacking, redundant content, visual noise, and inconsistent styling. Do not remove meaningful reference design.
-5. Maintainability. Use the simplest maintainable implementation that satisfies the above. Do not simplify the design itself merely to reduce implementation effort.
+1. Functional correctness, data integrity, and preservation of existing behavior.
+2. HoYoLAB design fidelity. The HoYoLAB mobile experience is the global authority for the app shell, palette, surfaces, typography, controls, density, and interaction language.
+3. Screen-reference fidelity. Battle Chronicle remains the content-layout authority for applicable account, character, exploration, and game-mode screens.
+4. Native Android usability, accessibility, responsive behavior, and system integration.
+5. Anti-slop quality: remove noise and needless decoration without erasing meaningful reference design.
+6. Maintainability within the existing Kotlin, Jetpack Compose, and Material 3 architecture.
 
-When a distinctive reference composition improves hierarchy or information clarity, it takes priority over generic component uniformity. Android adaptation and anti-slop refinement must not unnecessarily erase that composition.
+When authorities conflict, apply the global HoYoLAB design language to shared chrome and common components, preserve the relevant Battle Chronicle composition inside its screen, and adapt only where Android usability or functional correctness requires it. Do not flatten a distinctive screen to force uniformity.
 
-## 2. Three Design Authorities
+## 2. Design Authorities
 
-### 2.1 Battle Chronicles: Visual and Interaction Benchmark
+### 2.1 HoYoLAB: Global Visual and Interaction Authority
 
-Battle Chronicles is the primary reference for WHAT applicable screens should present and HOW they organize it.
+The selected direction is **very close HoYoLAB recreation**, not a loose inspiration. HoYoLAB governs the app-wide design language:
 
-Preserve and reconstruct its relevant:
-- Layout and composition.
-- Character artwork scale, placement, and presentation.
-- Profile and identity hierarchy.
-- Backgrounds, contextual imagery, and meaningful layering.
-- Information grouping, ordering, density, and emphasis.
-- Exploration and game-mode identity.
-- Equipment, progression, talent, constellation, and statistics presentation.
-- Selection, navigation, expansion, tabs, panels, sheets, and other meaningful interactions.
-- Responsive organization, where observed and relevant.
+- Global light and dark color systems, accent color, backgrounds, surfaces, outlines, and text hierarchy.
+- App shell, navigation chrome, top bars, page headers, tabs, filters, segmented controls, buttons, inputs, selection states, dialogs, sheets, and feedback.
+- Compact information density, spacing rhythm, control proportions, radii, and typography hierarchy.
+- Common interaction patterns, including selection, expansion, horizontal carousels, filters, and progressive disclosure.
+- Consistent behavior across Home, Visuals, calculators, Account, and Settings.
 
-Use the existing docs/BATTLE_CHRONICLE_REFERENCE_ANALYSIS.md and its captured reference materials. Do not invent unobserved behavior and label assumptions as observations. The reference is a development-time blueprint, not a runtime dependency.
+Recreate the visual and interaction intent in native Compose. Do not copy HoYoLAB source code, proprietary internals, or protected assets. Do not embed the website, load remote CSS/components, or make production UI depend on HoYoLAB availability.
 
-### 2.2 Irminsul Anti-Slop Discipline: Quality Filter
+The captured Enhancement Calculator is the strongest currently available source for the blue/slate light and dark palette. Treat its verified values as the initial palette baseline, not as proof that every HoYoLAB screen uses identical colors. Use the captured HoYoLAB HTML and valid stylesheet evidence to resolve screen-specific details. The files `docs/hoyolab-calc-all.css` and `docs/char-roster.css` currently contain `[object Promise]` placeholders and are invalid CSS evidence; do not use them as stylesheets. The older `docs/m_55ae43ba.css` is a usable captured stylesheet reference.
 
-The anti-slop principles remain mandatory:
+### 2.2 Battle Chronicle: Screen Composition Authority
+
+Battle Chronicle governs WHAT applicable account and Genshin screens present and HOW their content is composed. Preserve its relevant layout, character artwork prominence, identity hierarchy, background treatments, information grouping, progression presentation, and meaningful interactions.
+
+Use `docs/BATTLE_CHRONICLE_REFERENCE_ANALYSIS.md` and the captured references. Distinguish observed facts from assumptions. Battle Chronicle is a development-time blueprint, not a runtime dependency.
+
+### 2.3 Irminsul Anti-Slop Discipline: Quality Filter
+
 - Every visible element must have a purpose.
 - No generic AI-generated dashboard composition.
 - No unnecessary cards, nested cards, badges, pills, borders, gradients, shadows, icons, or ornamental dividers.
 - No redundant data or filler copy.
-- Avoid stacked containers where layout, spacing, or grouping is clearer.
+- Prefer spacing, alignment, and meaningful grouping over unnecessary containers.
 - Maintain consistent typography, spacing, radii, and theme tokens.
 - Preserve useful information density without sacrificing readability.
 - Use abstractions only when they solve a recurring real problem.
 
-These are quality filters, not rigid visual prohibitions. A reference-backed background, gradient, border, layered surface, badge, or ornament is permitted when it contributes to identity, hierarchy, state, or composition. Do not remove meaningful visual treatments merely to make a screen more neutral.
+These are quality filters, not rigid visual prohibitions. A reference-backed treatment is allowed when it contributes to identity, hierarchy, state, or composition.
 
-### 2.3 Android: Touch and Platform Adaptation
+### 2.4 Android: Platform and Touch Authority
 
-The Android experience governs HOW the reconstructed design works on-device:
-- Comfortable and accessible touch targets.
-- Discoverable tap interactions and clear selection states.
+The Android experience governs how the design works on-device:
+
+- Comfortable, accessible touch targets and discoverable actions.
 - Natural scrolling and gesture compatibility.
-- Appropriate navigation, dialogs, sheets, selection controls, and feedback.
+- Appropriate native navigation, dialogs, sheets, selection controls, and feedback.
 - Edge-to-edge rendering with correct system-bar and gesture insets.
 - Readable text, accessibility semantics, and content descriptions.
 - Responsive layouts for supported screen sizes and orientations.
-- Appropriate, restrained motion and action feedback.
-- State preservation when it is expected.
+- Restrained motion and appropriate state preservation.
 
-Use Jetpack Compose and Material 3 as the implementation foundation, not as a mandatory visual template. Prefer current Android/Material interaction patterns when they improve usability. Android 16/17-era expressive components or APIs may be used only when available through the project's resolved dependencies/minimum-supported platform, provide a concrete benefit, and do not compromise compatibility. Never raise the minimum Android version or add dependencies solely to use a new visual component without explicit approval.
+Use Jetpack Compose and Material 3 as the implementation foundation, not as a mandatory visual template. Verify resolved dependencies and minimum-supported platform before using newer APIs. Never raise the minimum Android version or add dependencies solely for visual effect without approval.
 
 ## 3. Battle Chronicles Fidelity Is High
 
@@ -110,40 +112,59 @@ Real-Time Notes belong on Home only. Do not duplicate them in Visuals or other d
 
 Do not invent missing account values, exploration counts, records, or progress. Preserve distinctions between actual zero, missing, unavailable, stale, and failed retrieval states.
 
-## 5. Irminsul Visual Identity and Theme
+## 5. HoYoLAB Visual Identity and Theme
 
-Retain the existing identity and tokens, but apply them contextually rather than restricting every screen to neutral presentation.
+HoYoLAB replaces Archival Gold as the global Irminsul Codex identity. The app must support Light, Dark, and System appearance modes. System follows the Android device theme; explicit Light and Dark selections remain respected.
 
-### 5.1 Archival Gold
+### 5.1 Global Palette
 
-| Role | Dark | Light |
+Use the captured HoYoLAB Enhancement Calculator palette as the initial global baseline. Values are reference-derived starting tokens and may be refined only when further valid reference evidence or contrast testing supports the change.
+
+| Role | Light | Dark |
 |---|---|---|
-| Primary accent | #D3BC8E | #8E6E35 |
-| On-primary | #1A1814 | #FFFFFF |
+| App background | #F6F9FB | #0C0F1D |
+| Main surface | #FFFFFF | #1B1D2A |
+| Elevated surface | #F1F4F9 | #242734 |
+| Control surface | #ECEFF4 | #343746 |
+| Outline | #DDE3EC | #40434C |
+| Primary text | #1B1D2A | #FFFFFF |
+| Secondary text | #40434C | #B2BDCE |
+| Muted text | #8592A3 | #8592A3 |
+| Primary accent | #657EF8 | #657EF8 |
+| Accent container | #E1E7FF | #363F7E |
+| Success | #238B6B | #57D9AD |
+| Information | #287EAF | #4EA4DC |
 
-Archival Gold represents Irminsul Codex identity and should be used for important app actions, selected states, active navigation, focus, and intentional accents. Do not use it indiscriminately on every element.
+Use the blue accent for primary actions, active navigation, selected controls, focus, links, and meaningful emphasis. Do not turn every icon, label, border, or surface blue. Keep success, information, warning, and error roles distinct from game identity colors.
 
-### 5.2 Surface and Background Strategy
+### 5.2 Theme Behavior and Surface Hierarchy
 
-- Default utility surfaces: dark charcoal/slate in Dark theme and warm alabaster/off-white in Light theme.
-- Reference-driven screen regions may use distinctive backgrounds, contextual imagery, tonal layering, gradients, or surface treatments when needed for fidelity.
-- Surfaces are screen- and component-specific. Do not force one neutral background onto every section.
-- Use Material 3 tonal surface roles where suitable and supported by the project's resolved version.
-- Prefer visual grouping and spacing. Add containers when they improve hierarchy, containment, or interaction clarity.
-- Avoid pure-black canvases and heavy borders/shadows as defaults, but do not ban them when a justified reference treatment calls for them.
+- All shared app chrome and common controls must use the same HoYoLAB-derived semantic roles in both themes.
+- Light mode uses cool white and pale blue-grey surfaces. Dark mode uses deep navy and layered charcoal/slate surfaces, not warm brown or pure black by default.
+- Use tonal separation to distinguish page background, content surface, elevated content, and interactive controls. Do not outline every surface.
+- Use the smallest surface treatment that communicates grouping, elevation, or interaction.
+- Preserve contextual imagery, gradients, and screen-specific treatments when they are part of the Battle Chronicle or game-mode reference.
+- Ensure text, icons, disabled states, focus, selection, and system bars remain legible in both themes.
+- Do not use separate feature palettes to silently override global app chrome.
 
-### 5.3 Element, Rarity, Region, and Mode Identity
+### 5.3 Archival Gold Retirement
 
-- Keep all seven element colors and rarity tones in shared theme tokens with Light/Dark variants.
-- Preserve meaningful Genshin semantic colors, including rarity, element, region, character, and mode identity, where they communicate information or reproduce the reference hierarchy.
-- Ensure contrast in both themes. Bright tones such as Cryo, Geo, and Anemo may need adjusted Light-theme values.
-- Elemental color is not restricted to a fixed opacity budget or only character-detail headers. Apply it wherever it is meaningful and reference-backed. Avoid large saturated color floods that obscure content or create noise.
-- Keep selected, disabled, warning, error, and status colors semantically distinct from game identity colors.
+Archival Gold (#D3BC8E dark / #8E6E35 light) is no longer the global app accent. Remove its use from global primary, secondary, active-navigation, focus, and generic selected-state roles during the theme migration.
 
-### 5.4 Game Assets and Contrast
+Gold remains valid where it carries Genshin meaning or is part of a faithful contextual reference: five-star rarity, in-game reward/material identity, Battle Chronicle artwork or parchment details, and other explicitly reference-backed content. Do not recolor meaningful game identity to match the app accent.
+
+### 5.4 Genshin Semantic and Contextual Colors
+
+- Keep all seven element colors and rarity tones in shared semantic tokens with Light/Dark variants.
+- Preserve element, rarity, region, character, and game-mode identity wherever it communicates game information.
+- Ensure contrast in both themes; adjust bright tones for legibility rather than removing their identity.
+- Keep selected, disabled, warning, error, success, and information states semantically distinct from Genshin identity colors.
+- Theater, Stygian Onslaught, and Battle Chronicle may retain contextual palettes inside their content regions. They must not replace the global HoYoLAB shell or common control palette.
+
+### 5.5 Game Assets and Contrast
 
 - Continue using the existing approved dynamic Battle Chronicle JSON artwork URL flow and image-loading/cache path.
-- Do not create a new asset pipeline or add a runtime Battle Chronicles dependency as part of UI reconstruction.
+- Do not create a new asset pipeline or add a runtime Battle Chronicle dependency as part of UI reconstruction.
 - White-on-transparent talent or constellation icons must have an appropriate high-contrast backing in both themes.
 - Use permitted, curated assets when available. Do not approximate official Genshin marks with custom drawing if an appropriate permitted asset exists.
 - Review provenance, license, and permission before introducing third-party assets. A visible URL or captured screenshot is not redistribution permission.
@@ -332,11 +353,99 @@ Do not declare a batch complete without identifying unresolved regressions and t
 ## 15. Final Design Standard
 
 Irminsul Codex must be:
-- Faithful: unmistakably based on Battle Chronicles presentation for applicable screens.
-- Purposeful: anti-slop principles remove noise, not identity.
+- HoYoLAB-faithful: a very-close native recreation of HoYoLAB's global visual and interaction language.
+- Battle Chronicle-faithful: preserve the recognizable composition of applicable Genshin account, character, exploration, and mode screens.
+- Purposeful: anti-slop principles remove noise, not identity or useful density.
 - Native: designed for Android touch, accessibility, system behavior, and adaptive layouts.
-- Distinctive: Archival Gold and meaningful Genshin semantics coexist with contextual reference visuals.
-- Consistent: shared tokens and component behavior, without forcing every screen into one template.
+- Semantically accurate: Genshin element, rarity, region, and mode colors retain their meaning.
+- Consistent: shared HoYoLAB tokens and common controls coexist with contextual screen layouts.
 - Maintainable: native Compose, existing project architecture, deliberate reuse, and no unnecessary dependencies.
 
-The target is a high-fidelity Battle Chronicles experience, reconstructed as a premium native Android companion. It must not look like a generic dashboard, a web page transplanted into an app, or a decorative game-menu clone.
+The target is a native HoYoLAB-style Genshin companion with Battle Chronicle-level screen fidelity. It must not look like a generic dashboard, a transplanted website, or a decorative game-menu clone.
+
+## 16. HoYoLAB Design Migration Plan
+
+This plan governs the visual migration. It does not authorize screen implementation before the design specification is approved. Work must proceed in dependency order; do not mix unrelated feature changes into a visual migration batch.
+
+### Phase 0 — Specification and Reference Audit (current)
+
+- Settle this document as the single project-wide design authority.
+- Reconcile the captured HoYoLAB HTML, valid CSS, and screenshots. Treat `[object Promise]` CSS captures as invalid.
+- Record confirmed palette, typography, component, density, and interaction observations; label unknowns rather than guessing.
+- Inventory current theme consumers, hard-coded colors, screen-specific palettes, shell components, and existing screenshot/test coverage.
+- No screen layouts or screen behavior may change in this phase.
+
+**Exit gate:** user approval of this specification and migration order; reference evidence and unresolved assumptions are documented.
+
+### Phase 1 — Global Theme Foundation
+
+- Replace the global Material light/dark schemes with HoYoLAB-derived semantic roles.
+- Retain Light, Dark, and System selection and verify theme persistence and system-following behavior.
+- Separate global app roles from Genshin semantic palettes and contextual Battle Chronicle/game-mode palettes.
+- Retire Archival Gold from global app roles while preserving valid rarity and reference-specific gold.
+- Consolidate duplicated calculator palette values into the global theme system where their roles genuinely match; do not blindly alias semantically different roles.
+- Audit hard-coded colors and migrate shared components to theme roles.
+
+**Exit gate:** palette parity in both themes; no unintended global Archival Gold; semantic game colors remain intact; contrast checks pass.
+
+### Phase 2 — App Shell and Shared Components
+
+- Reconstruct global navigation, top bars, page headers, tabs, buttons, inputs, filter chips, selection states, dialogs, sheets, and feedback using HoYoLAB patterns.
+- Align shared spacing, radii, typography, control heights, and density with the reference.
+- Preserve the existing five logical navigation slots and Center AI behavior. Do not create a fake destination for the reserved slot.
+- Verify edge-to-edge, insets, accessibility, touch targets, and state behavior.
+
+**Exit gate:** shell and reusable controls are visually coherent in Light and Dark themes and do not regress navigation or AI behavior.
+
+### Phase 3 — HoYoLAB Utilities and Enhancement Calculator
+
+- Use the calculator captures as the highest-detail reference for compact selectors, ownership tabs, visual filter chips, target inputs, material summaries, rarity treatments, and action hierarchy.
+- Preserve calculator functionality, calculations, material data, icon mapping, and ownership interactions.
+- Match density and interaction patterns without copying web-specific awkwardness.
+- Validate long lists, expanded/collapsed states, empty/owned states, and both themes.
+
+**Exit gate:** calculator workflows remain correct and the complete interaction path matches the approved reference intent.
+
+### Phase 4 — Account, Character Roster, and Character Details
+
+- Apply the global HoYoLAB shell and common components.
+- Preserve Battle Chronicle composition, artwork prominence, character selector behavior, identity/progression hierarchy, and detailed equipment/stat sections.
+- Reconcile roster and character detail captures before implementation; do not infer unavailable interactions from static HTML alone.
+
+**Exit gate:** recognizable reference composition, complete data presentation, and no loss of existing character functionality.
+
+### Phase 5 — Exploration and Game Modes
+
+- Migrate World Exploration, Spiral Abyss, Theater, and Stygian Onslaught.
+- Preserve each screen's distinct Battle Chronicle structure, contextual artwork, mode identity, and supported record/progression hierarchy.
+- Keep HoYoLAB palette authority on shared chrome and common controls; apply contextual colors only inside justified content regions.
+- Preserve the distinction between zero, missing, stale, unavailable, and failed data.
+
+**Exit gate:** each supported screen retains its own reference identity while remaining coherent with the global HoYoLAB shell.
+
+### Phase 6 — Home, Account, Settings, and Remaining Surfaces
+
+- Align Home, Account, and Settings with the HoYoLAB global design language.
+- Keep Real-Time Notes on Home only.
+- Remove remaining Archival Gold app-branding usage and obsolete duplicate palette definitions.
+- Review secondary utility surfaces and any remaining theme consumers.
+
+**Exit gate:** no unreviewed legacy global styling remains; all destinations respect Light, Dark, and System.
+
+### Phase 7 — Regression and Device Verification
+
+- Run relevant unit tests, UI tests, lint, and release/debug builds.
+- Compare screenshots against the captured references for representative screens in Light and Dark themes.
+- Test navigation, scrolling, selection, dialogs/sheets, keyboard behavior, insets, text scaling, accessibility, and empty/error/loading states.
+- Record automated CI separately from physical-device results. Do not claim device verification until the user confirms it.
+- Resolve visual regressions before declaring the migration complete.
+
+### Migration Rules
+
+- One phase or tightly related screen batch per implementation change.
+- Do not combine visual migration with unrelated feature, data-model, networking, or architecture refactors.
+- Preserve existing functionality and data correctness; visual fidelity never justifies fabricated data or broken behavior.
+- Reuse the existing architecture and asset pipeline. Do not add dependencies or runtime web dependencies for visual convenience.
+- Capture before/after evidence for each migrated screen.
+- Keep the migration reversible by making focused changes and retaining semantic token boundaries.
+- Do not start Phases 1–7 until Phase 0 has passed its user-approval exit gate.
