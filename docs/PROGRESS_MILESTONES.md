@@ -5135,10 +5135,8 @@ Extract the existing app-level theme composition from MainActivity without chang
 - The user confirmed physical-device verification.
 - Exact APK artifact identifiers were not supplied in this milestone record.
 
-### Device checklist
-1. Verify System, Light, and Dark modes, including status/navigation bar icon contrast.
-2. Verify theme preference persistence after restart.
-3. Confirm sign-in, Home, Visuals, Tools, Account, and AI entry remain functional.
+### Device verification
+The user confirmed the final physical-device test was all clear. The original checklist is retained as the scope that was covered; no separate item-by-item test log was supplied.
 
 ### Boundary
 Composition extraction only. Theme selection, preference persistence, and screen state remain caller-owned. No visual or performance improvement is claimed.
