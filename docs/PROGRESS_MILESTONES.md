@@ -6149,3 +6149,57 @@ User tests the generated APK. After confirmation, mark PR #16 ready, verify the 
 ### Verification wording correction
 
 The schema v3 snapshot was reconstructed from the generated CI artifact and checked for valid JSON, Room version 3, and expected entity tables. The documentation/schema-only commits did not trigger another workflow run; CI #1050 passed for the Kotlin implementation head. Do not describe the exact committed schema bytes as directly copied from the artifact or claim a CI run on the final docs-only head.
+
+
+---
+
+## Milestone 118 - UI Revamp Batch 10: HoYoLAB Battle Chronicle and Enhancement Calculator Fidelity
+
+**Date recorded:** 2026-11-29  
+**Development phase:** UI Revamp planning - Batch 10  
+**Status:** Approved and planned; implementation not started.
+
+### Decision and objective
+
+- Batch 10 will implement very-close, native HoYoLAB copies of the Battle Chronicle and Enhancement Calculator experiences using the verified token analysis and captured reference pages.
+- This is a presentation/fidelity batch. It does not reimplement Batch 8 retrieval ownership or Batch 9 character/weapon catalogues, icon metadata, rarity handling, release ordering, calculator navigation, or existing calculation safeguards.
+- Battle Chronicle and Calculator remain distinct screen compositions under one shared HoYoLAB global visual language. Do not flatten them into a generic Material dashboard or force all content into one template.
+
+### Verified reference baseline
+
+- Source extraction audit commit: `3a28d714dd9f5d44431832c52663526ca67e71cf`.
+- Five calculator captures: `calc-home.html`, `calc-char-select.html`, `calc-char-matts.html`, `calc-weap-select.html`, `weap-calc-matts.html`.
+- Seven Chronicle captures: `battle-chro.html`, `char-roster.html`, `char-view.html`, `explo.html`, `abyss.html`, `theater.html`, `stygian.html`.
+- Valid CSS: `calc-all.css` (2,927,808 bytes; 13,222 rule starts; 196 custom properties), `batt-chronicle-all.css` (1,604,570 bytes; 5,461 rule starts; 206 custom properties), and shared `m_55ae43ba.css` (113,102 bytes; 1,145 rule starts; 56 custom properties). No Promise placeholders; structural brace checks passed.
+- Class-token coverage: Calculator 285/318 (89.6%); Chronicle 783/821 (95.4%). These are coverage indicators, not proof of runtime selector activation.
+- Thirty-three referenced original hashed CSS chunks are absent individually; this does not prove their rules are missing from the aggregate CSS. No browser computed-style snapshots exist.
+- All 12 captures define `--gpx` with a root size resolving to 1.048 CSS px per gpx. The approved native mapping remains 1 gpx = 1.dp for layout and 1.sp for typography, an intentional adaptation rather than literal CSS-pixel parity.
+- Existing Kotlin feature-palette literals not found in source CSS remain contextual/native choices, not verified source literals.
+
+### Approved implementation tracks
+
+**A. Battle Chronicle:** reconstruct the account overview, character roster/detail, World Exploration, Spiral Abyss, Imaginarium Theater, and Stygian Onslaught against the seven matching HTML captures. Preserve the existing data model, source-backed content, navigation, contextual art, and per-screen composition.
+
+**B. Enhancement Calculator:** reconstruct calculator home, character/weapon selection, and character/weapon material details against all five captures. Preserve Batch 9 behavior and user feedback: icon-only filters, newest-first catalogue order, compact material rows, rarity backgrounds/order, correct item icons, owned/required/needed quantities, concealed wheel pickers, full-screen nested navigation, and candidate/incomplete-cost safeguards.
+
+### Locked constraints
+
+- Use `docs/HOYOLAB_DESIGN_TOKENS.md`, `docs/HOYOLAB_SOURCE_EXTRACTION_AUDIT.md`, and `docs/Irminsul Codex UI Design Instructions.md` as the design evidence/authority.
+- Use native Kotlin/Jetpack Compose. No runtime HoYoLAB WebView, CSS, JavaScript, remote component dependency, or source-code copying.
+- Preserve the global HoYoLAB blue/slate palette on shared chrome; retain Battle Chronicle/game-mode colors only where contextually supported.
+- Preserve the approved 1 gpx -> 1.dp/1.sp adaptation and raw source coefficients.
+- Keep native UI constraints: borderless tonal surfaces, no card-in-card nesting, flat dense lists, no keyboard-triggering app inputs, concealed wheel pickers, and subtle centered expansion affordances.
+- Do not invent missing data, styles, responsive behavior, assets, or computed values. Missing source chunks individually are not proof of missing aggregate rules.
+- No unrelated data, retrieval, persistence, Room schema, backend, asset-pipeline, or architecture changes.
+
+### Verification and acceptance
+
+- Inspect current `main` source and tests before changing each screen.
+- Verify unresolved selectors, route-specific rules, media/responsive behavior, CSS variables/fallbacks, and cascade-sensitive rules as needed; label unverified details.
+- Compare representative screens in Light and Dark themes; test narrow layouts, scrolling, selection, expansion, wheel pickers, long lists, and missing/stale/error states.
+- Run focused tests and full CI; record APK artifact evidence separately from CI.
+- Physical-device acceptance is a separate required gate. No Batch 10 implementation, CI, APK, or device result is claimed by this planning milestone.
+
+### Next action
+
+Inspect the current `main` Compose screen implementations and map them to the 12 reference captures and extracted semantic tokens. Then begin the Battle Chronicle presentation track without changing data ownership or retrieval behavior.
