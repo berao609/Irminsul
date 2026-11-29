@@ -2,7 +2,7 @@ name: Build Debug APK
 
 on:
   push:
-    branches: [ "main", "ui-revamp/**" ]
+    branches: [ "main", "ui-revamp/**", "engineering/**" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
