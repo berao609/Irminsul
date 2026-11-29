@@ -6205,40 +6205,46 @@ Begin Batch 10 with a current-main source map of Battle Chronicle and Enhancemen
 ## Milestone 116 - Agent Reliability and Enforcement Initiative
 
 **Date recorded:** 2026-11-29  
-**Status:** Implementation in progress; CI verification pending.
+**Status:** Approved plan documented; implementation paused at the user's direction.
 
 ### Objective and separation
 
 - Close the verified gap between repository engineering rules and executable enforcement.
 - This is a separate engineering initiative. It does not replace, reorder, or reopen UI Revamp Batch 10 or the completed AUD-001–011 remediation queue.
+- The user approved the implementation plan only. That approval was not authorization to begin implementation. Work was started prematurely, then paused. No further implementation is authorized until the user explicitly resumes it.
 - Preserve the single-module Kotlin/Compose architecture, existing data ownership, signing certificates, and current product behavior.
 
-### Baseline
+### Baseline and current branch
 
-- Base branch: `main`; base commit: `611611cc159370228980783057e8511f477e8eb9`.
-- Implementation branch: `engineering/agent-reliability`.
-- Baseline CI: Build Debug APK run #1348 succeeded for commit `611611cc159370228980783057e8511f477e8eb9`; unit tests, Debug APK assembly, schema verification, signature verification, and artifact upload passed. Room instrumentation was skipped for this documentation-only push.
-- No branch-protection or repository ruleset changes are included in this initiative without separate approval.
+- Base: `main` at `611611cc159370228980783057e8511f477e8eb9`.
+- Working branch: `engineering/agent-reliability`.
+- Current branch head: `ae62f0bd777bfab65311a51918001482d6864e9c` (three commits ahead of `main`; no changes merged to `main`).
+- Full approved scope, findings, priorities, acceptance criteria, decision points, and execution ledger: [`docs/AGENT_RELIABILITY_ENFORCEMENT_PLAN.md`](AGENT_RELIABILITY_ENFORCEMENT_PLAN.md).
 
-### Approved workstreams
+### Work already started before the pause
 
-1. **CI and reproducibility:** correct push/PR Room-test diff selection; include credential-security and Room-schema paths; add `lintDebug`; add the official Gradle 9.7.0 Wrapper with distribution checksum; use the wrapper in Debug and Release; pin Actions to full commit SHAs; scope Debug signing secrets to the signing/build step; preserve existing certificates and release behavior.
-2. **Architecture enforcement:** move credential, Room, preferences, sync, catalogue, inventory persistence, and network work out of Composables; retain existing responsibilities and lightweight composition; add executable boundary checks after violations are corrected.
-3. **Runtime verification:** map existing feature entry points to automated and manual verification, then add focused Compose UI smoke tests incrementally with fake repositories and controlled state.
-4. **Correction feedback:** recurring implementation mistakes must be evaluated for deterministic prevention before relying on written guidance alone.
+The following work is present on `engineering/agent-reliability`; it must not be mistaken for approval to continue:
 
-### Current implementation slice
+- `9fa54e343a53e71104d7e40d9f9bb619df19cdc4` — changed `.github/workflows/build.yml` and `.github/workflows/release.yml`; added the Gradle 9.7.0 Wrapper files; pinned Actions to full commit SHAs; added `lintDebug`; corrected Room instrumentation change detection and path coverage; disabled checkout credential persistence; scoped Debug signing secrets; added the correction-to-enforcement rule to `AGENTS.md`; added this milestone.
+- `acc64dd7575dd9aa1c833df6de01e576b4956d9d` — enabled the existing build workflow on `engineering/**` branches.
+- `ae62f0bd777bfab65311a51918001482d6864e9c` — corrected the Gradle Wrapper distribution URL escaping after the first CI run failed during wrapper setup.
 
-- CI workflow changes and Gradle Wrapper files are being introduced on this branch.
-- The Room gate now compares push event `before` and `after` SHAs and PR base SHA to merge SHA; missing base evidence fails safe by running instrumentation.
-- Instrumentation path matching includes `integration/security/**` and `app/schemas/**`.
-- Debug and Release use the same Wrapper/toolchain; `lintDebug` is added to both CI gates.
-- GitHub Actions references are pinned to verified full commit SHAs; Debug checkout disables credential persistence; Debug signing secrets are no longer exported through `GITHUB_ENV`.
-- Existing presentation-layer violations remain pending and are not considered fixed by the CI slice.
+### CI and artifact evidence
 
-### Verification and next action
+- CI #1349: **Failed** on commit `acc64dd7575dd9aa1c833df6de01e576b4956d9d` because the initial Wrapper distribution URL was incorrectly escaped. [Run #1349](https://github.com/berao609/Irminsul-codex/actions/runs/46267143463).
+- CI #1350: **Success** on commit `ae62f0bd777bfab65311a51918001482d6864e9c`. Android Lint, JVM unit tests, Android 17 Room instrumentation, Debug APK assembly, Room schema verification, APK signature verification, and both artifact uploads passed. [Run #1350](https://github.com/berao609/Irminsul-codex/actions/runs/46267179085).
+- Debug APK artifact: `irminsul-codex-debug-v1.0.0-dev.1350-vc1352`; artifact ID `15312718005`; SHA-256 `0f5586a3c3f61da981687466191d565b6cb201b372e115d8b8e4f24bec3c92b2`.
+- Room schema artifact: `irminsul-room-schema-v3-run-1350`; artifact ID `15312678473`; SHA-256 `3542a0f11e3b1567a256052df9f23be9879f0039caf97357b1868586d6af9a88`.
+- These are CI artifacts only. No APK installation or physical-device acceptance is claimed.
 
-- Implementation status is not CI verification. The branch must pass wrapper validation, Android Lint, unit tests, Room instrumentation for a database/security/schema-triggering change, Debug APK build, schema verification, and signature verification.
-- Then inspect and refactor the three confirmed presentation boundary violations before adding architecture guards: `CodexScreen.kt`, `EnhancementCalculatorSection.kt`, and `WeaponPassiveLookup.kt`.
-- Record CI run URLs, artifact evidence, and any device testing separately. No physical-device result is claimed by this milestone.
+### Not yet implemented
 
+- The confirmed presentation-layer I/O/network violations remain in place; no Kotlin source refactoring has been performed.
+- No executable architecture-boundary guard has been added.
+- No feature-to-verification map or Compose UI smoke-test suite has been added.
+- No branch protection or repository ruleset has been changed.
+- No PR has been created and no changes have been merged to `main`.
+
+### Pause instruction and next action
+
+Do not make further implementation, workflow, source, settings, branch-protection, PR, or merge changes. Documentation updates that accurately record this approved plan and already-started work are the only permitted activity during this pause. When the user explicitly resumes the initiative, first re-fetch the latest repository state and CI evidence, then continue from the first unfinished item in the approved plan without repeating completed work.
