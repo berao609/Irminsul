@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -56,6 +58,9 @@ class AccountSettingsSectionTest {
                 )
             }
         }
+
+        composeRule.onRoot().printToLog("THEME_MERGED_SEMANTICS")
+        composeRule.onRoot(useUnmergedTree = true).printToLog("THEME_UNMERGED_SEMANTICS")
 
         listOf(
             "Light" to ThemeMode.LIGHT,
