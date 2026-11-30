@@ -495,7 +495,6 @@ internal fun EnhancementCalculatorSection(
                     orderedMaterials.forEachIndexed { index, material ->
                         val legacyStorageKey = "enhancement_owned_" +
                             selected?.subjectType?.name + ":" + selected?.id + ":" + material.id
-                        val storageKey = "enhancement_owned_material_" + material.id
                         val storedQuantity = owned[material.id]
                             ?: inventoryStore.getOwnedQuantity(material.id, legacyStorageKey)
                         val remaining = com.irminsul.codex.data.catalogue.EnhancementMaterialInventoryCalculator
