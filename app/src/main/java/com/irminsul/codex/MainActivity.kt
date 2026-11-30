@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.irminsul.codex.api.DailyNote
 import com.irminsul.codex.api.HoYoLabClient
 import com.irminsul.codex.data.repository.HoYoLabAccountRepository
+import com.irminsul.codex.data.repository.GenshinDbWeaponPassiveRepository
 import com.irminsul.codex.data.repository.HoYoLabPrivateDataCoordinator
 import com.irminsul.codex.data.local.repository.RoomPrivateAccountDataStore
 import com.irminsul.codex.data.local.IrminsulDatabase
@@ -74,6 +75,7 @@ import com.irminsul.codex.presentation.viewmodel.AccountViewModel
 import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueData
 import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueViewModel
 import com.irminsul.codex.presentation.viewmodel.EnhancementCalculatorViewModel
+import com.irminsul.codex.presentation.viewmodel.WeaponPassiveViewModel
 import com.irminsul.codex.ui.HoYoLabLoginDialog
 import com.irminsul.codex.integration.security.HoYoLabCredentialStore
 import kotlinx.coroutines.launch
@@ -85,6 +87,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var accountViewModel: AccountViewModel
     private lateinit var enhancementCatalogueViewModel: EnhancementCatalogueViewModel
     private lateinit var enhancementCalculatorViewModel: EnhancementCalculatorViewModel
+    private lateinit var weaponPassiveViewModel: WeaponPassiveViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -124,6 +127,10 @@ class MainActivity : ComponentActivity() {
                 inventoryStore = materialInventoryStore
             )
         )[EnhancementCalculatorViewModel::class.java]
+        weaponPassiveViewModel = ViewModelProvider(
+            this,
+            WeaponPassiveViewModel.Factory(GenshinDbWeaponPassiveRepository())
+        )[WeaponPassiveViewModel::class.java]
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
@@ -155,7 +162,8 @@ class MainActivity : ComponentActivity() {
                         preferences.edit().putString("theme_mode", selected.preferenceValue).apply()
                     },
                     enhancementCatalogueViewModel = enhancementCatalogueViewModel,
-                    enhancementCalculatorViewModel = enhancementCalculatorViewModel
+                    enhancementCalculatorViewModel = enhancementCalculatorViewModel,
+                    weaponPassiveViewModel = weaponPassiveViewModel
                 )
             }
         }

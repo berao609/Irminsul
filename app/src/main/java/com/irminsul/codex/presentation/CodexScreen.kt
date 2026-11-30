@@ -32,6 +32,7 @@ import com.irminsul.codex.domain.analysis.LineupSelectionRules
 import com.irminsul.codex.presentation.viewmodel.AccountViewModel
 import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueViewModel
 import com.irminsul.codex.presentation.viewmodel.EnhancementCalculatorViewModel
+import com.irminsul.codex.presentation.viewmodel.WeaponPassiveViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,7 +41,8 @@ internal fun CodexScreen(
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     enhancementCatalogueViewModel: EnhancementCatalogueViewModel,
-    enhancementCalculatorViewModel: EnhancementCalculatorViewModel
+    enhancementCalculatorViewModel: EnhancementCalculatorViewModel,
+    weaponPassiveViewModel: WeaponPassiveViewModel
 ) {
     val scope = rememberCoroutineScope()
     val accountExportState by accountViewModel.uiState.collectAsStateWithLifecycle()
@@ -323,7 +325,8 @@ internal fun CodexScreen(
                 onCharacterSelected = { selectedCharacterId = it },
                 showAllRecommendations = showAllRecommendations,
                 onShowAllRecommendationsChange = { showAllRecommendations = it },
-                onAnalyzeAccount = { accountViewModel.analyzeAccount(uid, cookie) }
+                onAnalyzeAccount = { accountViewModel.analyzeAccount(uid, cookie) },
+                weaponPassiveViewModel = weaponPassiveViewModel
             )
         } else {
             Column(

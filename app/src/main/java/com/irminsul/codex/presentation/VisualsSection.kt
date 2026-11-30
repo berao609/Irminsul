@@ -36,6 +36,7 @@ import com.irminsul.codex.domain.model.CharacterSnapshot
 import com.irminsul.codex.domain.model.DataValue
 import com.irminsul.codex.domain.model.StructuredData
 import com.irminsul.codex.domain.model.StygianOnslaughtSnapshot
+import com.irminsul.codex.presentation.viewmodel.WeaponPassiveViewModel
 
 @Composable
 internal fun VisualsSection(
@@ -54,7 +55,8 @@ internal fun VisualsSection(
     onCharacterSelected: (Int) -> Unit,
     showAllRecommendations: Boolean,
     onShowAllRecommendationsChange: (Boolean) -> Unit,
-    onAnalyzeAccount: () -> Unit
+    onAnalyzeAccount: () -> Unit,
+    weaponPassiveViewModel: WeaponPassiveViewModel
 ) {
     val saveableStateHolder = rememberSaveableStateHolder()
     saveableStateHolder.SaveableStateProvider(destination.name) {
@@ -155,6 +157,7 @@ internal fun VisualsSection(
                                     characters = roster,
                                     selectedCharacterId = selectedCharacterId,
                                     onCharacterSelected = onCharacterSelected,
+                                    weaponPassiveViewModel = weaponPassiveViewModel,
                                     initialRosterExpanded = true,
                                     showSelectedDetail = false
                                 )
@@ -183,7 +186,7 @@ internal fun VisualsSection(
                                 selectedCharacterId = character.id,
                                 onCharacterSelected = onCharacterSelected
                             )
-                            CharacterShowcaseDetail(character)
+                            CharacterShowcaseDetail(character, weaponPassiveViewModel)
                         }
                     }
 

@@ -1,5 +1,7 @@
 package com.irminsul.codex.presentation
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -20,16 +22,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.irminsul.codex.domain.model.CharacterSnapshot
 import com.irminsul.codex.domain.model.DataValue
+import com.irminsul.codex.presentation.viewmodel.WeaponPassiveViewModel
+import com.irminsul.codex.presentation.viewmodel.weaponPassiveRequestKey
 
 @Composable
 fun CharacterShowcaseSection(
     characters: List<CharacterSnapshot>,
     selectedCharacterId: Int?,
     onCharacterSelected: (Int) -> Unit,
+    weaponPassiveViewModel: WeaponPassiveViewModel,
     initialRosterExpanded: Boolean = false,
     showSelectedDetail: Boolean = true
 ) {
@@ -87,7 +90,7 @@ fun CharacterShowcaseSection(
                 }
             }
         }
-        if (showSelectedDetail) CharacterShowcaseDetail(character = selected)
+        if (showSelectedDetail) CharacterShowcaseDetail(character = selected, weaponPassiveViewModel = weaponPassiveViewModel)
 
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -258,7 +261,7 @@ private fun CharacterSnapshot.rosterWeaponType(): String? {
 }
 
 @Composable
-internal fun CharacterShowcaseDetail(character: CharacterSnapshot) {
+internal fun CharacterShowcaseDetail(character: CharacterSnapshot, weaponPassiveViewModel: WeaponPassiveViewModel) {
     var expandedDetailKey by remember(character.id) { mutableStateOf<String?>(null) }
     fun toggleDetail(key: String) {
         expandedDetailKey = if (expandedDetailKey == key) null else key
@@ -438,11 +441,13 @@ internal fun CharacterShowcaseDetail(character: CharacterSnapshot) {
             when (val weapon = character.weapon) {
                 is DataValue.Available -> WeaponShowcaseRow(
                     weapon.value,
+                    weaponPassiveViewModel = weaponPassiveViewModel,
                     expanded = expandedDetailKey == "weapon",
                     onClick = { toggleDetail("weapon") }
                 )
                 is DataValue.Stale -> WeaponShowcaseRow(
                     weapon.value,
+                    weaponPassiveViewModel = weaponPassiveViewModel,
                     stale = true,
                     expanded = expandedDetailKey == "weapon",
                     onClick = { toggleDetail("weapon") }
@@ -540,29 +545,19 @@ private fun ShowcaseDetailSurface(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun WeaponShowcaseRow(
     weapon: com.irminsul.codex.domain.model.WeaponSnapshot,
+    weaponPassiveViewModel: WeaponPassiveViewModel,
     stale: Boolean = false,
     expanded: Boolean,
     onClick: () -> Unit
 ) {
-    val passiveKey = "${weapon.id}:${weapon.refinementLevel ?: 1}"
-    var passive by remember(passiveKey) { mutableStateOf<com.irminsul.codex.presentation.WeaponPassive?>(null) }
-    var passiveLoading by remember(passiveKey) { mutableStateOf(false) }
-    var passiveLoaded by remember(passiveKey) { mutableStateOf(false) }
+    val refinementLevel = weapon.refinementLevel ?: 1
+    val passiveKey = weaponPassiveRequestKey(weapon.id, refinementLevel)
+    val passiveStates by weaponPassiveViewModel.uiState.collectAsStateWithLifecycle()
+    val passiveState = passiveStates[passiveKey]
 
-    LaunchedEffect(expanded, passiveKey) {
-        if (expanded && !passiveLoaded && !passiveLoading) {
-            passiveLoading = true
-            try {
-                passive = withContext(Dispatchers.IO) {
-                    com.irminsul.codex.presentation.WeaponPassiveLookup.fetch(
-                        weapon.name,
-                        weapon.refinementLevel ?: 1
-                    )
-                }
-                passiveLoaded = true
-            } finally {
-                passiveLoading = false
-            }
+    LaunchedEffect(expanded, passiveKey, weapon.name) {
+        if (expanded) {
+            weaponPassiveViewModel.load(weapon.id, weapon.name, refinementLevel)
         }
     }
 
@@ -606,14 +601,14 @@ private fun WeaponShowcaseRow(
                 }
                 Text("Weapon passive", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 when {
-                    passiveLoading -> Text("Loading passive description…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    passive != null -> {
-                        passive?.name?.let { name ->
+                    passiveState?.isLoading == true -> Text("Loading passive description…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    passiveState?.passive != null -> {
+                        passiveState.passive?.name?.let { name ->
                             Text(name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                         }
-                        Text(passive!!.description, style = MaterialTheme.typography.bodySmall)
+                        Text(passiveState.passive.description, style = MaterialTheme.typography.bodySmall)
                     }
-                    passiveLoaded -> Text("No passive description is available from the game-data source.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    passiveState?.isLoaded == true -> Text("No passive description is available from the game-data source.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 weapon.mainProperty?.let { stat ->
                     Text(
