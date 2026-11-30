@@ -584,7 +584,14 @@ class AccountViewModelTest {
         val store = ViewModelStore()
         try {
             val timestamp = Instant.parse("2026-11-29T10:00:00Z")
-            val cachedNote = DailyNote(currentResin = 80, maxResin = 200)
+            val cachedNote = DailyNote(
+                currentResin = 80, maxResin = 200, resinRecoveryTime = null,
+                finishedTaskNum = null, totalTaskNum = null, isExtraTaskRewardReceived = null,
+                remainResinDiscountNum = null, resinDiscountNumLimit = null,
+                currentHomeCoin = null, maxHomeCoin = null, currentExpeditionNum = null,
+                maxExpeditionNum = null, transformerObtained = null,
+                transformerRecoveryTimeSeconds = null, transformerReached = null
+            )
             val freshProfile = AccountProfile(
                 nickname = "Traveler", uid = "800000001", serverName = "os_asia", avatarUrl = null
             )
