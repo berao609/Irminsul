@@ -19,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -41,7 +40,6 @@ internal fun CodexScreen(
     onThemeModeChange: (ThemeMode) -> Unit,
     materialInventoryStore: MaterialInventoryStore
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val accountExportState by accountViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -90,9 +88,7 @@ internal fun CodexScreen(
             }
             else -> {
                 scope.launch {
-                    accountViewModel.saveExportDocument(content) {
-                        context.contentResolver.openOutputStream(uri)
-                    }.onSuccess { byteCount ->
+                    accountViewModel.saveExportDocument(content, uri.toString()).onSuccess { byteCount ->
                         val kb = (byteCount / 1024).coerceAtLeast(1)
                         errorMessage = null
                         exportStatus = "Saved JSON file ($kb KB)."
