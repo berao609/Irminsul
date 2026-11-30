@@ -105,7 +105,6 @@ internal fun EnhancementCalculatorSection(
     var skillTarget by remember { mutableIntStateOf(1) }
     var burstCurrent by remember { mutableIntStateOf(1) }
     var burstTarget by remember { mutableIntStateOf(1) }
-    var owned by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
 
     BackHandler(enabled = page != CalculatorPage.CHOOSE_TYPE && result == null) {
         when (page) {
@@ -173,7 +172,6 @@ internal fun EnhancementCalculatorSection(
         skillTarget = skillCurrent
         burstTarget = burstCurrent
         calculatorViewModel.clearResult()
-        owned = emptyMap()
         page = CalculatorPage.PLAN
     }
 
@@ -361,6 +359,13 @@ internal fun EnhancementCalculatorSection(
     }
 
     result?.let { plan ->
+        LaunchedEffect(plan.materials, selected?.id, selected?.subjectType) {
+            val entry = selected ?: return@LaunchedEffect
+            plan.materials.forEach { material ->
+                val legacyStorageKey = "enhancement_owned_" + entry.subjectType.name + ":" + entry.id + ":" + material.id
+                calculatorViewModel.loadOwnedQuantity(material.id, legacyStorageKey)
+            }
+        }
         Dialog(onDismissRequest = { calculatorViewModel.clearResult() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Column(
                 Modifier.fillMaxWidth(0.985f).fillMaxHeight(0.97f)
@@ -380,7 +385,11 @@ internal fun EnhancementCalculatorSection(
                 }
                 if (plan.issue != null) {
                     Text(plan.issue, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                } else if (plan.materials.isEmpty()) {
+                }
+                calculationState.inventoryIssue?.let { issue ->
+                    Text(issue, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                if (plan.issue == null && (plan.materials.isEmpty()) {
                     Text("No additional materials required.", style = MaterialTheme.typography.bodySmall)
                 } else {
                     Row(
@@ -394,23 +403,14 @@ internal fun EnhancementCalculatorSection(
                     }
                     val orderedMaterials = sortCalculatorMaterialsByRarity(plan.materials)
                     orderedMaterials.forEachIndexed { index, material ->
-                        val legacyStorageKey = "enhancement_owned_" +
-                            selected?.subjectType?.name + ":" + selected?.id + ":" + material.id
-                        val storedQuantity = owned[material.id]
-                            ?: calculatorViewModel.getOwnedQuantity(material.id, legacyStorageKey)
+                        val hasInventoryValue = calculationState.ownedQuantities.containsKey(material.id)
+                        val storedQuantity = calculationState.ownedQuantities[material.id]
                         val remaining = com.irminsul.codex.data.catalogue.EnhancementMaterialInventoryCalculator
                             .remainingQuantity(material.required, storedQuantity)
                         CalculatorMaterialRow(
-                            material, storedQuantity ?: 0L, remaining, storedQuantity != null,
-                            { next ->
-                                val safe = next.coerceAtLeast(0L)
-                                owned = owned + (material.id to safe)
-                                calculatorViewModel.saveOwnedQuantity(material.id, safe)
-                            },
-                            {
-                                owned = owned + (material.id to 0L)
-                                calculatorViewModel.saveOwnedQuantity(material.id, 0L)
-                            }
+                            material, storedQuantity ?: 0L, remaining, hasInventoryValue,
+                            { next -> calculatorViewModel.saveOwnedQuantity(material.id, next) },
+                            { calculatorViewModel.saveOwnedQuantity(material.id, 0L) }
                         )
                         if (index != plan.materials.lastIndex) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f), thickness = 0.5.dp)
