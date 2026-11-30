@@ -55,7 +55,7 @@ class EnhancementCalculatorViewModelTest {
     }
 
     @Test
-    fun loadsAndSavesInventoryOffMainAndPublishesOwnedQuantities() = runBlocking {
+    fun loadsAndSavesInventoryAndPublishesOwnedQuantities() = runBlocking {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val store = ViewModelStore()
         val inventory = FakeMaterialInventoryStore()
