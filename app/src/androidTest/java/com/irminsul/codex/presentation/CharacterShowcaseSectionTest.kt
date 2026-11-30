@@ -164,6 +164,11 @@ class CharacterShowcaseSectionTest {
         composeRule.waitUntil(5_000) {
             viewModel.uiState.value["11501:2"]?.isLoaded == true
         }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Example Passive",
+            viewModel.uiState.value["11501:2"]?.passive?.name
+        )
         composeRule.onNodeWithText("Weapon passive").assertIsDisplayed()
         composeRule.onNodeWithText("Example Passive").assertIsDisplayed()
         composeRule.onNodeWithText("Increases the wielder's damage.").assertIsDisplayed()
@@ -195,6 +200,7 @@ class CharacterShowcaseSectionTest {
         composeRule.waitUntil(5_000) {
             viewModel.uiState.value["11501:2"]?.isLoaded == true
         }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText(
             "No passive description is available from the game-data source."
         ).assertIsDisplayed()
