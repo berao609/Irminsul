@@ -55,17 +55,29 @@ class EnhancementCalculatorViewModelTest {
     }
 
     @Test
-    fun delegatesInventoryReadsAndWritesToStore() {
+    fun loadsAndSavesInventoryOffMainAndPublishesOwnedQuantities() = runBlocking {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val store = ViewModelStore()
         val inventory = FakeMaterialInventoryStore()
         inventory.values["104319"] = 50L
-        val viewModel = EnhancementCalculatorViewModel(
-            calculatePlan = { _, _ -> EnhancementPlanResult() },
-            inventoryStore = inventory
-        )
+        try {
+            val viewModel = EnhancementCalculatorViewModel(
+                calculatePlan = { _, _ -> EnhancementPlanResult() },
+                inventoryStore = inventory,
+                ioDispatcher = UnconfinedTestDispatcher()
+            )
+            store.put("calculator", viewModel)
 
-        assertEquals(50L, viewModel.getOwnedQuantity("104319", "legacy"))
-        viewModel.saveOwnedQuantity("104319", -10L)
-        assertEquals(0L, inventory.values["104319"])
+            viewModel.loadOwnedQuantity("104319", "legacy")
+            assertEquals(50L, viewModel.uiState.value.ownedQuantities["104319"])
+
+            viewModel.saveOwnedQuantity("104319", -10L)
+            assertEquals(0L, viewModel.uiState.value.ownedQuantities["104319"])
+            assertEquals(0L, inventory.values["104319"])
+        } finally {
+            store.clear()
+            Dispatchers.resetMain()
+        }
     }
 
     private class FakeMaterialInventoryStore : MaterialInventoryStore {
