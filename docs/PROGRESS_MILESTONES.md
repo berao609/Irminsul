@@ -459,46 +459,43 @@ The original Milestone 115 stated that current-state information was preserved i
 ### Milestone 116 — Agent Reliability and Enforcement Initiative
 
 **Date:** 2026-11-29  
-**Status:** Paused at the user's direction.
+**Status:** In progress
 
-**Objective:** Close the verified gap between written engineering rules and executable enforcement.
+**Objective:** Close the verified gap between written engineering rules and executable enforcement while preserving the existing single-module Kotlin/Compose architecture.
 
-**Separation and authorization:**
-- This initiative is separate from UI Revamp Batch 10 and the completed AUD-001–011 remediation queue.
-- The implementation plan was approved. Implementation was started prematurely, then paused.
-- The current user authorization in this conversation covers documentation optimization only. It does not resume Agent Reliability implementation.
-- Preserve the single-module Kotlin/Compose architecture, existing data ownership, signing certificates, and product behavior.
+**Authorization and scope:**
+- The implementation plan was approved on 2026-11-29. The user later explicitly authorized implementation to resume.
+- This initiative remains separate from UI Revamp Batch 10 and the completed AUD-001–011 remediation queue.
+- No branch-protection, ruleset, or other repository-setting change is authorized.
+- Detailed scope and execution order: [docs/AGENT_RELIABILITY_ENFORCEMENT_PLAN.md](AGENT_RELIABILITY_ENFORCEMENT_PLAN.md).
 
-**Branch and commits:**
-- Base main commit: 611611cc159370228980783057e8511f477e8eb9.
-- Working branch: engineering/agent-reliability.
-- Implementation head at pause: ae62f0bd777bfab65311a51918001482d6864e9c.
-- Current branch head before this documentation rewrite: 6c7d02a77a518b963cf702bf56b9b60dc8f994a2.
-- Branch was 5 commits ahead of main and 0 behind.
-- Full approved scope and execution ledger: docs/AGENT_RELIABILITY_ENFORCEMENT_PLAN.md.
+**Branch and PR:**
+- Base: `main` at `611611cc159370228980783057e8511f477e8eb9`.
+- Branch: `engineering/agent-reliability`.
+- PR [#19](https://github.com/berao609/Irminsul-codex/pull/19) remains open and unmerged.
+- Latest verified head: `9afee6b989467065cf7b7fb021bc8e0250078260`.
 
-**Work already present on the branch:**
-- 9fa54e343a53e71104d7e40d9f9bb619df19cdc4: updated build/release workflows, added Gradle 9.7.0 Wrapper, pinned Actions to full SHAs, added lintDebug, corrected Room instrumentation path detection, disabled checkout credential persistence, scoped signing secrets, and added the correction-to-enforcement rule.
-- acc64dd7575dd9aa1c833df6de01e576b4956d9d: enabled build workflow for engineering/** branches.
-- ae62f0bd777bfab65311a51918001482d6864e9c: corrected Gradle Wrapper distribution URL escaping.
+**Completed implementation slices:**
+- Phase 1 CI/build foundation: official Gradle 9.7.0 Wrapper, immutable Action SHAs, Lint gate, corrected Room test selection, scoped signing secrets, and checkout credential isolation. Initial correction: #1349 failed on Wrapper URL escaping; #1350 passed.
+- Credential hardening and domain port: commits `981f07be247bad3bb9378af985248640cb08cc2a` and `a320726277117b5a1604e7718e34a5d1117c6598`.
+- Account-session isolation: commits `9ca90c3c21e9bfc82e7617aeef6effa4e17d1e85`, `f681d6e819259c639e1b20806e0ca7b18b41b0b8`, and `cb09ded6889ec6ee35bfb93f27a31c0b01b7cf67`. UID switches and sign-out cancel obsolete jobs; late results are generation-guarded.
+- Daily Note/profile orchestration migration: recorded in Milestone 118.
 
-**CI and artifacts:**
-- CI #1349 failed on acc64dd7575dd9aa1c833df6de01e576b4956d9d because the Wrapper distribution URL was incorrectly escaped.
-- CI #1350 passed on ae62f0bd777bfab65311a51918001482d6864e9c. Android Lint, JVM unit tests, Android 17 Room instrumentation, Debug APK build, Room schema verification, APK signature verification, and artifact uploads passed.
-- Debug APK artifact: irminsul-codex-debug-v1.0.0-dev.1350-vc1352; ID 15312718005; SHA-256 0f5586a3c3f61da981687466191d565b6cb201b372e115d8b8e4f24bec3c92b2.
-- Room schema artifact: irminsul-room-schema-v3-run-1350; ID 15312678473; SHA-256 3542a0f11e3b1567a256052df9f23be9879f0039caf97357b1868586d6af9a88.
-- CI #1351 passed on ad8426c857a19efafb55a06a44089e3fc4ed486c.
-- CI #1352 passed on branch head 6c7d02a77a518b963cf702bf56b9b60dc8f994a2. Android Lint, JVM unit tests, Debug APK build, schema verification, signature verification, and artifact uploads passed. Room instrumentation was skipped by workflow conditions.
-- These are CI artifacts only. No APK installation or physical-device acceptance is claimed.
+**Latest verification:**
+- **Push CI #1431:** [run 46329492845](https://github.com/berao609/Irminsul-codex/actions/runs/46329492845) passed.
+- **PR CI #1431:** [run 46329498064](https://github.com/berao609/Irminsul-codex/actions/runs/46329498064) passed on the same head SHA.
+- Both ran Android Lint, JVM unit tests, Android 17 Room instrumentation, Debug APK build, Room schema verification, APK signature verification, and artifact uploads.
+- Debug APK artifact: `irminsul-codex-debug-v1.0.0-dev.1431-vc1433`, ID `15337009310`.
+- Room schema artifact: `irminsul-room-schema-v3-run-1431`, ID `15337483996`.
+- CI evidence only. No physical-device test or user installation is claimed.
 
-**Not implemented:**
-- Presentation-layer I/O/network refactoring.
-- Executable architecture-boundary guard.
-- Feature-to-verification map or Compose UI smoke tests.
-- Branch protection or repository ruleset changes.
-- PR or merge to main.
+**Remaining Phase 2 work:**
+- Refactor active Enhancement Calculator preferences, inventory, and bundled-catalogue responsibilities behind existing data/ViewModel boundaries.
+- Move Weapon Passive Lookup network access out of presentation.
+- Verify adjacent candidate call sites and remove only proven dead code.
+- Add and prove executable architecture-boundary guards after production violations are removed.
 
-**Pause instruction:** Do not make further source, workflow, settings, branch-protection, PR, or merge changes for this initiative. Resume only after explicit user authorization. When resumed, re-fetch the repository and CI evidence, then continue from the first unfinished item in the approved plan.
+**Next action:** Continue Phase 2 with the active Enhancement Calculator ownership and call-site map. Do not repeat completed CI, credential, session-isolation, or private-data work.
 
 ### Milestone 117 — Progress Milestones and SPECS Documentation Optimization
 
@@ -528,6 +525,35 @@ The original Milestone 115 stated that current-state information was preserved i
 - This milestone changes documentation only. Do not claim a physical-device test.
 
 **Boundary:** No Kotlin source, build workflow, Gradle configuration, Room schema, product behavior, external source permission, or Agent Reliability implementation was changed.
+
+---
+
+### Milestone 118 — Daily Note/Profile Orchestration Migration
+
+**Date:** 2026-11-30  
+**Status:** CI-verified
+
+**Objective:** Move Daily Note and HoYoLAB profile cache restoration, refresh coordination, channel state, and cancellation ownership out of `CodexScreen` and into `AccountViewModel`.
+
+**Changes:**
+- Injected `HoYoLabPrivateDataCoordinator` through the existing lightweight ViewModel factory/composition.
+- `AccountViewModel` now owns independent Daily Note/profile states, cache restoration, concurrent refresh, cancellation, and session-generation guards.
+- `CodexScreen` now observes channel state and emits refresh actions; it no longer constructs the Room coordinator or owns the channel states.
+- Added provider-independent domain models for Daily Note, profile, and cached channel data. The coordinator maps API responses at the data boundary; Room and Home presentation use domain models.
+- Preserve last-known-good channel values on refresh failure. Reject mismatched profile UIDs before persistence and reject mismatched cached profile identities before display.
+- Added ViewModel regression coverage for independent partial results, stale cache retention, and late results after account switching. Updated Room instrumentation fixtures to use domain models.
+
+**Verification:**
+- Commit: `9afee6b989467065cf7b7fb021bc8e0250078260`.
+- Push CI #1431: [run 46329492845](https://github.com/berao609/Irminsul-codex/actions/runs/46329492845) passed.
+- PR CI #1431: [run 46329498064](https://github.com/berao609/Irminsul-codex/actions/runs/46329498064) passed.
+- Android Lint, JVM unit tests, Android 17 Room instrumentation, Debug APK packaging, schema verification, signature verification, and artifact uploads passed.
+- Device: not tested. CI does not establish physical-device acceptance.
+
+**Remaining:**
+- No changes to SAF export orchestration in this milestone.
+- Other `CodexScreen` responsibilities and the remaining Phase 2 architecture violations remain open under Milestone 116.
+- PR #19 remains open and unmerged.
 
 ---
 
