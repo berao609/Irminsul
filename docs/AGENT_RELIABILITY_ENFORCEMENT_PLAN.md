@@ -3,7 +3,7 @@
 **Project:** Irminsul Codex  
 **Repository:** `berao609/Irminsul-codex`  
 **Initiative:** Agent Reliability and Enforcement  
-**Status:** Implementation resumed with explicit user authorization; Phase 2 is in progress  
+**Status:** Phase 2 CI-verified; Phase 3 implementation in progress  
 **Plan approval:** 2026-11-29  
 **Baseline:** `main` at `611611cc159370228980783057e8511f477e8eb9`
 
@@ -290,27 +290,63 @@ The user explicitly authorized implementation to resume after the original pause
 - PR Room schema artifact: irminsul-room-schema-v3-run-1488, ID 15339850122.
 - CodeQL Advanced #22: [run 46333379853](https://github.com/berao609/Irminsul-codex/actions/runs/46333379853) failed configuration because GitHub's automatic Java/Kotlin build attempted :app:validateSigningRelease without Release signing configuration. This is separate from the repository Build Debug APK workflow; build/test CI passed.
 - No physical-device test or user installation is claimed.
-### Remaining approved work
+### Phase 2 — Final architecture cleanup and enforcement
 
-1. Refactor Enhancement Calculator bundled-catalogue loading and remaining active state orchestration behind existing data/ViewModel boundaries. Inventory preference persistence is now behind MaterialInventoryStore.
-2. Move Weapon Passive Lookup network access out of presentation.
-3. Verify adjacent presentation candidates and call sites; refactor active paths and remove only proven dead code.
-4. Add and prove executable architecture-boundary guards after production violations are removed.
-5. Continue Phase 3 feature-to-verification mapping and incremental Compose UI tests.
-6. Apply Phase 4 correction-to-enforcement guidance.
+- Enhancement Calculator catalogue loading is owned by `EnhancementCatalogueViewModel`; calculation orchestration and inventory access are owned by `EnhancementCalculatorViewModel` and the existing store/repository boundary.
+- Weapon passive retrieval is owned by `GenshinDbWeaponPassiveRepository` and `WeaponPassiveViewModel`; presentation consumes observable state.
+- Theme preference access is owned by `ThemeSettingsViewModel` and `ThemeSettingsStore`.
+- Verified the adjacent legacy calculator Composables had no active call sites; removed the obsolete implementations rather than retaining duplicate calculator paths.
+- Added `ArchitectureBoundaryTest` for domain, data, and presentation dependency rules. Its prohibited-dependency fixture test verifies that representative SharedPreferences and raw-network violations are detected.
+- Preserved the single-module architecture and lightweight ViewModel factories. No DI framework, permanent allowlist, or new module was added.
+
+**Final verification on implementation head `05b473b54f5aabfb619d807e322f170d69eef947`:**
+- Build Debug APK #1527: [run 46344056159](https://github.com/berao609/Irminsul-codex/actions/runs/46344056159) — passed.
+- CodeQL Advanced #56: [run 46344056156](https://github.com/berao609/Irminsul-codex/actions/runs/46344056156) — passed, including Actions and Java/Kotlin analysis.
+- Earlier Phase 2 slices were verified by their respective Build Debug APK and CodeQL runs; see the commits and run history on PR #19.
+- No physical-device verification is claimed.
+
+### Phase 3 — Feature-level runtime verification
+
+**Status:** In progress. The initial feature-to-verification map is maintained here to avoid creating a duplicate tracker.
+
+| Feature journey | Current automated coverage | Missing / next verification |
+|---|---|---|
+| First-run sign-in and authentication failure | Credential-store instrumentation; account repository and AccountViewModel tests | Compose entry/sign-in states, WebView failure feedback, and account-session UI transitions |
+| Home and account overview | Daily Note/profile parser, AccountViewModel, and presentation mapping tests | Compose destination rendering, empty/loading/error states, and account overview content |
+| Sync, cache restore, account switching, sign-out | AccountViewModel regression tests; Room snapshot/private-data instrumentation | Compose-visible loading/error transitions and stale-result isolation at the screen boundary |
+| Character showcase and details | Release-order, formatter, roster-rule, character-build analysis and validation tests | Compose roster selection, detail rendering, and missing/stale data states |
+| Weapon showcase and passives | Weapon roster rules, WeaponPassiveViewModel, and repository tests | Compose passive loading/success/failure states and weapon detail rendering |
+| Enhancement Calculator | Catalogue and calculator ViewModel tests; deterministic candidate/calculator tests | Compose selection, target-level/talent transitions, loading/error states, and displayed material totals |
+| Battle Chronicles and game modes | Collector, presentation mapper, and presentation rule tests | Compose navigation and rendering for overview, Abyss, Theater, and Stygian states |
+| JSON export, preview, copy, save | Export assembler/preserver, JsonDocumentWriter, and AccountViewModel tests | Compose preview and SAF cancellation/failure/success journeys |
+| Light/Dark/System theme | ThemeSettingsViewModel tests | Compose visual-state assertions for all three modes |
+
+**Current test baseline:** 76 Kotlin test files across JVM and Android instrumentation. No Compose UI test dependencies or Compose UI test classes are present yet. Existing Android instrumentation coverage is focused on Room and credential storage.
+
+**Phase 3 execution rules:**
+- Start with deterministic Compose tests around navigation and destination rendering, then empty/loading/error states, calculator transitions, character/weapon details, and theme rendering.
+- Use fake repositories and controlled ViewModel state. Never use real HoYoLAB credentials or personal account data.
+- Before adding UI-test dependencies, inspect the current CI emulator/instrumentation workflow and add only the minimum Compose test artifacts required.
+- Keep manual runtime and user-confirmed physical-device evidence separate from CI.
+
+### Remaining approved work
+1. Complete the feature-to-verification map against the current entry points, tests, and failure states.
+2. Add a reliable CI execution route for deterministic Compose UI tests.
+3. Add Compose UI journeys incrementally, starting with main navigation and destination rendering.
+4. Apply the Phase 4 correction-to-enforcement rule in the existing engineering contract when a concrete recurring mistake is identified.
 
 No Hilt/Koin, additional Gradle modules, broad unrelated refactors, branch-protection changes, or ruleset changes are authorized.
 
 ## 7. Next action
 
-Implementation is authorized and **in progress**. Continue from the first unfinished Phase 2 item; do not wait for another authorization request.
+Phase 2 is CI-verified. Continue Phase 3 immediately; do not repeat completed architecture work.
 
 1. Re-fetch the latest branch head, PR #19, and CI results before editing.
-2. Re-read the relevant AGENTS.md, SPECS.md, source, tests, and this plan.
-3. Map active Enhancement Calculator catalogue loading, state ownership, and call sites.
-4. Move bundled-catalogue loading and remaining orchestration behind existing data/ViewModel boundaries; add focused tests and preserve candidate-data labeling.
-5. Then move Weapon Passive Lookup network access out of presentation.
-6. Add architecture-boundary guards only after known production violations are corrected.
-7. Run push and PR CI; fix exact failures and rerun until both pass on the same latest SHA.
-8. Preserve the existing architecture and product behavior. Do not repeat completed credential, session-isolation, private-data, or CodexScreen work.
-9. Keep CI, emulator, artifact, and physical-device evidence separate. Merge only after the approved PR scope is complete and required checks pass.
+2. Re-read AGENTS.md, the task-relevant SPECS.md/UI design rules, this plan, and the exact navigation/test/CI files.
+3. Finish validating the feature-to-verification map against source entry points and existing test coverage.
+4. Inspect the Android instrumentation workflow and add the smallest reliable Compose UI test execution path.
+5. Add the first deterministic Compose navigation/destination test with no live account or network dependency.
+6. Expand incrementally to loading/error states, calculator transitions, character/weapon details, and themes.
+7. Run the required push and PR checks; fix exact failures and verify the latest SHA.
+8. Preserve the single-module architecture and keep CI, emulator, artifact, and physical-device evidence separate.
+9. Keep PR #19 open and unmerged until the approved scope is complete; do not change branch protection or rulesets.

@@ -683,3 +683,29 @@ Before continuing development:
 6. Continue from the next unfinished action without repeating completed work.
 7. Preserve architecture, user decisions, source permissions, and explicit pauses.
 8. Report only progress supported by source, test, CI, or user-confirmed device evidence.
+
+### Milestone 120 — Complete Phase 2 Architecture Refactors and Executable Guards
+
+**Date:** 2026-11-30  
+**Status:** CI-verified
+
+**Objective:** Complete the approved Phase 2 architecture cleanup, remove the remaining confirmed presentation infrastructure responsibilities, and add executable source-level boundary enforcement.
+
+**Changes:**
+- Enhancement Calculator catalogue loading, calculation orchestration, and inventory access now use the existing ViewModel/data boundaries.
+- Weapon passive network retrieval is behind `GenshinDbWeaponPassiveRepository` and `WeaponPassiveViewModel`; presentation observes state.
+- Theme preference persistence is behind `ThemeSettingsViewModel` and `ThemeSettingsStore`.
+- Removed obsolete, unreferenced manual calculator Composables after verifying they had no active call sites.
+- Added `app/src/test/java/com/irminsul/codex/architecture/ArchitectureBoundaryTest.kt` to guard domain, data, and presentation dependency rules. A prohibited-dependency fixture confirms the matcher detects SharedPreferences and raw-network violations.
+- Preserved the single-module Kotlin/Compose architecture and lightweight composition. No DI framework, permanent allowlist, or new module was introduced.
+
+**Verification:**
+- Final implementation head: `05b473b54f5aabfb619d807e322f170d69eef947`.
+- Build Debug APK #1527: [run 46344056159](https://github.com/berao609/Irminsul-codex/actions/runs/46344056159) passed.
+- CodeQL Advanced #56: [run 46344056156](https://github.com/berao609/Irminsul-codex/actions/runs/46344056156) passed, including Java/Kotlin analysis.
+- Earlier Phase 2 implementation slices passed their corresponding Build Debug APK and CodeQL checks; PR #19 retains the complete commit and run history.
+- No physical-device test or user installation is claimed.
+
+**Remaining:**
+- Phase 3 feature-to-verification mapping and deterministic Compose UI tests are in progress under `docs/AGENT_RELIABILITY_ENFORCEMENT_PLAN.md`.
+- PR #19 remains open and unmerged.
