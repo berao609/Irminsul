@@ -42,8 +42,19 @@ class HoYoLabPrivateDataCoordinator(
         val dailyNoteDeferred = async { fetchSafely { fetchDailyNote(uid, cookie) } }
         val profileDeferred = async { fetchSafely { fetchAccountProfile(uid, cookie) } }
         val dailyNote = persistDailyNote(uid, dailyNoteDeferred.await())
-        val accountProfile = persistAccountProfile(uid, profileDeferred.await())
+        val accountProfile = persistAccountProfile(uid, validateProfileUid(uid, profileDeferred.await()))
         PrivateAccountDataRefresh(dailyNote = dailyNote, accountProfile = accountProfile)
+    }
+
+
+    private fun validateProfileUid(
+        requestedUid: String,
+        fetched: PrivateDataChannelFetch<AccountProfile>
+    ): PrivateDataChannelFetch<AccountProfile> {
+        val profile = fetched.result.getOrNull() ?: return fetched
+        return if (profile.uid == requestedUid) fetched else fetched.copy(
+            result = Result.failure(IllegalStateException("Retrieved HoYoLAB profile UID does not match the active account."))
+        )
     }
 
     private suspend fun persistDailyNote(
