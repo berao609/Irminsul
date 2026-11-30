@@ -19,6 +19,9 @@ import com.irminsul.codex.domain.repository.CredentialStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -635,6 +638,68 @@ class AccountViewModelTest {
             assertEquals(com.irminsul.codex.domain.model.RetrievalChannelState.Status.SUCCESS, state.accountProfileChannel.status)
             assertFalse(state.isRefreshingPrivateData)
             assertTrue(state.privateDataErrorMessage?.contains("Daily Note") == true)
+        } finally {
+            store.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun switchingAccountsRejectsLatePrivateDataRefreshResults() = runBlocking {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val store = ViewModelStore()
+        try {
+            val firstStarted = CompletableDeferred<Unit>()
+            val releaseFirst = CompletableDeferred<Unit>()
+            fun note(resin: Int) = DailyNote(
+                currentResin = resin, maxResin = 200, resinRecoveryTime = null,
+                finishedTaskNum = null, totalTaskNum = null, isExtraTaskRewardReceived = null,
+                remainResinDiscountNum = null, resinDiscountNumLimit = null,
+                currentHomeCoin = null, maxHomeCoin = null, currentExpeditionNum = null,
+                maxExpeditionNum = null, transformerObtained = null,
+                transformerRecoveryTimeSeconds = null, transformerReached = null
+            )
+            val coordinator = HoYoLabPrivateDataCoordinator(
+                fetchDailyNote = { uid, _ ->
+                    if (uid == "800000001") {
+                        firstStarted.complete(Unit)
+                        withContext(NonCancellable) { releaseFirst.await() }
+                        Result.success(note(40))
+                    } else {
+                        Result.success(note(120))
+                    }
+                },
+                fetchAccountProfile = { uid, _ ->
+                    Result.success(AccountProfile("Traveler", uid, "os_asia", null))
+                }
+            )
+            val repository = object : AccountRepository {
+                override suspend fun fetchAccountExport(
+                    uid: String,
+                    cookie: String,
+                    onProgress: (String) -> Unit
+                ): Result<AccountExport> = Result.failure(IllegalStateException("Not used"))
+            }
+            val viewModel = AccountViewModel(
+                repository,
+                NoOpSnapshotStore(),
+                UnconfinedTestDispatcher(),
+                privateDataCoordinator = coordinator
+            )
+            store.put("account", viewModel)
+
+            viewModel.refreshPrivateData("800000001", "first-cookie")
+            firstStarted.await()
+            viewModel.refreshPrivateData("800000002", "second-cookie")
+
+            assertEquals("800000002", viewModel.uiState.value.accountProfileChannel.value?.uid)
+            assertEquals(120, viewModel.uiState.value.dailyNoteChannel.value?.currentResin)
+
+            releaseFirst.complete(Unit)
+            yield()
+
+            assertEquals("800000002", viewModel.uiState.value.accountProfileChannel.value?.uid)
+            assertEquals(120, viewModel.uiState.value.dailyNoteChannel.value?.currentResin)
         } finally {
             store.clear()
             Dispatchers.resetMain()
