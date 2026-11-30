@@ -239,16 +239,7 @@ jobs:
           profile: pixel_2
           ram-size: 4096M
           disable-linux-hw-accel: ${{ steps.kvm.outputs.available != 'true' }}
-          script: |
-            adb logcat -c
-            if ./gradlew connectedDebugAndroidTest --no-daemon; then
-              test_status=0
-            else
-              test_status=$?
-            fi
-            echo "===== THEME FILTERCHIP SEMANTICS LOGCAT ====="
-            adb logcat -d -s THEME_MERGED_SEMANTICS:D THEME_UNMERGED_SEMANTICS:D
-            exit "$test_status"
+          script: adb logcat -c && ./gradlew connectedDebugAndroidTest --no-daemon; test_status=$?; echo "===== THEME FILTERCHIP SEMANTICS LOGCAT ====="; adb logcat -d -s THEME_MERGED_SEMANTICS:D THEME_UNMERGED_SEMANTICS:D; exit "$test_status"
 
       - name: Build Debug APK
         env:
