@@ -169,6 +169,22 @@ AI-generated writing for Irminsul Codex MUST follow a **hybrid ASD-STE100 approa
 
 Apply this standard to project writing in chat as well as repository files.
 
+#### 10.1.3 Code Organization and Maintainability
+
+AI-generated code MUST be organized so that developers can understand, test, modify, and extend it safely. Prefer clear responsibility boundaries and cohesive components. Do not optimize only for fewer lines or faster initial implementation.
+
+- **Cohesive responsibilities:** Keep each class, function, file, and package focused on a clear responsibility. Separate independent concerns when combining them makes ownership, behavior, or testing difficult.
+- **Appropriate structure:** Place code in packages and files according to its domain and role. Use descriptive names and predictable locations. Avoid oversized classes, god objects, catch-all utility files, and unrelated feature logic grouped together.
+- **Avoid over-fragmentation:** Do not split code into tiny files, layers, interfaces, wrappers, or abstractions without a practical benefit. Introduce abstractions when they clarify a boundary, remove meaningful duplication, enable testing, or support a real extension point.
+- **Control dependencies:** Keep dependencies explicit. Prefer constructor injection and existing project patterns where they improve testability and ownership. Avoid hidden global state, unnecessary coupling, and circular dependencies.
+- **Reuse with judgment:** Consolidate genuinely shared, stable behavior. Do not force unrelated or superficially similar behavior into one generic implementation. Keep feature-specific logic close to the feature that owns it.
+- **Maintain consistency:** Follow the established architecture, package conventions, naming, formatting, and error-handling patterns. Do not introduce a competing pattern without a clear, documented reason.
+- **Keep changes maintainable:** Prefer small, coherent changes. Remove code made obsolete by the change, and update affected callers, tests, and documentation. Do not leave duplicate implementations, unused abstractions, dead branches, or temporary workarounds without a stated reason.
+- **Design for verification:** Keep deterministic logic independently testable. Make important behavior and dependencies observable in tests. Avoid designs that require broad UI, network, or storage setup to test simple domain behavior.
+- **Refactor for a reason:** Refactor when it reduces real complexity, fixes a structural cause, or makes the requested change safer. Do not expand task scope for cosmetic restructuring or speculative future needs.
+
+Before delivery, review the affected code for responsibility boundaries, unnecessary complexity, duplication, naming, dependency direction, testability, and consistency with the existing architecture.
+
 ## 11. Code and Testing Expectations
 
 - **Local conventions:** Follow the Kotlin and Gradle style of surrounding files. Keep diffs focused and avoid unrelated formatting or renames.
