@@ -12,8 +12,7 @@ import com.irminsul.codex.domain.repository.AccountRepository
 import com.irminsul.codex.domain.repository.AccountSnapshotStore
 import com.irminsul.codex.domain.repository.CredentialStore
 import com.irminsul.codex.domain.repository.AccountSettingsStore
-import com.irminsul.codex.data.export.JsonDocumentWriter
-import java.io.OutputStream
+import com.irminsul.codex.domain.repository.AccountDocumentStore
 import com.irminsul.codex.domain.model.AccountProfileSummary
 import com.irminsul.codex.domain.model.AccountDailyNote
 import com.irminsul.codex.data.repository.HoYoLabPrivateDataCoordinator
@@ -62,7 +61,7 @@ class AccountViewModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val privateDataCoordinator: HoYoLabPrivateDataCoordinator? = null,
     private val accountSettingsStore: AccountSettingsStore? = null,
-    private val writeJsonDocument: (String, () -> OutputStream?) -> Int = JsonDocumentWriter::write
+    private val accountDocumentStore: AccountDocumentStore? = null
 ) : ViewModel() {
     // The session secret is deliberately private and never published through StateFlow.
     private var sessionCookie: String? = null
@@ -148,10 +147,11 @@ class AccountViewModel(
     /** Writes a selected SAF document off the main thread; the UI only opens the URI. */
     suspend fun saveExportDocument(
         content: String,
-        openOutputStream: () -> OutputStream?
+        destinationUri: String
     ): Result<Int> = withContext(ioDispatcher) {
         try {
-            Result.success(writeJsonDocument(content, openOutputStream))
+            val store = accountDocumentStore ?: error("Account document storage is not configured.")
+            Result.success(store.write(content, destinationUri))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -580,12 +580,12 @@ class AccountViewModel(
         private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         private val privateDataCoordinator: HoYoLabPrivateDataCoordinator? = null,
         private val accountSettingsStore: AccountSettingsStore? = null,
-        private val writeJsonDocument: (String, () -> OutputStream?) -> Int = JsonDocumentWriter::write
+        private val accountDocumentStore: AccountDocumentStore? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(AccountViewModel::class.java)) {
-                return AccountViewModel(repository, snapshotStore, cpuDispatcher, analyzeIntelligence, credentialStore, ioDispatcher, privateDataCoordinator, accountSettingsStore, writeJsonDocument) as T
+                return AccountViewModel(repository, snapshotStore, cpuDispatcher, analyzeIntelligence, credentialStore, ioDispatcher, privateDataCoordinator, accountSettingsStore, accountDocumentStore) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
