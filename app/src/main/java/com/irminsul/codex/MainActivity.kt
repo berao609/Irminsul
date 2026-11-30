@@ -17,7 +17,6 @@ import com.irminsul.codex.presentation.CodexAppTheme
 import com.irminsul.codex.presentation.CodexScreen
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -65,6 +64,7 @@ import com.irminsul.codex.data.local.IrminsulDatabase
 import com.irminsul.codex.data.local.repository.RoomAccountSnapshotStore
 import com.irminsul.codex.data.local.repository.SharedPreferencesAccountSettingsStore
 import com.irminsul.codex.data.local.repository.SharedPreferencesMaterialInventoryStore
+import com.irminsul.codex.data.local.repository.SharedPreferencesThemeSettingsStore
 import com.irminsul.codex.data.export.ContentResolverAccountDocumentStore
 import com.irminsul.codex.data.catalogue.BundledEnhancementCatalogueRepository
 import com.irminsul.codex.data.catalogue.BundledMaterialVisualMetadataRepository
@@ -76,6 +76,7 @@ import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueData
 import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueViewModel
 import com.irminsul.codex.presentation.viewmodel.EnhancementCalculatorViewModel
 import com.irminsul.codex.presentation.viewmodel.WeaponPassiveViewModel
+import com.irminsul.codex.presentation.viewmodel.ThemeSettingsViewModel
 import com.irminsul.codex.ui.HoYoLabLoginDialog
 import com.irminsul.codex.integration.security.HoYoLabCredentialStore
 import kotlinx.coroutines.launch
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var enhancementCatalogueViewModel: EnhancementCatalogueViewModel
     private lateinit var enhancementCalculatorViewModel: EnhancementCalculatorViewModel
     private lateinit var weaponPassiveViewModel: WeaponPassiveViewModel
+    private lateinit var themeSettingsViewModel: ThemeSettingsViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -131,17 +133,21 @@ class MainActivity : ComponentActivity() {
             this,
             WeaponPassiveViewModel.Factory(GenshinDbWeaponPassiveRepository())
         )[WeaponPassiveViewModel::class.java]
+        themeSettingsViewModel = ViewModelProvider(
+            this,
+            ThemeSettingsViewModel.Factory(
+                SharedPreferencesThemeSettingsStore(
+                    getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE)
+                )
+            )
+        )[ThemeSettingsViewModel::class.java]
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
         setContent {
-            val preferences = remember {
-                getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE)
-            }
-            var themeMode by remember {
-                mutableStateOf(ThemeMode.fromPreference(preferences.getString("theme_mode", "system")))
-            }
+            val themeSettingsState by themeSettingsViewModel.uiState.collectAsStateWithLifecycle()
+            val themeMode = themeSettingsState.mode
             val systemDark = isSystemInDarkTheme()
             val useDarkTheme = when (themeMode) {
                 ThemeMode.SYSTEM -> systemDark
@@ -157,10 +163,7 @@ class MainActivity : ComponentActivity() {
                 CodexScreen(
                     accountViewModel = accountViewModel,
                     themeMode = themeMode,
-                    onThemeModeChange = { selected ->
-                        themeMode = selected
-                        preferences.edit().putString("theme_mode", selected.preferenceValue).apply()
-                    },
+                    onThemeModeChange = themeSettingsViewModel::setThemeMode,
                     enhancementCatalogueViewModel = enhancementCatalogueViewModel,
                     enhancementCalculatorViewModel = enhancementCalculatorViewModel,
                     weaponPassiveViewModel = weaponPassiveViewModel

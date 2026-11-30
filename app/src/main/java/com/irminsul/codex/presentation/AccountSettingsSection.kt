@@ -21,17 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-enum class ThemeMode(val label: String, val preferenceValue: String) {
-    SYSTEM("System", "system"),
-    LIGHT("Light", "light"),
-    DARK("Dark", "dark");
-
-    companion object {
-        fun fromPreference(value: String?): ThemeMode =
-            entries.firstOrNull { it.preferenceValue == value } ?: SYSTEM
-    }
-}
-
 @Composable
 fun AccountCredentialsSection(
     uid: String,
