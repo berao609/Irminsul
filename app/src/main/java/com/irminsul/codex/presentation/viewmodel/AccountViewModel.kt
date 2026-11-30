@@ -11,6 +11,9 @@ import com.irminsul.codex.domain.model.CharacterDevelopmentGoal
 import com.irminsul.codex.domain.repository.AccountRepository
 import com.irminsul.codex.domain.repository.AccountSnapshotStore
 import com.irminsul.codex.domain.repository.CredentialStore
+import com.irminsul.codex.domain.repository.AccountSettingsStore
+import com.irminsul.codex.data.export.JsonDocumentWriter
+import java.io.OutputStream
 import com.irminsul.codex.domain.model.AccountProfileSummary
 import com.irminsul.codex.domain.model.AccountDailyNote
 import com.irminsul.codex.data.repository.HoYoLabPrivateDataCoordinator
@@ -56,7 +59,9 @@ class AccountViewModel(
         AccountIntelligenceEngine::analyze,
     private val credentialStore: CredentialStore? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val privateDataCoordinator: HoYoLabPrivateDataCoordinator? = null
+    private val privateDataCoordinator: HoYoLabPrivateDataCoordinator? = null,
+    private val accountSettingsStore: AccountSettingsStore? = null,
+    private val writeJsonDocument: (String, () -> OutputStream?) -> Int = JsonDocumentWriter::write
 ) : ViewModel() {
     // The session secret is deliberately private and never published through StateFlow.
     private var sessionCookie: String? = null
@@ -94,6 +99,63 @@ class AccountViewModel(
         activeSessionUid = null
         sessionCookie = null
         _uiState.value = AccountExportUiState()
+    }
+
+    suspend fun loadSavedUid(): Result<String?> = withContext(ioDispatcher) {
+        try {
+            Result.success(accountSettingsStore?.getUid())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    suspend fun saveUid(uid: String): Result<Unit> = withContext(ioDispatcher) {
+        try {
+            val store = accountSettingsStore ?: error("Account settings storage is not configured.")
+            store.saveUid(uid.trim())
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    suspend fun clearSavedUid(): Result<Unit> = withContext(ioDispatcher) {
+        try {
+            accountSettingsStore?.clearUid()
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    suspend fun detectGenshinUid(cookie: String): Result<String> = withContext(ioDispatcher) {
+        try {
+            repository.detectGenshinUid(cookie.trim())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    /** Writes a selected SAF document off the main thread; the UI only opens the URI. */
+    suspend fun saveExportDocument(
+        content: String,
+        openOutputStream: () -> OutputStream?
+    ): Result<Int> = withContext(ioDispatcher) {
+        try {
+            Result.success(writeJsonDocument(content, openOutputStream))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
     }
 
     suspend fun loadSavedCookie(): Result<String?> = withContext(ioDispatcher) {
@@ -515,12 +577,14 @@ class AccountViewModel(
             AccountIntelligenceEngine::analyze,
         private val credentialStore: CredentialStore? = null,
         private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-        private val privateDataCoordinator: HoYoLabPrivateDataCoordinator? = null
+        private val privateDataCoordinator: HoYoLabPrivateDataCoordinator? = null,
+        private val accountSettingsStore: AccountSettingsStore? = null,
+        private val writeJsonDocument: (String, () -> OutputStream?) -> Int = JsonDocumentWriter::write
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(AccountViewModel::class.java)) {
-                return AccountViewModel(repository, snapshotStore, cpuDispatcher, analyzeIntelligence, credentialStore, ioDispatcher, privateDataCoordinator) as T
+                return AccountViewModel(repository, snapshotStore, cpuDispatcher, analyzeIntelligence, credentialStore, ioDispatcher, privateDataCoordinator, accountSettingsStore, writeJsonDocument) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
