@@ -4,8 +4,6 @@ package com.irminsul.codex.presentation
 
 
 
-import android.content.Context
-import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -48,9 +46,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.irminsul.codex.domain.model.RetrievalChannelState
-import com.irminsul.codex.api.HoYoLabClient
+import com.irminsul.codex.domain.model.GenshinServer
 import com.irminsul.codex.data.repository.HoYoLabAccountRepository
-import com.irminsul.codex.data.export.JsonDocumentWriter
 import com.irminsul.codex.data.local.IrminsulDatabase
 import com.irminsul.codex.data.local.repository.RoomAccountSnapshotStore
 import com.irminsul.codex.ui.HoYoLabLoginDialog
@@ -68,11 +65,11 @@ internal fun CodexScreen(
     onThemeModeChange: (ThemeMode) -> Unit
 ) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE) }
+    val prefs = remember { context.getSharedPreferences("irminsul_prefs", android.content.Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     val accountExportState by accountViewModel.uiState.collectAsStateWithLifecycle()
 
-    var uid by remember { mutableStateOf(prefs.getString("uid", "") ?: "") }
+    var uid by remember { mutableStateOf("") }
     var credentialLoadError by remember { mutableStateOf(false) }
     var cookie by remember { mutableStateOf("") }
     var showCredentials by remember { mutableStateOf(uid.isBlank()) }
@@ -116,16 +113,17 @@ internal fun CodexScreen(
                 errorMessage = "No export data is available to save."
             }
             else -> {
-                try {
-                    val byteCount = JsonDocumentWriter.write(content) {
+                scope.launch {
+                    accountViewModel.saveExportDocument(content) {
                         context.contentResolver.openOutputStream(uri)
+                    }.onSuccess { byteCount ->
+                        val kb = (byteCount / 1024).coerceAtLeast(1)
+                        errorMessage = null
+                        exportStatus = "Saved JSON file ($kb KB)."
+                    }.onFailure { error ->
+                        exportStatus = null
+                        errorMessage = "Could not save file: ${error.message ?: "Unknown error."}"
                     }
-                    val kb = (byteCount / 1024).coerceAtLeast(1)
-                    errorMessage = null
-                    exportStatus = "Saved JSON file ($kb KB)."
-                } catch (e: Exception) {
-                    exportStatus = null
-                    errorMessage = "Could not save file: ${e.message ?: "Unknown error."}"
                 }
             }
         }
@@ -145,7 +143,11 @@ internal fun CodexScreen(
                 credentialLoadError = true
                 return@launch
             }
-            prefs.edit().putString("uid", normalizedUid).apply()
+            val uidSaved = accountViewModel.saveUid(normalizedUid)
+            if (uidSaved.isFailure) {
+                errorMessage = "Could not save the selected Genshin account UID."
+                return@launch
+            }
             uid = normalizedUid
             cookie = normalizedCookie
             credentialLoadError = false
@@ -199,7 +201,7 @@ internal fun CodexScreen(
             credentialLoadError = false
             isDetectingUid = true
             errorMessage = null
-            HoYoLabClient.fetchGenshinUid(capturedCookie)
+            accountViewModel.detectGenshinUid(capturedCookie)
                 .onSuccess { detectedUid ->
                     isDetectingUid = false
                     uid = detectedUid
@@ -223,7 +225,7 @@ internal fun CodexScreen(
                 errorMessage = "Could not clear saved HoYoLAB credentials. Please retry."
                 return@launch
             }
-            prefs.edit().remove("uid").apply()
+            val uidCleared = accountViewModel.clearSavedUid()
             uid = ""
             cookie = ""
             exportedJson = null
@@ -232,7 +234,7 @@ internal fun CodexScreen(
             showCredentials = true
             showWebLogin = false
             credentialLoadError = false
-            errorMessage = null
+            errorMessage = if (uidCleared.isFailure) "Credentials were cleared, but the saved account UID could not be removed." else null
         }
     }
 
@@ -243,13 +245,20 @@ internal fun CodexScreen(
     }
 
     LaunchedEffect(Unit) {
+        val savedUidResult = accountViewModel.loadSavedUid()
+        val savedUid = savedUidResult.getOrElse {
+            errorMessage = "The saved Genshin account UID could not be loaded."
+            ""
+        }.orEmpty()
+        uid = savedUid
+
         val loaded = accountViewModel.loadSavedCookie()
         loaded.onSuccess { savedCookie ->
             cookie = savedCookie.orEmpty()
             credentialLoadError = false
-            showCredentials = uid.isBlank() || cookie.isBlank()
-            if (uid.isNotBlank() && cookie.isNotBlank()) {
-                refreshData()
+            showCredentials = savedUid.isBlank() || cookie.isBlank()
+            if (savedUid.isNotBlank() && cookie.isNotBlank()) {
+                refreshData(savedUid, cookie)
             }
         }.onFailure {
             cookie = ""
@@ -374,7 +383,7 @@ internal fun CodexScreen(
             ) {
                 CodexScreenHeader(
                     uid = uid,
-                    serverName = if (uid.isNotBlank()) HoYoLabClient.detectServer(uid) else null
+                    serverName = if (uid.isNotBlank()) GenshinServer.fromUid(uid) else null
                 )
 
                 AccountSection(
