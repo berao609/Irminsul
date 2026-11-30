@@ -746,8 +746,7 @@ class AccountViewModelTest {
         assertTrue(viewModel.saveUid(" 800000001 ").isSuccess)
         assertEquals("800000001", viewModel.loadSavedUid().getOrNull())
 
-        val destination = ByteArrayOutputStream()
-        val saveResult = viewModel.saveExportDocument("{\"uid\":\"800000001\"}") { destination }
+        val saveResult = viewModel.saveExportDocument("{\"uid\":\"800000001\"}", "content://exports/account.json")
         assertTrue(saveResult.isSuccess)
         assertArrayEquals("{\"uid\":\"800000001\"}".toByteArray(Charsets.UTF_8), destination.toByteArray())
         assertEquals(destination.size(), saveResult.getOrThrow())
