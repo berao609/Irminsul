@@ -291,12 +291,13 @@ The user explicitly authorized implementation to resume after the original pause
 
 ### Remaining approved work
 
-1. Refactor active Enhancement Calculator preference/inventory persistence and bundled-catalogue loading behind existing data/ViewModel boundaries.
-2. Move Weapon Passive Lookup network access out of presentation.
-3. Verify adjacent presentation candidates and call sites; refactor active paths and remove only proven dead code.
-4. Add and prove executable architecture-boundary guards after production violations are removed.
-5. Continue Phase 3 feature-to-verification mapping and incremental Compose UI tests.
-6. Apply Phase 4 correction-to-enforcement guidance.
+1. Finish remaining `CodexScreen` responsibilities: move UID discovery, account UID preferences, and SAF export file writes out of the Composable.
+2. Refactor active Enhancement Calculator preference/inventory persistence and bundled-catalogue loading behind existing data/ViewModel boundaries.
+3. Move Weapon Passive Lookup network access out of presentation.
+4. Verify adjacent presentation candidates and call sites; refactor active paths and remove only proven dead code.
+5. Add and prove executable architecture-boundary guards after production violations are removed.
+6. Continue Phase 3 feature-to-verification mapping and incremental Compose UI tests.
+7. Apply Phase 4 correction-to-enforcement guidance.
 
 No Hilt/Koin, additional Gradle modules, broad unrelated refactors, branch-protection changes, or ruleset changes are authorized.
 
@@ -306,8 +307,9 @@ Implementation is authorized and **in progress**. Continue from the first unfini
 
 1. Re-fetch the latest branch head, PR #19, and CI results before editing.
 2. Re-read the relevant `AGENTS.md`, `SPECS.md`, source, tests, and this plan.
-3. Map active Enhancement Calculator call sites, state ownership, preference access, inventory persistence, and bundled-catalogue loading.
-4. Move those responsibilities behind the existing lightweight data/ViewModel boundaries with focused regression tests.
-5. Run push and PR CI; fix exact failures and rerun until both pass on the same latest SHA.
-6. Preserve the existing architecture and product behavior. Do not repeat credential, session-isolation, or private-data migration work.
-7. Keep CI, emulator, artifact, and physical-device evidence separate. Merge only after the approved PR scope is complete and required checks pass.
+3. Map the remaining `CodexScreen` responsibilities: UID discovery, UID preference ownership, and SAF export writes.
+4. Move those operations behind existing repository/ViewModel/data boundaries with focused regression tests.
+5. Then map and refactor Enhancement Calculator call sites, state ownership, preference access, inventory persistence, and bundled-catalogue loading.
+6. Run push and PR CI; fix exact failures and rerun until both pass on the same latest SHA.
+7. Preserve the existing architecture and product behavior. Do not repeat credential, session-isolation, or private-data migration work.
+8. Keep CI, emulator, artifact, and physical-device evidence separate. Merge only after the approved PR scope is complete and required checks pass.
