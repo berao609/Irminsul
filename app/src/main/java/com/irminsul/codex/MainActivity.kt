@@ -67,11 +67,13 @@ import com.irminsul.codex.data.local.repository.SharedPreferencesMaterialInvento
 import com.irminsul.codex.data.export.ContentResolverAccountDocumentStore
 import com.irminsul.codex.data.catalogue.BundledEnhancementCatalogueRepository
 import com.irminsul.codex.data.catalogue.BundledMaterialVisualMetadataRepository
+import com.irminsul.codex.data.catalogue.BundledEnhancementPlanCalculator
 import com.irminsul.codex.presentation.formatGameDescription
 import com.irminsul.codex.presentation.sortCharactersByRelease
 import com.irminsul.codex.presentation.viewmodel.AccountViewModel
 import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueData
 import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueViewModel
+import com.irminsul.codex.presentation.viewmodel.EnhancementCalculatorViewModel
 import com.irminsul.codex.ui.HoYoLabLoginDialog
 import com.irminsul.codex.integration.security.HoYoLabCredentialStore
 import kotlinx.coroutines.launch
@@ -82,6 +84,7 @@ import com.irminsul.codex.domain.analysis.LineupSelectionRules
 class MainActivity : ComponentActivity() {
     private lateinit var accountViewModel: AccountViewModel
     private lateinit var enhancementCatalogueViewModel: EnhancementCatalogueViewModel
+    private lateinit var enhancementCalculatorViewModel: EnhancementCalculatorViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,6 +103,9 @@ class MainActivity : ComponentActivity() {
                 accountDocumentStore = ContentResolverAccountDocumentStore(contentResolver)
             )
         )[AccountViewModel::class.java]
+        val materialInventoryStore = SharedPreferencesMaterialInventoryStore(
+            getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE)
+        )
         enhancementCatalogueViewModel = ViewModelProvider(
             this,
             EnhancementCatalogueViewModel.Factory(loadCatalogue = {
@@ -111,9 +117,13 @@ class MainActivity : ComponentActivity() {
                 )
             })
         )[EnhancementCatalogueViewModel::class.java]
-        val materialInventoryStore = SharedPreferencesMaterialInventoryStore(
-            getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE)
-        )
+        enhancementCalculatorViewModel = ViewModelProvider(
+            this,
+            EnhancementCalculatorViewModel.Factory(
+                calculatePlan = BundledEnhancementPlanCalculator(applicationContext)::calculate,
+                inventoryStore = materialInventoryStore
+            )
+        )[EnhancementCalculatorViewModel::class.java]
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
@@ -145,7 +155,8 @@ class MainActivity : ComponentActivity() {
                         preferences.edit().putString("theme_mode", selected.preferenceValue).apply()
                     },
                     materialInventoryStore = materialInventoryStore,
-                    enhancementCatalogueViewModel = enhancementCatalogueViewModel
+                    enhancementCatalogueViewModel = enhancementCatalogueViewModel,
+                    enhancementCalculatorViewModel = enhancementCalculatorViewModel
                 )
             }
         }
