@@ -57,7 +57,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.irminsul.codex.data.catalogue.BundledCharacterProgressionCandidateRepository
 import com.irminsul.codex.data.catalogue.BundledEnhancementCatalogueRepository
 import com.irminsul.codex.data.catalogue.BundledMaterialVisualMetadataRepository
-import com.irminsul.codex.data.catalogue.MaterialVisualMetadata
 import com.irminsul.codex.data.catalogue.BundledWeaponAscensionCandidateRepository
 import com.irminsul.codex.data.catalogue.CharacterFullUpgradePlanCandidateCalculator
 import com.irminsul.codex.data.catalogue.CharacterTalentLevelRange
@@ -259,7 +258,7 @@ internal fun EnhancementCalculatorSection(
                             CalculatorResult(emptyList(), plan.issue ?: "Complete weapon cost data is unavailable.")
                         } else CalculatorResult(plan.requirements.map {
                             run {
-                                val visual = BundledMaterialVisualMetadataRepository.find(materialVisualMetadata, it.itemId)
+                                val visual = BundledMaterialVisualMetadataRepository.find(catalogueState.materialVisuals, it.itemId)
                                 CalculatorMaterial(it.itemId, it.itemName, it.quantity, visual.iconUrl, visual.fallbackIconUrl, visual.rarity)
                             }
                         })
