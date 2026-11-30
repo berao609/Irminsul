@@ -2,6 +2,13 @@ package com.irminsul.codex.presentation.viewmodel
 
 import androidx.lifecycle.ViewModelStore
 import com.irminsul.codex.data.mapper.AccountExportMapper
+import com.irminsul.codex.api.AccountProfile
+import com.irminsul.codex.api.DailyNote
+import com.irminsul.codex.data.local.repository.CachedPrivateData
+import com.irminsul.codex.data.local.repository.PrivateAccountDataCache
+import com.irminsul.codex.data.local.repository.PrivateAccountDataStore
+import com.irminsul.codex.data.repository.HoYoLabPrivateDataCoordinator
+import java.time.Instant
 import com.irminsul.codex.domain.model.AccountExport
 import com.irminsul.codex.domain.model.AccountSnapshot
 import com.irminsul.codex.domain.analysis.AccountIntelligenceEngine
@@ -570,4 +577,60 @@ class AccountViewModelTest {
     }
 
 
+
+    @Test
+    fun privateDataRefreshKeepsCachedChannelOnFailureAndPublishesSiblingSuccess() = runBlocking {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val store = ViewModelStore()
+        try {
+            val timestamp = Instant.parse("2026-11-29T10:00:00Z")
+            val cachedNote = DailyNote(currentResin = 80, maxResin = 200)
+            val freshProfile = AccountProfile(
+                nickname = "Traveler", uid = "800000001", serverName = "os_asia", avatarUrl = null
+            )
+            val privateStore = object : PrivateAccountDataStore {
+                override suspend fun get(uid: String) = PrivateAccountDataCache(
+                    uid = uid,
+                    dailyNote = CachedPrivateData(cachedNote, timestamp),
+                    accountProfile = null
+                )
+                override suspend fun saveDailyNote(uid: String, value: DailyNote, retrievedAt: Instant) = Unit
+                override suspend fun saveAccountProfile(uid: String, value: AccountProfile, retrievedAt: Instant) = Unit
+            }
+            val coordinator = HoYoLabPrivateDataCoordinator(
+                fetchDailyNote = { _, _ -> Result.failure(IllegalStateException("Daily Note offline")) },
+                fetchAccountProfile = { _, _ -> Result.success(freshProfile) },
+                clock = { timestamp },
+                privateDataStore = privateStore
+            )
+            val repository = object : AccountRepository {
+                override suspend fun fetchAccountExport(
+                    uid: String,
+                    cookie: String,
+                    onProgress: (String) -> Unit
+                ): Result<AccountExport> = Result.failure(IllegalStateException("Not used"))
+            }
+            val viewModel = AccountViewModel(
+                repository,
+                NoOpSnapshotStore(),
+                UnconfinedTestDispatcher(),
+                privateDataCoordinator = coordinator
+            )
+            store.put("account", viewModel)
+
+            viewModel.refreshPrivateData("800000001", "test-cookie")
+
+            val state = viewModel.uiState.value
+            assertEquals(cachedNote, state.dailyNoteChannel.value)
+            assertEquals(com.irminsul.codex.domain.model.RetrievalChannelState.Status.STALE, state.dailyNoteChannel.status)
+            assertEquals("Daily Note offline", state.dailyNoteChannel.message)
+            assertEquals(freshProfile, state.accountProfileChannel.value)
+            assertEquals(com.irminsul.codex.domain.model.RetrievalChannelState.Status.SUCCESS, state.accountProfileChannel.status)
+            assertFalse(state.isRefreshingPrivateData)
+            assertTrue(state.privateDataErrorMessage?.contains("Daily Note") == true)
+        } finally {
+            store.clear()
+            Dispatchers.resetMain()
+        }
+    }
 }
