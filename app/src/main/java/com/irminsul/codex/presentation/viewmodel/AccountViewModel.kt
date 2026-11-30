@@ -49,7 +49,8 @@ data class AccountExportUiState(
 
 /**
  * Owns account-export work, local snapshot persistence, and deterministic account
- * intelligence state observed by the UI. Android document saving remains in Compose.
+ * intelligence state observed by the UI. Compose owns only SAF URI selection; document
+ * stream writing is delegated here to the export boundary.
  */
 class AccountViewModel(
     private val repository: AccountRepository,
