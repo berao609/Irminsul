@@ -243,9 +243,18 @@ class AccountViewModel(
                             dailyNoteChannel = cached.dailyNote?.asStale("Showing saved Daily Note while refreshing.")
                                 ?: cached.dailyNoteError?.let { RetrievalChannelState(status = RetrievalChannelState.Status.FAILED, message = it) }
                                 ?: RetrievalChannelState(),
-                            accountProfileChannel = cached.accountProfile?.asStale("Showing saved profile while refreshing.")
-                                ?: cached.accountProfileError?.let { RetrievalChannelState(status = RetrievalChannelState.Status.FAILED, message = it) }
-                                ?: RetrievalChannelState()
+                            accountProfileChannel = when {
+                                cached.accountProfile != null && cached.accountProfile.value.uid != normalizedUid ->
+                                    RetrievalChannelState(
+                                        status = RetrievalChannelState.Status.FAILED,
+                                        message = "Saved profile UID does not match the active account."
+                                    )
+                                cached.accountProfile != null ->
+                                    cached.accountProfile.asStale("Showing saved profile while refreshing.")
+                                cached.accountProfileError != null ->
+                                    RetrievalChannelState(status = RetrievalChannelState.Status.FAILED, message = cached.accountProfileError)
+                                else -> RetrievalChannelState()
+                            }
                         )
                     }
                 }
