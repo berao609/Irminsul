@@ -63,6 +63,7 @@ import com.irminsul.codex.data.local.repository.RoomPrivateAccountDataStore
 import com.irminsul.codex.data.export.JsonDocumentWriter
 import com.irminsul.codex.data.local.IrminsulDatabase
 import com.irminsul.codex.data.local.repository.RoomAccountSnapshotStore
+import com.irminsul.codex.data.local.repository.SharedPreferencesAccountSettingsStore
 import com.irminsul.codex.presentation.formatGameDescription
 import com.irminsul.codex.presentation.sortCharactersByRelease
 import com.irminsul.codex.presentation.viewmodel.AccountViewModel
@@ -86,6 +87,9 @@ class MainActivity : ComponentActivity() {
                 credentialStore = HoYoLabCredentialStore(applicationContext),
                 privateDataCoordinator = HoYoLabPrivateDataCoordinator(
                     privateDataStore = RoomPrivateAccountDataStore(IrminsulDatabase.getInstance(applicationContext))
+                ),
+                accountSettingsStore = SharedPreferencesAccountSettingsStore(
+                    getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE)
                 )
             )
         )[AccountViewModel::class.java]
