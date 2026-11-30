@@ -11,6 +11,7 @@ import com.irminsul.codex.domain.repository.AccountSnapshotStore
 import com.irminsul.codex.domain.repository.CredentialStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -377,6 +378,125 @@ class AccountViewModelTest {
         }
     }
 
+
+    @Test
+    fun switchingAccountsCancelsPreviousRetrievalAndRejectsLateResults() = runBlocking {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val viewModelStore = ViewModelStore()
+        val requests = mutableMapOf<String, CompletableDeferred<Result<AccountExport>>>()
+        val cancelledUids = mutableSetOf<String>()
+        val persistedUids = mutableListOf<String>()
+        try {
+            val snapshotStore = object : AccountSnapshotStore {
+                override suspend fun save(export: AccountExport) {
+                    persistedUids += export.snapshot.identity.uid
+                }
+                override suspend fun getLatest(uid: String): AccountExport? = null
+                override suspend fun getHistory(uid: String, server: String): List<AccountExport> = emptyList()
+            }
+            val repository = object : AccountRepository {
+                override suspend fun fetchAccountExport(
+                    uid: String,
+                    cookie: String,
+                    onProgress: (String) -> Unit
+                ): Result<AccountExport> {
+                    return try {
+                        requests.getValue(uid).await()
+                    } catch (cancelled: CancellationException) {
+                        cancelledUids += uid
+                        throw cancelled
+                    }
+                }
+            }
+            val viewModel = AccountViewModel(
+                repository = repository,
+                snapshotStore = snapshotStore,
+                cpuDispatcher = UnconfinedTestDispatcher()
+            )
+            viewModelStore.put("account", viewModel)
+
+            val firstExport = AccountExport(
+                snapshot = AccountExportMapper.map(JSONObject(rawJson)),
+                rawJson = rawJson
+            )
+            val secondJson = rawJson.replace("800000001", "800000002")
+            val secondExport = AccountExport(
+                snapshot = AccountExportMapper.map(JSONObject(secondJson)),
+                rawJson = secondJson
+            )
+            requests["800000001"] = CompletableDeferred()
+            requests["800000002"] = CompletableDeferred()
+
+            viewModel.analyzeAccount("800000001", "first-cookie")
+            assertTrue(viewModel.uiState.value.isExporting)
+
+            viewModel.analyzeAccount("800000002", "second-cookie")
+            assertTrue("Switching UID must cancel the previous retrieval.", cancelledUids.contains("800000001"))
+
+            // Completing the old request after cancellation must not publish or persist it.
+            requests.getValue("800000001").complete(Result.success(firstExport))
+            requests.getValue("800000002").complete(Result.success(secondExport))
+
+            assertEquals("800000002", viewModel.uiState.value.snapshot?.identity?.uid)
+            assertEquals(listOf("800000002"), persistedUids)
+            assertFalse(viewModel.uiState.value.isExporting)
+        } finally {
+            viewModelStore.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun signOutCancelsInFlightRetrievalAndClearsAccountState() = runBlocking {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val viewModelStore = ViewModelStore()
+        val request = CompletableDeferred<Result<AccountExport>>()
+        var retrievalCancelled = false
+        val credentials = FakeCredentialStore("active-cookie")
+        val persistedUids = mutableListOf<String>()
+        try {
+            val snapshotStore = object : AccountSnapshotStore {
+                override suspend fun save(export: AccountExport) {
+                    persistedUids += export.snapshot.identity.uid
+                }
+                override suspend fun getLatest(uid: String): AccountExport? = null
+                override suspend fun getHistory(uid: String, server: String): List<AccountExport> = emptyList()
+            }
+            val repository = object : AccountRepository {
+                override suspend fun fetchAccountExport(
+                    uid: String,
+                    cookie: String,
+                    onProgress: (String) -> Unit
+                ): Result<AccountExport> {
+                    return try {
+                        request.await()
+                    } catch (cancelled: CancellationException) {
+                        retrievalCancelled = true
+                        throw cancelled
+                    }
+                }
+            }
+            val viewModel = AccountViewModel(
+                repository = repository,
+                snapshotStore = snapshotStore,
+                credentialStore = credentials,
+                ioDispatcher = UnconfinedTestDispatcher()
+            )
+            viewModelStore.put("account", viewModel)
+
+            viewModel.analyzeAccount("800000001", "active-cookie")
+            viewModel.clearSavedCredentials().getOrThrow()
+            request.complete(Result.success(AccountExport(AccountExportMapper.map(JSONObject(rawJson)), rawJson)))
+
+            assertTrue("Sign-out must cancel active retrieval.", retrievalCancelled)
+            assertNull(credentials.storedCookie)
+            assertTrue(persistedUids.isEmpty())
+            assertEquals(AccountExportUiState(), viewModel.uiState.value)
+        } finally {
+            viewModelStore.clear()
+            Dispatchers.resetMain()
+        }
+    }
 
     private class FakeCredentialStore(var storedCookie: String? = null) : CredentialStore {
         var saveCount = 0
