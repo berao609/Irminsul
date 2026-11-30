@@ -261,7 +261,7 @@ The user explicitly authorized implementation to resume after the original pause
 - Base: `main` at `611611cc159370228980783057e8511f477e8eb9`.
 - Branch: `engineering/agent-reliability`.
 - PR: [#19](https://github.com/berao609/Irminsul-codex/pull/19), open and unmerged.
-- Latest verified head: `9afee6b989467065cf7b7fb021bc8e0250078260`.
+- Latest CI-verified implementation head: `9afee6b989467065cf7b7fb021bc8e0250078260`.
 
 ### Phase 1 — CI and reproducible build foundation
 
