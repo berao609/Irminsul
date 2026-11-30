@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import com.irminsul.codex.domain.analysis.LineupSelectionRules
 import com.irminsul.codex.presentation.viewmodel.AccountViewModel
 import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueViewModel
+import com.irminsul.codex.presentation.viewmodel.EnhancementCalculatorViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,7 +41,8 @@ internal fun CodexScreen(
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     materialInventoryStore: MaterialInventoryStore,
-    enhancementCatalogueViewModel: EnhancementCatalogueViewModel
+    enhancementCatalogueViewModel: EnhancementCatalogueViewModel,
+    enhancementCalculatorViewModel: EnhancementCalculatorViewModel
 ) {
     val scope = rememberCoroutineScope()
     val accountExportState by accountViewModel.uiState.collectAsStateWithLifecycle()
@@ -303,7 +305,7 @@ internal fun CodexScreen(
                 Column(
                     Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)
                 ) {
-                    EnhancementCalculatorSection(characters = toolsCharacters, inventoryStore = materialInventoryStore, catalogueViewModel = enhancementCatalogueViewModel)
+                    EnhancementCalculatorSection(characters = accountExportState.characters, catalogueViewModel = enhancementCatalogueViewModel, calculatorViewModel = enhancementCalculatorViewModel)
                 }
             }
         } else if (selectedTab == CodexTab.VISUALS) {
