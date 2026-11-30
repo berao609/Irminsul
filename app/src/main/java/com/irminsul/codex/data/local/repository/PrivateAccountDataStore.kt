@@ -1,7 +1,7 @@
 package com.irminsul.codex.data.local.repository
 
-import com.irminsul.codex.api.AccountProfile
-import com.irminsul.codex.api.DailyNote
+import com.irminsul.codex.domain.model.AccountProfileSummary
+import com.irminsul.codex.domain.model.AccountDailyNote
 import java.time.Instant
 
 data class CachedPrivateData<T>(
@@ -11,8 +11,8 @@ data class CachedPrivateData<T>(
 
 data class PrivateAccountDataCache(
     val uid: String,
-    val dailyNote: CachedPrivateData<DailyNote>?,
-    val accountProfile: CachedPrivateData<AccountProfile>?,
+    val dailyNote: CachedPrivateData<AccountDailyNote>?,
+    val accountProfile: CachedPrivateData<AccountProfileSummary>?,
     val dailyNoteError: String? = null,
     val accountProfileError: String? = null
 )
@@ -23,6 +23,6 @@ data class PrivateAccountDataCache(
  */
 interface PrivateAccountDataStore {
     suspend fun get(uid: String): PrivateAccountDataCache?
-    suspend fun saveDailyNote(uid: String, value: DailyNote, retrievedAt: Instant)
-    suspend fun saveAccountProfile(uid: String, value: AccountProfile, retrievedAt: Instant)
+    suspend fun saveDailyNote(uid: String, value: AccountDailyNote, retrievedAt: Instant)
+    suspend fun saveAccountProfile(uid: String, value: AccountProfileSummary, retrievedAt: Instant)
 }
