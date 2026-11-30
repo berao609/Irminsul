@@ -3,7 +3,7 @@
 **Project:** Irminsul Codex  
 **Repository:** `berao609/Irminsul-codex`  
 **Initiative:** Agent Reliability and Enforcement  
-**Status:** Plan approved; implementation paused at the user's direction  
+**Status:** Implementation resumed with explicit user authorization; Phase 2 is in progress  
 **Plan approval:** 2026-11-29  
 **Baseline:** `main` at `611611cc159370228980783057e8511f477e8eb9`
 
@@ -13,7 +13,7 @@ Close the verified gap between the repository's written engineering contract and
 
 This is a separate engineering initiative. It does not replace, reorder, or reopen UI Revamp Batch 10 or the completed AUD-001–011 remediation queue. Preserve the existing single-module Kotlin/Jetpack Compose architecture, local-first data ownership, signing certificates, current product behavior, and lightweight dependency composition.
 
-**Authorization boundary:** The user approved this implementation plan, not its execution. Implementation was started prematurely. It is now paused. This document records the complete approved plan and the work already started. Do not resume implementation until the user explicitly authorizes resumption.
+**Authorization boundary:** The user approved the plan and later explicitly authorized implementation to resume. Continue only within the approved phases and constraints below. Branch protection, repository rulesets, and other repository-setting changes still require separate approval.
 
 ## 2. Audit basis and verified gaps
 
@@ -252,68 +252,62 @@ Acceptance criteria:
 
 Do not skip from written rules directly to a broad guard that fails on known existing violations. Do not weaken the architecture contract to accommodate the current implementation.
 
-## 6. Work started before the pause
+## 6. Execution record
 
-The user approved the plan but did not authorize implementation. The following changes were nevertheless made before the user corrected that interpretation. They are recorded here as an execution ledger, not as authorization to continue.
+The user explicitly authorized implementation to resume after the original pause. The current work is tracked in PR #19; it remains unmerged while the approved Phase 2 scope continues.
 
-### Branch and commits
+### Branch and PR
 
-- Base branch: `main`, base commit `611611cc159370228980783057e8511f477e8eb9`.
-- Work branch: `engineering/agent-reliability`.
-- Current head at pause: `ae62f0bd777bfab65311a51918001482d6864e9c`.
-- Branch is three commits ahead of `main`; no PR or merge exists.
+- Base: `main` at `611611cc159370228980783057e8511f477e8eb9`.
+- Branch: `engineering/agent-reliability`.
+- PR: [#19](https://github.com/berao609/Irminsul-codex/pull/19), open and unmerged.
+- Latest verified head: `9afee6b989467065cf7b7fb021bc8e0250078260`.
 
-| Commit | Change |
-|---|---|
-| `9fa54e343a53e71104d7e40d9f9bb619df19cdc4` | CI workflow/Wrapper foundation; correction-to-enforcement sentence added to `AGENTS.md`; milestone 116 added. |
-| `acc64dd7575dd9aa1c833df6de01e576b4956d9d` | Enabled existing build workflow on `engineering/**` branches. |
-| `ae62f0bd777bfab65311a51918001482d6864e9c` | Corrected Gradle Wrapper distribution URL escaping after the first CI attempt failed. |
+### Phase 1 — CI and reproducible build foundation
 
-### Actual changes already present on the branch
+- Added official Gradle 9.7.0 Wrapper with distribution checksum.
+- Corrected Room instrumentation change detection for push and PR events; missing comparison evidence runs instrumentation fail-safe.
+- Added Android Lint, immutable Action SHAs, checkout credential isolation, and scoped signing secrets.
+- Debug and Release now use the same Wrapper/toolchain.
+- Initial CI #1349 failed because the first Wrapper distribution URL was incorrectly escaped. Correction commit: `ae62f0bd777bfab65311a51918001482d6864e9c`.
+- CI #1350 passed Lint, JVM tests, Room instrumentation, Debug build, schema verification, signature verification, and artifact upload.
 
-- Added official Gradle 9.7.0 Wrapper files: `gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar`, and `gradle/wrapper/gradle-wrapper.properties`, including distribution SHA-256 verification.
-- Updated `.github/workflows/build.yml`:
-  - Room change detection now uses push before/after SHAs and PR base/merge SHAs.
-  - Missing/unknown comparison evidence runs Room instrumentation fail-safe.
-  - Room path matching includes credential-security integration and Room schema paths.
-  - Added `lintDebug`.
-  - Pinned Actions to full commit SHAs.
-  - Disabled checkout credential persistence.
-  - Scoped Debug signing values to the required steps rather than exporting the secret values through `GITHUB_ENV`.
-  - Added `engineering/**` to the push branch filter so this work branch runs the existing CI workflow.
-- Updated `.github/workflows/release.yml` to use the Wrapper, the same Gradle version, Lint/unit tests, pinned Action SHAs, and checkout credential disabling.
-- Added the correction-to-enforcement rule to `AGENTS.md`.
-- Added milestone 116 to `docs/PROGRESS_MILESTONES.md`.
+### Phase 2 — Completed implementation slices
 
-These changes have not been independently reviewed as a final implementation slice. Their presence and CI success are recorded; this does not mean the remaining initiative is complete.
+- Credential storage hardening: `981f07be247bad3bb9378af985248640cb08cc2a`.
+- Domain credential port and ViewModel injection: `a320726277117b5a1604e7718e34a5d1117c6598`.
+- Account-session isolation: `9ca90c3c21e9bfc82e7617aeef6effa4e17d1e85`, `f681d6e819259c639e1b20806e0ca7b18b41b0b8`, and `cb09ded6889ec6ee35bfb93f27a31c0b01b7cf67`.
+- Daily Note/profile orchestration migration and provider-independent domain/cache models: [Milestone 118](PROGRESS_MILESTONES.md). `AccountViewModel` owns private channel state, cache restoration, refresh coordination, cancellation, and session guards. `CodexScreen` observes state and emits actions.
 
-### CI evidence
+### Latest verification and artifacts
 
-- **Run #1349 — Failed:** [workflow run](https://github.com/berao609/Irminsul-codex/actions/runs/46267143463), head `acc64dd7575dd9aa1c833df6de01e576b4956d9d`. Failure occurred during Gradle Wrapper setup because the initial distribution URL was incorrectly escaped.
-- **Run #1350 — Success:** [workflow run](https://github.com/berao609/Irminsul-codex/actions/runs/46267179085), head `ae62f0bd777bfab65311a51918001482d6864e9c`. Android Lint, JVM unit tests, Android 17 Room instrumentation, Debug APK assembly, Room schema verification, APK signature verification, and artifact uploads all passed.
-- Debug APK artifact: `irminsul-codex-debug-v1.0.0-dev.1350-vc1352`; artifact ID `15312718005`; SHA-256 `0f5586a3c3f61da981687466191d565b6cb201b372e115d8b8e4f24bec3c92b2`.
-- Room schema artifact: `irminsul-room-schema-v3-run-1350`; artifact ID `15312678473`; SHA-256 `3542a0f11e3b1567a256052df9f23be9879f0039caf97357b1868586d6af9a88`.
-- The artifacts are CI outputs. No APK installation, physical-device test, or user acceptance is claimed.
+- Push CI #1431: [run 46329492845](https://github.com/berao609/Irminsul-codex/actions/runs/46329492845) passed.
+- PR CI #1431: [run 46329498064](https://github.com/berao609/Irminsul-codex/actions/runs/46329498064) passed on the same head SHA.
+- Both passed Android Lint, JVM unit tests, Android 17 Room instrumentation, Debug APK build, Room schema verification, signature verification, and artifact uploads.
+- Debug APK artifact: `irminsul-codex-debug-v1.0.0-dev.1431-vc1433`, ID `15337009310`.
+- Room schema artifact: `irminsul-room-schema-v3-run-1431`, ID `15337483996`.
+- CI evidence only. No physical-device test or user installation is claimed.
+- Earlier PR CI #1427 failed because `RoomPrivateAccountDataStoreTest` still used API DTO fixtures after the store contract moved to domain models. The fixtures were corrected; #1431 passed.
 
-### Not started
+### Remaining approved work
 
-- No Kotlin production-source architecture refactoring.
-- No executable architecture-boundary guard.
-- No feature-to-verification map.
-- No Compose UI smoke-test suite.
-- No branch-protection or repository ruleset change.
-- No PR, merge, or change to `main`.
+1. Refactor active Enhancement Calculator preference/inventory persistence and bundled-catalogue loading behind existing data/ViewModel boundaries.
+2. Move Weapon Passive Lookup network access out of presentation.
+3. Verify adjacent presentation candidates and call sites; refactor active paths and remove only proven dead code.
+4. Add and prove executable architecture-boundary guards after production violations are removed.
+5. Continue Phase 3 feature-to-verification mapping and incremental Compose UI tests.
+6. Apply Phase 4 correction-to-enforcement guidance.
 
-## 7. Resume conditions and next action
+No Hilt/Koin, additional Gradle modules, broad unrelated refactors, branch-protection changes, or ruleset changes are authorized.
 
-**Current state: PAUSED.** Do not make further implementation, source, workflow, settings, branch-protection, PR, or merge changes until the user explicitly authorizes resumption.
+## 7. Next action
 
-When explicitly resumed:
+Implementation is authorized and **in progress**. Continue from the first unfinished Phase 2 item; do not wait for another authorization request.
 
-1. Re-fetch the latest repository state, branch head, relevant project instructions, source files, and CI results.
-2. Verify the three existing commits and the current status of the CI artifacts; do not repeat the already-passed CI foundation without a reason.
-3. Continue with Phase 2, starting with a call-site/state-ownership map for `CodexScreen.kt`, then refactor its credential, Room, sync, network, and export responsibilities into existing boundaries.
-4. Preserve existing architecture and behavior; add focused regression tests with each slice.
-5. Report only verified progress and keep CI, emulator, artifact, and physical-device evidence distinct.
-
-Plan approval is not a standing authorization to resume.
+1. Re-fetch the latest branch head, PR #19, and CI results before editing.
+2. Re-read the relevant `AGENTS.md`, `SPECS.md`, source, tests, and this plan.
+3. Map active Enhancement Calculator call sites, state ownership, preference access, inventory persistence, and bundled-catalogue loading.
+4. Move those responsibilities behind the existing lightweight data/ViewModel boundaries with focused regression tests.
+5. Run push and PR CI; fix exact failures and rerun until both pass on the same latest SHA.
+6. Preserve the existing architecture and product behavior. Do not repeat credential, session-isolation, or private-data migration work.
+7. Keep CI, emulator, artifact, and physical-device evidence separate. Merge only after the approved PR scope is complete and required checks pass.
