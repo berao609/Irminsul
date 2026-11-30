@@ -3,8 +3,11 @@ package com.irminsul.codex.presentation
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNode
 import androidx.compose.ui.test.onNodeWithText
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -31,7 +34,7 @@ class AccountSettingsSectionTest {
             }
         }
 
-        composeRule.onNodeWithText("Dark").assertIsSelected()
+        composeRule.onNode(hasText("Dark") and hasClickAction()).assertIsSelected()
     }
 
     @Test
@@ -62,12 +65,12 @@ class AccountSettingsSectionTest {
             "Dark" to ThemeMode.DARK,
             "System" to ThemeMode.SYSTEM
         ).forEach { (label, expected) ->
-            composeRule.onNodeWithText(label).performClick()
+            composeRule.onNode(hasText(label) and hasClickAction()).performClick()
             composeRule.runOnIdle {
                 assertEquals(expected, callbackMode)
                 assertEquals(expected, selectedMode.value)
             }
-            composeRule.onNodeWithText(label).assertIsSelected()
+            composeRule.onNode(hasText(label) and hasClickAction()).assertIsSelected()
         }
     }
 }
