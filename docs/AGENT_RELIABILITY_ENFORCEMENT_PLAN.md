@@ -312,7 +312,7 @@ The user explicitly authorized implementation to resume after the original pause
 | Feature journey | Current automated coverage | Missing / next verification |
 |---|---|---|
 | First-run sign-in and authentication failure | Credential-store instrumentation; account repository and AccountViewModel tests | Compose entry/sign-in states, WebView failure feedback, and account-session UI transitions |
-| Home and account overview | Daily Note/profile parser, AccountViewModel, and presentation mapping tests | Compose destination rendering, empty/loading/error states, and account overview content |
+| Home and account overview | Daily Note/profile parser, AccountViewModel, and presentation mapping tests; Compose tests for disconnected/snapshot account overview and Daily Note loading, unavailable, available, stale, and refreshing states | Remaining Home destination integration and profile/cache transition coverage at the screen boundary |
 | Sync, cache restore, account switching, sign-out | AccountViewModel regression tests; Room snapshot/private-data instrumentation | Compose-visible loading/error transitions and stale-result isolation at the screen boundary |
 | Character showcase and details | Release-order, formatter, roster-rule, character-build analysis and validation tests | Compose roster selection, detail rendering, and missing/stale data states |
 | Weapon showcase and passives | Weapon roster rules, WeaponPassiveViewModel, and repository tests | Compose passive loading/success/failure states and weapon detail rendering |
@@ -321,7 +321,14 @@ The user explicitly authorized implementation to resume after the original pause
 | JSON export, preview, copy, save | Export assembler/preserver, JsonDocumentWriter, and AccountViewModel tests | Compose preview and SAF cancellation/failure/success journeys |
 | Light/Dark/System theme | ThemeSettingsViewModel tests | Compose visual-state assertions for all three modes |
 
-**Current test baseline:** 76 Kotlin test files across JVM and Android instrumentation. No Compose UI test dependencies or Compose UI test classes are present yet. Existing Android instrumentation coverage is focused on Room and credential storage.
+**Current Compose UI test coverage (Android instrumentation):**
+- `CodexBottomNavigationBarTest`: primary destinations, selected-tab updates, and AI assistant callback.
+- `InitialSignInSectionTest`: ready/loading states, credential/authentication errors, and clear-credentials callback.
+- `HomeAccountOverviewSectionTest`: disconnected guidance, saved snapshot summary, and analysis callback.
+- `HomeDailyNoteSectionTest`: initial loading, unavailable/retry, available/refresh, and stale cached data while refreshing.
+- Compose UI test dependencies and the Android instrumentation CI execution path are in place. Build CI now executes the Compose tests with the existing Android 17 emulator instrumentation job.
+
+The remaining feature rows below are not yet Compose-verified. Do not infer screen-level coverage from ViewModel or repository tests.
 
 **Phase 3 execution rules:**
 - Start with deterministic Compose tests around navigation and destination rendering, then empty/loading/error states, calculator transitions, character/weapon details, and theme rendering.
@@ -332,7 +339,7 @@ The user explicitly authorized implementation to resume after the original pause
 ### Remaining approved work
 1. Complete the feature-to-verification map against the current entry points, tests, and failure states.
 2. Add a reliable CI execution route for deterministic Compose UI tests.
-3. Add Compose UI journeys incrementally, starting with main navigation and destination rendering.
+3. Continue Compose UI journeys incrementally. Navigation and initial Home/sign-in component coverage are complete; next target the character showcase roster selection and detail states, then weapon passive states, calculator transitions, game modes, export, and theme rendering.
 4. Apply the Phase 4 correction-to-enforcement rule in the existing engineering contract when a concrete recurring mistake is identified.
 
 No Hilt/Koin, additional Gradle modules, broad unrelated refactors, branch-protection changes, or ruleset changes are authorized.
