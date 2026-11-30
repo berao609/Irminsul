@@ -473,31 +473,33 @@ The original Milestone 115 stated that current-state information was preserved i
 - Base: `main` at `611611cc159370228980783057e8511f477e8eb9`.
 - Branch: `engineering/agent-reliability`.
 - PR [#19](https://github.com/berao609/Irminsul-codex/pull/19) remains open and unmerged.
-- Latest CI-verified implementation head: `9afee6b989467065cf7b7fb021bc8e0250078260`.
+- Latest CI-verified implementation head: `7c94564be043e30af1b5c64e61e92da92f5be44a`.
 
 **Completed implementation slices:**
 - Phase 1 CI/build foundation: official Gradle 9.7.0 Wrapper, immutable Action SHAs, Lint gate, corrected Room test selection, scoped signing secrets, and checkout credential isolation. Initial correction: #1349 failed on Wrapper URL escaping; #1350 passed.
 - Credential hardening and domain port: commits `981f07be247bad3bb9378af985248640cb08cc2a` and `a320726277117b5a1604e7718e34a5d1117c6598`.
 - Account-session isolation: commits `9ca90c3c21e9bfc82e7617aeef6effa4e17d1e85`, `f681d6e819259c639e1b20806e0ca7b18b41b0b8`, and `cb09ded6889ec6ee35bfb93f27a31c0b01b7cf67`. UID switches and sign-out cancel obsolete jobs; late results are generation-guarded.
 - Daily Note/profile orchestration migration: recorded in Milestone 118.
+- Remaining CodexScreen responsibilities: recorded in Milestone 119. UID discovery and UID persistence now use repository/ViewModel/data boundaries; SAF stream access is in ContentResolverAccountDocumentStore; the screen only selects and passes the destination URI.
+- Active Enhancement Calculator inventory persistence now uses MaterialInventoryStore; bundled-catalogue loading remains open.
 
 **Latest verification:**
-- **Push CI #1431:** [run 46329492845](https://github.com/berao609/Irminsul-codex/actions/runs/46329492845) passed.
-- **PR CI #1431:** [run 46329498064](https://github.com/berao609/Irminsul-codex/actions/runs/46329498064) passed on the same head SHA.
-- Both ran Android Lint, JVM unit tests, Android 17 Room instrumentation, Debug APK build, Room schema verification, APK signature verification, and artifact uploads.
-- Debug APK artifact: `irminsul-codex-debug-v1.0.0-dev.1431-vc1433`, ID `15337009310`.
-- Room schema artifact: `irminsul-room-schema-v3-run-1431`, ID `15337483996`.
+- **Push CI #1487:** [run 46333373059](https://github.com/berao609/Irminsul-codex/actions/runs/46333373059) passed on 7c94564be043e30af1b5c64e61e92da92f5be44a.
+- **PR CI #1488:** [run 46333379791](https://github.com/berao609/Irminsul-codex/actions/runs/46333379791) passed on the same SHA.
+- Both passed Android Lint, JVM unit tests, Debug APK build, Room schema verification, signature verification, and artifact uploads. PR CI also passed Android 17 Room instrumentation; push CI correctly skipped it by path filter.
+- Push Debug APK artifact: irminsul-codex-debug-v1.0.0-dev.1487-vc1489, ID 15339460735.
+- PR Debug APK artifact: irminsul-codex-debug-v1.0.0-dev.1488-vc1490, ID 15339850135.
+- PR Room schema artifact: irminsul-room-schema-v3-run-1488, ID 15339850122.
+- CodeQL Advanced #22: [run 46333379853](https://github.com/berao609/Irminsul-codex/actions/runs/46333379853) failed configuration because GitHub's automatic Java/Kotlin build invoked :app:validateSigningRelease without Release signing configuration. This is separate from the repository Build Debug APK workflow; the build/test workflow passed.
 - CI evidence only. No physical-device test or user installation is claimed.
 
 **Remaining Phase 2 work:**
-- Finish the remaining active `CodexScreen` responsibilities: move UID discovery, account UID preferences, and SAF export file writes out of the Composable.
-- Then refactor active Enhancement Calculator preferences, inventory, and bundled-catalogue responsibilities behind existing data/ViewModel boundaries.
+- Move Enhancement Calculator bundled-catalogue loading and remaining active orchestration behind existing data/ViewModel boundaries. Inventory preference persistence is now behind MaterialInventoryStore.
 - Move Weapon Passive Lookup network access out of presentation.
 - Verify adjacent candidate call sites and remove only proven dead code.
 - Add and prove executable architecture-boundary guards after production violations are removed.
 
-**Next action:** Finish the remaining `CodexScreen` responsibilities (UID discovery, account UID preferences, and SAF export writes). Then continue with Enhancement Calculator and Weapon Passive Lookup. Do not repeat completed CI, credential, session-isolation, or private-data work.
-
+**Next action:** Map the active Enhancement Calculator catalogue-loading and state flow, then move catalogue loading behind the existing data/ViewModel boundary with focused tests. Do not repeat the completed CodexScreen, credential, session-isolation, or private-data work.
 ### Milestone 117 — Progress Milestones and SPECS Documentation Optimization
 
 **Date:** 2026-11-29  
@@ -558,6 +560,36 @@ The original Milestone 115 stated that current-state information was preserved i
 
 ---
 
+
+### Milestone 119 — Remove Remaining CodexScreen Infrastructure Responsibilities
+
+**Date:** 2026-11-30  
+**Status:** CI-verified
+
+**Objective:** Remove account UID persistence, HoYoLAB UID discovery, direct client/server helpers, material inventory preference access, and SAF stream writing from CodexScreen.
+
+**Changes:**
+- Added AccountSettingsStore and SharedPreferencesAccountSettingsStore; AccountViewModel now loads, saves, and clears the selected Genshin UID.
+- Added AccountRepository.detectGenshinUid; HoYoLabAccountRepository delegates to the existing HoYoLAB identity lookup. The screen no longer calls HoYoLabClient.
+- Moved UID-to-server mapping into the pure GenshinServer domain helper.
+- Added AccountDocumentStore and ContentResolverAccountDocumentStore. AccountViewModel delegates document writes on its IO dispatcher; CodexScreen only handles the SAF picker and passes the selected URI.
+- Added MaterialInventoryStore and SharedPreferencesMaterialInventoryStore; active Enhancement Calculator inventory reads/writes no longer receive SharedPreferences from CodexScreen.
+- Added ViewModel regression coverage for UID persistence and document-store delegation. Existing JsonDocumentWriterTest continues to cover UTF-8 bytes, null/open/write/close failures.
+
+**Verification:**
+- Final implementation head: 7c94564be043e30af1b5c64e61e92da92f5be44a.
+- Push CI #1487: [run 46333373059](https://github.com/berao609/Irminsul-codex/actions/runs/46333373059) passed.
+- PR CI #1488: [run 46333379791](https://github.com/berao609/Irminsul-codex/actions/runs/46333379791) passed on the same SHA.
+- Android Lint and JVM unit tests passed in both runs. PR CI also passed Android 17 Room instrumentation. Both passed Debug APK packaging, schema verification, APK signature verification, and artifact uploads.
+- CodeQL Advanced #22: [run 46333379853](https://github.com/berao609/Irminsul-codex/actions/runs/46333379853) failed because GitHub's automatic Java/Kotlin build attempted :app:validateSigningRelease without Release signing configuration. This is a separate CodeQL autobuild configuration failure, not a Build Debug APK or source-test failure.
+- Device: not tested. CI does not establish physical-device acceptance.
+
+**Remaining:**
+- Enhancement Calculator bundled-catalogue loading and remaining state orchestration are still active Phase 2 work.
+- Weapon Passive Lookup network access and architecture guards remain open.
+- PR #19 remains open and unmerged.
+
+---
 ## 6. Future milestone documentation standard
 
 Apply this standard to every new meaningful milestone.
