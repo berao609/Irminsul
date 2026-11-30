@@ -97,8 +97,8 @@ class HoYoLabPrivateDataCoordinator(
 
     private fun validateProfileUid(
         requestedUid: String,
-        fetched: PrivateDataChannelFetch<AccountProfileSummary>
-    ): PrivateDataChannelFetch<AccountProfileSummary> {
+        fetched: PrivateDataChannelFetch<AccountProfile>
+    ): PrivateDataChannelFetch<AccountProfile> {
         val profile = fetched.result.getOrNull() ?: return fetched
         return if (profile.uid == requestedUid) fetched else fetched.copy(
             result = Result.failure(IllegalStateException("Retrieved HoYoLAB profile UID does not match the active account."))
@@ -123,8 +123,8 @@ class HoYoLabPrivateDataCoordinator(
 
     private suspend fun persistAccountProfile(
         uid: String,
-        fetched: PrivateDataChannelFetch<AccountProfile>
-    ): PrivateDataChannelFetch<AccountProfile> {
+        fetched: PrivateDataChannelFetch<AccountProfileSummary>
+    ): PrivateDataChannelFetch<AccountProfileSummary> {
         val value = fetched.result.getOrNull() ?: return fetched
         val store = privateDataStore ?: return fetched
         return try {
