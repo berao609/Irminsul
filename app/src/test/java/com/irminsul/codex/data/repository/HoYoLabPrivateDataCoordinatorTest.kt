@@ -89,4 +89,32 @@ class HoYoLabPrivateDataCoordinatorTest {
             assertEquals("refresh cancelled", cancelled.message)
         }
     }
+
+    @Test
+    fun mismatchedProfileUidIsRejectedBeforePersistence() = runBlocking {
+        var savedProfile = false
+        val store = object : com.irminsul.codex.data.local.repository.PrivateAccountDataStore {
+            override suspend fun get(uid: String) = null
+            override suspend fun saveDailyNote(uid: String, value: DailyNote, retrievedAt: Instant) = Unit
+            override suspend fun saveAccountProfile(uid: String, value: AccountProfile, retrievedAt: Instant) {
+                savedProfile = true
+            }
+        }
+        val coordinator = HoYoLabPrivateDataCoordinator(
+            fetchDailyNote = { _, _ -> Result.success(note) },
+            fetchAccountProfile = { _, _ ->
+                Result.success(profile.copy(uid = "800000002"))
+            },
+            privateDataStore = store
+        )
+
+        val result = coordinator.refresh("800000001", "cookie")
+
+        assertTrue(result.accountProfile.result.isFailure)
+        assertEquals(
+            "Retrieved HoYoLAB profile UID does not match the active account.",
+            result.accountProfile.result.exceptionOrNull()?.message
+        )
+        assertFalse(savedProfile)
+    }
 }
