@@ -65,9 +65,13 @@ import com.irminsul.codex.data.local.repository.RoomAccountSnapshotStore
 import com.irminsul.codex.data.local.repository.SharedPreferencesAccountSettingsStore
 import com.irminsul.codex.data.local.repository.SharedPreferencesMaterialInventoryStore
 import com.irminsul.codex.data.export.ContentResolverAccountDocumentStore
+import com.irminsul.codex.data.catalogue.BundledEnhancementCatalogueRepository
+import com.irminsul.codex.data.catalogue.BundledMaterialVisualMetadataRepository
 import com.irminsul.codex.presentation.formatGameDescription
 import com.irminsul.codex.presentation.sortCharactersByRelease
 import com.irminsul.codex.presentation.viewmodel.AccountViewModel
+import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueData
+import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueViewModel
 import com.irminsul.codex.ui.HoYoLabLoginDialog
 import com.irminsul.codex.integration.security.HoYoLabCredentialStore
 import kotlinx.coroutines.launch
@@ -77,6 +81,7 @@ import com.irminsul.codex.domain.analysis.LineupSelectionRules
 
 class MainActivity : ComponentActivity() {
     private lateinit var accountViewModel: AccountViewModel
+    private lateinit var enhancementCatalogueViewModel: EnhancementCatalogueViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,6 +100,17 @@ class MainActivity : ComponentActivity() {
                 accountDocumentStore = ContentResolverAccountDocumentStore(contentResolver)
             )
         )[AccountViewModel::class.java]
+        enhancementCatalogueViewModel = ViewModelProvider(
+            this,
+            EnhancementCatalogueViewModel.Factory {
+                val appContext = applicationContext
+                EnhancementCatalogueData(
+                    entries = BundledEnhancementCatalogueRepository.loadAll(appContext),
+                    filterIcons = BundledEnhancementCatalogueRepository.loadFilterIconMetadata(appContext),
+                    materialVisuals = BundledMaterialVisualMetadataRepository.load(appContext)
+                )
+            }
+        )[EnhancementCatalogueViewModel::class.java]
         val materialInventoryStore = SharedPreferencesMaterialInventoryStore(
             getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE)
         )
@@ -128,7 +144,8 @@ class MainActivity : ComponentActivity() {
                         themeMode = selected
                         preferences.edit().putString("theme_mode", selected.preferenceValue).apply()
                     },
-                    materialInventoryStore = materialInventoryStore
+                    materialInventoryStore = materialInventoryStore,
+                    enhancementCatalogueViewModel = enhancementCatalogueViewModel
                 )
             }
         }
