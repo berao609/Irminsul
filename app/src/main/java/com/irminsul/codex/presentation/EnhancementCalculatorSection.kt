@@ -168,9 +168,9 @@ internal fun EnhancementCalculatorSection(
         normalCurrent = skills.firstOrNull { it.type == 1 }?.level?.coerceIn(1, 10) ?: 1
         skillCurrent = skills.firstOrNull { it.type == 2 }?.level?.coerceIn(1, 10) ?: 1
         burstCurrent = skills.firstOrNull { it.type == 3 }?.level?.coerceIn(1, 10) ?: 1
-        normalTarget = normalCurrent
-        skillTarget = skillCurrent
-        burstTarget = burstCurrent
+        normalTarget = 10
+        skillTarget = 10
+        burstTarget = 10
         calculatorViewModel.clearResult()
         page = CalculatorPage.PLAN
     }
