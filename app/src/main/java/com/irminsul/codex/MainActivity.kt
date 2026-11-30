@@ -154,7 +154,6 @@ class MainActivity : ComponentActivity() {
                         themeMode = selected
                         preferences.edit().putString("theme_mode", selected.preferenceValue).apply()
                     },
-                    materialInventoryStore = materialInventoryStore,
                     enhancementCatalogueViewModel = enhancementCatalogueViewModel,
                     enhancementCalculatorViewModel = enhancementCalculatorViewModel
                 )
