@@ -1,6 +1,7 @@
 package com.irminsul.codex.presentation
 
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -74,6 +75,7 @@ import com.irminsul.codex.domain.analysis.WeaponExperienceRarity
 import com.irminsul.codex.domain.model.CharacterSnapshot
 import com.irminsul.codex.domain.model.DataValue
 import com.irminsul.codex.domain.repository.MaterialInventoryStore
+import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -96,17 +98,14 @@ private val calculatorLevelCaps = listOf(20, 40, 50, 60, 70, 80, 90)
 @Composable
 internal fun EnhancementCalculatorSection(
     characters: List<CharacterSnapshot>,
-    inventoryStore: MaterialInventoryStore
+    inventoryStore: MaterialInventoryStore,
+    catalogueViewModel: EnhancementCatalogueViewModel
 ) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
+    val catalogueState by catalogueViewModel.uiState.collectAsStateWithLifecycle()
     var page by remember { mutableStateOf(CalculatorPage.CHOOSE_TYPE) }
     var subjectType by remember { mutableStateOf(EnhancementSubjectType.CHARACTER) }
-    var catalogue by remember { mutableStateOf<List<EnhancementCatalogueEntry>>(emptyList()) }
-    var filterIconMetadata by remember { mutableStateOf<com.irminsul.codex.data.catalogue.EnhancementFilterIconMetadata?>(null) }
-    var materialVisualMetadata by remember { mutableStateOf<Map<String, MaterialVisualMetadata>>(emptyMap()) }
-    var loading by remember { mutableStateOf(true) }
-    var catalogueError by remember { mutableStateOf<String?>(null) }
     var selectedElementFilter by remember { mutableStateOf<String?>(null) }
     var selectedWeaponTypeFilter by remember { mutableStateOf<String?>(null) }
     var selectedRarityFilter by remember { mutableStateOf<Int?>(null) }
@@ -137,31 +136,12 @@ internal fun EnhancementCalculatorSection(
         }
     }
 
-    LaunchedEffect(Unit) {
-        loading = true
-        try {
-            val loaded = withContext(Dispatchers.IO) {
-                Triple(
-                    BundledEnhancementCatalogueRepository.loadAll(context),
-                    BundledEnhancementCatalogueRepository.loadFilterIconMetadata(context),
-                    BundledMaterialVisualMetadataRepository.load(context)
-                )
-            }
-            catalogue = loaded.first
-            filterIconMetadata = loaded.second
-            materialVisualMetadata = loaded.third
-            catalogueError = null
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            catalogueError = failure.message ?: "The bundled game catalogue could not be loaded."
-        } finally {
-            loading = false
-        }
+    LaunchedEffect(catalogueViewModel) {
+        catalogueViewModel.load()
     }
 
-    val choices = remember(catalogue, characters, subjectType, selectedElementFilter, selectedWeaponTypeFilter, selectedRarityFilter, ownedOnly) {
-        sortEnhancementCatalogueByRelease(catalogue.filter { entry ->
+    val choices = remember(catalogueState.entries, characters, subjectType, selectedElementFilter, selectedWeaponTypeFilter, selectedRarityFilter, ownedOnly) {
+        sortEnhancementCatalogueByRelease(catalogueState.entries.filter { entry ->
             entry.subjectType == subjectType &&
                 (selectedElementFilter == null || entry.element == selectedElementFilter) &&
                 (selectedWeaponTypeFilter == null || entry.weaponType == selectedWeaponTypeFilter) &&
@@ -252,7 +232,7 @@ internal fun EnhancementCalculatorSection(
                             CalculatorResult(emptyList(), fullPlan.issue ?: "Complete character cost data is unavailable.")
                         } else CalculatorResult(fullPlan.requirements.map {
                             run {
-                                val visual = BundledMaterialVisualMetadataRepository.find(materialVisualMetadata, it.itemId)
+                                val visual = BundledMaterialVisualMetadataRepository.find(catalogueState.materialVisuals, it.itemId)
                                 CalculatorMaterial(it.itemId, it.itemName, it.quantity, visual.iconUrl, visual.fallbackIconUrl, visual.rarity)
                             }
                         })
@@ -324,17 +304,17 @@ internal fun EnhancementCalculatorSection(
                     FilterChip(selected = ownedOnly, onClick = { ownedOnly = true }, label = { Text("Already Owned") })
                 }
                 if (subjectType == EnhancementSubjectType.CHARACTER) {
-                    CalculatorIconFilterRow("Element", calculatorElementFilterOptions(filterIconMetadata?.elementIcons.orEmpty()), selectedElementFilter) {
+                    CalculatorIconFilterRow("Element", calculatorElementFilterOptions(catalogueState.filterIcons?.elementIcons.orEmpty()), selectedElementFilter) {
                         selectedElementFilter = it
                     }
                 }
-                CalculatorIconFilterRow("Weapon type", calculatorWeaponTypeFilterOptions(filterIconMetadata?.weaponTypeIcons.orEmpty()), selectedWeaponTypeFilter) {
+                CalculatorIconFilterRow("Weapon type", calculatorWeaponTypeFilterOptions(catalogueState.filterIcons?.weaponTypeIcons.orEmpty()), selectedWeaponTypeFilter) {
                     selectedWeaponTypeFilter = it
                 }
                 Text(choices.size.toString() + " available · 4-star and 5-star", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 when {
-                    loading -> CircularProgressIndicator()
-                    catalogueError != null -> Text(catalogueError ?: "Catalogue unavailable", color = MaterialTheme.colorScheme.error)
+                    catalogueState.isLoading -> CircularProgressIndicator()
+                    catalogueState.errorMessage != null -> Text(catalogueState.errorMessage ?: "Catalogue unavailable", color = MaterialTheme.colorScheme.error)
                     choices.isEmpty() -> Text("No items match these filters.")
                     else -> LazyVerticalGrid(
                         columns = GridCells.Fixed(4),
