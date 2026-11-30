@@ -15,13 +15,16 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class EnhancementCalculationUiState(
     val isCalculating: Boolean = false,
     val materials: List<EnhancementMaterialRequirement> = emptyList(),
-    val issue: String? = null
+    val issue: String? = null,
+    val ownedQuantities: Map<String, Long?> = emptyMap(),
+    val inventoryIssue: String? = null
 )
 
 /** Owns enhancement calculation orchestration and material inventory persistence. */
@@ -60,11 +63,40 @@ class EnhancementCalculatorViewModel(
         _uiState.value = EnhancementCalculationUiState()
     }
 
-    fun getOwnedQuantity(materialId: String, legacyStorageKey: String): Long? =
-        inventoryStore.getOwnedQuantity(materialId, legacyStorageKey)
+    fun loadOwnedQuantity(materialId: String, legacyStorageKey: String) {
+        if (_uiState.value.ownedQuantities.containsKey(materialId)) return
+        viewModelScope.launch {
+            try {
+                val quantity = withContext(ioDispatcher) {
+                    inventoryStore.getOwnedQuantity(materialId, legacyStorageKey)
+                }
+                _uiState.update { current ->
+                    if (current.ownedQuantities.containsKey(materialId)) current
+                    else current.copy(ownedQuantities = current.ownedQuantities + (materialId to quantity))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                _uiState.update { it.copy(inventoryIssue = failure.message ?: "Could not load owned materials.") }
+            }
+        }
+    }
 
-    fun saveOwnedQuantity(materialId: String, quantity: Long) =
-        inventoryStore.saveOwnedQuantity(materialId, quantity.coerceAtLeast(0L))
+    fun saveOwnedQuantity(materialId: String, quantity: Long) {
+        val safeQuantity = quantity.coerceAtLeast(0L)
+        _uiState.update {
+            it.copy(ownedQuantities = it.ownedQuantities + (materialId to safeQuantity), inventoryIssue = null)
+        }
+        viewModelScope.launch {
+            try {
+                withContext(ioDispatcher) { inventoryStore.saveOwnedQuantity(materialId, safeQuantity) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                _uiState.update { it.copy(inventoryIssue = failure.message ?: "Could not save owned materials.") }
+            }
+        }
+    }
 
     class Factory(
         private val calculatePlan: (EnhancementPlanRequest, Map<String, MaterialVisualMetadata>) -> EnhancementPlanResult,
