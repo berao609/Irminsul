@@ -33,7 +33,7 @@ class AccountSettingsSectionTest {
             }
         }
 
-        composeRule.onNodeWithText("Dark").assertIsSelected()
+        composeRule.onAllNodes(hasText("Dark") and hasClickAction())[0].assertIsSelected()
     }
 
     @Test
@@ -69,7 +69,7 @@ class AccountSettingsSectionTest {
                 assertEquals(expected, callbackMode)
                 assertEquals(expected, selectedMode.value)
             }
-            composeRule.onNodeWithText(label).assertIsSelected()
+            composeRule.onAllNodes(hasText(label) and hasClickAction())[0].assertIsSelected()
         }
     }
 }
