@@ -19,7 +19,7 @@ class AccountDataJsonPreviewDialogTest {
         composeRule.setContent {
             MaterialTheme {
                 AccountDataJsonPreviewDialog(
-                    json = "{\\n  \\"uid\\": \\"123456789\\"\\n}",
+                    json = "{\n  \"uid\": \"123456789\"\n}",
                     onDismiss = {},
                     onCopy = {}
                 )
@@ -29,13 +29,13 @@ class AccountDataJsonPreviewDialogTest {
         composeRule.onNodeWithText("Account JSON Preview").assertIsDisplayed()
         composeRule.onNodeWithText("3 lines · read-only preview").assertIsDisplayed()
         composeRule.onNodeWithText("{").fetchSemanticsNode()
-        composeRule.onNodeWithText("  \\"uid\\": \\"123456789\\"").fetchSemanticsNode()
+        composeRule.onNodeWithText("  \"uid\": \"123456789\"").fetchSemanticsNode()
         composeRule.onNodeWithText("}").fetchSemanticsNode()
     }
 
     @Test
     fun copyActionInvokesFullJsonCallback() {
-        val json = "{\\"uid\\":\\"123456789\\"}"
+        val json = "{\"uid\":\"123456789\"}"
         var copied = false
 
         composeRule.setContent {
