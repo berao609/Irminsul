@@ -1,8 +1,8 @@
 package com.irminsul.codex.presentation
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.fetchSemanticsNode
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -19,7 +19,7 @@ class AccountDataJsonPreviewDialogTest {
         composeRule.setContent {
             MaterialTheme {
                 AccountDataJsonPreviewDialog(
-                    json = "{\n  \"uid\": \"123456789\"\n}",
+                    json = "{\\n  \\"uid\\": \\"123456789\\"\\n}",
                     onDismiss = {},
                     onCopy = {}
                 )
@@ -28,14 +28,14 @@ class AccountDataJsonPreviewDialogTest {
 
         composeRule.onNodeWithText("Account JSON Preview").assertIsDisplayed()
         composeRule.onNodeWithText("3 lines · read-only preview").assertIsDisplayed()
-        composeRule.onNodeWithText("{").assertExists()
-        composeRule.onNodeWithText("  \"uid\": \"123456789\"").assertExists()
-        composeRule.onNodeWithText("}").assertExists()
+        composeRule.onNodeWithText("{").fetchSemanticsNode()
+        composeRule.onNodeWithText("  \\"uid\\": \\"123456789\\"").fetchSemanticsNode()
+        composeRule.onNodeWithText("}").fetchSemanticsNode()
     }
 
     @Test
     fun copyActionInvokesFullJsonCallback() {
-        val json = "{\"uid\":\"123456789\"}"
+        val json = "{\\"uid\\":\\"123456789\\"}"
         var copied = false
 
         composeRule.setContent {
