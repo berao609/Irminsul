@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.sp
 import com.irminsul.codex.api.DailyNote
 import com.irminsul.codex.api.HoYoLabClient
 import com.irminsul.codex.data.repository.HoYoLabAccountRepository
+import com.irminsul.codex.data.repository.HoYoLabPrivateDataCoordinator
+import com.irminsul.codex.data.local.repository.RoomPrivateAccountDataStore
 import com.irminsul.codex.data.export.JsonDocumentWriter
 import com.irminsul.codex.data.local.IrminsulDatabase
 import com.irminsul.codex.data.local.repository.RoomAccountSnapshotStore
@@ -81,7 +83,10 @@ class MainActivity : ComponentActivity() {
             AccountViewModel.Factory(
                 HoYoLabAccountRepository(),
                 RoomAccountSnapshotStore(IrminsulDatabase.getInstance(applicationContext)),
-                credentialStore = HoYoLabCredentialStore(applicationContext)
+                credentialStore = HoYoLabCredentialStore(applicationContext),
+                privateDataCoordinator = HoYoLabPrivateDataCoordinator(
+                    privateDataStore = RoomPrivateAccountDataStore(IrminsulDatabase.getInstance(applicationContext))
+                )
             )
         )[AccountViewModel::class.java]
         WindowCompat.setDecorFitsSystemWindows(window, false)
