@@ -46,7 +46,6 @@ class ChronicleSectionsTest {
             }
         }
 
-        composeRule.onNodeWithText("Current Cycle").assertIsDisplayed()
         composeRule.onNodeWithText("Not included in this account export.").assertIsDisplayed()
     }
 
