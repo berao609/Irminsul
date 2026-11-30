@@ -102,14 +102,14 @@ class MainActivity : ComponentActivity() {
         )[AccountViewModel::class.java]
         enhancementCatalogueViewModel = ViewModelProvider(
             this,
-            EnhancementCatalogueViewModel.Factory {
+            EnhancementCatalogueViewModel.Factory(loadCatalogue = {
                 val appContext = applicationContext
                 EnhancementCatalogueData(
                     entries = BundledEnhancementCatalogueRepository.loadAll(appContext),
                     filterIcons = BundledEnhancementCatalogueRepository.loadFilterIconMetadata(appContext),
                     materialVisuals = BundledMaterialVisualMetadataRepository.load(appContext)
                 )
-            }
+            })
         )[EnhancementCatalogueViewModel::class.java]
         val materialInventoryStore = SharedPreferencesMaterialInventoryStore(
             getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE)
