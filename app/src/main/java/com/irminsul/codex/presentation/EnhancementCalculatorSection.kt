@@ -389,9 +389,9 @@ internal fun EnhancementCalculatorSection(
                 calculationState.inventoryIssue?.let { issue ->
                     Text(issue, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
-                if (plan.issue == null && (plan.materials.isEmpty()) {
+                if (plan.issue == null && plan.materials.isEmpty()) {
                     Text("No additional materials required.", style = MaterialTheme.typography.bodySmall)
-                } else {
+                } else if (plan.issue == null) {
                     Row(
                         Modifier.fillMaxWidth().padding(start = 30.dp, end = 2.dp, bottom = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
