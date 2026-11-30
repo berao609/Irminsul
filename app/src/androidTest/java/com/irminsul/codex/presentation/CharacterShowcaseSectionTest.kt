@@ -1,0 +1,135 @@
+package com.irminsul.codex.presentation
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.irminsul.codex.domain.model.CharacterSkillSnapshot
+import com.irminsul.codex.domain.model.CharacterSnapshot
+import com.irminsul.codex.domain.model.WeaponPassive
+import com.irminsul.codex.domain.repository.WeaponPassiveRepository
+import com.irminsul.codex.presentation.viewmodel.WeaponPassiveViewModel
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+class CharacterShowcaseSectionTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val weaponPassiveViewModel = WeaponPassiveViewModel(
+        object : WeaponPassiveRepository {
+            override suspend fun getPassive(
+                weaponName: String?,
+                refinementLevel: Int
+            ): WeaponPassive? = null
+        }
+    )
+
+    @Test
+    fun selectedCharacterDisplaysItsDetailAndTalentInformation() {
+        val characters = listOf(
+            CharacterSnapshot(
+                id = 100,
+                name = "Amber",
+                level = 40,
+                rarity = 4,
+                element = "Pyro",
+                friendshipLevel = 2,
+                activeConstellationCount = 0,
+                skills = listOf(
+                    CharacterSkillSnapshot(
+                        id = 1,
+                        type = 1,
+                        name = "Explosive Puppet",
+                        level = 2,
+                        description = "Baron Bunny attracts nearby enemies.",
+                        icon = null,
+                        isUnlocked = true,
+                        isEnhanced = false,
+                        enhancedDescription = null,
+                        canBeEnhanced = false,
+                        rawAffixes = null,
+                        rawEnhancementIndexes = null
+                    )
+                )
+            ),
+            CharacterSnapshot(
+                id = 200,
+                name = "Kaeya",
+                level = 50,
+                rarity = 4,
+                element = "Cryo",
+                friendshipLevel = 3,
+                activeConstellationCount = 1
+            )
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                CharacterShowcaseSection(
+                    characters = characters,
+                    selectedCharacterId = 100,
+                    onCharacterSelected = {},
+                    weaponPassiveViewModel = weaponPassiveViewModel
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Amber").assertIsDisplayed()
+        composeRule.onNodeWithText("Level 40").assertIsDisplayed()
+        composeRule.onNodeWithText("Talents").assertIsDisplayed()
+        composeRule.onNodeWithText("Explosive Puppet").assertIsDisplayed()
+        composeRule.onNodeWithText("Constellations").assertIsDisplayed()
+        composeRule.onNodeWithText("Build inspection").assertIsDisplayed()
+    }
+
+    @Test
+    fun selectingRosterCharacterEmitsItsId() {
+        val characters = listOf(
+            CharacterSnapshot(
+                id = 100,
+                name = "Amber",
+                level = 40,
+                rarity = 4,
+                element = "Pyro",
+                friendshipLevel = 2,
+                activeConstellationCount = 0
+            ),
+            CharacterSnapshot(
+                id = 200,
+                name = "Kaeya",
+                level = 50,
+                rarity = 4,
+                element = "Cryo",
+                friendshipLevel = 3,
+                activeConstellationCount = 1
+            )
+        )
+        var selectedId: Int? = null
+
+        composeRule.setContent {
+            MaterialTheme {
+                CharacterShowcaseSection(
+                    characters = characters,
+                    selectedCharacterId = 100,
+                    onCharacterSelected = { selectedId = it },
+                    weaponPassiveViewModel = weaponPassiveViewModel,
+                    initialRosterExpanded = true,
+                    showSelectedDetail = false
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Character Roster").assertIsDisplayed()
+        composeRule.onNodeWithText("2 of 2 characters shown").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Kaeya").fetchSemanticsNodes()
+        composeRule.onAllNodesWithText("Kaeya").onLast().performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(200, selectedId)
+        }
+    }
+}
