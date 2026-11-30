@@ -4,8 +4,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.lifecycle.ViewModelStore
 import com.irminsul.codex.data.catalogue.EnhancementCatalogueEntry
 import com.irminsul.codex.data.catalogue.EnhancementFilterIconMetadata
@@ -194,7 +197,7 @@ class EnhancementCalculatorSectionTest {
         composeRule.runOnIdle {
             assertEquals(weapon, calculatedRequest?.entry)
             assertEquals(1, calculatedRequest?.currentLevel)
-            assertEquals(90, calculatedRequest?.targetLevel)
+            assertEquals(89, calculatedRequest?.targetLevel)
         }
     }
 
@@ -250,11 +253,20 @@ class EnhancementCalculatorSectionTest {
 
         composeRule.onNodeWithText("Target").performClick()
         composeRule.onNodeWithText("Target level").assertIsDisplayed()
-        composeRule.onNodeWithText("Select value").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Select value: 90").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Select value: 90").performTouchInput {
+            swipeDown()
+        }
+        composeRule.onNodeWithContentDescription("Select value: 89").assertIsDisplayed()
         composeRule.onNodeWithText("Cancel").performClick()
 
         composeRule.onNodeWithText("Target").performClick()
         composeRule.onNodeWithText("Target level").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Select value: 90").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Select value: 90").performTouchInput {
+            swipeDown()
+        }
+        composeRule.onNodeWithContentDescription("Select value: 89").assertIsDisplayed()
         composeRule.onNodeWithText("Confirm").performClick()
 
         composeRule.onNodeWithText("Calculate").performClick()
