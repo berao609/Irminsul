@@ -12,6 +12,7 @@ import com.irminsul.codex.domain.model.WeaponPassive
 import com.irminsul.codex.domain.repository.WeaponPassiveRepository
 import com.irminsul.codex.presentation.viewmodel.WeaponPassiveViewModel
 import org.junit.Assert.assertEquals
+import java.time.Instant
 import org.junit.Rule
 import org.junit.Test
 
@@ -133,4 +134,97 @@ class CharacterShowcaseSectionTest {
             assertEquals(200, selectedId)
         }
     }
+
+    @Test
+    fun expandedWeaponDisplaysRetrievedPassiveNameAndDescription() {
+        val viewModel = WeaponPassiveViewModel(
+            object : WeaponPassiveRepository {
+                override suspend fun getPassive(
+                    weaponName: String?,
+                    refinementLevel: Int
+                ): WeaponPassive = WeaponPassive(
+                    name = "Example Passive",
+                    description = "Increases the wielder's damage."
+                )
+            }
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                CharacterShowcaseSection(
+                    characters = listOf(characterWithWeapon()),
+                    selectedCharacterId = 100,
+                    onCharacterSelected = {},
+                    weaponPassiveViewModel = viewModel
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Example Weapon").performClick()
+        composeRule.waitUntil(5_000) {
+            viewModel.uiState.value["11501:2"]?.isLoaded == true
+        }
+        composeRule.onNodeWithText("Weapon passive").assertIsDisplayed()
+        composeRule.onNodeWithText("Example Passive").assertIsDisplayed()
+        composeRule.onNodeWithText("Increases the wielder's damage.").assertIsDisplayed()
+    }
+
+    @Test
+    fun expandedWeaponDisplaysUnavailableMessageWhenPassiveIsMissing() {
+        val viewModel = WeaponPassiveViewModel(
+            object : WeaponPassiveRepository {
+                override suspend fun getPassive(
+                    weaponName: String?,
+                    refinementLevel: Int
+                ): WeaponPassive? = null
+            }
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                CharacterShowcaseSection(
+                    characters = listOf(characterWithWeapon()),
+                    selectedCharacterId = 100,
+                    onCharacterSelected = {},
+                    weaponPassiveViewModel = viewModel
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Example Weapon").performClick()
+        composeRule.waitUntil(5_000) {
+            viewModel.uiState.value["11501:2"]?.isLoaded == true
+        }
+        composeRule.onNodeWithText(
+            "No passive description is available from the game-data source."
+        ).assertIsDisplayed()
+    }
+
+    private fun characterWithWeapon() = CharacterSnapshot(
+        id = 100,
+        name = "Amber",
+        level = 40,
+        rarity = 4,
+        element = "Pyro",
+        friendshipLevel = 2,
+        activeConstellationCount = 0,
+        weapon = com.irminsul.codex.domain.model.DataValue.Available(
+            com.irminsul.codex.domain.model.WeaponSnapshot(
+                id = 11501,
+                name = "Example Weapon",
+                icon = null,
+                type = 1,
+                rarity = 4,
+                level = 40,
+                ascensionLevel = 1,
+                typeName = "Bow",
+                description = "A test weapon.",
+                refinementLevel = 2,
+                mainProperty = null,
+                subProperty = null
+            ),
+            retrievedAt = Instant.parse("2026-11-30T00:00:00Z")
+        )
+    )
+
 }
