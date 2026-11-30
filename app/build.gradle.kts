@@ -150,6 +150,7 @@ dependencies {
     testImplementation(libs.json)
     testImplementation(libs.coroutinesTest)
 
+    androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
