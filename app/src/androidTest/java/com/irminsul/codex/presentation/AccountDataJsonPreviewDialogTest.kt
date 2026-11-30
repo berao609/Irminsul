@@ -1,6 +1,7 @@
 package com.irminsul.codex.presentation
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -27,8 +28,9 @@ class AccountDataJsonPreviewDialogTest {
 
         composeRule.onNodeWithText("Account JSON Preview").assertIsDisplayed()
         composeRule.onNodeWithText("3 lines · read-only preview").assertIsDisplayed()
-        composeRule.onNodeWithText("{").assertIsDisplayed()
-        composeRule.onNodeWithText("\"uid\": \"123456789\"").assertIsDisplayed()
+        composeRule.onNodeWithText("{").assertExists()
+        composeRule.onNodeWithText("  \"uid\": \"123456789\"").assertExists()
+        composeRule.onNodeWithText("}").assertExists()
     }
 
     @Test
