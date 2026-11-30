@@ -8,6 +8,8 @@ import com.irminsul.codex.data.local.repository.CachedPrivateData
 import com.irminsul.codex.data.local.repository.PrivateAccountDataCache
 import com.irminsul.codex.data.local.repository.PrivateAccountDataStore
 import com.irminsul.codex.data.repository.HoYoLabPrivateDataCoordinator
+import com.irminsul.codex.domain.model.AccountDailyNote
+import com.irminsul.codex.domain.model.AccountProfileSummary
 import java.time.Instant
 import com.irminsul.codex.domain.model.AccountExport
 import com.irminsul.codex.domain.model.AccountSnapshot
@@ -587,7 +589,7 @@ class AccountViewModelTest {
         val store = ViewModelStore()
         try {
             val timestamp = Instant.parse("2026-11-29T10:00:00Z")
-            val cachedNote = DailyNote(
+            val cachedNote = AccountDailyNote(
                 currentResin = 80, maxResin = 200, resinRecoveryTime = null,
                 finishedTaskNum = null, totalTaskNum = null, isExtraTaskRewardReceived = null,
                 remainResinDiscountNum = null, resinDiscountNumLimit = null,
@@ -595,7 +597,7 @@ class AccountViewModelTest {
                 maxExpeditionNum = null, transformerObtained = null,
                 transformerRecoveryTimeSeconds = null, transformerReached = null
             )
-            val freshProfile = AccountProfile(
+            val freshProfile = AccountProfileSummary(
                 nickname = "Traveler", uid = "800000001", serverName = "os_asia", avatarUrl = null
             )
             val privateStore = object : PrivateAccountDataStore {
@@ -609,7 +611,7 @@ class AccountViewModelTest {
             }
             val coordinator = HoYoLabPrivateDataCoordinator(
                 fetchDailyNote = { _, _ -> Result.failure(IllegalStateException("Daily Note offline")) },
-                fetchAccountProfile = { _, _ -> Result.success(freshProfile) },
+                fetchAccountProfile = { _, _ -> Result.success(AccountProfile("Traveler", "800000001", "os_asia", null)) },
                 clock = { timestamp },
                 privateDataStore = privateStore
             )
