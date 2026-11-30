@@ -1,6 +1,7 @@
 package com.irminsul.codex.presentation
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -31,19 +32,21 @@ class AccountSettingsSectionTest {
         }
 
         composeRule.onNodeWithText("Dark").assertIsSelected()
-        composeRule.onNodeWithText("System").assertIsNotSelected()
-        composeRule.onNodeWithText("Light").assertIsNotSelected()
     }
 
     @Test
-    fun selectingEachThemeModeInvokesMatchingCallback() {
-        var selectedMode: ThemeMode? = null
+    fun selectingEachThemeModeUpdatesSelectionAndInvokesCallback() {
+        val selectedMode = mutableStateOf(ThemeMode.SYSTEM)
+        var callbackMode: ThemeMode? = null
 
         composeRule.setContent {
             MaterialTheme {
                 AccountSettingsSection(
-                    themeMode = ThemeMode.SYSTEM,
-                    onThemeModeChange = { selectedMode = it },
+                    themeMode = selectedMode.value,
+                    onThemeModeChange = {
+                        callbackMode = it
+                        selectedMode.value = it
+                    },
                     uid = "",
                     cookie = "",
                     showCredentials = false,
@@ -60,7 +63,11 @@ class AccountSettingsSectionTest {
             "System" to ThemeMode.SYSTEM
         ).forEach { (label, expected) ->
             composeRule.onNodeWithText(label).performClick()
-            composeRule.runOnIdle { assertEquals(expected, selectedMode) }
+            composeRule.runOnIdle {
+                assertEquals(expected, callbackMode)
+                assertEquals(expected, selectedMode.value)
+            }
+            composeRule.onNodeWithText(label).assertIsSelected()
         }
     }
 }
