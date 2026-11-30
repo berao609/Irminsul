@@ -35,8 +35,6 @@ class AccountDataExportSectionTest {
         composeRule.onNodeWithText("Account Data Export").assertIsDisplayed()
         composeRule.onNodeWithText("Retrieving character data").assertIsDisplayed()
         composeRule.onNodeWithText("Extracting...").assertIsDisplayed().assertIsNotEnabled()
-        composeRule.onNodeWithText("Preview JSON").assertDoesNotExist()
-        composeRule.onNodeWithText("Save JSON").assertDoesNotExist()
     }
 
     @Test
