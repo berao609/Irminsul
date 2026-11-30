@@ -126,6 +126,124 @@ class EnhancementCalculatorSectionTest {
         composeRule.onNodeWithText("Catalogue unavailable for test").assertIsDisplayed()
     }
 
+    @Test
+    fun selectingWeaponCalculatesWeaponMaterialsWithoutTalentControls() {
+        val character = EnhancementCatalogueEntry(
+            id = "10000002",
+            name = "Test Character",
+            rarity = 5,
+            subjectType = EnhancementSubjectType.CHARACTER
+        )
+        val weapon = EnhancementCatalogueEntry(
+            id = "11501",
+            name = "Test Weapon",
+            rarity = 4,
+            subjectType = EnhancementSubjectType.WEAPON,
+            detail = "Bow"
+        )
+        val catalogueViewModel = createCatalogueViewModel {
+            EnhancementCatalogueData(
+                entries = listOf(character, weapon),
+                filterIcons = EnhancementFilterIconMetadata(
+                    elementIcons = emptyMap(),
+                    weaponTypeIcons = emptyMap()
+                ),
+                materialVisuals = emptyMap()
+            )
+        }
+        val expectedRequirement = EnhancementMaterialRequirement(
+            id = "104319",
+            name = "Mora",
+            required = 250L,
+            iconUrl = "",
+            fallbackIconUrl = "",
+            rarity = 3
+        )
+        var calculatedRequest: com.irminsul.codex.data.catalogue.EnhancementPlanRequest? = null
+        val calculatorViewModel = createCalculatorViewModel { request, _ ->
+            calculatedRequest = request
+            EnhancementPlanResult(materials = listOf(expectedRequirement))
+        }
+
+        composeRule.setContent {
+            MaterialTheme {
+                EnhancementCalculatorSection(
+                    characters = emptyList(),
+                    catalogueViewModel = catalogueViewModel,
+                    calculatorViewModel = calculatorViewModel
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Weapon").performClick()
+        composeRule.waitUntil(5_000) {
+            !catalogueViewModel.uiState.value.isLoading
+        }
+        composeRule.onNodeWithText("Test Weapon").performClick()
+
+        composeRule.onNodeWithText("Weapon level").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Talent levels").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithText("Calculate").performClick()
+        composeRule.waitUntil(5_000) {
+            calculatorViewModel.uiState.value.materials.isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("Test Weapon").assertIsDisplayed()
+        composeRule.onNodeWithText("Mora").assertIsDisplayed()
+        composeRule.onNodeWithText("250").assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(weapon, calculatedRequest?.entry)
+            assertEquals(1, calculatedRequest?.currentLevel)
+            assertEquals(90, calculatedRequest?.targetLevel)
+        }
+    }
+
+    @Test
+    fun calculationFailureIsDisplayedInTheMaterialsResult() {
+        val entry = EnhancementCatalogueEntry(
+            id = "10000002",
+            name = "Test Character",
+            rarity = 5,
+            subjectType = EnhancementSubjectType.CHARACTER
+        )
+        val catalogueViewModel = createCatalogueViewModel {
+            EnhancementCatalogueData(
+                entries = listOf(entry),
+                filterIcons = EnhancementFilterIconMetadata(
+                    elementIcons = emptyMap(),
+                    weaponTypeIcons = emptyMap()
+                ),
+                materialVisuals = emptyMap()
+            )
+        }
+        val calculatorViewModel = createCalculatorViewModel { _, _ ->
+            throw IllegalStateException("Calculation unavailable for test")
+        }
+
+        composeRule.setContent {
+            MaterialTheme {
+                EnhancementCalculatorSection(
+                    characters = emptyList(),
+                    catalogueViewModel = catalogueViewModel,
+                    calculatorViewModel = calculatorViewModel
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Character").performClick()
+        composeRule.waitUntil(5_000) {
+            !catalogueViewModel.uiState.value.isLoading
+        }
+        composeRule.onNodeWithText("Test Character").performClick()
+        composeRule.onNodeWithText("Calculate").performClick()
+        composeRule.waitUntil(5_000) {
+            calculatorViewModel.uiState.value.issue != null
+        }
+
+        composeRule.onNodeWithText("Materials").assertIsDisplayed()
+        composeRule.onNodeWithText("Calculation unavailable for test").assertIsDisplayed()
+    }
+
     private fun createCatalogueViewModel(
         load: suspend () -> EnhancementCatalogueData
     ) = EnhancementCatalogueViewModel(
