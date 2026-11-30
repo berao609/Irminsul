@@ -3,6 +3,8 @@ package com.irminsul.codex.data.repository
 import com.irminsul.codex.api.AccountProfile
 import com.irminsul.codex.api.DailyNote
 import com.irminsul.codex.api.HoYoLabClient
+import com.irminsul.codex.domain.model.AccountDailyNote
+import com.irminsul.codex.domain.model.AccountProfileSummary
 import com.irminsul.codex.data.local.repository.PrivateAccountDataStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -16,8 +18,8 @@ data class PrivateDataChannelFetch<T>(
 )
 
 data class PrivateAccountDataRefresh(
-    val dailyNote: PrivateDataChannelFetch<DailyNote>,
-    val accountProfile: PrivateDataChannelFetch<AccountProfile>
+    val dailyNote: PrivateDataChannelFetch<AccountDailyNote>,
+    val accountProfile: PrivateDataChannelFetch<AccountProfileSummary>
 )
 
 /**
@@ -41,16 +43,62 @@ class HoYoLabPrivateDataCoordinator(
     suspend fun refresh(uid: String, cookie: String): PrivateAccountDataRefresh = coroutineScope {
         val dailyNoteDeferred = async { fetchSafely { fetchDailyNote(uid, cookie) } }
         val profileDeferred = async { fetchSafely { fetchAccountProfile(uid, cookie) } }
-        val dailyNote = persistDailyNote(uid, dailyNoteDeferred.await())
-        val accountProfile = persistAccountProfile(uid, validateProfileUid(uid, profileDeferred.await()))
+        val dailyNote = persistDailyNote(uid, mapDailyNote(dailyNoteDeferred.await()))
+        val accountProfile = persistAccountProfile(uid, mapAccountProfile(uid, profileDeferred.await()))
         PrivateAccountDataRefresh(dailyNote = dailyNote, accountProfile = accountProfile)
     }
 
 
-    private fun validateProfileUid(
+
+    private fun mapDailyNote(
+        fetched: PrivateDataChannelFetch<DailyNote>
+    ): PrivateDataChannelFetch<AccountDailyNote> = PrivateDataChannelFetch(
+        result = fetched.result.map { value ->
+            AccountDailyNote(
+                currentResin = value.currentResin,
+                maxResin = value.maxResin,
+                resinRecoveryTime = value.resinRecoveryTime,
+                finishedTaskNum = value.finishedTaskNum,
+                totalTaskNum = value.totalTaskNum,
+                isExtraTaskRewardReceived = value.isExtraTaskRewardReceived,
+                remainResinDiscountNum = value.remainResinDiscountNum,
+                resinDiscountNumLimit = value.resinDiscountNumLimit,
+                currentHomeCoin = value.currentHomeCoin,
+                maxHomeCoin = value.maxHomeCoin,
+                currentExpeditionNum = value.currentExpeditionNum,
+                maxExpeditionNum = value.maxExpeditionNum,
+                transformerObtained = value.transformerObtained,
+                transformerRecoveryTimeSeconds = value.transformerRecoveryTimeSeconds,
+                transformerReached = value.transformerReached
+            )
+        },
+        retrievedAt = fetched.retrievedAt,
+        persistenceError = fetched.persistenceError
+    )
+
+    private fun mapAccountProfile(
         requestedUid: String,
         fetched: PrivateDataChannelFetch<AccountProfile>
-    ): PrivateDataChannelFetch<AccountProfile> {
+    ): PrivateDataChannelFetch<AccountProfileSummary> {
+        val validated = validateProfileUid(requestedUid, fetched)
+        return PrivateDataChannelFetch(
+            result = validated.result.map { value ->
+                AccountProfileSummary(
+                    nickname = value.nickname,
+                    uid = value.uid,
+                    serverName = value.serverName,
+                    avatarUrl = value.avatarUrl
+                )
+            },
+            retrievedAt = validated.retrievedAt,
+            persistenceError = validated.persistenceError
+        )
+    }
+
+    private fun validateProfileUid(
+        requestedUid: String,
+        fetched: PrivateDataChannelFetch<AccountProfileSummary>
+    ): PrivateDataChannelFetch<AccountProfileSummary> {
         val profile = fetched.result.getOrNull() ?: return fetched
         return if (profile.uid == requestedUid) fetched else fetched.copy(
             result = Result.failure(IllegalStateException("Retrieved HoYoLAB profile UID does not match the active account."))
@@ -59,8 +107,8 @@ class HoYoLabPrivateDataCoordinator(
 
     private suspend fun persistDailyNote(
         uid: String,
-        fetched: PrivateDataChannelFetch<DailyNote>
-    ): PrivateDataChannelFetch<DailyNote> {
+        fetched: PrivateDataChannelFetch<AccountDailyNote>
+    ): PrivateDataChannelFetch<AccountDailyNote> {
         val value = fetched.result.getOrNull() ?: return fetched
         val store = privateDataStore ?: return fetched
         return try {
