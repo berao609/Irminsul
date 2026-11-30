@@ -3,6 +3,7 @@ package com.irminsul.codex.data.repository
 import com.irminsul.codex.api.AccountProfile
 import com.irminsul.codex.api.DailyNote
 import com.irminsul.codex.domain.model.AccountProfileSummary
+import com.irminsul.codex.domain.model.AccountDailyNote
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -96,7 +97,7 @@ class HoYoLabPrivateDataCoordinatorTest {
         var savedProfile = false
         val store = object : com.irminsul.codex.data.local.repository.PrivateAccountDataStore {
             override suspend fun get(uid: String) = null
-            override suspend fun saveDailyNote(uid: String, value: DailyNote, retrievedAt: Instant) = Unit
+            override suspend fun saveDailyNote(uid: String, value: AccountDailyNote, retrievedAt: Instant) = Unit
             override suspend fun saveAccountProfile(uid: String, value: AccountProfileSummary, retrievedAt: Instant) {
                 savedProfile = true
             }
