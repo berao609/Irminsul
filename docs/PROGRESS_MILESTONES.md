@@ -709,3 +709,27 @@ Before continuing development:
 **Remaining:**
 - Phase 3 feature-to-verification mapping and deterministic Compose UI tests are in progress under `docs/AGENT_RELIABILITY_ENFORCEMENT_PLAN.md`.
 - PR #19 remains open and unmerged.
+
+
+### Milestone 121 — Phase 3 Navigation, Sign-In, and Home Compose Tests
+
+**Date:** 2026-11-30  
+**Status:** CI-verified
+
+**Objective:** Establish deterministic Compose UI instrumentation coverage for primary navigation, initial sign-in, Home account overview, and Daily Note states.
+
+**Changes:**
+- Added `CodexBottomNavigationBarTest`, `InitialSignInSectionTest`, `HomeAccountOverviewSectionTest`, and `HomeDailyNoteSectionTest` under `app/src/androidTest/java/com/irminsul/codex/presentation/`.
+- Covered navigation selection and AI callback; sign-in readiness/loading/credential errors; disconnected and saved account overview; Daily Note loading, unavailable/retry, available/refresh, stale cache, and disabled refresh while loading.
+- Corrected the Daily Note loading-state assertion to expect the production label `Refreshing…` rather than `Refresh`. The production UI behavior was correct; the test expectation was wrong.
+- Tests use controlled component state and callbacks. They do not use real HoYoLAB credentials, private account data, or live network calls.
+
+**Verification:**
+- Final commit: `8c2d17deed3fa563e5d58477b14a4610df324cfa`.
+- Build Debug APK #1539: [run 46354556705](https://github.com/berao609/Irminsul-codex/actions/runs/46354556705) — passed Android Lint, JVM tests, Android 17 Room/Compose instrumentation, Debug APK packaging, Room schema verification, signature verification, and artifact upload.
+- CodeQL Advanced #68: [run 46354556747](https://github.com/berao609/Irminsul-codex/actions/runs/46354556747) — passed Actions and Java/Kotlin analysis.
+- PR [#19](https://github.com/berao609/Irminsul-codex/pull/19) remains open and unmerged.
+- Physical-device verification: not reported; CI emulator coverage is not device acceptance.
+
+**Remaining:**
+- Continue Phase 3 with character showcase roster selection and detail states, followed by weapon passive states, calculator transitions, game modes, export, and theme rendering.
