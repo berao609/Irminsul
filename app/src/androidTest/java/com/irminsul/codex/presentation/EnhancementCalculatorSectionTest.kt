@@ -199,6 +199,142 @@ class EnhancementCalculatorSectionTest {
     }
 
     @Test
+    fun weaponLevelPickerSupportsCancelAndConfirm() {
+        val weapon = EnhancementCatalogueEntry(
+            id = "11501",
+            name = "Test Weapon",
+            rarity = 4,
+            subjectType = EnhancementSubjectType.WEAPON,
+            detail = "Bow"
+        )
+        val catalogueViewModel = createCatalogueViewModel {
+            EnhancementCatalogueData(
+                entries = listOf(weapon),
+                filterIcons = EnhancementFilterIconMetadata(
+                    elementIcons = emptyMap(),
+                    weaponTypeIcons = emptyMap()
+                ),
+                materialVisuals = emptyMap()
+            )
+        }
+        var calculatedRequest: com.irminsul.codex.data.catalogue.EnhancementPlanRequest? = null
+        val calculatorViewModel = createCalculatorViewModel { request, _ ->
+            calculatedRequest = request
+            EnhancementPlanResult(
+                materials = listOf(
+                    EnhancementMaterialRequirement(
+                        id = "104319",
+                        name = "Mora",
+                        required = 1L,
+                        iconUrl = "",
+                        fallbackIconUrl = "",
+                        rarity = 3
+                    )
+                )
+            )
+        }
+
+        composeRule.setContent {
+            MaterialTheme {
+                EnhancementCalculatorSection(
+                    characters = emptyList(),
+                    catalogueViewModel = catalogueViewModel,
+                    calculatorViewModel = calculatorViewModel
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Weapon").performClick()
+        composeRule.waitUntil(5_000) { !catalogueViewModel.uiState.value.isLoading }
+        composeRule.onNodeWithText("Test Weapon").performClick()
+
+        composeRule.onNodeWithText("Target").performClick()
+        composeRule.onNodeWithText("Target level").assertIsDisplayed()
+        composeRule.onNodeWithText("Select value").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+
+        composeRule.onNodeWithText("Target").performClick()
+        composeRule.onNodeWithText("Target level").assertIsDisplayed()
+        composeRule.onNodeWithText("Confirm").performClick()
+
+        composeRule.onNodeWithText("Calculate").performClick()
+        composeRule.waitUntil(5_000) {
+            calculatorViewModel.uiState.value.materials.isNotEmpty()
+        }
+        composeRule.runOnIdle {
+            assertEquals(1, calculatedRequest?.currentLevel)
+            assertEquals(90, calculatedRequest?.targetLevel)
+        }
+    }
+
+    @Test
+    fun characterTalentPickerSupportsCancelAndConfirm() {
+        val character = EnhancementCatalogueEntry(
+            id = "10000002",
+            name = "Test Character",
+            rarity = 5,
+            subjectType = EnhancementSubjectType.CHARACTER
+        )
+        val catalogueViewModel = createCatalogueViewModel {
+            EnhancementCatalogueData(
+                entries = listOf(character),
+                filterIcons = EnhancementFilterIconMetadata(
+                    elementIcons = emptyMap(),
+                    weaponTypeIcons = emptyMap()
+                ),
+                materialVisuals = emptyMap()
+            )
+        }
+        var calculatedRequest: com.irminsul.codex.data.catalogue.EnhancementPlanRequest? = null
+        val calculatorViewModel = createCalculatorViewModel { request, _ ->
+            calculatedRequest = request
+            EnhancementPlanResult(
+                materials = listOf(
+                    EnhancementMaterialRequirement(
+                        id = "104319",
+                        name = "Mora",
+                        required = 1L,
+                        iconUrl = "",
+                        fallbackIconUrl = "",
+                        rarity = 3
+                    )
+                )
+            )
+        }
+
+        composeRule.setContent {
+            MaterialTheme {
+                EnhancementCalculatorSection(
+                    characters = emptyList(),
+                    catalogueViewModel = catalogueViewModel,
+                    calculatorViewModel = calculatorViewModel
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Character").performClick()
+        composeRule.waitUntil(5_000) { !catalogueViewModel.uiState.value.isLoading }
+        composeRule.onNodeWithText("Test Character").performClick()
+
+        composeRule.onAllNodesWithText("Target").get(1).performClick()
+        composeRule.onNodeWithText("Normal Attack · Target").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+
+        composeRule.onAllNodesWithText("Target").get(1).performClick()
+        composeRule.onNodeWithText("Normal Attack · Target").assertIsDisplayed()
+        composeRule.onNodeWithText("Confirm").performClick()
+
+        composeRule.onNodeWithText("Calculate").performClick()
+        composeRule.waitUntil(5_000) {
+            calculatorViewModel.uiState.value.materials.isNotEmpty()
+        }
+        composeRule.runOnIdle {
+            assertEquals(1, calculatedRequest?.normalCurrent)
+            assertEquals(1, calculatedRequest?.normalTarget)
+        }
+    }
+
+    @Test
     fun calculationFailureIsDisplayedInTheMaterialsResult() {
         val entry = EnhancementCatalogueEntry(
             id = "10000002",
