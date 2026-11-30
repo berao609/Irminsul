@@ -14,7 +14,7 @@ import com.irminsul.codex.domain.repository.CredentialStore
 import com.irminsul.codex.domain.model.AccountProfileSummary
 import com.irminsul.codex.domain.model.AccountDailyNote
 import com.irminsul.codex.data.repository.HoYoLabPrivateDataCoordinator
-import com.irminsul.codex.data.local.repository.CachedPrivateData
+import com.irminsul.codex.domain.model.CachedAccountChannel
 import com.irminsul.codex.domain.model.RetrievalChannelState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -314,7 +314,7 @@ class AccountViewModel(
     private fun isCurrentPrivateDataRequest(uid: String, session: Long, request: Long): Boolean =
         isCurrentSession(uid, session) && privateDataRefreshGeneration == request
 
-    private fun <T> CachedPrivateData<T>.asStale(message: String) = RetrievalChannelState(
+    private fun <T> CachedAccountChannel<T>.asStale(message: String) = RetrievalChannelState(
         value = value,
         status = RetrievalChannelState.Status.STALE,
         retrievedAt = retrievedAt,
