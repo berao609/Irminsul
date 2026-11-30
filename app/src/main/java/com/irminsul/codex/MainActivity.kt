@@ -60,11 +60,11 @@ import com.irminsul.codex.api.HoYoLabClient
 import com.irminsul.codex.data.repository.HoYoLabAccountRepository
 import com.irminsul.codex.data.repository.HoYoLabPrivateDataCoordinator
 import com.irminsul.codex.data.local.repository.RoomPrivateAccountDataStore
-import com.irminsul.codex.data.export.JsonDocumentWriter
 import com.irminsul.codex.data.local.IrminsulDatabase
 import com.irminsul.codex.data.local.repository.RoomAccountSnapshotStore
 import com.irminsul.codex.data.local.repository.SharedPreferencesAccountSettingsStore
 import com.irminsul.codex.data.local.repository.SharedPreferencesMaterialInventoryStore
+import com.irminsul.codex.data.export.ContentResolverAccountDocumentStore
 import com.irminsul.codex.presentation.formatGameDescription
 import com.irminsul.codex.presentation.sortCharactersByRelease
 import com.irminsul.codex.presentation.viewmodel.AccountViewModel
@@ -91,7 +91,8 @@ class MainActivity : ComponentActivity() {
                 ),
                 accountSettingsStore = SharedPreferencesAccountSettingsStore(
                     getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE)
-                )
+                ),
+                accountDocumentStore = ContentResolverAccountDocumentStore(contentResolver)
             )
         )[AccountViewModel::class.java]
         val materialInventoryStore = SharedPreferencesMaterialInventoryStore(
