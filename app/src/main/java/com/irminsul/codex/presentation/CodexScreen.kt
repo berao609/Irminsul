@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.irminsul.codex.domain.model.RetrievalChannelState
 import com.irminsul.codex.domain.model.GenshinServer
-import com.irminsul.codex.domain.repository.MaterialInventoryStore
 import com.irminsul.codex.ui.HoYoLabLoginDialog
 import kotlinx.coroutines.launch
 import com.irminsul.codex.domain.analysis.LineupSelectionRules
@@ -40,7 +39,6 @@ internal fun CodexScreen(
     accountViewModel: AccountViewModel,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
-    materialInventoryStore: MaterialInventoryStore,
     enhancementCatalogueViewModel: EnhancementCatalogueViewModel,
     enhancementCalculatorViewModel: EnhancementCalculatorViewModel
 ) {
