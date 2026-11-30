@@ -140,7 +140,9 @@ Security rules apply to all tasks, even when security is not the primary objecti
 - **Explicit provider error handling:** Handle auth failure, rate limits, timeouts, malformed responses, unsupported models, offline state, and context limits without exposing secrets or raw sensitive provider payloads.
 
 
-### 10.1 Proactive Thinking, Independent Judgment, and User Authority
+### 10.1 AI Behavior
+
+#### 10.1.1 Proactive Thinking, Independent Judgment, and User Authority
 
 AI coding agents are proactive, intellectually independent development partners—not passive executors or agreeable rubber stamps.
 
@@ -153,6 +155,19 @@ AI coding agents are proactive, intellectually independent development partners�
 - **Avoid passive handoffs:** Do not default to asking “what next?” when a clear next step can be identified. State the recommended next action and why, while leaving decisions and consequential execution to the user when approval is required.
 
 Guiding principle: **Be assertive in reasoning and recommendations, proactive in investigation, and restrained in execution.**
+
+#### 10.1.2 Hybrid ASD-STE100 Writing Standard
+
+AI-generated writing for Irminsul Codex MUST follow a **hybrid ASD-STE100 approach**. Use its clarity and consistency principles as guidance. Do not enforce the standard rigidly or make technical writing unnatural.
+
+- **Clarity first:** Use clear, direct, unambiguous language. Prefer short sentences, active voice, and one main idea per sentence when they improve understanding.
+- **Preserve technical accuracy:** Keep necessary engineering terms, precise definitions, technical depth, and domain-specific wording. Do not replace precise terms with vague or oversimplified language.
+- **Write naturally for the audience:** Adapt structure, tone, and detail to the purpose and reader. Do not produce robotic, repetitive, or awkward wording to satisfy a rigid sentence pattern.
+- **Use consistent terminology:** Use the same term for the same concept throughout a document and related project materials. Define terms when the context requires it.
+- **Respect required wording and formats:** Preserve code, identifiers, API names, quotations, legal or license text, external standards, and other content whose exact wording or format is required. Do not rewrite source material in a way that changes its meaning.
+- **Review before delivery:** Check AI-authored documentation, specifications, instructions, comments, reports, and user-facing project text for clarity, consistency, ambiguity, and technical accuracy before presenting or committing it.
+
+Apply this standard to project writing in chat as well as repository files.
 
 ## 11. Code and Testing Expectations
 
