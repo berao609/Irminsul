@@ -3,8 +3,8 @@ package com.irminsul.codex.data.local
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.irminsul.codex.api.AccountProfile
-import com.irminsul.codex.api.DailyNote
+import com.irminsul.codex.domain.model.AccountProfileSummary
+import com.irminsul.codex.domain.model.AccountDailyNote
 import com.irminsul.codex.data.local.repository.RoomPrivateAccountDataStore
 import com.irminsul.codex.data.local.entity.PrivateAccountDataEntity
 import org.json.JSONObject
@@ -39,7 +39,7 @@ class RoomPrivateAccountDataStoreTest {
     fun savesAndRestoresPrivateChannelsWithIndependentTimestamps() = runBlocking {
         val dailyAt = Instant.parse("2026-11-28T01:00:00Z")
         val profileAt = Instant.parse("2026-11-28T01:05:00Z")
-        val note = DailyNote(
+        val note = AccountDailyNote(
             currentResin = 0, maxResin = 200, resinRecoveryTime = null,
             finishedTaskNum = 4, totalTaskNum = 4, isExtraTaskRewardReceived = false,
             remainResinDiscountNum = 3, resinDiscountNumLimit = 3,
@@ -48,9 +48,9 @@ class RoomPrivateAccountDataStoreTest {
             transformerObtained = null, transformerRecoveryTimeSeconds = null,
             transformerReached = null
         )
-        val profile = AccountProfile("Traveler", "800000001", "os_asia", "https://example.test/avatar.png")
-        store.saveDailyNote("800000001", note, dailyAt)
-        store.saveAccountProfile("800000001", profile, profileAt)
+        val profile = AccountProfileSummary("Traveler", "800000001", "os_asia", "https://example.test/avatar.png")
+        store.saveAccountDailyNote("800000001", note, dailyAt)
+        store.saveAccountProfileSummary("800000001", profile, profileAt)
         val restored = store.get("800000001")!!
         assertEquals(note, restored.dailyNote?.value)
         assertEquals(dailyAt, restored.dailyNote?.retrievedAt)
@@ -63,8 +63,8 @@ class RoomPrivateAccountDataStoreTest {
     @Test
     fun updatingOneChannelPreservesTheOtherChannel() = runBlocking {
         val timestamp = Instant.parse("2026-11-28T01:00:00Z")
-        val profile = AccountProfile("Traveler", "800000001", "os_asia", null)
-        val first = DailyNote(
+        val profile = AccountProfileSummary("Traveler", "800000001", "os_asia", null)
+        val first = AccountDailyNote(
             currentResin = 100, maxResin = 200, resinRecoveryTime = 36_000L,
             finishedTaskNum = null, totalTaskNum = null, isExtraTaskRewardReceived = null,
             remainResinDiscountNum = null, resinDiscountNumLimit = null,
@@ -72,9 +72,9 @@ class RoomPrivateAccountDataStoreTest {
             maxExpeditionNum = null, transformerObtained = null,
             transformerRecoveryTimeSeconds = null, transformerReached = null
         )
-        store.saveAccountProfile("800000001", profile, timestamp)
-        store.saveDailyNote("800000001", first, timestamp)
-        store.saveDailyNote("800000001", first.copy(currentResin = 101), timestamp.plusSeconds(60))
+        store.saveAccountProfileSummary("800000001", profile, timestamp)
+        store.saveAccountDailyNote("800000001", first, timestamp)
+        store.saveAccountDailyNote("800000001", first.copy(currentResin = 101), timestamp.plusSeconds(60))
         val restored = store.get("800000001")!!
         assertEquals(101, restored.dailyNote?.value?.currentResin)
         assertEquals(profile, restored.accountProfile?.value)
@@ -86,14 +86,14 @@ class RoomPrivateAccountDataStoreTest {
         val timestamp = Instant.parse("2026-11-28T01:00:00Z").toString()
         val dao = database.privateAccountDataDao()
         dao.insertIfMissing(PrivateAccountDataEntity(uid = uid))
-        dao.updateDailyNote(uid, "{malformed", timestamp)
+        dao.updateAccountDailyNote(uid, "{malformed", timestamp)
         val profileJson = JSONObject()
             .put("nickname", "Traveler")
             .put("uid", uid)
             .put("serverName", "os_asia")
             .put("avatarUrl", JSONObject.NULL)
             .toString()
-        dao.updateAccountProfile(uid, profileJson, timestamp)
+        dao.updateAccountProfileSummary(uid, profileJson, timestamp)
 
         val restored = store.get(uid)!!
         assertNull(restored.dailyNote)
