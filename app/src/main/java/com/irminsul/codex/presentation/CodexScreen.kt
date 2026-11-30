@@ -434,7 +434,7 @@ internal fun CodexScreen(
                     )
                 }
 
-                (errorMessage ?: accountExportState.errorMessage)?.let { message ->
+                (displayedErrorMessage ?: accountExportState.errorMessage)?.let { message ->
                     ScreenErrorBanner(message)
                 }
 
