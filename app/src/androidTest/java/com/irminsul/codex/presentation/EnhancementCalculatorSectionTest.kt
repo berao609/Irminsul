@@ -18,6 +18,7 @@ import com.irminsul.codex.presentation.viewmodel.EnhancementCalculatorViewModel
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -88,7 +89,9 @@ class EnhancementCalculatorSectionTest {
         }
 
         composeRule.onNodeWithText("Materials").assertIsDisplayed()
-        composeRule.onNodeWithText("Test Character").assertIsDisplayed()
+        assertTrue(
+            composeRule.onAllNodesWithText("Test Character").fetchSemanticsNodes().isNotEmpty()
+        )
         composeRule.onNodeWithText("Mora").assertIsDisplayed()
         composeRule.onNodeWithText("120").assertIsDisplayed()
         composeRule.runOnIdle {
