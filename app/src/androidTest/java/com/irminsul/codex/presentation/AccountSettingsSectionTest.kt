@@ -5,10 +5,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Rule
 import org.junit.Test
 
@@ -39,14 +38,14 @@ class AccountSettingsSectionTest {
     @Test
     fun selectingEachThemeModeUpdatesSelectionAndInvokesCallback() {
         val selectedMode = mutableStateOf(ThemeMode.SYSTEM)
-        var callbackMode: ThemeMode? = null
+        val callbackMode = AtomicReference<ThemeMode?>(null)
 
         composeRule.setContent {
             MaterialTheme {
                 AccountSettingsSection(
                     themeMode = selectedMode.value,
                     onThemeModeChange = {
-                        callbackMode = it
+                        callbackMode.set(it)
                         selectedMode.value = it
                     },
                     uid = "",
@@ -59,9 +58,6 @@ class AccountSettingsSectionTest {
             }
         }
 
-        composeRule.onRoot().printToLog("THEME_MERGED_SEMANTICS")
-        composeRule.onRoot(useUnmergedTree = true).printToLog("THEME_UNMERGED_SEMANTICS")
-
         listOf(
             "Light" to ThemeMode.LIGHT,
             "Dark" to ThemeMode.DARK,
@@ -69,7 +65,7 @@ class AccountSettingsSectionTest {
         ).forEach { (label, expected) ->
             composeRule.onNodeWithText(label).performClick()
             composeRule.runOnIdle {
-                assertEquals(expected, callbackMode)
+                assertEquals(expected, callbackMode.get())
                 assertEquals(expected, selectedMode.value)
             }
             composeRule.onNodeWithText(label).assertIsSelected()
