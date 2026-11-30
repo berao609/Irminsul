@@ -606,8 +606,8 @@ class AccountViewModelTest {
                     dailyNote = CachedPrivateData(cachedNote, timestamp),
                     accountProfile = null
                 )
-                override suspend fun saveDailyNote(uid: String, value: DailyNote, retrievedAt: Instant) = Unit
-                override suspend fun saveAccountProfile(uid: String, value: AccountProfile, retrievedAt: Instant) = Unit
+                override suspend fun saveDailyNote(uid: String, value: AccountDailyNote, retrievedAt: Instant) = Unit
+                override suspend fun saveAccountProfile(uid: String, value: AccountProfileSummary, retrievedAt: Instant) = Unit
             }
             val coordinator = HoYoLabPrivateDataCoordinator(
                 fetchDailyNote = { _, _ -> Result.failure(IllegalStateException("Daily Note offline")) },
