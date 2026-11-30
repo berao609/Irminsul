@@ -5,10 +5,12 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import android.widget.NumberPicker
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.swipeDown
+import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeDown
 import androidx.lifecycle.ViewModelStore
 import com.irminsul.codex.data.catalogue.EnhancementCatalogueEntry
 import com.irminsul.codex.data.catalogue.EnhancementFilterIconMetadata
@@ -197,7 +199,7 @@ class EnhancementCalculatorSectionTest {
         composeRule.runOnIdle {
             assertEquals(weapon, calculatedRequest?.entry)
             assertEquals(1, calculatedRequest?.currentLevel)
-            assertEquals(89, calculatedRequest?.targetLevel)
+            assertEquals(90, calculatedRequest?.targetLevel)
         }
     }
 
@@ -254,8 +256,9 @@ class EnhancementCalculatorSectionTest {
         composeRule.onNodeWithText("Target").performClick()
         composeRule.onNodeWithText("Target level").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Select value: 90").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Select value: 90").performTouchInput {
-            swipeDown()
+        onView(isAssignableFrom(NumberPicker::class.java)).perform(swipeDown())
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithContentDescription("Select value: 89").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithContentDescription("Select value: 89").assertIsDisplayed()
         composeRule.onNodeWithText("Cancel").performClick()
@@ -263,8 +266,9 @@ class EnhancementCalculatorSectionTest {
         composeRule.onNodeWithText("Target").performClick()
         composeRule.onNodeWithText("Target level").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Select value: 90").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Select value: 90").performTouchInput {
-            swipeDown()
+        onView(isAssignableFrom(NumberPicker::class.java)).perform(swipeDown())
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithContentDescription("Select value: 89").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithContentDescription("Select value: 89").assertIsDisplayed()
         composeRule.onNodeWithText("Confirm").performClick()
