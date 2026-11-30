@@ -19,6 +19,7 @@ import com.irminsul.codex.domain.repository.AccountRepository
 import com.irminsul.codex.domain.repository.AccountSnapshotStore
 import com.irminsul.codex.domain.repository.CredentialStore
 import com.irminsul.codex.domain.repository.AccountSettingsStore
+import com.irminsul.codex.domain.repository.AccountDocumentStore
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
@@ -724,12 +725,22 @@ class AccountViewModelTest {
                 onProgress: (String) -> Unit
             ): Result<AccountExport> = Result.failure(IllegalStateException("Not used"))
         }
+        val destination = ByteArrayOutputStream()
+        val documentStore = object : AccountDocumentStore {
+            override suspend fun write(content: String, destinationUri: String): Int {
+                assertEquals("content://exports/account.json", destinationUri)
+                val bytes = content.toByteArray(Charsets.UTF_8)
+                destination.write(bytes)
+                return bytes.size
+            }
+        }
         val dispatcher = UnconfinedTestDispatcher()
         val viewModel = AccountViewModel(
             repository = repository,
             snapshotStore = NoOpSnapshotStore(),
             ioDispatcher = dispatcher,
-            accountSettingsStore = settingsStore
+            accountSettingsStore = settingsStore,
+            accountDocumentStore = documentStore
         )
 
         assertTrue(viewModel.saveUid(" 800000001 ").isSuccess)
