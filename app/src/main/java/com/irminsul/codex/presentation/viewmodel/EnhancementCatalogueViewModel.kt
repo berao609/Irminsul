@@ -9,6 +9,7 @@ import com.irminsul.codex.data.catalogue.MaterialVisualMetadata
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,13 +39,13 @@ class EnhancementCatalogueViewModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(EnhancementCatalogueUiState())
+    private var loadJob: Job? = null
     val uiState: StateFlow<EnhancementCatalogueUiState> = _uiState.asStateFlow()
 
     fun load() {
-        if (_uiState.value.entries.isNotEmpty() || !_uiState.value.isLoading && _uiState.value.errorMessage == null) return
-        if (_uiState.value.errorMessage != null) return
+        if (loadJob?.isActive == true || _uiState.value.entries.isNotEmpty()) return
 
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
             try {
                 val data = withContext(ioDispatcher) { loadCatalogue() }
