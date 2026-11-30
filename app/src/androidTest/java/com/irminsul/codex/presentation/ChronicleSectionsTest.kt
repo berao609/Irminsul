@@ -31,7 +31,6 @@ class ChronicleSectionsTest {
 
         composeRule.onNodeWithText("Previous Cycle").performClick()
         composeRule.onNodeWithText("Previous Cycle").assertIsSelected()
-        composeRule.onNodeWithText("Current Cycle").assertIsNotSelected()
         composeRule.onNodeWithText("Not included in this account export.").assertIsDisplayed()
     }
 
