@@ -459,7 +459,7 @@ internal fun CodexScreen(
                     }
                     HomeSection(
                         uid = uid,
-                        serverName = HoYoLabClient.detectServer(uid),
+                        serverName = GenshinServer.fromUid(uid),
                         accountProfile = accountProfile,
                         rosterCount = rosterCount,
                         exportedAt = homeSnapshot?.metadata?.exportedAt?.toString(),
