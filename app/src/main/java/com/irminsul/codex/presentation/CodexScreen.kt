@@ -109,15 +109,10 @@ internal fun CodexScreen(
         scope.launch {
             val normalizedUid = targetUid.trim()
             val normalizedCookie = targetCookie.trim()
-            val saved = accountViewModel.saveCookie(normalizedCookie)
+            val saved = accountViewModel.saveAccountSession(normalizedUid, normalizedCookie)
             if (saved.isFailure) {
-                errorMessage = "Could not securely save HoYoLAB credentials. Clear saved credentials and sign in again."
+                errorMessage = "Could not securely save the account session. Clear saved credentials and sign in again."
                 credentialLoadError = true
-                return@launch
-            }
-            val uidSaved = accountViewModel.saveUid(normalizedUid)
-            if (uidSaved.isFailure) {
-                errorMessage = "Could not save the selected Genshin account UID."
                 return@launch
             }
             uid = normalizedUid
@@ -161,43 +156,30 @@ internal fun CodexScreen(
     fun handleWebLoginSuccess(capturedCookie: String) {
         showWebLogin = false
         scope.launch {
-            val saved = accountViewModel.saveCookie(capturedCookie.trim())
-            if (saved.isFailure) {
-                cookie = ""
-                credentialLoadError = true
-                showCredentials = true
-                errorMessage = "Could not securely save the HoYoLAB session. Clear saved credentials and sign in again."
-                return@launch
-            }
             cookie = capturedCookie.trim()
             credentialLoadError = false
             isDetectingUid = true
             errorMessage = null
-            accountViewModel.detectGenshinUid(capturedCookie)
-                .onSuccess { detectedUid ->
+            accountViewModel.resolveGenshinUid(capturedCookie, uid)
+                .onSuccess { resolvedUid ->
                     isDetectingUid = false
-                    uid = detectedUid
-                    refreshData(detectedUid, capturedCookie)
+                    uid = resolvedUid
+                    refreshData(resolvedUid, capturedCookie)
                 }
                 .onFailure {
                     isDetectingUid = false
-                    if (uid.isNotBlank()) {
-                        refreshData(uid, capturedCookie)
-                    } else {
-                        errorMessage = "Could not detect your Genshin UID from this HoYoLAB session. Open Account to enter your UID manually, then tap Save & Sync."
-                    }
+                    errorMessage = "Could not detect your Genshin UID from this HoYoLAB session. Open Account to enter your UID manually, then tap Save & Sync."
                 }
         }
     }
 
     fun clearSavedCredentials() {
         scope.launch {
-            val cleared = accountViewModel.clearSavedCredentials()
+            val cleared = accountViewModel.clearSavedAccountSession()
             if (cleared.isFailure) {
-                errorMessage = "Could not clear saved HoYoLAB credentials. Please retry."
+                errorMessage = "Could not completely clear the saved account session. Please retry."
                 return@launch
             }
-            val uidCleared = accountViewModel.clearSavedUid()
             uid = ""
             cookie = ""
             exportedJson = null
@@ -206,7 +188,7 @@ internal fun CodexScreen(
             showCredentials = true
             showWebLogin = false
             credentialLoadError = false
-            errorMessage = if (uidCleared.isFailure) "Credentials were cleared, but the saved account UID could not be removed." else null
+            errorMessage = null
         }
     }
 
@@ -217,27 +199,23 @@ internal fun CodexScreen(
     }
 
     LaunchedEffect(Unit) {
-        val savedUidResult = accountViewModel.loadSavedUid()
-        val savedUid = savedUidResult.getOrElse {
-            errorMessage = "The saved Genshin account UID could not be loaded."
-            ""
-        }.orEmpty()
-        uid = savedUid
-
-        val loaded = accountViewModel.loadSavedCookie()
-        loaded.onSuccess { savedCookie ->
-            cookie = savedCookie.orEmpty()
-            credentialLoadError = false
-            showCredentials = savedUid.isBlank() || cookie.isBlank()
-            if (savedUid.isNotBlank() && cookie.isNotBlank()) {
-                refreshData(savedUid, cookie)
+        accountViewModel.loadSavedAccountSession()
+            .onSuccess { savedSession ->
+                uid = savedSession.uid.orEmpty()
+                cookie = savedSession.cookie.orEmpty()
+                credentialLoadError = false
+                showCredentials = uid.isBlank() || cookie.isBlank()
+                if (uid.isNotBlank() && cookie.isNotBlank()) {
+                    refreshData(uid, cookie)
+                }
             }
-        }.onFailure {
-            cookie = ""
-            credentialLoadError = true
-            showCredentials = true
-            errorMessage = "Saved HoYoLAB credentials could not be decrypted. Clear them and sign in again."
-        }
+            .onFailure {
+                uid = ""
+                cookie = ""
+                credentialLoadError = true
+                showCredentials = true
+                errorMessage = "Saved account settings or HoYoLAB credentials could not be loaded. Clear them and sign in again."
+            }
     }
 
     LaunchedEffect(accountExportState.dailyNoteChannel.status) {
