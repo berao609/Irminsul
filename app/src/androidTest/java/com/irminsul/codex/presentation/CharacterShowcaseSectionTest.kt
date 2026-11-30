@@ -78,7 +78,8 @@ class CharacterShowcaseSectionTest {
             }
         }
 
-        composeRule.onNodeWithText("Amber").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Amber")[0].assertIsDisplayed()
+        composeRule.onAllNodesWithText("Amber")[1].assertIsDisplayed()
         composeRule.onNodeWithText("Level 40").assertIsDisplayed()
         composeRule.onNodeWithText("Talents").assertIsDisplayed()
         composeRule.onNodeWithText("Explosive Puppet").assertIsDisplayed()
