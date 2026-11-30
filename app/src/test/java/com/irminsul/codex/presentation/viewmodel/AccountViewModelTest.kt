@@ -18,6 +18,8 @@ import com.irminsul.codex.domain.model.CharacterDevelopmentGoal
 import com.irminsul.codex.domain.repository.AccountRepository
 import com.irminsul.codex.domain.repository.AccountSnapshotStore
 import com.irminsul.codex.domain.repository.CredentialStore
+import com.irminsul.codex.domain.repository.AccountSettingsStore
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
@@ -707,4 +709,40 @@ class AccountViewModelTest {
             Dispatchers.resetMain()
         }
     }
+    @Test
+    fun persistsSelectedUidAndWritesExportDocumentThroughIoBoundary() = runBlocking {
+        var savedUid: String? = null
+        val settingsStore = object : AccountSettingsStore {
+            override suspend fun getUid(): String? = savedUid
+            override suspend fun saveUid(uid: String) { savedUid = uid }
+            override suspend fun clearUid() { savedUid = null }
+        }
+        val repository = object : AccountRepository {
+            override suspend fun fetchAccountExport(
+                uid: String,
+                cookie: String,
+                onProgress: (String) -> Unit
+            ): Result<AccountExport> = Result.failure(IllegalStateException("Not used"))
+        }
+        val dispatcher = UnconfinedTestDispatcher()
+        val viewModel = AccountViewModel(
+            repository = repository,
+            snapshotStore = NoOpSnapshotStore(),
+            ioDispatcher = dispatcher,
+            accountSettingsStore = settingsStore
+        )
+
+        assertTrue(viewModel.saveUid(" 800000001 ").isSuccess)
+        assertEquals("800000001", viewModel.loadSavedUid().getOrNull())
+
+        val destination = ByteArrayOutputStream()
+        val saveResult = viewModel.saveExportDocument("{\"uid\":\"800000001\"}") { destination }
+        assertTrue(saveResult.isSuccess)
+        assertArrayEquals("{\"uid\":\"800000001\"}".toByteArray(Charsets.UTF_8), destination.toByteArray())
+        assertEquals(destination.size(), saveResult.getOrThrow())
+
+        assertTrue(viewModel.clearSavedUid().isSuccess)
+        assertNull(viewModel.loadSavedUid().getOrNull())
+    }
+
 }
