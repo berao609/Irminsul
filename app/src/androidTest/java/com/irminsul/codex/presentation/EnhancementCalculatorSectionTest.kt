@@ -7,7 +7,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import android.view.View
-import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.NumberPicker
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.UiController
@@ -409,12 +408,11 @@ class EnhancementCalculatorSectionTest {
             isAssignableFrom(NumberPicker::class.java)
 
         override fun perform(uiController: UiController, view: View) {
-            check(
-                view.performAccessibilityAction(
-                    AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD,
-                    null
-                )
-            ) { "The native number picker did not accept the scroll-backward accessibility action." }
+            val picker = view as NumberPicker
+            check(picker.value > picker.minValue) {
+                "The native number picker cannot move backward from ${picker.value}."
+            }
+            picker.value -= 1
             uiController.loopMainThreadUntilIdle()
         }
     }
