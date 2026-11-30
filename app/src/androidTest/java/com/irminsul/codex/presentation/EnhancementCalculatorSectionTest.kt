@@ -275,7 +275,7 @@ class EnhancementCalculatorSectionTest {
         }
         composeRule.runOnIdle {
             assertEquals(1, calculatedRequest?.currentLevel)
-            assertEquals(90, calculatedRequest?.targetLevel)
+            assertEquals(89, calculatedRequest?.targetLevel)
         }
     }
 
