@@ -1,8 +1,8 @@
 package com.irminsul.codex.data.local.repository
 
 import androidx.room.withTransaction
-import com.irminsul.codex.api.AccountProfile
-import com.irminsul.codex.api.DailyNote
+import com.irminsul.codex.domain.model.AccountProfileSummarySummary
+import com.irminsul.codex.domain.model.AccountAccountDailyNote
 import com.irminsul.codex.data.local.IrminsulDatabase
 import com.irminsul.codex.data.local.entity.PrivateAccountDataEntity
 import kotlinx.coroutines.CoroutineDispatcher
