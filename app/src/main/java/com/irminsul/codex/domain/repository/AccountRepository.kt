@@ -10,6 +10,10 @@ import com.irminsul.codex.domain.model.AccountExport
  * provider can replace it in a later architecture increment without changing consumers.
  */
 interface AccountRepository {
+    /** Resolves the Genshin role UID associated with a HoYoLAB session. */
+    suspend fun detectGenshinUid(cookie: String): Result<String> =
+        Result.failure(UnsupportedOperationException("HoYoLAB UID detection is not configured."))
+
     suspend fun fetchAccountExport(
         uid: String,
         cookie: String,
