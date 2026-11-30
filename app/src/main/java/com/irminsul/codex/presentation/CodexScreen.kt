@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.irminsul.codex.domain.model.RetrievalChannelState
 import com.irminsul.codex.domain.model.GenshinServer
+import com.irminsul.codex.domain.repository.MaterialInventoryStore
 import com.irminsul.codex.data.repository.HoYoLabAccountRepository
 import com.irminsul.codex.data.local.IrminsulDatabase
 import com.irminsul.codex.data.local.repository.RoomAccountSnapshotStore
@@ -62,10 +63,10 @@ import com.irminsul.codex.presentation.viewmodel.AccountViewModel
 internal fun CodexScreen(
     accountViewModel: AccountViewModel,
     themeMode: ThemeMode,
-    onThemeModeChange: (ThemeMode) -> Unit
+    onThemeModeChange: (ThemeMode) -> Unit,
+    materialInventoryStore: MaterialInventoryStore
 ) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("irminsul_prefs", android.content.Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     val accountExportState by accountViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -351,7 +352,7 @@ internal fun CodexScreen(
                 Column(
                     Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)
                 ) {
-                    EnhancementCalculatorSection(characters = toolsCharacters, preferences = prefs)
+                    EnhancementCalculatorSection(characters = toolsCharacters, inventoryStore = materialInventoryStore)
                 }
             }
         } else if (selectedTab == CodexTab.VISUALS) {
