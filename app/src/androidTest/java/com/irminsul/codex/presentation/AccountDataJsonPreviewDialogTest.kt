@@ -2,8 +2,8 @@ package com.irminsul.codex.presentation
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.fetchSemanticsNode
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import org.junit.Assert.assertTrue
@@ -28,9 +28,9 @@ class AccountDataJsonPreviewDialogTest {
 
         composeRule.onNodeWithText("Account JSON Preview").assertIsDisplayed()
         composeRule.onNodeWithText("3 lines · read-only preview").assertIsDisplayed()
-        composeRule.onNodeWithText("{").fetchSemanticsNode()
-        composeRule.onNodeWithText("  \"uid\": \"123456789\"").fetchSemanticsNode()
-        composeRule.onNodeWithText("}").fetchSemanticsNode()
+        composeRule.onNodeWithText("{").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("  \"uid\": \"123456789\"").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("}").performScrollTo().assertIsDisplayed()
     }
 
     @Test
