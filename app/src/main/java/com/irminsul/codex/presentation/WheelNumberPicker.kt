@@ -10,6 +10,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
@@ -22,7 +24,9 @@ internal fun WheelNumberPicker(label: String, value: Int, minimum: Int, maximum:
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         AndroidView(
-            modifier = Modifier.width(88.dp).height(104.dp),
+            modifier = Modifier.width(88.dp).height(104.dp).semantics {
+                contentDescription = "$label: $value"
+            },
             factory = { context ->
                 NumberPicker(context).apply {
                     minValue = safeMinimum
