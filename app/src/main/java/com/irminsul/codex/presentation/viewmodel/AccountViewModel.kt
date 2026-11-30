@@ -11,8 +11,8 @@ import com.irminsul.codex.domain.model.CharacterDevelopmentGoal
 import com.irminsul.codex.domain.repository.AccountRepository
 import com.irminsul.codex.domain.repository.AccountSnapshotStore
 import com.irminsul.codex.domain.repository.CredentialStore
-import com.irminsul.codex.api.AccountProfile
-import com.irminsul.codex.api.DailyNote
+import com.irminsul.codex.domain.model.AccountProfileSummary
+import com.irminsul.codex.domain.model.AccountDailyNote
 import com.irminsul.codex.data.repository.HoYoLabPrivateDataCoordinator
 import com.irminsul.codex.data.local.repository.CachedPrivateData
 import com.irminsul.codex.domain.model.RetrievalChannelState
@@ -38,8 +38,8 @@ data class AccountExportUiState(
     val isRestoringSnapshot: Boolean = false,
     val intelligenceOverview: AccountIntelligenceOverview? = null,
     val intelligenceErrorMessage: String? = null,
-    val dailyNoteChannel: RetrievalChannelState<DailyNote> = RetrievalChannelState(),
-    val accountProfileChannel: RetrievalChannelState<AccountProfile> = RetrievalChannelState(),
+    val dailyNoteChannel: RetrievalChannelState<AccountDailyNote> = RetrievalChannelState(),
+    val accountProfileChannel: RetrievalChannelState<AccountProfileSummary> = RetrievalChannelState(),
     val isRefreshingPrivateData: Boolean = false,
     val privateDataErrorMessage: String? = null
 )
