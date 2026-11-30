@@ -41,7 +41,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -174,7 +173,7 @@ internal fun EnhancementCalculatorSection(
         normalTarget = normalCurrent
         skillTarget = skillCurrent
         burstTarget = burstCurrent
-        result = null
+        calculatorViewModel.clearResult()
         owned = emptyMap()
         page = CalculatorPage.PLAN
     }
@@ -278,7 +277,7 @@ internal fun EnhancementCalculatorSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        TextButton(onClick = { page = CalculatorPage.CHOOSE_ITEM; result = null }) { Text("‹ Change") }
+                        TextButton(onClick = { page = CalculatorPage.CHOOSE_ITEM; calculatorViewModel.clearResult() }) { Text("‹ Change") }
                         if (!entry.iconUrl.isNullOrBlank()) {
                             SubcomposeAsyncImage(
                                 model = entry.iconUrl,
@@ -363,7 +362,7 @@ internal fun EnhancementCalculatorSection(
     }
 
     result?.let { plan ->
-        Dialog(onDismissRequest = { result = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Dialog(onDismissRequest = { calculatorViewModel.clearResult() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Column(
                 Modifier.fillMaxWidth(0.985f).fillMaxHeight(0.97f)
                     .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
@@ -376,7 +375,7 @@ internal fun EnhancementCalculatorSection(
                         Text("Materials", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(selected?.name.orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
-                    TextButton(onClick = { result = null }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                    TextButton(onClick = { calculatorViewModel.clearResult() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
                         Text("Close", style = MaterialTheme.typography.labelMedium)
                     }
                 }
