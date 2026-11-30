@@ -7,12 +7,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelStore
 import com.irminsul.codex.data.catalogue.EnhancementCatalogueEntry
-import com.irminsul.codex.data.catalogue.EnhancementCatalogueData
 import com.irminsul.codex.data.catalogue.EnhancementFilterIconMetadata
 import com.irminsul.codex.data.catalogue.EnhancementMaterialRequirement
 import com.irminsul.codex.data.catalogue.EnhancementPlanResult
 import com.irminsul.codex.data.catalogue.EnhancementSubjectType
 import com.irminsul.codex.domain.repository.MaterialInventoryStore
+import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueData
 import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueViewModel
 import com.irminsul.codex.presentation.viewmodel.EnhancementCalculatorViewModel
 import kotlinx.coroutines.Dispatchers
