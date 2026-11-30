@@ -1,6 +1,5 @@
 package com.irminsul.codex.presentation
 
-import android.content.SharedPreferences
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -74,6 +73,7 @@ import com.irminsul.codex.data.catalogue.WeaponUpgradePlanCandidateStatus
 import com.irminsul.codex.domain.analysis.WeaponExperienceRarity
 import com.irminsul.codex.domain.model.CharacterSnapshot
 import com.irminsul.codex.domain.model.DataValue
+import com.irminsul.codex.domain.repository.MaterialInventoryStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -96,7 +96,7 @@ private val calculatorLevelCaps = listOf(20, 40, 50, 60, 70, 80, 90)
 @Composable
 internal fun EnhancementCalculatorSection(
     characters: List<CharacterSnapshot>,
-    preferences: SharedPreferences
+    inventoryStore: MaterialInventoryStore
 ) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -497,8 +497,7 @@ internal fun EnhancementCalculatorSection(
                             selected?.subjectType?.name + ":" + selected?.id + ":" + material.id
                         val storageKey = "enhancement_owned_material_" + material.id
                         val storedQuantity = owned[material.id]
-                            ?: preferences.getString(storageKey, null)?.toLongOrNull()?.coerceAtLeast(0L)
-                            ?: preferences.getString(legacyStorageKey, null)?.toLongOrNull()?.coerceAtLeast(0L)
+                            ?: inventoryStore.getOwnedQuantity(material.id, legacyStorageKey)
                         val remaining = com.irminsul.codex.data.catalogue.EnhancementMaterialInventoryCalculator
                             .remainingQuantity(material.required, storedQuantity)
                         CalculatorMaterialRow(
@@ -506,11 +505,11 @@ internal fun EnhancementCalculatorSection(
                             { next ->
                                 val safe = next.coerceAtLeast(0L)
                                 owned = owned + (material.id to safe)
-                                preferences.edit().putString(storageKey, safe.toString()).apply()
+                                inventoryStore.saveOwnedQuantity(material.id, safe)
                             },
                             {
                                 owned = owned + (material.id to 0L)
-                                preferences.edit().putString(storageKey, "0").apply()
+                                inventoryStore.saveOwnedQuantity(material.id, 0L)
                             }
                         )
                         if (index != plan.materials.lastIndex) {
