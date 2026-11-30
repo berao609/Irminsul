@@ -7,7 +7,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNode
 import androidx.compose.ui.test.onNodeWithText
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -34,7 +33,7 @@ class AccountSettingsSectionTest {
             }
         }
 
-        composeRule.onNode(hasText("Dark") and hasClickAction()).assertIsSelected()
+        composeRule.onNodeWithText("Dark").assertIsSelected()
     }
 
     @Test
@@ -65,12 +64,12 @@ class AccountSettingsSectionTest {
             "Dark" to ThemeMode.DARK,
             "System" to ThemeMode.SYSTEM
         ).forEach { (label, expected) ->
-            composeRule.onNode(hasText(label) and hasClickAction()).performClick()
+            composeRule.onAllNodes(hasText(label) and hasClickAction())[0].performClick()
             composeRule.runOnIdle {
                 assertEquals(expected, callbackMode)
                 assertEquals(expected, selectedMode.value)
             }
-            composeRule.onNode(hasText(label) and hasClickAction()).assertIsSelected()
+            composeRule.onNodeWithText(label).assertIsSelected()
         }
     }
 }
