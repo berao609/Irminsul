@@ -490,12 +490,13 @@ The original Milestone 115 stated that current-state information was preserved i
 - CI evidence only. No physical-device test or user installation is claimed.
 
 **Remaining Phase 2 work:**
-- Refactor active Enhancement Calculator preferences, inventory, and bundled-catalogue responsibilities behind existing data/ViewModel boundaries.
+- Finish the remaining active `CodexScreen` responsibilities: move UID discovery, account UID preferences, and SAF export file writes out of the Composable.
+- Then refactor active Enhancement Calculator preferences, inventory, and bundled-catalogue responsibilities behind existing data/ViewModel boundaries.
 - Move Weapon Passive Lookup network access out of presentation.
 - Verify adjacent candidate call sites and remove only proven dead code.
 - Add and prove executable architecture-boundary guards after production violations are removed.
 
-**Next action:** Continue Phase 2 with the active Enhancement Calculator ownership and call-site map. Do not repeat completed CI, credential, session-isolation, or private-data work.
+**Next action:** Finish the remaining `CodexScreen` responsibilities (UID discovery, account UID preferences, and SAF export writes). Then continue with Enhancement Calculator and Weapon Passive Lookup. Do not repeat completed CI, credential, session-isolation, or private-data work.
 
 ### Milestone 117 — Progress Milestones and SPECS Documentation Optimization
 
