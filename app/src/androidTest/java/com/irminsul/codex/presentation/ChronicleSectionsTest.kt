@@ -6,12 +6,9 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.assert
 import org.junit.Rule
 import org.junit.Test
 import com.irminsul.codex.domain.model.DataValue
-import com.irminsul.codex.domain.model.StructuredData
-import com.irminsul.codex.domain.model.StygianOnslaughtSnapshot
 
 class ChronicleSectionsTest {
     @get:Rule
@@ -32,10 +29,9 @@ class ChronicleSectionsTest {
         composeRule.onNodeWithText("Current Cycle").assertIsSelected()
         composeRule.onNodeWithText("Not included in this account export.").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Previous Cycle").performClick().assertIsSelected()
-        composeRule.onNodeWithText("Current Cycle").assert {
-            androidx.compose.ui.test.assertIsNotSelected()
-        }
+        composeRule.onNodeWithText("Previous Cycle").performClick()
+        composeRule.onNodeWithText("Previous Cycle").assertIsSelected()
+        composeRule.onNodeWithText("Current Cycle").assertIsNotSelected()
         composeRule.onNodeWithText("Not included in this account export.").assertIsDisplayed()
     }
 
