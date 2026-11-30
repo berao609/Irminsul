@@ -147,7 +147,7 @@ class HomeDailyNoteSectionTest {
             "Refresh failed. Showing the last successful Daily Note."
         ).assertIsDisplayed()
         composeRule.onNodeWithText("80").assertIsDisplayed()
-        composeRule.onNodeWithText("Refresh").assertIsNotEnabled()
+        composeRule.onNodeWithText("Refreshing…").assertIsNotEnabled()
         composeRule.runOnIdle { assertEquals(0, refreshCount) }
     }
 }
