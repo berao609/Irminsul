@@ -4,12 +4,12 @@ import androidx.lifecycle.ViewModelStore
 import com.irminsul.codex.data.mapper.AccountExportMapper
 import com.irminsul.codex.api.AccountProfile
 import com.irminsul.codex.api.DailyNote
-import com.irminsul.codex.data.local.repository.CachedPrivateData
-import com.irminsul.codex.data.local.repository.PrivateAccountDataCache
 import com.irminsul.codex.data.local.repository.PrivateAccountDataStore
 import com.irminsul.codex.data.repository.HoYoLabPrivateDataCoordinator
 import com.irminsul.codex.domain.model.AccountDailyNote
 import com.irminsul.codex.domain.model.AccountProfileSummary
+import com.irminsul.codex.domain.model.CachedAccountChannel
+import com.irminsul.codex.domain.model.PrivateAccountDataCache
 import java.time.Instant
 import com.irminsul.codex.domain.model.AccountExport
 import com.irminsul.codex.domain.model.AccountSnapshot
@@ -603,7 +603,7 @@ class AccountViewModelTest {
             val privateStore = object : PrivateAccountDataStore {
                 override suspend fun get(uid: String) = PrivateAccountDataCache(
                     uid = uid,
-                    dailyNote = CachedPrivateData(cachedNote, timestamp),
+                    dailyNote = CachedAccountChannel(cachedNote, timestamp),
                     accountProfile = null
                 )
                 override suspend fun saveDailyNote(uid: String, value: AccountDailyNote, retrievedAt: Instant) = Unit
