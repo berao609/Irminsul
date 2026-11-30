@@ -53,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.irminsul.codex.data.catalogue.BundledEnhancementCatalogueRepository
-import com.irminsul.codex.data.catalogue.BundledMaterialVisualMetadataRepository
 import com.irminsul.codex.data.catalogue.EnhancementCatalogueEntry
 import com.irminsul.codex.data.catalogue.EnhancementSubjectType
 import com.irminsul.codex.domain.model.CharacterSnapshot
