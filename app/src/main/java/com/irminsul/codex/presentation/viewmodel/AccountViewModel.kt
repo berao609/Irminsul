@@ -11,6 +11,11 @@ import com.irminsul.codex.domain.model.CharacterDevelopmentGoal
 import com.irminsul.codex.domain.repository.AccountRepository
 import com.irminsul.codex.domain.repository.AccountSnapshotStore
 import com.irminsul.codex.domain.repository.CredentialStore
+import com.irminsul.codex.api.AccountProfile
+import com.irminsul.codex.api.DailyNote
+import com.irminsul.codex.data.repository.HoYoLabPrivateDataCoordinator
+import com.irminsul.codex.data.local.repository.CachedPrivateData
+import com.irminsul.codex.domain.model.RetrievalChannelState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineDispatcher
@@ -33,6 +38,10 @@ data class AccountExportUiState(
     val isRestoringSnapshot: Boolean = false,
     val intelligenceOverview: AccountIntelligenceOverview? = null,
     val intelligenceErrorMessage: String? = null,
+    val dailyNoteChannel: RetrievalChannelState<DailyNote> = RetrievalChannelState(),
+    val accountProfileChannel: RetrievalChannelState<AccountProfile> = RetrievalChannelState(),
+    val isRefreshingPrivateData: Boolean = false,
+    val privateDataErrorMessage: String? = null
 )
 
 /**
@@ -46,7 +55,8 @@ class AccountViewModel(
     private val analyzeIntelligence: (AccountSnapshot, CharacterDevelopmentGoal) -> AccountIntelligenceOverview =
         AccountIntelligenceEngine::analyze,
     private val credentialStore: CredentialStore? = null,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val privateDataCoordinator: HoYoLabPrivateDataCoordinator? = null
 ) : ViewModel() {
     // The session secret is deliberately private and never published through StateFlow.
     private var sessionCookie: String? = null
@@ -54,6 +64,7 @@ class AccountViewModel(
     private var sessionGeneration: Long = 0L
     private var restoreJob: Job? = null
     private var retrievalJob: Job? = null
+    private var privateDataJob: Job? = null
 
     /**
      * Starts a new account generation when identity changes. Cancellation is immediate;
@@ -74,8 +85,10 @@ class AccountViewModel(
         sessionGeneration += 1
         restoreJob?.cancel()
         retrievalJob?.cancel()
+        privateDataJob?.cancel()
         restoreJob = null
         retrievalJob = null
+        privateDataJob = null
         activeSessionUid = null
         sessionCookie = null
         _uiState.value = AccountExportUiState()
@@ -195,6 +208,113 @@ class AccountViewModel(
             }
         }
     }
+
+
+    /**
+     * Restores cached Daily Note/profile values, then refreshes both independent
+     * channels. Every completion is scoped to the active account generation.
+     */
+    fun refreshPrivateData(uid: String, cookie: String) {
+        val normalizedUid = uid.trim()
+        val normalizedCookie = cookie.trim()
+        if (normalizedUid.isBlank() || normalizedCookie.isBlank()) return
+        val coordinator = privateDataCoordinator ?: run {
+            _uiState.update { it.copy(privateDataErrorMessage = "Private HoYoLAB data is not configured.") }
+            return
+        }
+        val generation = activateSession(normalizedUid)
+        privateDataJob?.cancel()
+        privateDataJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(isRefreshingPrivateData = true, privateDataErrorMessage = null)
+            }
+            try {
+                val cached = coordinator.restore(normalizedUid)
+                if (!isCurrentSession(normalizedUid, generation)) return@launch
+                if (cached != null && cached.uid != normalizedUid) {
+                    throw IllegalStateException("Saved private data UID does not match the active account.")
+                }
+                if (cached != null) {
+                    _uiState.update { state ->
+                        if (!isCurrentSession(normalizedUid, generation)) state else state.copy(
+                            dailyNoteChannel = cached.dailyNote?.asStale("Showing saved Daily Note while refreshing.")
+                                ?: cached.dailyNoteError?.let { RetrievalChannelState(status = RetrievalChannelState.Status.FAILED, message = it) }
+                                ?: RetrievalChannelState(),
+                            accountProfileChannel = cached.accountProfile?.asStale("Showing saved profile while refreshing.")
+                                ?: cached.accountProfileError?.let { RetrievalChannelState(status = RetrievalChannelState.Status.FAILED, message = it) }
+                                ?: RetrievalChannelState()
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (isCurrentSession(normalizedUid, generation)) {
+                    _uiState.update { state -> state.copy(
+                        dailyNoteChannel = RetrievalChannelState(status = RetrievalChannelState.Status.FAILED,
+                            message = "Could not restore saved Daily Note: ${error.message ?: "local storage error"}"),
+                        accountProfileChannel = RetrievalChannelState(status = RetrievalChannelState.Status.FAILED,
+                            message = "Could not restore saved profile: ${error.message ?: "local storage error"}")
+                    ) }
+                }
+            }
+
+            if (!isCurrentSession(normalizedUid, generation)) return@launch
+            _uiState.update { it.copy(
+                dailyNoteChannel = it.dailyNoteChannel.loading(),
+                accountProfileChannel = it.accountProfileChannel.loading()
+            ) }
+            try {
+                val refreshed = coordinator.refresh(normalizedUid, normalizedCookie)
+                if (!isCurrentSession(normalizedUid, generation)) return@launch
+                _uiState.update { state ->
+                    if (!isCurrentSession(normalizedUid, generation)) state else state.copy(
+                        dailyNoteChannel = refreshed.dailyNote.result.fold(
+                            onSuccess = { value -> state.dailyNoteChannel.success(value, refreshed.dailyNote.retrievedAt)
+                                .copy(message = refreshed.dailyNote.persistenceError) },
+                            onFailure = { error -> state.dailyNoteChannel.failure(
+                                error.message ?: "Daily Note retrieval failed.", refreshed.dailyNote.retrievedAt) }
+                        ),
+                        accountProfileChannel = refreshed.accountProfile.result.fold(
+                            onSuccess = { value -> state.accountProfileChannel.success(value, refreshed.accountProfile.retrievedAt)
+                                .copy(message = refreshed.accountProfile.persistenceError) },
+                            onFailure = { error -> state.accountProfileChannel.failure(
+                                error.message ?: "HoYoLAB profile retrieval failed.", refreshed.accountProfile.retrievedAt) }
+                        )
+                    )
+                }
+                val state = _uiState.value
+                val failures = buildList {
+                    if (state.dailyNoteChannel.status == RetrievalChannelState.Status.FAILED ||
+                        state.dailyNoteChannel.status == RetrievalChannelState.Status.STALE ||
+                        state.dailyNoteChannel.message != null) add("Daily Note: ${state.dailyNoteChannel.message}")
+                    if (state.accountProfileChannel.status == RetrievalChannelState.Status.FAILED ||
+                        state.accountProfileChannel.status == RetrievalChannelState.Status.STALE ||
+                        state.accountProfileChannel.message != null) add("Profile: ${state.accountProfileChannel.message}")
+                }
+                _uiState.update { if (isCurrentSession(normalizedUid, generation))
+                    it.copy(privateDataErrorMessage = failures.joinToString("\\n").takeIf(String::isNotBlank)) else it }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (isCurrentSession(normalizedUid, generation)) {
+                    _uiState.update { it.copy(privateDataErrorMessage = error.message ?: "Private HoYoLAB data refresh failed.") }
+                }
+            } finally {
+                if (isCurrentSession(normalizedUid, generation)) {
+                    _uiState.update { it.copy(isRefreshingPrivateData = false) }
+                }
+            }
+        }
+    }
+
+    private fun <T> CachedPrivateData<T>.asStale(message: String) = RetrievalChannelState(
+        value = value,
+        status = RetrievalChannelState.Status.STALE,
+        retrievedAt = retrievedAt,
+        lastSuccessfulRetrievedAt = retrievedAt,
+        message = message
+    )
 
     fun exportAccount(uid: String, cookie: String) {
         startRetrieval(uid, cookie, prepareJsonExport = true)
@@ -379,12 +499,13 @@ class AccountViewModel(
         private val analyzeIntelligence: (AccountSnapshot, CharacterDevelopmentGoal) -> AccountIntelligenceOverview =
             AccountIntelligenceEngine::analyze,
         private val credentialStore: CredentialStore? = null,
-        private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+        private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        private val privateDataCoordinator: HoYoLabPrivateDataCoordinator? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(AccountViewModel::class.java)) {
-                return AccountViewModel(repository, snapshotStore, cpuDispatcher, analyzeIntelligence, credentialStore, ioDispatcher) as T
+                return AccountViewModel(repository, snapshotStore, cpuDispatcher, analyzeIntelligence, credentialStore, ioDispatcher, privateDataCoordinator) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
