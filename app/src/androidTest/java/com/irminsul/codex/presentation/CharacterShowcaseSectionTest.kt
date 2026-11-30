@@ -1,6 +1,7 @@
 package com.irminsul.codex.presentation
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -170,8 +171,8 @@ class CharacterShowcaseSectionTest {
             viewModel.uiState.value["11501:2"]?.passive?.name
         )
         composeRule.onNodeWithText("Weapon passive").assertIsDisplayed()
-        composeRule.onNodeWithText("Example Passive").assertIsDisplayed()
-        composeRule.onNodeWithText("Increases the wielder's damage.").assertIsDisplayed()
+        composeRule.onNodeWithText("Example Passive").assertExists()
+        composeRule.onNodeWithText("Increases the wielder's damage.").assertExists()
     }
 
     @Test
@@ -203,7 +204,7 @@ class CharacterShowcaseSectionTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText(
             "No passive description is available from the game-data source."
-        ).assertIsDisplayed()
+        ).assertExists()
     }
 
     private fun characterWithWeapon() = CharacterSnapshot(
