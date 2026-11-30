@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+data class SavedAccountSession(val uid: String?, val cookie: String?)
+
 data class AccountExportUiState(
     val isExporting: Boolean = false,
     val progress: String? = null,
@@ -141,6 +143,69 @@ class AccountViewModel(
             throw cancelled
         } catch (error: Exception) {
             Result.failure(error)
+        }
+    }
+
+    /** Loads the selected account and credential as one ViewModel-owned startup operation. */
+    suspend fun loadSavedAccountSession(): Result<SavedAccountSession> = withContext(ioDispatcher) {
+        try {
+            val uid = accountSettingsStore?.getUid()?.trim()?.takeIf(String::isNotBlank)
+            val cookie = (credentialStore ?: error("Credential storage is not configured."))
+                .getCookie()?.takeIf(String::isNotBlank)
+            sessionCookie = cookie
+            Result.success(SavedAccountSession(uid, cookie))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    /** Persists account selection and credentials through their dedicated storage ports. */
+    suspend fun saveAccountSession(uid: String, cookie: String): Result<Unit> = withContext(ioDispatcher) {
+        val normalizedUid = uid.trim()
+        val normalizedCookie = cookie.trim()
+        if (normalizedUid.isBlank() || normalizedCookie.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("A UID and HoYoLAB cookie are required."))
+        }
+        try {
+            val credentials = credentialStore ?: error("Credential storage is not configured.")
+            val settings = accountSettingsStore ?: error("Account settings storage is not configured.")
+            credentials.saveCookie(normalizedCookie)
+            settings.saveUid(normalizedUid)
+            sessionCookie = normalizedCookie
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    /** Resolves a newly authenticated UID, retaining the existing selection only as fallback. */
+    suspend fun resolveGenshinUid(cookie: String, fallbackUid: String? = null): Result<String> {
+        val detected = detectGenshinUid(cookie)
+        detected.getOrNull()?.trim()?.takeIf(String::isNotBlank)?.let { return Result.success(it) }
+        fallbackUid?.trim()?.takeIf(String::isNotBlank)?.let { return Result.success(it) }
+        return Result.failure(detected.exceptionOrNull()
+            ?: IllegalStateException("HoYoLAB did not return a valid Genshin UID."))
+    }
+
+    /** Invalidates account-scoped work, then clears both persisted session components. */
+    suspend fun clearSavedAccountSession(): Result<Unit> {
+        invalidateSession()
+        return withContext(ioDispatcher) {
+            try {
+                val credentials = credentialStore ?: error("Credential storage is not configured.")
+                val settings = accountSettingsStore ?: error("Account settings storage is not configured.")
+                credentials.clearCookie()
+                settings.clearUid()
+                Result.success(Unit)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
         }
     }
 
