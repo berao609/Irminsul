@@ -261,7 +261,7 @@ The user explicitly authorized implementation to resume after the original pause
 - Base: `main` at `611611cc159370228980783057e8511f477e8eb9`.
 - Branch: `engineering/agent-reliability`.
 - PR: [#19](https://github.com/berao609/Irminsul-codex/pull/19), open and unmerged.
-- Latest CI-verified implementation head: `9afee6b989467065cf7b7fb021bc8e0250078260`.
+- Latest CI-verified implementation head: `7c94564be043e30af1b5c64e61e92da92f5be44a`.
 
 ### Phase 1 — CI and reproducible build foundation
 
@@ -278,26 +278,26 @@ The user explicitly authorized implementation to resume after the original pause
 - Domain credential port and ViewModel injection: `a320726277117b5a1604e7718e34a5d1117c6598`.
 - Account-session isolation: `9ca90c3c21e9bfc82e7617aeef6effa4e17d1e85`, `f681d6e819259c639e1b20806e0ca7b18b41b0b8`, and `cb09ded6889ec6ee35bfb93f27a31c0b01b7cf67`.
 - Daily Note/profile orchestration migration and provider-independent domain/cache models: [Milestone 118](PROGRESS_MILESTONES.md). `AccountViewModel` owns private channel state, cache restoration, refresh coordination, cancellation, and session guards. `CodexScreen` observes state and emits actions.
+- Remaining `CodexScreen` responsibilities: [Milestone 119](PROGRESS_MILESTONES.md). UID discovery uses `AccountRepository`; UID preferences use `AccountSettingsStore`; SAF document writes use `AccountDocumentStore` and `ContentResolverAccountDocumentStore`. The screen only handles URI selection. Active Enhancement Calculator inventory persistence uses `MaterialInventoryStore`.
 
 ### Latest verification and artifacts
 
-- Push CI #1431: [run 46329492845](https://github.com/berao609/Irminsul-codex/actions/runs/46329492845) passed.
-- PR CI #1431: [run 46329498064](https://github.com/berao609/Irminsul-codex/actions/runs/46329498064) passed on the same head SHA.
-- Both passed Android Lint, JVM unit tests, Android 17 Room instrumentation, Debug APK build, Room schema verification, signature verification, and artifact uploads.
-- Debug APK artifact: `irminsul-codex-debug-v1.0.0-dev.1431-vc1433`, ID `15337009310`.
-- Room schema artifact: `irminsul-room-schema-v3-run-1431`, ID `15337483996`.
-- CI evidence only. No physical-device test or user installation is claimed.
-- Earlier PR CI #1427 failed because `RoomPrivateAccountDataStoreTest` still used API DTO fixtures after the store contract moved to domain models. The fixtures were corrected; #1431 passed.
-
+- Push CI #1487: [run 46333373059](https://github.com/berao609/Irminsul-codex/actions/runs/46333373059) passed on 7c94564be043e30af1b5c64e61e92da92f5be44a.
+- PR CI #1488: [run 46333379791](https://github.com/berao609/Irminsul-codex/actions/runs/46333379791) passed on the same head SHA.
+- Both passed Android Lint, JVM unit tests, Debug APK build, Room schema verification, APK signature verification, and artifact uploads. PR CI also passed Android 17 Room instrumentation; push CI skipped instrumentation by path filter.
+- Push Debug APK artifact: irminsul-codex-debug-v1.0.0-dev.1487-vc1489, ID 15339460735.
+- PR Debug APK artifact: irminsul-codex-debug-v1.0.0-dev.1488-vc1490, ID 15339850135.
+- PR Room schema artifact: irminsul-room-schema-v3-run-1488, ID 15339850122.
+- CodeQL Advanced #22: [run 46333379853](https://github.com/berao609/Irminsul-codex/actions/runs/46333379853) failed configuration because GitHub's automatic Java/Kotlin build attempted :app:validateSigningRelease without Release signing configuration. This is separate from the repository Build Debug APK workflow; build/test CI passed.
+- No physical-device test or user installation is claimed.
 ### Remaining approved work
 
-1. Finish remaining `CodexScreen` responsibilities: move UID discovery, account UID preferences, and SAF export file writes out of the Composable.
-2. Refactor active Enhancement Calculator preference/inventory persistence and bundled-catalogue loading behind existing data/ViewModel boundaries.
-3. Move Weapon Passive Lookup network access out of presentation.
-4. Verify adjacent presentation candidates and call sites; refactor active paths and remove only proven dead code.
-5. Add and prove executable architecture-boundary guards after production violations are removed.
-6. Continue Phase 3 feature-to-verification mapping and incremental Compose UI tests.
-7. Apply Phase 4 correction-to-enforcement guidance.
+1. Refactor Enhancement Calculator bundled-catalogue loading and remaining active state orchestration behind existing data/ViewModel boundaries. Inventory preference persistence is now behind MaterialInventoryStore.
+2. Move Weapon Passive Lookup network access out of presentation.
+3. Verify adjacent presentation candidates and call sites; refactor active paths and remove only proven dead code.
+4. Add and prove executable architecture-boundary guards after production violations are removed.
+5. Continue Phase 3 feature-to-verification mapping and incremental Compose UI tests.
+6. Apply Phase 4 correction-to-enforcement guidance.
 
 No Hilt/Koin, additional Gradle modules, broad unrelated refactors, branch-protection changes, or ruleset changes are authorized.
 
@@ -306,10 +306,11 @@ No Hilt/Koin, additional Gradle modules, broad unrelated refactors, branch-prote
 Implementation is authorized and **in progress**. Continue from the first unfinished Phase 2 item; do not wait for another authorization request.
 
 1. Re-fetch the latest branch head, PR #19, and CI results before editing.
-2. Re-read the relevant `AGENTS.md`, `SPECS.md`, source, tests, and this plan.
-3. Map the remaining `CodexScreen` responsibilities: UID discovery, UID preference ownership, and SAF export writes.
-4. Move those operations behind existing repository/ViewModel/data boundaries with focused regression tests.
-5. Then map and refactor Enhancement Calculator call sites, state ownership, preference access, inventory persistence, and bundled-catalogue loading.
-6. Run push and PR CI; fix exact failures and rerun until both pass on the same latest SHA.
-7. Preserve the existing architecture and product behavior. Do not repeat credential, session-isolation, or private-data migration work.
-8. Keep CI, emulator, artifact, and physical-device evidence separate. Merge only after the approved PR scope is complete and required checks pass.
+2. Re-read the relevant AGENTS.md, SPECS.md, source, tests, and this plan.
+3. Map active Enhancement Calculator catalogue loading, state ownership, and call sites.
+4. Move bundled-catalogue loading and remaining orchestration behind existing data/ViewModel boundaries; add focused tests and preserve candidate-data labeling.
+5. Then move Weapon Passive Lookup network access out of presentation.
+6. Add architecture-boundary guards only after known production violations are corrected.
+7. Run push and PR CI; fix exact failures and rerun until both pass on the same latest SHA.
+8. Preserve the existing architecture and product behavior. Do not repeat completed credential, session-isolation, private-data, or CodexScreen work.
+9. Keep CI, emulator, artifact, and physical-device evidence separate. Merge only after the approved PR scope is complete and required checks pass.
