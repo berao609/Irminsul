@@ -473,7 +473,7 @@ The original Milestone 115 stated that current-state information was preserved i
 - Base: `main` at `611611cc159370228980783057e8511f477e8eb9`.
 - Branch: `engineering/agent-reliability`.
 - PR [#19](https://github.com/berao609/Irminsul-codex/pull/19) remains open and unmerged.
-- Latest verified head: `9afee6b989467065cf7b7fb021bc8e0250078260`.
+- Latest CI-verified implementation head: `9afee6b989467065cf7b7fb021bc8e0250078260`.
 
 **Completed implementation slices:**
 - Phase 1 CI/build foundation: official Gradle 9.7.0 Wrapper, immutable Action SHAs, Lint gate, corrected Room test selection, scoped signing secrets, and checkout credential isolation. Initial correction: #1349 failed on Wrapper URL escaping; #1350 passed.
