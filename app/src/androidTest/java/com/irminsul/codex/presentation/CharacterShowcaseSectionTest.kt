@@ -126,7 +126,7 @@ class CharacterShowcaseSectionTest {
         composeRule.onNodeWithText("Character Roster").assertIsDisplayed()
         composeRule.onNodeWithText("2 of 2 characters shown").assertIsDisplayed()
         composeRule.onAllNodesWithText("Kaeya").fetchSemanticsNodes()
-        composeRule.onAllNodesWithText("Kaeya").onLast().performClick()
+        composeRule.onAllNodesWithText("Kaeya")[1].performClick()
 
         composeRule.runOnIdle {
             assertEquals(200, selectedId)
