@@ -350,7 +350,7 @@ class EnhancementCalculatorSectionTest {
         }
         composeRule.runOnIdle {
             assertEquals(1, calculatedRequest?.normalCurrent)
-            assertEquals(1, calculatedRequest?.normalTarget)
+            assertEquals(10, calculatedRequest?.normalTarget)
         }
     }
 
