@@ -1,0 +1,144 @@
+package com.irminsul.codex.presentation
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.ViewModelStore
+import com.irminsul.codex.data.catalogue.EnhancementCatalogueEntry
+import com.irminsul.codex.data.catalogue.EnhancementCatalogueData
+import com.irminsul.codex.data.catalogue.EnhancementFilterIconMetadata
+import com.irminsul.codex.data.catalogue.EnhancementMaterialRequirement
+import com.irminsul.codex.data.catalogue.EnhancementPlanResult
+import com.irminsul.codex.data.catalogue.EnhancementSubjectType
+import com.irminsul.codex.domain.repository.MaterialInventoryStore
+import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueViewModel
+import com.irminsul.codex.presentation.viewmodel.EnhancementCalculatorViewModel
+import kotlinx.coroutines.Dispatchers
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+class EnhancementCalculatorSectionTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val viewModelStore = ViewModelStore()
+
+    @After
+    fun clearViewModels() {
+        viewModelStore.clear()
+    }
+
+    @Test
+    fun selectingCharacterAndCalculatingDisplaysItsMaterialRequirements() {
+        val entry = EnhancementCatalogueEntry(
+            id = "10000002",
+            name = "Test Character",
+            rarity = 5,
+            subjectType = EnhancementSubjectType.CHARACTER
+        )
+        val catalogueViewModel = createCatalogueViewModel {
+            EnhancementCatalogueData(
+                entries = listOf(entry),
+                filterIcons = EnhancementFilterIconMetadata(
+                    elementIcons = emptyMap(),
+                    weaponTypeIcons = emptyMap()
+                ),
+                materialVisuals = emptyMap()
+            )
+        }
+        val expectedRequirement = EnhancementMaterialRequirement(
+            id = "104319",
+            name = "Mora",
+            required = 120L,
+            iconUrl = "",
+            fallbackIconUrl = "",
+            rarity = 3
+        )
+        var calculatedEntry: EnhancementCatalogueEntry? = null
+        val calculatorViewModel = createCalculatorViewModel { request, _ ->
+            calculatedEntry = request.entry
+            EnhancementPlanResult(materials = listOf(expectedRequirement))
+        }
+
+        composeRule.setContent {
+            MaterialTheme {
+                EnhancementCalculatorSection(
+                    characters = emptyList(),
+                    catalogueViewModel = catalogueViewModel,
+                    calculatorViewModel = calculatorViewModel
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Character").performClick()
+        composeRule.waitUntil(5_000) {
+            !catalogueViewModel.uiState.value.isLoading
+        }
+        composeRule.onNodeWithText("Test Character").performClick()
+
+        composeRule.onNodeWithText("Character level").assertIsDisplayed()
+        composeRule.onNodeWithText("Talent levels").assertIsDisplayed()
+        composeRule.onNodeWithText("Calculate").performClick()
+        composeRule.waitUntil(5_000) {
+            calculatorViewModel.uiState.value.materials.isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("Materials").assertIsDisplayed()
+        composeRule.onNodeWithText("Test Character").assertIsDisplayed()
+        composeRule.onNodeWithText("Mora").assertIsDisplayed()
+        composeRule.onNodeWithText("120").assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(entry, calculatedEntry)
+        }
+    }
+
+    @Test
+    fun catalogueFailureIsShownInsteadOfAnEmptySelectionList() {
+        val catalogueViewModel = createCatalogueViewModel {
+            throw IllegalStateException("Catalogue unavailable for test")
+        }
+        val calculatorViewModel = createCalculatorViewModel { _, _ ->
+            error("A calculation must not run when the catalogue fails.")
+        }
+
+        composeRule.setContent {
+            MaterialTheme {
+                EnhancementCalculatorSection(
+                    characters = emptyList(),
+                    catalogueViewModel = catalogueViewModel,
+                    calculatorViewModel = calculatorViewModel
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Character").performClick()
+        composeRule.waitUntil(5_000) {
+            !catalogueViewModel.uiState.value.isLoading
+        }
+        composeRule.onNodeWithText("Catalogue unavailable for test").assertIsDisplayed()
+    }
+
+    private fun createCatalogueViewModel(
+        load: suspend () -> EnhancementCatalogueData
+    ) = EnhancementCatalogueViewModel(
+        loadCatalogue = load,
+        ioDispatcher = Dispatchers.Unconfined
+    ).also { viewModelStore.put("catalogue", it) }
+
+    private fun createCalculatorViewModel(
+        calculate: (com.irminsul.codex.data.catalogue.EnhancementPlanRequest,
+            Map<String, com.irminsul.codex.data.catalogue.MaterialVisualMetadata>) ->
+            EnhancementPlanResult
+    ) = EnhancementCalculatorViewModel(
+        calculatePlan = calculate,
+        inventoryStore = object : MaterialInventoryStore {
+            override fun getOwnedQuantity(materialId: String, legacyStorageKey: String): Long? = null
+            override fun saveOwnedQuantity(materialId: String, quantity: Long) = Unit
+        },
+        ioDispatcher = Dispatchers.Unconfined
+    ).also { viewModelStore.put("calculator", it) }
+}
