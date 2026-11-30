@@ -1,6 +1,7 @@
 package com.irminsul.codex.architecture
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,6 +22,24 @@ class ArchitectureBoundaryTest {
                 Regex("""^\s*import\s+com\.irminsul\.codex\.(?:data|presentation|integration)(?:\.|$)""")
             )
         )
+    }
+
+    @Test
+    fun prohibitedDependencyFixtureIsRejectedByTheGuardMatcher() {
+        val fixtureSources = listOf(
+            "fixture/PreferencesAccess.kt" to "import android.content.SharedPreferences",
+            "fixture/NetworkAccess.kt" to "val connection = URL(endpoint).openConnection() as HttpURLConnection"
+        )
+        val fixtureRules = listOf(
+            Regex("""^\s*import\s+android\.content\.SharedPreferences\b"""),
+            Regex("""\b(?:HttpURLConnection|openConnection)\b""")
+        )
+
+        val violations = findViolations(fixtureSources, fixtureRules)
+
+        assertEquals(2, violations.size)
+        assertTrue(violations.any { it.contains("PreferencesAccess.kt") })
+        assertTrue(violations.any { it.contains("NetworkAccess.kt") })
     }
 
     @Test
@@ -53,7 +72,8 @@ class ArchitectureBoundaryTest {
     }
 
     private fun assertNoForbiddenLines(packageName: String, rules: List<Regex>) {
-        val directory = File(locateSourceRoot(), packageName)
+        val sourceRoot = locateSourceRoot()
+        val directory = File(sourceRoot, packageName)
         assertTrue("Production package does not exist: ${directory.absolutePath}", directory.isDirectory)
 
         val sourceFiles = directory.walkTopDown()
@@ -61,20 +81,25 @@ class ArchitectureBoundaryTest {
             .toList()
         assertTrue("No Kotlin source files found under ${directory.absolutePath}", sourceFiles.isNotEmpty())
 
-        val violations = mutableListOf<String>()
-        sourceFiles.forEach { file ->
-            file.readLines().forEachIndexed { index, line ->
-                if (line.trimStart().startsWith("//")) return@forEachIndexed
-                if (rules.any { it.containsMatchIn(line) }) {
-                    violations += "${file.relativeTo(locateSourceRoot()).path}:${index + 1}: ${line.trim()}"
-                }
+        val sourceLines = sourceFiles.flatMap { file ->
+            file.readLines().mapIndexed { index, line ->
+                "${file.relativeTo(sourceRoot).path}:${index + 1}" to line
             }
         }
+        val violations = findViolations(sourceLines, rules)
 
         assertTrue(
-            "Architecture boundary violations found:\n${violations.joinToString("\n")}",
+            "Architecture boundary violations found:\\n${violations.joinToString("\\n")}",
             violations.isEmpty()
         )
+    }
+
+    private fun findViolations(
+        sourceLines: List<Pair<String, String>>,
+        rules: List<Regex>
+    ): List<String> = sourceLines.mapNotNull { (location, line) ->
+        if (line.trimStart().startsWith("//")) return@mapNotNull null
+        if (rules.any { it.containsMatchIn(line) }) "$location: ${line.trim()}" else null
     }
 
     private fun locateSourceRoot(): File {
