@@ -64,6 +64,7 @@ import com.irminsul.codex.data.export.JsonDocumentWriter
 import com.irminsul.codex.data.local.IrminsulDatabase
 import com.irminsul.codex.data.local.repository.RoomAccountSnapshotStore
 import com.irminsul.codex.data.local.repository.SharedPreferencesAccountSettingsStore
+import com.irminsul.codex.data.local.repository.SharedPreferencesMaterialInventoryStore
 import com.irminsul.codex.presentation.formatGameDescription
 import com.irminsul.codex.presentation.sortCharactersByRelease
 import com.irminsul.codex.presentation.viewmodel.AccountViewModel
@@ -93,6 +94,9 @@ class MainActivity : ComponentActivity() {
                 )
             )
         )[AccountViewModel::class.java]
+        val materialInventoryStore = SharedPreferencesMaterialInventoryStore(
+            getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE)
+        )
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
@@ -122,7 +126,8 @@ class MainActivity : ComponentActivity() {
                     onThemeModeChange = { selected ->
                         themeMode = selected
                         preferences.edit().putString("theme_mode", selected.preferenceValue).apply()
-                    }
+                    },
+                    materialInventoryStore = materialInventoryStore
                 )
             }
         }
