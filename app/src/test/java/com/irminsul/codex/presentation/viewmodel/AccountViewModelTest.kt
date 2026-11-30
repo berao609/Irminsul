@@ -755,4 +755,50 @@ class AccountViewModelTest {
         assertNull(viewModel.loadSavedUid().getOrNull())
     }
 
+
+    @Test
+    fun accountSessionOrchestrationOwnsUidCredentialAndUidDiscoveryFlow() = runBlocking {
+        var savedUid: String? = null
+        val settings = object : AccountSettingsStore {
+            override suspend fun getUid(): String? = savedUid
+            override suspend fun saveUid(uid: String) { savedUid = uid }
+            override suspend fun clearUid() { savedUid = null }
+        }
+        val credentials = FakeCredentialStore()
+        val repository = object : AccountRepository {
+            override suspend fun detectGenshinUid(cookie: String): Result<String> =
+                if (cookie == "valid-cookie") Result.success("800000009")
+                else Result.failure(IllegalStateException("UID detection failed"))
+
+            override suspend fun fetchAccountExport(
+                uid: String,
+                cookie: String,
+                onProgress: (String) -> Unit
+            ): Result<AccountExport> = Result.failure(IllegalStateException("Not used"))
+        }
+        val viewModel = AccountViewModel(
+            repository = repository,
+            snapshotStore = NoOpSnapshotStore(),
+            credentialStore = credentials,
+            ioDispatcher = UnconfinedTestDispatcher(),
+            accountSettingsStore = settings
+        )
+
+        assertTrue(viewModel.saveAccountSession(" 800000001 ", " valid-cookie ").isSuccess)
+        assertEquals("800000001", savedUid)
+        assertEquals("valid-cookie", credentials.storedCookie)
+
+        val restored = viewModel.loadSavedAccountSession().getOrThrow()
+        assertEquals("800000001", restored.uid)
+        assertEquals("valid-cookie", restored.cookie)
+
+        assertEquals("800000009", viewModel.resolveGenshinUid("valid-cookie", "800000001").getOrThrow())
+        assertEquals("800000001", viewModel.resolveGenshinUid("expired-cookie", "800000001").getOrThrow())
+        assertTrue(viewModel.resolveGenshinUid("expired-cookie").isFailure)
+
+        assertTrue(viewModel.clearSavedAccountSession().isSuccess)
+        assertNull(savedUid)
+        assertNull(credentials.storedCookie)
+    }
+
 }
