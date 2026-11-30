@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.irminsul.codex.domain.model.AccountProfileSummary
 import com.irminsul.codex.domain.model.AccountDailyNote
 import com.irminsul.codex.domain.model.CachedAccountChannel
+import com.irminsul.codex.domain.model.PrivateAccountDataCache
 import com.irminsul.codex.data.local.IrminsulDatabase
 import com.irminsul.codex.data.local.entity.PrivateAccountDataEntity
 import kotlinx.coroutines.CoroutineDispatcher
