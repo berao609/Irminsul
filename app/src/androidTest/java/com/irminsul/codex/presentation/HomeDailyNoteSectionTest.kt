@@ -99,7 +99,7 @@ class HomeDailyNoteSectionTest {
         composeRule.onNodeWithText("Expeditions").assertIsDisplayed()
         composeRule.onNodeWithText("5/5").assertIsDisplayed()
         composeRule.onNodeWithText("Realm Currency").assertIsDisplayed()
-        composeRule.onNodeWithText("1,200/2,400").assertIsDisplayed()
+        composeRule.onNodeWithText("1200/2400").assertIsDisplayed()
         composeRule.onNodeWithText("Daily Commissions").assertIsDisplayed()
         composeRule.onNodeWithText("All claimed").assertIsDisplayed()
         composeRule.onNodeWithText("Parametric Transformer").assertIsDisplayed()
