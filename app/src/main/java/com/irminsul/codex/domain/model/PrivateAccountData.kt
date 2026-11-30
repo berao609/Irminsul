@@ -34,3 +34,11 @@ data class CachedAccountChannel<T>(
     val value: T,
     val retrievedAt: Instant
 )
+
+data class PrivateAccountDataCache(
+    val uid: String,
+    val dailyNote: CachedAccountChannel<AccountDailyNote>?,
+    val accountProfile: CachedAccountChannel<AccountProfileSummary>?,
+    val dailyNoteError: String? = null,
+    val accountProfileError: String? = null
+)
