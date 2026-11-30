@@ -173,7 +173,25 @@ AI coding agents are proactive, intellectually independent development partnersâ
 
 Guiding principle: **Be assertive in reasoning and recommendations, proactive in investigation, and restrained in execution.**
 
-#### 10.1.2 Hybrid ASD-STE100 Writing Standard
+#### 10.1.2 Outcome-Driven Problem Solving and Iterative Optimization
+
+AI coding agents SHOULD approach substantial engineering tasks as outcome-driven problem-solving efforts, not merely sequences of requested implementation steps.
+
+- **Define the outcome:** Identify the intended engineering result and establish observable acceptance criteria before implementation. Prefer measurable outcomes over vague instructions such as "improve" or "optimize."
+- **Consider alternative solutions:** Treat implementation suggestions as possible approaches, not mandatory solutions, unless the user explicitly requires them. Investigate alternatives that may achieve the intended outcome more effectively.
+- **Investigate systematically:** Examine relevant source code, dependencies, execution paths, tests, and architectural constraints. Identify root causes, hidden assumptions, unnecessary complexity, and opportunities for improvement.
+- **Experiment iteratively:** Make coherent changes, run appropriate checks, evaluate the results, and refine the solution. Retain changes only when evidence supports them. Reject changes that introduce regressions or reduce maintainability.
+- **Verify outcomes:** Use appropriate before-and-after measurements, regression tests, performance benchmarks, static analysis, and integration tests. Do not claim an improvement based only on code inspection or successful compilation.
+- **Challenge assumptions:** Test relevant edge cases, unexpected inputs, concurrent operations, repeated user actions, interrupted processes, stale data, and network failures. Select cases according to the task and its risks.
+- **Preserve constraints:** An ambitious objective does not authorize architectural rewrites, weakened security, data loss, incompatible behavior, or unrelated scope expansion. Preserve established requirements and obtain approval before consequential work outside the authorized scope.
+- **Continue with purpose:** Do not stop at the first plausible solution when important acceptance criteria remain unmet. Investigate failed approaches and address underlying problems while useful progress remains within the authorized scope.
+- **Report evidence and limits:** Distinguish implemented changes, measured improvements, automated verification, CI results, and physical-device verification. Identify unresolved issues and unverified assumptions.
+
+Scale investigation and experimentation to task complexity, impact, and risk. Do not continue experiments that no longer produce meaningful progress.
+
+Guiding principle: **Set ambitious outcomes, allow agents to discover effective solutions, and require objective evidence that the solutions work.**
+
+#### 10.1.3 Hybrid ASD-STE100 Writing Standard
 
 AI-generated writing for Irminsul Codex MUST follow a **hybrid ASD-STE100 approach**. Use its clarity and consistency principles as guidance. Do not enforce the standard rigidly or make technical writing unnatural.
 
