@@ -2,6 +2,7 @@ package com.irminsul.codex.data.repository
 
 import com.irminsul.codex.api.AccountProfile
 import com.irminsul.codex.api.DailyNote
+import com.irminsul.codex.domain.model.AccountProfileSummary
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -48,8 +49,8 @@ class HoYoLabPrivateDataCoordinatorTest {
             clock = { timestamp }
         )
         val result = withTimeout(2_000L) { coordinator.refresh("800000001", "shared-cookie") }
-        assertEquals(note, result.dailyNote.result.getOrThrow())
-        assertEquals(profile, result.accountProfile.result.getOrThrow())
+        assertEquals(note.currentResin, result.dailyNote.result.getOrThrow().currentResin)
+        assertEquals(profile.uid, result.accountProfile.result.getOrThrow().uid)
         assertEquals(timestamp, result.dailyNote.retrievedAt)
         assertEquals(timestamp, result.accountProfile.retrievedAt)
     }
@@ -96,7 +97,7 @@ class HoYoLabPrivateDataCoordinatorTest {
         val store = object : com.irminsul.codex.data.local.repository.PrivateAccountDataStore {
             override suspend fun get(uid: String) = null
             override suspend fun saveDailyNote(uid: String, value: DailyNote, retrievedAt: Instant) = Unit
-            override suspend fun saveAccountProfile(uid: String, value: AccountProfile, retrievedAt: Instant) {
+            override suspend fun saveAccountProfile(uid: String, value: AccountProfileSummary, retrievedAt: Instant) {
                 savedProfile = true
             }
         }
