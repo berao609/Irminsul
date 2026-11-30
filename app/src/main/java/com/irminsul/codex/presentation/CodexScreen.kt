@@ -303,7 +303,7 @@ internal fun CodexScreen(
                 Column(
                     Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)
                 ) {
-                    EnhancementCalculatorSection(characters = accountExportState.characters, catalogueViewModel = enhancementCatalogueViewModel, calculatorViewModel = enhancementCalculatorViewModel)
+                    EnhancementCalculatorSection(characters = toolsCharacters, catalogueViewModel = enhancementCatalogueViewModel, calculatorViewModel = enhancementCalculatorViewModel)
                 }
             }
         } else if (selectedTab == CodexTab.VISUALS) {
