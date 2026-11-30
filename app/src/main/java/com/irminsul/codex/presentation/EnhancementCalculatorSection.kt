@@ -49,36 +49,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.irminsul.codex.data.catalogue.BundledCharacterProgressionCandidateRepository
 import com.irminsul.codex.data.catalogue.BundledEnhancementCatalogueRepository
 import com.irminsul.codex.data.catalogue.BundledMaterialVisualMetadataRepository
-import com.irminsul.codex.data.catalogue.BundledWeaponAscensionCandidateRepository
-import com.irminsul.codex.data.catalogue.CharacterFullUpgradePlanCandidateCalculator
-import com.irminsul.codex.data.catalogue.CharacterTalentLevelRange
-import com.irminsul.codex.data.catalogue.CharacterUpgradePlanCandidateCalculator
-import com.irminsul.codex.data.catalogue.CharacterUpgradePlanCandidateRequest
-import com.irminsul.codex.data.catalogue.CharacterUpgradePlanCandidateStatus
 import com.irminsul.codex.data.catalogue.EnhancementCatalogueEntry
 import com.irminsul.codex.data.catalogue.EnhancementSubjectType
-import com.irminsul.codex.data.catalogue.GenshinCharacterExperienceCurveCandidate
-import com.irminsul.codex.data.catalogue.GenshinWeaponExperienceCurveCandidate
-import com.irminsul.codex.data.catalogue.WeaponUpgradePlanCandidateCalculator
-import com.irminsul.codex.data.catalogue.WeaponUpgradePlanCandidateRequest
-import com.irminsul.codex.data.catalogue.WeaponUpgradePlanCandidateStatus
-import com.irminsul.codex.domain.analysis.WeaponExperienceRarity
 import com.irminsul.codex.domain.model.CharacterSnapshot
 import com.irminsul.codex.domain.model.DataValue
-import com.irminsul.codex.domain.repository.MaterialInventoryStore
 import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueViewModel
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.irminsul.codex.presentation.viewmodel.EnhancementCalculatorViewModel
+import com.irminsul.codex.data.catalogue.EnhancementPlanRequest
 import coil.compose.SubcomposeAsyncImage
 
 private enum class CalculatorPage { CHOOSE_TYPE, CHOOSE_ITEM, PLAN }
@@ -97,12 +80,16 @@ private val calculatorLevelCaps = listOf(20, 40, 50, 60, 70, 80, 90)
 @Composable
 internal fun EnhancementCalculatorSection(
     characters: List<CharacterSnapshot>,
-    inventoryStore: MaterialInventoryStore,
-    catalogueViewModel: EnhancementCatalogueViewModel
+    catalogueViewModel: EnhancementCatalogueViewModel,
+    calculatorViewModel: EnhancementCalculatorViewModel
 ) {
-    val context = LocalContext.current.applicationContext
-    val scope = rememberCoroutineScope()
     val catalogueState by catalogueViewModel.uiState.collectAsStateWithLifecycle()
+    val calculationState by calculatorViewModel.uiState.collectAsStateWithLifecycle()
+    val calculating = calculationState.isCalculating
+    val result = remember(calculationState) {
+        if (calculationState.isCalculating || calculationState.materials.isEmpty() && calculationState.issue == null) null
+        else CalculatorResult(calculationState.materials.map { CalculatorMaterial(it.id, it.name, it.required, it.iconUrl, it.fallbackIconUrl, it.rarity) }, calculationState.issue)
+    }
     var page by remember { mutableStateOf(CalculatorPage.CHOOSE_TYPE) }
     var subjectType by remember { mutableStateOf(EnhancementSubjectType.CHARACTER) }
     var selectedElementFilter by remember { mutableStateOf<String?>(null) }
@@ -120,15 +107,13 @@ internal fun EnhancementCalculatorSection(
     var skillTarget by remember { mutableIntStateOf(1) }
     var burstCurrent by remember { mutableIntStateOf(1) }
     var burstTarget by remember { mutableIntStateOf(1) }
-    var calculating by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<CalculatorResult?>(null) }
     var owned by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
 
     BackHandler(enabled = page != CalculatorPage.CHOOSE_TYPE && result == null) {
         when (page) {
             CalculatorPage.PLAN -> {
                 page = CalculatorPage.CHOOSE_ITEM
-                result = null
+                calculatorViewModel.clearResult()
             }
             CalculatorPage.CHOOSE_ITEM -> page = CalculatorPage.CHOOSE_TYPE
             CalculatorPage.CHOOSE_TYPE -> Unit
@@ -196,82 +181,21 @@ internal fun EnhancementCalculatorSection(
 
     fun calculate() {
         val entry = selected ?: return
-        calculating = true
-        result = null
-        scope.launch {
-            val calculated = try {
-                withContext(Dispatchers.IO) {
-                    if (entry.subjectType == EnhancementSubjectType.CHARACTER) {
-                        val imported = BundledCharacterProgressionCandidateRepository.loadCandidates(context, entry.id)
-                            ?: return@withContext CalculatorResult(emptyList(), "No progression data is available for this character.")
-                        val levelPlan = CharacterUpgradePlanCandidateCalculator.calculate(
-                            CharacterUpgradePlanCandidateRequest(
-                                characterId = entry.id,
-                                gameVersion = BundledCharacterProgressionCandidateRepository.GAME_VERSION,
-                                currentLevel = currentLevel,
-                                currentExperienceWithinLevel = 0L,
-                                currentAscensionRank = currentRank,
-                                targetLevel = targetLevel
-                            ),
-                            GenshinCharacterExperienceCurveCandidate.current.cumulativeExperienceByLevel,
-                            imported.candidates
-                        )
-                        val fullPlan = CharacterFullUpgradePlanCandidateCalculator.calculate(
-                            levelPlan,
-                            entry.id,
-                            BundledCharacterProgressionCandidateRepository.GAME_VERSION,
-                            listOf(
-                                CharacterTalentLevelRange("normal", normalCurrent, normalTarget),
-                                CharacterTalentLevelRange("skill", skillCurrent, skillTarget),
-                                CharacterTalentLevelRange("burst", burstCurrent, burstTarget)
-                            ),
-                            imported.candidates
-                        )
-                        if (fullPlan.status != CharacterUpgradePlanCandidateStatus.COMPLETE_CANDIDATE_DATA) {
-                            CalculatorResult(emptyList(), fullPlan.issue ?: "Complete character cost data is unavailable.")
-                        } else CalculatorResult(fullPlan.requirements.map {
-                            run {
-                                val visual = BundledMaterialVisualMetadataRepository.find(catalogueState.materialVisuals, it.itemId)
-                                CalculatorMaterial(it.itemId, it.itemName, it.quantity, visual.iconUrl, visual.fallbackIconUrl, visual.rarity)
-                            }
-                        })
-                    } else {
-                        val rarity = if (entry.rarity == 4) WeaponExperienceRarity.FOUR_STAR
-                            else WeaponExperienceRarity.FIVE_STAR
-                        val candidates = BundledWeaponAscensionCandidateRepository.loadCandidates(context, entry.id)
-                        val curve = if (entry.rarity == 4) GenshinWeaponExperienceCurveCandidate.fourStar
-                            else GenshinWeaponExperienceCurveCandidate.fiveStar
-                        val plan = WeaponUpgradePlanCandidateCalculator.calculate(
-                            WeaponUpgradePlanCandidateRequest(
-                                weaponId = entry.id,
-                                gameVersion = BundledWeaponAscensionCandidateRepository.GAME_VERSION,
-                                rarity = rarity,
-                                currentLevel = currentLevel,
-                                currentExperienceWithinLevel = 0L,
-                                currentAscensionRank = currentRank,
-                                targetLevel = targetLevel
-                            ),
-                            curve.cumulativeExperienceByLevel,
-                            candidates
-                        )
-                        if (plan.status != WeaponUpgradePlanCandidateStatus.COMPLETE_CANDIDATE_DATA) {
-                            CalculatorResult(emptyList(), plan.issue ?: "Complete weapon cost data is unavailable.")
-                        } else CalculatorResult(plan.requirements.map {
-                            run {
-                                val visual = BundledMaterialVisualMetadataRepository.find(catalogueState.materialVisuals, it.itemId)
-                                CalculatorMaterial(it.itemId, it.itemName, it.quantity, visual.iconUrl, visual.fallbackIconUrl, visual.rarity)
-                            }
-                        })
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                CalculatorResult(emptyList(), failure.message ?: "The calculation failed.")
-            }
-            result = calculated
-            calculating = false
-        }
+        calculatorViewModel.calculate(
+            EnhancementPlanRequest(
+                entry = entry,
+                currentLevel = currentLevel,
+                targetLevel = targetLevel,
+                currentAscensionRank = currentRank,
+                normalCurrent = normalCurrent,
+                normalTarget = normalTarget,
+                skillCurrent = skillCurrent,
+                skillTarget = skillTarget,
+                burstCurrent = burstCurrent,
+                burstTarget = burstTarget
+            ),
+            catalogueState.materialVisuals
+        )
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -475,7 +399,7 @@ internal fun EnhancementCalculatorSection(
                         val legacyStorageKey = "enhancement_owned_" +
                             selected?.subjectType?.name + ":" + selected?.id + ":" + material.id
                         val storedQuantity = owned[material.id]
-                            ?: inventoryStore.getOwnedQuantity(material.id, legacyStorageKey)
+                            ?: calculatorViewModel.getOwnedQuantity(material.id, legacyStorageKey)
                         val remaining = com.irminsul.codex.data.catalogue.EnhancementMaterialInventoryCalculator
                             .remainingQuantity(material.required, storedQuantity)
                         CalculatorMaterialRow(
@@ -483,11 +407,11 @@ internal fun EnhancementCalculatorSection(
                             { next ->
                                 val safe = next.coerceAtLeast(0L)
                                 owned = owned + (material.id to safe)
-                                inventoryStore.saveOwnedQuantity(material.id, safe)
+                                calculatorViewModel.saveOwnedQuantity(material.id, safe)
                             },
                             {
                                 owned = owned + (material.id to 0L)
-                                inventoryStore.saveOwnedQuantity(material.id, 0L)
+                                calculatorViewModel.saveOwnedQuantity(material.id, 0L)
                             }
                         )
                         if (index != plan.materials.lastIndex) {
