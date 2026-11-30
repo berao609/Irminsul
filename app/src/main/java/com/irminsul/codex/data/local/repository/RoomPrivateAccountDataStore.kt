@@ -3,6 +3,7 @@ package com.irminsul.codex.data.local.repository
 import androidx.room.withTransaction
 import com.irminsul.codex.domain.model.AccountProfileSummary
 import com.irminsul.codex.domain.model.AccountDailyNote
+import com.irminsul.codex.domain.model.CachedAccountChannel
 import com.irminsul.codex.data.local.IrminsulDatabase
 import com.irminsul.codex.data.local.entity.PrivateAccountDataEntity
 import kotlinx.coroutines.CoroutineDispatcher
@@ -54,7 +55,7 @@ class RoomPrivateAccountDataStore(
         }
     }
 
-    private data class DecodedChannel<T>(val value: CachedPrivateData<T>?, val error: String?)
+    private data class DecodedChannel<T>(val value: CachedAccountChannel<T>?, val error: String?)
 
     private fun <T> decodeChannel(
         json: String?,
@@ -67,7 +68,7 @@ class RoomPrivateAccountDataStore(
             return DecodedChannel(null, "Saved $channelName cache is incomplete.")
         }
         return try {
-            DecodedChannel(CachedPrivateData(decoder(JSONObject(json)), Instant.parse(timestamp)), null)
+            DecodedChannel(CachedAccountChannel(decoder(JSONObject(json)), Instant.parse(timestamp)), null)
         } catch (error: Exception) {
             DecodedChannel(null, "Saved $channelName cache is malformed: ${error.message ?: "invalid data"}")
         }
