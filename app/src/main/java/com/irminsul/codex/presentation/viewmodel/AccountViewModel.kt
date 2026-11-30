@@ -135,7 +135,8 @@ class AccountViewModel(
         if (_uiState.value.snapshot?.identity?.uid == normalizedUid &&
             _uiState.value.intelligenceOverview != null
         ) return
-        if (_uiState.value.isExporting) return
+        if (_uiState.value.isExporting || retrievalJob?.isActive == true) return
+        if (restoreJob?.isActive == true) return
 
         restoreJob?.cancel()
         restoreJob = viewModelScope.launch {
@@ -277,6 +278,9 @@ class AccountViewModel(
             result.fold(
                 onSuccess = { export ->
                     if (!isCurrentSession(uid, generation)) return@fold
+                    if (export.snapshot.identity.uid != uid) {
+                        throw IllegalStateException("Retrieved account UID does not match the active session.")
+                    }
                     var persistenceError: String? = null
                     try {
                         if (!isCurrentSession(uid, generation)) return@fold
@@ -299,6 +303,7 @@ class AccountViewModel(
                     analyzeSnapshot(export.snapshot, uid, generation)
                 },
                 onFailure = { error ->
+                    if (error is CancellationException) throw error
                     if (isCurrentSession(uid, generation)) {
                         _uiState.update {
                             it.copy(
