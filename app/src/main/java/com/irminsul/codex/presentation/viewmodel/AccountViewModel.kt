@@ -65,6 +65,7 @@ class AccountViewModel(
     private var restoreJob: Job? = null
     private var retrievalJob: Job? = null
     private var privateDataJob: Job? = null
+    private var privateDataRefreshGeneration: Long = 0L
 
     /**
      * Starts a new account generation when identity changes. Cancellation is immediate;
@@ -86,6 +87,7 @@ class AccountViewModel(
         restoreJob?.cancel()
         retrievalJob?.cancel()
         privateDataJob?.cancel()
+        privateDataRefreshGeneration += 1
         restoreJob = null
         retrievalJob = null
         privateDataJob = null
@@ -223,6 +225,7 @@ class AccountViewModel(
             return
         }
         val generation = activateSession(normalizedUid)
+        val requestGeneration = ++privateDataRefreshGeneration
         privateDataJob?.cancel()
         privateDataJob = viewModelScope.launch {
             _uiState.update {
@@ -230,7 +233,7 @@ class AccountViewModel(
             }
             try {
                 val cached = coordinator.restore(normalizedUid)
-                if (!isCurrentSession(normalizedUid, generation)) return@launch
+                if (!isCurrentPrivateDataRequest(normalizedUid, generation, requestGeneration)) return@launch
                 if (cached != null && cached.uid != normalizedUid) {
                     throw IllegalStateException("Saved private data UID does not match the active account.")
                 }
@@ -307,6 +310,9 @@ class AccountViewModel(
             }
         }
     }
+
+    private fun isCurrentPrivateDataRequest(uid: String, session: Long, request: Long): Boolean =
+        isCurrentSession(uid, session) && privateDataRefreshGeneration == request
 
     private fun <T> CachedPrivateData<T>.asStale(message: String) = RetrievalChannelState(
         value = value,
