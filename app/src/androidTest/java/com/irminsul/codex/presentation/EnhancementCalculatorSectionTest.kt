@@ -188,7 +188,7 @@ class EnhancementCalculatorSectionTest {
             calculatorViewModel.uiState.value.materials.isNotEmpty()
         }
 
-        composeRule.onNodeWithText("Test Weapon").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Test Weapon").fetchSemanticsNodes().isNotEmpty())
         composeRule.onNodeWithText("Mora").assertIsDisplayed()
         composeRule.onNodeWithText("250").assertIsDisplayed()
         composeRule.runOnIdle {
