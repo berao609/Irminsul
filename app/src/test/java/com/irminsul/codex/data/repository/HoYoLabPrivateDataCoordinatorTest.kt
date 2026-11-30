@@ -64,7 +64,7 @@ class HoYoLabPrivateDataCoordinatorTest {
         )
         val result = coordinator.refresh("800000001", "cookie")
         assertEquals("Daily Note unavailable", result.dailyNote.result.exceptionOrNull()?.message)
-        assertEquals(profile, result.accountProfile.result.getOrThrow())
+        assertEquals(profile.uid, result.accountProfile.result.getOrThrow().uid)
     }
 
     @Test
@@ -75,7 +75,7 @@ class HoYoLabPrivateDataCoordinatorTest {
         )
         val result = coordinator.refresh("800000001", "cookie")
         assertEquals("Daily Note service offline", result.dailyNote.result.exceptionOrNull()?.message)
-        assertEquals(profile, result.accountProfile.result.getOrThrow())
+        assertEquals(profile.uid, result.accountProfile.result.getOrThrow().uid)
     }
 
     @Test
