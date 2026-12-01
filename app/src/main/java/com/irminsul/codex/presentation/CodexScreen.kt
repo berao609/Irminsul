@@ -20,6 +20,7 @@ import com.irminsul.codex.domain.assistant.AssistantContextSection
 import com.irminsul.codex.domain.assistant.CharacterDetailsAssistantContextProvider
 import com.irminsul.codex.domain.assistant.EnhancementCalculatorAssistantContextProvider
 import com.irminsul.codex.domain.assistant.EnhancementCalculatorWorkingState
+import com.irminsul.codex.domain.assistant.LineupSimulatorAssistantContextProvider
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -277,6 +278,22 @@ internal fun CodexScreen(
                         providers = listOf(provider)
                     )
                 }
+            }
+            selectedTab == CodexTab.TOOLS && !showEnhancementCalculator && showLineupSimulator -> {
+                val snapshot = accountExportState.snapshot
+                val provider = LineupSimulatorAssistantContextProvider(
+                    roster = snapshot?.characters ?: DataValue.Missing,
+                    sectionMetadata = snapshot?.sections?.get("characters"),
+                    selectedCharacterIds = selectedLineupCharacterIds
+                )
+                AssistantContextCompiler().compile(
+                    request = AssistantContextRequest(
+                        activeFeatureId = LineupSimulatorAssistantContextProvider.FEATURE_ID,
+                        activeDestination = "tools.lineup-simulator",
+                        requestedSections = setOf(AssistantContextSection.OWNED_ROSTER)
+                    ),
+                    providers = listOf(provider)
+                )
             }
             else -> null
         }
