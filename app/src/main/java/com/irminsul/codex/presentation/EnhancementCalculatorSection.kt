@@ -115,15 +115,15 @@ internal fun EnhancementCalculatorSection(
     }
     var pickerRequest by remember { mutableStateOf<CalculatorPickerRequest?>(null) }
     var selected by remember { mutableStateOf<EnhancementCatalogueEntry?>(null) }
-    var currentLevel by remember { mutableIntStateOf(1) }
-    var targetLevel by remember { mutableIntStateOf(90) }
-    var currentRank by remember { mutableIntStateOf(0) }
-    var normalCurrent by remember { mutableIntStateOf(1) }
-    var normalTarget by remember { mutableIntStateOf(1) }
-    var skillCurrent by remember { mutableIntStateOf(1) }
-    var skillTarget by remember { mutableIntStateOf(1) }
-    var burstCurrent by remember { mutableIntStateOf(1) }
-    var burstTarget by remember { mutableIntStateOf(1) }
+    val currentLevel = calculatorConfig.currentLevel
+    val targetLevel = calculatorConfig.targetLevel
+    val currentRank = calculatorConfig.currentAscensionRank
+    val normalCurrent = calculatorConfig.normalCurrent
+    val normalTarget = calculatorConfig.normalTarget
+    val skillCurrent = calculatorConfig.skillCurrent
+    val skillTarget = calculatorConfig.skillTarget
+    val burstCurrent = calculatorConfig.burstCurrent
+    val burstTarget = calculatorConfig.burstTarget
 
     val assistantWorkingState = EnhancementCalculatorWorkingState(
         page = page.name,
@@ -211,10 +211,10 @@ internal fun EnhancementCalculatorSection(
                     }
                 }
         }
-        currentLevel = (ownedLevel ?: 1).coerceIn(1, 90)
-        targetLevel = 90
-        val rankFloor = calculatorLevelCaps.indexOfFirst { currentLevel <= it }.coerceAtLeast(0)
-        val rankCeiling = if (currentLevel == calculatorLevelCaps[rankFloor]) {
+        val selectedCurrentLevel = (ownedLevel ?: 1).coerceIn(1, 90)
+        val selectedTargetLevel = 90
+        val rankFloor = calculatorLevelCaps.indexOfFirst { selectedCurrentLevel <= it }.coerceAtLeast(0)
+        val rankCeiling = if (selectedCurrentLevel == calculatorLevelCaps[rankFloor]) {
             (rankFloor + 1).coerceAtMost(6)
         } else rankFloor
         val accountAscensionRank = when (entry.subjectType) {
@@ -229,27 +229,24 @@ internal fun EnhancementCalculatorSection(
                     }
                 }
         }
-        currentRank = (accountAscensionRank ?: rankFloor).coerceIn(rankFloor, rankCeiling)
+        val selectedCurrentRank = (accountAscensionRank ?: rankFloor).coerceIn(rankFloor, rankCeiling)
         val skills = characters.firstOrNull { it.id.toString() == entry.id }?.skills.orEmpty()
-        normalCurrent = skills.firstOrNull { it.type == 1 }?.level?.coerceIn(1, 10) ?: 1
-        skillCurrent = skills.firstOrNull { it.type == 2 }?.level?.coerceIn(1, 10) ?: 1
-        burstCurrent = skills.firstOrNull { it.type == 3 }?.level?.coerceIn(1, 10) ?: 1
-        normalTarget = 10
-        skillTarget = 10
-        burstTarget = 10
+        val selectedNormalCurrent = skills.firstOrNull { it.type == 1 }?.level?.coerceIn(1, 10) ?: 1
+        val selectedSkillCurrent = skills.firstOrNull { it.type == 2 }?.level?.coerceIn(1, 10) ?: 1
+        val selectedBurstCurrent = skills.firstOrNull { it.type == 3 }?.level?.coerceIn(1, 10) ?: 1
         dispatchConfig(
             EnhancementCalculatorConfigAction.SelectItem(
                 itemId = entry.id,
                 subject = if (entry.subjectType == EnhancementSubjectType.CHARACTER) EnhancementCalculatorConfig.SubjectType.CHARACTER else EnhancementCalculatorConfig.SubjectType.WEAPON,
-                currentLevel = currentLevel,
-                targetLevel = targetLevel,
-                ascensionRank = currentRank,
-                normalCurrent = normalCurrent,
-                normalTarget = normalTarget,
-                skillCurrent = skillCurrent,
-                skillTarget = skillTarget,
-                burstCurrent = burstCurrent,
-                burstTarget = burstTarget
+                currentLevel = selectedCurrentLevel,
+                targetLevel = selectedTargetLevel,
+                ascensionRank = selectedCurrentRank,
+                normalCurrent = selectedNormalCurrent,
+                normalTarget = 10,
+                skillCurrent = selectedSkillCurrent,
+                skillTarget = 10,
+                burstCurrent = selectedBurstCurrent,
+                burstTarget = 10
             )
         )
         calculatorViewModel.clearResult()
