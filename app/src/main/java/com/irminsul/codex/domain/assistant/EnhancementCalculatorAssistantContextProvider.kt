@@ -153,7 +153,11 @@ class EnhancementCalculatorAssistantContextProvider(
                     ownerId = FEATURE_ID,
                     source = domainSource(capturedAt, "enhancement-calculator.local-material-inventory"),
                     state = state,
-                    message = workingState.inventoryIssue ?: if (workingState.materials.isEmpty()) {\n                        "The calculated plan contains no material rows, so inventory is not applicable."\n                    } else {\n                        "No owned-material quantities have been loaded."\n                    }
+                    message = workingState.inventoryIssue ?: if (workingState.materials.isEmpty()) {
+                        "The calculated plan contains no material rows, so inventory is not applicable."
+                    } else {
+                        "No owned-material quantities have been loaded."
+                    }
                 )
             } else {
                 AssistantContextContribution(
