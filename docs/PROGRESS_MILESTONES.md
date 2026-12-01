@@ -96,7 +96,7 @@ The ranges in the first column preserve the original milestone identifiers. Each
 
 **Implementation baseline:** Re-anchor to current `main` before each task. The former `ui/batch-10-hoyolab-chronicle-calculator` branch is superseded and must not be used as the implementation baseline.
 
-**Approved appearance decisions:** One semantic theme system with Light/Dark palettes and Dawn/Day/Sunset/Night time atmospheres. Modes: System (default), Light, Dark, and optional Time-adaptive. Local-time boundaries: Dawn 05:00–07:00, Day 07:00–17:00, Sunset 17:00–19:00, Night 19:00–05:00. Refresh on launch/resume, at the next boundary while active, and after local-time/time-zone changes. Preserve semantic game identity colors. Exact palette values and atmosphere-to-Light/Dark mapping remain to be specified before implementation.
+**Approved appearance decisions:** One semantic theme system with Light/Dark palettes and Dawn/Day/Sunset/Night time atmospheres. Modes: System (default, follows Android and does not time-switch), Light, Dark, and optional Time-adaptive. Owner-approved mapping (2026-12-01): Dawn 05:00–07:00 = Light; Day 07:00–17:00 = Light; Sunset 17:00–19:00 = Dark; Night 19:00–05:00 = Dark. Refresh on launch/resume, schedule the next local boundary while active, and respond to clock/date/time-zone changes. At exact boundaries, the new interval is active. Dawn/Day share the Light palette; Sunset/Night share the Dark palette. No separate atmosphere tint values are approved. Preserve semantic game identity colors. Exact semantic palette values are consolidated in UI Design Instructions §5.1; token/component baselines and provenance/destination inventories are in §16.
 
 **Phases and status:**
 1. **Reference and Design-System Reconstruction** — direction approved; detailed semantic token/component specification, provenance mapping, and destination/behavior inventory still to be consolidated. Exit gate is not yet closed.
@@ -110,7 +110,7 @@ See `docs/Irminsul Codex UI Design Instructions.md` §16 for the full scope, spe
 
 **Protected requirements:** Preserve security, privacy, credential protection, account isolation, data integrity, deterministic calculations, and honest data states. Label design properties as Observed, Inferred, or New design. Do not fabricate account/game data, assets, or material costs. Candidate cost data remains clearly identified. Keep Real-Time Notes on Home only. Existing roster preferences (no rarity filter, no user-controlled sorting, newest-first release order) remain unless deliberately revised.
 
-**Next action:** Finish the Phase 1 design-system record and close its exit gate. Do not start Phase 2 implementation until the approved semantic palette/theme mapping, component/token specification, reference provenance map, and destination/behavior inventory are recorded. Do not repeat completed work or resume paused Agent Reliability Phase 3.
+**Next action:** Obtain owner review of the consolidated Phase 1 design specification in UI Design Instructions §16, especially the proposed typography role mapping and any new-design component choices. The approved theme mapping, palette baseline, reference provenance map, destination/behavior inventory, and implementation decision are now recorded. Close Phase 1 only after the owner accepts or resolves the remaining proposals; do not start Phase 2 implementation before then. Do not repeat completed work or resume paused Agent Reliability Phase 3.
 
 ### Agent Reliability Phase 3
 
