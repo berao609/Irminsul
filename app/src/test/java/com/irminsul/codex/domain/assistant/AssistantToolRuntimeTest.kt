@@ -79,6 +79,20 @@ class AssistantToolRuntimeTest {
     }
 
     @Test
+    fun dispatchRejectsUnschematizedNestedArguments() {
+        val result = dispatcher().dispatch(
+            call(arguments = objectValue(
+                "selectionId" to number("7"),
+                "nested" to objectValue("unvalidated" to string("value"))
+            )),
+            allowedPolicy()
+        )
+
+        assertEquals(AssistantToolDispatchStatus.INVALID_ARGUMENTS, result.status)
+        assertTrue(result.message.contains("Unknown argument"))
+    }
+
+    @Test
     fun dispatchRejectsNumericArgumentsOutsideDeclaredBounds() {
         val result = dispatcher().dispatch(
             call(arguments = objectValue("selectionId" to number("101"))),
