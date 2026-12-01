@@ -84,6 +84,52 @@ class CodexBottomNavigationBarTest {
         }
     }
 
+
+    @Test
+    fun nestedDestinationLayoutRendersTitleContentAndBackAction() {
+        var wentBack = false
+
+        composeRule.setContent {
+            MaterialTheme {
+                CodexNestedDestinationLayout(
+                    title = "Settings",
+                    onBack = { wentBack = true }
+                ) {
+                    androidx.compose.material3.Text("AI provider & privacy")
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("AI provider & privacy").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(true, wentBack)
+        }
+    }
+
+    @Test
+    fun accountSettingsRetainsPrimaryNavigation() {
+        val state = AppNavigationState()
+            .navigateAccount(AccountDestination.SETTINGS)
+            .selectTab(CodexTab.ACCOUNT)
+
+        composeRule.setContent {
+            MaterialTheme {
+                CodexPrimaryNavigationBar(
+                    navigationState = state,
+                    onTabSelected = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Home").assertIsDisplayed()
+        composeRule.onNodeWithText("Visuals").assertIsDisplayed()
+        composeRule.onNodeWithText("Tools").assertIsDisplayed()
+        composeRule.onNodeWithText("Account").assertIsDisplayed().assertIsSelected()
+    }
+
     @Test
     fun expandedCharacterDetailsHidesPrimaryNavigation() {
         val state = AppNavigationState()

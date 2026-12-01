@@ -361,37 +361,31 @@ internal fun CodexScreen(
                 is DataValue.Stale -> value.value
                 else -> emptyList()
             }
-            Column(Modifier.fillMaxSize().padding(innerPadding)) {
-                CodexDestinationHeader(
-                    title = "Enhancement Calculator",
-                    onBack = { navigationState = navigationState.back() },
-                    onOpenAi = ::openAiAssistant
+            CodexNestedDestinationLayout(
+                modifier = Modifier.padding(innerPadding),
+                title = "Enhancement Calculator",
+                onBack = { navigationState = navigationState.back() },
+                onOpenAi = ::openAiAssistant
+            ) {
+                EnhancementCalculatorSection(
+                    characters = toolsCharacters,
+                    catalogueViewModel = enhancementCatalogueViewModel,
+                    calculatorViewModel = enhancementCalculatorViewModel,
+                    onWorkingStateChanged = { enhancementCalculatorWorkingState = it },
+                    onAssistantDispatcherChanged = { enhancementCalculatorAssistantDispatcher = it }
                 )
-                Column(
-                    Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)
-                ) {
-                    EnhancementCalculatorSection(characters = toolsCharacters, catalogueViewModel = enhancementCatalogueViewModel, calculatorViewModel = enhancementCalculatorViewModel, onWorkingStateChanged = { enhancementCalculatorWorkingState = it }, onAssistantDispatcherChanged = { enhancementCalculatorAssistantDispatcher = it })
-                }
             }
         } else if (
             selectedTab == CodexTab.ACCOUNT &&
             navigationState.currentAccountDestination == AccountDestination.SETTINGS
         ) {
-            Column(Modifier.fillMaxSize().padding(innerPadding)) {
-                CodexDestinationHeader(
-                    title = "Settings",
-                    onBack = { navigationState = navigationState.back() }
-                )
-                Column(
-                    Modifier.fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Text("AI provider & privacy", style = MaterialTheme.typography.titleLarge)
-                    AssistantProviderSettingsSection(viewModel = assistantProviderSettingsViewModel)
-                }
+            CodexNestedDestinationLayout(
+                modifier = Modifier.padding(innerPadding),
+                title = "Settings",
+                onBack = { navigationState = navigationState.back() }
+            ) {
+                Text("AI provider & privacy", style = MaterialTheme.typography.titleLarge)
+                AssistantProviderSettingsSection(viewModel = assistantProviderSettingsViewModel)
             }
         } else if (selectedTab == CodexTab.VISUALS) {
             VisualsSection(
