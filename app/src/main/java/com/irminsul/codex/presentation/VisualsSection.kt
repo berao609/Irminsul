@@ -44,6 +44,7 @@ internal fun VisualsSection(
     destination: VisualsDestination,
     onNavigate: (VisualsDestination) -> Unit,
     onBack: () -> Unit,
+    onOpenAi: () -> Unit,
     snapshot: AccountSnapshot?,
     intelligenceOverview: AccountIntelligenceOverview?,
     isExporting: Boolean,
@@ -61,9 +62,11 @@ internal fun VisualsSection(
     val saveableStateHolder = rememberSaveableStateHolder()
     saveableStateHolder.SaveableStateProvider(destination.name) {
         Column(modifier = modifier) {
-            if (destination != VisualsDestination.OVERVIEW) {
-                VisualsPageHeader(title = destination.title, onBack = onBack)
-            }
+            VisualsPageHeader(
+                title = if (destination == VisualsDestination.OVERVIEW) "Visuals" else destination.title,
+                onBack = if (destination == VisualsDestination.OVERVIEW) null else onBack,
+                onOpenAi = if (destination.isFullScreen) null else onOpenAi
+            )
             Column(
                 modifier = Modifier.fillMaxSize()
                     .verticalScroll(rememberScrollState())
@@ -256,16 +259,32 @@ internal fun VisualsSection(
 }
 
 @Composable
-private fun VisualsPageHeader(title: String, onBack: () -> Unit) {
+private fun VisualsPageHeader(
+    title: String,
+    onBack: (() -> Unit)?,
+    onOpenAi: (() -> Unit)?
+) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        IconButton(onClick = onBack) {
-            AppIcon(AppIconName.BACK, contentDescription = "Back")
+        if (onBack != null) {
+            IconButton(onClick = onBack) {
+                AppIcon(AppIconName.BACK, contentDescription = "Back")
+            }
         }
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold
+        )
+        if (onOpenAi != null) {
+            IconButton(onClick = onOpenAi) {
+                AppIcon(AppIconName.AI_ASSISTANT, contentDescription = "Open AI assistant")
+            }
+        }
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
