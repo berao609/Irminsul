@@ -60,11 +60,11 @@ internal fun CodexScreen(
     val showEnhancementCalculator =
         navigationState.currentToolsDestination == ToolsDestination.ENHANCEMENT_CALCULATOR
     var showAiSheet by remember { mutableStateOf(false) }
-    var showLineupSimulator by remember { mutableStateOf(false) }
-    var selectedLineupCharacterIds by remember { mutableStateOf(emptyList<Int>()) }
+    var showLineupSimulator by rememberSaveable { mutableStateOf(false) }
+    var selectedLineupCharacterIds by rememberSaveable { mutableStateOf(emptyList<Int>()) }
     val aiSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var showAllRecommendations by remember { mutableStateOf(false) }
-    var selectedCharacterId by remember { mutableStateOf<Int?>(null) }
+    var showAllRecommendations by rememberSaveable { mutableStateOf(false) }
+    var selectedCharacterId by rememberSaveable { mutableStateOf<Int?>(null) }
 
     val dailyNoteChannel = accountExportState.dailyNoteChannel
     val accountProfileChannel = accountExportState.accountProfileChannel
