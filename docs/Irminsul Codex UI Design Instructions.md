@@ -147,17 +147,6 @@ Use the blue accent for primary actions, active navigation, selected controls, f
 - Ensure text, icons, disabled states, focus, selection, and light system bars remain legible in the current fixed Light appearance.
 - Do not use separate feature palettes to silently override global app chrome.
 
-### 5.6 Planned UI Revamp Batch 11 — Time-Adaptive Theme
-
-**Status:** Proposal only; not implemented.
-
-- Replace the temporary fixed Light appearance with automatic local-time palettes inspired by Genshin Impact's loading-screen atmosphere.
-- Proposed visual periods: dawn, day, sunset, and night. Exact time boundaries remain open for design review.
-- Use centralized semantic palettes and smooth transitions while preserving fixed game-identity colors such as character rarity and elemental colors.
-- Recalculate on app launch and foreground resume, and handle the next period boundary while the app remains open.
-- Keep the time-period resolver deterministic and independently unit-tested before Compose integration.
-- Do not add a manual Light/Dark/System selector unless separately approved.
-
 ### 5.3 Archival Gold Retirement
 
 Archival Gold (#D3BC8E dark / #8E6E35 light) is no longer the global app accent. Remove its use from global primary, secondary, active-navigation, focus, and generic selected-state roles during the theme migration.
@@ -180,6 +169,17 @@ Gold remains valid where it carries Genshin meaning or is part of a faithful con
 - Use permitted, curated assets when available. Do not approximate official Genshin marks with custom drawing if an appropriate permitted asset exists.
 - Review provenance, license, and permission before introducing third-party assets. A visible URL or captured screenshot is not redistribution permission.
 - Static assets should use Android-supported resource formats. Do not add an SVG renderer or dependency without checking existing support and getting approval when needed.
+
+### 5.6 Planned UI Revamp Batch 11 — Time-Adaptive Theme
+
+**Status:** Proposal only; not implemented.
+
+- Replace the temporary fixed Light appearance with automatic local-time palettes inspired by Genshin Impact's loading-screen atmosphere.
+- Proposed visual periods: dawn, day, sunset, and night. Exact time boundaries remain open for design review.
+- Use centralized semantic palettes and smooth transitions while preserving fixed game-identity colors such as character rarity and elemental colors.
+- Recalculate on app launch and foreground resume, and handle the next period boundary while the app remains open.
+- Keep the time-period resolver deterministic and independently unit-tested before Compose integration.
+- Do not add a manual Light/Dark/System selector unless separately approved.
 
 ## 6. Typography and Data Presentation
 
