@@ -281,6 +281,35 @@ class AssistantToolRuntimeTest {
     }
 
     @Test
+    fun unexpectedHandlerExceptionIsSanitized() {
+        val result = dispatcher(handler = object : AssistantToolHandler {
+            override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                throw IllegalStateException("provider key must not be exposed")
+            }
+        }).dispatch(call(), allowedPolicy())
+
+        assertEquals(AssistantToolDispatchStatus.EXECUTION_FAILED, result.status)
+        assertEquals("The action failed unexpectedly.", result.message)
+        assertFalse(result.message.contains("provider key"))
+    }
+
+    @Test
+    fun cancellationIsPropagatedInsteadOfConvertedToFailure() {
+        var propagated = false
+        try {
+            dispatcher(handler = object : AssistantToolHandler {
+                override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                    throw java.util.concurrent.CancellationException("cancel")
+                }
+            }).dispatch(call(), allowedPolicy())
+        } catch (_: java.util.concurrent.CancellationException) {
+            propagated = true
+        }
+
+        assertTrue(propagated)
+    }
+
+    @Test
     fun duplicateToolIdsAreRejectedAtRegistryConstruction() {
         val registration = registration()
         expectIllegalArgument {
