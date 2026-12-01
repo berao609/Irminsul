@@ -13,6 +13,11 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.draw.clip
 import com.irminsul.codex.domain.model.DataValue
+import com.irminsul.codex.domain.assistant.AssistantContextCompiler
+import com.irminsul.codex.domain.assistant.AssistantContextEnvelope
+import com.irminsul.codex.domain.assistant.AssistantContextRequest
+import com.irminsul.codex.domain.assistant.AssistantContextSection
+import com.irminsul.codex.domain.assistant.CharacterDetailsAssistantContextProvider
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -60,6 +65,7 @@ internal fun CodexScreen(
     val showEnhancementCalculator =
         navigationState.currentToolsDestination == ToolsDestination.ENHANCEMENT_CALCULATOR
     var showAiSheet by remember { mutableStateOf(false) }
+    var assistantContext by remember { mutableStateOf<AssistantContextEnvelope?>(null) }
     var showLineupSimulator by rememberSaveable { mutableStateOf(false) }
     var selectedLineupCharacterIds by rememberSaveable { mutableStateOf(emptyList<Int>()) }
     val aiSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -234,6 +240,32 @@ internal fun CodexScreen(
 
     val isInitialSignIn = selectedTab == CodexTab.HOME && (uid.isBlank() || cookie.isBlank())
 
+    fun openAiAssistant() {
+        assistantContext = if (
+            selectedTab == CodexTab.VISUALS &&
+            navigationState.currentVisualsDestination == VisualsDestination.CHARACTER_DETAILS
+        ) {
+            val snapshot = accountExportState.snapshot
+            val provider = CharacterDetailsAssistantContextProvider(
+                characters = snapshot?.characters ?: DataValue.Missing,
+                sectionMetadata = snapshot?.sections?.get("characters"),
+                selectedCharacterId = selectedCharacterId
+            )
+            AssistantContextCompiler().compile(
+                request = AssistantContextRequest(
+                    activeFeatureId = CharacterDetailsAssistantContextProvider.FEATURE_ID,
+                    activeDestination = "visuals.character-details",
+                    requestedSections = setOf(AssistantContextSection.CHARACTER_BUILD)
+                ),
+                providers = listOf(provider)
+            )
+        } else {
+            null
+        }
+        showAiSheet = true
+    }
+
+
     fun navigateVisuals(destination: VisualsDestination) {
         navigationState = navigationState.navigateVisuals(destination)
     }
@@ -321,7 +353,7 @@ internal fun CodexScreen(
                 destination = visualsBackStack.last(),
                 onNavigate = ::navigateVisuals,
                 onBack = ::backFromVisuals,
-                onOpenAi = { showAiSheet = true },
+                onOpenAi = ::openAiAssistant,
                 snapshot = accountExportState.snapshot,
                 intelligenceOverview = accountExportState.intelligenceOverview,
                 isExporting = accountExportState.isExporting,
@@ -348,7 +380,7 @@ internal fun CodexScreen(
                     title = if (selectedTab == CodexTab.HOME) "Irminsul Codex" else selectedTab.label,
                     uid = uid,
                     serverName = if (uid.isNotBlank()) GenshinServer.fromUid(uid) else null,
-                    onOpenAi = { showAiSheet = true }
+                    onOpenAi = ::openAiAssistant
                 )
 
                 AccountSection(
@@ -470,6 +502,7 @@ internal fun CodexScreen(
         if (showAiSheet) {
             AiAssistantSheet(
                 sheetState = aiSheetState,
+                context = assistantContext,
                 onDismiss = { showAiSheet = false }
             )
         }
