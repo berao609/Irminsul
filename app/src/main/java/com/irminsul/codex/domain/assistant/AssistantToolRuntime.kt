@@ -11,9 +11,7 @@ enum class AssistantToolValueType {
     STRING,
     INTEGER,
     NUMBER,
-    BOOLEAN,
-    OBJECT,
-    ARRAY
+    BOOLEAN
 }
 
 data class AssistantToolParameter(
@@ -316,8 +314,6 @@ class AssistantToolDispatcher(
                 AssistantToolValueType.INTEGER -> (value as? StructuredData.NumberValue)?.value?.toLongOrNull() != null
                 AssistantToolValueType.NUMBER -> (value as? StructuredData.NumberValue)?.value?.toBigDecimalOrNull() != null
                 AssistantToolValueType.BOOLEAN -> value is StructuredData.BooleanValue
-                AssistantToolValueType.OBJECT -> value is StructuredData.ObjectValue
-                AssistantToolValueType.ARRAY -> value is StructuredData.ArrayValue
             }
             if (!typeMatches) return "Argument '${parameter.name}' must be ${parameter.type.name.lowercase()}."
 
