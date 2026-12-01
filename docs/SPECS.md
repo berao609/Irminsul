@@ -532,10 +532,15 @@ The project owner approved the whole-app modernization direction and Phase 1 app
 - Preserve Genshin rarity, element, region, and game-mode identity colors across themes.
 - Phase 1 exit gate closed on 2026-12-01 after owner approval of the consolidated design specification, atmosphere mapping, and typography role mapping. Phase 2 may proceed. Do not treat this as approval for implementation beyond the active phase.
 
-**Navigation decision status**
-- The current source has Home, Visuals, Tools, and Account destinations plus a centered AI entry action; Settings is not a standalone destination.
-- Earlier M54 documentation describes a three-destination arrangement. The modernization supersedes that arrangement as an assumed implementation target. Phase 2 must review navigation from the whole-app workflow and decide the final destination structure.
-- The AI entry remains a UI entry point only; do not imply provider setup, message sending, or AI responses work until implemented.
+**Phase 2 navigation and AI direction**
+- The verified current source has Home, Visuals, Tools, and Account destinations plus a centered AI action. Settings is not a standalone destination.
+- The owner approved a persistent floating AI entry point, separate from bottom navigation, on 2026-12-01. The assistant must be screen-aware through explicit structured app context, not UI scraping or screenshot capture.
+- The recommended shell has four evenly distributed primary destinations: Home, Visuals, Tools, and Account. No reserved or placeholder navigation slot.
+- The recommended Settings entry is a shared app-bar action. Account remains a primary destination and must not be duplicated in the app bar.
+- Ordinary nested destinations retain bottom navigation, independent per-tab stacks, and consistent app/system Back behavior. Full-screen/system/modal exceptions must be justified.
+- AI may use relevant account facts and deterministic results beyond the currently visible screen, while preserving stale/partial/missing states and excluding all authentication secrets. External provider use requires configuration and consent.
+- The floating entry and chat shell do not imply that provider setup, message sending, or AI responses are active.
+- The floating AI direction is owner-approved. The remaining shell details are the Phase 2 recommended contract and require owner confirmation before source implementation.
 - Real-Time Notes remain Home-only. Existing roster decisions remain: no rarity filter, no user-controlled sorting, newest-first release order.
 
 This approved direction does not claim that Phase 1's detailed token/component specification or implementation is complete. Phase 1 must close its documented exit gate before Phase 2 implementation begins.
