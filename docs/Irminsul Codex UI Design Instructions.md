@@ -559,11 +559,18 @@ Retain Kotlin/Jetpack Compose as the preferred baseline. The available reference
 - Let AI request relevant supporting account facts and deterministic domain results beyond the active screen when the task requires them.
 - Add a capability boundary for supported assistant actions. Route actions through existing application/domain functions, require confirmation for consequential or persistent changes, and report action failures honestly.
 - Preserve security: exclude HoYoLAB credentials, provider keys, session headers, and other secrets from context and logs. External provider use requires user configuration and consent.
-- Establish remaining shared app-bar behavior, nested Back behavior, independent per-tab navigation state, and the exact AI invocation affordance after owner confirmation.
+- AI invocation is screen-aware and non-interruptive:
+  - On ordinary screens, expose a compact AI action in the app bar when it fits without displacing important screen actions.
+  - When the app bar is unsuitable, provide a feature-owned contextual entry point in a non-obstructive location.
+  - In full-screen viewers and interactive experiences, hide the AI entry by default. A secondary entry is allowed only when it does not cover content, controls, gestures, or the primary task.
+  - Never force a persistent floating button, overlay, reserved navigation slot, or layout interruption to expose AI.
+  - Opening and closing the assistant must preserve and restore the exact working state, including selections, inputs, scroll/viewport, and in-progress tool configuration where supported.
+  - All entry points invoke the same assistant and shared context compiler; entry-point placement must not create separate AI integrations.
+- Finalize remaining shared app-bar behavior, nested Back behavior, and independent per-tab navigation state after owner confirmation.
 - Integrate the approved semantic theme system, edge-to-edge behavior, system insets, accessibility, keyboard avoidance, and responsive foundations.
 - Keep provider configuration, consent, context transport, and message/response workflows explicitly inactive until implemented.
 
-**Phase 2 design status:** The on-demand context-aware assistant architecture, app-title placement (Home only), and Settings placement (Account only) are owner-approved. The four-destination shell, detailed navigation behavior, and exact invocation affordance remain subject to owner confirmation before implementation.
+**Phase 2 design status:** The on-demand context-aware assistant architecture, app-title placement (Home only), Settings placement (Account only), and screen-aware/non-interruptive AI invocation rules are owner-approved. Ordinary screens use a compact app-bar action where suitable; feature-specific contextual entry points are allowed where the app bar is unsuitable; full-screen experiences hide AI by default or use only a non-obstructive secondary entry. Assistant open/close must preserve and restore working state. The four-destination shell and detailed nested navigation behavior remain subject to owner confirmation before implementation.
 
 **Exit gate:** The owner-approved shell contract is implemented; all required destinations and nested navigation work; AI entry placement is safe and context is structured/privacy-bounded; Settings is reachable; theme, insets, accessibility, and state ownership are integrated; focused functional and regression tests pass.
 
