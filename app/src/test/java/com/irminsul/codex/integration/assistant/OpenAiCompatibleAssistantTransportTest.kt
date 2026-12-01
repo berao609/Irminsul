@@ -59,7 +59,7 @@ class OpenAiCompatibleAssistantTransportTest {
     @Test
     fun sendsAuthenticatedChatCompletionRequestAndParsesToolCalls() = runBlocking {
         server.enqueue(MockResponse().setBody(
-            """{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call-1","type":"function","function":{"name":"test.action","arguments":"{\"item_id\":\"42\"}"}}]},"finish_reason":"tool_calls"}]}"""
+            """{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call-1","type":"function","function":{"name":"tool_0","arguments":"{\"item_id\":\"42\"}"}}]},"finish_reason":"tool_calls"}]}"""
         ))
 
         val result = transport.send(request())
@@ -83,6 +83,7 @@ class OpenAiCompatibleAssistantTransportTest {
         assertEquals("system", body.getJSONArray("messages").getJSONObject(0).getString("role"))
         assertTrue(body.getJSONArray("messages").getJSONObject(0).getString("content").contains("character_level"))
         assertEquals("function", body.getJSONArray("tools").getJSONObject(0).getString("type"))
+        assertEquals("tool_0", body.getJSONArray("tools").getJSONObject(0).getJSONObject("function").getString("name"))
     }
 
     @Test

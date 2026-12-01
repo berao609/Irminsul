@@ -152,7 +152,7 @@ class OpenAiCompatibleAssistantTransport(
         }
 
         return try {
-            parseResponse(httpResponse.body)
+            parseResponse(httpResponse.body, request.tools)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -229,7 +229,7 @@ class OpenAiCompatibleAssistantTransport(
                                 .put("id", call.callId)
                                 .put("type", "function")
                                 .put("function", JSONObject()
-                                    .put("name", call.toolId)
+                                    .put("name", providerToolName(request.tools.indexOfFirst { it.id == call.toolId }))
                                     .put("arguments", structuredObjectToJson(call.arguments).toString())))
                         }
                         item.put("tool_calls", calls)
@@ -248,7 +248,9 @@ class OpenAiCompatibleAssistantTransport(
             .put("max_tokens", MAX_COMPLETION_TOKENS)
         if (request.tools.isNotEmpty()) {
             val tools = JSONArray()
-            request.tools.forEach { tools.put(toolDefinitionToJson(it)) }
+            request.tools.forEachIndexed { index, definition ->
+                tools.put(toolDefinitionToJson(definition, index))
+            }
             result.put("tools", tools)
             result.put("tool_choice", "auto")
         }
@@ -279,10 +281,10 @@ class OpenAiCompatibleAssistantTransport(
         .put("assumptions", JSONArray().apply { section.assumptions.forEach { put(it) } })
         .putNullable("message", section.message)
 
-    private fun toolDefinitionToJson(definition: AssistantToolDefinition) = JSONObject()
+    private fun toolDefinitionToJson(definition: AssistantToolDefinition, index: Int) = JSONObject()
         .put("type", "function")
         .put("function", JSONObject()
-            .put("name", definition.id)
+            .put("name", providerToolName(index))
             .put("description", definition.description)
             .put("parameters", JSONObject()
                 .put("type", "object")
@@ -329,7 +331,10 @@ class OpenAiCompatibleAssistantTransport(
         .put("message", message.outcome.message)
         .put("output", message.outcome.output?.let(::structuredObjectToJson) ?: JSONObject.NULL)
 
-    private fun parseResponse(body: String): AssistantTransportResult {
+    private fun parseResponse(
+        body: String,
+        registeredTools: List<AssistantToolDefinition>
+    ): AssistantTransportResult {
         val root = JSONObject(body)
         val choices = root.optJSONArray("choices")
             ?: throw JSONException("Missing choices.")
@@ -353,7 +358,11 @@ class OpenAiCompatibleAssistantTransport(
             val parsedArguments = JSONObject(rawArguments)
             AssistantToolCall(
                 callId = item.getString("id"),
-                toolId = function.getString("name"),
+                toolId = function.getString("name").removePrefix(TOOL_NAME_PREFIX)
+                    .toIntOrNull()
+                    ?.takeIf { it in registeredTools.indices }
+                    ?.let { registeredTools[it].id }
+                    ?: UNREGISTERED_TOOL_ID,
                 arguments = jsonObjectToStructured(parsedArguments)
             )
         }
@@ -389,6 +398,9 @@ class OpenAiCompatibleAssistantTransport(
     private fun JSONObject.putNullable(key: String, value: String?): JSONObject =
         put(key, value ?: JSONObject.NULL)
 
+    private fun providerToolName(index: Int): String =
+        if (index >= 0) TOOL_NAME_PREFIX + index else UNREGISTERED_TOOL_NAME
+
     private fun failure(kind: AssistantTransportFailureKind, message: String) =
         AssistantTransportResult.Failure(AssistantTransportFailure(kind, message))
 
@@ -398,6 +410,9 @@ class OpenAiCompatibleAssistantTransport(
         const val MAX_REQUEST_BYTES = 262_144
         const val MAX_RESPONSE_BYTES = 1_048_576L
         const val MAX_COMPLETION_TOKENS = 2048
+        private const val TOOL_NAME_PREFIX = "tool_"
+        private const val UNREGISTERED_TOOL_NAME = "tool_unregistered"
+        private const val UNREGISTERED_TOOL_ID = "unregistered.provider.tool"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
