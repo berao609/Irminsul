@@ -59,7 +59,7 @@ See PROGRESS_MILESTONES.md, Milestones 116 and 118–121, for implementation sli
 
 ## 3. Phase 3 — Feature-level verification
 
-**Status:** Partially implemented; paused while UI Revamp Batch 10 is the active development task.
+**Status:** Partially implemented; paused. UI Revamp Batch 10 is the next active product workstream after documentation reconciliation.
 
 The purpose is to distinguish unit, repository, instrumentation, Compose UI, manual runtime, and physical-device evidence. A passing lower-layer test does not establish screen-level behavior.
 
@@ -109,6 +109,6 @@ Do not create a separate correction-management system.
 
 ## 5. Current disposition
 
-Phase 1 and Phase 2 are complete and merged. Phase 3 has initial Compose coverage but remains incomplete. It is paused while UI Revamp Batch 10 is the active task.
+Phase 1 and Phase 2 are complete and merged. Phase 3 has initial Compose coverage but remains incomplete and paused. UI Revamp Batch 10 is the next active product workstream after documentation reconciliation.
 
 Do not resume this initiative, change its priority, or change repository settings without the required user authorization. When resumed, start at the Character Showcase verification target. Retrieve current source and CI evidence first; do not rely on this plan as proof that old test coverage or CI status is still current.
