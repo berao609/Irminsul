@@ -191,16 +191,22 @@ internal fun EnhancementCalculatorSection(
         },
         inventoryIssue = calculationState.inventoryIssue
     )
+    val assistantDispatcher = remember {
+        AssistantToolDispatcher(
+            AssistantToolRegistry(
+                EnhancementCalculatorAssistantToolFactory.create(
+                    currentState = { calculatorConfig },
+                    updateState = { updated ->
+                        calculatorConfig = updated
+                        calculatorViewModel.clearResult()
+                    }
+                )
+            )
+        )
+    }
     SideEffect {
         onWorkingStateChanged(assistantWorkingState)
-        val registrations = EnhancementCalculatorAssistantToolFactory.create(
-            currentState = { calculatorConfig },
-            updateState = { updated ->
-                calculatorConfig = updated
-                calculatorViewModel.clearResult()
-            }
-        )
-        onAssistantDispatcherChanged(AssistantToolDispatcher(AssistantToolRegistry(registrations)))
+        onAssistantDispatcherChanged(assistantDispatcher)
     }
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { onAssistantDispatcherChanged(null) }
