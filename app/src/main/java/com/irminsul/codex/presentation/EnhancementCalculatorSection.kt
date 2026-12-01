@@ -36,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.irminsul.codex.data.catalogue.BundledEnhancementCatalogueRepository
+import com.irminsul.codex.domain.assistant.EnhancementCalculatorWorkingState
 import com.irminsul.codex.data.catalogue.EnhancementCatalogueEntry
 import com.irminsul.codex.data.catalogue.EnhancementSubjectType
 import com.irminsul.codex.domain.model.CharacterSnapshot
@@ -79,13 +81,14 @@ private val calculatorLevelCaps = listOf(20, 40, 50, 60, 70, 80, 90)
 internal fun EnhancementCalculatorSection(
     characters: List<CharacterSnapshot>,
     catalogueViewModel: EnhancementCatalogueViewModel,
-    calculatorViewModel: EnhancementCalculatorViewModel
+    calculatorViewModel: EnhancementCalculatorViewModel,
+    onWorkingStateChanged: (EnhancementCalculatorWorkingState) -> Unit
 ) {
     val catalogueState by catalogueViewModel.uiState.collectAsStateWithLifecycle()
     val calculationState by calculatorViewModel.uiState.collectAsStateWithLifecycle()
     val calculating = calculationState.isCalculating
     val result = remember(calculationState) {
-        if (calculationState.isCalculating || calculationState.materials.isEmpty() && calculationState.issue == null) null
+        if (calculationState.isCalculating || !calculationState.hasCalculated) null
         else CalculatorResult(calculationState.materials.map { CalculatorMaterial(it.id, it.name, it.required, it.iconUrl, it.fallbackIconUrl, it.rarity) }, calculationState.issue)
     }
     var page by remember { mutableStateOf(CalculatorPage.CHOOSE_TYPE) }
@@ -105,6 +108,53 @@ internal fun EnhancementCalculatorSection(
     var skillTarget by remember { mutableIntStateOf(1) }
     var burstCurrent by remember { mutableIntStateOf(1) }
     var burstTarget by remember { mutableIntStateOf(1) }
+
+    val assistantWorkingState = EnhancementCalculatorWorkingState(
+        page = page.name,
+        subjectType = selected?.subjectType?.name ?: subjectType.name,
+        selectedItemId = selected?.id,
+        selectedItemName = selected?.name,
+        selectedItemRarity = selected?.rarity,
+        currentLevel = selected?.let { currentLevel },
+        targetLevel = selected?.let { targetLevel },
+        currentAscensionRank = selected?.let { currentRank },
+        talents = if (selected?.subjectType == EnhancementSubjectType.CHARACTER) {
+            listOf(
+                EnhancementCalculatorWorkingState.TalentTarget("Normal Attack", normalCurrent, normalTarget),
+                EnhancementCalculatorWorkingState.TalentTarget("Elemental Skill", skillCurrent, skillTarget),
+                EnhancementCalculatorWorkingState.TalentTarget("Elemental Burst", burstCurrent, burstTarget)
+            )
+        } else emptyList(),
+        selectedElementFilter = selectedElementFilter,
+        selectedWeaponTypeFilter = selectedWeaponTypeFilter,
+        selectedRarityFilter = selectedRarityFilter,
+        ownedOnly = ownedOnly,
+        catalogueState = when {
+            catalogueState.errorMessage != null -> EnhancementCalculatorWorkingState.CatalogueState.FAILED
+            catalogueState.isLoading -> EnhancementCalculatorWorkingState.CatalogueState.LOADING
+            catalogueState.entries.isEmpty() -> EnhancementCalculatorWorkingState.CatalogueState.EMPTY
+            else -> EnhancementCalculatorWorkingState.CatalogueState.AVAILABLE
+        },
+        catalogueIssue = catalogueState.errorMessage,
+        calculationState = when {
+            calculationState.isCalculating -> EnhancementCalculatorWorkingState.CalculationState.CALCULATING
+            calculationState.hasCalculated && calculationState.issue != null -> EnhancementCalculatorWorkingState.CalculationState.FAILED
+            calculationState.hasCalculated -> EnhancementCalculatorWorkingState.CalculationState.AVAILABLE
+            else -> EnhancementCalculatorWorkingState.CalculationState.NOT_RUN
+        },
+        calculationIssue = calculationState.issue,
+        materials = calculationState.materials.map { material ->
+            EnhancementCalculatorWorkingState.Material(
+                id = material.id,
+                name = material.name,
+                required = material.required,
+                ownedQuantity = calculationState.ownedQuantities[material.id],
+                inventoryLookupCompleted = calculationState.ownedQuantities.containsKey(material.id)
+            )
+        },
+        inventoryIssue = calculationState.inventoryIssue
+    )
+    SideEffect { onWorkingStateChanged(assistantWorkingState) }
 
     BackHandler(enabled = page != CalculatorPage.CHOOSE_TYPE && result == null) {
         when (page) {
