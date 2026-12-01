@@ -199,6 +199,8 @@ AI-generated writing for Irminsul Codex MUST follow a **hybrid ASD-STE100 approa
 - **Preserve technical accuracy:** Keep necessary engineering terms, precise definitions, technical depth, and domain-specific wording. Do not replace precise terms with vague or oversimplified language.
 - **Write naturally for the audience:** Adapt structure, tone, and detail to the purpose and reader. Do not produce robotic, repetitive, or awkward wording to satisfy a rigid sentence pattern.
 - **Use consistent terminology:** Use the same term for the same concept throughout a document and related project materials. Define terms when the context requires it.
+- **Information economy:** Give each document one clear purpose. Put current status and the next action near the top when relevant. Record each decision once, link to its authoritative source instead of repeating it, and remove superseded instructions. Preserve historical details only when they explain a decision, failure, or regression.
+- **Progress clarity:** Distinguish planned, implemented, CI-verified, and user-confirmed device-verified work. Documentation edits are not product implementation progress. State the actual unfinished work; never carry forward an obsolete next action.
 - **Respect required wording and formats:** Preserve code, identifiers, API names, quotations, legal or license text, external standards, and other content whose exact wording or format is required. Do not rewrite source material in a way that changes its meaning.
 - **Review before delivery:** Check AI-authored documentation, specifications, instructions, comments, reports, and user-facing project text for clarity, consistency, ambiguity, and technical accuracy before presenting or committing it.
 
