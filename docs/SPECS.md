@@ -694,35 +694,35 @@ Acceptance criteria apply when a capability is implemented. A roadmap entry is n
 
 These decisions remain deferred unless a later approved decision resolves them.
 
-### 19.1 Multiple accounts
+### 15.1 Multiple accounts
 
 Confirm the desired account-switching workflow, separate credentials, snapshots, goals, data isolation, and import/export behavior. Avoid a model that prevents future account separation.
 
-### 19.2 Historical retention
+### 15.2 Historical retention
 
 Choose retention periods for snapshots and raw payloads based on storage size, trend value, sync frequency, and user control. Raw payloads may need shorter retention than normalized snapshots.
 
-### 19.3 Encrypted account backup
+### 15.3 Encrypted account backup
 
 Define the threat model, encryption, recovery, and key-loss behavior before implementation. This is separate from ordinary JSON export and credential encryption.
 
-### 19.4 Initial AI provider baseline
+### 15.4 Initial AI provider baseline
 
 Select providers and models based on current API stability, structured output, tool calling, streaming, availability, cost, accessibility, and maintenance. Do not assume provider feature parity.
 
-### 19.5 Graph implementation
+### 15.5 Graph implementation
 
 Evaluate custom Compose implementation versus a graph library using interaction quality, layout, performance, accessibility, maintenance, and licensing.
 
-### 19.6 Optional cloud synchronization
+### 15.6 Optional cloud synchronization
 
 Not part of the current baseline. Any future cloud sync requires decisions about authentication, conflict resolution, encryption, privacy, hosting, and operating cost.
 
-### 19.7 Database encryption
+### 15.7 Database encryption
 
 Assess the threat model and implementation cost. Credential encryption is required independently.
 
-### 19.8 Trusted external game-data sources
+### 15.8 Trusted external game-data sources
 
 No M51 source was approved for automated bulk ingestion or bundled production cost redistribution. Revisit only with documented rights, access method, attribution, retention/deletion obligations, technical stability, and explicit source-registry permission.
 
