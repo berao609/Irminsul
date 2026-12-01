@@ -225,7 +225,7 @@ class AssistantAgentOrchestratorTest {
         }
 
         assertTrue(result is AssistantAgentOutcome.Completed)
-        assertEquals(2, validations)
+        assertEquals(3, validations)
         assertEquals(1, executions)
     }
 
