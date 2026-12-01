@@ -72,6 +72,8 @@ class EnhancementCalculatorAssistantContextProvider(
                 "currentLevel" to nullableNumber(workingState.currentLevel),
                 "targetLevel" to nullableNumber(workingState.targetLevel),
                 "currentAscensionRank" to nullableNumber(workingState.currentAscensionRank),
+                "catalogueState" to stringValue(workingState.catalogueState.name),
+                "catalogueIssue" to nullableString(workingState.catalogueIssue),
                 "talentTargets" to arrayValue(workingState.talents.map { talent ->
                     objectValue(
                         "talent" to stringValue(talent.talent),
