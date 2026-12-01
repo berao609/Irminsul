@@ -511,51 +511,46 @@ The sandbox does not calculate team synergy, reaction quality, damage, rotations
 
 ### 3.24 HoYoLAB Experience Modernization — approved design contract
 
-The project owner approved the whole-app modernization direction and Phase 1 appearance model on 2026-12-01. The binding phase plan and detailed exit gates are in `docs/Irminsul Codex UI Design Instructions.md` §16.
+The project owner approved a phased, whole-app redesign on 2026-12-01. The six implementation phases, reference evidence, detailed design rules, and exit gates are maintained in `docs/Irminsul Codex UI Design Instructions.md` §16. This section records the binding product scope and constraints.
 
-**Approved design authority and scope**
-- Redesign the complete experience: app shell/navigation, Home, Visuals/Battle Chronicle, Enhancement Calculator and other tools, Account, and Settings.
-- HoYoLAB is the global visual/interaction authority; Battle Chronicle and Calculator captures govern their applicable screen compositions and workflows; Android governs platform usability and integration.
-- Label important properties Observed, Inferred, or New design. Existing capture limitations remain binding.
-- Security, privacy, credential protection, account isolation, data integrity, deterministic calculations, and honest data states are non-negotiable.
-- Existing architecture and navigation may change when a clear user or technical benefit justifies it. Do not preserve or replace them by default.
+**Whole-app scope**
+- App shell and navigation.
+- Home.
+- Visuals and Battle Chronicle, including supported account and game-mode views.
+- Enhancement Calculator and all other tools.
+- Account and account-management workflows.
+- Settings and the unified theme system.
 
-**Approved implementation direction**
-- Kotlin/Jetpack Compose remains the preferred starting point.
-- No current evidence justifies hybrid/WebView rendering or a runtime dependency on HoYoLAB.
-- Reconsider implementation technology only for a concrete requirement and documented comparison of fidelity, Android UX/accessibility, security/privacy, data boundaries, performance, lifecycle, offline behavior, maintainability, dependencies, and complexity.
+This is one initiative under one design authority, not separate UI batches or competing redesign plans. The former Batch 10/11 direction is superseded. Earlier completed UI work remains historical evidence and is not automatically repeated.
+
+**Design authorities**
+- HoYoLAB is the global visual and interaction authority where applicable.
+- Battle Chronicle references govern applicable account, character, exploration, and game-mode composition.
+- HoYoLAB Calculator references govern calculator selection, target setup, and material-result workflows.
+- Android governs platform usability, accessibility, navigation, and system integration.
+- Distinguish reference-observed, inferred, and newly designed properties. Preserve known evidence limitations.
+
+**Implementation freedom**
+- Existing layouts, components, architecture, navigation, and implementation technology may change when a clear design or functional benefit justifies it.
+- Native Compose remains the starting point. Native, hybrid, or WebView approaches may be evaluated against fidelity, Android usability/accessibility, security/privacy, data boundaries, performance, lifecycle, offline behavior, maintainability, and complexity.
+- Preserve useful behavior and safeguards. Replace weak workflows when justified; do not preserve functionality solely because it exists.
 
 **Approved appearance model**
-- One semantic theme system contains Light and Dark palettes and four time-adaptive atmospheres: Dawn, Day, Sunset, and Night. They are variants of one token system, not independent design systems.
-- Appearance modes: System (default, follows Android appearance), Light (manual override), Dark (manual override), and Time-adaptive (optional local-time mode).
-- Approved local-time mapping (2026-12-01): Dawn 05:00–07:00 uses Light; Day 07:00–17:00 uses Light; Sunset 17:00–19:00 uses Dark; Night 19:00–05:00 uses Dark.
-- Appearance modes: System (default, follows Android appearance and does not time-switch); Light (manual Light); Dark (manual Dark); Time-adaptive (uses the approved atmosphere/time mapping).
-- Re-evaluate on app launch and resume; schedule the next local boundary while active; respond to device clock, date, and time-zone changes. At an exact boundary, the new interval is active.
-- Dawn/Day share the existing Light palette; Sunset/Night share the existing Dark palette. No separate atmosphere tint values are approved. Do not invent them.
-- The semantic Light/Dark values are recorded in UI Design Instructions §5.1. Typography, spacing, radii, and component baselines are consolidated in §16. The typography role mapping was approved by the project owner on 2026-12-01. The approved mapping and resolver rules are in §5.6.
-- Preserve Genshin rarity, element, region, and game-mode identity colors across themes.
-- Phase 1 exit gate closed on 2026-12-01 after owner approval of the consolidated design specification, atmosphere mapping, and typography role mapping. Phase 2 may proceed. Do not treat this as approval for implementation beyond the active phase.
+- One semantic design system with Light and Dark palettes and the approved Dawn/Day/Sunset/Night time-adaptive mapping.
+- Modes: System (default, follows Android and does not time-switch), Light, Dark, and optional Time-adaptive.
+- Local-time mapping: Dawn 05:00–07:00 = Light; Day 07:00–17:00 = Light; Sunset 17:00–19:00 = Dark; Night 19:00–05:00 = Dark.
+- Re-evaluate on launch/resume, schedule the next local boundary while active, and respond to clock/date/time-zone changes. Exact boundary times use the new interval.
+- Dawn/Day share the Light palette; Sunset/Night share the Dark palette. No additional atmosphere tint values are approved.
+- Preserve Genshin rarity, element, region, and game-mode identity colors.
 
-**Phase 2 navigation and AI direction**
-- The verified current source has Home, Visuals, Tools, and Account destinations plus a centered AI action. Settings is not a standalone destination.
-- The owner approved a screen-aware, non-interruptive AI invocation model on 2026-12-01:
-  - Ordinary screens expose a compact app-bar AI action when it fits without displacing important screen actions.
-  - When the app bar is unsuitable, a feature-owned contextual entry point may be used in a non-obstructive location.
-  - Full-screen viewers and interactive experiences hide AI by default. A secondary entry is allowed only when it does not cover content, controls, gestures, or the primary task.
-  - Do not use a persistent floating button, overlay, or reserved navigation slot to force AI visibility.
-  - Opening and closing the assistant must preserve and restore the user's working state, including selections, inputs, scroll/viewport, and in-progress tool configuration where supported.
-  - All entry points invoke the same assistant and shared context compiler.
-- The assistant must be screen-aware through explicit structured app context, not UI scraping or screenshot capture.
-- The owner approved four evenly distributed primary destinations: Home, Visuals, Tools, and Account, with no reserved or placeholder navigation slot.
-- Settings remains within Account; Account is a primary destination. Settings placement was owner-approved separately and is recorded in the UI Design Instructions.
-- Each primary destination has an independent navigation stack. Switching tabs preserves each tab's destination and working state; returning restores its prior valid state.
-- Ordinary nested destinations retain bottom navigation. System Back and app-bar Back perform the same logical pop, and the app must not exit while an in-app destination remains on the stack.
-- Elaborate expanded Visuals views are true full-screen destinations: bottom navigation is hidden completely. Returning restores the previous Visuals destination and working state, including selections, filters, and viewport position where supported. Other full-screen/system/modal exceptions must be justified and restore the prior navigation state.
-- AI may use relevant account facts and deterministic results beyond the currently visible screen, while preserving stale/partial/missing states and excluding all authentication secrets. External provider use requires configuration and consent.
-- The current AI entry and chat shell do not imply that provider setup, message sending, context transport, or AI responses are active.
-- Real-Time Notes remain Home-only. Existing roster decisions remain: no rarity filter, no user-controlled sorting, newest-first release order.
+**Non-negotiable constraints**
+- Security, privacy, credential protection, account isolation, data integrity, deterministic calculations, and honest data states take priority over visual fidelity.
+- Never fabricate account values, game values, assets, or material costs. Candidate progression data must remain identified as candidate/incomplete, not trusted production cost data.
+- Preserve useful behavior where it still serves the intended experience; redesign or replace it where the approved outcome requires it and verification supports the change.
+- Real-Time Notes remain Home-only. Existing roster preferences remain: no rarity filter, no user-controlled sorting, newest-first release order, unless deliberately revised by the owner.
+- The Full-Scope Engineering Audit is performed after implementation so it evaluates the resulting application.
 
-Phase 1's detailed token/component specification and design exit gate were completed and owner-approved on 2026-12-01. Phase 2 shell and initial AI context foundation are implemented on `main`. Shell test commit `6e21714` passed Build #1672 (run `46624897510`), including 49/49 Android 17 emulator instrumentation tests with zero skipped or failed; CodeQL #202 (run `46624897699`) passed. Context model/compiler commits `61c8dd2` and `ca4dc90` passed Build #1673/#1674 and CodeQL #203/#204; context test commit `f66c5df` passed CodeQL #205 but Build #1675 exposed one test-fixture mismatch, corrected in `d3ec11f`. Build #1676 (run `46628230443`) passed lint, all 467 unit tests, APK build, Room schema verification, signature, and both artifacts. CodeQL #206 (run `46628230387`) passed. Build #1677 and CodeQL #207 are documentation-head checks and were in progress when this status was recorded. No physical-device testing is claimed.
+**Phase status:** Phase 1 reference/design-system reconstruction is complete and its exit gate closed. Phase 2 shell/navigation foundations exist, but the whole-app shell reconstruction and its exit gate remain in progress. Phases 3–6 remain in the approved order. AI provider/context infrastructure is a supporting capability, not the primary objective or a prerequisite for the redesign phases; its detailed contracts remain in §10.
 
 ### 3.23 M56 local account-analysis restoration
 
@@ -734,7 +729,7 @@ This section records dependencies, not a separate task list. Current work and ne
 | Progression costs | Candidate character/weapon data exists; no trusted source is approved for production cost ingestion. |
 | BYOAI | Entry-point shell only; provider workflow not implemented. |
 | Account Command Center | Home and Visuals surfaces exist; full relationship explorer and proactive experience remain planned. |
-| UI modernization | Whole-app HoYoLAB Experience Modernization approved; Phase 1 complete and Phase 2 shell implementation underway. Latest source commit `9c6fa7a13667e39ded0cc2d2d4ccfbce11b40539`; CI pending. See `docs/PROGRESS_MILESTONES.md` and UI Design Instructions. |
+| UI modernization | Whole-app HoYoLAB Experience Modernization approved; Phase 1 complete and Phase 2 shell reconstruction remains open. Latest verified `main` commit `317fffaf2893d1370c52d4023ee9776db5c1980e`; Build Debug APK #1796 and CodeQL #326 passed. See `docs/PROGRESS_MILESTONES.md` and UI Design Instructions. |
 | Agent Reliability | Phase 1 and Phase 2 completed and merged in PR #19. Phase 3 is paused and incomplete; see Milestone 121 and the unchanged initiative plan. |
 
 Do not resume paused initiatives or implement proposed capabilities without user authorization.
