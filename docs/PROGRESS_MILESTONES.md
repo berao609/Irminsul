@@ -15,7 +15,7 @@ A plan is not implementation. A source change is not a passing test. CI is not p
 
 | Area | Verified state |
 |---|---|
-| Main | Last verified implementation baseline `317fffaf2893d1370c52d4023ee9776db5c1980e` (Build Debug APK #1796 and CodeQL #326 passed); subsequent commits are documentation-only and their latest CI is pending. |
+| Main | `ac6a18cb30257784c2855e69b3fae783ce25e9e7` (`feat: add nested account settings destination`); Build Debug APK #1810 and CodeQL #340 passed. |
 | Agent Reliability PR #19 | Merged. Build #1609 and CodeQL #138 passed on the reconciled PR head. |
 | Agent Reliability Phase 2 | Completed and merged. |
 | Agent Reliability Phase 3 | Incomplete. Character Showcase roster selection/detail Compose coverage is the next target. See Milestone 121 and the unchanged initiative plan. |
@@ -92,7 +92,7 @@ The ranges in the first column preserve the original milestone identifiers. Each
 
 **Status:** Approved whole-app redesign, implemented in six ordered phases under one design authority. Phase 1 (Reference and Design-System Reconstruction) is complete; its exit gate closed 2026-12-01. Phase 2 (Application Shell and Navigation) has an existing functional navigation foundation but remains open for the approved visual reconstruction and shell-wide acceptance. Phases 3–6 are pending.
 
-**Verified repository baseline:** `main` at `317fffaf2893d1370c52d4023ee9776db5c1980e` (`fix: import OkHttp URL parser extension`). Build Debug APK #1796 and CodeQL #326 both completed successfully on this commit. These are automated checks, not physical-device acceptance. No physical-device testing is claimed.
+**Verified repository baseline:** `main` at `ac6a18cb30257784c2855e69b3fae783ce25e9e7` (`feat: add nested account settings destination`). Build Debug APK #1810 and CodeQL #340 both passed on this commit. Build Lint, unit tests, Debug APK build, Room schema verification, APK signature verification, and artifact upload passed; Room instrumentation was not required for this change. CodeQL Java/Kotlin build and Actions analysis passed. These are automated checks, not physical-device acceptance. No physical-device testing is claimed.
 
 **Objective:** Redesign the entire experience: app shell/navigation, Home, Visuals/Battle Chronicle, Enhancement Calculator and other tools, Account, and Settings. HoYoLAB is the global visual/interaction authority; Battle Chronicle and Calculator references govern their applicable screens. Preserve useful behavior and safeguards, and replace weak workflows where justified. Native, hybrid, or WebView implementation may change only when a clear benefit is established and trade-offs are evaluated.
 
@@ -102,7 +102,7 @@ The ranges in the first column preserve the original milestone identifiers. Each
 
 **Phases and status:**
 1. **Reference and Design-System Reconstruction** — complete; exit gate closed. Palette, typography roles, spacing, radii, surfaces, component guidance, theme modes/mapping, reference provenance, and destination/behavior inventory are consolidated in UI Design Instructions §16 and the reference evidence document.
-2. **Application Shell and Navigation** — partially implemented; exit gate open. Existing four-destination navigation, independent saveable tab stacks, route restoration, shared Back behavior, and contextual AI entry placement are on `main`; shell foundation passed Build #1672 (49/49 Android 17 emulator instrumentation tests, zero skipped/failed) and CodeQL #202. Remaining work is the approved shared shell visual reconstruction, component/token integration, insets/accessibility, and focused regression coverage. AI provider/context infrastructure is supporting work, not the makeover's primary objective or a blocker for shell redesign.
+2. **Application Shell and Navigation** — partially implemented; exit gate open. Existing four-destination navigation, independent saveable tab stacks, route restoration, shared Back behavior, and contextual AI entry placement are on `main`; shell foundation passed Build #1672 (49/49 Android 17 emulator instrumentation tests, zero skipped/failed) and CodeQL #202. Phase 2 slices now include the approved semantic palette, bottom-navigation styling, shared main/nested destination headers, and a nested Settings destination under Account. The Settings route preserves the independent Account stack and Back behavior; AI provider/privacy controls moved there, while credentials and export remain in Account. Latest commit `ac6a18cb30257784c2855e69b3fae783ce25e9e7`; Build #1810 and CodeQL #340 passed. Remaining work is the broader shared-shell visual reconstruction, component/token integration, insets/accessibility, and focused regression coverage. No physical-device acceptance is claimed. AI provider/context infrastructure is supporting work, not the makeover's primary objective or a blocker for shell redesign.
 3. **Core Experience: Home, Account, and Visuals** — pending. Reconstruct source-backed Home, Account, and Battle Chronicle surfaces; keep Real-Time Notes on Home.
 4. **Enhancement Calculator and Other Tools** — pending. Reconstruct calculator workflows and redesign remaining tools; retain deterministic calculations and honest catalogue coverage.
 5. **Settings and Theme Behavior** — pending. Complete settings, appearance preferences, persistence, and lifecycle-aware theme transitions.
@@ -110,7 +110,7 @@ The ranges in the first column preserve the original milestone identifiers. Each
 
 See `docs/Irminsul Codex UI Design Instructions.md` §16 for phase specifications and exit gates; `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md` for reference evidence and limitations; and `docs/SPECS.md` §3.24 for the product contract.
 
-**Next action:** Continue Phase 2 by inspecting the current app-shell/navigation source and tests against the approved HoYoLAB design system, then implement the next focused shell reconstruction slice. Do not resume AI-provider expansion or paused Agent Reliability Phase 3 as a substitute for the makeover. Do not repeat completed Phase 1 work.
+**Next action:** Continue Phase 2 by inspecting the remaining shared shell structure (top-level scaffold, destination content insets, bottom navigation placement, and system-bar behavior) against the approved HoYoLAB design system. Implement the next focused shell slice without changing the established four-tab navigation model or duplicating completed header/navigation styling. Do not resume AI-provider expansion or paused Agent Reliability Phase 3 as a substitute for the makeover. Do not repeat completed Phase 1 work.
 
 ### Agent Reliability Phase 3
 
