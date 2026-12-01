@@ -273,21 +273,50 @@ These are candidates, not a checklist. Do not build all of them preemptively. In
 
 ## 9. Navigation Shell and Android Interaction
 
-Preserve existing functional destinations and AI behavior unless an approved implementation batch changes them.
+### 9.1 Primary navigation
 
-### Main navigation
-The intended five logical slots are:
-[Home, Visuals, Center AI, Reserved Future Slot, Account]
+**Phase 2 design direction:**
+- Use four primary destinations: **Home, Visuals, Tools, and Account**. These preserve the verified current product destinations and make Tools a first-class destination.
+- Use four evenly distributed bottom-navigation items. Do not reserve a center gap or a placeholder slot.
+- The selected destination must be clear through icon/label treatment and accessible semantics.
+- Preserve each destination's navigation state when switching tabs where practical and safe. Returning to a tab should not unexpectedly reset its nested destination or selection.
+- Settings is a separate utility surface, not a fifth bottom-navigation destination. Provide a clear Settings action in the shared app-bar/header area. Do not duplicate Account in the header.
+- Do not create fake routes, dead navigation items, or placeholder destinations.
 
-- Keep the center AI action visually prominent and centered, with adequate spacing and non-overlapping hit targets.
-- The reserved slot is layout space only until a real destination is approved and implemented. No fake route, dead click, or placeholder screen.
-- Account must not be duplicated in a top-right header if it already has a bottom-navigation destination.
-- Keep useful top-bar actions only when implemented and relevant.
-- Inspect the current navigation implementation before changing its component. Do not assume a particular Compose API is available; verify project dependencies.
+**Nested navigation:**
+- Nested destinations use a contextual title and a clear Back action.
+- Android system Back and app-bar Back must perform the same logical pop operation and must not close the app while an in-app destination remains on the stack.
+- Keep the primary bottom navigation available during ordinary nested destinations. Hide it only for a genuinely full-screen task, system-owned flow, or modal interaction where retaining it would cause a functional or accessibility problem; document each exception.
+- Switching primary tabs must preserve independent navigation stacks. Returning to a tab restores its prior valid state.
+- Deep links, dialogs, sheets, and system activities must not corrupt the selected tab or nested stack.
 
-### Touch and behavior guardrails
+### 9.2 Global floating AI assistant
 
-- Interactive hit targets must be comfortably touchable and meet applicable Android accessibility guidance. Small visual icons may have larger invisible/semantic hit regions.
+**Owner-approved direction (2026-12-01):** AI is a persistent floating entry point, separate from primary navigation. It is not a bottom-navigation destination and must not consume a navigation slot.
+
+- Provide one consistent floating AI action across primary and ordinary nested destinations, including Visuals details and calculator workflows.
+- Default placement is bottom-right, above the bottom navigation and Android gesture/navigation safe area. Adapt its position to available content, window size, and system insets.
+- The action must not cover primary controls, important values, scroll affordances, text fields, or accessibility focus targets. Reposition or temporarily suppress it when a keyboard, modal, or constrained layout makes the default position unsafe. It must return when the obstruction is gone.
+- Use a sufficiently large touch target and an explicit accessible name such as "Open Irminsul AI".
+- The assistant opens a consistent chat/assistant surface without changing the selected primary destination or nested navigation state.
+- The assistant is **screen-aware through explicit structured app context**, not by scraping the rendered UI or silently capturing screenshots. Context may identify the current destination, nested route, selected entity, active calculator target, and relevant visible state.
+- When useful, the assistant may request additional account facts and deterministic analysis from the appropriate data/domain owners. Screen context is a starting point, not an artificial restriction to the currently visible entity.
+- Context must preserve data-quality labels (available, stale, partial, missing, unavailable, or failed). Never turn missing values into zero or imply stale/partial data is current and complete.
+- Send only the minimum relevant account facts and deterministic results. Never include HoYoLAB cookies, passwords, session headers, or other authentication secrets in AI context.
+- External provider use requires user configuration and consent. The current AI sheet remains a UI shell until a provider workflow is implemented; the floating action must not imply that messages or responses are active.
+
+### 9.3 Shared app bar and Settings access
+
+- Use a consistent app-bar foundation with screen-specific title, navigation affordance, and relevant actions.
+- On primary destinations, show the destination title and a Settings action.
+- On nested destinations, show Back and the nested screen title; retain access to Settings without duplicating Account.
+- Do not add unrelated actions to the header or repeat information already visible in the screen content.
+- Account remains a primary destination. Do not add a second Account shortcut in the app bar.
+- Settings owns app preferences such as appearance mode and other app-level configuration. HoYoLAB credentials, account switching, and export remain in Account unless a later approved information-architecture decision explicitly moves them.
+
+### 9.4 Touch, state, and behavior guardrails
+
+- Interactive hit targets must be comfortably touchable and meet applicable Android accessibility guidance (target at least 48dp where practical). Small visual icons may have larger semantic hit regions.
 - Every control must perform the action it advertises. No fake buttons, decorative controls that look interactive, dead click handlers, or controls that only change color without a meaningful result.
 - Selection, expanded/collapsed, loading, disabled, success, and error states must be clear.
 - Prefer a simple tap when it is more discoverable than a gesture. Do not add hidden gestures without clear affordance.
@@ -522,11 +551,17 @@ Retain Kotlin/Jetpack Compose as the preferred baseline. The available reference
 **Exit gate:** One approved whole-app design specification, theme model, reference/provenance record, implementation decision, and destination/behavior inventory.
 
 ### Phase 2 — Application Shell and Navigation
-- Redesign global shell, navigation, headers, shared controls, and reusable interaction patterns.
-- Review current navigation structure and reserved destinations; retain, change, or remove slots based on a coherent user workflow rather than preserving them by default.
-- Establish theme integration, edge-to-edge behavior, insets, accessibility, and responsive foundations.
+- Establish four primary destinations: Home, Visuals, Tools, and Account. Use four evenly distributed navigation items with no reserved or placeholder slot.
+- Remove the centered AI navigation action. Implement the owner-approved persistent floating AI entry point outside the navigation hierarchy, available across primary and ordinary nested destinations.
+- Make AI screen-aware through explicit structured context (route, selected entity, active tool target, and relevant visible state). Allow it to use additional relevant account facts and deterministic analysis when needed. Preserve freshness/completeness labels and exclude authentication secrets.
+- Establish shared app-bar behavior, nested Back behavior, independent per-tab navigation state, and a Settings entry without duplicating Account.
+- Keep bottom navigation visible during ordinary nested destinations; allow documented exceptions only for genuinely full-screen/system/modal flows.
+- Integrate the approved semantic theme system, edge-to-edge behavior, system insets, accessibility, keyboard avoidance, and responsive foundations.
+- Keep AI provider configuration, consent, and message/response workflow explicitly inactive until implemented.
 
-**Exit gate:** The shared shell and navigation implement the approved design system without breaking required destinations, state ownership, or account boundaries.
+**Phase 2 design status:** The floating, screen-aware AI direction is owner-approved. The four-destination shell, Settings placement, and detailed navigation behavior are the recommended Phase 2 design contract and must be confirmed before application-source implementation.
+
+**Exit gate:** The owner-approved shell contract is implemented; all required destinations and nested navigation work; AI entry placement is safe and context is structured/privacy-bounded; Settings is reachable; theme, insets, accessibility, and state ownership are integrated; focused functional and regression tests pass.
 
 ### Phase 3 — Core Experience: Home, Account, and Visuals
 - Redesign Home and its account overview, profile, Daily Note, and dashboard content.
