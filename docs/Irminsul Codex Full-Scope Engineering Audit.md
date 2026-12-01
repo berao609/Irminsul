@@ -5,8 +5,6 @@
 * **Commit SHA:** `7022bfc43b883aa08856e8779c918922e85e1f96`
 * **Audit Mode:** Read-only, evidence-driven static source & infrastructure audit (Pass 1 + Pass 2 combined, 1:1 lossless archive)
 
-> **Historical snapshot:** This report records the repository at baseline commit `7022bfc43b883aa08856e8779c918922e85e1f96`. Later milestones and merged pull requests supersede its implementation and remediation status. This report is not the active backlog. Use `docs/PROGRESS_MILESTONES.md` and the currently active plan for current work. Revalidate any historical finding against the current source before acting on it.
-
 ---
 
 # PART 1 — Irminsul Codex — Full-Scope Engineering, Security, Reliability & Architecture Audit (Pass 1)
