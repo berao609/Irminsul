@@ -74,7 +74,8 @@ class EnhancementCalculatorSectionTest {
                     characters = emptyList(),
                     catalogueViewModel = catalogueViewModel,
                     calculatorViewModel = calculatorViewModel,
-                onAssistantDispatcherChanged = {}
+                onWorkingStateChanged = {},
+                    onAssistantDispatcherChanged = {}
                 )
             }
         }
@@ -118,7 +119,8 @@ class EnhancementCalculatorSectionTest {
                     characters = emptyList(),
                     catalogueViewModel = catalogueViewModel,
                     calculatorViewModel = calculatorViewModel,
-                onAssistantDispatcherChanged = {}
+                onWorkingStateChanged = {},
+                    onAssistantDispatcherChanged = {}
                 )
             }
         }
@@ -175,7 +177,8 @@ class EnhancementCalculatorSectionTest {
                     characters = emptyList(),
                     catalogueViewModel = catalogueViewModel,
                     calculatorViewModel = calculatorViewModel,
-                onAssistantDispatcherChanged = {}
+                onWorkingStateChanged = {},
+                    onAssistantDispatcherChanged = {}
                 )
             }
         }
@@ -245,7 +248,8 @@ class EnhancementCalculatorSectionTest {
                     characters = emptyList(),
                     catalogueViewModel = catalogueViewModel,
                     calculatorViewModel = calculatorViewModel,
-                onAssistantDispatcherChanged = {}
+                onWorkingStateChanged = {},
+                    onAssistantDispatcherChanged = {}
                 )
             }
         }
@@ -315,7 +319,8 @@ class EnhancementCalculatorSectionTest {
                     characters = emptyList(),
                     catalogueViewModel = catalogueViewModel,
                     calculatorViewModel = calculatorViewModel,
-                onAssistantDispatcherChanged = {}
+                onWorkingStateChanged = {},
+                    onAssistantDispatcherChanged = {}
                 )
             }
         }
@@ -370,7 +375,8 @@ class EnhancementCalculatorSectionTest {
                     characters = emptyList(),
                     catalogueViewModel = catalogueViewModel,
                     calculatorViewModel = calculatorViewModel,
-                onAssistantDispatcherChanged = {}
+                onWorkingStateChanged = {},
+                    onAssistantDispatcherChanged = {}
                 )
             }
         }
