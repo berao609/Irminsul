@@ -287,7 +287,7 @@ internal fun EnhancementCalculatorSection(
                     }
                 }
                 CalculatorIconFilterRow("Weapon type", calculatorWeaponTypeFilterOptions(catalogueState.filterIcons?.weaponTypeIcons.orEmpty()), calculatorConfig.weaponTypeFilter) {
-                    updateFilters(weaponType = it
+                    updateFilters(weaponType = it)
                 }
                 Text(choices.size.toString() + " available · 4-star and 5-star", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 when {
