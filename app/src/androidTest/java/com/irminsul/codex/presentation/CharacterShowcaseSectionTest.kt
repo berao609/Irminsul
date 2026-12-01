@@ -3,6 +3,9 @@ package com.irminsul.codex.presentation
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -133,11 +136,11 @@ class CharacterShowcaseSectionTest {
         composeRule.onAllNodesWithText("Baron Bunny attracts nearby enemies.")
             .assertCountEquals(0)
 
-        composeRule.onNodeWithText("Explosive Puppet").performClick()
+        composeRule.onNode(hasText("Explosive Puppet") and hasClickAction()).performClick()
         composeRule.onNodeWithText("Baron Bunny attracts nearby enemies.")
             .assertIsDisplayed()
 
-        composeRule.onNodeWithText("Explosive Puppet").performClick()
+        composeRule.onNode(hasText("Explosive Puppet") and hasClickAction()).performClick()
         composeRule.onAllNodesWithText("Baron Bunny attracts nearby enemies.")
             .assertCountEquals(0)
     }
