@@ -142,7 +142,7 @@ class EnhancementCalculatorAssistantContextProvider(
         } else {
             val completed = workingState.materials.count { it.inventoryLookupCompleted }
             val state = when {
-                workingState.materials.isEmpty() -> AssistantContextDataState.MISSING
+                workingState.materials.isEmpty() -> AssistantContextDataState.UNAVAILABLE
                 completed == 0 -> AssistantContextDataState.MISSING
                 completed < workingState.materials.size -> AssistantContextDataState.PARTIAL
                 else -> AssistantContextDataState.AVAILABLE
@@ -153,7 +153,7 @@ class EnhancementCalculatorAssistantContextProvider(
                     ownerId = FEATURE_ID,
                     source = domainSource(capturedAt, "enhancement-calculator.local-material-inventory"),
                     state = state,
-                    message = workingState.inventoryIssue ?: "No owned-material quantities have been loaded."
+                    message = workingState.inventoryIssue ?: if (workingState.materials.isEmpty()) {\n                        "The calculated plan contains no material rows, so inventory is not applicable."\n                    } else {\n                        "No owned-material quantities have been loaded."\n                    }
                 )
             } else {
                 AssistantContextContribution(
