@@ -553,7 +553,7 @@ The project owner approved the whole-app modernization direction and Phase 1 app
 - The current AI entry and chat shell do not imply that provider setup, message sending, context transport, or AI responses are active.
 - Real-Time Notes remain Home-only. Existing roster decisions remain: no rarity filter, no user-controlled sorting, newest-first release order.
 
-Phase 1's detailed token/component specification and design exit gate were completed and owner-approved on 2026-12-01. Phase 2 shell implementation is underway on `main`; initial source commit `9c6fa7a13667e39ded0cc2d2d4ccfbce11b40539` introduces saveable independent tab stacks, nested-route state restoration, shared Back handling, four equal navigation items, and contextual AI app-bar actions. Build Debug APK #1663 (run `46622858679`) passed lint, unit tests, APK build, Room schema, signature, and artifact checks on that source baseline. CodeQL #193 remains in progress. Bottom-navigation/header instrumentation coverage was updated in `7e0df02` and `66611f6`; Build #1669 and CodeQL #199 are in progress on the latest source/test head `66611f6a29c4646cc69a0dbb2f0784688406be44`. No physical-device testing is claimed.
+Phase 1's detailed token/component specification and design exit gate were completed and owner-approved on 2026-12-01. Phase 2 shell and initial AI context foundation are implemented on `main`. Shell test commit `6e21714` passed Build #1672 (run `46624897510`), including 49/49 Android 17 emulator instrumentation tests with zero skipped or failed; CodeQL #202 (run `46624897699`) passed. Context model/compiler commits `61c8dd2` and `ca4dc90` passed Build #1673/#1674 and CodeQL #203/#204; context test commit `f66c5df` passed CodeQL #205 but Build #1675 exposed one test-fixture mismatch, corrected in `d3ec11f`. Build #1676 (run `46628230443`) passed lint, all 467 unit tests, APK build, Room schema verification, signature, and both artifacts. CodeQL #206 is still in progress. No physical-device testing is claimed.
 
 ### 3.23 M56 local account-analysis restoration
 
@@ -679,6 +679,7 @@ The intended AI experience lets users configure a provider and invoke an assista
 - The context compiler combines the active feature context with only the additional account facts and deterministic domain results required by the request. It must not create a duplicate account/tool-state store or require every feature to build a separate AI integration.
 - Prefer structured JSON as the internal context representation. Context is request input, not a visible chat message or chatbox transcript.
 - Current working state includes relevant user-edited selections, targets, filters, simulator configurations, map state, and calculated results, not just persisted account records.
+- The initial typed context contract and provider-independent compiler are implemented in `app/src/main/java/com/irminsul/codex/domain/assistant/AssistantContext.kt` and `AssistantContextCompiler.kt`. Schema v1 uses typed context sections, explicit data-quality states, source/provenance timestamps, and assumptions. The compiler requires one active-feature contribution, includes only requested supporting sections, marks absent requested providers as unavailable, preserves stale/partial states, rejects duplicate contributions, and rejects known credential-related field names.
 - Generate or refresh context on assistant invocation or when a request requires newer relevant state. Do not continuously capture screenshots, scrape rendered UI, or transmit the entire account by default.
 - Preserve source/provenance, freshness, assumptions, and data-quality states (available, stale, partial, missing, unavailable, or failed). Never coerce missing values to zero or present stale/partial data as complete/current.
 - Numerical calculations, validation, and authoritative game/account rules remain in deterministic application/domain logic. AI may interpret their outputs but must not replace them with guesses.
@@ -694,7 +695,7 @@ The intended AI experience lets users configure a provider and invoke an assista
 ### 10.3 Provider and implementation status
 
 - External provider use requires user configuration and consent.
-- The current AI entry point is a UI shell. Context compilation/transport, provider configuration, message/response workflow, and assistant actions are not implemented unless separately verified in source and recorded in the milestone log.
+- The current AI entry point remains a UI shell. The typed context contract/compiler exist, but no feature context providers are connected yet. JSON serialization/transport, provider configuration and consent workflow, message/response workflow, and guarded assistant actions remain unimplemented. Do not imply active AI responses or action capabilities.
 - Do not imply a functioning provider workflow or action capability from the existence of the UI shell alone.
 
 Open provider candidates include OpenAI, Google Gemini, and Anthropic. Verify current API capabilities, pricing, and terms before selecting a baseline.
