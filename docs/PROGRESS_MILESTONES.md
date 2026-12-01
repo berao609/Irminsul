@@ -110,7 +110,7 @@ See `docs/Irminsul Codex UI Design Instructions.md` §16 for the full scope, spe
 
 **Protected requirements:** Preserve security, privacy, credential protection, account isolation, data integrity, deterministic calculations, and honest data states. Label design properties as Observed, Inferred, or New design. Do not fabricate account/game data, assets, or material costs. Candidate cost data remains clearly identified. Keep Real-Time Notes on Home only. Existing roster preferences (no rarity filter, no user-controlled sorting, newest-first release order) remain unless deliberately revised.
 
-**Next action:** Resolve the remaining Phase 2 shell decisions (primary destinations and nested navigation behavior). Then re-fetch current `main`, inspect the current shell and state ownership, and implement the approved Phase 2 work, including the approved non-interruptive AI entry behavior. Do not repeat Phase 1 or resume paused Agent Reliability Phase 3.
+**Next action:** Re-fetch current `main`, inspect the existing shell, navigation implementation, and state ownership against the approved Phase 2 contract. Identify the smallest safe implementation sequence, then implement the four-destination shell, independent tab stacks, full-screen Visuals transitions, app/system Back consistency, and approved non-interruptive AI entry behavior. Do not repeat Phase 1 or resume paused Agent Reliability Phase 3.
 
 ### Agent Reliability Phase 3
 
