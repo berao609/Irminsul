@@ -48,7 +48,7 @@ class AnthropicAssistantTransportTest {
         assertEquals("2023-06-01", recorded.getHeader("anthropic-version"))
         val body = JSONObject(recorded.body.readUtf8())
         assertEquals("test-model", body.getString("model"))
-        assertEquals(1024, body.getInt("max_tokens"))
+        assertEquals(2048, body.getInt("max_tokens"))
         assertTrue(body.getJSONArray("tools").getJSONObject(0).has("input_schema"))
     }
 
