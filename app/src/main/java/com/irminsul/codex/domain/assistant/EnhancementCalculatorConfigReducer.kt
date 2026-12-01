@@ -132,12 +132,17 @@ object EnhancementCalculatorConfigReducer {
                     burstCurrent = action.burstCurrent, burstTarget = action.burstTarget
                 )
             }
-            is EnhancementCalculatorConfigAction.SetFilters -> state.copy(
-                elementFilter = action.element,
-                weaponTypeFilter = action.weaponType,
-                rarityFilter = action.rarity?.takeIf { it in 1..5 },
-                ownedOnly = action.ownedOnly
-            )
+            is EnhancementCalculatorConfigAction.SetFilters -> {
+                if (action.rarity != null && action.rarity !in 1..5) {
+                    return EnhancementCalculatorConfigResult.Rejected("Rarity filter must be between 1 and 5.")
+                }
+                state.copy(
+                    elementFilter = action.element,
+                    weaponTypeFilter = action.weaponType,
+                    rarityFilter = action.rarity,
+                    ownedOnly = action.ownedOnly
+                )
+            }
             is EnhancementCalculatorConfigAction.Navigate -> {
                 if (action.page == EnhancementCalculatorConfig.Page.PLAN && state.selectedItemId == null) {
                     return EnhancementCalculatorConfigResult.Rejected("Select an item before opening its plan.")
