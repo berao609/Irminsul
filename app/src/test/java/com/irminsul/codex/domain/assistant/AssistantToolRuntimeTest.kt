@@ -57,7 +57,7 @@ class AssistantToolRuntimeTest {
         )
 
         assertEquals(AssistantToolDispatchStatus.INVALID_ARGUMENTS, result.status)
-        assertTrue(result.message.contains("required"))
+        assertTrue(result.message.contains("required", ignoreCase = true))
     }
 
     @Test
