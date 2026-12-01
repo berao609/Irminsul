@@ -193,18 +193,19 @@ Guiding principle: **Set ambitious outcomes, allow agents to discover effective 
 
 #### 10.1.3 Hybrid ASD-STE100 Writing Standard
 
-AI-generated writing for Irminsul Codex MUST follow a **hybrid ASD-STE100 approach**. Use its clarity and consistency principles as guidance. Do not enforce the standard rigidly or make technical writing unnatural.
+Use a **hybrid ASD-STE100 approach** for project writing. Apply its clarity and consistency principles without rigid sentence or vocabulary rules.
 
-- **Clarity first:** Use clear, direct, unambiguous language. Prefer short sentences, active voice, and one main idea per sentence when they improve understanding.
-- **Preserve technical accuracy:** Keep necessary engineering terms, precise definitions, technical depth, and domain-specific wording. Do not replace precise terms with vague or oversimplified language.
-- **Write naturally for the audience:** Adapt structure, tone, and detail to the purpose and reader. Do not produce robotic, repetitive, or awkward wording to satisfy a rigid sentence pattern.
-- **Use consistent terminology:** Use the same term for the same concept throughout a document and related project materials. Define terms when the context requires it.
-- **Information economy:** Give each document one clear purpose. Put current status and the next action near the top when relevant. Record each decision once, link to its authoritative source instead of repeating it, and remove superseded instructions. Preserve historical details only when they explain a decision, failure, or regression.
-- **Progress clarity:** Distinguish planned, implemented, CI-verified, and user-confirmed device-verified work. Documentation edits are not product implementation progress. State the actual unfinished work; never carry forward an obsolete next action.
-- **Respect required wording and formats:** Preserve code, identifiers, API names, quotations, legal or license text, external standards, and other content whose exact wording or format is required. Do not rewrite source material in a way that changes its meaning.
-- **Review before delivery:** Check AI-authored documentation, specifications, instructions, comments, reports, and user-facing project text for clarity, consistency, ambiguity, and technical accuracy before presenting or committing it.
+- **Write clearly:** Prefer direct wording, active voice, short sentences, and one main idea at a time when they improve understanding.
+- **Keep technical meaning:** Preserve exact engineering terms, identifiers, definitions, constraints, and necessary detail. Do not simplify away important distinctions.
+- **Write naturally:** Match the reader and purpose. Avoid robotic wording, repeated explanations, and unnecessary formality.
+- **Use stable terms:** Use one term for one concept. Define terms only when the reader needs the definition.
+- **Structure for retrieval:** Give each document one job. Put current status and the next action near the top when relevant. Use headings and tables to expose decisions, scope, and evidence. Remove sections that repeat another document.
+- **Use information economically:** Record each decision once in its authoritative document. Link to it elsewhere. Keep active instructions current. Retain historical detail only when it explains an outcome, decision, failure, or regression.
+- **Report progress accurately:** Distinguish planned, implemented, CI-verified, and user-confirmed device-verified work. Documentation work is not product implementation. Never carry forward an obsolete next action.
+- **Preserve exact content:** Do not alter code, identifiers, API names, quotations, legal/license text, required formats, or source wording when exact meaning must remain unchanged.
+- **Review before delivery:** Check structure, clarity, consistency, ambiguity, duplication, and technical accuracy before presenting or committing project writing.
 
-Apply this standard to project writing in chat as well as repository files.
+Apply this standard to chat and repository documents.
 
 ## 11. Code and Testing Expectations
 
@@ -225,12 +226,24 @@ Apply this standard to project writing in chat as well as repository files.
 - **Verified CI path triggers:** Verify path-filtered instrumentation gates on `push` to `main`, `pull_request`, and `workflow_dispatch` so diffs are never silently empty. Include `integration/security/*`, `data/local/*`, and `app/schemas/*` in emulator test triggers.
 - **CI workflow security:** Pin all GitHub Actions to full 40-character commit SHAs. Set `persist-credentials: false` on checkout. Scope signing secrets strictly to the assemble/signing step (never global `GITHUB_ENV`). Preserve `chmod 600`, `keytool` verification, `apksigner verify`, and `if: always()` temporary keystore cleanup. Run `lintDebug` in CI.
 
-## 13. Milestones, Documentation, and Licensing
+## 13. Documentation and licensing
 
-- **Milestone tracking:** Add a new numbered milestone in `docs/PROGRESS_MILESTONES.md` for each meaningful change; do not rewrite historical entries. Update the active milestone as evidence arrives.
-- **Separated verification states:** Record implementation, build, unit tests, instrumentation tests, CI run URLs/numbers, commit SHAs, artifact names/IDs/checksums, and physical-device verification separately. Never mark a milestone verified from source edits alone.
-- **Same-PR documentation sync:** Keep `README.md`, `AGENTS.md`, `RELEASE_PROCESS.md`, and `docs/SPECS.md` aligned with verified code in the same PR. Label planned capabilities as planned.
-- **Architecture and license governance:** Update `docs/SPECS.md` only for explicit architecture or product decisions. Preserve required license/attribution notices and clear upstream data/media licenses before bundling third-party datasets into the APK.
+Keep one authority for each kind of information:
+
+- `AGENTS.md`: repository-wide engineering rules and workflow.
+- `docs/SPECS.md`: product direction, architecture, and domain contracts.
+- `docs/PROGRESS_MILESTONES.md`: meaningful development outcomes, verification, and active work.
+- `README.md`: concise public overview, current features, setup, and limitations.
+- UI design/reference documents: visual requirements and source evidence.
+- Dedicated plans/audits: detailed evidence for their named initiative; they do not replace the current progress record.
+
+Create a milestone only for an independently meaningful product, architecture, or verification outcome. Group small sequential steps, corrections, and related tests under one milestone. Do not create a milestone for every PR, CI attempt, documentation edit, or mechanical extraction. Consolidate historical entries when separate numbers do not represent independent outcomes. Preserve source identifiers, important failures, and evidence when consolidating.
+
+Keep milestone records at 90 or fewer. Record implementation, automated verification, and user-confirmed device testing separately. Never infer device acceptance from CI.
+
+Update affected authoritative documents in the same PR. Do not copy the same status, decision, or next action into several files. Label proposed and planned capabilities clearly.
+
+Preserve required license and attribution notices. Verify upstream data and media rights before bundling third-party content.
 
 ## 14. Git and Change Safety
 
