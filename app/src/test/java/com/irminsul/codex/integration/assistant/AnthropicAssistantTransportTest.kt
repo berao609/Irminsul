@@ -1,0 +1,106 @@
+package com.irminsul.codex.integration.assistant
+
+import com.irminsul.codex.domain.assistant.*
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import java.util.concurrent.TimeUnit
+
+class AnthropicAssistantTransportTest {
+    private val server = MockWebServer()
+    private lateinit var transport: AnthropicAssistantTransport
+    private lateinit var settings: FakeSettings
+    private lateinit var client: OkHttpClient
+
+    @Before fun setup() {
+        val certificate = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
+        val serverCertificates = HandshakeCertificates.Builder().heldCertificate(certificate).build()
+        val clientCertificates = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
+        server.useHttps(serverCertificates.sslSocketFactory(), false)
+        server.start()
+        client = OkHttpClient.Builder().sslSocketFactory(clientCertificates.sslSocketFactory(), clientCertificates.trustManager).build()
+        settings = FakeSettings(config())
+        transport = AnthropicAssistantTransport(settings, FakeCredentials(), AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }, client)
+    }
+
+    @After fun tearDown() { server.shutdown() }
+
+    @Test fun sendsAnthropicHeadersAndToolSchemaAndMapsToolUse() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"id":"msg-1","type":"message","role":"assistant","content":[{"type":"text","text":"Checking."},{"type":"tool_use","id":"tu-1","name":"tool_0","input":{"item_id":"42"}}],"stop_reason":"tool_use","stop_sequence":null}"""))
+        val result = transport.send(request())
+        assertTrue(result is AssistantTransportResult.Success)
+        val response = (result as AssistantTransportResult.Success).response
+        assertEquals(AssistantTransportFinishReason.TOOL_CALLS, response.finishReason)
+        assertEquals("Checking.", response.assistantMessage.text)
+        assertEquals("test.action", response.assistantMessage.toolCalls.single().toolId)
+        val recorded = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST", recorded.method)
+        assertEquals("/v1/messages", recorded.path)
+        assertEquals("test-secret", recorded.getHeader("x-api-key"))
+        assertEquals("2023-06-01", recorded.getHeader("anthropic-version"))
+        val body = JSONObject(recorded.body.readUtf8())
+        assertEquals("test-model", body.getString("model"))
+        assertEquals(1024, body.getInt("max_tokens"))
+        assertTrue(body.getJSONArray("tools").getJSONObject(0).has("input_schema"))
+    }
+
+    @Test fun refusesNonClaudeProviderWithoutRequest() = runBlocking {
+        settings.configuration = config().copy(providerId = "openai")
+        val result = transport.send(request())
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.UNSUPPORTED_MODEL, (result as AssistantTransportResult.Failure).failure.kind)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun mapsAuthErrorWithoutLeakingSecret() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(401).setBody("bad key test-secret"))
+        val result = transport.send(request())
+        assertTrue(result is AssistantTransportResult.Failure)
+        val failure = (result as AssistantTransportResult.Failure).failure
+        assertEquals(AssistantTransportFailureKind.AUTHENTICATION, failure.kind)
+        assertFalse(failure.message.contains("test-secret"))
+    }
+
+    @Test fun rejectsMalformedBody() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"content":[]},"""))
+        val result = transport.send(request())
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.MALFORMED_RESPONSE, (result as AssistantTransportResult.Failure).failure.kind)
+    }
+
+    @Test fun revokedConsentStopsRequest() = runBlocking {
+        settings.consent = false
+        val result = transport.send(request())
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(0, server.requestCount)
+    }
+
+    private fun request() = AssistantTransportRequest(
+        messages = listOf(AssistantConversationMessage.User("Hello")),
+        tools = listOf(AssistantToolDefinition("test.action", "Select an item.", listOf(AssistantToolParameter("item_id", AssistantToolValueType.STRING)), AssistantToolRisk.REVERSIBLE))
+    )
+    private fun config() = AssistantProviderConfiguration(providerId = "claude", endpoint = server.url("/v1").toString().trimEnd('/'), model = "test-model")
+
+    private class FakeSettings(var configuration: AssistantProviderConfiguration) : AssistantProviderSettingsRepository {
+        var consent = true
+        override suspend fun loadConfiguration() = configuration
+        override suspend fun hasCurrentConsent(configuration: AssistantProviderConfiguration) = consent
+        override suspend fun saveConfiguration(configuration: AssistantProviderConfiguration) = Unit
+        override suspend fun grantConsent(configuration: AssistantProviderConfiguration) { consent = true }
+        override suspend fun revokeConsent() { consent = false }
+    }
+    private class FakeCredentials : AssistantProviderCredentialRepository {
+        override suspend fun getApiKey(providerId: String) = "test-secret"
+        override suspend fun hasApiKey(providerId: String) = true
+        override suspend fun saveApiKey(providerId: String, apiKey: String) = Unit
+        override suspend fun clearApiKey(providerId: String) = Unit
+    }
+}
