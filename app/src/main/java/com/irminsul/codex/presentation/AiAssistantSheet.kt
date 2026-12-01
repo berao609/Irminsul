@@ -24,11 +24,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.irminsul.codex.domain.assistant.AssistantContextEnvelope
+import com.irminsul.codex.domain.assistant.AssistantContextDataState
+import com.irminsul.codex.domain.assistant.AssistantContextSection
+import com.irminsul.codex.domain.model.StructuredData
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiAssistantSheet(
     sheetState: SheetState,
+    context: AssistantContextEnvelope?,
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(
@@ -49,6 +54,51 @@ fun AiAssistantSheet(
                 Text("Irminsul AI", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onDismiss) { Text("Close") }
+            }
+            context?.let { envelope ->
+                val characterSection = envelope.sections.firstOrNull {
+                    it.section == AssistantContextSection.CHARACTER_BUILD
+                }
+                val activeState = envelope.sections.firstOrNull {
+                    it.section == AssistantContextSection.ACTIVE_WORKING_STATE
+                }
+                val characterName = (
+                    activeState?.payload?.fields?.get("selectedCharacterName") as? StructuredData.StringValue
+                )?.value
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("Current screen context", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            characterName?.let { "$it · Character Details" } ?: "Character Details",
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            when (characterSection?.state) {
+                                AssistantContextDataState.AVAILABLE -> "Character data is available."
+                                AssistantContextDataState.STALE -> "Character data is stale. The saved snapshot is being used."
+                                AssistantContextDataState.PARTIAL -> "Character data is partial."
+                                AssistantContextDataState.MISSING -> "Character data is missing from the saved snapshot."
+                                AssistantContextDataState.UNAVAILABLE -> "Character data is unavailable."
+                                AssistantContextDataState.FAILED -> "Character data retrieval failed."
+                                null -> "Character data was not attached."
+                            },
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            "Captured locally for this session. It is not sent to a provider in this build.",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
             Card(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 280.dp),
