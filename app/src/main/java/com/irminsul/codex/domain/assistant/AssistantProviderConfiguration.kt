@@ -7,7 +7,7 @@ data class AssistantProviderConfiguration(
     val model: String
 ) {
     fun validationError(): String? {
-        if (providerId != PROVIDER_ID) return "Unsupported assistant provider."
+        if (AssistantProviderRegistry.get(providerId) == null) return "Unsupported assistant provider."
         if (endpoint.isBlank() || endpoint.length > MAX_ENDPOINT_LENGTH) return "Enter a valid provider endpoint."
         if (!HTTPS_ENDPOINT_PATTERN.matches(endpoint.trim())) {
             return "The provider endpoint must be an HTTPS URL without credentials, query, or fragment."
