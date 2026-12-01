@@ -73,7 +73,7 @@ class AppNavigationStateTest {
         val scope = object : androidx.compose.runtime.saveable.SaverScope {
             override fun canBeSaved(value: Any): Boolean = true
         }
-        val saved = saver.save(scope, state)
+        val saved = with(saver) { scope.save(state) }
         val restored = saver.restore(saved!!)
 
         assertEquals(state, restored)
