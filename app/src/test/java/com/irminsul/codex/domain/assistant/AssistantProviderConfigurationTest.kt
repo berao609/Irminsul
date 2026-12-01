@@ -1,0 +1,71 @@
+package com.irminsul.codex.domain.assistant
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+
+class AssistantProviderConfigurationTest {
+    @Test
+    fun acceptsHttpsOpenAiCompatibleEndpointAndModel() {
+        val configuration = AssistantProviderConfiguration(
+            endpoint = "https://api.example.com/v1",
+            model = "example-model"
+        )
+        assertNull(configuration.validationError())
+    }
+
+    @Test
+    fun rejectsHttpEndpoint() {
+        val configuration = AssistantProviderConfiguration(
+            endpoint = "http://api.example.com/v1",
+            model = "example-model"
+        )
+        assertNotNull(configuration.validationError())
+    }
+
+    @Test
+    fun rejectsEndpointCredentialsQueryAndFragment() {
+        listOf(
+            "https://user:password@api.example.com/v1",
+            "https://api.example.com/v1?token=secret",
+            "https://api.example.com/v1#fragment"
+        ).forEach { endpoint ->
+            assertNotNull(
+                AssistantProviderConfiguration(endpoint = endpoint, model = "example-model")
+                    .validationError()
+            )
+        }
+    }
+
+    @Test
+    fun rejectsBlankModelAndUnknownProvider() {
+        assertNotNull(
+            AssistantProviderConfiguration(
+                endpoint = AssistantProviderConfiguration.DEFAULT_ENDPOINT,
+                model = " "
+            ).validationError()
+        )
+        assertNotNull(
+            AssistantProviderConfiguration(
+                providerId = "unregistered",
+                endpoint = AssistantProviderConfiguration.DEFAULT_ENDPOINT,
+                model = "example-model"
+            ).validationError()
+        )
+    }
+
+    @Test
+    fun consentFingerprintChangesWhenEndpointOrModelChanges() {
+        val original = AssistantProviderConfiguration(
+            endpoint = "https://api.example.com/v1",
+            model = "model-a"
+        )
+        val changedModel = original.copy(model = "model-b")
+        val changedEndpoint = original.copy(endpoint = "https://other.example.com/v1")
+
+        assertEquals(original.consentFingerprint(), original.copy(endpoint = "https://api.example.com/v1/").consentFingerprint())
+        assertNotNull(original.consentFingerprint().takeIf { it != changedModel.consentFingerprint() })
+        assertNotNull(original.consentFingerprint().takeIf { it != changedEndpoint.consentFingerprint() })
+    }
+}
