@@ -32,6 +32,9 @@ class AssistantProviderSettingsRepositoryImpl(
         withContext(ioDispatcher) { settingsStore.revokeConsent() }
     }
 
+    override suspend fun getApiKey(providerId: String): String? =
+        withContext(ioDispatcher) { credentialStore.getApiKey(providerId) }
+
     override suspend fun hasApiKey(providerId: String): Boolean =
         withContext(ioDispatcher) { !credentialStore.getApiKey(providerId).isNullOrBlank() }
 

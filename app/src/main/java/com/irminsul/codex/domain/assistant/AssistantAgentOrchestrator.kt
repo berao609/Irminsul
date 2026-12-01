@@ -58,7 +58,8 @@ sealed interface AssistantAgentOutcome {
 /**
  * Provider-neutral tool-calling loop. The provider can propose only registered tools.
  * Every proposal passes through AssistantToolDispatcher, and every outcome is returned
- * to the provider as a correlated tool result. No arbitrary code execution is available.
+ * to the provider as a correlated tool result. Authorization is rechecked at each
+ * execution boundary, including after any user confirmation delay.
  */
 class AssistantAgentOrchestrator(
     private val transport: AssistantTransport,
@@ -72,13 +73,6 @@ class AssistantAgentOrchestrator(
             preview: AssistantToolDispatchResult
         ) -> AssistantToolConfirmation = { _, _ -> AssistantToolConfirmation.NotProvided }
     ): AssistantAgentOutcome {
-        val authorization = authorizer.authorize()
-        if (authorization is AssistantExecutionAuthorization.Blocked) {
-            return AssistantAgentOutcome.Blocked(
-                reason = authorization.reason,
-                conversation = listOf(AssistantConversationMessage.User(request.userMessage))
-            )
-        }
         val conversation = mutableListOf<AssistantConversationMessage>(
             AssistantConversationMessage.User(request.userMessage)
         )
@@ -86,6 +80,14 @@ class AssistantAgentOrchestrator(
         val definitions = dispatcher.definitions()
 
         while (true) {
+            val requestAuthorization = authorizer.authorize()
+            if (requestAuthorization is AssistantExecutionAuthorization.Blocked) {
+                return AssistantAgentOutcome.Blocked(
+                    requestAuthorization.reason,
+                    conversation.toList(),
+                    executedToolCalls
+                )
+            }
             val remainingCalls = request.maxToolCalls - executedToolCalls
             val transportResult = transport.send(
                 AssistantTransportRequest(
@@ -142,6 +144,15 @@ class AssistantAgentOrchestrator(
                             )
                         }
 
+                        val previewAuthorization = authorizer.authorize()
+                        if (previewAuthorization is AssistantExecutionAuthorization.Blocked) {
+                            return AssistantAgentOutcome.Blocked(
+                                previewAuthorization.reason,
+                                conversation.toList(),
+                                executedToolCalls
+                            )
+                        }
+
                         val initialResult = dispatcher.dispatch(
                             call = call,
                             policy = request.actionPolicy
@@ -150,6 +161,14 @@ class AssistantAgentOrchestrator(
                             initialResult.status == AssistantToolDispatchStatus.CONFIRMATION_REQUIRED
                         ) {
                             val confirmation = confirmationProvider(call, initialResult)
+                            val executionAuthorization = authorizer.authorize()
+                            if (executionAuthorization is AssistantExecutionAuthorization.Blocked) {
+                                return AssistantAgentOutcome.Blocked(
+                                    executionAuthorization.reason,
+                                    conversation.toList(),
+                                    executedToolCalls
+                                )
+                            }
                             dispatcher.dispatch(
                                 call = call,
                                 policy = request.actionPolicy,

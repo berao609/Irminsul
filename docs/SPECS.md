@@ -155,6 +155,8 @@ Provider-specific request and response details must remain behind adapters. The 
 
 Provider availability, models, capabilities, costs, and APIs change. Verify current provider documentation before implementation.
 
+The first transport adapter uses the OpenAI Chat Completions-compatible contract. It can target OpenAI and compatible endpoints, including Gemini's OpenAI compatibility endpoint, DeepSeek, and OpenRouter, subject to each selected model's supported capabilities. Provider identity, endpoint, model, credentials, and consent remain explicit configuration. Providers that require a distinct native protocol, including Anthropic Claude's Messages API, require a separate integration adapter; they must not be represented as fully supported by the compatibility adapter.
+
 ### 3.4 Layered architecture
 
 Separate:

@@ -11,6 +11,7 @@ interface AssistantProviderSettingsRepository {
 
 /** Secret operations stay behind an integration-owned implementation. */
 interface AssistantProviderCredentialRepository {
+    suspend fun getApiKey(providerId: String): String?
     suspend fun hasApiKey(providerId: String): Boolean
     suspend fun saveApiKey(providerId: String, apiKey: String)
     suspend fun clearApiKey(providerId: String)

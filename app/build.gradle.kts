@@ -148,6 +148,8 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.json)
+    testImplementation(libs.mockwebserver)
+    testImplementation(libs.okhttp.tls)
     testImplementation(libs.coroutinesTest)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))

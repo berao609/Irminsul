@@ -57,7 +57,7 @@ class AssistantProviderSettingsViewModel(
                 settingsRepository.saveConfiguration(configuration)
                 settingsRepository.grantConsent(configuration)
                 refresh()
-                _uiState.update { it.copy(message = "Provider settings saved. The chat transport is not connected yet.", isError = false) }
+                _uiState.update { it.copy(message = "Provider settings saved. AI chat is not yet connected to the screen.", isError = false) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {

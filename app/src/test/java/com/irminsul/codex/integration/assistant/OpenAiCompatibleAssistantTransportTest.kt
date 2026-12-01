@@ -1,0 +1,220 @@
+package com.irminsul.codex.integration.assistant
+
+import com.irminsul.codex.domain.assistant.*
+import com.irminsul.codex.domain.model.StructuredData
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import java.util.concurrent.TimeUnit
+
+class OpenAiCompatibleAssistantTransportTest {
+    private val server = MockWebServer()
+    private lateinit var client: OkHttpClient
+    private lateinit var transport: OpenAiCompatibleAssistantTransport
+    private lateinit var settings: FakeSettingsRepository
+    private lateinit var credentials: FakeCredentialRepository
+
+    @Before
+    fun setUp() {
+        val certificate = HeldCertificate.Builder()
+            .addSubjectAlternativeName("localhost")
+            .build()
+        val serverCertificates = HandshakeCertificates.Builder()
+            .heldCertificate(certificate)
+            .build()
+        val clientCertificates = HandshakeCertificates.Builder()
+            .addTrustedCertificate(certificate.certificate)
+            .build()
+        server.useHttps(serverCertificates.sslSocketFactory(), false)
+        server.start()
+        client = OkHttpClient.Builder()
+            .sslSocketFactory(clientCertificates.sslSocketFactory(), clientCertificates.trustManager)
+            .build()
+        settings = FakeSettingsRepository(configuration())
+        credentials = FakeCredentialRepository("test-secret")
+        transport = OpenAiCompatibleAssistantTransport(
+            settings,
+            credentials,
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            client
+        )
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    @Test
+    fun sendsAuthenticatedChatCompletionRequestAndParsesToolCalls() = runBlocking {
+        server.enqueue(MockResponse().setBody(
+            """{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call-1","type":"function","function":{"name":"test.action","arguments":"{\"item_id\":\"42\"}"}}]},"finish_reason":"tool_calls"}]}"""
+        ))
+
+        val result = transport.send(request())
+
+        assertTrue(result is AssistantTransportResult.Success)
+        val response = (result as AssistantTransportResult.Success).response
+        assertEquals(AssistantTransportFinishReason.TOOL_CALLS, response.finishReason)
+        assertEquals("test.action", response.assistantMessage.toolCalls.single().toolId)
+        assertEquals(
+            StructuredData.StringValue("42"),
+            response.assistantMessage.toolCalls.single().arguments.fields["item_id"]
+        )
+
+        val recorded = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST", recorded.method)
+        assertEquals("/v1/chat/completions", recorded.path)
+        assertEquals("Bearer test-secret", recorded.getHeader("Authorization"))
+        val body = JSONObject(recorded.body.readUtf8())
+        assertEquals("test-model", body.getString("model"))
+        assertEquals(2, body.getJSONArray("messages").length())
+        assertEquals("system", body.getJSONArray("messages").getJSONObject(0).getString("role"))
+        assertTrue(body.getJSONArray("messages").getJSONObject(0).getString("content").contains("character_level"))
+        assertEquals("function", body.getJSONArray("tools").getJSONObject(0).getString("type"))
+    }
+
+    @Test
+    fun mapsAuthenticationFailureWithoutLeakingProviderBody() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(401).setBody("invalid key: test-secret"))
+
+        val result = transport.send(request())
+
+        assertTrue(result is AssistantTransportResult.Failure)
+        val failure = (result as AssistantTransportResult.Failure).failure
+        assertEquals(AssistantTransportFailureKind.AUTHENTICATION, failure.kind)
+        assertFalse(failure.message.contains("test-secret"))
+    }
+
+    @Test
+    fun rejectsMalformedProviderResponse() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"choices":[{"message":{}}]}"""))
+
+        val result = transport.send(request())
+
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(
+            AssistantTransportFailureKind.MALFORMED_RESPONSE,
+            (result as AssistantTransportResult.Failure).failure.kind
+        )
+    }
+
+    @Test
+    fun rechecksConsentBeforeSendingAndDoesNotCallProviderWhenRevoked() = runBlocking {
+        settings.consent = false
+
+        val result = transport.send(request())
+
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.AUTHENTICATION, (result as AssistantTransportResult.Failure).failure.kind)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun doesNotFollowProviderRedirects() = runBlocking {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(302)
+                .addHeader("Location", server.url("/redirected"))
+        )
+
+        val result = transport.send(request())
+
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.PROVIDER_ERROR, (result as AssistantTransportResult.Failure).failure.kind)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun rejectsOversizedRequestBeforeNetworkAccess() = runBlocking {
+        val oversized = request().copy(
+            messages = listOf(AssistantConversationMessage.User("x".repeat(OpenAiCompatibleAssistantTransport.MAX_REQUEST_BYTES)))
+        )
+
+        val result = transport.send(oversized)
+
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.CONTEXT_LIMIT, (result as AssistantTransportResult.Failure).failure.kind)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun cancellationCancelsInFlightHttpCall() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val pending = async { transport.send(request()) }
+        assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+        pending.cancelAndJoin()
+        assertTrue(pending.isCancelled)
+    }
+
+    private fun request() = AssistantTransportRequest(
+        messages = listOf(AssistantConversationMessage.User("Hello")),
+        context = AssistantContextEnvelope(
+            schemaVersion = 1,
+            generatedAt = java.time.Instant.parse("2026-12-01T00:00:00Z"),
+            activeFeatureId = "character-details",
+            activeDestination = "visuals/character-details",
+            sections = listOf(
+                AssistantContextSectionPayload(
+                    section = AssistantContextSection.CHARACTER_BUILD,
+                    ownerId = "character-details",
+                    source = AssistantContextSource(
+                        sourceId = "test-source",
+                        kind = AssistantContextSourceKind.APP_STATE,
+                        provenance = "Unit test fixture"
+                    ),
+                    state = AssistantContextDataState.AVAILABLE,
+                    payload = StructuredData.ObjectValue(
+                        mapOf("character_level" to StructuredData.NumberValue("90"))
+                    )
+                )
+            )
+        ),
+        tools = listOf(
+            AssistantToolDefinition(
+                id = "test.action",
+                description = "Select an item.",
+                parameters = listOf(
+                    AssistantToolParameter("item_id", AssistantToolValueType.STRING)
+                ),
+                risk = AssistantToolRisk.REVERSIBLE
+            )
+        )
+    )
+
+    private fun configuration() = AssistantProviderConfiguration(
+        endpoint = server.url("/v1").toString().trimEnd('/'),
+        model = "test-model"
+    )
+
+    private class FakeSettingsRepository(
+        private val configuration: AssistantProviderConfiguration
+    ) : AssistantProviderSettingsRepository {
+        var consent = true
+        override suspend fun loadConfiguration() = configuration
+        override suspend fun hasCurrentConsent(configuration: AssistantProviderConfiguration) = consent
+        override suspend fun saveConfiguration(configuration: AssistantProviderConfiguration) = Unit
+        override suspend fun grantConsent(configuration: AssistantProviderConfiguration) { consent = true }
+        override suspend fun revokeConsent() { consent = false }
+    }
+
+    private class FakeCredentialRepository(
+        private val key: String?
+    ) : AssistantProviderCredentialRepository {
+        override suspend fun getApiKey(providerId: String) = key
+        override suspend fun hasApiKey(providerId: String) = !key.isNullOrBlank()
+        override suspend fun saveApiKey(providerId: String, apiKey: String) = Unit
+        override suspend fun clearApiKey(providerId: String) = Unit
+    }
+}
