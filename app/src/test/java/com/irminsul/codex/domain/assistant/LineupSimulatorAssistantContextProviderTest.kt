@@ -82,6 +82,21 @@ class LineupSimulatorAssistantContextProviderTest {
     }
 
     @Test
+    fun keepsSelectedIdsWhenRosterIsUnavailable() {
+        val contributions = provider(
+            DataValue.Unavailable,
+            selectedIds = listOf(furina.id, yelan.id)
+        ).provide(request())
+        val active = contributions.first()
+        val roster = contributions.last()
+
+        assertEquals("2", nestedString(active.payload!!, "selectedCount"))
+        assertEquals(furina.id.toString(), nestedString(active.payload, "selectedCharacterIds", "0"))
+        assertEquals(AssistantContextDataState.UNAVAILABLE, roster.state)
+        assertNull(roster.payload)
+    }
+
+    @Test
     fun unresolvedSelectionIsExplicitAndMakesRosterPartial() {
         val contributions = provider(
             DataValue.Available(listOf(furina), retrievedAt),
