@@ -54,6 +54,25 @@ class EnhancementCalculatorAssistantContextProviderTest {
     }
 
     @Test
+    fun preservesDeterministicCalculationFailureWithoutInventingResults() {
+        val contributions = provider(
+            state = sampleState().copy(
+                calculationState = EnhancementCalculatorWorkingState.CalculationState.FAILED,
+                calculationIssue = "Candidate cost data is incomplete.",
+                materials = emptyList()
+            )
+        ).provide(request())
+        val result = contributions.single { it.section == AssistantContextSection.DETERMINISTIC_RESULTS }
+        val inventory = contributions.single { it.section == AssistantContextSection.MATERIAL_INVENTORY }
+
+        assertEquals(AssistantContextDataState.FAILED, result.state)
+        assertEquals("Candidate cost data is incomplete.", result.message)
+        assertNull(result.payload)
+        assertEquals(AssistantContextDataState.UNAVAILABLE, inventory.state)
+        assertNull(inventory.payload)
+    }
+
+    @Test
     fun emptySuccessfulPlanDoesNotClaimInventoryIsMissing() {
         val contributions = provider(
             state = sampleState().copy(materials = emptyList())
