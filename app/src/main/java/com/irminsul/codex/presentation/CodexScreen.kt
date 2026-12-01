@@ -50,10 +50,14 @@ internal fun CodexScreen(
     var cookie by remember { mutableStateOf("") }
     var showCredentials by remember { mutableStateOf(uid.isBlank()) }
     var showWebLogin by remember { mutableStateOf(false) }
-    var selectedTab by remember { mutableStateOf(CodexTab.HOME) }
-    var visualsBackStack by rememberSaveable { mutableStateOf(listOf(VisualsDestination.OVERVIEW)) }
+    var navigationState by rememberSaveable(stateSaver = AppNavigationState.Saver) {
+        mutableStateOf(AppNavigationState())
+    }
+    val selectedTab = navigationState.selectedTab
+    val visualsBackStack = navigationState.visualsStack
+    val showEnhancementCalculator =
+        navigationState.currentToolsDestination == ToolsDestination.ENHANCEMENT_CALCULATOR
     var showAiSheet by remember { mutableStateOf(false) }
-    var showEnhancementCalculator by remember { mutableStateOf(false) }
     var showLineupSimulator by remember { mutableStateOf(false) }
     var selectedLineupCharacterIds by remember { mutableStateOf(emptyList<Int>()) }
     val aiSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -229,28 +233,20 @@ internal fun CodexScreen(
     val isInitialSignIn = selectedTab == CodexTab.HOME && (uid.isBlank() || cookie.isBlank())
 
     fun navigateVisuals(destination: VisualsDestination) {
-        visualsBackStack = VisualsNavigationStack.navigate(visualsBackStack, destination)
+        navigationState = navigationState.navigateVisuals(destination)
     }
 
     fun backFromVisuals() {
-        visualsBackStack = VisualsNavigationStack.back(visualsBackStack)
+        navigationState = navigationState.back()
     }
 
     BackHandler(
-        enabled = selectedTab == CodexTab.VISUALS && visualsBackStack.size > 1 && !showAiSheet
+        enabled = navigationState.currentTabCanGoBack && !showAiSheet
     ) {
-        backFromVisuals()
+        navigationState = navigationState.back()
     }
 
-    BackHandler(
-        enabled = selectedTab == CodexTab.TOOLS && showEnhancementCalculator && !showAiSheet
-    ) {
-        showEnhancementCalculator = false
-    }
-
-    val isNestedDestination =
-        (selectedTab == CodexTab.TOOLS && showEnhancementCalculator) ||
-            (selectedTab == CodexTab.VISUALS && visualsBackStack.size > 1)
+    val isFullScreenDestination = navigationState.isFullScreenDestination
 
     if (showWebLogin) {
         HoYoLabLoginDialog(
@@ -261,14 +257,13 @@ internal fun CodexScreen(
 
     Scaffold(
         bottomBar = {
-            if (!isNestedDestination) {
+            if (!isFullScreenDestination) {
                 CodexBottomNavigationBar(
                     selectedTab = selectedTab,
                     onTabSelected = { tab ->
-                        selectedTab = tab
+                        navigationState = navigationState.selectTab(tab)
                         if (tab == CodexTab.ACCOUNT) showCredentials = true
-                    },
-                    onOpenAi = { showAiSheet = true }
+                    }
                 )
             }
         }
@@ -294,10 +289,18 @@ internal fun CodexScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    IconButton(onClick = { showEnhancementCalculator = false }) {
+                    IconButton(onClick = { navigationState = navigationState.back() }) {
                         AppIcon(AppIconName.BACK, contentDescription = "Back to Tools")
                     }
-                    Text("Enhancement Calculator", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Enhancement Calculator",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    IconButton(onClick = { showAiSheet = true }) {
+                        AppIcon(AppIconName.AI_ASSISTANT, contentDescription = "Open AI assistant")
+                    }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Column(
@@ -312,6 +315,7 @@ internal fun CodexScreen(
                 destination = visualsBackStack.last(),
                 onNavigate = ::navigateVisuals,
                 onBack = ::backFromVisuals,
+                onOpenAi = { showAiSheet = true },
                 snapshot = accountExportState.snapshot,
                 intelligenceOverview = accountExportState.intelligenceOverview,
                 isExporting = accountExportState.isExporting,
@@ -335,8 +339,10 @@ internal fun CodexScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 CodexScreenHeader(
+                    title = if (selectedTab == CodexTab.HOME) "Irminsul Codex" else selectedTab.label,
                     uid = uid,
-                    serverName = if (uid.isNotBlank()) GenshinServer.fromUid(uid) else null
+                    serverName = if (uid.isNotBlank()) GenshinServer.fromUid(uid) else null,
+                    onOpenAi = { showAiSheet = true }
                 )
 
                 AccountSection(
@@ -385,7 +391,9 @@ internal fun CodexScreen(
                         selectedLineupCharacterIds = activeLineupIds,
                         rosterIsStale = accountExportState.snapshot?.characters is DataValue.Stale,
                         rosterIsPartial = accountExportState.snapshot?.sections?.get("characters")?.status?.name == "PARTIAL",
-                        onOpenEnhancementCalculator = { showEnhancementCalculator = true },
+                        onOpenEnhancementCalculator = {
+                            navigationState = navigationState.navigateTools(ToolsDestination.ENHANCEMENT_CALCULATOR)
+                        },
                         onToggleLineupSimulator = { showLineupSimulator = !showLineupSimulator },
                         onToggleLineupCharacter = { characterId ->
                             selectedLineupCharacterIds = LineupSelectionRules.toggle(activeLineupIds, characterId)
@@ -433,11 +441,9 @@ internal fun CodexScreen(
                         isExporting = accountExportState.isExporting,
                         intelligenceOverview = accountExportState.intelligenceOverview,
                         onOpenAnalysis = {
-                            selectedTab = CodexTab.VISUALS
-                            visualsBackStack = listOf(
-                                VisualsDestination.OVERVIEW,
-                                VisualsDestination.ACCOUNT_ANALYSIS
-                            )
+                            navigationState = navigationState
+                                .selectTab(CodexTab.VISUALS)
+                                .navigateVisuals(VisualsDestination.ACCOUNT_ANALYSIS)
                         },
                         onRefreshDailyNote = { refreshData() }
                     )
