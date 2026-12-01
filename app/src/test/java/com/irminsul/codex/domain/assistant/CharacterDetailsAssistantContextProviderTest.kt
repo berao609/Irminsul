@@ -115,7 +115,10 @@ class CharacterDetailsAssistantContextProviderTest {
     @Test
     fun staleRosterRemainsStaleAndRetainsAvailableCharacterPayload() {
         val staleAt = Instant.parse("2026-11-29T08:00:00Z")
-        val contributions = provider(DataValue.Stale(listOf(character), staleAt)).provide(request())
+        val contributions = provider(
+            DataValue.Stale(listOf(character), staleAt),
+            lastSuccessfulRetrievedAt = staleAt
+        ).provide(request())
         val build = contributions.single { it.section == AssistantContextSection.CHARACTER_BUILD }
 
         assertEquals(AssistantContextDataState.STALE, build.state)
@@ -188,14 +191,15 @@ class CharacterDetailsAssistantContextProviderTest {
     private fun provider(
         value: DataValue<List<CharacterSnapshot>>,
         status: SectionStatus = SectionStatus.SUCCESS,
-        selectedCharacterId: Int? = character.id
+        selectedCharacterId: Int? = character.id,
+        lastSuccessfulRetrievedAt: Instant = retrievedAt
     ) = CharacterDetailsAssistantContextProvider(
         characters = value,
         sectionMetadata = AccountSectionMetadata(
             status = status,
             source = "local-test-snapshot",
             retrievedAt = retrievedAt,
-            lastSuccessfulRetrievalAt = retrievedAt
+            lastSuccessfulRetrievalAt = lastSuccessfulRetrievedAt
         ),
         selectedCharacterId = selectedCharacterId,
         clock = clock
