@@ -3,6 +3,7 @@ package com.irminsul.codex.presentation
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -26,35 +27,39 @@ fun CodexBottomNavigationBar(
     NavigationBar(
         modifier = modifier.fillMaxWidth(),
         containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 3.dp
+        tonalElevation = 0.dp
     ) {
         NavigationBarItem(
             selected = selectedTab == CodexTab.HOME,
             onClick = { onTabSelected(CodexTab.HOME) },
             icon = { AppIcon(AppIconName.HOME, contentDescription = "Home") },
             label = { Text("Home", fontSize = 10.sp) },
-            alwaysShowLabel = true
+            alwaysShowLabel = true,
+            colors = navigationItemColors()
         )
         NavigationBarItem(
             selected = selectedTab == CodexTab.VISUALS,
             onClick = { onTabSelected(CodexTab.VISUALS) },
             icon = { AppIcon(AppIconName.VISUALS, contentDescription = "Visuals") },
             label = { Text("Visuals", fontSize = 10.sp) },
-            alwaysShowLabel = true
+            alwaysShowLabel = true,
+            colors = navigationItemColors()
         )
         NavigationBarItem(
             selected = selectedTab == CodexTab.TOOLS,
             onClick = { onTabSelected(CodexTab.TOOLS) },
             icon = { AppIcon(AppIconName.TOOLS, contentDescription = "Tools") },
             label = { Text("Tools", fontSize = 10.sp) },
-            alwaysShowLabel = true
+            alwaysShowLabel = true,
+            colors = navigationItemColors()
         )
         NavigationBarItem(
             selected = selectedTab == CodexTab.ACCOUNT,
             onClick = { onTabSelected(CodexTab.ACCOUNT) },
             icon = { AppIcon(AppIconName.ACCOUNT, contentDescription = "Account") },
             label = { Text("Account", fontSize = 10.sp) },
-            alwaysShowLabel = true
+            alwaysShowLabel = true,
+            colors = navigationItemColors()
         )
     }
 }
@@ -72,3 +77,12 @@ internal fun CodexPrimaryNavigationBar(
         )
     }
 }
+
+@Composable
+private fun navigationItemColors() = NavigationBarItemDefaults.colors(
+    selectedIconColor = MaterialTheme.colorScheme.primary,
+    selectedTextColor = MaterialTheme.colorScheme.primary,
+    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+)
