@@ -555,7 +555,7 @@ See PROGRESS_MILESTONES.md for implementation commits, CI results, and device ac
 - The AI entry point is a presentation shell. A functioning BYOAI provider workflow is not claimed as implemented.
 - The full Account Command Center graph experience is a product direction, not a completed feature.
 - UI Revamp Batches 1-7 are recorded as completed. Batch 8 is merged, but its physical-device acceptance is not recorded. Batch 9 is merged and device-accepted. Batch 10 is approved and planned, but implementation has not started.
-- The Agent Reliability initiative in Milestone 116 has a documented plan and limited work already started on its branch. It remains paused. Do not resume it without explicit user authorization.
+- The Agent Reliability initiative in Milestone 116 completed Phases 1 and 2 and merged through PR #19 at c0c2bc5a4ae00e76aaca691de4668c485d897f1b. Phase 3 has initial Compose coverage but remains incomplete and paused while UI Revamp Batch 10 is the active task. See docs/AGENT_RELIABILITY_ENFORCEMENT_PLAN.md for the verified remaining scope.
 
 ### 4.3 Historical starting baseline
 
