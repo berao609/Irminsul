@@ -6,14 +6,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -61,16 +58,13 @@ internal fun VisualsSection(
 ) {
     val saveableStateHolder = rememberSaveableStateHolder()
     saveableStateHolder.SaveableStateProvider(destination.name) {
-        Column(modifier = modifier) {
-            VisualsPageHeader(
-                title = if (destination == VisualsDestination.OVERVIEW) "Visuals" else destination.title,
-                onBack = if (destination == VisualsDestination.OVERVIEW) null else onBack,
-                onOpenAi = if (destination == VisualsDestination.CHARACTER_DETAILS) onOpenAi else if (destination.isFullScreen) null else onOpenAi
-            )
+        CodexNestedDestinationLayout(
+            modifier = modifier,
+            title = if (destination == VisualsDestination.OVERVIEW) "Visuals" else destination.title,
+            onBack = if (destination == VisualsDestination.OVERVIEW) null else onBack,
+            onOpenAi = if (destination == VisualsDestination.CHARACTER_DETAILS) onOpenAi else if (destination.isFullScreen) null else onOpenAi
+        ) {
             Column(
-                modifier = Modifier.fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(CodexSpacing.xl)
             ) {
                 when (destination) {
@@ -256,19 +250,6 @@ internal fun VisualsSection(
             }
         }
     }
-}
-
-@Composable
-private fun VisualsPageHeader(
-    title: String,
-    onBack: (() -> Unit)?,
-    onOpenAi: (() -> Unit)?
-) {
-    CodexDestinationHeader(
-        title = title,
-        onBack = onBack,
-        onOpenAi = onOpenAi
-    )
 }
 
 @Composable
