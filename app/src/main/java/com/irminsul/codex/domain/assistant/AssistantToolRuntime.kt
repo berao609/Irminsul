@@ -1,0 +1,362 @@
+package com.irminsul.codex.domain.assistant
+
+import com.irminsul.codex.domain.model.StructuredData
+import java.math.BigDecimal
+import java.time.Clock
+import java.time.Instant
+import java.util.concurrent.CancellationException
+
+/** Types accepted by the provider-independent action argument contract. */
+enum class AssistantToolValueType {
+    STRING,
+    INTEGER,
+    NUMBER,
+    BOOLEAN,
+    OBJECT,
+    ARRAY
+}
+
+data class AssistantToolParameter(
+    val name: String,
+    val type: AssistantToolValueType,
+    val required: Boolean = true,
+    val allowedValues: Set<String> = emptySet(),
+    val minimum: String? = null,
+    val maximum: String? = null,
+    val maxLength: Int? = null
+) {
+    init {
+        require(name.isNotBlank()) { "Tool parameter name must not be blank." }
+        require(allowedValues.isEmpty() || type == AssistantToolValueType.STRING) {
+            "Allowed values are supported only for string parameters."
+        }
+        require(minimum == null || type == AssistantToolValueType.INTEGER || type == AssistantToolValueType.NUMBER) {
+            "Minimum is supported only for numeric parameters."
+        }
+        require(maximum == null || type == AssistantToolValueType.INTEGER || type == AssistantToolValueType.NUMBER) {
+            "Maximum is supported only for numeric parameters."
+        }
+        require(maxLength == null || (type == AssistantToolValueType.STRING && maxLength > 0)) {
+            "Maximum length is supported only for strings and must be positive."
+        }
+        val minValue = minimum?.toBigDecimalOrNull()
+        val maxValue = maximum?.toBigDecimalOrNull()
+        require(minimum == null || minValue != null) { "Minimum must be a valid number." }
+        require(maximum == null || maxValue != null) { "Maximum must be a valid number." }
+        require(minValue == null || maxValue == null || minValue <= maxValue) {
+            "Minimum must not exceed maximum."
+        }
+    }
+}
+
+/** Risk determines whether the app must obtain explicit user confirmation. */
+enum class AssistantToolRisk {
+    REVERSIBLE,
+    CONSEQUENTIAL,
+    PERSISTENT,
+    DESTRUCTIVE;
+
+    val requiresConfirmation: Boolean
+        get() = this != REVERSIBLE
+}
+
+data class AssistantToolDefinition(
+    val id: String,
+    val description: String,
+    val parameters: List<AssistantToolParameter>,
+    val risk: AssistantToolRisk
+) {
+    init {
+        require(id.matches(Regex("[a-z][a-z0-9_.-]{1,63}"))) { "Invalid assistant tool ID." }
+        require(description.isNotBlank()) { "Tool description must not be blank." }
+        require(parameters.map { it.name }.distinct().size == parameters.size) {
+            "Tool parameter names must be unique."
+        }
+    }
+}
+
+data class AssistantToolCall(
+    val callId: String,
+    val toolId: String,
+    val arguments: StructuredData.ObjectValue
+) {
+    init {
+        require(callId.isNotBlank()) { "Tool call ID must not be blank." }
+        require(toolId.isNotBlank()) { "Tool ID must not be blank." }
+    }
+}
+
+/** Confirmation is bound to the exact call ID and argument object shown to the user. */
+sealed interface AssistantToolConfirmation {
+    data object NotProvided : AssistantToolConfirmation
+    data class Approved(
+        val callId: String,
+        val arguments: StructuredData.ObjectValue
+    ) : AssistantToolConfirmation
+    data class Denied(
+        val callId: String,
+        val arguments: StructuredData.ObjectValue
+    ) : AssistantToolConfirmation
+}
+
+data class AssistantToolExecutionPolicy(
+    val canExecuteActions: Boolean
+)
+
+sealed interface AssistantToolStateValidation {
+    data object Valid : AssistantToolStateValidation
+    data class Invalid(val message: String) : AssistantToolStateValidation
+    data class Stale(val message: String) : AssistantToolStateValidation
+}
+
+sealed interface AssistantToolExecutionOutcome {
+    data class Success(
+        val message: String,
+        val data: StructuredData.ObjectValue? = null
+    ) : AssistantToolExecutionOutcome
+
+    data class Failure(val message: String) : AssistantToolExecutionOutcome
+}
+
+/**
+ * App-owned handler. Implementations must validate current state and call existing
+ * application/domain functions; they must not mutate arbitrary internal state.
+ */
+interface AssistantToolHandler {
+    fun validateCurrentState(arguments: StructuredData.ObjectValue): AssistantToolStateValidation =
+        AssistantToolStateValidation.Valid
+
+    /** Human-readable description of the exact proposed change, shown before confirmation. */
+    fun confirmationSummary(arguments: StructuredData.ObjectValue): String? = null
+
+    fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome
+}
+
+data class AssistantToolRegistration(
+    val definition: AssistantToolDefinition,
+    val handler: AssistantToolHandler
+)
+
+class AssistantToolRegistry(registrations: Iterable<AssistantToolRegistration>) {
+    private val tools: Map<String, AssistantToolRegistration>
+
+    init {
+        val entries = registrations.toList()
+        require(entries.map { it.definition.id }.distinct().size == entries.size) {
+            "Assistant tool IDs must be unique."
+        }
+        tools = entries.associateBy { it.definition.id }
+    }
+
+    fun find(toolId: String): AssistantToolRegistration? = tools[toolId]
+    fun definitions(): List<AssistantToolDefinition> = tools.values.map { it.definition }.sortedBy { it.id }
+}
+
+enum class AssistantToolDispatchStatus {
+    SUCCESS,
+    UNKNOWN_TOOL,
+    INVALID_ARGUMENTS,
+    PERMISSION_DENIED,
+    INVALID_CURRENT_STATE,
+    STALE_CURRENT_STATE,
+    CONFIRMATION_REQUIRED,
+    CONFIRMATION_DENIED,
+    CONFIRMATION_MISMATCH,
+    EXECUTION_FAILED
+}
+
+data class AssistantToolExecutionTrace(
+    val callId: String,
+    val toolId: String,
+    val status: AssistantToolDispatchStatus,
+    val completedAt: Instant
+)
+
+data class AssistantToolDispatchResult(
+    val status: AssistantToolDispatchStatus,
+    val message: String,
+    val trace: AssistantToolExecutionTrace,
+    val output: StructuredData.ObjectValue? = null,
+    val confirmationSummary: String? = null
+)
+
+/**
+ * Central, provider-independent gate for tool execution. It validates declared
+ * arguments, action permission, current state, and confirmation before invoking
+ * an explicitly registered app-owned handler.
+ */
+class AssistantToolDispatcher(
+    private val registry: AssistantToolRegistry,
+    private val clock: Clock = Clock.systemUTC()
+) {
+    fun dispatch(
+        call: AssistantToolCall,
+        policy: AssistantToolExecutionPolicy,
+        confirmation: AssistantToolConfirmation = AssistantToolConfirmation.NotProvided
+    ): AssistantToolDispatchResult {
+        val registration = registry.find(call.toolId)
+            ?: return result(call, AssistantToolDispatchStatus.UNKNOWN_TOOL, "The requested tool is not registered.")
+
+        val argumentError = validateArguments(registration.definition, call.arguments)
+        if (argumentError != null) {
+            return result(call, AssistantToolDispatchStatus.INVALID_ARGUMENTS, argumentError)
+        }
+
+        if (!policy.canExecuteActions) {
+            return result(call, AssistantToolDispatchStatus.PERMISSION_DENIED, "The app has not granted permission to execute assistant actions.")
+        }
+
+        val initialState = registration.handler.validateCurrentState(call.arguments)
+        stateFailure(call, initialState)?.let { return it }
+
+        if (registration.definition.risk.requiresConfirmation) {
+            when (confirmation) {
+                AssistantToolConfirmation.NotProvided -> {
+                    val summary = registration.handler.confirmationSummary(call.arguments)
+                        ?: "This action requires your confirmation."
+                    return result(
+                        call,
+                        AssistantToolDispatchStatus.CONFIRMATION_REQUIRED,
+                        "Review and confirm this action before it can run.",
+                        confirmationSummary = summary
+                    )
+                }
+                is AssistantToolConfirmation.Denied -> {
+                    if (!confirmation.matches(call)) return confirmationMismatch(call)
+                    return result(call, AssistantToolDispatchStatus.CONFIRMATION_DENIED, "The action was not approved.")
+                }
+                is AssistantToolConfirmation.Approved -> {
+                    if (!confirmation.matches(call)) return confirmationMismatch(call)
+                }
+            }
+        }
+
+        // Recheck state after approval. The underlying selection or account may have changed.
+        val finalState = registration.handler.validateCurrentState(call.arguments)
+        stateFailure(call, finalState)?.let { return it }
+
+        return try {
+            when (val outcome = registration.handler.execute(call.arguments)) {
+                is AssistantToolExecutionOutcome.Success -> result(
+                    call,
+                    AssistantToolDispatchStatus.SUCCESS,
+                    outcome.message,
+                    output = outcome.data
+                )
+                is AssistantToolExecutionOutcome.Failure -> result(
+                    call,
+                    AssistantToolDispatchStatus.EXECUTION_FAILED,
+                    outcome.message
+                )
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            result(
+                call,
+                AssistantToolDispatchStatus.EXECUTION_FAILED,
+                error.message?.takeIf(String::isNotBlank) ?: "The action failed."
+            )
+        }
+    }
+
+    private fun AssistantToolConfirmation.matches(call: AssistantToolCall): Boolean =
+        when (this) {
+            AssistantToolConfirmation.NotProvided -> false
+            is AssistantToolConfirmation.Approved -> callId == call.callId && arguments == call.arguments
+            is AssistantToolConfirmation.Denied -> callId == call.callId && arguments == call.arguments
+        }
+
+    private fun confirmationMismatch(call: AssistantToolCall) =
+        result(
+            call,
+            AssistantToolDispatchStatus.CONFIRMATION_MISMATCH,
+            "The confirmation does not match this exact tool call."
+        )
+
+    private fun stateFailure(
+        call: AssistantToolCall,
+        validation: AssistantToolStateValidation
+    ): AssistantToolDispatchResult? = when (validation) {
+        AssistantToolStateValidation.Valid -> null
+        is AssistantToolStateValidation.Invalid -> result(
+            call,
+            AssistantToolDispatchStatus.INVALID_CURRENT_STATE,
+            validation.message
+        )
+        is AssistantToolStateValidation.Stale -> result(
+            call,
+            AssistantToolDispatchStatus.STALE_CURRENT_STATE,
+            validation.message
+        )
+    }
+
+    private fun validateArguments(
+        definition: AssistantToolDefinition,
+        arguments: StructuredData.ObjectValue
+    ): String? {
+        val parameters = definition.parameters.associateBy { it.name }
+        val unknown = arguments.fields.keys - parameters.keys
+        if (unknown.isNotEmpty()) return "Unknown argument(s): ${unknown.sorted().joinToString()}."
+
+        for (parameter in definition.parameters) {
+            val value = arguments.fields[parameter.name]
+            if (value == null) {
+                if (parameter.required) return "Required argument '${parameter.name}' is missing."
+                continue
+            }
+            val typeMatches = when (parameter.type) {
+                AssistantToolValueType.STRING -> value is StructuredData.StringValue
+                AssistantToolValueType.INTEGER -> (value as? StructuredData.NumberValue)?.value?.toLongOrNull() != null
+                AssistantToolValueType.NUMBER -> (value as? StructuredData.NumberValue)?.value?.toBigDecimalOrNull() != null
+                AssistantToolValueType.BOOLEAN -> value is StructuredData.BooleanValue
+                AssistantToolValueType.OBJECT -> value is StructuredData.ObjectValue
+                AssistantToolValueType.ARRAY -> value is StructuredData.ArrayValue
+            }
+            if (!typeMatches) return "Argument '${parameter.name}' must be ${parameter.type.name.lowercase()}."
+
+            if (value is StructuredData.StringValue) {
+                if (parameter.allowedValues.isNotEmpty() && value.value !in parameter.allowedValues) {
+                    return "Argument '${parameter.name}' is not an allowed value."
+                }
+                if (parameter.maxLength != null && value.value.length > parameter.maxLength) {
+                    return "Argument '${parameter.name}' exceeds its maximum length."
+                }
+            }
+
+            if (value is StructuredData.NumberValue) {
+                val number = value.value.toBigDecimalOrNull()
+                    ?: return "Argument '${parameter.name}' must be numeric."
+                if (parameter.type == AssistantToolValueType.INTEGER && value.value.toLongOrNull() == null) {
+                    return "Argument '${parameter.name}' must be an integer."
+                }
+                parameter.minimum?.let {
+                    if (number < BigDecimal(it)) return "Argument '${parameter.name}' is below its minimum."
+                }
+                parameter.maximum?.let {
+                    if (number > BigDecimal(it)) return "Argument '${parameter.name}' exceeds its maximum."
+                }
+            }
+        }
+        return null
+    }
+
+    private fun result(
+        call: AssistantToolCall,
+        status: AssistantToolDispatchStatus,
+        message: String,
+        output: StructuredData.ObjectValue? = null,
+        confirmationSummary: String? = null
+    ) = AssistantToolDispatchResult(
+        status = status,
+        message = message,
+        trace = AssistantToolExecutionTrace(
+            callId = call.callId,
+            toolId = call.toolId,
+            status = status,
+            completedAt = clock.instant()
+        ),
+        output = output,
+        confirmationSummary = confirmationSummary
+    )
+}
