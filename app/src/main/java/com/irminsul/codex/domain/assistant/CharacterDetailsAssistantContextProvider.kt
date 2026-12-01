@@ -242,7 +242,7 @@ class CharacterDetailsAssistantContextProvider(
     private fun nullableNumber(value: Int?): StructuredData =
         value?.let(::numberValue) ?: StructuredData.NullValue
     private fun nullableBoolean(value: Boolean?): StructuredData =
-        value?.let(StructuredData::BooleanValue) ?: StructuredData.NullValue
+        value?.let { StructuredData.BooleanValue(it) } ?: StructuredData.NullValue
 
     companion object {
         const val FEATURE_ID = "character-details"
