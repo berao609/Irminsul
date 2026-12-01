@@ -187,6 +187,9 @@ class AssistantToolDispatcher(
     private val registry: AssistantToolRegistry,
     private val clock: Clock = Clock.systemUTC()
 ) {
+    /** Exposes only registered tool metadata; handlers remain private to the dispatcher. */
+    fun definitions(): List<AssistantToolDefinition> = registry.definitions()
+
     fun dispatch(
         call: AssistantToolCall,
         policy: AssistantToolExecutionPolicy,
