@@ -2,6 +2,7 @@ package com.irminsul.codex.presentation
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -20,14 +21,12 @@ class CodexBottomNavigationBarTest {
     @Test
     fun primaryDestinationsRenderAndSelectionUpdates() {
         val selectedTab = mutableStateOf(CodexTab.HOME)
-        var openedAiAssistant = false
 
         composeRule.setContent {
             MaterialTheme {
                 CodexBottomNavigationBar(
                     selectedTab = selectedTab.value,
-                    onTabSelected = { selectedTab.value = it },
-                    onOpenAi = { openedAiAssistant = true }
+                    onTabSelected = { selectedTab.value = it }
                 )
             }
         }
@@ -53,11 +52,8 @@ class CodexBottomNavigationBarTest {
             assertEquals(CodexTab.ACCOUNT, selectedTab.value)
         }
 
-        composeRule.onNodeWithContentDescription("Open AI assistant")
-            .assertIsDisplayed()
-            .performClick()
-        composeRule.runOnIdle {
-            assertEquals(true, openedAiAssistant)
-        }
+        composeRule.onNodeWithContentDescription("Open AI assistant").assertDoesNotExist()
     }
 }
+
+
