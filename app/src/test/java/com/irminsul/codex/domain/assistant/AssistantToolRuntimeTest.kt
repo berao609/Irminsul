@@ -329,8 +329,9 @@ class AssistantToolRuntimeTest {
     }
 
     private abstract class TestHandler : AssistantToolHandler {
-        override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
-            AssistantToolStateValidation.Valid
+        override fun validateCurrentState(
+            arguments: StructuredData.ObjectValue
+        ): AssistantToolStateValidation = AssistantToolStateValidation.Valid
     }
 
     private fun dispatcher(
