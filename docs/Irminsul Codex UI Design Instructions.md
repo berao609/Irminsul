@@ -430,7 +430,7 @@ The target is a coherent whole-app HoYoLAB-style Genshin companion with Battle C
 
 ## 16. HoYoLAB Experience Modernization
 
-**Status:** Whole-app redesign approved. Phase 1 direction and appearance model approved by the project owner on 2026-12-01. Phase 1 specification recording is in progress; application implementation has not started.
+**Status:** Whole-app redesign approved. Phase 1 reference and design-system reconstruction is complete; Phase 2 application shell and navigation implementation is underway. The current verified source baseline and acceptance status are recorded in `docs/PROGRESS_MILESTONES.md`.
 
 **Scope:** Redesign the complete Irminsul Codex experience: app shell, navigation, Home, Visuals/Battle Chronicle, Enhancement Calculator and other tools, Account, and Settings. Existing layouts, components, navigation behavior, architecture, and implementation technology may change where a clear design or functional benefit justifies it.
 
@@ -455,7 +455,7 @@ The target is a coherent whole-app HoYoLAB-style Genshin companion with Battle C
 - **Theme details still to specify:** Exact semantic palette values and how each time atmosphere relates to the Light/Dark palette pair must be defined in the Phase 1 design-system record before implementation. Do not infer this mapping.
 - **Verified destination inventory:** Current source has Home, Visuals, Tools, and Account destinations, plus a centered AI entry action. Settings is not a standalone destination. Phase 2 must deliberately review the current arrangement and the older M54 three-destination decision; neither is automatically binding for the redesigned shell.
 - **Current behavior inventory:** Home owns profile/account overview, Daily Note, and dashboard content; Visuals owns Chronicle and account-analysis views; Tools owns Calculator and lineup sandbox; Account owns HoYoLAB account/session and export workflows. Real-Time Notes remain Home-only. See the source inventory and existing data contracts before changing behavior.
-- **Phase 1 status:** Direction and appearance model are approved. Close Phase 1 only after the detailed semantic token/component specification, reference-to-destination provenance map, and complete destination/behavior inventory are recorded and reviewed. No app implementation is authorized by this approval alone.
+- **Phase 1 status:** Complete. The detailed semantic token/component specification, reference-to-destination provenance map, and destination/behavior inventory are recorded and reviewed above and in the linked reference evidence. Phase 2 implementation is authorized under the approved six-phase initiative.
 
 ### Phase 1 — Reference and Design-System Reconstruction
 - Reconcile all available HoYoLAB global, Battle Chronicle, and Calculator evidence.
