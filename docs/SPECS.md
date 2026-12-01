@@ -536,13 +536,19 @@ The project owner approved the whole-app modernization direction and Phase 1 app
 
 **Phase 2 navigation and AI direction**
 - The verified current source has Home, Visuals, Tools, and Account destinations plus a centered AI action. Settings is not a standalone destination.
-- The owner approved a persistent floating AI entry point, separate from bottom navigation, on 2026-12-01. The assistant must be screen-aware through explicit structured app context, not UI scraping or screenshot capture.
-- The recommended shell has four evenly distributed primary destinations: Home, Visuals, Tools, and Account. No reserved or placeholder navigation slot.
-- The recommended Settings entry is a shared app-bar action. Account remains a primary destination and must not be duplicated in the app bar.
-- Ordinary nested destinations retain bottom navigation, independent per-tab stacks, and consistent app/system Back behavior. Full-screen/system/modal exceptions must be justified.
+- The owner approved a screen-aware, non-interruptive AI invocation model on 2026-12-01:
+  - Ordinary screens expose a compact app-bar AI action when it fits without displacing important screen actions.
+  - When the app bar is unsuitable, a feature-owned contextual entry point may be used in a non-obstructive location.
+  - Full-screen viewers and interactive experiences hide AI by default. A secondary entry is allowed only when it does not cover content, controls, gestures, or the primary task.
+  - Do not use a persistent floating button, overlay, or reserved navigation slot to force AI visibility.
+  - Opening and closing the assistant must preserve and restore the user's working state, including selections, inputs, scroll/viewport, and in-progress tool configuration where supported.
+  - All entry points invoke the same assistant and shared context compiler.
+- The assistant must be screen-aware through explicit structured app context, not UI scraping or screenshot capture.
+- The recommended shell has four evenly distributed primary destinations: Home, Visuals, Tools, and Account. No reserved or placeholder navigation slot. This remains unconfirmed pending owner approval.
+- The recommended Settings entry is within Account; Account remains a primary destination. Settings placement was owner-approved separately and is recorded in the UI Design Instructions.
+- Ordinary nested destinations should retain bottom navigation, independent per-tab stacks, and consistent app/system Back behavior. Exact navigation behavior remains open pending owner confirmation; full-screen/system/modal exceptions must be justified.
 - AI may use relevant account facts and deterministic results beyond the currently visible screen, while preserving stale/partial/missing states and excluding all authentication secrets. External provider use requires configuration and consent.
-- The floating entry and chat shell do not imply that provider setup, message sending, or AI responses are active.
-- The floating AI direction is owner-approved. The remaining shell details are the Phase 2 recommended contract and require owner confirmation before source implementation.
+- The current AI entry and chat shell do not imply that provider setup, message sending, context transport, or AI responses are active.
 - Real-Time Notes remain Home-only. Existing roster decisions remain: no rarity filter, no user-controlled sorting, newest-first release order.
 
 This approved direction does not claim that Phase 1's detailed token/component specification or implementation is complete. Phase 1 must close its documented exit gate before Phase 2 implementation begins.
