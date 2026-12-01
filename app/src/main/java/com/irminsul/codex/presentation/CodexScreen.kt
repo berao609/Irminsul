@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -43,6 +44,7 @@ internal fun CodexScreen(
     weaponPassiveViewModel: WeaponPassiveViewModel
 ) {
     val scope = rememberCoroutineScope()
+    val tabStateHolder = rememberSaveableStateHolder()
     val accountExportState by accountViewModel.uiState.collectAsStateWithLifecycle()
 
     var uid by remember { mutableStateOf("") }
@@ -247,6 +249,12 @@ internal fun CodexScreen(
     }
 
     val isFullScreenDestination = navigationState.isFullScreenDestination
+    val currentRouteKey = when (selectedTab) {
+        CodexTab.HOME -> navigationState.homeStack.joinToString("|") { it.name }
+        CodexTab.VISUALS -> navigationState.visualsStack.joinToString("|") { it.name }
+        CodexTab.TOOLS -> navigationState.toolsStack.joinToString("|") { it.name }
+        CodexTab.ACCOUNT -> navigationState.accountStack.joinToString("|") { it.name }
+    }
 
     if (showWebLogin) {
         HoYoLabLoginDialog(
@@ -268,7 +276,8 @@ internal fun CodexScreen(
             }
         }
     ) { innerPadding ->
-        if (isInitialSignIn) {
+        tabStateHolder.SaveableStateProvider(key = "$selectedTab:$currentRouteKey") {
+            if (isInitialSignIn) {
             InitialSignInSection(
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
                 isLoading = isLoading,
@@ -449,6 +458,7 @@ internal fun CodexScreen(
                     )
                 }
             }
+        }
         }
         if (showJsonPreview && exportedJson != null) {
             AccountDataJsonPreviewDialog(
