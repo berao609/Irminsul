@@ -55,6 +55,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.irminsul.codex.data.catalogue.BundledEnhancementCatalogueRepository
 import com.irminsul.codex.domain.assistant.EnhancementCalculatorWorkingState
+import com.irminsul.codex.domain.assistant.AssistantToolDispatcher
+import com.irminsul.codex.domain.assistant.AssistantToolRegistry
+import com.irminsul.codex.domain.assistant.EnhancementCalculatorAssistantToolFactory
 import com.irminsul.codex.domain.assistant.EnhancementCalculatorConfig
 import com.irminsul.codex.domain.assistant.EnhancementCalculatorConfigAction
 import com.irminsul.codex.domain.assistant.EnhancementCalculatorConfigReducer
@@ -85,7 +88,8 @@ internal fun EnhancementCalculatorSection(
     characters: List<CharacterSnapshot>,
     catalogueViewModel: EnhancementCatalogueViewModel,
     calculatorViewModel: EnhancementCalculatorViewModel,
-    onWorkingStateChanged: (EnhancementCalculatorWorkingState) -> Unit
+    onWorkingStateChanged: (EnhancementCalculatorWorkingState) -> Unit,
+    onAssistantDispatcherChanged: (AssistantToolDispatcher?) -> Unit
 ) {
     val catalogueState by catalogueViewModel.uiState.collectAsStateWithLifecycle()
     val calculationState by calculatorViewModel.uiState.collectAsStateWithLifecycle()
@@ -187,7 +191,20 @@ internal fun EnhancementCalculatorSection(
         },
         inventoryIssue = calculationState.inventoryIssue
     )
-    SideEffect { onWorkingStateChanged(assistantWorkingState) }
+    SideEffect {
+        onWorkingStateChanged(assistantWorkingState)
+        val registrations = EnhancementCalculatorAssistantToolFactory.create(
+            currentState = { calculatorConfig },
+            updateState = { updated ->
+                calculatorConfig = updated
+                calculatorViewModel.clearResult()
+            }
+        )
+        onAssistantDispatcherChanged(AssistantToolDispatcher(AssistantToolRegistry(registrations)))
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { onAssistantDispatcherChanged(null) }
+    }
 
     BackHandler(enabled = page != CalculatorPage.CHOOSE_TYPE && result == null) {
         when (page) {
