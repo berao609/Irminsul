@@ -38,7 +38,7 @@ class AssistantAgentOrchestratorTest {
         assertEquals(1, executions)
         assertEquals(1, result.executedToolCalls)
         assertEquals(2, transport.requests.size)
-        assertEquals(2, transport.requests[1].messages.size)
+        assertEquals(3, transport.requests[1].messages.size)
         assertTrue(transport.requests[1].messages.last() is AssistantConversationMessage.ToolResult)
         assertEquals(1, transport.requests[1].maxToolCalls)
     }
@@ -227,6 +227,24 @@ class AssistantAgentOrchestratorTest {
         assertTrue(result is AssistantAgentOutcome.Completed)
         assertEquals(2, validations)
         assertEquals(1, executions)
+    }
+
+    @Test
+    fun transportCancellationPropagates() = runTest {
+        val transport = object : AssistantTransport {
+            override suspend fun send(request: AssistantTransportRequest): AssistantTransportResult {
+                throw java.util.concurrent.CancellationException("cancel")
+            }
+        }
+        val dispatcher = AssistantToolDispatcher(AssistantToolRegistry(emptyList()))
+        var propagated = false
+        try {
+            AssistantAgentOrchestrator(transport, dispatcher).run(AssistantAgentRequest("Hello"))
+        } catch (_: java.util.concurrent.CancellationException) {
+            propagated = true
+        }
+
+        assertTrue(propagated)
     }
 
     @Test
