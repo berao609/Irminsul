@@ -505,6 +505,38 @@ Display account-provided names and portraits where available. Identify stale and
 
 The sandbox does not calculate team synergy, reaction quality, damage, rotations, encounter suitability, best-team ranking, meta strength, or investment value. Those require trusted, permitted, current team and interaction knowledge.
 
+### 3.24 HoYoLAB Experience Modernization — approved design contract
+
+The project owner approved the whole-app modernization direction and Phase 1 appearance model on 2026-12-01. The binding phase plan and detailed exit gates are in `docs/Irminsul Codex UI Design Instructions.md` §16.
+
+**Approved design authority and scope**
+- Redesign the complete experience: app shell/navigation, Home, Visuals/Battle Chronicle, Enhancement Calculator and other tools, Account, and Settings.
+- HoYoLAB is the global visual/interaction authority; Battle Chronicle and Calculator captures govern their applicable screen compositions and workflows; Android governs platform usability and integration.
+- Label important properties Observed, Inferred, or New design. Existing capture limitations remain binding.
+- Security, privacy, credential protection, account isolation, data integrity, deterministic calculations, and honest data states are non-negotiable.
+- Existing architecture and navigation may change when a clear user or technical benefit justifies it. Do not preserve or replace them by default.
+
+**Approved implementation direction**
+- Kotlin/Jetpack Compose remains the preferred starting point.
+- No current evidence justifies hybrid/WebView rendering or a runtime dependency on HoYoLAB.
+- Reconsider implementation technology only for a concrete requirement and documented comparison of fidelity, Android UX/accessibility, security/privacy, data boundaries, performance, lifecycle, offline behavior, maintainability, dependencies, and complexity.
+
+**Approved appearance model**
+- One semantic theme system contains Light and Dark palettes and four time-adaptive atmospheres: Dawn, Day, Sunset, and Night. They are variants of one token system, not independent design systems.
+- Appearance modes: System (default, follows Android appearance), Light (manual override), Dark (manual override), and Time-adaptive (optional local-time mode).
+- Proposed local-time boundaries are approved: Dawn 05:00–07:00; Day 07:00–17:00; Sunset 17:00–19:00; Night 19:00–05:00.
+- Re-evaluate on app launch and resume; update at the next boundary while active; respond to local clock and time-zone changes.
+- Preserve Genshin rarity, element, region, and game-mode identity colors across themes.
+- Exact semantic palette values and the mapping between the four atmospheres and Light/Dark palette families remain a Phase 1 specification item. Do not guess or implement an unapproved mapping.
+
+**Navigation decision status**
+- The current source has Home, Visuals, Tools, and Account destinations plus a centered AI entry action; Settings is not a standalone destination.
+- Earlier M54 documentation describes a three-destination arrangement. The modernization supersedes that arrangement as an assumed implementation target. Phase 2 must review navigation from the whole-app workflow and decide the final destination structure.
+- The AI entry remains a UI entry point only; do not imply provider setup, message sending, or AI responses work until implemented.
+- Real-Time Notes remain Home-only. Existing roster decisions remain: no rarity filter, no user-controlled sorting, newest-first release order.
+
+This approved direction does not claim that Phase 1's detailed token/component specification or implementation is complete. Phase 1 must close its documented exit gate before Phase 2 implementation begins.
+
 ### 3.23 M56 local account-analysis restoration
 
 The latest successfully persisted account snapshot is the startup source for the signed-in UID.
