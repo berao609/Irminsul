@@ -84,6 +84,13 @@ class OpenAiCompatibleAssistantTransport(
         if (configuration.validationError() != null) {
             return failure(AssistantTransportFailureKind.AUTHENTICATION, "AI provider configuration is invalid.")
         }
+        val provider = AssistantProviderRegistry.get(configuration.providerId)
+        if (provider?.transportKind != AssistantProviderTransportKind.OPENAI_COMPATIBLE) {
+            return failure(
+                AssistantTransportFailureKind.UNSUPPORTED_MODEL,
+                "The configured provider requires a different transport adapter."
+            )
+        }
         val consented = try {
             settingsRepository.hasCurrentConsent(configuration)
         } catch (cancelled: CancellationException) {
