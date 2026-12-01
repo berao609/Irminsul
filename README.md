@@ -635,7 +635,7 @@ The following capabilities are not currently implemented or verified:
 
 * Historical account snapshots.
 
-* Automated test coverage.
+* Complete Compose UI coverage for all major user journeys.
 
 The application currently provides a foundation for future development, not the complete intelligence system described in the project vision.
 
