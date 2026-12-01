@@ -362,25 +362,11 @@ internal fun CodexScreen(
                 else -> emptyList()
             }
             Column(Modifier.fillMaxSize().padding(innerPadding)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    IconButton(onClick = { navigationState = navigationState.back() }) {
-                        AppIcon(AppIconName.BACK, contentDescription = "Back to Tools")
-                    }
-                    Text(
-                        "Enhancement Calculator",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    IconButton(onClick = ::openAiAssistant) {
-                        AppIcon(AppIconName.AI_ASSISTANT, contentDescription = "Open AI assistant")
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                CodexDestinationHeader(
+                    title = "Enhancement Calculator",
+                    onBack = { navigationState = navigationState.back() },
+                    onOpenAi = ::openAiAssistant
+                )
                 Column(
                     Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)
                 ) {
