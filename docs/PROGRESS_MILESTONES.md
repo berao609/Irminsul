@@ -100,7 +100,7 @@ The ranges in the first column preserve the original milestone identifiers. Each
 
 **Phases and status:**
 1. **Reference and Design-System Reconstruction** — **Complete; exit gate closed 2026-12-01.** Consolidated palette, typography roles (owner-approved), spacing, radii, surfaces, component guidance, theme modes/mapping, provenance map, destination/behavior inventory, and implementation baseline in UI Design Instructions §16 and supporting evidence/spec docs.
-2. **Application Shell and Navigation** — pending. Review current destinations and older M54 navigation assumptions; define the final shell, insets, accessibility, responsive foundations, and theme integration.
+2. **Application Shell and Navigation** — design contract drafted; floating screen-aware AI direction owner-approved 2026-12-01. Four-destination navigation, Settings placement, nested-stack behavior, and detailed shell rules are recommended but await owner confirmation. No source implementation has started.
 3. **Core Experience: Home, Account, and Visuals** — pending. Reconstruct source-backed Home, Account, and Battle Chronicle surfaces; keep Real-Time Notes on Home.
 4. **Enhancement Calculator and Other Tools** — pending. Reconstruct selection, target setup, and material results; retain deterministic calculations and honest catalogue coverage.
 5. **Settings and Theme Behavior** — pending. Implement approved appearance modes, lifecycle behavior, and preference persistence; remove obsolete/duplicate theme rules.
@@ -110,7 +110,7 @@ See `docs/Irminsul Codex UI Design Instructions.md` §16 for the full scope, spe
 
 **Protected requirements:** Preserve security, privacy, credential protection, account isolation, data integrity, deterministic calculations, and honest data states. Label design properties as Observed, Inferred, or New design. Do not fabricate account/game data, assets, or material costs. Candidate cost data remains clearly identified. Keep Real-Time Notes on Home only. Existing roster preferences (no rarity filter, no user-controlled sorting, newest-first release order) remain unless deliberately revised.
 
-**Next action:** Begin Phase 2: Application Shell and Navigation. Retrieve and verify the current `main`, relevant source/docs, and CI; implement the shell/navigation redesign from the closed Phase 1 design baseline. Review current and historical navigation arrangements rather than assuming either is binding. Do not repeat Phase 1 or resume paused Agent Reliability Phase 3.
+**Next action:** Review and confirm the Phase 2 shell contract in UI Design Instructions §9 and §16. Once approved, re-fetch current `main` and implement the shell/navigation redesign from that baseline. Do not repeat Phase 1 or resume paused Agent Reliability Phase 3.
 
 ### Agent Reliability Phase 3
 
