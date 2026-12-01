@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 
 @Composable
 fun AccountCredentialsSection(
@@ -88,14 +87,14 @@ fun AccountCredentialsSection(
 }
 
 @Composable
-fun AccountSettingsSection(
+fun AccountOverviewSection(
     uid: String,
     cookie: String,
     showCredentials: Boolean,
     onClearSavedCredentials: () -> Unit,
     onManageAccount: () -> Unit,
     onHideAccountCredentials: () -> Unit,
-    assistantProviderSettingsViewModel: AssistantProviderSettingsViewModel
+    onOpenSettings: () -> Unit
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -132,8 +131,9 @@ fun AccountSettingsSection(
                     Text("Hide account credentials")
                 }
             }
+            OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
+                Text("App settings")
+            }
         }
-    }
-    Text("AI provider & privacy", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-    AssistantProviderSettingsSection(viewModel = assistantProviderSettingsViewModel)
+    } 
 }

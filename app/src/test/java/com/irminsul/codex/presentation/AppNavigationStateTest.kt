@@ -61,6 +61,30 @@ class AppNavigationStateTest {
     }
 
     @Test
+    fun accountSettingsIsNestedAndBackReturnsToAccountOverview() {
+        val state = AppNavigationState()
+            .navigateAccount(AccountDestination.SETTINGS)
+            .selectTab(CodexTab.ACCOUNT)
+
+        assertTrue(state.currentTabCanGoBack)
+        assertEquals(AccountDestination.SETTINGS, state.currentAccountDestination)
+
+        val backed = state.back()
+        assertEquals(listOf(AccountDestination.OVERVIEW), backed.accountStack)
+        assertFalse(backed.currentTabCanGoBack)
+    }
+
+    @Test
+    fun accountSettingsStackIsPreservedWhenSwitchingTabs() {
+        val state = AppNavigationState()
+            .navigateAccount(AccountDestination.SETTINGS)
+            .selectTab(CodexTab.VISUALS)
+            .selectTab(CodexTab.ACCOUNT)
+
+        assertEquals(AccountDestination.SETTINGS, state.currentAccountDestination)
+    }
+
+    @Test
     fun saverRoundTripsAllTabStacksAndSelection() {
         val state = AppNavigationState()
             .navigateVisuals(VisualsDestination.CHARACTER_ROSTER)

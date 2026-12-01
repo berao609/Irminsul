@@ -13,7 +13,8 @@ internal enum class ToolsDestination(val title: String) {
 }
 
 internal enum class AccountDestination {
-    OVERVIEW
+    OVERVIEW,
+    SETTINGS
 }
 
 /**
@@ -35,6 +36,9 @@ internal data class AppNavigationState(
     val currentToolsDestination: ToolsDestination
         get() = toolsStack.last()
 
+    val currentAccountDestination: AccountDestination
+        get() = accountStack.last()
+
     val currentTabCanGoBack: Boolean
         get() = when (selectedTab) {
             CodexTab.HOME -> homeStack.size > 1
@@ -55,6 +59,9 @@ internal data class AppNavigationState(
 
     fun navigateTools(destination: ToolsDestination): AppNavigationState =
         copy(toolsStack = push(toolsStack, destination))
+
+    fun navigateAccount(destination: AccountDestination): AppNavigationState =
+        copy(accountStack = push(accountStack, destination))
 
     fun back(): AppNavigationState {
         if (!currentTabCanGoBack) return this

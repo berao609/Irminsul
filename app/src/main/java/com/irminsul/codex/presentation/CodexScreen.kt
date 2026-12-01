@@ -373,6 +373,26 @@ internal fun CodexScreen(
                     EnhancementCalculatorSection(characters = toolsCharacters, catalogueViewModel = enhancementCatalogueViewModel, calculatorViewModel = enhancementCalculatorViewModel, onWorkingStateChanged = { enhancementCalculatorWorkingState = it }, onAssistantDispatcherChanged = { enhancementCalculatorAssistantDispatcher = it })
                 }
             }
+        } else if (
+            selectedTab == CodexTab.ACCOUNT &&
+            navigationState.currentAccountDestination == AccountDestination.SETTINGS
+        ) {
+            Column(Modifier.fillMaxSize().padding(innerPadding)) {
+                CodexDestinationHeader(
+                    title = "Settings",
+                    onBack = { navigationState = navigationState.back() }
+                )
+                Column(
+                    Modifier.fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text("AI provider & privacy", style = MaterialTheme.typography.titleLarge)
+                    AssistantProviderSettingsSection(viewModel = assistantProviderSettingsViewModel)
+                }
+            }
         } else if (selectedTab == CodexTab.VISUALS) {
             VisualsSection(
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
@@ -435,11 +455,13 @@ internal fun CodexScreen(
                             saveFileLauncher.launch("genshin_${uid.trim()}.json")
                         }
                     },
-                    showSettings = selectedTab == CodexTab.ACCOUNT,
+                    showAccountOverview = selectedTab == CodexTab.ACCOUNT,
                     showCredentials = showCredentials,
                     onManageAccount = { showCredentials = true },
                     onHideAccountCredentials = { showCredentials = false },
-                    assistantProviderSettingsViewModel = assistantProviderSettingsViewModel
+                    onOpenSettings = {
+                        navigationState = navigationState.navigateAccount(AccountDestination.SETTINGS)
+                    }
                 )
 
                 if (selectedTab == CodexTab.TOOLS) {
