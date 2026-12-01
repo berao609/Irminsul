@@ -90,7 +90,7 @@ The ranges in the first column preserve the original milestone identifiers. Each
 
 ### HoYoLAB Experience Modernization
 
-**Status:** Whole-app redesign approved. Phase 1 direction and appearance model approved on 2026-12-01. Detailed Phase 1 specification recording remains in progress; no application source implementation has started.
+**Status:** Whole-app redesign approved. Phase 1 design specification and exit gate closed on 2026-12-01 after owner approvals; no application source implementation has started.
 
 **Objective:** Modernize the complete app: shell/navigation, Home, Visuals/Battle Chronicle, Enhancement Calculator and other tools, Account, and Settings. Implement in six phases under one design authority.
 
@@ -99,7 +99,7 @@ The ranges in the first column preserve the original milestone identifiers. Each
 **Approved appearance decisions:** One semantic theme system with Light/Dark palettes and Dawn/Day/Sunset/Night time atmospheres. Modes: System (default, follows Android and does not time-switch), Light, Dark, and optional Time-adaptive. Owner-approved mapping (2026-12-01): Dawn 05:00–07:00 = Light; Day 07:00–17:00 = Light; Sunset 17:00–19:00 = Dark; Night 19:00–05:00 = Dark. Refresh on launch/resume, schedule the next local boundary while active, and respond to clock/date/time-zone changes. At exact boundaries, the new interval is active. Dawn/Day share the Light palette; Sunset/Night share the Dark palette. No separate atmosphere tint values are approved. Preserve semantic game identity colors. Exact semantic palette values are consolidated in UI Design Instructions §5.1; token/component baselines and provenance/destination inventories are in §16.
 
 **Phases and status:**
-1. **Reference and Design-System Reconstruction** — direction approved; detailed semantic token/component specification, provenance mapping, and destination/behavior inventory still to be consolidated. Exit gate is not yet closed.
+1. **Reference and Design-System Reconstruction** — **Complete; exit gate closed 2026-12-01.** Consolidated palette, typography roles (owner-approved), spacing, radii, surfaces, component guidance, theme modes/mapping, provenance map, destination/behavior inventory, and implementation baseline in UI Design Instructions §16 and supporting evidence/spec docs.
 2. **Application Shell and Navigation** — pending. Review current destinations and older M54 navigation assumptions; define the final shell, insets, accessibility, responsive foundations, and theme integration.
 3. **Core Experience: Home, Account, and Visuals** — pending. Reconstruct source-backed Home, Account, and Battle Chronicle surfaces; keep Real-Time Notes on Home.
 4. **Enhancement Calculator and Other Tools** — pending. Reconstruct selection, target setup, and material results; retain deterministic calculations and honest catalogue coverage.
@@ -110,7 +110,7 @@ See `docs/Irminsul Codex UI Design Instructions.md` §16 for the full scope, spe
 
 **Protected requirements:** Preserve security, privacy, credential protection, account isolation, data integrity, deterministic calculations, and honest data states. Label design properties as Observed, Inferred, or New design. Do not fabricate account/game data, assets, or material costs. Candidate cost data remains clearly identified. Keep Real-Time Notes on Home only. Existing roster preferences (no rarity filter, no user-controlled sorting, newest-first release order) remain unless deliberately revised.
 
-**Next action:** Obtain owner review of the consolidated Phase 1 design specification in UI Design Instructions §16, especially the proposed typography role mapping and any new-design component choices. The approved theme mapping, palette baseline, reference provenance map, destination/behavior inventory, and implementation decision are now recorded. Close Phase 1 only after the owner accepts or resolves the remaining proposals; do not start Phase 2 implementation before then. Do not repeat completed work or resume paused Agent Reliability Phase 3.
+**Next action:** Begin Phase 2: Application Shell and Navigation. Retrieve and verify the current `main`, relevant source/docs, and CI; implement the shell/navigation redesign from the closed Phase 1 design baseline. Review current and historical navigation arrangements rather than assuming either is binding. Do not repeat Phase 1 or resume paused Agent Reliability Phase 3.
 
 ### Agent Reliability Phase 3
 
