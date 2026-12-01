@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 
 data class EnhancementCalculationUiState(
     val isCalculating: Boolean = false,
+    val hasCalculated: Boolean = false,
     val materials: List<EnhancementMaterialRequirement> = emptyList(),
     val issue: String? = null,
     val ownedQuantities: Map<String, Long?> = emptyMap(),
@@ -44,6 +45,7 @@ class EnhancementCalculatorViewModel(
             try {
                 val result = withContext(ioDispatcher) { calculatePlan(request, materialVisuals) }
                 _uiState.value = EnhancementCalculationUiState(
+                    hasCalculated = true,
                     materials = result.materials,
                     issue = result.issue
                 )
@@ -51,6 +53,7 @@ class EnhancementCalculatorViewModel(
                 throw cancelled
             } catch (failure: Exception) {
                 _uiState.value = EnhancementCalculationUiState(
+                    hasCalculated = true,
                     issue = failure.message ?: "The calculation failed."
                 )
             }
