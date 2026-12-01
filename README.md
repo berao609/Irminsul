@@ -51,14 +51,14 @@ The product's primary purpose is to turn account data into actionable in-app int
 | Account Intelligence | Provides a dedicated Analyze Account action in Visuals and displays character assessment, recommendations, and account-gap analysis independently of JSON export. |
 | Artifact Equipment State | Unequipped or partially equipped artifact slots are valid player choices and do not generate completeness recommendations by themselves; unavailable artifact data remains distinguishable. |
 | Recommendation Prioritization | Presents evidence-backed findings in one consistent balanced order; the current analysis does not offer selectable analysis modes. |
-| Navigation and AI Entry Point | Provides Home, Visuals, and Account destinations, with a prominent centered AI action that opens a bottom-sheet chat interface. |
+| Navigation and AI Entry Point | Provides Home, Visuals, Tools, and Account destinations, with a prominent centered AI action that opens a bottom-sheet chat interface. |
 | Edge-to-Edge Layout | Extends app surfaces behind the Android status and navigation bars while preserving system-bar controls. |
 | Fixed Light Appearance | Uses the HoYoLAB-derived Light palette without a theme selector or saved theme preference until planned UI Revamp Batch 11. |
 | Home Dashboard | Shows the signed-in Genshin IGN, UID, HoYoLAB profile avatar, server, retrieved snapshot summary, and Real-Time Notes including the Parametric Transformer cooldown. |
 | Account Analysis and Visual Dashboard | Visuals contains analysis controls, recommendations, and account details. Home displays the Visual Dashboard summary. |
 | Stygian Onslaught | Visuals displays the Battle Chronicle best-record name and difficulty when those fields are returned by the account index. |
-| Character Showcase | Displays the selected character's detailed profile while keeping the full roster behind an expandable portrait grid. The roster supports name search, element/weapon-type/rarity/level filters, and sorting by name, level, rarity, or friendship. Character profiles include level, element, weapon, artifacts and stats, talents, and constellations. Uses source-provided artwork with fallbacks and distinguishes missing or stale equipment data. |
-| Materials Planner | Available inside Tools. The character calculator has its own character selector, current/target character levels, and independent Normal Attack, Skill, and Burst level ranges. It generates one combined preview material list from the bundled, version-pinned Genshin-DB 7.2 character ascension and talent data plus the character EXP curve, with optional owned and remaining quantities. The weapon calculator has a separate weapon selector and level range. Manual custom material rows remain saved and available as an optional secondary workflow. Automatic character costs are currently candidate previews, not approved production cost records. |
+| Character Showcase | Displays the selected character's detailed profile while keeping the full roster behind an expandable portrait grid. The roster supports name search and element/weapon-type filters, with newest-first release ordering. It has no rarity filter or user-controlled sorting controls. Character profiles include level, element, weapon, artifacts and stats, talents, and constellations. Uses source-provided artwork with fallbacks and distinguishes missing or stale equipment data. |
+| Materials Planner | Available inside Tools. The character calculator has its own character selector, current/target character levels, and independent Normal Attack, Skill, and Burst level ranges. It generates one combined preview material list from the bundled, version-pinned Genshin-DB 7.2 character ascension and talent data plus the character EXP curve, with optional owned and remaining quantities. The weapon calculator has a separate weapon selector and level range. Automatic character costs are currently candidate previews, not approved production cost records. |
 | Lineup Simulator | Provides a collapsible four-character team sandbox inside Tools. Players can select up to four owned characters, remove or reorder selections by toggling them, and inspect the elements represented. It does not yet claim team synergy, role coverage, reaction quality, or combat performance. Stale and partial roster states are disclosed. |
 | AI Chat Surface | Opens from the centered AI action as a chat-style bottom sheet. Provider connection and response generation are not active yet. |
 | Account and Export | Provides HoYoLAB account management and optional JSON export through the Account destination and top-bar Account shortcut. |
@@ -131,10 +131,10 @@ To build the project locally, you need:
 - Android Studio.
 - Android SDK 34.
 - JDK 17.
-- Gradle 8.14.8.
+- Gradle 9.7.0 through the checked-in Gradle Wrapper.
 - An Android device or emulator running Android 8.0 (API 26) or later.
 
-**Note:** The repository currently does not include a Gradle Wrapper. The build instructions below use an installed Gradle distribution.
+**Note:** The repository includes the official Gradle Wrapper. Use `./gradlew` (or `gradlew.bat` on Windows) from the repository root. Do not install a separate Gradle distribution.
 
 ### Clone the Repository
 
@@ -160,7 +160,7 @@ cd Irminsul-codex
 From the repository root, run:
 
 ```bash
-gradle assembleDebug
+./gradlew assembleDebug
 ```
 
 The generated APK should be located at:
