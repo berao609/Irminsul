@@ -548,7 +548,7 @@ Retain Kotlin/Jetpack Compose as the preferred baseline. The available reference
 **Exit gate:** One approved whole-app design specification, theme model, reference/provenance record, implementation decision, and destination/behavior inventory.
 
 ### Phase 2 — Application Shell and Navigation
-- Finalize the primary destinations, navigation behavior, app-bar rules, and Settings placement with the owner before application-source implementation.
+- Implement the owner-approved four-destination shell (Home, Visuals, Tools, Account), independent per-tab navigation stacks, nested Back behavior, app-bar rules, and Settings placement.
 - Remove the centered AI navigation action. AI remains hidden by default and is invoked explicitly through the approved in-app entry affordance; do not assume an Android-wide system gesture.
 - Build the shared context contract and compiler around feature-owned context adapters. Support current working state from account screens and interactive tools, including calculator targets/results, lineup configurations, map state, and future external integrations as those features are implemented.
 - Keep context structured, provider-independent, minimal, freshness/provenance-aware, and internal to the assistant request. Do not show it in the chatbox, capture screenshots, scrape rendered UI, duplicate app state, or send raw account JSON wholesale.
@@ -562,11 +562,11 @@ Retain Kotlin/Jetpack Compose as the preferred baseline. The available reference
   - Never force a persistent floating button, overlay, reserved navigation slot, or layout interruption to expose AI.
   - Opening and closing the assistant must preserve and restore the exact working state, including selections, inputs, scroll/viewport, and in-progress tool configuration where supported.
   - All entry points invoke the same assistant and shared context compiler; entry-point placement must not create separate AI integrations.
-- Finalize remaining shared app-bar behavior, nested Back behavior, and independent per-tab navigation state after owner confirmation.
+- Preserve each tab and nested route's working state through switching, navigation, and process recreation where supported. Keep system Back and app-bar Back on the same stack operation. Ordinary nested pages retain bottom navigation; elaborate expanded Visuals views hide it completely.
 - Integrate the approved semantic theme system, edge-to-edge behavior, system insets, accessibility, keyboard avoidance, and responsive foundations.
 - Keep provider configuration, consent, context transport, and message/response workflows explicitly inactive until implemented.
 
-**Phase 2 design status:** The on-demand context-aware assistant architecture, app-title placement (Home only), Settings placement (Account only), and screen-aware/non-interruptive AI invocation rules are owner-approved. Ordinary screens use a compact app-bar action where suitable; feature-specific contextual entry points are allowed where the app bar is unsuitable; full-screen experiences hide AI by default or use only a non-obstructive secondary entry. Assistant open/close must preserve and restore working state. The four-destination shell and nested-navigation contract are owner-approved (2026-12-01); application-source implementation remains pending.
+**Phase 2 design and implementation status:** The on-demand context-aware assistant architecture, app-title placement (Home only), Settings placement (Account only), screen-aware/non-interruptive AI invocation rules, four-destination shell, and nested-navigation contract are owner-approved (2026-12-01). Initial shell implementation is underway on `main`: independent saveable tab stacks, route-keyed state restoration, shared Back behavior, four equal bottom-navigation items without a reserved AI slot, and contextual app-bar AI actions. Expanded Character Details hides bottom navigation and AI; ordinary nested Visuals pages retain bottom navigation. The AI sheet remains a UI shell; context adapters/compiler, provider transport, and guarded actions remain pending. Verify current CI and add focused Compose navigation tests before declaring the shell stable.
 
 **Exit gate:** The owner-approved shell contract is implemented; all required destinations and nested navigation work; AI entry placement is safe and context is structured/privacy-bounded; Settings is reachable; theme, insets, accessibility, and state ownership are integrated; focused functional and regression tests pass.
 
