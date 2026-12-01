@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.irminsul.codex.domain.assistant.AssistantContextEnvelope
+import com.irminsul.codex.domain.assistant.AssistantToolDefinition
 import com.irminsul.codex.domain.assistant.AssistantContextDataState
 import com.irminsul.codex.domain.assistant.AssistantContextSection
 import com.irminsul.codex.domain.model.StructuredData
@@ -34,6 +35,7 @@ import com.irminsul.codex.domain.model.StructuredData
 fun AiAssistantSheet(
     sheetState: SheetState,
     context: AssistantContextEnvelope?,
+    registeredTools: List<AssistantToolDefinition> = emptyList(),
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(
@@ -179,6 +181,18 @@ fun AiAssistantSheet(
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (registeredTools.isNotEmpty()) {
+                        Text("Registered calculator actions", fontWeight = FontWeight.SemiBold)
+                        registeredTools.forEach { tool ->
+                            Text(
+                                tool.id,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(tool.description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     Text(
                         "The chat interface is ready for the AI integration. A provider is not connected yet, so responses are not active in this build.",
                         fontSize = 12.sp,
