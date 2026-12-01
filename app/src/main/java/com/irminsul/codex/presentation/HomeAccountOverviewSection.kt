@@ -22,13 +22,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
-import com.irminsul.codex.api.AccountProfile
+import com.irminsul.codex.domain.model.AccountProfileSummary
 
 @Composable
 fun HomeAccountOverviewSection(
     uid: String,
     serverName: String,
-    accountProfile: AccountProfile?,
+    accountProfile: AccountProfileSummary?,
     statusMessage: String?,
     rosterCount: Int?,
     exportedAt: String?,

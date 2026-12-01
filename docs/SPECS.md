@@ -1,2326 +1,1278 @@
 # Irminsul Codex
-## Technical Architecture & Implementation Specification
 
-**Document status:** Architecture baseline  
-**Project:** Irminsul Codex  
-**Repository:** `berao609/Irminsul-codex`  
-**Target platform:** Android  
-**Primary language:** Kotlin  
-**UI framework:** Jetpack Compose  
-**Architecture direction:** Layered, local-first, BYOAI  
-**Last updated:** 2026-11-24
+## Technical Architecture and Product Specification
+
+**Document role:** Long-term product direction, architecture decisions, and feature contracts  
+**Repository:** berao609/Irminsul-codex  
+**Platform:** Native Android  
+**Language and UI:** Kotlin, Jetpack Compose, Material 3  
+**Architecture:** Layered, local-first, deterministic-first, BYOAI  
+**Last reviewed:** 2026-11-29
 
 ---
 
-## 1. Purpose and Scope
+## 1. Purpose, authority, and scope
 
-This document defines the technical architecture and implementation direction for Irminsul Codex.
+This document defines the product direction, architecture, domain contracts, and acceptance expectations for Irminsul Codex.
 
-Irminsul Codex is intended to become an Android-based Genshin Impact Account Intelligence System. It should grow beyond displaying account statistics and provide useful, evidence-based guidance about account development, investment priorities, farming plans, resource allocation, and future actions.
+Irminsul Codex is an Android-based Genshin Impact account intelligence and progression system. It should turn retrieved account data into reliable analysis, understandable insights, and practical progression decisions.
 
-This specification serves as the engineering reference for:
-
-- Architectural decisions and boundaries.
-- Application layers and package responsibilities.
-- Account data representation and persistence.
-- HoYoLAB integration.
-- Deterministic account analysis and recommendation engines.
-- Bring Your Own AI (BYOAI) integration.
+Use this document for:
+- Product goals and feature priority.
+- Architecture boundaries and data ownership.
+- Account and game-knowledge domain contracts.
+- HoYoLAB and AI integration direction.
 - Security and privacy requirements.
-- Dashboard and graph-based account exploration.
-- Testing, build infrastructure, and implementation sequencing.
+- Testing, build, and implementation expectations.
 
-It is not a requirement to implement every described component immediately. The implementation should proceed incrementally, with each stage producing a working and testable application.
+### 1.1 Decision status
 
-### 1.1 Document authority
+Every design statement belongs to one of these categories:
 
-This document distinguishes between:
+- **Agreed:** The project owner explicitly selected or accepted the direction.
+- **Proposed:** A candidate design. Validate it against the current implementation before adopting it.
+- **Open:** A decision intentionally deferred.
+- **Implemented:** Source code exists. This label does not imply CI or device verification.
+- **Verified:** The applicable test, CI, or device evidence is recorded in PROGRESS_MILESTONES.md.
 
-- **Agreed direction:** A decision explicitly selected or accepted for the project.
-- **Proposed design:** A recommended technical approach that still requires validation during implementation.
-- **Open decision:** A question intentionally left unresolved until sufficient implementation experience or requirements exist.
+Do not treat a proposed class, package, database table, library, or roadmap item as an implemented requirement.
 
-Do not treat every proposed class, package, database table, or library as permanently finalized. Preserve the architectural intent while allowing evidence-based adjustments.
+AGENTS.md is the repository-wide engineering contract. Follow it for current coding, security, testing, CI, documentation, and Git rules. This specification describes product and architecture intent; it does not replace AGENTS.md.
 
-### 1.2 Out of scope
+PROGRESS_MILESTONES.md is the canonical implementation and verification history. Use it for current milestone status and evidence.
 
-Unless separately approved, this specification does not authorize:
+### 1.2 Out of scope without a separate decision
 
-- Building or operating a mandatory cloud backend.
+This specification does not authorize:
+- A mandatory Irminsul Codex cloud backend.
 - Replacing the native Android application with a web app, Flutter, or React Native.
-- Automatically uploading account data to a third-party service.
-- Treating AI-generated recommendations as authoritative game calculations.
-- Implementing every planned intelligence feature before stabilizing the existing application.
-- Making repository changes merely because a design is documented here.
+- Automatic account-data uploads to third parties.
+- Treating AI-generated values as authoritative game calculations.
+- Implementing every planned capability before stabilizing the current application.
+- Repository changes merely because a design appears in this document.
 
 ---
 
-## 2. Product Vision
+## 2. Product vision and priorities
 
 Irminsul Codex is an **AI-integrated Genshin Impact account intelligence and progression analyzer**.
 
-Its primary purpose is to turn retrieved account data into reliable analysis, understandable insights, and practical progression decisions. Account retrieval and synchronization are supporting capabilities that supply the intelligence system; they are not the product's main user-facing purpose. JSON export remains available as an optional interoperability utility for third-party readers, backups, and users who want their data outside the application.
+Account retrieval and synchronization supply the data. They are not the main user-facing purpose. JSON export is an optional interoperability utility, not the primary workflow.
 
-The application should help answer practical questions such as:
-
+The application should help answer:
 - What should I invest in next?
-- Which characters are underdeveloped relative to my goals?
-- What important account gaps should I address?
+- Which owned characters deserve resources for my current goals?
+- What account gaps matter?
 - What should I farm first?
-- Which resources are limiting my planned upgrades?
-- How should I allocate my available Resin?
-- Which characters, weapons, or teams would provide the greatest account value?
-- What should my next account-development step be?
-- How has my account changed over time?
-- Why is a particular recommendation being made?
-
-The goal is to transform available account data into useful decisions, not merely present more statistics.
+- Which resources limit my planned upgrades?
+- How should I allocate Resin and other resources?
+- Which characters, weapons, or teams add value to this account?
+- What is the next practical progression step?
+- How has the account changed?
+- Why is a recommendation being made?
 
 ### 2.1 Core capabilities
 
-The long-term product vision includes:
+The long-term product direction includes:
 
-1. **Account Analytics** — Understand account progression, development, and overall state.
-2. **Investment Intelligence** — Evaluate character, weapon, talent, and artifact development.
-3. **Account Gap Intelligence** — Identify missing capabilities, weak coverage, and development gaps.
-4. **Farming Intelligence** — Identify required materials and useful farming priorities.
-5. **Pull Intelligence** — Evaluate potential character or weapon acquisitions against account needs.
-6. **Resource Optimization** — Help allocate Resin, Mora, materials, and other resources.
-7. **Next-Step Intelligence** — Recommend practical next actions based on goals and available resources.
-8. **Proactive Intelligence** — Surface useful observations without requiring the user to ask every question.
-9. **Historical Analytics** — Compare snapshots and show account development over time.
-10. **AI Assistant** — Let users ask natural-language questions about their account through their chosen AI provider.
-11. **Account Command Center** — Present account information through an interactive dashboard and relationship explorer.
-12. **External Game Knowledge** — Combine the user's account data with current, source-attributed Genshin character meta, build guidance, weapon rankings, team information, and observed player usage so recommendations can explain both general game context and account-specific value.
+1. **Account analytics:** progression, development, account condition, and history.
+2. **Investment intelligence:** character, weapon, talent, and artifact evaluation.
+3. **Account-gap intelligence:** missing capabilities, weak coverage, and development gaps.
+4. **Farming intelligence:** material requirements and useful farming priorities.
+5. **Pull intelligence:** evaluate potential acquisitions against account needs and user constraints.
+6. **Resource optimization:** allocate Resin, Mora, materials, and other resources.
+7. **Next-step intelligence:** recommend practical actions based on goals and available resources.
+8. **Proactive intelligence:** surface useful observations without requiring a question each time.
+9. **Historical analytics:** compare snapshots and account development.
+10. **AI assistant:** natural-language questions grounded in local account data and deterministic results.
+11. **Account Command Center:** interactive dashboard and relationship exploration.
+12. **External game knowledge:** source-attributed builds, roles, teams, rankings, patch context, and observed usage.
 
-These are product goals, not claims that all features are already implemented.
+These are product goals. They are not claims that every capability is implemented.
 
-### 2.3 External game-knowledge sources
-
-External game knowledge is an agreed product direction. It complements, but does not replace, deterministic analysis of the user's own account.
-
-The intended information includes:
-
-- Character rankings and meta relevance, separated by game mode and role where the source supports that distinction.
-- Character build recommendations: weapons, artifact sets, main stats, substat priorities, talent priorities, teams, and rotations.
-- Character-specific weapon comparisons, including refinement and team assumptions where available.
-- Community theorycrafting and observed player usage, presented as different kinds of evidence rather than blended into one unexplained score.
-- Patch-aware pull context and account-specific evaluations of whether a character or weapon fills a meaningful roster need.
-- Guidance for prioritizing characters the user already owns but has not developed.
-
-Initial candidate community sources include KeqingMains (KQM) and Prydwen. They are candidates, not approved or guaranteed integrations. Before importing or redistributing data, validate each source's available API or permitted access method, terms, licensing, attribution requirements, update cadence, and technical stability. Do not assume unrestricted scraping or republication is permitted.
-
-Every external recommendation or ranking should retain, where available, its source, original link, retrieval/update date, game version or patch, role or game mode, and relevant assumptions such as team composition, weapon refinement, or constellation. Preserve whether a claim is theorycrafting, editorial ranking, calculated comparison, or observed usage. Do not present popularity as proof of optimal performance, or a tier placement as a universal measure of account value.
-
-Personalized recommendations should compare external guidance with the user's actual roster, owned weapons, character development, and team needs. A high general ranking alone is not sufficient reason to recommend a pull. Missing, stale, conflicting, or unavailable source data must remain visible rather than being silently treated as current fact.
-
-The initial implementation should remain local-first and avoid a mandatory backend or paid service. External source integration can begin with source-linked information and permitted structured data. Any future caching, synchronization, or provider service requires a focused design decision; no source credentials or HoYoLAB authentication cookies may be exposed to third parties.
-
-These capabilities are planned product scope, not claims that external meta data is currently integrated.
-
-### 2.2 Product positioning and feature priority
-
-The primary product experience is account analysis and progression intelligence, not data extraction. The user should connect or synchronize an account and then use the in-app account overview, deterministic analysis, and AI assistance without needing to export a file or use a separate data reader.
+### 2.2 Product priority
 
 The intended priority is:
 
-1. **Account intelligence experience:** account overview, data quality and freshness, character/build assessment, account gaps, and actionable progression priorities.
-2. **Deterministic intelligence engine:** authoritative calculations, validation, resource requirements, and explainable rules that ground analysis.
-3. **Integrated AI assistant:** natural-language questions, explanations, comparisons, and context-aware guidance grounded in the locally available account model and deterministic results.
-4. **Account Command Center:** dashboard and relationship exploration that make account condition and next actions discoverable.
-5. **Optional data interchange:** versioned JSON export and, when appropriate, import/backup workflows. These are supporting utilities, not the primary onboarding or daily-use workflow.
+1. Account intelligence experience: overview, data quality, character/build assessment, account gaps, and useful next actions.
+2. Deterministic intelligence: authoritative calculations, validation, resource requirements, and explainable rules.
+3. Integrated AI assistant: natural-language explanations and comparisons grounded in account data and deterministic results.
+4. Account Command Center: discoverable dashboard and relationship exploration.
+5. Optional data interchange: versioned JSON export and future import/backup workflows.
 
-Account synchronization remains essential as a data-input mechanism. It should feed the unified account model and local storage. The application should not require users to manually export and re-import their own account data to access core in-app analysis.
+Users should be able to synchronize an account and use in-app analysis without exporting and re-importing their own data.
 
-AI is an integrated interface to account intelligence, not a replacement for deterministic calculations. If AI is unavailable or not configured, core account viewing and deterministic analysis should remain useful. AI features require explicit user configuration and consent before account context is sent to an external provider.
+AI is an interface to account intelligence, not a replacement for deterministic calculations. Core account viewing and deterministic analysis must remain useful when AI is unavailable or unconfigured. External AI use requires explicit configuration and consent.
 
-This decision changes product priority and user experience. It does not authorize discarding the existing data-preservation, export-format, repository, or domain-model work, nor does it imply that AI, analytics, local persistence, or the redesigned interface are already implemented.
+### 2.3 External game knowledge
+
+External game knowledge complements, but does not replace, analysis of the user's account.
+
+Potential information includes:
+- Character roles, capabilities, and mode-specific relevance.
+- Builds, weapons, artifact sets, stats, talent priorities, teams, and rotations.
+- Character-specific weapon comparisons with refinement and team assumptions.
+- Theorycrafting, editorial evaluations, calculated comparisons, and observed player usage.
+- Patch-aware pull context and account-relative acquisition value.
+- Guidance for prioritizing characters the user already owns.
+
+Initial source candidates include KeqingMains (KQM), Prydwen, and structured game-reference datasets. Candidate status is not permission to ingest or redistribute content.
+
+Every external claim should retain its source, canonical URL, retrieval/update date, game version or patch, role or mode, and relevant assumptions where available. Preserve whether a claim is theorycrafting, editorial analysis, a calculation, or observed usage. Popularity is not proof of optimal performance. A general tier placement is not an account-value score.
+
+Recommendations must compare external guidance with the actual roster, owned weapons, development, team needs, and user goals. Missing, stale, conflicting, or unavailable evidence remains visible.
 
 ---
 
-## 3. Agreed Architectural Direction
-
-The following choices establish the current architecture baseline.
-
-| Area | Agreed direction |
-|---|---|
-| Platform | Native Android |
-| Primary language | Kotlin |
-| UI | Jetpack Compose and Material 3 |
-| Application data | Local-first |
-| AI integration | BYOAI |
-| Architecture | Layered |
-| Calculations | Deterministic application logic |
-| AI responsibility | Interpretation, explanation, and conversational assistance |
-| Initial Gradle structure | One application module |
-| Backend | No mandatory backend |
-| Account data model | One unified model shared by application features |
+## 3. Agreed architecture and domain contracts
 
 ### 3.1 Native Android
 
-Continue using Kotlin and Jetpack Compose.
+Use Kotlin and Jetpack Compose with Material 3.
 
-Do not migrate the application to Flutter, React Native, or a web-based architecture without a separate, evidence-based decision.
+Do not migrate to Flutter, React Native, or a web-based architecture without a separate evidence-based decision.
 
 ### 3.2 Local-first data
 
 The device is the primary location for account data, user plans, and historical records.
 
-The application should remain useful when no new account synchronization is available. Previously retrieved data should remain accessible, subject to the application's storage and retention policies.
+The app should remain useful when synchronization is unavailable. Previously retrieved data remains accessible under the storage and retention rules.
 
-Local-first does not mean entirely offline:
-
+Local-first does not mean fully offline:
 - HoYoLAB synchronization requires network access.
-- Requests to external AI providers require network access.
-- Other optional external services may require network access.
+- External AI providers require network access.
+- Optional external services may require network access.
+
+No mandatory project-operated backend is part of the current baseline.
 
 ### 3.3 Bring Your Own AI
 
-Users provide their own supported AI provider credentials.
+Users provide credentials for supported AI providers.
 
-The application should not require a proprietary Irminsul Codex AI backend to provide its core AI functionality.
+Provider-specific request and response details must remain behind adapters. The application should not require a proprietary Irminsul Codex AI backend for core AI functionality.
 
-The architecture must isolate provider-specific details behind adapters so additional providers can be supported without rewriting the intelligence domain.
+Provider availability, models, capabilities, costs, and APIs change. Verify current provider documentation before implementation.
 
 ### 3.4 Layered architecture
 
-Separate presentation, domain logic, data access, and external integrations.
+Separate:
+- **Presentation:** Compose UI, navigation, ViewModels, and screen state.
+- **Domain:** normalized models, repository contracts, use cases, calculations, validation, and recommendations.
+- **Data:** Room, local data sources, HoYoLAB response mapping, persistence, and import/export.
+- **Integration:** HoYoLAB transport, AI provider adapters, and security services.
 
-The UI must not own account calculations or directly coordinate low-level API requests. External provider details must not leak into the domain layer.
+Presentation must not own account calculations or low-level network operations. Provider-specific details must not leak into domain models.
+
+The application composition root wires concrete implementations. Keep dependencies explicit and testable.
 
 ### 3.5 Deterministic intelligence first
 
 Numerical calculations and authoritative game-rule logic belong in deterministic application code.
 
-AI may explain results, compare trade-offs, help interpret goals, and answer questions using supplied context. It must not silently replace deterministic calculations with invented numbers.
+AI may explain results, compare trade-offs, help interpret goals, and answer questions using supplied context. It must not silently replace deterministic calculations with invented values.
 
 ### 3.6 Avoid premature complexity
 
-Start with one Gradle application module.
+Start with one Gradle application module. Use package boundaries before considering module extraction.
 
-Use package boundaries to establish separation. Introduce additional Gradle modules only when actual project size, build performance, dependency boundaries, or team needs justify them.
-
-Do not create every package or abstraction in advance without a real implementation need.
+Introduce additional modules or dependency-injection frameworks only when actual project size, build performance, dependency boundaries, or maintenance needs justify them.
 
 ### 3.7 Account-first investment intelligence
 
-Investment recommendations must be account-relative rather than a blanket list of every unbuilt or underinvested character.
+Investment recommendations must be account-relative. Do not create a blanket warning list of every unbuilt or underinvested character.
 
-- Keep account diagnostics separate from investment recommendations. Diagnostics report genuine data-integrity, retrieval, build-validation, and stat-reconciliation issues. They must not automatically imply that a character deserves more resources.
-- Evaluate investment candidates against the user's actual roster, owned weapons, current development, team options, role coverage, and known constraints.
-- Consider team synergy, account value, role redundancy, current game-mode relevance, character/build requirements, and estimated investment cost when evidence is available.
-- Produce a selective, explainable shortlist. A character can be underbuilt without being a current priority. "Low priority" means other account investments offer greater value now; it is not a judgement that the character is bad.
-- Explain why a candidate is recommended, which owned teams it improves or enables, what is required to make it effective, and why it ranks ahead of alternatives.
-- Recalculate when relevant account state or trusted game knowledge changes. Do not change priorities merely to create activity when the evidence has not changed.
+- Keep account diagnostics separate from investment recommendations.
+- Evaluate candidates against the actual roster, owned weapons, development, team options, role coverage, goals, and known resource constraints.
+- Consider team synergy, incremental account value, redundancy, mode relevance, build requirements, and investment cost only when supported by evidence.
+- Produce a selective and explainable shortlist.
+- A character can be underbuilt without being a current priority.
+- “Low priority for now” means another investment offers greater value under the current goals. It does not mean the character is bad.
+- Explain the account-specific benefit, relevant teams, requirements, evidence, uncertainty, and why the candidate ranks ahead of alternatives.
+- Recalculate when relevant account state or trusted knowledge changes. Do not change priorities merely to create activity.
 
-The recommendation engine remains deterministic for explicit account facts, rule evaluation, and ranking inputs. AI can synthesize evidence, explain trade-offs, and assist with ambiguous comparisons, but it must not invent account state or become the authority for numerical calculations.
+The ranking inputs and eligibility rules must be deterministic, versioned, and testable. Do not invent numerical aggregate scores or fixed weights before the required evidence and validation data exist.
 
 ### 3.8 Hybrid external game-knowledge lifecycle
 
-The selected direction is hybrid: automatically discover and collect updates from supported community/game sources, then verify and curate knowledge before it can influence trusted recommendations.
+The agreed direction is a hybrid lifecycle: discover permitted updates, stage candidate information, verify it, curate it, then publish trusted records.
 
-1. **Discover and collect:** Detect source revisions, new guides, relevant patch information, and other supported updates using permitted access methods.
-2. **Stage:** Store candidate information separately from trusted knowledge. Preserve source identity, original URL, retrieval time, game version/patch when known, content type, and relevant assumptions.
-3. **Verify and curate:** Validate source access and redistribution permissions, attribution, freshness, evidence quality, and conflicts. Unverified or conflicting material must not silently become trusted recommendation input.
-4. **Publish trusted knowledge:** Promote verified records into a versioned knowledge set. Preserve provenance and distinguish theorycrafting, editorial guidance, calculated comparisons, and observed usage.
-5. **Recalculate:** Re-evaluate affected account recommendations when trusted knowledge changes or new account data is received. Retain enough prior context to explain what changed and why.
+1. **Discover:** detect source updates through permitted access methods.
+2. **Stage:** retain candidate metadata separately from trusted knowledge.
+3. **Verify:** check access rights, attribution, source quality, freshness, game context, and conflicts.
+4. **Publish:** promote only reviewed records into a versioned trusted knowledge set.
+5. **Recalculate:** reassess affected recommendations when trusted knowledge or account state changes.
 
-Automatic collection does not mean automatic trust or unrestricted scraping. Source terms, licensing, rate limits, technical stability, and permitted redistribution must be checked before integration. Candidate sources such as KeqingMains and Prydwen are not guaranteed integrations.
+Automatic discovery does not mean automatic trust or unrestricted scraping. Source terms, licenses, rate limits, technical stability, and redistribution rights must be checked before integration.
 
-The hybrid lifecycle does not by itself authorize a mandatory cloud backend. Begin with the simplest permitted local-first approach. Any hosted collector, publishing service, or backend requires a separate focused architecture and operating-cost decision. Core account viewing and deterministic analysis must remain useful without cloud AI. External AI receives account context only with explicit user configuration and consent, and must never receive HoYoLAB authentication cookies.
+No source is approved merely because it is public or has a permissive software license. The source registry must grant the specific action required. Until an approved source exists, use manual curation and canonical links.
 
-### 3.9 AI responsibility in the hybrid system
+The hybrid lifecycle does not authorize a mandatory cloud backend. Any hosted collector or publishing service requires a separate architecture, privacy, and operating-cost decision.
 
-AI may assist with extracting candidate claims from permitted source material, identifying possible changes, comparing evidence, and generating user-facing explanations. Candidate extraction is not verification. A human-review or otherwise explicitly validated publishing gate must exist before AI-processed knowledge becomes trusted input.
+### 3.9 AI responsibility in game-knowledge curation
 
-The system must retain the original source and evidence for every trusted claim. If sources disagree, are stale, or do not support a conclusion, represent that uncertainty instead of forcing a confident ranking. AI output must be constrained by the trusted knowledge records and the current account model.
+AI may help discover candidate claims, classify them, extract structured candidates, compare evidence, and draft explanations when source terms permit that processing.
 
----
+AI extraction is not verification. A human-review or separately validated publishing gate is required before an AI-processed claim becomes trusted input.
 
+Retain original evidence and provenance. Represent disagreement, stale information, and unsupported conclusions explicitly. Never send HoYoLAB cookies or platform credentials to AI.
 
 ### 3.10 External source validation register
 
-The following is the initial source-access decision from M44 research conducted on 2026-11-25. These decisions are conservative and must be revisited if a source publishes new terms, licenses, APIs, or permissions.
+The following decisions reflect the source review recorded in Milestone 044 on 2026-11-25. Recheck current terms, licenses, APIs, and permissions before any integration.
 
-| Source | Intended role | Observed access/licensing position | Initial decision |
-|---|---|---|---|
-| KeqingMains (KQM) character guides and Theorycrafting Library (TCL) | Vetted theorycrafting, character builds, teams, rotations, and mechanics | KQM states that TCL content is reviewed by its Theorycrafting Editors. The public TCL repository's root currently exposes no LICENSE file. Public visibility and editor review do not grant redistribution rights. | Approved as an outbound research/reference link only. Do not bulk ingest, copy, mirror, or redistribute guide/TCL content unless KQM grants permission or publishes an applicable content license. Metadata-only revision monitoring may be evaluated separately and must not retrieve or republish protected content. |
-| Prydwen | Editorial character evaluations, tier lists, guides, and databases | Its Terms of Service, last updated March 2026, prohibit scraping, crawling, and bulk extraction. Its rankings and guides are editorial analysis and may not always be current. | No automated collection or bulk extraction. Link to relevant pages only. Reconsider only with explicit written permission or a documented supported API/license. |
-| genshin-db | Structured static game reference data such as characters, weapons, artifacts, talents, and constellations | Repository declares MIT. Its README says data is sourced from Fandom Wiki and GenshinData; the package license alone does not establish that all upstream material, text, or assets are available for redistribution under MIT. Its data format may change between versions. | Candidate for technical/schema evaluation only. Do not bundle, mirror, or redistribute its dataset until upstream data and asset rights, attribution, and update terms are separately verified. |
-| genshin.dev API | Structured static game reference data | Repository declares Open Software License 3.0. That license carries source, attribution, and external-deployment obligations. The API's software license does not by itself clear HoYoverse-owned game names, artwork, or other third-party content. | Not selected for the initial integration. Reconsider only after legal/compatibility review of OSL-3.0 obligations and the underlying data/assets. |
-| HoYoverse official game content and assets | Canonical game facts and visual assets | Game content and assets remain subject to HoYoverse intellectual-property and service terms. No general redistribution license was established in this review. | Do not scrape or bundle official site/game assets as part of M44. Existing account-source URLs remain governed by their current retrieval behavior and are not a new asset-ingestion permission. |
+| Source | Intended use | Current decision |
+|---|---|---|
+| KeqingMains guides and Theorycrafting Library | Theorycrafting, builds, teams, rotations, mechanics | Link-only. The reviewed public TCL repository did not expose a content license. Do not ingest, copy, mirror, or redistribute guide content without permission or an applicable license. |
+| Prydwen | Editorial evaluations, tier lists, guides, databases | Link-only. The reviewed Terms of Service prohibit scraping, crawling, and bulk extraction. Reconsider only with written permission or a supported API/license. |
+| genshin-db | Structured characters, weapons, artifacts, talents, and game metadata | Technical candidate only. Its package declares MIT, but that does not establish rights to all upstream game-derived data, text, or assets. |
+| genshin.dev API | Structured game-reference data | Not selected. Review OSL-3.0 obligations and upstream data/asset rights before reconsidering. |
+| HoYoverse content and assets | Canonical game facts and visual assets | No general redistribution permission was established. Do not scrape or bundle official assets without a documented permission basis. |
+| HoYoLAB community posts | Usage reports, creator guides, source links | Canonical links and manual curation only. Public visibility is not permission to scrape or redistribute. |
+| Original usage publishers such as YSHelper or HxG | Usage statistics and methodology | Preferred sources to evaluate, but only through a supported API, published license, or explicit publisher permission. |
+| YouTube | Creator guides, demonstrations, official links | Candidate discovery through permitted API metadata and official links/embeds. Do not assume transcripts or captions may be harvested or republished. |
+| X, TikTok, Facebook | Creator announcements and public discussion | No general-purpose scraping. Use only supported, permissioned APIs or manual canonical references within current platform rules. |
 
-Source references reviewed:
+The original research references are retained in the project history and prior specification. This register is a technical planning record, not legal advice.
 
-- KQM TCL repository and README: https://github.com/KQM-git/TCL
-- KQM Theorycrafting Library: https://library.keqingmains.com/
-- KQM source/editor team description: https://keqingmains.com/apply/
-- Prydwen Terms of Service: https://www.prydwen.gg/terms
-- genshin-db repository and README: https://github.com/theBowja/genshin-db
-- genshin-db MIT license: https://github.com/theBowja/genshin-db/blob/main/LICENSE
-- genshin.dev API repository: https://github.com/genshindev/api
-- genshin.dev OSL-3.0 license: https://github.com/genshindev/api/blob/mistress/LICENSE
-
-This register is a technical planning record, not legal advice or a legal determination. A source is not approved for content reuse merely because it is publicly accessible or its software repository has an open-source license.
-
-**M44 source decision:** no third-party community guide, ranking, or game-asset dataset is approved for automated content ingestion or redistribution at this time. KQM and Prydwen may be linked as research references. Any future automated source adapter must be scoped to a documented permitted API, license, written permission, or metadata-only mechanism whose terms and rate limits have been checked.
+**Source decision:** No third-party community guide, ranking, or game-asset dataset was approved for automated content ingestion or redistribution by the M44 review. A future adapter must document the permitted access method, license or written permission, attribution, retention/deletion obligations, rate limits, and allowed actions.
 
 ### 3.11 Deterministic investment-ranking input boundary
 
-The current normalized `AccountSnapshot` and `CharacterSnapshot` provide useful account evidence:
+The normalized account model can provide observed facts such as:
+- Character identity, level, rarity, element, friendship, and constellation count.
+- Weapon, artifact, stat, talent, and constellation data when returned.
+- Collection integrity, build validation, stat reconciliation, section coverage, and freshness.
+- Explicit available, stale, missing, unavailable, and failed states.
 
-- Owned character identity, level, rarity, element, friendship, and active constellation count.
-- Character weapon, artifact, stat, talent, and constellation details when returned by the account source.
-- Character collection integrity, build validation, stat classification/reconciliation, section coverage, and freshness.
-- Explicit missing, unavailable, failed, stale, and available states for important account data.
+Those facts do not by themselves establish combat role, team synergy, patch relevance, investment cost, affordability, or pull value.
 
-The current normalized model does not yet provide a sufficiently explicit, validated basis for a complete account-relative investment ranking. In particular, it does not yet provide normalized records for:
+The ranking design must not infer these missing dimensions from level, rarity, tier labels, or unstructured text.
 
-- Character roles and capabilities mapped to the game's current combat/team context.
-- Validated team compositions, rotations, and character-to-character synergy evidence.
-- Patch- and game-mode-specific relevance records with source provenance and expiry/freshness rules.
-- Character, weapon, talent, and artifact investment costs linked to the player's actual material inventory and resource constraints.
-- Distinct observed-usage statistics with population, sample period, game mode, and methodology.
-- An explicit user objective or account constraint model for prioritizing different forms of account value.
+Evaluate these factors only when evidence is available:
+1. Incremental account value and role/capability coverage.
+2. Compatibility with owned characters and validated team/rotation evidence.
+3. Mode- and patch-specific relevance.
+4. Redundancy against owned alternatives and existing investment.
+5. Investment cost and resource constraints.
+6. Evidence quality, provenance, freshness, and disagreement.
 
-Do not infer these missing dimensions from character level, rarity, tier labels, or unstructured text. Do not publish a numerical investment score or fixed weights until the required evidence and normalized inputs exist.
-
-The initial deterministic ranking design must evaluate, as evidence becomes available:
-
-1. Incremental account value and missing role/capability coverage.
-2. Compatibility with owned characters and validated team/rotation synergy.
-3. Current relevance for explicitly identified game modes and patch context.
-4. Redundancy against owned alternatives and the user's existing investment.
-5. Expected investment cost and efficiency relative to available resources.
-6. Evidence confidence, provenance, freshness, and disagreement between sources.
-
-Keep source evidence types separate: theorycrafting, editorial evaluation, calculated comparison, and observed usage are not interchangeable. Missing evidence must reduce confidence or leave a factor unknown; it must not be silently treated as a negative character rating.
-
-The first implementation should be a small, explainable shortlist with reason codes and evidence references, not a universal character tier list. The app must continue to distinguish account diagnostics from investment recommendations. This section defines the decision boundary; it does not claim the ranking engine is implemented.
-
+Keep theorycrafting, editorial evaluation, calculated comparison, and observed usage as separate evidence classes. Missing evidence leaves a factor unknown; it is not a negative character rating.
 
 ### 3.12 Versioned game-knowledge record contract
 
-The first game-knowledge record must be small, typed, attributable, and independently reviewable. It is not a copy of a guide, social post, video transcript, or third-party database.
+A trusted record is a small, typed, attributable claim. It is not a copied guide, social post, video transcript, or third-party database.
 
-A trusted knowledge record must carry the following logical fields:
+A record must retain:
+- Schema version and stable record ID.
+- Subject type and stable subject ID.
+- Controlled claim type.
+- Minimal structured claim.
+- Evidence class: theorycrafting, editorial evaluation, calculated comparison, observed usage, game reference, or creator demonstration.
+- Source-registry IDs and canonical URLs.
+- Game version/patch, phase, mode, difficulty, encounter, and observation period where known.
+- Separate publication, observation, and retrieval timestamps.
+- Validity window and review/expiry boundary.
+- Review state: candidate, verified, rejected, superseded, or expired-review-required.
+- Review timestamp and notes.
+- Confidence state: supported, limited, conflicted, or unknown, with a reason. Do not invent a probability.
 
-| Field | Requirement |
-|---|---|
-| `schemaVersion` | Version of the record schema. |
-| `recordId` | Stable identifier for this specific claim or observation. |
-| `subjectType` / `subjectId` | Character, weapon, artifact, team, mechanic, game mode, or other explicitly supported subject. |
-| `claimType` | Controlled type such as role/capability, team synergy, build guidance, weapon comparison, mechanic, mode relevance, or usage observation. |
-| `claim` | Minimal structured fact or normalized claim. Do not store copied guide prose or full social content by default. |
-| `evidenceClass` | Theorycrafting, editorial evaluation, calculated comparison, observed usage, game reference, or creator demonstration. |
-| `sourceRefs` | One or more source-registry IDs and canonical URLs supporting the claim. |
-| `gameContext` | Game version/patch, phase when known, game mode, difficulty, encounter/boss where relevant, and observation period. Unknown values remain explicitly unknown. |
-| `publishedAt` / `observedAt` / `retrievedAt` | Distinct source publication, underlying observation, and app retrieval timestamps. Do not substitute one for another. |
-| `validFrom` / `expiresAt` | Effective period and review/expiry boundary. Expiry means review required, not that the claim is automatically false. |
-| `reviewState` | Candidate, verified, rejected, superseded, or expired-review-required. |
-| `reviewedAt` / `reviewNotes` | Human curation record and the reason the claim was accepted, rejected, or superseded. |
-| `confidenceState` | Supported, limited, conflicted, or unknown, with a short reason. This is not an invented probability. |
+A source-registry record must identify the publisher/platform, source category, canonical location, access method, current terms/license/permission state, attribution, allowed fields/actions, retention/deletion constraints, rate limits, and last terms-review date.
 
-A separate source-registry entry must describe the publisher/platform, source category, canonical source location, access method, current terms/license/permission state, attribution requirements, allowed fields/actions, retention/deletion constraints, rate limits or quotas, and the date the terms were last checked. Source permission is evaluated independently from claim quality.
-
-Records are immutable by version: a changed claim or changed evidence context creates a new record version or superseding record. Preserve the prior record and its provenance so a recommendation change can be explained. A record must never become trusted solely because an AI model extracted it.
+A changed claim or evidence context creates a new version or superseding record. Preserve prior versions so recommendation changes can be explained. AI extraction alone cannot make a record trusted.
 
 ### 3.13 Usage observations and social-source policy
 
-Usage observations are a distinct evidence class, not a character-strength score. A usage observation must preserve, where the publisher supplies them:
+Usage is a separate evidence class, not a character-strength score.
 
-- Game mode and exact cycle/version, including Abyss cycle or Stygian Onslaught cycle.
-- Difficulty, encounter/boss, and eligible stage.
-- Sample size and what the sample represents.
-- Numerator and denominator, including the denominator's exact population.
-- Ownership/holding-rate context when supplied.
+Where available, retain:
+- Game mode and exact cycle/version.
+- Difficulty, encounter, and eligible stage.
+- Sample size and sample definition.
+- Numerator, denominator, and exact denominator population.
+- Ownership/holding-rate context.
 - Collection period, publication date, and retrieval date.
-- Region/server or other population filters when supplied.
-- Source publisher and methodology notes.
-- Whether the figure is preliminary, still updating, finalized, or otherwise qualified.
+- Region/server filters.
+- Publisher and methodology.
+- Preliminary, updating, finalized, or qualified state.
 
-Never compare or combine two usage percentages unless their populations, denominators, game modes, difficulty, and observation windows are compatible. Do not interpret a high usage rate as proof of superior theoretical performance. Selection effects matter: clear-only samples, ownership filters, high-investment accounts, and encounter-specific buffs can materially change the result. Missing methodology means the observation is limited or unknown, not a precise universal ranking.
+Do not compare percentages unless populations, denominators, modes, difficulty, and observation windows are compatible. High usage does not prove theoretical superiority. Selection effects can materially change results. Missing methodology means limited or unknown evidence.
 
-Initial channel decisions:
-
-| Channel | Useful candidate evidence | Access and reuse boundary | M45 policy |
-|---|---|---|---|
-| HoYoLAB community posts | Abyss/Stygian reports, creator guides, links to underlying datasets | Public visibility is not an API or permission to scrape, download, mirror, or redistribute. HoYoLAB terms restrict unauthorized exploitation and reproduction of its services/content. | Keep canonical links and manually curated claim references. Do not build an automated HoYoLAB scraper or treat HoYoLAB as the authoritative origin when a report identifies another data publisher. |
-| Original usage-data publishers (e.g. YSHelper, HxG) | Structured usage observations and methodology | Access depends on an actual supported API, published license, or explicit permission from the publisher. A repost on HoYoLAB does not grant rights to the underlying dataset. | Preferred source to evaluate for usage metrics. Seek publisher-origin data and document sample/methodology and reuse permission before automation. |
-| YouTube | Public video/channel metadata, creator guides, demonstrations, and official playback links | Use the official YouTube Data API and comply with its Developer Policies, quota, metadata display, retention, and playback requirements. API search is quota-limited; default allocation currently includes 100 search calls per day. Do not assume video transcripts/captions may be harvested or republished. | Candidate discovery through permitted metadata and official video links/embeds. Claims from videos remain candidates until independently reviewed. |
-| X | Public posts, creator announcements, patch discussion, guide links | Programmatic access requires an X developer application/API access and compliance with current API plan, developer terms, content display, deletion, and redistribution rules. Availability and cost can change. | Possible future discovery adapter only after current access tier, costs, and policy obligations are verified. Otherwise use links/manual curation. |
-| TikTok | Public creator videos and build demonstrations | Research API access is limited to approved eligible researchers and organizations/regions; it is not a generally available commercial content-search API. Public videos do not grant unrestricted extraction or reuse rights. | No automated collection in the initial app. Use links or authorized embeds; manually curate claims with provenance. Reassess only if a supported eligible API or permission becomes available. |
-| Facebook | Public Page posts, creator guides, discussion links | Graph API access to public Page content can require Page Public Content Access and app review/permissions. Meta Content Library/API is restricted to qualified research organizations and approved research programs. | No broad Facebook scraper. Use links/manual curation; evaluate official permissioned Page API access only for a narrowly scoped source. |
-| KQM and Prydwen | Theorycrafting and editorial guides | Existing M44 decisions remain in force: KQM guide/TCL content is link-only absent a suitable content license or permission; Prydwen prohibits scraping/crawling/bulk extraction under its reviewed terms. | Link-only research references unless permissions change. |
-| Licensed game-reference datasets | Character, weapon, artifact, talent, and mechanics metadata | Verify both package license and upstream data/asset rights. Software license alone does not clear third-party game content or artwork. | Separate technical and rights review before importing. |
-
-For all social channels, store the minimum metadata needed to identify and revisit a source: canonical URL, platform, creator/publisher identifier when permitted, title or short neutral label, publication timestamp when available, retrieval timestamp, and the specific claim being evaluated. Do not mirror full posts, images, videos, comments, transcripts, or personal profile histories by default. Respect source deletion, access revocation, rate limits, and platform-required embeds/attribution. No private, follower-only, login-gated, or otherwise restricted content may be collected by bypassing access controls.
-
-AI may assist with candidate discovery, classification, and claim extraction only when the source's terms and permitted access method allow that processing. AI output remains candidate evidence. A human or separately validated deterministic process must verify the source, patch context, methodology, and claim before promotion to trusted knowledge. Never send HoYoLAB cookies or platform credentials to AI.
+Store only the minimum metadata needed to revisit a source. Do not mirror full posts, images, videos, comments, transcripts, or personal profile histories by default. Respect deletion, access revocation, rate limits, attribution, and platform-required embeds. Do not bypass private, follower-only, login-gated, or other access controls.
 
 ### 3.14 Deterministic investment-shortlist contract
 
-The first investment output is an account-relative shortlist, not a universal character tier list and not a warning list of every unbuilt character.
+The first investment output is a selective account-relative shortlist, not a universal tier list.
 
-Each recommendation result must include:
-
-- `ruleSetVersion` and `evaluatedAt`.
-- Character identity and current account snapshot reference.
+Each result should include:
+- Rule-set version and evaluation time.
+- Character identity and account-snapshot reference.
 - Priority band: High priority, Worth investing, Situational, Low priority for now, or Already sufficient.
-- One or more stable reason codes.
-- Account-specific benefit: role/capability gap addressed or team meaningfully improved/enabled.
-- Owned-character synergy and the evidence supporting the proposed team interaction.
-- Current mode/patch context and whether it is supported, limited, conflicted, or unknown.
-- Redundancy/alternative comparison against the user's owned and already-invested characters.
-- Investment requirements and cost only when supported by game-reference data and, for account-specific affordability, actual user resource inventory.
-- Supporting trusted knowledge-record IDs and canonical evidence links.
-- Unknown or conflicting factors that materially limit the recommendation.
-- A concise explanation of why this candidate ranks ahead of the next alternatives.
+- Stable reason codes.
+- Account-specific benefit and the role/capability gap or team improvement addressed.
+- Owned-character synergy evidence.
+- Mode/patch context and its support state.
+- Redundancy/alternative comparison.
+- Investment requirements and cost only when supported by trusted game-reference data.
+- Actual user resource inventory when affordability is discussed.
+- Supporting knowledge-record IDs and canonical evidence links.
+- Unknown or conflicting factors.
+- Explanation of why the candidate ranks ahead of alternatives.
 
-The first ruleset must be deterministic, versioned, and testable. It uses explicit reason-code and eligibility rules, not an LLM-generated score. The default ordering is balanced and account-first. Usage rate is contextual evidence only; it cannot independently promote a character to High priority. Editorial tier labels cannot independently determine account priority.
+The first ruleset must be deterministic, versioned, and testable. Usage rate and editorial tier labels cannot independently promote a character to High priority.
 
-Do not calculate a numeric aggregate score or invent fixed factor weights until the required inputs and validation dataset exist. If a critical factor is unknown, the result must expose that uncertainty and may remain Situational or unranked. Do not convert missing data into a negative character assessment. Account diagnostics (missing, stale, malformed, or failed data) remain separate from investment recommendations.
+Do not invent aggregate scores or fixed factor weights before the required inputs and validation dataset exist. If critical evidence is unknown, expose that uncertainty and allow the result to remain Situational or unranked. Account diagnostics remain separate from investment recommendations.
 
-The first useful shortlist should be small and selective. It should explain why a character is valuable to this account, which owned teams benefit, what is required to make the investment effective, and why that investment is preferable to competing uses of resources. If the evidence cannot justify a recommendation, return no recommendation rather than filling the list.
-
-**M45 implementation boundary:** define and test the record/shortlist contract before adding network collectors, social-platform SDKs, AI services, or a scoring engine. Initial source references may be curated manually. External-source adapters must be independently permission-checked and optional; core account analysis remains local-first and usable without cloud AI.
-
+If evidence cannot justify a recommendation, return no recommendation rather than filling the shortlist.
 
 ### 3.15 M47 account-input mapping and evidence boundary
 
-M47 inspected the current normalized `AccountSnapshot`, its nested character/equipment models, account-data mapper, existing account-gap/build/stat analyzers, and the M46 shortlist contract. The current account model supports a limited set of reliable account facts. It does not yet support a complete account-relative investment decision by itself.
+M47 established the boundary between observed account facts and conclusions that require curated knowledge.
 
-#### Facts derivable from the current account snapshot
+**Facts derivable from the account snapshot**
+- Which character IDs are present in the retrieved roster, including known names, rarity, and element.
+- Observed character level, constellation, talent, weapon, and artifact investment when populated.
+- Equipped weapon and artifact availability states.
+- Existing build-validation, stat-reconciliation, classification, and equipment-integrity findings.
+- Section status, freshness, retrieval time, and collection completeness.
+- Presence/state of retained Abyss and Theater payloads.
 
-| Input area | Current source fields | What can be derived safely | Required caveats |
-|---|---|---|---|
-| Owned character inventory | `AccountSnapshot.characters`, `CharacterSnapshot.id/name/rarity/element`, `CharacterCollectionIntegrity` | Which character IDs are present in the retrieved roster; mapped roster count; duplicate/invalid source entries; known name, rarity, and element | Only the retrieved roster is known. Missing, unavailable, failed, stale, partial, or malformed roster data must remain distinct. Do not infer ownership of absent characters from an incomplete roster. |
-| Character investment state | `CharacterSnapshot.level`, `activeConstellationCount`, `skills.level`, weapon level/ascension/refinement, artifact rarity/level | Observed current character, talent, weapon, constellation, and artifact investment values when populated | These are state observations, not quality scores. Missing values remain unknown. Do not infer build quality, combat role, or that a character is sufficiently invested from level/constellation alone. |
-| Equipped weapon | `weapon: DataValue<WeaponSnapshot>` and weapon ID/type/rarity/level/ascension/refinement/stats | Whether the weapon payload is available, missing, unavailable, failed, or stale; known equipped weapon and its observed state | Weapon suitability, rankings, and comparative value require reviewed game-knowledge claims. |
-| Equipped artifacts | `artifacts: DataValue<List<ArtifactSnapshot>>`, artifact slot/set/stat fields, and `EquipmentIntegritySnapshot` | Observed equipped pieces, empty slots, known main/sub-stats, duplicate or invalid slots/IDs, malformed entries | Empty or partial equipment is a valid player choice, not an investment deficiency by itself. Artifact set data is retained as `StructuredData`, not a normalized set-bonus model. |
-| Build and stat diagnostics | `characterBuildValidation`, `characterStatReconciliation`, `characterStatClassification`, and existing analyzers | Existing deterministic validation errors/warnings, stat mismatches, classification unknowns/conflicts | These are account diagnostics. They must not automatically become investment priority or imply meta weakness. |
-| Account data quality | `DataValue`, `sections`, `sectionCoverage`, `sectionFreshness`, collection integrity | Available/stale/missing/unavailable/failed state, retrieval times, freshness and coverage issues | Any derived candidate input must retain the relevant source state and timestamp. Unknown data cannot become zero, false, or a negative character rating. |
-| Combat-mode source payloads | `spiralAbyssCurrent`, `spiralAbyssPrevious`, `imaginariumTheater` as `DataValue<StructuredData>` | Presence/state of the section and access to retained structured payload for future schema-specific analysis | These payloads are not normalized into validated team compositions, rotations, encounter-level character performance, or comparable usage observations. Do not infer team synergy or performance until a versioned parser and tests establish the exact fields and semantics. |
+These are observations, not quality scores. Empty artifact slots can be a valid player choice. Raw mode payloads are not proof of team synergy or performance.
 
-#### Inputs requiring curated game knowledge or additional account data
+**Inputs requiring curated knowledge or additional account data**
+- Roles, capabilities, and team interactions.
+- Mode/patch relevance and encounter-specific claims.
+- Redundancy against functionally comparable owned characters.
+- Build suitability and target investment.
+- Versioned upgrade costs and actual material inventory.
+- Already-sufficient criteria for a stated goal.
+- Banner, pity, guarantee, and pull preferences.
 
-| Investment factor | Required source | Why the current snapshot is insufficient |
-|---|---|---|
-| Character roles and capabilities | Versioned, reviewed character/role/capability knowledge | Element, weapon type, rarity, and stats do not establish a complete combat role, application pattern, defensive utility, or capability. |
-| Team synergy and team enablement | Reviewed character interaction, team, rotation, and encounter claims, plus a reliable owned-roster match | The current snapshot has no normalized team-composition or rotation model. Opaque Abyss/Theater payloads are not yet validated for this use. |
-| Role/capability gaps | Role/capability taxonomy and supported coverage rules, applied to the owned roster | A roster list alone cannot determine whether an account lacks a role or whether a character fills that gap. |
-| Current patch and mode relevance | Versioned knowledge with explicit game version, mode, encounter, validity, and source provenance | Account snapshot does not provide validated meta relevance or source-backed patch conclusions. |
-| Redundancy and alternatives | Comparable role/capability claims for owned characters plus their observed investment state | Ownership and level can be read, but functional overlap and relative effectiveness require curated capability evidence. |
-| Build suitability and target investment | Reviewed build guidance tied to character, mode, patch, weapon/artifact context | Current build validation checks data integrity and stat arithmetic; it is not a build guide or a damage-performance evaluator. |
-| Investment cost | Versioned game-reference data for character/weapon/talent/artifact upgrade requirements | Current snapshot contains current levels and equipment but no authoritative material-cost model. |
-| Account-specific affordability | Actual user inventory and resource balances, retrieved with clear freshness semantics | Current account model does not contain the full ascension/talent/artifact material inventory needed to calculate affordability. Daily Note resin is not a substitute for material inventory. |
-| Already-sufficient judgment | Explicit target criteria for a stated account objective/mode, supported by knowledge, compared with observed investment | High level, high rarity, or constellation count alone cannot establish sufficiency. |
-| Pull recommendations | Banner availability, unowned character knowledge, account role gaps, and pull constraints/preferences | Current roster is an owned-character snapshot, not a banner, pity, guarantee, or user pull-preference model. Pull advice is outside the first owned-character shortlist input mapper. |
+**Mapping rules**
+1. Emit only facts directly supported by the snapshot.
+2. Preserve source state and retrieval time.
+3. Keep missing, unavailable, failed, malformed, and unknown values explicit.
+4. Keep data/build diagnostics separate from investment priority.
+5. Require trusted, permitted, in-date knowledge for roles, synergy, patch relevance, and build suitability.
+6. Do not infer synergy from element combinations, weapon types, or unvalidated raw mode payloads.
+7. Treat usage as contextual evidence with its population and methodology.
+8. Require comparable role/capability evidence before declaring redundancy.
+9. Do not infer affordability from Resin or incomplete inventory.
+10. The first shortlist covers owned characters. Pull analysis requires a separate input contract.
 
-#### M47 mapping rules
+### 3.16 M49 character role/capability knowledge and owned-roster join
 
-1. The first account-input mapper may emit only directly observed facts from the current snapshot: owned character identity, known element/rarity, observed character/weapon/talent/artifact investment, equipment state, and provenance/freshness.
-2. Each fact must preserve its source state and applicable retrieval timestamp. A stale roster or stale equipment component remains stale in the derived input.
-3. A missing, unavailable, failed, malformed, or unknown field remains an explicit unknown/unavailable state. It is never defaulted to zero, false, empty-success, or a negative assessment.
-4. Existing build/stat/equipment findings remain account diagnostics. They may be linked as evidence context but cannot alone create an investment-priority recommendation.
-5. Curated knowledge must supply role/capability, team synergy, patch/mode relevance, and build suitability. Knowledge claims must match the character subject and be verified, supported, permitted, and within their validity window before use.
-6. Team synergy cannot be inferred from element combinations, weapon types, or co-occurrence in an unvalidated raw mode payload.
-7. Usage observations remain contextual evidence only and must retain the M45 denominator, sample, mode, encounter, ownership, methodology, and period requirements. They cannot establish character strength or independently qualify investment priority.
-8. Redundancy requires comparable role/capability evidence for the candidate and the owned alternatives. A second character of the same element or weapon type is not automatically redundant.
-9. Investment cost and affordability remain unknown until game-reference costs and current player material inventory are both available. Do not estimate affordability from Resin alone.
-10. The initial shortlist covers owned characters only. Pull evaluation, unowned-character opportunity analysis, banner state, pity, and pull preferences require a separate later input contract.
+M49 defines the typed bridge between reviewed character knowledge and characters observed in an account roster. It does not generate investment recommendations.
 
-**M47 conclusion:** the current snapshot can describe what the player owns and how those characters are currently invested. It cannot, by itself, determine what those characters do for a team, which role the account lacks, whether a candidate is meta-relevant, or whether an upgrade is worth its resource cost. The next implementation should extract observed account facts without manufacturing those missing conclusions, then join them to separately verified game knowledge.
+A capability claim contains a schema version, unique claim ID, positive character ID, source knowledge-record ID, assertion polarity (AFFIRMS or REFUTES), typed roles/capabilities, and optional conditions.
 
+The initial role vocabulary includes on-field damage dealer, off-field damage dealer, support, enabler, driver, healer, shielder, buffer, debuffer, battery, and crowd control.
 
-## 4. Existing Application Baseline
+The capability vocabulary includes on/off-field damage, elemental application, reaction triggering/enabling, healing, shielding, buffs, resistance reduction, energy generation, crowd control/grouping, interruption resistance, mitigation, and elemental infusion.
 
-The following describes the existing implementation as previously inspected. It is a working baseline to preserve and improve, not a complete code-quality or runtime audit.
+A claim is eligible only when:
+- Its schema and identifiers are valid.
+- Its source record exists exactly once and matches the character and ROLE_CAPABILITY subject.
+- The source record is VERIFIED and SUPPORTED, passes source-registry and structural validation, permits manual claim curation, and is within its validity window.
+- Observed-usage evidence is not used to establish a role or capability.
+- Every requested context dimension exactly matches a populated source context field. Missing context is not a wildcard.
 
-### 4.1 Existing capabilities
+Keep AFFIRMS and REFUTES assertions separate. Conflicting trusted assertions produce CONFLICTED. A refutation without an affirmative assertion is CONTRADICTED. No assertion is UNKNOWN, not proof of absence.
 
-The application currently includes:
+The owned-roster join:
+- Emits profiles only for IDs present in an AVAILABLE or STALE roster.
+- Preserves roster state and partiality.
+- Does not infer non-ownership from absence in an incomplete roster.
+- Marks duplicate/ambiguous character IDs as ownership-ambiguous and excludes them from positive/negative aggregation.
+- Retains supporting and contradicting record IDs and rejected-claim issues.
+- Does not infer investment value, synergy, redundancy, cost, affordability, or pull value.
 
-- HoYoLAB login through an embedded WebView.
-- Cookie capture from the login flow.
-- Manual UID and cookie input.
-- Genshin UID/server detection.
-- Daily Note synchronization.
-- Current and maximum Original Resin.
-- Resin recovery estimates.
-- Daily commission and extra-task reward status.
-- Realm Currency.
-- Weekly discounted Resin usage.
-- Expedition counters.
-- Selected account data retrieval.
-- JSON export to a file or clipboard.
+M49 is a domain contract and deterministic join. It adds no source collector, copied guide content, automatic ingestion, AI ranking, persistence, or UI.
 
-### 4.2 Previously inspected source areas
+### 3.17 M50 deterministic owned-roster role and capability coverage
 
-The existing implementation is concentrated in:
+M50 aggregates M49 validated character evidence across the observed owned roster. It is not a team-effectiveness score or investment recommendation.
 
-- `MainActivity.kt` — UI, application state, SharedPreferences credential handling, sync actions, and export actions.
-- `api/HoYoLabClient.kt` — OkHttp requests, request headers, DS signature generation, UID/server handling, Daily Note retrieval, account retrieval, filtering, and JSON export.
-- `ui/HoYoLabLoginDialog.kt` — WebView login, cookie capture, and WebView browsing-data cleanup.
-- `.github/workflows/build.yml` — CI debug APK build and artifact upload.
-- `AndroidManifest.xml` — Application and Android configuration.
-- `app/build.gradle.kts` — App module build configuration.
+Each role/capability uses one of these states:
+- **COVERED:** at least one unambiguous owned character has affirmative evidence.
+- **COVERED_WITH_CONFLICTS:** affirmative evidence and conflicting evidence both exist.
+- **CONFLICTED:** conflicting evidence exists without unambiguous affirmative-only evidence.
+- **NOT_ESTABLISHED:** no affirmative evidence was found in the joined roster. This is not proof that the account lacks the role.
+- **INCOMPLETE:** roster is stale/partial and no affirmative evidence establishes coverage.
+- **UNKNOWN:** roster is missing, unavailable, or failed.
 
-Previously observed configuration included Kotlin 2.0.0, Android Gradle Plugin 8.5.0, compile SDK 34, target SDK 34, minimum SDK 26, OkHttp 4.12.0, Coroutines 1.8.1, JDK 17, and Gradle 8.14.8 in CI. These values must be rechecked against the current repository before implementation decisions depend on them.
+A positive result remains COVERED even when the roster is stale or partial, but the qualification remains visible. Ownership-ambiguous duplicates are excluded and make coverage partial.
 
-### 4.3 Existing export structure
+Only M49 accepted, context-applicable, verified evidence contributes. Conflicts and record IDs remain visible. Absence of claims is not proof of absence or of complete knowledge coverage.
 
-The existing JSON export has included sections such as:
+M50 does not infer team synergy, rotations, combat performance, role gaps, investment value, redundancy, material cost, affordability, or pull value. It adds no score, weights, AI ranking, collector, persistence, or UI.
 
-- `exported_at`
-- `uid`
-- `server`
-- `account_card`
-- `profile_and_exploration`
-- `daily_note`
-- `characters`
-- `spiral_abyss_current`
-- `spiral_abyss_previous`
-- `imaginarium_theater`
+### 3.18 M51 versioned upgrade-cost knowledge and source-permission contract
 
-Character details have been retrieved in batches of up to eight IDs.
+M51 defines provenance-bound cost records. It does not approve an external cost dataset or implement the calculator UI.
 
-The current export is filtered. It should not be described as a complete raw API archive or a complete account inventory.
+A cost record binds:
+- Stable record ID and positive revision.
+- Subject type and stable character/weapon ID.
+- Track: character level, character ascension, talent level, weapon level, or weapon ascension.
+- Explicit source and destination levels, with destination greater than source.
+- Talent slot only for talent tracks.
+- Exact game version.
+- Non-empty material item IDs and positive integer quantities.
+- Source references, retrieval time, optional validity window, review state, and optional superseded record.
 
-### 4.4 Known technical risks to address
+One record represents one subject/track/range segment. A later calculator may aggregate only complete, compatible, non-overlapping segments.
 
-Previously observed risks include:
+**Trusted-use gates**
+1. Valid schema, identifiers, revision, subject/track, and level range.
+2. Talent slot present only for talent records.
+3. Non-empty game version and material list; IDs are nonblank and quantities positive. Duplicate item IDs within one record are rejected.
+4. At least one absolute HTTPS source reference whose host matches the source registry.
+5. Every source is approved and explicitly permits MATERIAL_COST_CURATION. Link-only or discovery permission is not permission to curate or redistribute cost facts.
+6. Record is VERIFIED and has review timestamp and notes.
+7. Timestamp ordering and supersession are valid.
 
-1. **Concentrated responsibilities:** `MainActivity` and `HoYoLabClient` perform too many responsibilities.
-2. **Credential storage:** HoYoLAB cookies have been stored in ordinary SharedPreferences. This is not encrypted credential storage.
-3. **WebView cleanup:** Clearing WebView browsing data does not secure a cookie after it has been stored separately by the application.
-4. **Missing versus zero:** Some parsing paths default missing numeric values to zero. For example, a missing `current_resin` can become `0`, making unavailable data look like a real zero.
-5. **Error handling:** API failures and exceptions are not handled consistently across all export sections.
-6. **Export filtering:** A `stripBloat()` routine has removed selected fields and strings containing HTTP URLs. Some removed fields may become useful to future features.
-7. **Build reproducibility:** A Gradle Wrapper was not present in the previously inspected repository.
-8. **Testing:** A complete automated test suite and runtime audit have not been established.
-9. **Unofficial API dependency:** HoYoLAB endpoints and request-signature behavior may change.
-10. **Data completeness:** Current account retrieval does not establish that every potentially useful account field is available.
+A record applies only to an exact game-version match and a valid evaluation time. No wildcard patch or silent latest-version fallback is allowed. Missing, malformed, stale, unapproved, or unverified cost data is unavailable, never zero.
 
-These are investigation and stabilization targets. Recheck the current source before changing anything.
+**M51 source decision**
+- HoYoverse Help Center/HoYoWiki: reference-only pending permission/API verification.
+- genshin-db: technical candidate only. Its package MIT license does not establish rights to all upstream data or game assets.
+- HoyoWhatpeon and community calculators: comparison references only until their own provenance, license, and reuse permissions are reviewed.
+- No source was approved for automated bulk ingestion or bundled cost-data redistribution by M51.
+
+### 3.19 M52 deterministic upgrade-cost aggregation and manual inventory
+
+M52 calculates requirements from trusted M51 records for one subject, track, range, and exact game version.
+
+The calculator:
+- Matches the full request identity and exact game version.
+- Revalidates source permission, review state, references, and validity.
+- Requires contiguous, non-overlapping segments from the requested start to target.
+- Aggregates quantities by stable material ID using checked integer addition.
+- Retains the cost-record IDs used.
+- Returns incomplete status for missing segments and rejects overlap, invalid data, and overflow.
+- Never fills missing segments with zero or falls back to another game version.
+
+The current account retrieval model does not provide complete material inventory. Manual inventory therefore distinguishes:
+- Explicit quantity zero: user entered zero.
+- Missing entry: inventory was not entered.
+- Invalid input: owned/remaining values are withheld while the verified required-cost total remains available.
+
+Valid remaining quantity is max(required - owned, 0). Manual quantities are labeled and timestamped as user input, not account-retrieved or verified.
+
+M52 adds domain calculation and tests only. It does not add a bundled trusted dataset, automatic collector, planner UI, persistent inventory, artifact costs, farming schedules, Resin estimates, or AI-generated quantities.
+
+### 3.20 M53 manual Materials Planner UI
+
+M53 provides a manual planning workflow while no redistribution-approved production cost catalogue is connected.
+
+- The player can select a retrieved character, an equipped weapon observed on a retrieved character, or a custom target.
+- Current/target levels are editable. Retrieved levels are prefilled when available; unavailable values remain blank.
+- The player manually enters material names, required quantities, and owned quantities.
+- Remaining quantity is calculated only when required and owned values are valid non-negative integers.
+- Blank owned quantity means unknown. Explicit zero means zero.
+- Rows and level ranges are stored locally per target. They are not synchronized with HoYoLAB or a remote service.
+- Manual requirements are labeled unverified.
+- The M52 trusted-cost engine remains a future auto-population path, gated by approved, in-date, version-matched records.
+
+M53 does not add inventory synchronization, automatic costs, farming schedules, domain yields, Resin estimates, or AI-generated quantities.
+
+### 3.21 M54 navigation, Materials placement, and AI entry point
+
+The agreed primary navigation has three destinations: Home, Visuals, and Account. Account is available in the bottom navigation and through the top app-bar Account shortcut.
+
+Account contains appearance preferences, HoYoLAB account management, and optional JSON export. It is not a separate Info destination.
+
+The AI assistant is the prominent centered bottom-navigation action and opens a modal bottom-sheet chat surface. The shell must not imply that provider configuration, message sending, or AI responses are active until implemented.
+
+The Manual Materials Planner is a section within Visuals, not a bottom-navigation destination. Its target-specific local persistence and manual/unverified quantity labels remain intact.
+
+Use consistent vector icons for Home, Visuals, AI, and Account. Do not use text glyphs or emoji as navigation icons.
+
+### 3.22 M55 four-character lineup sandbox
+
+M55 introduces a local team-building sandbox using only characters observed in the latest available account roster.
+
+- Select up to four distinct owned character IDs.
+- Selection order is lineup slot order.
+- Selecting a selected character removes it.
+- A fifth character cannot be added until a slot is free.
+- If a refreshed roster no longer contains a selected ID, the current lineup view ignores it.
+- Selection is temporary UI state. No saved teams, persistence, or sharing are included in the foundation.
+
+Display account-provided names and portraits where available. Identify stale and partial rosters. Do not claim the visible roster is complete when its source is partial.
+
+The sandbox does not calculate team synergy, reaction quality, damage, rotations, encounter suitability, best-team ranking, meta strength, or investment value. Those require trusted, permitted, current team and interaction knowledge.
+
+### 3.23 M56 local account-analysis restoration
+
+The latest successfully persisted account snapshot is the startup source for the signed-in UID.
+
+- On startup, load the newest matching Room snapshot and reconstruct the deterministic account-intelligence overview locally.
+- Do not call the HoYoLAB account-export endpoint or require the cookie for restoration.
+- Preserve the snapshot's original export time, freshness, and coverage metadata.
+- Rerun the intelligence engine locally. No network or AI call is required.
+- Daily Note refresh remains independent.
+- A user-initiated Analyze/Refresh retrieves and persists a new snapshot.
+- A failed refresh must not erase the last-known-good snapshot or overview.
+- If no saved snapshot exists, show the normal empty state.
+- UID switching must not display the previous account's snapshot.
+- Credentials are not stored in Room or exposed through the snapshot-store interface.
+- Store raw account JSON in bounded 32 KiB chunks keyed by snapshot ID. Reassemble in index order. Migrate version-1 rows using SQLite substr() so the full legacy JSON is not materialized through Android CursorWindow.
 
 ---
 
-## 5. High-Level Architecture
+## 4. Current implementation snapshot
 
-The application should use four primary architectural areas:
+**Reference date:** 2026-11-29  
+**Authority:** Verified milestone records and the current engineering branch. This is a concise implementation snapshot, not a substitute for source inspection or CI/device evidence.
 
-1. Presentation
-2. Domain
-3. Data
-4. External Integrations
+### 4.1 Implemented foundations
 
-A simplified dependency direction is:
+The repository contains:
+- Native Kotlin/Jetpack Compose Android application.
+- HoYoLAB login and account retrieval for the selected account sections.
+- Daily Note retrieval and presentation.
+- Versioned selected-section JSON export.
+- Unified account domain models and mapping.
+- Character/equipment validation, stat classification and reconciliation, section coverage, and freshness assessment.
+- Deterministic account-intelligence composition and application integration.
+- Room snapshot persistence, chunked raw JSON storage, and startup restoration.
+- App-private Daily Note/profile cache channels.
+- AES-GCM credential encryption using Android Keystore.
+- Character Showcase, Chronicle sections, World Exploration, and four-character lineup sandbox.
+- Materials planning with manual inventory and candidate progression calculators.
+- Native Home, Visuals, and Account navigation with a centered AI entry point.
 
-```text
-Presentation
-     |
-     v
-   Domain
-     ^
-     |
-Data and External Integrations
-```
+See PROGRESS_MILESTONES.md for implementation commits, CI results, and device acceptance.
 
-The domain defines the application-facing contracts. Data and integration implementations satisfy those contracts. Presentation invokes domain use cases and observes their results.
+### 4.2 Important limits
 
-The exact dependency-injection mechanism may be selected during implementation. The important requirement is that dependencies remain explicit and testable.
+- The app's account export contains selected supported sections. It is not a complete raw HoYoLAB API archive or complete account inventory.
+- External game-knowledge collectors and trusted community-guide ingestion are not implemented.
+- No source was approved by M51 for automated bulk cost ingestion or bundled production cost redistribution.
+- The repository contains candidate Genshin-DB-derived progression data. Candidate data remains distinct from trusted M51 cost records. Candidate calculations must remain labeled and must not be represented as verified production costs.
+- The candidate dataset recorded in M75 contains 126 English character records; 122 have matching talent-cost payloads. Traveler variants have known missing talent records. Character and weapon EXP/cost coverage is not complete.
+- The AI entry point is a presentation shell. A functioning BYOAI provider workflow is not claimed as implemented.
+- The full Account Command Center graph experience is a product direction, not a completed feature.
+- UI Revamp Batches 1-7 are recorded as completed. Batch 8 is merged, but its physical-device acceptance is not recorded. Batch 9 is merged and device-accepted. Batch 10 is approved and planned, but implementation has not started.
+- The Agent Reliability initiative in Milestone 116 has a documented plan and limited work already started on its branch. It remains paused. Do not resume it without explicit user authorization.
 
-### 5.1 Presentation layer
+### 4.3 Historical starting baseline
 
-Responsibilities:
+The early implementation snapshot recorded in the original version of this document was inspected on 2026-11-24. Its package layout, configuration versions, and risk list are historical. Do not use them as current repository facts.
 
-- Compose screens and reusable UI components.
-- Navigation and screen state.
-- ViewModels.
-- User input and interaction.
-- Loading, empty, partial, success, and error states.
-- Rendering domain results and recommendations.
+The initial app was concentrated in MainActivity and HoYoLabClient, used ordinary preferences for credentials, and had missing-versus-zero and export-filtering risks. Later milestones introduced the layered account model, repository boundaries, Room, secure credential storage, and presentation extraction. Always inspect current source before making implementation decisions.
 
-Presentation must not:
+---
 
-- Construct low-level HoYoLAB requests.
-- Parse raw API JSON.
-- Store credentials directly.
-- Implement authoritative game calculations.
-- Contain provider-specific AI request logic.
-- Become the source of truth for account data.
+## 5. Runtime architecture and layer responsibilities
 
-### 5.2 Domain layer
+The default responsibility flow is:
 
-Responsibilities:
+Compose UI → ViewModel → domain use case/rule → repository contract → local or external data source → validation/mapping → ViewModel state → Compose UI.
 
-- Core account and game-related models.
-- Repository interfaces.
-- Use cases.
-- Deterministic calculations.
-- Account analytics.
-- Investment analysis.
-- Account gap analysis.
-- Farming and resource planning.
-- Recommendation prioritization.
-- Data-quality and freshness rules.
+This is a responsibility model, not a requirement that every request use a separately named class.
 
-The domain layer should remain independent of Android UI and external SDKs.
+### 5.1 Presentation
 
-It must not depend directly on:
+Presentation owns:
+- Compose screens and reusable components.
+- Navigation and user interaction.
+- ViewModels and observable screen state.
+- Loading, empty, partial, stale, success, and error presentation.
 
-- Jetpack Compose.
-- Android UI classes.
-- Room implementation classes.
-- OkHttp.
-- WebView.
-- AI provider SDKs.
+Presentation renders domain state and emits user actions. It does not own authoritative calculations, direct Room access, credential operations, raw API parsing, SAF writes, or low-level HTTP calls.
 
-Prefer Kotlin types and interfaces that can be unit-tested without an Android runtime.
+Follow AGENTS.md and the UI Design Instructions for detailed Compose, lifecycle, accessibility, theme, and input rules.
 
-### 5.3 Data layer
+### 5.2 Domain
 
-Responsibilities:
+Domain owns:
+- Normalized account and game models.
+- Repository contracts and use cases.
+- Deterministic calculations and validation.
+- Account analytics, investment rules, gaps, farming, resources, and recommendations.
+- Data availability, freshness, and explainability rules.
 
+Keep domain independent of Compose, Android UI, Room implementation classes, OkHttp, WebView, and provider SDKs.
+
+### 5.3 Data
+
+Data owns:
 - Repository implementations.
-- Local database access.
-- Remote data sources.
+- Room entities, DAOs, and migrations.
+- Local and remote data sources.
 - API response parsing and mapping.
-- Data normalization.
-- Snapshot persistence.
-- Import and export.
-- Data migration.
-- Synchronization coordination.
+- Snapshot persistence and cache coordination.
+- Versioned import/export.
 
-The data layer converts external and persisted representations into domain models.
+Validate external and persisted representations before exposing normalized domain models.
 
-### 5.4 External integration layer
+### 5.4 External integrations
 
-Responsibilities:
-
-- HoYoLAB connectivity.
+Integration owns:
+- HoYoLAB request and response details.
 - AI provider adapters.
 - Credential protection services.
-- External service-specific request and response handling.
+- Provider-specific errors and capabilities.
 
-Provider-specific SDKs and protocols must remain behind interfaces. Their types should not leak into domain models or presentation state.
+Provider SDK types must not leak into domain models or presentation state.
 
 ### 5.5 Dependency rules
 
 - Presentation depends on domain abstractions.
 - Domain does not depend on presentation, data implementations, Android UI, or provider SDKs.
-- Data implements domain repository interfaces.
+- Data implements domain repository contracts.
 - External integrations implement application-facing contracts.
-- The application composition root wires implementations together.
-- Cross-layer communication should use explicit models and contracts.
+- The application composition root wires concrete implementations.
+- Keep dependencies explicit and replaceable in tests.
 
 ---
 
-## 6. Proposed Package Structure
+## 6. Proposed package organization
 
-The following is the target package organization within the existing app module. It is a guide, not an instruction to create every directory immediately.
+The following is a guide inside the existing app module. It does not require creating every directory immediately.
 
-```text
-app/src/main/java/com/irminsul/codex/
-  app/
-    CodexApplication.kt
-    AppContainer.kt
+- **app:** application initialization and dependency composition.
+- **presentation:** Compose UI, ViewModels, navigation, and screen state.
+- **domain/model:** core application models.
+- **domain/repository:** repository contracts.
+- **domain/account:** account use cases and rules.
+- **domain/analytics:** account analytics.
+- **domain/investment:** investment logic.
+- **domain/farming:** material requirements and farming plans.
+- **domain/recommendations:** prioritization and recommendation models.
+- **domain/calculation:** reusable deterministic calculations.
+- **data/local:** Room database, entities, and DAOs.
+- **data/remote/hoyolab:** HoYoLAB transport and response handling.
+- **data/repository:** repository implementations.
+- **data/mapper:** mapping between API, database, and domain models.
+- **data/export:** versioned import/export.
+- **integration/ai:** provider contracts, orchestration, and context construction.
+- **integration/security:** credential protection and cryptographic services.
+- **core:** small shared primitives.
 
-  presentation/
-    navigation/
-    dashboard/
-    characters/
-    farming/
-    investment/
-    assistant/
-    explorer/
-    settings/
-    components/
-
-  domain/
-    model/
-    repository/
-    account/
-    analytics/
-    investment/
-    farming/
-    recommendations/
-    calculation/
-
-  data/
-    local/
-      database/
-      dao/
-      entity/
-    remote/
-      hoyolab/
-    repository/
-    mapper/
-    export/
-
-  integration/
-    ai/
-      AiProvider.kt
-      AiOrchestrator.kt
-      context/
-      providers/
-    security/
-
-  core/
-    common/
-    result/
-    time/
-```
-
-### 6.1 Package guidance
-
-| Package | Responsibility |
-|---|---|
-| `app` | Application initialization and dependency composition |
-| `presentation` | Compose UI, ViewModels, navigation, and screen state |
-| `domain/model` | Core application models |
-| `domain/repository` | Repository contracts |
-| `domain/account` | Account use cases and account-level rules |
-| `domain/analytics` | Account analytics |
-| `domain/investment` | Character and equipment investment logic |
-| `domain/farming` | Material requirements and farming plans |
-| `domain/recommendations` | Prioritization and recommendation models |
-| `domain/calculation` | Reusable deterministic calculations |
-| `data/local` | Room database, entities, and DAOs |
-| `data/remote/hoyolab` | HoYoLAB requests and response handling |
-| `data/repository` | Repository implementations |
-| `data/mapper` | Mapping between API, database, and domain models |
-| `data/export` | Versioned import/export |
-| `integration/ai` | AI provider contracts, orchestration, and context construction |
-| `integration/security` | Credential protection and cryptographic services |
-| `core` | Small shared primitives that do not belong to a feature |
-
-Avoid creating empty abstractions or generic utility packages without a concrete need.
+Avoid empty abstractions and generic utility packages without a concrete need. Follow the actual repository structure when implementing.
 
 ---
 
-## 7. Unified Account Data Model
+## 7. Unified account data model
 
-All major features must use one coherent account representation.
-
-The dashboard, analytics, farming engine, investment engine, graph explorer, and AI context builder must not independently parse HoYoLAB responses or maintain disconnected copies of account state.
+All major features must use one coherent account representation. The dashboard, analytics, farming, investment, graph explorer, and AI context builder must not independently parse HoYoLAB responses or maintain competing copies of account state.
 
 ### 7.1 Design goals
 
-The unified model should:
-
-- Represent the account consistently.
-- Preserve the source and retrieval time of imported information.
-- Distinguish missing data from actual zero values.
+The model should:
+- Represent account identity and supported sections consistently.
+- Preserve source and retrieval time.
+- Distinguish missing data from actual zero.
 - Represent partial and failed retrievals.
 - Support historical snapshots.
-- Support multiple account sections with different freshness.
-- Be independent of the raw HoYoLAB response format.
-- Be suitable for local persistence and JSON export.
-- Expand as new features require additional data.
+- Support different freshness per section.
+- Remain independent of raw HoYoLAB response formats.
+- Support local persistence and versioned JSON export.
+- Expand when validated feature requirements need more data.
 
 ### 7.2 Conceptual account model
 
-A conceptual model may contain:
+A conceptual account may contain identity, latest snapshot, snapshot history, profile, exploration, characters, weapons, artifacts, resources, Daily Note, endgame records, and section statuses.
 
-```text
-Account
-  accountId
-  uid
-  server
-  displayName
-  createdAt
-  lastUpdatedAt
+This is illustrative. Design exact Kotlin types against observed source payloads and real feature requirements.
 
-  latestSnapshot
-  snapshotHistory
+### 7.3 Data availability
 
-  profile
-  exploration
-  characters
-  weapons
-  artifacts
-  resources
-  dailyNote
-  spiralAbyss
-  imaginariumTheater
+Keep these states distinct:
+- **Available:** a value was retrieved successfully.
+- **Missing:** the source did not provide the field.
+- **Unavailable:** the source does not expose or support the information.
+- **Failed:** retrieval or parsing failed.
+- **Stale:** a previously retrieved value exists but is older than its accepted freshness threshold.
+- **Partial:** some fields in a section were retrieved while others were not.
 
-  sectionStatuses
-```
+Do not use sentinel values to disguise missing information. A real zero or false value must remain distinguishable from absent, null, malformed, or failed data.
 
-This is illustrative. Exact Kotlin data classes and field types should be designed against actual source data and feature requirements.
+### 7.4 Section status and provenance
 
-### 7.3 Data quality and availability
+Each independently retrieved section should retain its status, retrieval timestamp, source, error/warning details, and last successful retrieval time where applicable.
 
-A missing value must never silently become a valid zero.
+A failed section must not erase valid data from unrelated sections.
 
-The application should distinguish at least:
-
-- **Available:** A value was successfully retrieved.
-- **Missing:** The source did not provide the field.
-- **Unavailable:** The source does not support or expose the information.
-- **Failed:** Retrieval or parsing failed.
-- **Stale:** A previously retrieved value exists but is older than the accepted freshness threshold.
-- **Partial:** Some fields in a section were retrieved while others were not.
-
-Where useful, model values with an explicit availability wrapper rather than using arbitrary sentinel values.
-
-For example:
-
-```kotlin
-sealed interface DataValue<out T> {
-    data class Available<T>(
-        val value: T,
-        val retrievedAt: Instant
-    ) : DataValue<T>
-
-    data object Missing : DataValue<Nothing>
-    data object Unavailable : DataValue<Nothing>
-
-    data class Failed(
-        val reason: String
-    ) : DataValue<Nothing>
-}
-```
-
-This is a proposed pattern. Adapt it to the actual model and avoid excessive wrappers where a simpler type is sufficient.
-
-### 7.4 Section-level status
-
-Each independently retrieved account section should be able to report:
-
-- Retrieval status.
-- Retrieval timestamp.
-- Data source.
-- Error or warning information.
-- Last successful retrieval timestamp, where applicable.
-
-A failure to retrieve one section should not automatically erase valid data from unrelated sections.
-
-### 7.5 Source metadata
-
-Where practical, preserve:
-
-- Source identifier.
-- Retrieval timestamp.
-- Source schema or parser version.
-- Snapshot identifier.
-- Relevant warnings.
-- Whether the data was imported, synchronized, or manually entered.
-
-This makes it possible to explain where a displayed value came from.
+Where useful, preserve source ID, retrieval timestamp, parser/schema version, snapshot ID, warnings, and whether data was synchronized, imported, or manually entered.
 
 ---
 
-## 8. Local Data Storage
+## 8. Local data storage
 
 ### 8.1 Storage direction
 
-Use local persistence as the primary data store.
-
-Proposed responsibilities:
+The device is the primary data store.
 
 | Technology | Intended use |
 |---|---|
 | Room | Structured account data, snapshots, plans, and sync history |
-| DataStore | Ordinary preferences and UI settings |
+| DataStore or ordinary preferences | Non-sensitive preferences and UI settings |
 | Android Keystore | Protection of cryptographic key material |
-| Encrypted credential storage | HoYoLAB cookies and AI API keys |
-| JSON | Portable import and export format |
+| Encrypted credential store | HoYoLAB cookies and AI provider keys |
+| JSON | Portable import/export format |
 
-The exact encryption implementation and database schema must be validated during implementation.
+The exact encryption implementation and database schema must be validated against the current source and threat model.
 
-### 8.2 Room database
+### 8.2 Room
 
-Room is the proposed primary structured database.
+Room is the structured local database. Candidate entities include account identity, account snapshots, section status, character/equipment records, resources, plans, and sync history.
 
-Potential initial entities:
-
-- `AccountEntity`
-- `AccountSnapshotEntity`
-- `DataSectionStatusEntity`
-- `CharacterEntity`
-- `WeaponEntity`
-- `ArtifactEntity`
-- `ResourceSnapshotEntity`
-- `UserPlanEntity`
-- `SyncRecordEntity`
-
-These are candidate entities, not a requirement to create all tables in the first database migration.
-
-Start with the smallest schema that supports the first persistent account workflow. Add entities when real use cases require them.
+Create only the tables required by real workflows. Preserve user data through explicit migrations. Do not enable destructive migration fallbacks without approval.
 
 ### 8.3 Historical snapshots
 
-Historical data is necessary for meaningful progress analysis.
-
-The system should be able to:
-
-- Save a snapshot after a successful synchronization.
-- Preserve the timestamp and source of each snapshot.
-- Compare the current account state with earlier snapshots.
-- Identify changes in character development and resources when the underlying data supports it.
-- Avoid treating failed or partial retrievals as complete account snapshots.
-
-Snapshot creation should be deliberate. Avoid creating redundant history records for every UI refresh.
+The system should:
+- Save snapshots after successful synchronization.
+- Preserve timestamps and source metadata.
+- Compare current and prior states where supported.
+- Avoid treating failed or partial retrieval as a complete snapshot.
+- Avoid creating redundant snapshots for ordinary UI refreshes.
 
 ### 8.4 Raw payload preservation
 
-Preserving original source payloads can help with:
-
-- Parser improvements.
-- Debugging.
-- New feature development.
-- Recovering fields not yet represented in normalized models.
-- Auditing data transformations.
-
-However, raw payload preservation must use a deliberate retention policy.
-
-Requirements:
+Raw payloads can support parser improvements, debugging, future mapping, and auditing. They require a deliberate retention policy.
 
 - Store only data that is useful and permitted to retain.
-- Associate payloads with source, retrieval time, and schema/version metadata.
-- Avoid unlimited storage growth.
-- Provide a way to prune old raw payloads.
-- Never include authentication cookies or API keys in exported account data.
-- Do not assume every raw response is safe to expose to AI providers.
+- Associate payloads with source, retrieval time, and schema/version.
+- Bound storage growth and prune safely.
+- Exclude authentication cookies and API keys from exports.
+- Do not send all raw payloads to AI by default.
 
-Raw data storage and normalized account records serve different purposes. The normalized model remains the application-facing source of truth.
+Normalized domain records remain the application-facing source of truth.
 
-### 8.5 Preferences
+### 8.5 Preferences and credentials
 
-Use DataStore for ordinary preferences such as:
+Use ordinary preferences for non-sensitive settings such as selected account, theme, layout, and feature options.
 
-- Selected account.
-- Theme preference.
-- Dashboard layout preference.
-- Selected AI provider identifier.
-- Non-sensitive feature settings.
-
-Do not store API keys or authentication cookies as ordinary preferences.
+Do not store API keys or authentication cookies as plaintext preferences. Follow AGENTS.md for credential encryption, replacement, removal, error handling, and account isolation.
 
 ### 8.6 Import and export
 
-JSON remains a portable data interchange format, but export is a secondary utility rather than the primary product workflow. The normal user journey should lead from account synchronization to local account analysis and intelligence inside Irminsul Codex. Users must not need to export JSON to a third-party reader to access the application's core value.
+JSON is a portable interchange format, not the primary app workflow.
 
-
-Export requirements:
-
-- Include an export format version.
-- Include export timestamp.
-- Include account identity fields needed to interpret the export.
-- Preserve section-level availability and retrieval metadata where useful.
-- Avoid silently omitting useful fields through broad filtering.
+Exports should:
+- Include format version and export timestamp.
+- Include the account identity required to interpret the data.
+- Preserve section availability and retrieval metadata where useful.
+- Avoid broad filtering that silently discards useful fields.
 - Exclude credentials, cookies, API keys, and authentication tokens.
-- Make clear whether the export contains normalized data, raw payloads, or both.
+- State whether content is normalized, raw, or both.
+- Avoid claiming complete raw API or account coverage unless that scope is verified.
 
-Import requirements:
+Imports should validate format versions and required fields, handle unknown optional fields safely, avoid overwriting data without explicit user action, report partial failures, and preserve source timestamps when appropriate.
 
-- Validate format version.
-- Validate required fields.
-- Handle unknown optional fields safely.
-- Avoid overwriting existing account data without an explicit user action.
-- Report partial import failures.
-- Preserve source timestamps when appropriate.
-- Do not trust imported values as verified live account data.
-
-Encrypted backup/export may be considered later. It is an open decision, not a prerequisite for the initial storage implementation.
+Encrypted backup is an open decision, not a prerequisite for ordinary JSON export.
 
 ---
 
-## 9. HoYoLAB Integration
+## 9. HoYoLAB integration
 
-### 9.1 Integration boundary
+### 9.1 Boundary
 
-HoYoLAB access must be isolated behind a dedicated adapter.
-
-The rest of the application should request account information through repository interfaces or use cases. It should not know how requests are signed, which headers are required, or how raw response JSON is structured.
+Isolate HoYoLAB access behind a dedicated adapter and repository boundary. The rest of the application must not know request-signature details, required headers, or raw JSON structure.
 
 ### 9.2 Responsibilities
 
-The HoYoLAB integration should handle:
-
-- Authentication/session data supplied by the user.
+The integration handles:
+- User-supplied authentication/session data.
 - UID and server handling.
-- Request construction.
-- Required headers and signatures.
+- Request construction, headers, and signatures.
 - Network execution.
-- Response validation.
-- API error interpretation.
+- Response validation and API error interpretation.
 - Raw response capture where permitted.
-- Mapping into application data models.
+- Mapping into application models.
 
 ### 9.3 API instability
 
-HoYoLAB endpoints and request-signature behavior are unofficial and may change.
+HoYoLAB endpoints and signature behavior are unofficial and may change.
 
-Therefore:
+Centralize endpoint definitions and signing logic. Validate response shapes. Handle missing and changed fields safely. Preserve useful error context without exposing credentials.
 
-- Keep endpoint definitions centralized.
-- Keep signing logic isolated.
-- Avoid spreading endpoint-specific assumptions across the app.
-- Validate responses before mapping them.
-- Handle missing and changed fields safely.
-- Preserve useful error context without exposing credentials.
-- Make it possible to update the adapter without rewriting domain logic.
+### 9.4 Synchronization and cache behavior
 
-### 9.4 Synchronization behavior
+Synchronization is section-aware.
 
-Synchronization should be section-aware.
+- A Daily Note failure must not erase valid character data.
+- Each section retains its own status and retrieval timestamp.
+- Render a valid local snapshot promptly when available.
+- Refresh remote data independently.
+- Replace cached sections only with validated results.
+- Preserve last-known-good data when refresh fails.
+- Do not label stale data as current.
+- Do not start duplicate full account downloads because a screen recomposes or is revisited.
+- Give synchronization a clear owner and trigger.
 
-A failure in Daily Note retrieval should not erase valid character data. A successful character retrieval should not cause a failed Spiral Abyss section to appear current.
+### 9.5 Request and response states
 
-Each section should retain its own status and retrieval timestamp.
+Distinguish network failure, authentication failure, rate limiting, server errors, unexpected response formats, missing data, unsupported endpoints, and successful responses with partial content.
 
-### 9.5 Request and response handling
-
-The integration should distinguish:
-
-- Network failure.
-- Authentication failure.
-- Rate limiting.
-- Server-side error.
-- Unexpected response format.
-- Missing data.
-- Unsupported endpoint.
-- Successful response with partial content.
-
-Do not convert all failures into empty objects or default numeric values.
+Do not convert failures into empty objects or default numeric values.
 
 ### 9.6 Credential lifecycle
 
-Credential handling should include:
-
-- Secure storage.
-- Explicit replacement and removal.
-- Avoidance of logs and crash-report leakage.
-- No inclusion in exports.
-- No inclusion in AI context.
-- Clear behavior when credentials expire or become invalid.
-
-WebView cleanup may reduce retained browser data, but it does not replace secure storage of credentials captured by the application.
+Credentials require secure storage, explicit replacement/removal, log and crash-report protection, export exclusion, AI-context exclusion, and clear behavior for expired or invalid sessions. WebView cleanup does not replace secure storage of credentials captured by the app.
 
 ---
 
-## 10. Deterministic Intelligence Engine
+## 10. Deterministic intelligence engine
 
-The intelligence engine is the core application logic that turns account data into actionable findings.
+The intelligence engine turns normalized account data into actionable findings. It must not depend on AI to calculate authoritative values.
 
-It should operate on the unified account model and should not depend on AI to calculate authoritative values.
-
-### 10.1 Core engines
-
-The planned intelligence capabilities should be implemented as separate, testable domain services.
+### 10.1 Engine responsibilities
 
 | Engine | Responsibility |
 |---|---|
-| Account Analytics | Summarize account progression and development |
-| Investment Engine | Evaluate character, weapon, talent, and artifact development |
-| Account Gap Engine | Identify missing capabilities and development gaps |
-| Farming Engine | Calculate material requirements and farming priorities |
-| Pull Analysis Engine | Evaluate potential acquisitions against account needs |
-| Resource Optimization Engine | Allocate Resin and other resources against goals |
-| Recommendation Engine | Rank practical next actions |
-| Data Quality Rules | Identify missing, stale, inconsistent, or incomplete data |
+| Account analytics | Summarize progression and development |
+| Investment engine | Evaluate character and equipment investment |
+| Account-gap engine | Identify supported capability and development gaps |
+| Farming engine | Calculate material requirements and priorities |
+| Pull analysis | Evaluate potential acquisitions against account needs |
+| Resource optimization | Allocate Resin and other resources against goals |
+| Recommendation engine | Rank practical next actions |
+| Data-quality rules | Identify missing, stale, inconsistent, or incomplete data |
 
-These engines should share models and calculations rather than independently reimplementing the same logic.
+Share models and calculations. Do not independently reimplement the same rules in each engine.
 
 ### 10.2 Deterministic calculations
 
-Examples include:
+Potential calculations include Mora, character EXP, weapon enhancement, talent materials, material shortfalls, Resin estimates, remaining requirements, and goal completion estimates.
 
-- Required Mora.
-- Required character experience materials.
-- Required weapon enhancement materials.
-- Required talent materials.
-- Material shortfalls.
-- Resin estimates when the relevant game rules and source data are known.
-- Remaining upgrade requirements.
-- Resource availability.
-- Goal completion estimates.
-
-Calculations should be traceable and unit-tested.
-
-When a calculation depends on assumptions, expose those assumptions.
+Calculations must be traceable and unit-tested. Expose assumptions. Keep candidate source data separate from verified production cost records.
 
 ### 10.3 Recommendation model
 
-A recommendation should be a structured result, not just a sentence generated by AI.
+A recommendation is a structured result, not only an AI-generated sentence. It should retain identity, category, priority, reasons, requirements, missing information, supporting calculations, assumptions, confidence state, related entities, and generation time.
 
-A conceptual recommendation may contain:
-
-```text
-Recommendation
-  id
-  title
-  category
-  priority
-  reasons
-  estimatedRequirements
-  missingInformation
-  supportingCalculations
-  assumptions
-  confidence
-  relatedEntities
-  generatedAt
-```
-
-Exact fields should be refined when the first recommendation workflow is implemented.
+Refine exact fields when a real workflow is implemented.
 
 ### 10.4 Explainability
 
-The application should be able to answer:
+The app should explain:
+- What is recommended.
+- Why it is recommended.
+- Which account data supports it.
+- Which resources are required.
+- Which assumptions were used.
+- What information is missing.
+- What could change the recommendation.
 
-- What is being recommended?
-- Why is it recommended?
-- Which account data supports it?
-- What resources are required?
-- What assumptions were used?
-- What information is missing?
-- What could change the recommendation?
+Do not show an unexplained priority score.
 
-Avoid presenting a priority score without explaining what it means.
+### 10.5 Goals and constraints
 
-### 10.5 User goals and constraints
+Recommendations should eventually support goals such as building a character, preparing a team, improving a mode, saving for a future character, avoiding certain farming activities, or prioritizing a short-term target.
 
-Recommendations should eventually account for user-defined goals and constraints, such as:
-
-- Building a particular character.
-- Preparing a team.
-- Improving Spiral Abyss performance.
-- Saving resources for a future character.
-- Avoiding certain farming activities.
-- Prioritizing a short-term target over general account efficiency.
-
-The recommendation engine should not assume that maximum theoretical account efficiency is always the user's goal.
+Maximum theoretical account efficiency is not always the user's goal.
 
 ### 10.6 Data limitations
 
-An engine must not manufacture certainty when required account data is unavailable.
-
-If a recommendation depends on missing or stale data, it should:
-
-- Identify the missing information.
+If required data is missing or stale:
+- Identify it.
 - Reduce confidence where appropriate.
-- Avoid presenting an unsupported numerical result.
+- Avoid unsupported numerical results.
 - Explain what additional data would improve the result.
+
+Do not turn missing game data or incomplete inventory into zero-cost upgrades.
 
 ---
 
-## 11. BYOAI Architecture
+## 11. BYOAI architecture
 
 ### 11.1 Objective
 
-Allow users to connect their own supported AI provider and ask questions about their Genshin account.
+Allow users to configure their own AI provider and ask questions about their account.
 
-The application should support a provider-independent architecture while acknowledging that providers have different capabilities, APIs, limits, and behavior.
+Providers have different APIs, capabilities, limits, and behavior. Keep the architecture provider-independent without pretending that all providers are equivalent.
 
-### 11.2 Main components
+### 11.2 Components
 
-Proposed components:
+Potential components:
+- Provider contract.
+- Provider adapters.
+- Request orchestrator.
+- Minimal account-context builder.
+- Optional local conversation repository.
+- Credential service.
 
-- `AiProvider` — Common provider-facing contract.
-- Provider adapters — Implementations for individual AI services.
-- `AiOrchestrator` — Coordinates requests, context, and provider selection.
-- `AiContextBuilder` — Builds the minimum relevant account context.
-- Conversation repository — Stores conversation history locally if enabled.
-- Credential service — Securely stores and retrieves provider keys.
+These are design roles, not mandatory class names.
 
-### 11.3 Provider interface
+### 11.3 Provider capabilities
 
-A conceptual contract:
+Represent capabilities explicitly, such as text generation, streaming, structured output, tool calling, image input, and context-window information.
 
-```kotlin
-interface AiProvider {
-    val providerId: String
-    val capabilities: AiProviderCapabilities
+Do not force unsupported capabilities onto a provider.
 
-    suspend fun generate(
-        request: AiRequest
-    ): AiResult
-}
-```
+### 11.4 Provider candidates
 
-The exact request and response types must be designed around the supported common baseline.
+Open candidates include OpenAI, Google Gemini, and Anthropic. Select the initial provider baseline based on current API documentation, model availability, capability needs, cost, and user accessibility.
 
-Do not force all providers into capabilities they do not support.
+Verify current documentation before implementation.
 
-### 11.4 Provider capabilities
+### 11.5 Responsibility boundaries
 
-Provider capabilities should be explicit and may include:
-
-- Text generation.
-- Streaming responses.
-- Structured output.
-- Tool or function calling.
-- Image input, if supported and deliberately implemented.
-- Context-window information, where available.
-
-The application should detect or configure supported capabilities rather than assuming every provider behaves identically.
-
-### 11.5 Initial provider candidates
-
-Potential providers include:
-
-- OpenAI.
-- Google Gemini.
-- Anthropic.
-
-The final initial provider list, supported models, and compatibility baseline remain implementation decisions.
-
-Provider APIs and model availability change. Verify current documentation before implementing each adapter.
-
-### 11.6 AI responsibility boundaries
-
-AI may:
-
-- Explain deterministic analysis.
-- Summarize account state.
-- Answer natural-language questions.
-- Compare options and trade-offs.
-- Help interpret user goals.
-- Suggest follow-up questions.
-- Explain why a recommendation may or may not fit the user's priorities.
+AI may explain deterministic analysis, summarize account state, answer natural-language questions, compare trade-offs, interpret user goals, and suggest follow-up questions.
 
 AI must not:
-
 - Invent account values.
 - Claim missing data is available.
 - Replace deterministic calculations with unsupported arithmetic.
-- Treat its own generated assumptions as verified account facts.
-- Receive HoYoLAB cookies or provider API keys in its prompt context.
+- Treat its own assumptions as verified facts.
+- Receive HoYoLAB cookies or provider keys in prompt context.
 - Silently change account data or user plans.
 
-### 11.7 Context construction
+### 11.6 Context construction and privacy
 
-The AI Context Builder should provide only the data relevant to the user's question.
+Send only task-relevant normalized account facts, deterministic results, and permitted trusted knowledge.
 
 For example:
+- Farming needs target upgrades, material requirements, inventory, and relevant Resin data.
+- Investment needs character development, equipment, goals, and deterministic evaluation.
+- Pull analysis needs roster gaps, priorities, and explicitly supplied banner information.
 
-- A farming question needs target upgrades, material requirements, current materials, and relevant Resin information.
-- An investment question needs character development, equipment, user goals, and deterministic evaluation results.
-- A pull question needs account gaps, current roster, user priorities, and any explicitly supplied banner information.
+Do not send the entire database or all raw API payloads by default. Include provenance, freshness, assumptions, and unknown states where relevant.
 
-Do not send the entire local database or all raw API payloads for every request.
+### 11.7 Grounded responses
 
-Context should include provenance and freshness information where it affects the answer.
+The assistant should distinguish retrieved facts, calculations, estimates, and interpretations. It should disclose missing/stale data and uncertainty. It must not claim a recommendation is guaranteed optimal.
 
-### 11.8 Grounded AI responses
+### 11.8 Key handling and backend boundary
 
-The assistant should:
+Treat API keys as secrets. Use Android Keystore-protected encryption. Do not log keys, include them in prompts or exports, or send them to any service other than the selected provider.
 
-- Identify which account data it used.
-- Distinguish retrieved facts from estimates and suggestions.
-- Disclose missing or stale data.
-- Refer to deterministic calculations where available.
-- Explain uncertainty and assumptions.
-- Avoid claiming that a recommendation is guaranteed to be optimal.
-
-### 11.9 API key handling
-
-API keys must be treated as secrets.
-
-Requirements:
-
-- Encrypt keys using cryptographic key material protected by Android Keystore.
-- Do not store keys in ordinary SharedPreferences or DataStore as plaintext.
-- Do not log keys.
-- Do not include keys in account exports or backups unless a separate secure backup design is explicitly approved.
-- Do not include keys in prompts.
-- Provide a way to replace or remove a key.
-- Avoid sending keys to any service other than the provider the user selected.
-
-No client-side storage design can guarantee that a key is impossible to extract from a compromised or instrumented device. The application should reduce exposure and communicate this limitation honestly.
-
-### 11.10 No mandatory backend
-
-The default design sends AI requests from the device to the selected provider.
-
-A backend is not required for the initial BYOAI architecture.
-
-Any future proxy, relay, or cloud service would require a separate architecture and privacy decision.
+The default design sends requests from the device to the selected provider. A proxy or cloud service requires a separate architecture and privacy decision.
 
 ---
 
 ## 12. Account Command Center
 
-The Account Command Center is the main interactive environment for understanding and exploring the account.
-
-It should unify the dashboard, relationship explorer, and AI assistant rather than treating them as disconnected features.
+The long-term Account Command Center combines the dashboard, relationship explorer, and context-aware AI.
 
 ### 12.1 Dashboard
 
-The dashboard should provide a useful overview of:
-
-- Account status.
+Prioritize actionable information:
+- Account condition and data freshness.
 - Important resources.
 - Character development.
 - Current priorities.
 - Farming requirements.
 - Recent changes.
-- Data freshness and synchronization status.
 - Recommended next actions.
 
-The dashboard should prioritize actionable information over decorative statistics.
+Avoid decorative statistics without a clear user benefit.
 
-### 12.2 Interactive relationship explorer
+### 12.2 Relationship explorer
 
-The graph explorer is inspired by the usefulness of Obsidian's Graph View, but it should represent meaningful Genshin account relationships.
+Potential nodes include characters, weapons, artifacts, teams, materials, goals, domains, and recommendations.
 
-Potential nodes:
+Potential relationships include uses weapon, equips artifact, belongs to team, requires material, goal requires resources, recommendation relates to character, and farming activity supplies material.
 
-- Characters.
-- Weapons.
-- Artifacts.
-- Teams.
-- Materials.
-- Upgrade goals.
-- Farming domains.
-- Recommendations.
-
-Potential relationships:
-
-- Character uses weapon.
-- Character equips artifact.
-- Character belongs to team.
-- Character requires material.
-- Goal requires resources.
-- Recommendation relates to character.
-- Farming activity supplies required material.
-
-The graph must be based on actual account and game data. It should not be a decorative visualization with arbitrary connections.
+Every relationship must be grounded in account or game data. Do not create decorative or arbitrary graph connections.
 
 ### 12.3 Context-aware AI
 
-The user should be able to select a dashboard item or graph node and ask the AI assistant about that context.
-
-Examples:
-
-- Select a character and ask what to improve next.
-- Select a material and ask which planned upgrades require it.
-- Select a recommendation and ask why it has high priority.
-- Select a team and ask which account gaps limit its development.
-
-The selected item should become part of the AI context through a controlled context builder. Do not send unrelated account data by default.
+A selected character, material, team, or recommendation can become focused context for an AI question. Use a controlled context builder. Do not send unrelated account data by default.
 
 ### 12.4 Shared source of truth
 
-The dashboard, graph explorer, and AI assistant must use the same unified account model and domain results.
+Dashboard, graph, and AI use the same account model and deterministic results. Do not create separate authoritative stores for each feature.
 
-Do not build separate data stores for each visualization or AI feature.
+### 12.5 Graph implementation
 
-### 12.5 Graph implementation choice
-
-A custom Jetpack Compose graph or a dedicated graph library may be evaluated later.
-
-The choice remains open until requirements for graph size, interaction, layout, performance, accessibility, and maintenance are clearer.
+A custom Compose graph or a dedicated library remains open. Evaluate interaction, layout, performance, accessibility, maintenance, licensing, and Compose integration before selecting one.
 
 ---
 
-## 13. Security and Privacy
+## 13. Security and privacy
 
-Security is a foundational requirement because the application handles account credentials and user-provided AI keys.
+Security is foundational because the app handles account credentials and user-provided AI keys.
 
-### 13.1 Sensitive data
+Treat HoYoLAB cookies, AI API keys, authentication tokens, and private user plans as sensitive.
 
-Treat the following as sensitive:
-
-- HoYoLAB cookies and session credentials.
-- AI provider API keys.
-- Any authentication tokens.
-- Private user notes or plans, where applicable.
-
-### 13.2 Minimum requirements
-
-- Use Android Keystore-protected cryptographic key material for credential encryption.
+Minimum requirements:
+- Encrypt credentials using Android Keystore-protected key material.
 - Do not store credentials as plaintext in ordinary preferences.
-- Do not log secrets or full authenticated request headers.
+- Do not log secrets or authenticated request headers.
 - Exclude credentials from JSON exports.
-- Do not include credentials in AI context.
-- Provide credential removal and replacement.
-- Handle invalid or expired credentials safely.
-- Review backup behavior and ensure secrets are not unintentionally included.
-- Avoid collecting or transmitting account data that is not needed for a feature.
+- Exclude credentials from AI context.
+- Provide credential replacement and removal.
+- Handle invalid or expired credentials explicitly.
+- Review backup behavior.
+- Collect and transmit only data required by the feature.
 
-### 13.3 Local data protection
+Local-first storage does not automatically secure local data. Assess raw payload sensitivity, backup inclusion, exported-file protection, database encryption needs, logs, and crash reports.
 
-Local-first storage reduces dependence on a project-operated backend but does not automatically make local data secure.
-
-The implementation should assess:
-
-- Whether database encryption is necessary for the threat model.
-- Whether raw payloads contain sensitive information.
-- Whether device backups include application data.
-- Whether exported files are protected by the user.
-- Whether logs or crash reports can expose account information.
-
-Database encryption and encrypted backup are separate design decisions from encrypting API credentials.
-
-### 13.4 AI privacy
-
-Before sending account context to an AI provider:
-
-- Use the provider selected by the user.
-- Send only the minimum relevant context.
-- Never send HoYoLAB cookies or AI API keys as context.
-- Avoid sending unrelated raw payloads.
-- Make the external data transfer understandable to the user.
-- Do not imply that local-first means AI requests remain on-device.
+Before sending account context to an AI provider, use the provider selected by the user, send minimum relevant context, explain the external transfer, and never send HoYoLAB cookies or API keys as prompt context.
 
 ---
 
-## 14. Error Handling and Application State
+## 14. Error handling and application state
 
-The application must represent loading, success, partial success, empty, stale, and failure states clearly.
+Represent loading, success, partial success, empty, stale, and failure states clearly.
 
-### 14.1 Result handling
-
-Use consistent result types or an equivalent pattern for operations that can fail.
-
-A result should distinguish:
-
-- Successful data.
-- Successful but partial data.
-- Recoverable failure.
-- Authentication failure.
-- Network failure.
-- Invalid or unexpected source data.
-- Unsupported operation.
+Operations should distinguish successful data, partial data, recoverable failure, authentication failure, network failure, invalid source data, and unsupported operations.
 
 Do not use empty collections or zero values as universal error signals.
 
-### 14.2 Partial success
+A failure in one account section must not erase unrelated successful sections. Tell the user which sections updated and which did not.
 
-Account synchronization is composed of multiple independent sections.
-
-The application should preserve successful section results when another section fails.
-
-A summary should show which sections updated and which did not.
-
-### 14.3 User-facing errors
-
-Messages should be actionable and understandable.
-
-Where appropriate, distinguish:
-
-- Check your connection.
-- Re-authenticate.
-- Try again later.
-- The source returned an unexpected response.
-- This information is not available from the current source.
-- Some account sections could not be updated.
-
-Avoid exposing raw secrets, signed URLs, or sensitive request headers in error messages.
+User-facing errors should be understandable and actionable. Avoid raw secrets, signed URLs, and sensitive request headers.
 
 ---
 
-## 15. Testing Strategy
+## 15. Testing strategy
 
-Testing should grow alongside implementation. A successful APK build is not proof that account synchronization, calculations, storage, or AI behavior is correct.
+A successful APK build is not proof that synchronization, calculations, storage, or AI behavior is correct.
 
-### 15.1 Domain unit tests
+### 15.1 Domain tests
 
-Test deterministic logic independently of Android and network access.
+Test calculations and rules without Android or network access. Include material requirements, Mora, Resin estimates, investment eligibility, account gaps, recommendation ordering, missing/stale data, and confidence/assumption handling.
 
-Examples:
+### 15.2 Parsing tests
 
-- Material requirement calculations.
-- Mora calculations.
-- Resin estimates.
-- Investment scoring rules.
-- Account gap rules.
-- Recommendation prioritization.
-- Missing-data behavior.
-- Stale-data behavior.
-- Confidence and assumption handling.
+Use sanitized fixtures for expected structures, missing fields, nulls, wrong types, empty and partial responses, unknown fields, and API errors.
 
-### 15.2 Data parsing tests
+A missing numeric field must not become a real zero.
 
-Use sanitized fixtures for API responses.
+### 15.3 Repository and persistence tests
 
-Test:
+Test local/remote coordination, snapshot persistence, partial synchronization, failure preservation, freshness, import/export, and account isolation.
 
-- Expected response structures.
-- Missing fields.
-- Null fields.
-- Unexpected types.
-- Empty responses.
-- Partial responses.
-- Changed or unknown fields.
-- Error responses.
+Test Room DAO behavior, relationships, migrations, retention, pruning, and deletion.
 
-A missing numeric field must not silently become a real zero.
+### 15.4 AI adapter tests
 
-### 15.3 Repository tests
+Test request/response mapping, provider errors, unsupported capabilities, streaming cancellation, structured-output validation, context minimization, and secret exclusion. Do not require real API keys in ordinary CI tests.
 
-Test:
+### 15.5 UI and integration tests
 
-- Local and remote coordination.
-- Snapshot persistence.
-- Partial synchronization.
-- Failure preservation.
-- Data freshness.
-- Import/export behavior.
-- Multiple account handling if implemented.
+Test important user journeys: navigation, loading/empty/error states, account selection, synchronization feedback, dashboard rendering, AI configuration when implemented, cache restoration, export, credential replacement/removal, and provider context construction.
 
-### 15.4 Database tests
+Use MockWebServer or equivalent controlled test servers for HTTP behavior. Do not use a user's real credentials in automated tests.
 
-When Room is introduced, test:
+### 15.6 CI and device verification
 
-- DAO behavior.
-- Inserts and updates.
-- Snapshot queries.
-- Relationships and foreign keys.
-- Migrations.
-- Data retention and pruning.
+The repository CI currently includes Android Lint, JVM unit tests, conditional Room instrumentation tests, Debug APK assembly, Room schema verification, APK signature verification, and artifact uploads. The workflow determines whether Room instrumentation is required for a given change. A skipped test is not a passed test.
 
-### 15.5 AI adapter tests
+Use the Gradle Wrapper. Keep the Debug and Release toolchains synchronized.
 
-Test:
-
-- Request mapping.
-- Response mapping.
-- Provider errors.
-- Unsupported capabilities.
-- Streaming behavior if supported.
-- Structured output validation.
-- Context minimization.
-- Secret exclusion.
-
-Use mock responses. Do not require real API keys in ordinary CI tests.
-
-### 15.6 UI tests
-
-Test important user journeys:
-
-- Navigation.
-- Loading states.
-- Empty states.
-- Error states.
-- Account selection.
-- Synchronization feedback.
-- Dashboard rendering.
-- AI configuration and conversation flows as implemented.
-
-### 15.7 Integration tests
-
-Test complete workflows where practical:
-
-- Account synchronization.
-- Persistence after synchronization.
-- Reopening the app and loading saved data.
-- Snapshot comparison.
-- Import and export.
-- Credential replacement and removal.
-- AI request context construction.
-
-### 15.8 Network testing
-
-MockWebServer may be useful for testing HTTP request and response behavior without relying on live HoYoLAB services.
-
-Never make automated tests depend on a user's real account credentials.
-
-### 15.9 CI
-
-The CI workflow should eventually:
-
-1. Set up the required JDK.
-2. Use the repository's Gradle Wrapper.
-3. Run unit tests.
-4. Run applicable static checks.
-5. Build the debug APK.
-6. Upload build artifacts when appropriate.
-
-A CI build passing does not establish runtime correctness on a physical Android device.
+Physical-device verification is a separate gate for runtime changes. A passing build or CI workflow does not prove physical-device behavior.
 
 ---
 
-## 16. Build and Development Infrastructure
+## 16. Build and development infrastructure
 
-### 16.1 Gradle Wrapper
-
-Add and maintain the Gradle Wrapper as part of build reproducibility work.
-
-CI and documented local build instructions should use the wrapper rather than assuming a globally installed Gradle version.
-
-### 16.2 Dependency management
-
-- Keep dependencies explicit.
-- Avoid adding large libraries without a clear need.
-- Review compatibility with the current Kotlin and Android Gradle Plugin versions.
-- Keep provider SDKs isolated from domain logic.
-- Prefer stable, maintained dependencies.
-- Document important version constraints when they affect builds.
-
-### 16.3 Static quality
-
-Adopt appropriate linting and formatting checks as the codebase grows.
-
-Do not let formatting or tooling setup delay foundational application work unnecessarily.
-
-### 16.4 Physical-device verification
-
-At meaningful milestones, verify the application on a real Android device.
-
-At minimum, test:
-
-- Startup and navigation.
-- Login and credential lifecycle.
-- Account synchronization.
-- Local persistence.
-- Export.
-- Error and offline behavior.
-- Performance of major dashboard and graph interactions when implemented.
+- The Gradle Wrapper is present in the repository. Keep wrapper files and workflow configuration synchronized.
+- Keep dependencies explicit and avoid large libraries without a clear need.
+- Check Kotlin/AGP compatibility, maintenance, licensing, APK/build impact, and existing alternatives before adding dependencies.
+- Android Lint is part of the CI gate.
+- Preserve the separate Debug and Release signing certificates.
+- Use the versioning and release rules in AGENTS.md and RELEASE_PROCESS.md.
+- Do not publish a release unless explicitly requested and all release gates are verified.
 
 ---
 
-## 17. Implementation Roadmap
+## 17. Implementation roadmap
 
-Implementation should proceed incrementally. Establish reliable account data and deterministic calculations before depending on advanced AI recommendations.
+The roadmap describes dependencies and direction. It does not override the current milestone record or authorize implementation.
 
-The phases describe architectural dependencies. They do not prohibit small parallel experiments when those experiments do not destabilize the main application.
+### Phase 0 — Stabilize the application
 
-### Phase 0 — Stabilize the Existing Application
+Focus on reliability, security, and reproducible builds:
+- Missing-versus-zero parsing.
+- Consistent API errors and partial success.
+- Credential security.
+- Export integrity.
+- Reproducible builds and foundational tests.
 
-**Focus:** Reliability, security, and reproducible builds.
+**Recorded state:** Core reliability work exists. See Milestones 001–006 and 059–060. Do not assume every historical follow-up is closed.
 
-Tasks:
+### Phase 1 — Establish the account model and layered architecture
 
-- Inspect the current source and configuration.
-- Add the Gradle Wrapper.
-- Establish a basic test framework.
-- Fix missing-versus-zero parsing behavior.
-- Standardize API error handling.
-- Review and secure credential storage.
-- Ensure secrets are excluded from logs and exports.
-- Review existing export behavior.
-- Preserve current working functionality.
+Focus on normalized account data, repository boundaries, typed mapping, validation, and explainable diagnostics.
 
-**Exit criteria:**
+**Recorded state:** Core domain and repository foundations exist. See Milestones 007–032 and 041–050.
 
-- The existing synchronization workflow still works.
-- Export still works and does not expose credentials.
-- Missing data is not misrepresented as zero.
-- Important failures are represented clearly.
-- The project can be built reproducibly.
-- Foundational tests run successfully.
+### Phase 2 — Local account storage
 
-### Phase 1 — Establish Layered Architecture
+Focus on Room snapshots, section provenance, freshness, cache restoration, and safe migrations.
 
-**Focus:** Separate UI, domain logic, and data access.
+**Recorded state:** Room persistence, chunked snapshot storage, private cache channels, and local restoration exist. See Milestones 020, 056–057, 059, and 112–113.
 
-Tasks:
+### Phase 3 — Deterministic account intelligence
 
-- Introduce ViewModels where appropriate.
-- Move API operations out of UI code.
-- Define initial domain models.
-- Define repository interfaces.
-- Implement repository adapters around existing behavior.
-- Separate parsing and mapping from request execution.
-- Move responsibilities incrementally rather than rewriting the app all at once.
+Focus on useful account analytics, investment, gaps, farming, resource optimization, and explainable recommendations.
 
-**Exit criteria:**
+**Recorded state:** Account diagnostics and an initial deterministic account-analysis pipeline exist. Full account-relative investment intelligence still requires trusted game knowledge, complete cost records, and user resource inventory. See Milestones 021–032 and 043–053.
 
-- UI does not need to know HoYoLAB request details.
-- Domain calculations can be tested independently.
-- Data retrieval and parsing have clear boundaries.
-- Existing functionality remains usable.
+### Phase 4 — BYOAI
 
-### Phase 2 — Introduce Local Account Storage
+Focus on provider contracts, credential protection, context construction, orchestration, and grounded conversation.
 
-**Focus:** Persistent account state and history.
+**Recorded state:** An AI entry-point shell exists. A functioning provider workflow is not claimed as implemented.
 
-Tasks:
+### Phase 5 — Account Command Center
 
-- Introduce Room.
-- Define the initial unified account model.
-- Add only the database entities required by the first workflows.
-- Normalize retrieved account data.
-- Persist successful snapshots.
-- Track section-level status and freshness.
-- Load saved account data without requiring a new synchronization.
-- Improve versioned JSON import/export.
+Focus on integrated dashboard, historical views, relationship exploration, context-aware AI, and proactive recommendations.
 
-**Exit criteria:**
+**Recorded state:** Home and Visuals surfaces exist. The full relationship graph and complete proactive command-center experience remain future work.
 
-- Account data persists locally.
-- Previously saved data remains accessible after restarting the app.
-- Section-level freshness and failure states are represented.
-- Snapshot history can be queried.
-- Import/export behavior is validated.
+### UI Revamp
 
-### Phase 3 — Implement Deterministic Intelligence
+UI Revamp is a separate presentation roadmap:
+- Batches 1–7 are recorded as completed; Batch 8 is merged with device acceptance unrecorded; Batch 9 is merged and device-accepted.
+- Batch 10 is approved and planned in Milestone 114. It targets Battle Chronicle and Enhancement Calculator fidelity.
+- Batch 10 must preserve Batch 8 data ownership, Batch 9 catalogue behavior, current calculation safeguards, and existing navigation.
 
-**Focus:** Useful account guidance without AI dependency.
+### Agent Reliability and Enforcement
 
-Tasks:
-
-- Implement account analytics.
-- Implement initial investment analysis.
-- Implement account gap analysis.
-- Implement material requirement calculations.
-- Implement farming priorities.
-- Implement resource optimization.
-- Implement explainable recommendation records.
-- Add tests for calculations and prioritization.
-- Introduce user goals where required by the first workflows.
-
-**Exit criteria:**
-
-- The application can produce useful account analysis without AI.
-- Numerical results are deterministic and tested.
-- Recommendations explain their supporting data and assumptions.
-- Missing data is handled honestly.
-
-### Phase 4 — Add BYOAI
-
-**Focus:** Provider-independent conversational intelligence.
-
-Tasks:
-
-- Define the common AI provider contract.
-- Define provider capability reporting.
-- Implement credential protection.
-- Implement the AI Context Builder.
-- Implement the orchestration layer.
-- Add the first provider adapter.
-- Add additional provider adapters based on validated requirements.
-- Add conversation handling and local persistence if enabled.
-- Test context minimization and secret exclusion.
-- Ensure deterministic calculations remain authoritative.
-
-**Exit criteria:**
-
-- A user can configure a supported provider.
-- The app can send a relevant, minimal account context.
-- The AI can answer account questions with appropriate grounding.
-- Provider errors and unsupported capabilities are handled clearly.
-- Credentials remain outside prompts, logs, and account exports.
-
-### Phase 5 — Build the Account Command Center
-
-**Focus:** Integrated dashboard, graph exploration, and context-aware AI.
-
-Tasks:
-
-- Develop the account dashboard.
-- Add historical account views.
-- Build the relationship explorer.
-- Connect graph nodes to actual account entities and domain relationships.
-- Allow users to select an item and ask the AI about it.
-- Surface proactive recommendations.
-- Improve navigation and interaction between account data and intelligence.
-
-**Exit criteria:**
-
-- Dashboard and graph use the same account model.
-- Graph relationships are grounded in actual data.
-- Selected elements can provide relevant AI context.
-- Historical views use persisted snapshots.
-- The Command Center provides actionable account guidance.
+The plan is in docs/AGENT_RELIABILITY_ENFORCEMENT_PLAN.md and is recorded in Milestone 116. Implementation is paused. Do not resume it without explicit user authorization.
 
 ---
 
-## 18. Acceptance Criteria by Capability
-
-These criteria describe expected behavior when the corresponding capability is implemented.
+## 18. Acceptance criteria by capability
 
 | Capability | Acceptance criteria |
 |---|---|
 | Account synchronization | Retrieves supported data, reports section status, and preserves prior valid data on partial failure |
-| Local account storage | Persists normalized account data and reloads it after app restart |
-| Data quality | Distinguishes zero, missing, unavailable, failed, and stale values |
-| Historical analytics | Compares valid snapshots and identifies the relevant time periods |
-| Investment intelligence | Produces explainable evaluations from available account data |
-| Farming intelligence | Calculates requirements and identifies shortages using tested rules |
-| Resource optimization | Shows the constraints and assumptions behind resource plans |
-| Recommendations | Provides reasons, requirements, supporting data, and uncertainty |
+| Local account storage | Persists normalized data and reloads it after app restart |
+| Data quality | Distinguishes zero, missing, unavailable, failed, stale, and partial data |
+| Historical analytics | Compares valid snapshots and identifies time periods |
+| Investment intelligence | Produces explainable account-relative evaluations from trusted evidence |
+| Farming intelligence | Calculates requirements and shortages using verified, version-matched data |
+| Resource optimization | Explains constraints and assumptions |
+| Recommendations | Includes reasons, requirements, supporting data, and uncertainty |
 | BYOAI | Uses the selected provider and sends only relevant context |
 | Credential security | Protects credentials and excludes them from logs, prompts, and exports |
 | Dashboard | Presents useful account state and actionable priorities |
 | Graph explorer | Shows meaningful, data-backed relationships |
-| Context-aware assistant | Uses the selected account element and relevant supporting data |
+| Context-aware assistant | Uses selected account context and relevant supporting data |
 | Import/export | Validates versioned data and excludes secrets |
 | Build quality | Uses reproducible builds and automated tests appropriate to implemented features |
 
+Acceptance criteria apply when a capability is implemented. A roadmap entry is not proof of completion.
+
 ---
 
-## 19. Open Architectural Decisions
+## 19. Open architectural decisions
 
-These decisions are intentionally deferred. They do not all block the initial stabilization phase.
+These decisions remain deferred unless a later approved decision resolves them.
 
 ### 19.1 Multiple accounts
 
-Should one installation support multiple Genshin accounts?
-
-Consider:
-
-- Account switching.
-- Separate credentials.
-- Separate snapshots.
-- Separate user goals.
-- Data isolation.
-- Export/import behavior.
-
-Do not build complex multi-account support before confirming the expected user workflow. However, avoid a data model that makes future account separation unnecessarily difficult.
+Confirm the desired account-switching workflow, separate credentials, snapshots, goals, data isolation, and import/export behavior. Avoid a model that prevents future account separation.
 
 ### 19.2 Historical retention
 
-What should the default snapshot and raw-payload retention periods be?
-
-Consider:
-
-- Database size.
-- Value of long-term trends.
-- Frequency of synchronization.
-- User control.
-- Whether raw payloads need shorter retention than normalized snapshots.
+Choose retention periods for snapshots and raw payloads based on storage size, trend value, sync frequency, and user control. Raw payloads may need shorter retention than normalized snapshots.
 
 ### 19.3 Encrypted account backup
 
-Should the application support encrypted backup/export?
-
-This is separate from ordinary JSON export and credential encryption. Define the threat model and recovery behavior before implementation.
+Define the threat model, encryption, recovery, and key-loss behavior before implementation. This is separate from ordinary JSON export and credential encryption.
 
 ### 19.4 Initial AI provider baseline
 
-Which providers and capabilities should be supported first?
-
-Choose based on:
-
-- API stability.
-- Documentation.
-- Structured output support.
-- Tool calling support.
-- Streaming support.
-- Model availability.
-- Cost and user accessibility.
-- Implementation and maintenance effort.
-
-Do not assume provider feature parity.
+Select providers and models based on current API stability, structured output, tool calling, streaming, availability, cost, accessibility, and maintenance. Do not assume provider feature parity.
 
 ### 19.5 Graph implementation
 
-Should the graph explorer use a custom Compose implementation or a dedicated graph library?
-
-Evaluate:
-
-- Interaction quality.
-- Layout algorithms.
-- Performance.
-- Accessibility.
-- Maintenance.
-- Licensing.
-- Integration with Compose.
+Evaluate custom Compose implementation versus a graph library using interaction quality, layout, performance, accessibility, maintenance, and licensing.
 
 ### 19.6 Optional cloud synchronization
 
-Could optional cloud synchronization become useful later?
-
-It is not part of the current baseline. Any future cloud sync requires a separate decision covering authentication, conflict resolution, encryption, privacy, hosting, and operational cost.
+Not part of the current baseline. Any future cloud sync requires decisions about authentication, conflict resolution, encryption, privacy, hosting, and operating cost.
 
 ### 19.7 Database encryption
 
-Determine whether encrypting the full local database is necessary based on the actual threat model and implementation cost. Credential encryption is required independently.
+Assess the threat model and implementation cost. Credential encryption is required independently.
+
+### 19.8 Trusted external game-data sources
+
+No M51 source was approved for automated bulk ingestion or bundled production cost redistribution. Revisit only with documented rights, access method, attribution, retention/deletion obligations, technical stability, and explicit source-registry permission.
 
 ---
 
-## 20. Engineering Rules and Non-Negotiable Boundaries
+## 20. Engineering principles
 
-1. **One unified account model:** Major features must share the same normalized account representation.
-2. **Deterministic calculations:** Authoritative numerical calculations belong in tested application logic.
-3. **AI is not the source of truth:** AI explains and interprets application data; it does not invent account facts.
-4. **Missing is not zero:** Never silently convert unavailable or missing data into a valid zero.
-5. **Preserve partial success:** A failed section must not erase unrelated successful data.
-6. **Isolate external services:** HoYoLAB and AI provider details must remain behind adapters.
-7. **Protect secrets:** Credentials must not appear in logs, prompts, or ordinary exports.
-8. **Minimize AI context:** Send only the account information relevant to the user's request.
-9. **Local-first by default:** Core account data and intelligence should not require a project-operated backend.
-10. **Test calculations:** Important game and resource calculations must have automated tests.
-11. **Build reproducibly:** Use the Gradle Wrapper and CI checks.
-12. **Implement incrementally:** Preserve working functionality and avoid unnecessary rewrites.
-13. **Avoid premature modularization:** Keep one Gradle app module until additional modules have a demonstrated benefit.
-14. **Be transparent about uncertainty:** Recommendations must disclose assumptions and missing data.
-15. **Do not confuse plans with implementation:** A roadmap item is not a completed feature until it exists and has been verified.
+These principles summarize product-level boundaries. AGENTS.md is the detailed and current engineering contract.
 
----
+1. One normalized account model is shared by major features.
+2. Deterministic calculations are authoritative.
+3. AI explains and interprets; it does not invent account facts.
+4. Missing data is never silently converted to zero.
+5. Partial success is preserved.
+6. External services remain behind adapters.
+7. Secrets stay out of logs, prompts, and ordinary exports.
+8. AI context is minimized and consent-based.
+9. Local-first is the default.
+10. Calculations and data transformations are tested.
+11. Implement incrementally and preserve working behavior.
+12. Plans and candidate data are not represented as verified implementation.
 
-## 21. Current Limitations and Verification Notes
-
-This specification is an architecture and implementation plan, not a claim that the planned architecture has already been implemented.
-
-The existing application baseline was previously inspected, but the following still require fresh verification before implementation:
-
-- Current repository source and branch state.
-- Current Gradle and dependency configuration.
-- Current HoYoLAB endpoint behavior.
-- Current Android security configuration.
-- Actual runtime behavior on the target device.
-- Existing automated test coverage.
-- Current export schema and data completeness.
-- Current provider API documentation and model capabilities.
-
-The previously inspected app configuration and source may have changed since that inspection. Always verify the current source before applying code changes.
-
-No repository changes are implied by this document.
+For exact security, concurrency, UI, testing, CI, licensing, and Git requirements, follow AGENTS.md.
 
 ---
 
-## 22. Implementation Workflow
+## 21. Current limitations and verification notes
 
-For each implementation task:
+This document describes product direction and architecture. It does not claim that all planned components are implemented.
 
-1. Identify the relevant phase and acceptance criteria.
-2. Inspect the current source files and build configuration.
-3. Confirm the existing behavior and dependencies.
-4. Define the smallest useful implementation scope.
-5. Identify affected layers and interfaces.
-6. Implement without breaking existing working behavior.
-7. Add or update tests.
-8. Run the relevant build and test commands.
-9. Verify behavior on a device when the change affects runtime functionality.
-10. Report exactly what changed, what was tested, and what remains unverified.
+As of the 2026-11-29 milestone record:
+- Account retrieval, selected-section export, normalized models, deterministic diagnostics, Room persistence, secure credential storage, and multiple presentation features exist.
+- The export is not a complete raw API archive or complete account inventory.
+- Candidate progression data is not equivalent to trusted production cost data.
+- Automated community-source collection and trusted game-knowledge publishing are not implemented.
+- Full account-relative investment ranking still depends on missing trusted knowledge and resource inputs.
+- BYOAI provider integration is not complete.
+- The full Account Command Center graph is not complete.
+- UI Batch 10 is planned, not implemented.
+- Agent Reliability implementation is paused.
 
-### 22.1 Change reporting
-
-Implementation reports should distinguish:
-
-- **Designed:** Architecture or code approach proposed.
-- **Edited:** Source files changed locally.
-- **Built:** Build command completed successfully.
-- **Tested:** Named automated tests passed.
-- **Device-verified:** Behavior was observed on a physical or emulated device.
-- **Committed:** A Git commit was created.
-- **Pushed:** The commit was uploaded to the remote repository.
-
-Never claim one status based only on another. For example, a successful build does not prove device behavior, and a local edit does not mean a change was committed or pushed.
+Recheck current source, tests, branch, CI, and device evidence before implementation decisions. Use PROGRESS_MILESTONES.md for detailed status.
 
 ---
 
-## 23. Reference Summary
+## 22. Implementation workflow and change reporting
 
-The current architectural baseline can be summarized as follows:
+Follow AGENTS.md for repository inspection, scope, risk classification, implementation, testing, and Git authorization.
 
-- Native Kotlin Android application using Jetpack Compose.
-- Layered architecture with clear presentation, domain, data, and integration boundaries.
-- Local-first account data and historical storage.
-- Room as the proposed structured database.
-- DataStore for ordinary preferences.
-- Android Keystore-protected encryption for credentials.
-- HoYoLAB isolated behind an adapter.
-- One unified account model shared by all features.
-- Deterministic intelligence engines for calculations and recommendations.
-- BYOAI through provider adapters.
-- AI context minimized and grounded in account data.
-- Dashboard and graph explorer powered by the same account model.
-- One Gradle application module initially.
-- Incremental implementation, automated tests, and reproducible builds.
+For each task:
+1. Identify the relevant architecture and acceptance criteria.
+2. Inspect the current source and directly affected tests/configuration.
+3. Confirm existing behavior and dependencies.
+4. Define the smallest coherent scope.
+5. Preserve existing data and architecture boundaries.
+6. Add regression tests for corrected behavior.
+7. Run relevant tests and CI.
+8. Perform physical-device verification when runtime behavior changes.
+9. Report exact changes and unverified work.
 
-The guiding principle is:
+Reports must distinguish:
+- Designed.
+- Edited.
+- Built.
+- Automated tests passed.
+- CI passed.
+- Device-verified.
+- Committed.
+- Pushed.
 
-> Build a reliable account-data foundation first, make deterministic intelligence useful second, and integrate AI as an explainable assistant on top of that foundation.
+A successful build does not prove runtime correctness. CI does not prove physical-device behavior. A local edit is not a commit or push.
 
 ---
 
-### 3.17 M50 deterministic owned-roster role and capability coverage
+## 23. Document maintenance
 
-M50 aggregates the M49 validated per-character role/capability evidence across the M48 observed owned roster. It is a domain assessment contract only; it does not generate investment recommendations or infer team synergy.
+Update this specification when an explicit product or architecture decision changes, when a contract requires correction, or when the current implementation baseline materially changes.
 
-#### Inputs and context
+Do not copy the full milestone history into this document. Do not duplicate repository-wide engineering rules. Keep:
+- Product and architecture decisions here.
+- Current engineering rules in AGENTS.md.
+- Implementation and verification history in PROGRESS_MILESTONES.md.
+- Detailed initiative plans in their dedicated documents.
+- UI reference evidence and visual constraints in the UI reference and design-instruction documents.
 
-\`RoleCapabilityCoverageAssessor\` consumes only \`OwnedCharacterCapabilityKnowledge\`, which already contains the M49 roster join, trusted evidence, requested \`CharacterCapabilityQueryContext\`, source-record provenance, rejected claims, and roster availability/partiality. It does not accept raw claims or bypass M49 trust validation.
-
-The assessment preserves evaluation time, requested game version/patch/mode/difficulty/encounter context, roster state, roster partiality, and all rejected-claim issues. Role and capability outputs retain supporting character IDs, conflicted character IDs, explicitly contradicted character IDs, supporting record IDs, and contradicting record IDs.
-
-#### Aggregate states
-
-Each role and capability receives one of these states:
-
-- \`COVERED\`: at least one unambiguous owned character has accepted affirmative evidence.
-- \`COVERED_WITH_CONFLICTS\`: at least one owned character supports the role/capability and at least one owned character has conflicting evidence for it.
-- \`CONFLICTED\`: conflicting evidence exists, but no unambiguous owned character has affirmative-only evidence.
-- \`NOT_ESTABLISHED\`: no affirmative evidence was found in the currently joined roster. This is not proof that the account lacks the role/capability and is not an investment gap.
-- \`INCOMPLETE\`: the roster is stale or partial and no affirmative evidence establishes coverage.
-- \`UNKNOWN\`: the roster is missing, unavailable, or failed, so account coverage cannot be assessed.
-
-A positively supported role/capability remains COVERED even when the roster is stale/partial, but the assessment retains the stale/partial roster qualification. Ownership-ambiguous duplicate profiles are excluded from positive and negative aggregation and make the roster coverage partial.
-
-#### Deterministic boundaries
-
-1. Only M49 accepted, context-applicable, verified role/capability evidence contributes.
-2. A positive assertion from any unambiguous owned character establishes coverage; one character's refutation does not cancel another character's affirmative evidence.
-3. Contradictions remain visible with source record IDs; they are never silently resolved by source ordering or confidence ranking.
-4. No assertion and refutation-only evidence never become a proven role/capability absence.
-5. Stale, partial, duplicate, missing, unavailable, and failed roster states are not converted into complete coverage.
-6. \`NOT_ESTABLISHED\` does not measure completeness of the external knowledge catalogue. The current model has no authoritative per-character knowledge-coverage manifest, so absence of claims must remain neutral.
-7. The assessment does not infer team synergy, rotations, elemental reaction quality, performance, role gaps, character investment value, redundancy, material cost, affordability, or pull value.
-8. No numerical score, weights, AI ranking, collectors, persistence, or UI are introduced.
-
-M50 is intended as a reusable evidence layer for a future lineup builder. A future simulator must separately validate team-level synergy and combat interactions; roster role coverage alone is not proof that four characters form an effective team.
-
-
-### 3.18 M51 versioned upgrade-cost knowledge and source permission contract
-
-M51 establishes a provenance-bound contract for future character, talent, and weapon material calculations. It does not implement calculator arithmetic, inventory comparison, farming schedules, or a materials UI.
-
-#### Cost record shape
-
-`UpgradeCostRecord` is an immutable, versioned cost segment identified by record ID and positive revision. It binds:
-- A subject type and stable subject/catalog ID (character or weapon).
-- An explicit upgrade track: character level, character ascension, talent level, weapon level, or weapon ascension.
-- A positive source level and strictly higher destination level.
-- An explicit talent slot for talent-level records, and no talent slot for other tracks.
-- An exact game version, a non-empty list of material item IDs and positive quantities, source references, retrieval time, optional validity window, review state, and optional superseded record ID.
-
-One record represents one subject/track/range segment. Cumulative requirements are a later deterministic aggregation of non-overlapping, complete segments. The data contract does not assume every level range is available or that a missing range costs zero.
-
-#### Trusted-use gates
-
-`UpgradeCostRecordValidator` requires:
-1. Supported schema version, nonblank stable IDs, positive revision, subject/track consistency, and a strictly increasing level range.
-2. Explicit talent slot binding only for talent upgrades.
-3. Non-empty game version and material list; each item ID is nonblank and each quantity is a positive integer. Duplicate item IDs in one record are rejected rather than silently summed.
-4. At least one absolute HTTPS source reference whose host matches its source registry entry.
-5. Every referenced source is `APPROVED` and explicitly permits `material_cost_curation` in `allowedActions`. Link-only or discovery permission is not permission to curate or redistribute structured cost facts.
-6. The record is `VERIFIED` and has review timestamp and notes. Candidate, rejected, expired-review, or superseded records cannot be used as trusted costs.
-7. Valid timestamp ordering and no self-supersession.
-
-A record is applicable only when the requested game version exactly matches and the evaluation time falls within its optional validity window. No wildcard patch compatibility or silent latest-version fallback is inferred. Missing, malformed, stale, unapproved, or unverified costs remain unavailable and must never be converted to zero.
-
-#### Source validation decision (M51)
-
-- **HoYoverse Help Center / HoYoWiki:** official material-farming guidance confirms relevant categories and farming schedules, while HoYoLAB's official tools overview documents the in-app Enhancement Progression Calculator and HoYoWiki material calendar. These are useful canonical references for manual cross-checking, but no public structured cost API or third-party redistribution permission was established in this review. Reference-only pending permission/API verification.
-- **genshin-db:** technically promising structured data for characters, weapons, materials, and related game data. Its repository advertises MIT licensing for the package and states that its data is sourced from both the Genshin Impact Fandom Wiki and GenshinData. The package license alone does not establish rights to redistribute all underlying game-derived or upstream data. Fandom text is generally CC BY-SA unless otherwise specified, while non-text media has separate licensing. GenshinData's README requests credit but does not provide a clear dataset license. Therefore it remains a technical candidate, not an approved bundled/imported source.
-- **HoyoWhatpeon planner:** demonstrates a working planner using a pinned genshin-db snapshot and explicitly documents excluded cost categories and unsupported cases. It is a useful comparison/reference for coverage and missing-data handling, not an authorized source of reusable cost data.
-- **Community calculators and other databases:** may be used for cross-checking only after their own provenance, source licenses, update cadence, and reuse permissions are reviewed. Do not scrape or copy their databases by default.
-
-M51 approves no external source for automated bulk ingestion or bundled cost-data redistribution. A source can become trusted only after its specific data rights, attribution, permitted access method, retention/deletion obligations, technical stability, and explicit `material_cost_curation` action are documented in the source registry. A permissive license on a software wrapper does not automatically license upstream data or official game assets.
-
-#### Calculator boundary
-
-Future calculator work may calculate only from complete, compatible, trusted cost segments. It must:
-- Keep character leveling, character ascension, each talent track, weapon leveling, and weapon ascension as distinct tracks.
-- Preserve separate material item IDs and integer quantities.
-- Distinguish required totals from player-owned inventory and remaining-to-farm values. M48 account character facts do not include the player's material inventory.
-- Keep EXP books, enhancement ore, Mora, ascension materials, talent books, weekly boss drops, crowns, and other resource families separate.
-- Treat artifact enhancement as a separately scoped track; M51 does not define artifact EXP/feeding costs.
-- Avoid resin/farming-time estimates until domain schedules, drop-yield assumptions, world/domain level, discounts, and inventory are modeled with provenance.
-- Never calculate across different game versions or fill missing segments with zero.
-
-M51 adds only domain models, validation, tests, and source-policy documentation. No external collector, bundled dataset, persistence, UI, arithmetic engine, AI, or backend is introduced.
-
-
-**End of specification.**
-
-
-### 3.16 M49 character role/capability knowledge and owned-roster join
-
-M49 adds a typed domain contract between reviewed character knowledge and the characters actually observed in an account roster. It does not change the M46 investment evaluator or create recommendations.
-
-#### Typed capability assertion
-
-`CharacterCapabilityKnowledgeClaim` is a versioned typed interpretation of one canonical `GameKnowledgeRecord`. It contains:
-- A schema version, unique claim ID, positive character ID, and referenced source knowledge-record ID.
-- An explicit assertion polarity: AFFIRMS or REFUTES.
-- Zero or more typed combat roles and zero or more typed capabilities; at least one must be present.
-- Optional human-readable conditions that qualify the assertion.
-
-The initial role vocabulary is on-field damage dealer, off-field damage dealer, support, enabler, driver, healer, shielder, buffer, debuffer, battery, and crowd control.
-
-The initial capability vocabulary covers on-/off-field damage, elemental application, reaction triggering/enabling, healing, shielding, damage/defense buffing, resistance reduction, energy generation, crowd control/grouping, interruption resistance, damage mitigation, and elemental infusion. These are explicit curated assertions, not deductions from element, weapon type, rarity, stats, or observed usage.
-
-The referenced `GameKnowledgeRecord` remains authoritative for publisher/source references, permission, evidence class, review state, confidence, timestamps, validity window, game version, patch phase, mode, difficulty, and encounter. The typed payload does not duplicate or override those fields.
-
-#### Trust and applicability gates
-
-A typed claim is eligible for joining only when:
-1. Its schema version is supported, claim ID is nonblank and unique, character ID is positive, and at least one typed role/capability is explicitly asserted.
-2. Its source record exists exactly once, has subject type CHARACTER, subject ID equal to the typed character ID, and claim type ROLE_CAPABILITY.
-3. The source record is VERIFIED and SUPPORTED, passes the existing source-registry and structural validator, has approved source permissions, explicitly permits the `manual_claim_curation` action for every referenced source, and is within its validity window at evaluation time.
-4. Observed-usage evidence is not used to establish a role or capability.
-5. Every requested context dimension (game version, patch phase, game mode, difficulty, encounter) exactly matches a populated source-record context field. A missing context field is not a wildcard when that dimension is requested.
-
-AFFIRMS and REFUTES assertions are retained separately. If trusted assertions support and refute the same role/capability, the joined state is CONFLICTED. A refutation without an affirmative assertion is CONTRADICTED. No assertion is not proof that a role/capability is absent.
-
-#### Owned-roster join boundary
-
-`OwnedCharacterCapabilityJoiner`:
-- Emits profiles only for character IDs present in an AVAILABLE or STALE M48 roster.
-- Preserves the roster's AVAILABLE/STALE state and partial-coverage flag.
-- Does not create profiles for characters absent from the retrieved roster. In particular, an incomplete roster cannot prove that a character is unowned.
-- Does not join role/capability claims to duplicate character IDs; those profiles are marked ownership-ambiguous.
-- Retains source record IDs for each supporting and contradicting assertion and returns rejected-claim issues for inspection.
-- Does not interpret equipment investment, role coverage gaps, team synergy, patch strength, redundancy, material cost, affordability, or pull value.
-
-A profile with no accepted role/capability assertions has no role/capability evidence. This is UNKNOWN, not a negative role assessment.
-
-#### Explicit exclusions
-
-M49 is a domain contract and deterministic join only. It adds no platform adapters, automatic collection, copied third-party guide content, source ingestion, arbitrary numerical weighting, recommendation scoring, AI ranking, persistence, or UI. Source permissions and manual review remain mandatory under the M44/M45 source policy.
-
-
-### 3.19 M52 deterministic upgrade-cost aggregation and manual inventory
-
-M52 consumes M51 trusted cost records and produces deterministic requirements for one explicitly requested subject, upgrade track, level range, and exact game version. It does not add a built-in external cost dataset or infer missing costs.
-
-#### Calculation request and segment coverage
-
-A calculation request identifies subject type and stable subject ID, track, from/to level, exact game version, and (for talent upgrades) an explicit talent slot. The calculator:
-- Selects only records matching the complete request identity and exact game version.
-- Revalidates source registry permission, review state, source references, and validity window at the evaluation time.
-- Requires a contiguous, non-overlapping sequence of cost segments beginning exactly at the requested starting level and ending exactly at the requested target level.
-- Aggregates quantities by stable material item ID using checked integer addition.
-- Preserves the IDs of all cost records used in the result.
-
-A missing segment produces an incomplete result with the first uncovered level. An overlapping or duplicate revision segment is rejected rather than arbitrarily selected. Unverified, expired, malformed, or permission-ineligible matching records block the calculation. A different game version is not a fallback. Missing cost data is never interpreted as zero. Integer overflow produces an explicit failure.
-
-#### Manual inventory input
-
-Actual material inventory is not available from the current account retrieval model. M52 therefore supports user-entered inventory quantities:
-- Each entry binds one stable material item ID to a non-negative integer quantity.
-- An explicit quantity of zero means the user entered zero.
-- An absent item entry means inventory was not entered for that item; it is not zero.
-- Duplicate item IDs, blank IDs, and negative quantities are invalid.
-- Invalid inventory input does not corrupt or suppress the verified required-cost total, but owned and remaining quantities are withheld until the inventory input is corrected.
-- For a valid manually entered quantity, remaining quantity is max(required - owned, 0).
-- If inventory is absent or an individual material was not entered, remaining quantity is unknown, not the full requirement.
-- Inventory is labeled as manually entered and timestamped. It is not represented as account-retrieved, synced, or independently verified.
-
-Manual inventory entry is a calculation input only in this milestone. Persistence, inventory editing UI, and account synchronization are not included.
-
-#### Scope and exclusions
-
-M52 implements domain calculation and tests only. It does not implement:
-- A character/weapon selection screen or Materials Calculator UI.
-- Persistent storage or synchronization of manual inventory.
-- A bundled material-cost dataset or automatic source collector.
-- Artifact enhancement/feeding costs.
-- Domain schedules, drop yields, resin requirements, farming-time estimates, or daily farming plans.
-- AI-generated quantities or AI authority over numerical results.
-
-A future UI must expose incomplete/invalid cost-data states and must never present unknown remaining quantities as zero.
-
-
-
-### 3.20 M53 manual Materials Planner UI
-
-M53 adds a usable manual planning workflow while no redistribution-approved production material-cost catalogue is connected.
-
-- The player can select a character from the retrieved roster or a weapon observed as equipped on a retrieved character. A custom target is also supported.
-- Current and target levels are editable. Retrieved current levels are prefilled when available; unavailable levels remain blank.
-- The player manually enters material names, total required quantities, and owned quantities.
-- Remaining quantity is calculated only when both required and owned quantities are valid non-negative whole numbers: max(required - owned, 0).
-- An explicit owned quantity of zero is different from a blank owned quantity. Blank means inventory is not entered and remaining quantity stays unknown.
-- Manual material rows are stored under target-specific local preference keys so changing the selected character or weapon does not mix separate plans. The selected target and level range are also stored locally. Plans are not synchronized with HoYoLAB or a remote service.
-- The UI labels manually entered requirements as unverified. It must not imply that the quantities came from HoYoverse or a trusted game-knowledge record.
-- The M52 verified-cost engine remains the future auto-population path. It is not wired to the UI until an approved, in-date, version-matched cost catalogue is available.
-- This milestone does not add inventory synchronization, automatic material costs, farming schedules, domain drop yields, Resin estimates, or AI-generated quantities.
-
-
-### 3.21 Navigation, Materials placement, and AI entry point
-
-The primary app navigation uses three destinations: Home, Visuals, and Account. Account is available both as the rightmost bottom-navigation destination and through the Account shortcut in the top app bar. Account contains appearance preferences, HoYoLAB account management, and optional JSON export; it is not a separate Info destination.
-
-The AI assistant is the prominent centered action in the bottom navigation. It is visually raised above the navigation bar and opens a modal bottom-sheet chat surface. The sheet is a presentation shell until an AI provider is connected. It must not imply that responses, message sending, or provider configuration are active before those capabilities are implemented. The existing privacy boundary remains: HoYoLAB authentication cookies are never sent to an AI provider.
-
-The Manual Materials Planner is not a bottom-navigation destination. It is a collapsible section within Visuals, alongside the character showcase, account analysis, and visual dashboard. Its existing target-specific local plan persistence and manual/unverified quantity labeling remain unchanged.
-
-Navigation uses consistent vector icons rather than text glyphs or emoji:
-- Home uses a door/entrance symbol.
-- Visuals uses an analytics/chart symbol.
-- AI uses a prominent sparkle symbol.
-- Account uses a profile symbol.
-
-### 3.22 M55 four-character lineup sandbox
-
-M55 introduces a local four-character team-building sandbox using only characters observed in the latest available account roster.
-
-#### Selection behavior
-
-- The player can select up to four distinct owned character IDs.
-- Selection order is preserved and represents the current lineup slot order.
-- Selecting an unselected character adds it when fewer than four are selected.
-- Selecting an already selected character removes it.
-- A fifth character cannot be added until a slot is freed.
-- If the account roster is refreshed and a selected ID is no longer present in the available roster, that ID is ignored by the current lineup view.
-- Selection is temporary UI state in this foundation; no lineup persistence, saved team profiles, or sharing is introduced.
-
-#### Displayed facts and trust boundary
-
-The first version displays the four selected characters using account-provided names and portrait URLs where available, with existing fallbacks. It may summarize the observed element labels/counts as descriptive roster facts only.
-
-A stale roster is explicitly identified as previously retrieved data. A partial character section is explicitly identified as incomplete; the user must not interpret the selection list as the complete owned roster.
-
-The sandbox does not calculate or claim:
-- Role/capability coverage from M50 as a team effectiveness score.
-- Elemental reaction quality or damage.
-- Team synergy, rotations, or encounter suitability.
-- A recommended best team or team ranking.
-- Current meta strength or investment value.
-
-Those conclusions require verified, permitted, in-date team and interaction knowledge. The next milestone may add evidence-backed team synergy only after the required claims and source permissions are available. A lack of evidence must remain unknown, not a negative rating.
-
-M55 is a UI and selection-foundation milestone. It does not change the existing account-analysis or investment-priority outputs and does not add AI, a backend, source collectors, or combat simulation.
-
-
-### 3.23 M56 local account-analysis restoration
-
-The latest successfully persisted account snapshot is the startup source for the signed-in UID. On app startup, the application loads the most recent matching Room snapshot and reconstructs the deterministic account-intelligence overview locally. This restoration must not call the HoYoLAB account-export endpoint or require the user's cookie.
-
-- Snapshot lookup is scoped to the signed-in UID and ordered by export timestamp, newest first.
-- A restored snapshot remains visibly the saved snapshot; its original export timestamp and existing freshness/coverage metadata are preserved.
-- The account-intelligence engine is rerun locally from the normalized restored snapshot. No network or AI call is required.
-- Daily Note synchronization is independent and may continue using its existing lightweight request.
-- A user-initiated Analyze/Refresh action retrieves new account data and persists a new snapshot.
-- A failed explicit refresh must not erase the previously restored snapshot or its overview.
-- If no saved snapshot exists, the normal Analyze Account empty state remains available.
-- Switching to a different UID must not display the previous account's snapshot while the new UID is being restored.
-- Credentials are not added to Room or to the snapshot-store interface.
-- Raw account JSON must not be stored or queried as one large SQLite text value. Persist it as bounded chunks (32 KiB per text row) keyed by snapshot ID, and reassemble chunks in index order when restoring. Existing version-1 snapshot rows must be migrated in SQLite using `substr()` so the full legacy JSON is never materialized through Android `CursorWindow` during migration. Keep snapshot metadata queries independent of JSON content.
-
----
-
-## 23. Runtime Execution and Data-Flow Contract
-
-This section makes the runtime benefits of the architecture explicit. It complements the existing layer, storage, synchronization, AI, and testing requirements. It does not prescribe a new package tree, screen inventory, or wholesale migration.
-
-### 23.1 Default application flow
-
-Use this responsibility flow as the default mental model:
-
-```text
-Compose UI
-   ↓ user actions / observed UI state
-ViewModel
-   ↓
-Domain use cases and rules
-   ↓ repository contracts
-Repository implementations
-   ├── Local data sources (Room, DataStore, cache)
-   └── External data sources (HoYoLAB, selected AI provider)
-   ↓
-Validation, mapping, and normalized domain data
-   ↓
-ViewModel state
-   ↓
-Compose UI
-```
-
-The flow is a responsibility model, not a requirement that every request pass through a separately named class at every stage. Small workflows may use fewer abstractions when the boundaries remain clear and testable.
-
-- Composables render state, collect user input, and invoke callbacks.
-- ViewModels own screen state and coordinate use cases. They do not become repositories or domain engines.
-- Domain use cases express application actions and rules without Android UI or provider dependencies.
-- Repository contracts define application-facing data operations.
-- Repository implementations coordinate local and remote sources and preserve source status and provenance.
-- Data sources handle storage or transport mechanics.
-- Mappers validate external/persisted representations before exposing normalized data.
-- The application composition root wires implementations. Dependencies should remain explicit and replaceable in tests.
-
-### 23.2 UI state and event handling
-
-Use MVVM with unidirectional data flow as the default Compose interaction pattern:
-
-1. The ViewModel exposes an immutable observable screen state.
-2. The UI renders that state.
-3. User interaction is sent to the ViewModel as an action or method call.
-4. The ViewModel invokes the relevant use case and publishes the resulting state.
-5. One-time effects, such as navigation or a transient message, are not stored as if they were durable account state.
-
-Prefer StateFlow or the repository's established observable state mechanism for durable screen state. Collect it with lifecycle-aware APIs. Avoid duplicating authoritative account data in Composables or maintaining separate competing copies in multiple ViewModels.
-
-Screen state should represent loading, content, empty, stale, partial, and failure conditions without conflating them. Do not replace useful cached content with a full-screen loading state during an ordinary refresh.
-
-### 23.3 Cache-first startup and refresh
-
-When a valid local snapshot exists:
-
-1. Load and render the last usable local state promptly.
-2. Expose its retrieval time and freshness.
-3. Start remote refresh independently when appropriate.
-4. Validate each returned section before updating its local record.
-5. Publish successful section updates without erasing unrelated valid sections.
-6. Preserve the last-known-good value when refresh fails.
-7. Report which sections refreshed, remained stale, were unavailable, or failed.
-
-This is a stale-while-revalidate behavior, not permission to label stale data as current. A cache miss, corrupt cache, incompatible schema, expired credentials, or failed migration must have an explicit recovery path. Cache retention and pruning must follow the storage policy in Section 8.
-
-Do not trigger repeated full account downloads merely because a screen recomposes or a user revisits a destination. Synchronization must have an explicit owner and trigger, deduplicate overlapping work where appropriate, and respect source rate limits.
-
-### 23.4 Coroutine, threading, and lifecycle rules
-
-- Network and disk operations must not block the main thread.
-- Use appropriate coroutine dispatchers for blocking I/O and CPU-heavy transformations. Keep dispatcher selection injectable or otherwise controllable in tests where it materially improves testability.
-- Keep CPU-heavy parsing, normalization, and calculations off the main thread when their cost can affect responsiveness.
-- Preserve structured concurrency. Child work should have a clear owner and cancellation boundary.
-- Propagate CancellationException; do not swallow it in broad exception handlers or report it as an API failure.
-- Cancel obsolete refreshes, searches, and AI streams when superseded or no longer needed.
-- Do not use unmanaged global scopes for screen- or request-owned work.
-- Bound parallel requests and respect HoYoLAB rate limits. Concurrency must not become an excuse to overload unofficial endpoints.
-- Expose progress and section outcomes where they help the user understand long-running work.
-
-### 23.5 Repository, source, and cache consistency
-
-A repository is the application-facing coordinator for a data capability. It should not become a catch-all object for unrelated features.
-
-- Keep local and remote data-source contracts independently testable.
-- Define which source is authoritative for each field or section.
-- Validate remote data before persistence and before publishing it to observers.
-- Preserve provenance, schema/version, and retrieval timestamps where required by the unified model.
-- Do not overwrite a good local value with malformed, incomplete, or older data unless an explicit reconciliation rule allows it.
-- Make snapshot completion criteria explicit. Partial section refreshes must not be recorded as complete snapshots.
-- Keep mapping and compatibility logic close to the data boundary, not scattered through UI code.
-- Keep Room entities and transport DTOs distinct from domain models when their lifecycle or schema differs.
-
-### 23.6 Dependency composition and project scale
-
-The initial application remains a single Gradle module. Establish responsibility boundaries through packages and interfaces before considering module extraction.
-
-Prefer a small, explicit application container/composition root for wiring repositories, data sources, and services. Manual dependency construction is the default unless actual complexity justifies an established lightweight alternative. Do not add Hilt, Koin, KSP, or another framework solely because a blueprint names it.
-
-Use existing compatible HTTP, coroutine, persistence, and serialization libraries where possible. Before adding or replacing a dependency, inspect current usage, maintenance status, compatibility, APK/build impact, and whether the same need can be met by the existing stack.
-
-A module or framework change requires a concrete benefit such as enforced dependency boundaries, materially improved build performance, independently reusable code, or reduced maintenance cost. Directory aesthetics alone are not sufficient.
-
-### 23.7 Typed models and serialization evolution
-
-Use typed Kotlin models at stable boundaries and keep raw source payloads separate from normalized application data.
-
-- Evolve legacy JSON parsing incrementally rather than performing a risky all-at-once rewrite.
-- Introduce serialization changes behind tested mappers and versioned contracts.
-- Preserve unknown fields or source payloads when required for forward compatibility, debugging, or lossless export.
-- Keep export compatibility explicit. A breaking export change requires a format-version change and migration/compatibility tests.
-- Do not expose raw transport DTOs as long-lived UI state.
-- Do not discard fields merely because the current screen does not display them.
-
-### 23.8 AI request lifecycle
-
-The AI path follows the same separation principles as account retrieval:
-
-1. The user action and selected context reach the assistant ViewModel.
-2. The context builder selects only relevant normalized account facts, deterministic results, and permitted trusted knowledge.
-3. The orchestrator selects the configured provider and checks its declared capabilities.
-4. The provider adapter maps the request to its transport protocol.
-5. A streaming response, when supported, is emitted incrementally and can be cancelled immediately.
-6. The UI presents partial output, completion, or a recoverable error without confusing an interrupted stream with a completed answer.
-
-Provider-specific request/response types must remain inside adapters. Streaming must not be assumed for every provider. Context must retain relevant timestamps, source provenance, assumptions, and unknown states. AI output is explanatory and advisory; it does not mutate account facts or replace deterministic calculations.
-
-### 23.9 Runtime acceptance checks
-
-For changes that affect these workflows, select the relevant checks rather than running an unrelated full audit:
-
-- Cached data appears before or independently of remote refresh when a usable snapshot exists.
-- Refresh failure preserves the last-known-good data and reports the failed section.
-- Partial success updates only validated successful sections.
-- Stale data is visibly distinguishable from fresh data.
-- Recomposition does not start duplicate network or calculation work.
-- Leaving or superseding a workflow cancels work that no longer has an owner.
-- Cancellation is not surfaced as an ordinary error.
-- CPU-heavy or blocking work does not run on the main thread.
-- Provider streaming can be stopped and does not continue after cancellation.
-- Tests can substitute repositories, dispatchers, and provider adapters without live credentials.
-- Existing navigation, account behavior, export compatibility, and UI design decisions remain intact unless explicitly changed by the task.
-
-These are behavioral requirements. They do not require a particular ViewModel class name, cache library, DI framework, or fixed directory structure.
+Preserve the distinction between agreed direction, proposed design, candidate data, implemented functionality, and verified behavior.

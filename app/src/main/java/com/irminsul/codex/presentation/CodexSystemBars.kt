@@ -8,13 +8,12 @@ import androidx.core.view.WindowInsetsControllerCompat
 
 @Composable
 internal fun CodexSystemBars(
-    useDarkTheme: Boolean,
     window: Window,
     view: View
 ) {
     SideEffect {
         val controller = WindowInsetsControllerCompat(window, view)
-        controller.isAppearanceLightStatusBars = !useDarkTheme
-        controller.isAppearanceLightNavigationBars = !useDarkTheme
+        controller.isAppearanceLightStatusBars = true
+        controller.isAppearanceLightNavigationBars = true
     }
 }

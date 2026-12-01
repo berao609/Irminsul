@@ -1,0 +1,75 @@
+package com.irminsul.codex.presentation
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class HomeAccountOverviewSectionTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun disconnectedAccountShowsConnectGuidanceAndNoSnapshotState() {
+        composeRule.setContent {
+            MaterialTheme {
+                HomeAccountOverviewSection(
+                    uid = "",
+                    serverName = "os_asia",
+                    accountProfile = null,
+                    statusMessage = null,
+                    rosterCount = null,
+                    exportedAt = null,
+                    hasSnapshot = false,
+                    onOpenAnalysis = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("No account connected").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "Connect your HoYoLAB account from Account to get started"
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "No account snapshot yet. Retrieve your account data from Visuals to build your profile."
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun savedAccountSnapshotDisplaysOverviewAndOpensAnalysis() {
+        var analysisRequested = false
+
+        composeRule.setContent {
+            MaterialTheme {
+                HomeAccountOverviewSection(
+                    uid = "123456789",
+                    serverName = "os_asia",
+                    accountProfile = null,
+                    statusMessage = null,
+                    rosterCount = 12,
+                    exportedAt = "2026-11-30 10:30",
+                    hasSnapshot = true,
+                    onOpenAnalysis = { analysisRequested = true }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Genshin Impact").assertIsDisplayed()
+        composeRule.onNodeWithText("UID 123456789").assertIsDisplayed()
+        composeRule.onNodeWithText("Asia Server").assertIsDisplayed()
+        composeRule.onNodeWithText("ACCOUNT SNAPSHOT").assertIsDisplayed()
+        composeRule.onNodeWithText("12").assertIsDisplayed()
+        composeRule.onNodeWithText("Characters retrieved").assertIsDisplayed()
+        composeRule.onNodeWithText("Last retrieved").assertIsDisplayed()
+        composeRule.onNodeWithText("2026-11-30 10:30").assertIsDisplayed()
+
+        composeRule.onNodeWithText("View analysis").performClick()
+        composeRule.runOnIdle {
+            assertTrue(analysisRequested)
+        }
+    }
+}

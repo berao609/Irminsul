@@ -4,85 +4,51 @@ package com.irminsul.codex.presentation
 
 
 
-import android.content.Context
-import android.content.SharedPreferences
-import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import coil.compose.SubcomposeAsyncImage
-import com.irminsul.codex.domain.model.CharacterSnapshot
 import com.irminsul.codex.domain.model.DataValue
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.irminsul.codex.api.AccountProfile
-import com.irminsul.codex.api.DailyNote
-import com.irminsul.codex.api.HoYoLabClient
-import com.irminsul.codex.data.repository.HoYoLabAccountRepository
-import com.irminsul.codex.data.repository.HoYoLabPrivateDataCoordinator
 import com.irminsul.codex.domain.model.RetrievalChannelState
-import com.irminsul.codex.data.export.JsonDocumentWriter
-import com.irminsul.codex.data.local.IrminsulDatabase
-import com.irminsul.codex.data.local.repository.RoomAccountSnapshotStore
-import com.irminsul.codex.data.local.repository.RoomPrivateAccountDataStore
+import com.irminsul.codex.domain.model.GenshinServer
 import com.irminsul.codex.ui.HoYoLabLoginDialog
-import com.irminsul.codex.integration.security.HoYoLabCredentialStore
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.irminsul.codex.domain.analysis.LineupSelectionRules
 import com.irminsul.codex.presentation.viewmodel.AccountViewModel
+import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueViewModel
+import com.irminsul.codex.presentation.viewmodel.EnhancementCalculatorViewModel
+import com.irminsul.codex.presentation.viewmodel.WeaponPassiveViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CodexScreen(
     accountViewModel: AccountViewModel,
-    themeMode: ThemeMode,
-    onThemeModeChange: (ThemeMode) -> Unit
+    enhancementCatalogueViewModel: EnhancementCatalogueViewModel,
+    enhancementCalculatorViewModel: EnhancementCalculatorViewModel,
+    weaponPassiveViewModel: WeaponPassiveViewModel
 ) {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE) }
-    val credentialStore = remember(context) { HoYoLabCredentialStore(context.applicationContext) }
-    val storedCookieResult = remember(credentialStore) { runCatching { credentialStore.getCookie() } }
     val scope = rememberCoroutineScope()
     val accountExportState by accountViewModel.uiState.collectAsStateWithLifecycle()
 
-    var uid by remember { mutableStateOf(prefs.getString("uid", "") ?: "") }
-    var credentialLoadError by remember { mutableStateOf(storedCookieResult.isFailure) }
-    var cookie by remember { mutableStateOf(storedCookieResult.getOrNull().orEmpty()) }
-    var showCredentials by remember { mutableStateOf(uid.isBlank() || cookie.isBlank()) }
+    var uid by remember { mutableStateOf("") }
+    var credentialLoadError by remember { mutableStateOf(false) }
+    var cookie by remember { mutableStateOf("") }
+    var showCredentials by remember { mutableStateOf(uid.isBlank()) }
     var showWebLogin by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(CodexTab.HOME) }
     var visualsBackStack by rememberSaveable { mutableStateOf(listOf(VisualsDestination.OVERVIEW)) }
@@ -94,20 +60,16 @@ internal fun CodexScreen(
     var showAllRecommendations by remember { mutableStateOf(false) }
     var selectedCharacterId by remember { mutableStateOf<Int?>(null) }
 
-    val privateDataCoordinator = remember(context) {
-        HoYoLabPrivateDataCoordinator(
-            privateDataStore = RoomPrivateAccountDataStore(
-                IrminsulDatabase.getInstance(context.applicationContext)
-            )
-        )
-    }
-    var dailyNoteChannel by remember { mutableStateOf(RetrievalChannelState<DailyNote>()) }
-    var accountProfileChannel by remember { mutableStateOf(RetrievalChannelState<AccountProfile>()) }
-    var privateDataUid by remember { mutableStateOf("") }
+    val dailyNoteChannel = accountExportState.dailyNoteChannel
+    val accountProfileChannel = accountExportState.accountProfileChannel
     val dailyNote = dailyNoteChannel.value
     val accountProfile = accountProfileChannel.value
-    var isLoading by remember { mutableStateOf(false) }
+    var isDetectingUid by remember { mutableStateOf(false) }
+    val isLoading = isDetectingUid || accountExportState.isExporting || accountExportState.isRefreshingPrivateData
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    val displayedErrorMessage = errorMessage ?: accountExportState.privateDataErrorMessage
+
+
 
     var exportedJson by remember { mutableStateOf<String?>(null) }
     var exportStatus by remember { mutableStateOf<String?>(null) }
@@ -127,16 +89,15 @@ internal fun CodexScreen(
                 errorMessage = "No export data is available to save."
             }
             else -> {
-                try {
-                    val byteCount = JsonDocumentWriter.write(content) {
-                        context.contentResolver.openOutputStream(uri)
+                scope.launch {
+                    accountViewModel.saveExportDocument(content, uri.toString()).onSuccess { byteCount ->
+                        val kb = (byteCount / 1024).coerceAtLeast(1)
+                        errorMessage = null
+                        exportStatus = "Saved JSON file ($kb KB)."
+                    }.onFailure { error ->
+                        exportStatus = null
+                        errorMessage = "Could not save file: ${error.message ?: "Unknown error."}"
                     }
-                    val kb = (byteCount / 1024).coerceAtLeast(1)
-                    errorMessage = null
-                    exportStatus = "Saved JSON file ($kb KB)."
-                } catch (e: Exception) {
-                    exportStatus = null
-                    errorMessage = "Could not save file: ${e.message ?: "Unknown error."}"
                 }
             }
         }
@@ -147,112 +108,21 @@ internal fun CodexScreen(
             errorMessage = "Enter both your UID and HoYoLAB cookie."
             return
         }
-        try {
-            credentialStore.saveCookie(targetCookie.trim())
-        } catch (_: Exception) {
-            errorMessage = "Could not securely save HoYoLAB credentials. Clear saved credentials and sign in again."
-            return
-        }
-        prefs.edit().putString("uid", targetUid.trim()).apply()
-        credentialLoadError = false
         scope.launch {
-            isLoading = true
+            val normalizedUid = targetUid.trim()
+            val normalizedCookie = targetCookie.trim()
+            val saved = accountViewModel.saveAccountSession(normalizedUid, normalizedCookie)
+            if (saved.isFailure) {
+                errorMessage = "Could not securely save the account session. Clear saved credentials and sign in again."
+                credentialLoadError = true
+                return@launch
+            }
+            uid = normalizedUid
+            cookie = normalizedCookie
+            credentialLoadError = false
             errorMessage = null
-
-            // One refresh starts the portable account/Battle Chronicle retrieval
-            // alongside the independent Daily Note and profile channels.
-            // This path updates the in-app snapshot only; JSON export remains explicit.
-            accountViewModel.analyzeAccount(targetUid.trim(), targetCookie.trim())
-
-            if (privateDataUid != targetUid.trim()) {
-                privateDataUid = targetUid.trim()
-                dailyNoteChannel = RetrievalChannelState()
-                accountProfileChannel = RetrievalChannelState()
-                try {
-                    val cached = privateDataCoordinator.restore(targetUid.trim())
-                    if (cached != null) {
-                        dailyNoteChannel = cached.dailyNote?.let {
-                            RetrievalChannelState(
-                                value = it.value,
-                                status = RetrievalChannelState.Status.STALE,
-                                retrievedAt = it.retrievedAt,
-                                lastSuccessfulRetrievedAt = it.retrievedAt,
-                                message = "Showing saved Daily Note while refreshing."
-                            )
-                        } ?: cached.dailyNoteError?.let {
-                            RetrievalChannelState(status = RetrievalChannelState.Status.FAILED, message = it)
-                        } ?: RetrievalChannelState()
-                        accountProfileChannel = cached.accountProfile?.let {
-                            RetrievalChannelState(
-                                value = it.value,
-                                status = RetrievalChannelState.Status.STALE,
-                                retrievedAt = it.retrievedAt,
-                                lastSuccessfulRetrievedAt = it.retrievedAt,
-                                message = "Showing saved profile while refreshing."
-                            )
-                        } ?: cached.accountProfileError?.let {
-                            RetrievalChannelState(status = RetrievalChannelState.Status.FAILED, message = it)
-                        } ?: RetrievalChannelState()
-                    }
-                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    dailyNoteChannel = RetrievalChannelState(
-                        status = RetrievalChannelState.Status.FAILED,
-                        message = "Could not restore saved Daily Note: ${error.message ?: "local storage error"}"
-                    )
-                    accountProfileChannel = RetrievalChannelState(
-                        status = RetrievalChannelState.Status.FAILED,
-                        message = "Could not restore saved profile: ${error.message ?: "local storage error"}"
-                    )
-                }
-            }
-
-            dailyNoteChannel = dailyNoteChannel.loading()
-            accountProfileChannel = accountProfileChannel.loading()
-            val refreshed = privateDataCoordinator.refresh(targetUid.trim(), targetCookie.trim())
-            dailyNoteChannel = refreshed.dailyNote.result.fold(
-                onSuccess = { value ->
-                    dailyNoteChannel.success(value, refreshed.dailyNote.retrievedAt).copy(
-                        message = refreshed.dailyNote.persistenceError
-                    )
-                },
-                onFailure = { error ->
-                    dailyNoteChannel.failure(
-                        error.message ?: "Daily Note retrieval failed.",
-                        refreshed.dailyNote.retrievedAt
-                    )
-                }
-            )
-            accountProfileChannel = refreshed.accountProfile.result.fold(
-                onSuccess = { value ->
-                    accountProfileChannel.success(value, refreshed.accountProfile.retrievedAt).copy(
-                        message = refreshed.accountProfile.persistenceError
-                    )
-                },
-                onFailure = { error ->
-                    accountProfileChannel.failure(
-                        error.message ?: "HoYoLAB profile retrieval failed.",
-                        refreshed.accountProfile.retrievedAt
-                    )
-                }
-            )
-
-            val channelFailures = buildList {
-                if (dailyNoteChannel.status == RetrievalChannelState.Status.FAILED ||
-                    dailyNoteChannel.status == RetrievalChannelState.Status.STALE ||
-                    dailyNoteChannel.message != null
-                ) add("Daily Note: ${dailyNoteChannel.message}")
-                if (accountProfileChannel.status == RetrievalChannelState.Status.FAILED ||
-                    accountProfileChannel.status == RetrievalChannelState.Status.STALE ||
-                    accountProfileChannel.message != null
-                ) add("Profile: ${accountProfileChannel.message}")
-            }
-            errorMessage = channelFailures.joinToString("\n").takeIf { it.isNotBlank() }
-            if (dailyNoteChannel.status == RetrievalChannelState.Status.SUCCESS) {
-                showCredentials = false
-            }
-            isLoading = false
+            accountViewModel.analyzeAccount(normalizedUid, normalizedCookie)
+            accountViewModel.refreshPrivateData(normalizedUid, normalizedCookie)
         }
     }
 
@@ -287,53 +157,41 @@ internal fun CodexScreen(
 
     fun handleWebLoginSuccess(capturedCookie: String) {
         showWebLogin = false
-        try {
-            credentialStore.saveCookie(capturedCookie.trim())
-        } catch (_: Exception) {
-            cookie = ""
-            credentialLoadError = true
-            showCredentials = true
-            errorMessage = "Could not securely save the HoYoLAB session. Clear saved credentials and sign in again."
-            return
-        }
-        cookie = capturedCookie.trim()
-        privateDataUid = ""
-        credentialLoadError = false
-
         scope.launch {
-            isLoading = true
+            cookie = capturedCookie.trim()
+            credentialLoadError = false
+            isDetectingUid = true
             errorMessage = null
-            HoYoLabClient.fetchGenshinUid(capturedCookie)
-                .onSuccess { detectedUid ->
-                    uid = detectedUid
-                    refreshData(detectedUid, capturedCookie)
+            accountViewModel.resolveGenshinUid(capturedCookie, uid)
+                .onSuccess { resolvedUid ->
+                    isDetectingUid = false
+                    uid = resolvedUid
+                    refreshData(resolvedUid, capturedCookie)
                 }
                 .onFailure {
-                    isLoading = false
-                    if (uid.isNotBlank()) {
-                        refreshData(uid, capturedCookie)
-                    } else {
-                        errorMessage = "Could not detect your Genshin UID from this HoYoLAB session. Open Account to enter your UID manually, then tap Save & Sync."
-                    }
+                    isDetectingUid = false
+                    errorMessage = "Could not detect your Genshin UID from this HoYoLAB session. Open Account to enter your UID manually, then tap Save & Sync."
                 }
         }
     }
 
     fun clearSavedCredentials() {
-        credentialStore.clearCookie()
-        prefs.edit().remove("uid").apply()
-        uid = ""
-        cookie = ""
-        dailyNoteChannel = RetrievalChannelState()
-        accountProfileChannel = RetrievalChannelState()
-        privateDataUid = ""
-        exportedJson = null
-        exportStatus = null
-        showJsonPreview = false
-        showCredentials = true
-        showWebLogin = false
-        credentialLoadError = false
-        errorMessage = null
+        scope.launch {
+            val cleared = accountViewModel.clearSavedAccountSession()
+            if (cleared.isFailure) {
+                errorMessage = "Could not completely clear the saved account session. Please retry."
+                return@launch
+            }
+            uid = ""
+            cookie = ""
+            exportedJson = null
+            exportStatus = null
+            showJsonPreview = false
+            showCredentials = true
+            showWebLogin = false
+            credentialLoadError = false
+            errorMessage = null
+        }
     }
 
     LaunchedEffect(uid) {
@@ -343,8 +201,28 @@ internal fun CodexScreen(
     }
 
     LaunchedEffect(Unit) {
-        if (uid.isNotBlank() && cookie.isNotBlank()) {
-            refreshData()
+        accountViewModel.loadSavedAccountSession()
+            .onSuccess { savedSession ->
+                uid = savedSession.uid.orEmpty()
+                cookie = savedSession.cookie.orEmpty()
+                credentialLoadError = false
+                showCredentials = uid.isBlank() || cookie.isBlank()
+                if (uid.isNotBlank() && cookie.isNotBlank()) {
+                    refreshData(uid, cookie)
+                }
+            }
+            .onFailure {
+                uid = ""
+                cookie = ""
+                credentialLoadError = true
+                showCredentials = true
+                errorMessage = "Saved account settings or HoYoLAB credentials could not be loaded. Clear them and sign in again."
+            }
+    }
+
+    LaunchedEffect(accountExportState.dailyNoteChannel.status) {
+        if (accountExportState.dailyNoteChannel.status == com.irminsul.codex.domain.model.RetrievalChannelState.Status.SUCCESS) {
+            showCredentials = false
         }
     }
 
@@ -400,7 +278,7 @@ internal fun CodexScreen(
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
                 isLoading = isLoading,
                 credentialLoadError = credentialLoadError,
-                errorMessage = errorMessage,
+                errorMessage = displayedErrorMessage,
                 onSignIn = { showWebLogin = true },
                 onClearSavedCredentials = { clearSavedCredentials() }
             )
@@ -425,7 +303,7 @@ internal fun CodexScreen(
                 Column(
                     Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)
                 ) {
-                    EnhancementCalculatorSection(characters = toolsCharacters, preferences = prefs)
+                    EnhancementCalculatorSection(characters = toolsCharacters, catalogueViewModel = enhancementCatalogueViewModel, calculatorViewModel = enhancementCalculatorViewModel)
                 }
             }
         } else if (selectedTab == CodexTab.VISUALS) {
@@ -445,7 +323,8 @@ internal fun CodexScreen(
                 onCharacterSelected = { selectedCharacterId = it },
                 showAllRecommendations = showAllRecommendations,
                 onShowAllRecommendationsChange = { showAllRecommendations = it },
-                onAnalyzeAccount = { accountViewModel.analyzeAccount(uid, cookie) }
+                onAnalyzeAccount = { accountViewModel.analyzeAccount(uid, cookie) },
+                weaponPassiveViewModel = weaponPassiveViewModel
             )
         } else {
             Column(
@@ -457,7 +336,7 @@ internal fun CodexScreen(
             ) {
                 CodexScreenHeader(
                     uid = uid,
-                    serverName = if (uid.isNotBlank()) HoYoLabClient.detectServer(uid) else null
+                    serverName = if (uid.isNotBlank()) GenshinServer.fromUid(uid) else null
                 )
 
                 AccountSection(
@@ -487,8 +366,6 @@ internal fun CodexScreen(
                         }
                     },
                     showSettings = selectedTab == CodexTab.ACCOUNT,
-                    themeMode = themeMode,
-                    onThemeModeChange = onThemeModeChange,
                     showCredentials = showCredentials,
                     onManageAccount = { showCredentials = true },
                     onHideAccountCredentials = { showCredentials = false }
@@ -516,7 +393,7 @@ internal fun CodexScreen(
                     )
                 }
 
-                (errorMessage ?: accountExportState.errorMessage)?.let { message ->
+                (displayedErrorMessage ?: accountExportState.errorMessage)?.let { message ->
                     ScreenErrorBanner(message)
                 }
 
@@ -533,7 +410,7 @@ internal fun CodexScreen(
                     }
                     HomeSection(
                         uid = uid,
-                        serverName = HoYoLabClient.detectServer(uid),
+                        serverName = GenshinServer.fromUid(uid.orEmpty()),
                         accountProfile = accountProfile,
                         rosterCount = rosterCount,
                         exportedAt = homeSnapshot?.metadata?.exportedAt?.toString(),

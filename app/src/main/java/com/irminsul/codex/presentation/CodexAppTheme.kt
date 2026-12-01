@@ -11,19 +11,17 @@ import androidx.compose.ui.Modifier
 
 @Composable
 internal fun CodexAppTheme(
-    useDarkTheme: Boolean,
     window: Window,
     view: View,
     content: @Composable () -> Unit
 ) {
     CodexSystemBars(
-        useDarkTheme = useDarkTheme,
         window = window,
         view = view
     )
 
     MaterialTheme(
-        colorScheme = if (useDarkTheme) CodexDarkColors else CodexLightColors,
+        colorScheme = CodexLightColors,
         typography = CodexTypography,
         shapes = CodexShapes
     ) {

@@ -27,8 +27,6 @@ fun AccountSection(
     onPreview: () -> Unit,
     onSave: () -> Unit,
     showSettings: Boolean,
-    themeMode: ThemeMode,
-    onThemeModeChange: (ThemeMode) -> Unit,
     showCredentials: Boolean,
     onManageAccount: () -> Unit,
     onHideAccountCredentials: () -> Unit
@@ -64,8 +62,6 @@ fun AccountSection(
     if (showSettings) {
         Text("Account & settings", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
         AccountSettingsSection(
-            themeMode = themeMode,
-            onThemeModeChange = onThemeModeChange,
             uid = uid,
             cookie = cookie,
             showCredentials = showCredentials,

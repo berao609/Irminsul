@@ -5,19 +5,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.irminsul.codex.api.AccountProfile
-import com.irminsul.codex.api.DailyNote
+import com.irminsul.codex.domain.model.AccountProfileSummary
+import com.irminsul.codex.domain.model.AccountDailyNote
 import com.irminsul.codex.domain.model.AccountIntelligenceOverview
 
 @Composable
 fun HomeSection(
     uid: String,
     serverName: String,
-    accountProfile: AccountProfile?,
+    accountProfile: AccountProfileSummary?,
     rosterCount: Int?,
     exportedAt: String?,
     hasSnapshot: Boolean,
-    dailyNote: DailyNote?,
+    dailyNote: AccountDailyNote?,
     dailyNoteStatusMessage: String?,
     accountProfileStatusMessage: String?,
     isLoading: Boolean,

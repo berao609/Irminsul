@@ -32,6 +32,9 @@ class HoYoLabAccountRepository(
     private val cpuDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : AccountRepository {
 
+    override suspend fun detectGenshinUid(cookie: String): Result<String> =
+        HoYoLabClient.fetchGenshinUid(cookie)
+
     override suspend fun fetchAccountExport(
         uid: String,
         cookie: String,

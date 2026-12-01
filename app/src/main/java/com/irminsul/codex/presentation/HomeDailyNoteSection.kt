@@ -26,11 +26,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import com.irminsul.codex.api.DailyNote
+import com.irminsul.codex.domain.model.AccountDailyNote
 
 @Composable
 fun HomeDailyNoteSection(
-    note: DailyNote?,
+    note: AccountDailyNote?,
     statusMessage: String?,
     isLoading: Boolean,
     canSync: Boolean,
@@ -200,7 +200,7 @@ fun HomeDailyNoteSection(
 
 @Composable
 private fun HomeTransformerMetric(
-    note: DailyNote,
+    note: AccountDailyNote,
     modifier: Modifier = Modifier
 ) {
     var remainingSeconds by remember(

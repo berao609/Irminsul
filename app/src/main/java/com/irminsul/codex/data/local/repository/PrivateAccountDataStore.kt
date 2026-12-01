@@ -1,21 +1,10 @@
 package com.irminsul.codex.data.local.repository
 
-import com.irminsul.codex.api.AccountProfile
-import com.irminsul.codex.api.DailyNote
+import com.irminsul.codex.domain.model.AccountProfileSummary
+import com.irminsul.codex.domain.model.AccountDailyNote
+import com.irminsul.codex.domain.model.PrivateAccountDataCache
+import com.irminsul.codex.domain.model.CachedAccountChannel
 import java.time.Instant
-
-data class CachedPrivateData<T>(
-    val value: T,
-    val retrievedAt: Instant
-)
-
-data class PrivateAccountDataCache(
-    val uid: String,
-    val dailyNote: CachedPrivateData<DailyNote>?,
-    val accountProfile: CachedPrivateData<AccountProfile>?,
-    val dailyNoteError: String? = null,
-    val accountProfileError: String? = null
-)
 
 /**
  * Stores app-private HoYoLAB presentation data separately from portable account JSON.
@@ -23,6 +12,6 @@ data class PrivateAccountDataCache(
  */
 interface PrivateAccountDataStore {
     suspend fun get(uid: String): PrivateAccountDataCache?
-    suspend fun saveDailyNote(uid: String, value: DailyNote, retrievedAt: Instant)
-    suspend fun saveAccountProfile(uid: String, value: AccountProfile, retrievedAt: Instant)
+    suspend fun saveDailyNote(uid: String, value: AccountDailyNote, retrievedAt: Instant)
+    suspend fun saveAccountProfile(uid: String, value: AccountProfileSummary, retrievedAt: Instant)
 }
