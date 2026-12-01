@@ -90,25 +90,27 @@ The ranges in the first column preserve the original milestone identifiers. Each
 
 ### HoYoLAB Experience Modernization
 
-**Status:** Approved whole-app redesign. Documentation alignment is in progress; implementation has not started.
+**Status:** Whole-app redesign approved. Phase 1 direction and appearance model approved on 2026-12-01. Detailed Phase 1 specification recording remains in progress; no application source implementation has started.
 
-**Objective:** Modernize the complete app: shell/navigation, Home, Visuals/Battle Chronicle, Enhancement Calculator and other tools, Account, and Settings. Implement in phases under one design authority.
+**Objective:** Modernize the complete app: shell/navigation, Home, Visuals/Battle Chronicle, Enhancement Calculator and other tools, Account, and Settings. Implement in six phases under one design authority.
 
-**Implementation baseline:** Use `main` after this documentation commit. The former `ui/batch-10-hoyolab-chronicle-calculator` branch is superseded and must not be used as the new implementation baseline.
+**Implementation baseline:** Re-anchor to current `main` before each task. The former `ui/batch-10-hoyolab-chronicle-calculator` branch is superseded and must not be used as the implementation baseline.
 
-**Phases:**
-1. Reference and design-system reconstruction, including evidence provenance and implementation-approach evaluation.
-2. Application shell and navigation.
-3. Core experience: Home, Account, and Visuals/Battle Chronicle.
-4. Enhancement Calculator and other tools.
-5. Settings and approved theme behavior.
-6. Integration, optimization, and acceptance.
+**Approved appearance decisions:** One semantic theme system with Light/Dark palettes and Dawn/Day/Sunset/Night time atmospheres. Modes: System (default), Light, Dark, and optional Time-adaptive. Local-time boundaries: Dawn 05:00–07:00, Day 07:00–17:00, Sunset 17:00–19:00, Night 19:00–05:00. Refresh on launch/resume, at the next boundary while active, and after local-time/time-zone changes. Preserve semantic game identity colors. Exact palette values and atmosphere-to-Light/Dark mapping remain to be specified before implementation.
 
-See `docs/Irminsul Codex UI Design Instructions.md` §16 for scope, exit gates, and implementation rules; see `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md` for reference evidence and limitations.
+**Phases and status:**
+1. **Reference and Design-System Reconstruction** — direction approved; detailed semantic token/component specification, provenance mapping, and destination/behavior inventory still to be consolidated. Exit gate is not yet closed.
+2. **Application Shell and Navigation** — pending. Review current destinations and older M54 navigation assumptions; define the final shell, insets, accessibility, responsive foundations, and theme integration.
+3. **Core Experience: Home, Account, and Visuals** — pending. Reconstruct source-backed Home, Account, and Battle Chronicle surfaces; keep Real-Time Notes on Home.
+4. **Enhancement Calculator and Other Tools** — pending. Reconstruct selection, target setup, and material results; retain deterministic calculations and honest catalogue coverage.
+5. **Settings and Theme Behavior** — pending. Implement approved appearance modes, lifecycle behavior, and preference persistence; remove obsolete/duplicate theme rules.
+6. **Integration, Optimization, and Acceptance** — pending. Verify functional, visual, accessibility, security, performance, CI, emulator, and user-confirmed physical-device acceptance separately.
 
-**Protected requirements:** Preserve security, privacy, credential protection, account isolation, data integrity, deterministic calculations, and honest data states. Label design properties as observed, inferred, or newly designed. Do not fabricate account/game data, assets, or material costs. Candidate cost data remains clearly identified. Keep Real-Time Notes on Home only. Existing roster preferences (no rarity filter, no user-controlled sorting, newest-first release order) remain unless deliberately revised.
+See `docs/Irminsul Codex UI Design Instructions.md` §16 for the full scope, specifications, phase exit gates, and implementation rules; see `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md` for reference evidence and limitations; see `docs/SPECS.md` §3.24 for the approved product contract.
 
-**Next action:** Complete documentation reconciliation on `main`, verify the resulting commit and CI, then start Phase 1 from that exact `main` baseline. Do not repeat completed implementation work or resume paused Agent Reliability Phase 3.
+**Protected requirements:** Preserve security, privacy, credential protection, account isolation, data integrity, deterministic calculations, and honest data states. Label design properties as Observed, Inferred, or New design. Do not fabricate account/game data, assets, or material costs. Candidate cost data remains clearly identified. Keep Real-Time Notes on Home only. Existing roster preferences (no rarity filter, no user-controlled sorting, newest-first release order) remain unless deliberately revised.
+
+**Next action:** Finish the Phase 1 design-system record and close its exit gate. Do not start Phase 2 implementation until the approved semantic palette/theme mapping, component/token specification, reference provenance map, and destination/behavior inventory are recorded. Do not repeat completed work or resume paused Agent Reliability Phase 3.
 
 ### Agent Reliability Phase 3
 
