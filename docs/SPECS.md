@@ -604,7 +604,7 @@ See PROGRESS_MILESTONES.md for implementation commits, CI results, and device ac
 - No source was approved by M51 for automated bulk cost ingestion or bundled production cost redistribution.
 - The repository contains candidate Genshin-DB-derived progression data. Candidate data remains distinct from trusted M51 cost records. Candidate calculations must remain labeled and must not be represented as verified production costs.
 - The candidate dataset recorded in M75 contains 126 English character records; 122 have matching talent-cost payloads. Traveler variants have known missing talent records. Character and weapon EXP/cost coverage is not complete.
-- The AI entry point is a presentation shell. A functioning BYOAI provider workflow is not claimed as implemented.
+- The AI entry point remains a presentation shell. Account settings supports the first OpenAI-compatible provider configuration (HTTPS endpoint and model), stores API keys with Android Keystore, and records explicit versioned consent bound to provider identity, endpoint, and model. The agent orchestrator requires a persisted authorization check before any provider request or tool execution. Provider HTTP transport, JSON serialization, and the live message/response workflow are not implemented yet.
 - The full Account Command Center graph experience is a product direction, not a completed feature.
 - Earlier UI Revamp Batches 1–9 are recorded as completed/merged, with device-acceptance qualifications retained in the milestone history. The approved whole-app HoYoLAB Experience Modernization supersedes the former Batch 10/11 split; documentation is being aligned and implementation has not started.
 - The Agent Reliability initiative completed Phases 1 and 2 and merged through PR #19 at c0c2bc5a4ae00e76aaca691de4668c485d897f1b. Phase 3 has initial Compose coverage but remains incomplete and paused. Do not resume it automatically. See docs/AGENT_RELIABILITY_ENFORCEMENT_PLAN.md for the verified remaining scope.
@@ -696,7 +696,7 @@ The intended AI experience lets users configure a provider and invoke an assista
 ### 10.3 Provider and implementation status
 
 - External provider use requires user configuration and consent.
-- The current AI entry point remains a UI shell. The typed context contract/compiler and the Character Details and Enhancement Calculator context providers are implemented and connected to their invocation paths. JSON serialization/transport, provider configuration and consent workflow, message/response workflow, and guarded assistant actions remain unimplemented. Do not imply active AI responses or action capabilities.
+- The AI entry point remains a UI shell. The typed context contract/compiler and Character Details, Enhancement Calculator, and Lineup Simulator context providers are implemented. Account settings now supports OpenAI-compatible endpoint/model configuration, Keystore-protected API-key storage, and explicit versioned consent tied to the saved provider configuration. The agent orchestrator blocks before transport or tool execution unless configuration, credential availability, and consent are valid. Provider HTTP transport, JSON serialization, and the live message/response workflow remain unimplemented. Do not imply active AI responses or action capabilities.
 - Do not imply a functioning provider workflow or action capability from the existence of the UI shell alone.
 
 Open provider candidates include OpenAI, Google Gemini, and Anthropic. Verify current API capabilities, pricing, and terms before selecting a baseline.

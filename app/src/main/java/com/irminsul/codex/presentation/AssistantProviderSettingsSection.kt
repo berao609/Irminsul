@@ -76,6 +76,15 @@ fun AssistantProviderSettingsSection(viewModel: AssistantProviderSettingsViewMod
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Text(
+                if (state.consentGranted) {
+                    "Consent is currently saved for the stored provider endpoint and model. Saving changed settings requires fresh consent."
+                } else {
+                    "No current data-use consent is saved for this provider."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Text("Before enabling AI, review what leaves this device:", style = MaterialTheme.typography.labelLarge)
             Text(
                 "When you invoke the assistant, your message and the selected feature context may be sent to the configured provider for processing. Context can include relevant character/build details, lineup selections, calculator targets, calculated material requirements, and other requested account facts. Only context needed for the active request should be included.",

@@ -17,7 +17,7 @@ Account synchronization supports the product. JSON export is optional. AI is int
 - **Battle Chronicle:** World Exploration, Spiral Abyss, Imaginarium Theater, and source-supported Stygian Onslaught summaries/details.
 - **Tools:** character and weapon material planning, plus a four-character lineup selection sandbox.
 - **Optional JSON export:** versioned selected-section account data saved through Android's document picker.
-- **AI entry point:** a chat-style bottom sheet shell. Provider configuration and AI responses are not active features yet.
+- **AI entry point:** a chat-style bottom sheet shell. Account settings supports an OpenAI-compatible endpoint/model, a Keystore-protected API key, and explicit data-use consent. AI responses remain inactive until the provider transport and chat workflow are implemented.
 
 The current implementation uses four equal Home, Visuals, Tools, and Account navigation items. The AI sheet is opened from contextual app-bar actions on ordinary screens; expanded Character Details hides both the bottom bar and AI action. The shell uses a saveable independent-stack navigation model. The approved HoYoLAB Experience Modernization is implementing the wider redesign in phases; the unified Light/Dark/time-adaptive theme system remains pending.
 
@@ -106,6 +106,7 @@ The app stores account snapshots locally in Room. Raw account data and credentia
 
 - HoYoLAB credentials are protected with Android Keystore-backed encryption.
 - Credentials must not appear in logs, exports, source control, or AI prompts.
+- AI provider API keys are encrypted with Android Keystore. Provider configuration and consent are stored separately from the credential.
 - Account JSON export is optional and includes selected supported sections. It is not a complete raw HoYoLAB API archive.
 - AI context, when implemented, must contain only the minimum relevant account facts and deterministic results. Sending account context to an external provider requires user configuration and consent.
 - No mandatory Irminsul Codex cloud backend is part of the current architecture.
@@ -128,7 +129,7 @@ Review [AGENTS.md](AGENTS.md) for current security and engineering requirements.
 - Account data coverage depends on the fields and endpoints currently supported by HoYoLAB.
 - External game-knowledge collection and trusted community-guide ingestion are not implemented.
 - Candidate progression data is incomplete and is not approved for production-trusted cost calculations.
-- The AI sheet is a UI shell; no functioning provider workflow is claimed.
+- The AI sheet remains a UI shell. Provider configuration and consent are available, but no external AI requests or responses are active yet.
 - The full Account Command Center, relationship explorer, historical analytics, farming intelligence, and pull intelligence remain planned.
 - Automated Compose UI coverage is incomplete. CI and emulator results do not establish physical-device acceptance.
 
