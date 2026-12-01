@@ -88,5 +88,67 @@ class EnhancementCalculatorConfigReducerTest {
         assertEquals(EnhancementCalculatorConfig.Page.CHOOSE_ITEM, next.state.page)
         assertEquals(EnhancementCalculatorConfig.SubjectType.WEAPON, next.state.subjectType)
         assertEquals(null, next.state.selectedItemId)
+    } 
+    @Test
+    fun reducerStoresFiltersAndPreservesSelectionTargets() {
+        val selected = EnhancementCalculatorConfigReducer.reduce(
+            initial,
+            EnhancementCalculatorConfigAction.SelectItem(
+                itemId = "char-1", subject = EnhancementCalculatorConfig.SubjectType.CHARACTER,
+                currentLevel = 50, targetLevel = 80, ascensionRank = 5,
+                normalCurrent = 6, normalTarget = 9, skillCurrent = 5, skillTarget = 8,
+                burstCurrent = 7, burstTarget = 10
+            )
+        ) as EnhancementCalculatorConfigResult.Accepted
+        val filtered = EnhancementCalculatorConfigReducer.reduce(
+            selected.state,
+            EnhancementCalculatorConfigAction.SetFilters(element = "Cryo", weaponType = "Sword", rarity = 5, ownedOnly = true)
+        ) as EnhancementCalculatorConfigResult.Accepted
+        assertEquals("char-1", filtered.state.selectedItemId)
+        assertEquals(50, filtered.state.currentLevel)
+        assertEquals(80, filtered.state.targetLevel)
+        assertEquals(5, filtered.state.currentAscensionRank)
+        assertEquals(6, filtered.state.normalCurrent)
+        assertEquals(9, filtered.state.normalTarget)
+        assertEquals(5, filtered.state.skillCurrent)
+        assertEquals(8, filtered.state.skillTarget)
+        assertEquals(7, filtered.state.burstCurrent)
+        assertEquals(10, filtered.state.burstTarget)
+        assertEquals("Cryo", filtered.state.elementFilter)
+        assertEquals("Sword", filtered.state.weaponTypeFilter)
+        assertEquals(5, filtered.state.rarityFilter)
+        assertEquals(true, filtered.state.ownedOnly)
     }
+
+    @Test
+    fun invalidRarityFilterIsRejectedWithoutChangingState() {
+        val invalid = EnhancementCalculatorConfigReducer.reduce(
+            initial,
+            EnhancementCalculatorConfigAction.SetFilters(element = "Hydro", weaponType = "Bow", rarity = 6, ownedOnly = true)
+        )
+        assertTrue(invalid is EnhancementCalculatorConfigResult.Rejected)
+        assertEquals(null, initial.elementFilter)
+        assertEquals(null, initial.weaponTypeFilter)
+        assertEquals(null, initial.rarityFilter)
+        assertEquals(false, initial.ownedOnly)
+    }
+
+    @Test
+    fun choosingSubjectClearsItemAndKeepsFilterPreferences() {
+        val configured = EnhancementCalculatorConfigReducer.reduce(
+            initial,
+            EnhancementCalculatorConfigAction.SetFilters(element = "Electro", weaponType = "Catalyst", ownedOnly = true)
+        ) as EnhancementCalculatorConfigResult.Accepted
+        val next = EnhancementCalculatorConfigReducer.reduce(
+            configured.state,
+            EnhancementCalculatorConfigAction.ChooseSubject(EnhancementCalculatorConfig.SubjectType.WEAPON)
+        ) as EnhancementCalculatorConfigResult.Accepted
+        assertEquals(null, next.state.selectedItemId)
+        assertEquals(EnhancementCalculatorConfig.Page.CHOOSE_ITEM, next.state.page)
+        assertEquals(EnhancementCalculatorConfig.SubjectType.WEAPON, next.state.subjectType)
+        assertEquals("Electro", next.state.elementFilter)
+        assertEquals("Catalyst", next.state.weaponTypeFilter)
+        assertEquals(true, next.state.ownedOnly)
+    }
+
 }
