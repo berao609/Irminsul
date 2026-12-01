@@ -524,10 +524,13 @@ The project owner approved the whole-app modernization direction and Phase 1 app
 **Approved appearance model**
 - One semantic theme system contains Light and Dark palettes and four time-adaptive atmospheres: Dawn, Day, Sunset, and Night. They are variants of one token system, not independent design systems.
 - Appearance modes: System (default, follows Android appearance), Light (manual override), Dark (manual override), and Time-adaptive (optional local-time mode).
-- Proposed local-time boundaries are approved: Dawn 05:00–07:00; Day 07:00–17:00; Sunset 17:00–19:00; Night 19:00–05:00.
-- Re-evaluate on app launch and resume; update at the next boundary while active; respond to local clock and time-zone changes.
+- Approved local-time mapping (2026-12-01): Dawn 05:00–07:00 uses Light; Day 07:00–17:00 uses Light; Sunset 17:00–19:00 uses Dark; Night 19:00–05:00 uses Dark.
+- Appearance modes: System (default, follows Android appearance and does not time-switch); Light (manual Light); Dark (manual Dark); Time-adaptive (uses the approved atmosphere/time mapping).
+- Re-evaluate on app launch and resume; schedule the next local boundary while active; respond to device clock, date, and time-zone changes. At an exact boundary, the new interval is active.
+- Dawn/Day share the existing Light palette; Sunset/Night share the existing Dark palette. No separate atmosphere tint values are approved. Do not invent them.
+- The semantic Light/Dark values are recorded in UI Design Instructions §5.1. Typography, spacing, radii, and component baselines are consolidated in §16. The approved mapping and resolver rules are in §5.6.
 - Preserve Genshin rarity, element, region, and game-mode identity colors across themes.
-- Exact semantic palette values and the mapping between the four atmospheres and Light/Dark palette families remain a Phase 1 specification item. Do not guess or implement an unapproved mapping.
+- Phase 1 remains open pending owner review of the consolidated token/component specification and any unresolved new-design proposals. Do not begin application implementation until the Phase 1 exit gate is closed.
 
 **Navigation decision status**
 - The current source has Home, Visuals, Tools, and Account destinations plus a centered AI entry action; Settings is not a standalone destination.
