@@ -49,9 +49,12 @@ data class AssistantTransportRequest(
         require(messages.size <= MAX_MESSAGES) { "Conversation exceeds the message limit." }
         require(maxToolCalls in 0..MAX_MAX_TOOL_CALLS) { "Tool call limit is outside the supported range." }
         require(tools.map { it.id }.distinct().size == tools.size) { "Tool IDs must be unique." }
-        require(maxToolCalls == 0 || tools.isNotEmpty() || messages.none {
+        val containsToolCalls = messages.any {
             it is AssistantConversationMessage.Assistant && it.toolCalls.isNotEmpty()
-        }) { "Tool calls are not allowed without registered tools." }
+        }
+        require(!containsToolCalls || (maxToolCalls > 0 && tools.isNotEmpty())) {
+            "Tool calls are not allowed without registered tools and a positive limit."
+        }
         require(messages.last() is AssistantConversationMessage.User ||
             messages.last() is AssistantConversationMessage.ToolResult) {
             "A provider request must end with a user message or tool result."
