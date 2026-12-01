@@ -7,6 +7,13 @@ import org.junit.Test
 
 class AssistantProviderConfigurationTest {
     @Test
+    fun acceptsRegisteredProviderIdentities() {
+        AssistantProviderRegistry.all().forEach { provider ->
+            assertNull(AssistantProviderConfiguration(providerId = provider.id, endpoint = provider.defaultEndpoint, model = "model").validationError())
+        }
+    }
+
+    @Test
     fun acceptsHttpsOpenAiCompatibleEndpointAndModel() {
         val configuration = AssistantProviderConfiguration(
             endpoint = "https://api.example.com/v1",
