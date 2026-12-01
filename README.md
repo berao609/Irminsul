@@ -129,7 +129,7 @@ Screenshots will be added as the application interface develops.
 To build the project locally, you need:
 
 - Android Studio.
-- Android SDK 34.
+- Android SDK Platform 37.1 (compile SDK).
 - JDK 17.
 - Gradle 9.7.0 through the checked-in Gradle Wrapper.
 - An Android device or emulator running Android 8.0 (API 26) or later.
