@@ -18,7 +18,7 @@ class AssistantToolRuntimeTest {
     @Test
     fun dispatchExecutesRegisteredReversibleToolAndReturnsTrace() {
         var executions = 0
-        val dispatcher = dispatcher(handler = object : AssistantToolHandler {
+        val dispatcher = dispatcher(handler = object : TestHandler() {
             override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
                 executions++
                 return AssistantToolExecutionOutcome.Success(
@@ -106,7 +106,7 @@ class AssistantToolRuntimeTest {
     @Test
     fun dispatchRequiresSeparateActionPermission() {
         var executions = 0
-        val result = dispatcher(handler = object : AssistantToolHandler {
+        val result = dispatcher(handler = object : TestHandler() {
             override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
                 executions++
                 return AssistantToolExecutionOutcome.Success("done")
@@ -122,7 +122,7 @@ class AssistantToolRuntimeTest {
         var executions = 0
         val result = dispatcher(
             risk = AssistantToolRisk.CONSEQUENTIAL,
-            handler = object : AssistantToolHandler {
+            handler = object : TestHandler() {
                 override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                     "Change the selected character to ID 7."
 
@@ -143,7 +143,7 @@ class AssistantToolRuntimeTest {
         var executions = 0
         val result = dispatcher(
             risk = AssistantToolRisk.CONSEQUENTIAL,
-            handler = object : AssistantToolHandler {
+            handler = object : TestHandler() {
                 override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
                     executions++
                     return AssistantToolExecutionOutcome.Success("changed")
@@ -163,7 +163,7 @@ class AssistantToolRuntimeTest {
         val toolCall = call()
         val result = dispatcher(
             risk = AssistantToolRisk.PERSISTENT,
-            handler = object : AssistantToolHandler {
+            handler = object : TestHandler() {
                 override fun validateCurrentState(arguments: StructuredData.ObjectValue): AssistantToolStateValidation {
                     validations++
                     return AssistantToolStateValidation.Valid
@@ -189,7 +189,7 @@ class AssistantToolRuntimeTest {
     fun deniedConfirmationNeverExecutes() {
         var executions = 0
         val toolCall = call()
-        val result = dispatcher(risk = AssistantToolRisk.DESTRUCTIVE, handler = object : AssistantToolHandler {
+        val result = dispatcher(risk = AssistantToolRisk.DESTRUCTIVE, handler = object : TestHandler() {
             override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
                 executions++
                 return AssistantToolExecutionOutcome.Success("deleted")
@@ -226,7 +226,7 @@ class AssistantToolRuntimeTest {
         val toolCall = call()
         val result = dispatcher(
             risk = AssistantToolRisk.CONSEQUENTIAL,
-            handler = object : AssistantToolHandler {
+            handler = object : TestHandler() {
                 override fun validateCurrentState(arguments: StructuredData.ObjectValue): AssistantToolStateValidation {
                     validations++
                     return if (validations == 1) {
@@ -254,7 +254,7 @@ class AssistantToolRuntimeTest {
     @Test
     fun invalidCurrentStateBlocksExecution() {
         var executions = 0
-        val result = dispatcher(handler = object : AssistantToolHandler {
+        val result = dispatcher(handler = object : TestHandler() {
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
                 AssistantToolStateValidation.Invalid("The requested target is not selectable.")
 
@@ -270,7 +270,7 @@ class AssistantToolRuntimeTest {
 
     @Test
     fun handlerFailureIsReturnedAsExecutionFailure() {
-        val result = dispatcher(handler = object : AssistantToolHandler {
+        val result = dispatcher(handler = object : TestHandler() {
             override fun execute(arguments: StructuredData.ObjectValue) =
                 AssistantToolExecutionOutcome.Failure("The domain operation was rejected.")
         }).dispatch(call(), allowedPolicy())
@@ -282,7 +282,7 @@ class AssistantToolRuntimeTest {
 
     @Test
     fun unexpectedHandlerExceptionIsSanitized() {
-        val result = dispatcher(handler = object : AssistantToolHandler {
+        val result = dispatcher(handler = object : TestHandler() {
             override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
                 throw IllegalStateException("provider key must not be exposed")
             }
@@ -297,7 +297,7 @@ class AssistantToolRuntimeTest {
     fun cancellationIsPropagatedInsteadOfConvertedToFailure() {
         var propagated = false
         try {
-            dispatcher(handler = object : AssistantToolHandler {
+            dispatcher(handler = object : TestHandler() {
                 override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
                     throw java.util.concurrent.CancellationException("cancel")
                 }
@@ -326,6 +326,11 @@ class AssistantToolRuntimeTest {
         assertEquals(listOf("test.alpha", "test.zed"), registry.definitions().map { it.id })
         assertNull(registry.find("not.registered"))
         assertFalse(registry.definitions().any { it.description.contains("handler", ignoreCase = true) })
+    }
+
+    private abstract class TestHandler : AssistantToolHandler {
+        override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+            AssistantToolStateValidation.Valid
     }
 
     private fun dispatcher(
@@ -357,7 +362,7 @@ class AssistantToolRuntimeTest {
         handler = handler
     )
 
-    private fun successfulHandler() = object : AssistantToolHandler {
+    private fun successfulHandler() = object : TestHandler() {
         override fun execute(arguments: StructuredData.ObjectValue) =
             AssistantToolExecutionOutcome.Success("done")
     }
