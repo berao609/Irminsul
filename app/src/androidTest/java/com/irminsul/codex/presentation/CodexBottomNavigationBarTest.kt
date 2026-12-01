@@ -2,7 +2,7 @@ package com.irminsul.codex.presentation
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -98,8 +98,8 @@ class CodexBottomNavigationBarTest {
             }
         }
 
-        composeRule.onNodeWithText("Home").assertDoesNotExist()
-        composeRule.onNodeWithText("Visuals").assertDoesNotExist()
+        composeRule.onAllNodesWithText("Home").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Visuals").assertCountEquals(0)
     }
 
     @Test
