@@ -1,9 +1,9 @@
 package com.irminsul.codex.presentation
 
-internal enum class VisualsDestination(val title: String) {
+internal enum class VisualsDestination(val title: String, val isFullScreen: Boolean = false) {
     OVERVIEW("Battle Chronicles"),
     CHARACTER_ROSTER("All Characters"),
-    CHARACTER_DETAILS("Character Details"),
+    CHARACTER_DETAILS("Character Details", isFullScreen = true),
     WEAPON_ROSTER("Weapon Roster"),
     WORLD_EXPLORATION("World Exploration"),
     SPIRAL_ABYSS("Spiral Abyss"),
