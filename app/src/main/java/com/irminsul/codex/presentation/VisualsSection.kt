@@ -264,29 +264,11 @@ private fun VisualsPageHeader(
     onBack: (() -> Unit)?,
     onOpenAi: (() -> Unit)?
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        if (onBack != null) {
-            IconButton(onClick = onBack) {
-                AppIcon(AppIconName.BACK, contentDescription = "Back")
-            }
-        }
-        Text(
-            title,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold
-        )
-        if (onOpenAi != null) {
-            IconButton(onClick = onOpenAi) {
-                AppIcon(AppIconName.AI_ASSISTANT, contentDescription = "Open AI assistant")
-            }
-        }
-    }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    CodexDestinationHeader(
+        title = title,
+        onBack = onBack,
+        onOpenAi = onOpenAi
+    )
 }
 
 @Composable
