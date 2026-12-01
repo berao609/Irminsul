@@ -7,7 +7,7 @@
 **Platform:** Native Android  
 **Language and UI:** Kotlin, Jetpack Compose, Material 3  
 **Architecture:** Layered, local-first, deterministic-first, BYOAI  
-**Last reviewed:** 2026-11-29
+**Last reviewed:** 2026-12-01
 
 ---
 
@@ -523,7 +523,7 @@ The latest successfully persisted account snapshot is the startup source for the
 
 ## 4. Current implementation snapshot
 
-**Reference date:** 2026-11-29  
+**Reference date:** 2026-12-01  
 **Authority:** Verified milestone records and the current engineering branch. This is a concise implementation snapshot, not a substitute for source inspection or CI/device evidence.
 
 ### 4.1 Implemented foundations
@@ -555,7 +555,7 @@ See PROGRESS_MILESTONES.md for implementation commits, CI results, and device ac
 - The AI entry point is a presentation shell. A functioning BYOAI provider workflow is not claimed as implemented.
 - The full Account Command Center graph experience is a product direction, not a completed feature.
 - UI Revamp Batches 1-7 are recorded as completed. Batch 8 is merged, but its physical-device acceptance is not recorded. Batch 9 is merged and device-accepted. Batch 10 is approved and planned, but implementation has not started.
-- The Agent Reliability initiative in Milestone 116 has a documented plan and limited work already started on its branch. It remains paused. Do not resume it without explicit user authorization.
+- The Agent Reliability initiative in Milestone 116 completed Phases 1 and 2 and merged through PR #19 at c0c2bc5a4ae00e76aaca691de4668c485d897f1b. Phase 3 has initial Compose coverage but remains incomplete and paused. UI Revamp Batch 10 is the next active product workstream after documentation reconciliation. See docs/AGENT_RELIABILITY_ENFORCEMENT_PLAN.md for the verified remaining scope.
 
 ### 4.3 Historical starting baseline
 
@@ -565,575 +565,108 @@ The initial app was concentrated in MainActivity and HoYoLabClient, used ordinar
 
 ---
 
-## 5. Runtime architecture and layer responsibilities
+## 5. Architecture overview
 
-The default responsibility flow is:
+The application uses a single native Android module with Kotlin, Jetpack Compose, and Material 3. Keep the existing layered boundaries:
 
-Compose UI → ViewModel → domain use case/rule → repository contract → local or external data source → validation/mapping → ViewModel state → Compose UI.
+- **Presentation:** Compose screens, navigation, ViewModels, and observable UI state.
+- **Domain:** provider-independent account models, validation, calculations, and recommendations.
+- **Data:** Room persistence, local sources, mapping, and import/export.
+- **Integration:** HoYoLAB transport, AI provider adapters, and platform security services.
 
-This is a responsibility model, not a requirement that every request use a separately named class.
+The composition root wires concrete implementations. Keep dependencies explicit and testable. The detailed engineering constraints and prohibited dependencies are defined in `AGENTS.md`; do not duplicate them here.
 
-### 5.1 Presentation
+## 6. Account data model
 
-Presentation owns:
-- Compose screens and reusable components.
-- Navigation and user interaction.
-- ViewModels and observable screen state.
-- Loading, empty, partial, stale, success, and error presentation.
+The normalized account model is the shared source of truth for account viewing, deterministic analysis, export mapping, and future AI context.
 
-Presentation renders domain state and emits user actions. It does not own authoritative calculations, direct Room access, credential operations, raw API parsing, SAF writes, or low-level HTTP calls.
+- Preserve raw source payloads where required for lossless export and future remapping.
+- Map provider payloads into provider-independent domain types at the data boundary.
+- Keep section-level availability, freshness, retrieval time, and failure state.
+- Distinguish real zero/false values from missing, unavailable, stale, malformed, and failed data.
+- Preserve identity across UID/server boundaries. Do not merge distinct equipment instances by template ID.
 
-Follow AGENTS.md and the UI Design Instructions for detailed Compose, lifecycle, accessibility, theme, and input rules.
+The detailed model and section contracts remain in the original domain definitions and source implementation. Do not create a second authoritative model for individual screens.
 
-### 5.2 Domain
+## 7. Local storage and account history
 
-Domain owns:
-- Normalized account and game models.
-- Repository contracts and use cases.
-- Deterministic calculations and validation.
-- Account analytics, investment rules, gaps, farming, resources, and recommendations.
-- Data availability, freshness, and explainability rules.
+Room stores normalized account records and bounded raw snapshot chunks. Snapshot reads that span related rows must be consistent. Retention, migration, and account deletion must preserve user data and account isolation.
 
-Keep domain independent of Compose, Android UI, Room implementation classes, OkHttp, WebView, and provider SDKs.
+- Restore the latest valid snapshot for the active UID before requesting a full refresh.
+- Keep private Daily Note/profile cache channels separate from portable account export.
+- Preserve last-known-good values when a refresh fails.
+- Keep credentials outside account snapshot tables and JSON exports.
+- Historical retention, encrypted backup, and cloud synchronization remain separate decisions.
 
-### 5.3 Data
+## 8. HoYoLAB integration
 
-Data owns:
-- Repository implementations.
-- Room entities, DAOs, and migrations.
-- Local and remote data sources.
-- API response parsing and mapping.
-- Snapshot persistence and cache coordination.
-- Versioned import/export.
+HoYoLAB access is an external integration, not a domain dependency. Keep endpoint details, authentication, request signing, response parsing, and provider-specific errors behind the integration/data boundary.
 
-Validate external and persisted representations before exposing normalized domain models.
+Portable account retrieval, private Daily Note/profile retrieval, and visual asset loading have separate owners. Do not add a second coordinator or duplicate requests without a demonstrated consumer and ownership need.
 
-### 5.4 External integrations
+HoYoLAB endpoints and payloads may change. Validate response shape and preserve partial success. Never convert malformed or missing data into successful empty values.
 
-Integration owns:
-- HoYoLAB request and response details.
-- AI provider adapters.
-- Credential protection services.
-- Provider-specific errors and capabilities.
+## 9. Deterministic account intelligence
 
-Provider SDK types must not leak into domain models or presentation state.
+Deterministic application logic is authoritative for calculations, validation, and supported recommendations.
 
-### 5.5 Dependency rules
+Current foundations include character/build assessment, stat reconciliation, account data confidence, roster/equipment gaps, and a balanced recommendation order. The system must explain the account evidence, assumptions, and unknowns behind a result.
 
-- Presentation depends on domain abstractions.
-- Domain does not depend on presentation, data implementations, Android UI, or provider SDKs.
-- Data implements domain repository contracts.
-- External integrations implement application-facing contracts.
-- The application composition root wires concrete implementations.
-- Keep dependencies explicit and replaceable in tests.
+Candidate progression data remains separate from trusted production cost records. M51 did not approve a source for automated bulk cost ingestion or bundled production cost redistribution. Do not promote candidate costs to trusted status without a new source-rights and validation decision.
 
----
+Full account-relative investment, farming, pull, and resource optimization require validated evidence, complete relevant account inputs, and explicit user goals. Do not invent scores or fill missing evidence with defaults.
 
-## 6. Proposed package organization
+## 10. BYOAI
 
-The following is a guide inside the existing app module. It does not require creating every directory immediately.
+The intended AI experience lets users configure a provider and ask questions grounded in their account.
 
-- **app:** application initialization and dependency composition.
-- **presentation:** Compose UI, ViewModels, navigation, and screen state.
-- **domain/model:** core application models.
-- **domain/repository:** repository contracts.
-- **domain/account:** account use cases and rules.
-- **domain/analytics:** account analytics.
-- **domain/investment:** investment logic.
-- **domain/farming:** material requirements and farming plans.
-- **domain/recommendations:** prioritization and recommendation models.
-- **domain/calculation:** reusable deterministic calculations.
-- **data/local:** Room database, entities, and DAOs.
-- **data/remote/hoyolab:** HoYoLAB transport and response handling.
-- **data/repository:** repository implementations.
-- **data/mapper:** mapping between API, database, and domain models.
-- **data/export:** versioned import/export.
-- **integration/ai:** provider contracts, orchestration, and context construction.
-- **integration/security:** credential protection and cryptographic services.
-- **core:** small shared primitives.
+- Keep provider APIs behind provider adapters.
+- Build minimal, task-specific context from normalized account facts and deterministic results.
+- Preserve provenance, freshness, assumptions, and unknown states.
+- AI may explain, summarize, compare, and help interpret goals. It must not invent account values or replace authoritative calculations.
+- Never send HoYoLAB cookies, provider keys, or unrelated raw account payloads as prompt context.
+- The current AI entry point is a UI shell. A functioning provider workflow is not implemented.
 
-Avoid empty abstractions and generic utility packages without a concrete need. Follow the actual repository structure when implementing.
+Open provider candidates include OpenAI, Google Gemini, and Anthropic. Verify current API capabilities, pricing, and terms before selecting a baseline.
 
----
+## 11. Account Command Center
 
-## 7. Unified account data model
+The long-term Account Command Center combines an actionable dashboard, account relationship exploration, and context-aware AI. It should prioritize account condition, data freshness, development priorities, resources, and explainable next actions.
 
-All major features must use one coherent account representation. The dashboard, analytics, farming, investment, graph explorer, and AI context builder must not independently parse HoYoLAB responses or maintain competing copies of account state.
+Graph nodes and relationships must come from account or trusted game data. Dashboard, graph, and AI must use the same normalized account model and deterministic results. The graph implementation remains open; evaluate accessibility, interaction, performance, licensing, and maintenance before selecting an approach.
 
-### 7.1 Design goals
+## 12. Security, privacy, and verification
 
-The model should:
-- Represent account identity and supported sections consistently.
-- Preserve source and retrieval time.
-- Distinguish missing data from actual zero.
-- Represent partial and failed retrievals.
-- Support historical snapshots.
-- Support different freshness per section.
-- Remain independent of raw HoYoLAB response formats.
-- Support local persistence and versioned JSON export.
-- Expand when validated feature requirements need more data.
+`AGENTS.md` is the authoritative source for detailed security, credential handling, network hardening, testing, CI, and release rules. This specification records product-specific privacy boundaries:
 
-### 7.2 Conceptual account model
+- Account data remains local-first. No mandatory project-operated backend is approved.
+- HoYoLAB credentials and future AI provider keys are secrets. Keep them out of logs, exports, source control, and AI prompts.
+- External AI context requires user configuration and consent. Send only the minimum relevant account facts.
+- JSON export contains selected supported sections; it is not a complete raw API archive.
+- Missing, stale, partial, unavailable, and failed states must remain visible to users.
+- Build, unit, instrumentation, CI, and physical-device verification are separate evidence. A skipped check is not a pass.
 
-A conceptual account may contain identity, latest snapshot, snapshot history, profile, exploration, characters, weapons, artifacts, resources, Daily Note, endgame records, and section statuses.
+Use `docs/PROGRESS_MILESTONES.md` for the current verified implementation state. Do not copy CI run histories into this specification.
 
-This is illustrative. Design exact Kotlin types against observed source payloads and real feature requirements.
+## 13. Implementation direction
 
-### 7.3 Data availability
+This section records dependencies, not a separate task list. Current work and next actions are owned by `docs/PROGRESS_MILESTONES.md`.
 
-Keep these states distinct:
-- **Available:** a value was retrieved successfully.
-- **Missing:** the source did not provide the field.
-- **Unavailable:** the source does not expose or support the information.
-- **Failed:** retrieval or parsing failed.
-- **Stale:** a previously retrieved value exists but is older than its accepted freshness threshold.
-- **Partial:** some fields in a section were retrieved while others were not.
-
-Do not use sentinel values to disguise missing information. A real zero or false value must remain distinguishable from absent, null, malformed, or failed data.
-
-### 7.4 Section status and provenance
-
-Each independently retrieved section should retain its status, retrieval timestamp, source, error/warning details, and last successful retrieval time where applicable.
-
-A failed section must not erase valid data from unrelated sections.
-
-Where useful, preserve source ID, retrieval timestamp, parser/schema version, snapshot ID, warnings, and whether data was synchronized, imported, or manually entered.
-
----
-
-## 8. Local data storage
-
-### 8.1 Storage direction
-
-The device is the primary data store.
-
-| Technology | Intended use |
+| Area | Current state |
 |---|---|
-| Room | Structured account data, snapshots, plans, and sync history |
-| DataStore or ordinary preferences | Non-sensitive preferences and UI settings |
-| Android Keystore | Protection of cryptographic key material |
-| Encrypted credential store | HoYoLAB cookies and AI provider keys |
-| JSON | Portable import/export format |
-
-The exact encryption implementation and database schema must be validated against the current source and threat model.
-
-### 8.2 Room
-
-Room is the structured local database. Candidate entities include account identity, account snapshots, section status, character/equipment records, resources, plans, and sync history.
-
-Create only the tables required by real workflows. Preserve user data through explicit migrations. Do not enable destructive migration fallbacks without approval.
-
-### 8.3 Historical snapshots
-
-The system should:
-- Save snapshots after successful synchronization.
-- Preserve timestamps and source metadata.
-- Compare current and prior states where supported.
-- Avoid treating failed or partial retrieval as a complete snapshot.
-- Avoid creating redundant snapshots for ordinary UI refreshes.
-
-### 8.4 Raw payload preservation
-
-Raw payloads can support parser improvements, debugging, future mapping, and auditing. They require a deliberate retention policy.
-
-- Store only data that is useful and permitted to retain.
-- Associate payloads with source, retrieval time, and schema/version.
-- Bound storage growth and prune safely.
-- Exclude authentication cookies and API keys from exports.
-- Do not send all raw payloads to AI by default.
-
-Normalized domain records remain the application-facing source of truth.
-
-### 8.5 Preferences and credentials
-
-Use ordinary preferences for non-sensitive settings such as selected account, theme, layout, and feature options.
-
-Do not store API keys or authentication cookies as plaintext preferences. Follow AGENTS.md for credential encryption, replacement, removal, error handling, and account isolation.
-
-### 8.6 Import and export
-
-JSON is a portable interchange format, not the primary app workflow.
-
-Exports should:
-- Include format version and export timestamp.
-- Include the account identity required to interpret the data.
-- Preserve section availability and retrieval metadata where useful.
-- Avoid broad filtering that silently discards useful fields.
-- Exclude credentials, cookies, API keys, and authentication tokens.
-- State whether content is normalized, raw, or both.
-- Avoid claiming complete raw API or account coverage unless that scope is verified.
-
-Imports should validate format versions and required fields, handle unknown optional fields safely, avoid overwriting data without explicit user action, report partial failures, and preserve source timestamps when appropriate.
-
-Encrypted backup is an open decision, not a prerequisite for ordinary JSON export.
-
----
-
-## 9. HoYoLAB integration
-
-### 9.1 Boundary
-
-Isolate HoYoLAB access behind a dedicated adapter and repository boundary. The rest of the application must not know request-signature details, required headers, or raw JSON structure.
-
-### 9.2 Responsibilities
-
-The integration handles:
-- User-supplied authentication/session data.
-- UID and server handling.
-- Request construction, headers, and signatures.
-- Network execution.
-- Response validation and API error interpretation.
-- Raw response capture where permitted.
-- Mapping into application models.
-
-### 9.3 API instability
-
-HoYoLAB endpoints and signature behavior are unofficial and may change.
-
-Centralize endpoint definitions and signing logic. Validate response shapes. Handle missing and changed fields safely. Preserve useful error context without exposing credentials.
-
-### 9.4 Synchronization and cache behavior
-
-Synchronization is section-aware.
-
-- A Daily Note failure must not erase valid character data.
-- Each section retains its own status and retrieval timestamp.
-- Render a valid local snapshot promptly when available.
-- Refresh remote data independently.
-- Replace cached sections only with validated results.
-- Preserve last-known-good data when refresh fails.
-- Do not label stale data as current.
-- Do not start duplicate full account downloads because a screen recomposes or is revisited.
-- Give synchronization a clear owner and trigger.
-
-### 9.5 Request and response states
-
-Distinguish network failure, authentication failure, rate limiting, server errors, unexpected response formats, missing data, unsupported endpoints, and successful responses with partial content.
-
-Do not convert failures into empty objects or default numeric values.
-
-### 9.6 Credential lifecycle
-
-Credentials require secure storage, explicit replacement/removal, log and crash-report protection, export exclusion, AI-context exclusion, and clear behavior for expired or invalid sessions. WebView cleanup does not replace secure storage of credentials captured by the app.
-
----
-
-## 10. Deterministic intelligence engine
-
-The intelligence engine turns normalized account data into actionable findings. It must not depend on AI to calculate authoritative values.
-
-### 10.1 Engine responsibilities
-
-| Engine | Responsibility |
-|---|---|
-| Account analytics | Summarize progression and development |
-| Investment engine | Evaluate character and equipment investment |
-| Account-gap engine | Identify supported capability and development gaps |
-| Farming engine | Calculate material requirements and priorities |
-| Pull analysis | Evaluate potential acquisitions against account needs |
-| Resource optimization | Allocate Resin and other resources against goals |
-| Recommendation engine | Rank practical next actions |
-| Data-quality rules | Identify missing, stale, inconsistent, or incomplete data |
-
-Share models and calculations. Do not independently reimplement the same rules in each engine.
-
-### 10.2 Deterministic calculations
-
-Potential calculations include Mora, character EXP, weapon enhancement, talent materials, material shortfalls, Resin estimates, remaining requirements, and goal completion estimates.
-
-Calculations must be traceable and unit-tested. Expose assumptions. Keep candidate source data separate from verified production cost records.
-
-### 10.3 Recommendation model
-
-A recommendation is a structured result, not only an AI-generated sentence. It should retain identity, category, priority, reasons, requirements, missing information, supporting calculations, assumptions, confidence state, related entities, and generation time.
-
-Refine exact fields when a real workflow is implemented.
-
-### 10.4 Explainability
-
-The app should explain:
-- What is recommended.
-- Why it is recommended.
-- Which account data supports it.
-- Which resources are required.
-- Which assumptions were used.
-- What information is missing.
-- What could change the recommendation.
-
-Do not show an unexplained priority score.
-
-### 10.5 Goals and constraints
-
-Recommendations should eventually support goals such as building a character, preparing a team, improving a mode, saving for a future character, avoiding certain farming activities, or prioritizing a short-term target.
-
-Maximum theoretical account efficiency is not always the user's goal.
-
-### 10.6 Data limitations
-
-If required data is missing or stale:
-- Identify it.
-- Reduce confidence where appropriate.
-- Avoid unsupported numerical results.
-- Explain what additional data would improve the result.
-
-Do not turn missing game data or incomplete inventory into zero-cost upgrades.
-
----
-
-## 11. BYOAI architecture
-
-### 11.1 Objective
-
-Allow users to configure their own AI provider and ask questions about their account.
-
-Providers have different APIs, capabilities, limits, and behavior. Keep the architecture provider-independent without pretending that all providers are equivalent.
-
-### 11.2 Components
-
-Potential components:
-- Provider contract.
-- Provider adapters.
-- Request orchestrator.
-- Minimal account-context builder.
-- Optional local conversation repository.
-- Credential service.
-
-These are design roles, not mandatory class names.
-
-### 11.3 Provider capabilities
-
-Represent capabilities explicitly, such as text generation, streaming, structured output, tool calling, image input, and context-window information.
-
-Do not force unsupported capabilities onto a provider.
-
-### 11.4 Provider candidates
-
-Open candidates include OpenAI, Google Gemini, and Anthropic. Select the initial provider baseline based on current API documentation, model availability, capability needs, cost, and user accessibility.
-
-Verify current documentation before implementation.
-
-### 11.5 Responsibility boundaries
-
-AI may explain deterministic analysis, summarize account state, answer natural-language questions, compare trade-offs, interpret user goals, and suggest follow-up questions.
-
-AI must not:
-- Invent account values.
-- Claim missing data is available.
-- Replace deterministic calculations with unsupported arithmetic.
-- Treat its own assumptions as verified facts.
-- Receive HoYoLAB cookies or provider keys in prompt context.
-- Silently change account data or user plans.
-
-### 11.6 Context construction and privacy
-
-Send only task-relevant normalized account facts, deterministic results, and permitted trusted knowledge.
-
-For example:
-- Farming needs target upgrades, material requirements, inventory, and relevant Resin data.
-- Investment needs character development, equipment, goals, and deterministic evaluation.
-- Pull analysis needs roster gaps, priorities, and explicitly supplied banner information.
-
-Do not send the entire database or all raw API payloads by default. Include provenance, freshness, assumptions, and unknown states where relevant.
-
-### 11.7 Grounded responses
-
-The assistant should distinguish retrieved facts, calculations, estimates, and interpretations. It should disclose missing/stale data and uncertainty. It must not claim a recommendation is guaranteed optimal.
-
-### 11.8 Key handling and backend boundary
-
-Treat API keys as secrets. Use Android Keystore-protected encryption. Do not log keys, include them in prompts or exports, or send them to any service other than the selected provider.
-
-The default design sends requests from the device to the selected provider. A proxy or cloud service requires a separate architecture and privacy decision.
-
----
-
-## 12. Account Command Center
-
-The long-term Account Command Center combines the dashboard, relationship explorer, and context-aware AI.
-
-### 12.1 Dashboard
-
-Prioritize actionable information:
-- Account condition and data freshness.
-- Important resources.
-- Character development.
-- Current priorities.
-- Farming requirements.
-- Recent changes.
-- Recommended next actions.
-
-Avoid decorative statistics without a clear user benefit.
-
-### 12.2 Relationship explorer
-
-Potential nodes include characters, weapons, artifacts, teams, materials, goals, domains, and recommendations.
-
-Potential relationships include uses weapon, equips artifact, belongs to team, requires material, goal requires resources, recommendation relates to character, and farming activity supplies material.
-
-Every relationship must be grounded in account or game data. Do not create decorative or arbitrary graph connections.
-
-### 12.3 Context-aware AI
-
-A selected character, material, team, or recommendation can become focused context for an AI question. Use a controlled context builder. Do not send unrelated account data by default.
-
-### 12.4 Shared source of truth
-
-Dashboard, graph, and AI use the same account model and deterministic results. Do not create separate authoritative stores for each feature.
-
-### 12.5 Graph implementation
-
-A custom Compose graph or a dedicated library remains open. Evaluate interaction, layout, performance, accessibility, maintenance, licensing, and Compose integration before selecting one.
-
----
-
-## 13. Security and privacy
-
-Security is foundational because the app handles account credentials and user-provided AI keys.
-
-Treat HoYoLAB cookies, AI API keys, authentication tokens, and private user plans as sensitive.
-
-Minimum requirements:
-- Encrypt credentials using Android Keystore-protected key material.
-- Do not store credentials as plaintext in ordinary preferences.
-- Do not log secrets or authenticated request headers.
-- Exclude credentials from JSON exports.
-- Exclude credentials from AI context.
-- Provide credential replacement and removal.
-- Handle invalid or expired credentials explicitly.
-- Review backup behavior.
-- Collect and transmit only data required by the feature.
-
-Local-first storage does not automatically secure local data. Assess raw payload sensitivity, backup inclusion, exported-file protection, database encryption needs, logs, and crash reports.
-
-Before sending account context to an AI provider, use the provider selected by the user, send minimum relevant context, explain the external transfer, and never send HoYoLAB cookies or API keys as prompt context.
-
----
-
-## 14. Error handling and application state
-
-Represent loading, success, partial success, empty, stale, and failure states clearly.
-
-Operations should distinguish successful data, partial data, recoverable failure, authentication failure, network failure, invalid source data, and unsupported operations.
-
-Do not use empty collections or zero values as universal error signals.
-
-A failure in one account section must not erase unrelated successful sections. Tell the user which sections updated and which did not.
-
-User-facing errors should be understandable and actionable. Avoid raw secrets, signed URLs, and sensitive request headers.
-
----
-
-## 15. Testing strategy
-
-A successful APK build is not proof that synchronization, calculations, storage, or AI behavior is correct.
-
-### 15.1 Domain tests
-
-Test calculations and rules without Android or network access. Include material requirements, Mora, Resin estimates, investment eligibility, account gaps, recommendation ordering, missing/stale data, and confidence/assumption handling.
-
-### 15.2 Parsing tests
-
-Use sanitized fixtures for expected structures, missing fields, nulls, wrong types, empty and partial responses, unknown fields, and API errors.
-
-A missing numeric field must not become a real zero.
-
-### 15.3 Repository and persistence tests
-
-Test local/remote coordination, snapshot persistence, partial synchronization, failure preservation, freshness, import/export, and account isolation.
-
-Test Room DAO behavior, relationships, migrations, retention, pruning, and deletion.
-
-### 15.4 AI adapter tests
-
-Test request/response mapping, provider errors, unsupported capabilities, streaming cancellation, structured-output validation, context minimization, and secret exclusion. Do not require real API keys in ordinary CI tests.
-
-### 15.5 UI and integration tests
-
-Test important user journeys: navigation, loading/empty/error states, account selection, synchronization feedback, dashboard rendering, AI configuration when implemented, cache restoration, export, credential replacement/removal, and provider context construction.
-
-Use MockWebServer or equivalent controlled test servers for HTTP behavior. Do not use a user's real credentials in automated tests.
-
-### 15.6 CI and device verification
-
-The repository CI currently includes Android Lint, JVM unit tests, conditional Room instrumentation tests, Debug APK assembly, Room schema verification, APK signature verification, and artifact uploads. The workflow determines whether Room instrumentation is required for a given change. A skipped test is not a passed test.
-
-Use the Gradle Wrapper. Keep the Debug and Release toolchains synchronized.
-
-Physical-device verification is a separate gate for runtime changes. A passing build or CI workflow does not prove physical-device behavior.
-
----
-
-## 16. Build and development infrastructure
-
-- The Gradle Wrapper is present in the repository. Keep wrapper files and workflow configuration synchronized.
-- Keep dependencies explicit and avoid large libraries without a clear need.
-- Check Kotlin/AGP compatibility, maintenance, licensing, APK/build impact, and existing alternatives before adding dependencies.
-- Android Lint is part of the CI gate.
-- Preserve the separate Debug and Release signing certificates.
-- Use the versioning and release rules in AGENTS.md and RELEASE_PROCESS.md.
-- Do not publish a release unless explicitly requested and all release gates are verified.
-
----
-
-## 17. Implementation roadmap
-
-The roadmap describes dependencies and direction. It does not override the current milestone record or authorize implementation.
-
-### Phase 0 — Stabilize the application
-
-Focus on reliability, security, and reproducible builds:
-- Missing-versus-zero parsing.
-- Consistent API errors and partial success.
-- Credential security.
-- Export integrity.
-- Reproducible builds and foundational tests.
-
-**Recorded state:** Core reliability work exists. See Milestones 001–006 and 059–060. Do not assume every historical follow-up is closed.
-
-### Phase 1 — Establish the account model and layered architecture
-
-Focus on normalized account data, repository boundaries, typed mapping, validation, and explainable diagnostics.
-
-**Recorded state:** Core domain and repository foundations exist. See Milestones 007–032 and 041–050.
-
-### Phase 2 — Local account storage
-
-Focus on Room snapshots, section provenance, freshness, cache restoration, and safe migrations.
-
-**Recorded state:** Room persistence, chunked snapshot storage, private cache channels, and local restoration exist. See Milestones 020, 056–057, 059, and 112–113.
-
-### Phase 3 — Deterministic account intelligence
-
-Focus on useful account analytics, investment, gaps, farming, resource optimization, and explainable recommendations.
-
-**Recorded state:** Account diagnostics and an initial deterministic account-analysis pipeline exist. Full account-relative investment intelligence still requires trusted game knowledge, complete cost records, and user resource inventory. See Milestones 021–032 and 043–053.
-
-### Phase 4 — BYOAI
-
-Focus on provider contracts, credential protection, context construction, orchestration, and grounded conversation.
-
-**Recorded state:** An AI entry-point shell exists. A functioning provider workflow is not claimed as implemented.
-
-### Phase 5 — Account Command Center
-
-Focus on integrated dashboard, historical views, relationship exploration, context-aware AI, and proactive recommendations.
-
-**Recorded state:** Home and Visuals surfaces exist. The full relationship graph and complete proactive command-center experience remain future work.
-
-### UI Revamp
-
-UI Revamp is a separate presentation roadmap:
-- Batches 1–7 are recorded as completed; Batch 8 is merged with device acceptance unrecorded; Batch 9 is merged and device-accepted.
-- Batch 10 is approved and planned in Milestone 114. It targets Battle Chronicle and Enhancement Calculator fidelity.
-- Batch 10 must preserve Batch 8 data ownership, Batch 9 catalogue behavior, current calculation safeguards, and existing navigation.
-
-### Agent Reliability and Enforcement
-
-The plan is in docs/AGENT_RELIABILITY_ENFORCEMENT_PLAN.md and is recorded in Milestone 116. Implementation is paused. Do not resume it without explicit user authorization.
-
----
-
-## 18. Acceptance criteria by capability
+| Account model and deterministic diagnostics | Core foundations implemented. |
+| Local storage and restoration | Room snapshots, chunked raw data, private cache channels, and startup restoration implemented. |
+| Account-relative investment | Contract and initial evidence foundations exist; complete ranking requires trusted game knowledge and validated inputs. |
+| Progression costs | Candidate character/weapon data exists; no trusted source is approved for production cost ingestion. |
+| BYOAI | Entry-point shell only; provider workflow not implemented. |
+| Account Command Center | Home and Visuals surfaces exist; full relationship explorer and proactive experience remain planned. |
+| UI Revamp | Batches 1–9 recorded as completed/merged. Batch 10 is approved and planned; see Milestone 114. |
+| Agent Reliability | Phase 1 and Phase 2 completed and merged in PR #19. Phase 3 is paused and incomplete; see Milestone 121 and the unchanged initiative plan. |
+
+Do not resume paused initiatives or implement proposed capabilities without user authorization.
+
+
+## 14. Acceptance criteria by capability
 
 | Capability | Acceptance criteria |
 |---|---|
@@ -1157,122 +690,41 @@ Acceptance criteria apply when a capability is implemented. A roadmap entry is n
 
 ---
 
-## 19. Open architectural decisions
+## 15. Open architectural decisions
 
 These decisions remain deferred unless a later approved decision resolves them.
 
-### 19.1 Multiple accounts
+### 15.1 Multiple accounts
 
 Confirm the desired account-switching workflow, separate credentials, snapshots, goals, data isolation, and import/export behavior. Avoid a model that prevents future account separation.
 
-### 19.2 Historical retention
+### 15.2 Historical retention
 
 Choose retention periods for snapshots and raw payloads based on storage size, trend value, sync frequency, and user control. Raw payloads may need shorter retention than normalized snapshots.
 
-### 19.3 Encrypted account backup
+### 15.3 Encrypted account backup
 
 Define the threat model, encryption, recovery, and key-loss behavior before implementation. This is separate from ordinary JSON export and credential encryption.
 
-### 19.4 Initial AI provider baseline
+### 15.4 Initial AI provider baseline
 
 Select providers and models based on current API stability, structured output, tool calling, streaming, availability, cost, accessibility, and maintenance. Do not assume provider feature parity.
 
-### 19.5 Graph implementation
+### 15.5 Graph implementation
 
 Evaluate custom Compose implementation versus a graph library using interaction quality, layout, performance, accessibility, maintenance, and licensing.
 
-### 19.6 Optional cloud synchronization
+### 15.6 Optional cloud synchronization
 
 Not part of the current baseline. Any future cloud sync requires decisions about authentication, conflict resolution, encryption, privacy, hosting, and operating cost.
 
-### 19.7 Database encryption
+### 15.7 Database encryption
 
 Assess the threat model and implementation cost. Credential encryption is required independently.
 
-### 19.8 Trusted external game-data sources
+### 15.8 Trusted external game-data sources
 
 No M51 source was approved for automated bulk ingestion or bundled production cost redistribution. Revisit only with documented rights, access method, attribution, retention/deletion obligations, technical stability, and explicit source-registry permission.
 
 ---
 
-## 20. Engineering principles
-
-These principles summarize product-level boundaries. AGENTS.md is the detailed and current engineering contract.
-
-1. One normalized account model is shared by major features.
-2. Deterministic calculations are authoritative.
-3. AI explains and interprets; it does not invent account facts.
-4. Missing data is never silently converted to zero.
-5. Partial success is preserved.
-6. External services remain behind adapters.
-7. Secrets stay out of logs, prompts, and ordinary exports.
-8. AI context is minimized and consent-based.
-9. Local-first is the default.
-10. Calculations and data transformations are tested.
-11. Implement incrementally and preserve working behavior.
-12. Plans and candidate data are not represented as verified implementation.
-
-For exact security, concurrency, UI, testing, CI, licensing, and Git requirements, follow AGENTS.md.
-
----
-
-## 21. Current limitations and verification notes
-
-This document describes product direction and architecture. It does not claim that all planned components are implemented.
-
-As of the 2026-11-29 milestone record:
-- Account retrieval, selected-section export, normalized models, deterministic diagnostics, Room persistence, secure credential storage, and multiple presentation features exist.
-- The export is not a complete raw API archive or complete account inventory.
-- Candidate progression data is not equivalent to trusted production cost data.
-- Automated community-source collection and trusted game-knowledge publishing are not implemented.
-- Full account-relative investment ranking still depends on missing trusted knowledge and resource inputs.
-- BYOAI provider integration is not complete.
-- The full Account Command Center graph is not complete.
-- UI Batch 10 is planned, not implemented.
-- Agent Reliability implementation is paused.
-
-Recheck current source, tests, branch, CI, and device evidence before implementation decisions. Use PROGRESS_MILESTONES.md for detailed status.
-
----
-
-## 22. Implementation workflow and change reporting
-
-Follow AGENTS.md for repository inspection, scope, risk classification, implementation, testing, and Git authorization.
-
-For each task:
-1. Identify the relevant architecture and acceptance criteria.
-2. Inspect the current source and directly affected tests/configuration.
-3. Confirm existing behavior and dependencies.
-4. Define the smallest coherent scope.
-5. Preserve existing data and architecture boundaries.
-6. Add regression tests for corrected behavior.
-7. Run relevant tests and CI.
-8. Perform physical-device verification when runtime behavior changes.
-9. Report exact changes and unverified work.
-
-Reports must distinguish:
-- Designed.
-- Edited.
-- Built.
-- Automated tests passed.
-- CI passed.
-- Device-verified.
-- Committed.
-- Pushed.
-
-A successful build does not prove runtime correctness. CI does not prove physical-device behavior. A local edit is not a commit or push.
-
----
-
-## 23. Document maintenance
-
-Update this specification when an explicit product or architecture decision changes, when a contract requires correction, or when the current implementation baseline materially changes.
-
-Do not copy the full milestone history into this document. Do not duplicate repository-wide engineering rules. Keep:
-- Product and architecture decisions here.
-- Current engineering rules in AGENTS.md.
-- Implementation and verification history in PROGRESS_MILESTONES.md.
-- Detailed initiative plans in their dedicated documents.
-- UI reference evidence and visual constraints in the UI reference and design-instruction documents.
-
-Preserve the distinction between agreed direction, proposed design, candidate data, implemented functionality, and verified behavior.

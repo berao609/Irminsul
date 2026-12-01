@@ -43,7 +43,7 @@ Read `AGENTS.md` first. Then read only the repository files required for the act
 - **All tasks:** Inspect the exact source files, tests, and config files that the change can affect. Check the current branch and recent commits before editing.
 - **Product behavior or UI:** Read the relevant `README.md` sections for implemented behavior, navigation, and limits. Read `docs/Irminsul Codex UI Design Instructions.md` for UI rules. Read `docs/SPECS.md` when the task changes agreed product behavior, architecture, data ownership, privacy, or technical boundaries.
 - **Architecture or data models:** Read the relevant sections of `docs/SPECS.md` and the affected domain, data, and presentation source and tests.
-- **Active milestones or UI batches:** Read the relevant entries in `docs/PROGRESS_MILESTONES.md`, `docs/UI_IMPLEMENTATION_BATCHES.md`, and the active audit or plan.
+- **Active milestones or UI batches:** Read the relevant entries in `docs/PROGRESS_MILESTONES.md`, the applicable sections of `docs/Irminsul Codex UI Design Instructions.md`, and the active initiative plan. The milestone record and UI design instructions are the current sources for UI batches.
 - **Build, dependencies, or CI:** Inspect `app/build.gradle.kts`, `gradle/libs.versions.toml`, `settings.gradle.kts`, and the affected `.github/workflows/` file. Verify dependency usage before adding, updating, or removing packages.
 - **Versioning, signing, or releases:** Read `version.properties` and `RELEASE_PROCESS.md` before making changes.
 - **Narrow bug fixes or isolated refactors:** Read only the affected source, tests, and directly relevant docs. Do not load unrelated specifications or full milestone history.
@@ -193,17 +193,17 @@ Guiding principle: **Set ambitious outcomes, allow agents to discover effective 
 
 #### 10.1.3 Hybrid ASD-STE100 Writing Standard
 
-AI-generated writing for Irminsul Codex MUST follow a **hybrid ASD-STE100 approach**. Use its clarity and consistency principles as guidance. Do not enforce the standard rigidly or make technical writing unnatural.
+Use a **hybrid ASD-STE100 approach**. Apply clarity and consistency principles without rigid sentence or vocabulary rules.
 
-- **Clarity first:** Use clear, direct, unambiguous language. Prefer short sentences, active voice, and one main idea per sentence when they improve understanding.
-- **Preserve technical accuracy:** Keep necessary engineering terms, precise definitions, technical depth, and domain-specific wording. Do not replace precise terms with vague or oversimplified language.
-- **Write naturally for the audience:** Adapt structure, tone, and detail to the purpose and reader. Do not produce robotic, repetitive, or awkward wording to satisfy a rigid sentence pattern.
-- **Use consistent terminology:** Use the same term for the same concept throughout a document and related project materials. Define terms when the context requires it.
-- **Respect required wording and formats:** Preserve code, identifiers, API names, quotations, legal or license text, external standards, and other content whose exact wording or format is required. Do not rewrite source material in a way that changes its meaning.
-- **Review before delivery:** Check AI-authored documentation, specifications, instructions, comments, reports, and user-facing project text for clarity, consistency, ambiguity, and technical accuracy before presenting or committing it.
+- **Clarity:** Prefer direct wording, active voice, short sentences, and one main idea when they improve understanding.
+- **Accuracy:** Preserve technical terms, identifiers, definitions, constraints, and necessary detail. Never simplify away important distinctions.
+- **Natural language:** Match the reader and purpose. Avoid robotic wording, repetition, and unnecessary formality. Use stable terms for the same concept.
+- **Structure and economy:** Give each document one job. Put status and next action near the top when relevant. Use headings and tables for retrieval. Record decisions once, link to their authority, and remove superseded or duplicated instructions.
+- **Progress accuracy:** Distinguish planned, implemented, CI-verified, and user-confirmed device-verified work. Documentation is not product implementation. Never carry forward an obsolete next action.
+- **Exact content:** Preserve code, identifiers, API names, quotations, legal/license text, required formats, and source wording when exact meaning is required.
+- **Review:** Check structure, clarity, consistency, duplication, ambiguity, and technical accuracy before delivery.
 
-Apply this standard to project writing in chat as well as repository files.
-
+Apply this standard to chat and repository writing.
 ## 11. Code and Testing Expectations
 
 - **Local conventions:** Follow the Kotlin and Gradle style of surrounding files. Keep diffs focused and avoid unrelated formatting or renames.
@@ -223,13 +223,20 @@ Apply this standard to project writing in chat as well as repository files.
 - **Verified CI path triggers:** Verify path-filtered instrumentation gates on `push` to `main`, `pull_request`, and `workflow_dispatch` so diffs are never silently empty. Include `integration/security/*`, `data/local/*`, and `app/schemas/*` in emulator test triggers.
 - **CI workflow security:** Pin all GitHub Actions to full 40-character commit SHAs. Set `persist-credentials: false` on checkout. Scope signing secrets strictly to the assemble/signing step (never global `GITHUB_ENV`). Preserve `chmod 600`, `keytool` verification, `apksigner verify`, and `if: always()` temporary keystore cleanup. Run `lintDebug` in CI.
 
-## 13. Milestones, Documentation, and Licensing
+## 13. Documentation and licensing
 
-- **Milestone tracking:** Add a new numbered milestone in `docs/PROGRESS_MILESTONES.md` for each meaningful change; do not rewrite historical entries. Update the active milestone as evidence arrives.
-- **Separated verification states:** Record implementation, build, unit tests, instrumentation tests, CI run URLs/numbers, commit SHAs, artifact names/IDs/checksums, and physical-device verification separately. Never mark a milestone verified from source edits alone.
-- **Same-PR documentation sync:** Keep `README.md`, `AGENTS.md`, `RELEASE_PROCESS.md`, and `docs/SPECS.md` aligned with verified code in the same PR. Label planned capabilities as planned.
-- **Architecture and license governance:** Update `docs/SPECS.md` only for explicit architecture or product decisions. Preserve required license/attribution notices and clear upstream data/media licenses before bundling third-party datasets into the APK.
+Keep one authority for each purpose:
+- `AGENTS.md`: engineering rules and workflow.
+- `docs/SPECS.md`: product direction, architecture, and domain contracts.
+- `docs/PROGRESS_MILESTONES.md`: meaningful outcomes, verification, and active work.
+- `README.md`: public overview, current features, setup, and limitations.
+- UI reference documents: design requirements and source evidence. Dedicated plans/audits retain initiative detail but do not replace current progress.
 
+Create milestones only for independent product, architecture, or verification outcomes. Group related steps, corrections, and tests. Do not create one for every PR, CI attempt, documentation edit, or mechanical extraction. Preserve source identifiers and important failure/evidence history when consolidating; keep the total at 90 records or fewer.
+
+Record implementation, automated verification, and user-confirmed device testing separately. Update affected authority documents in the same PR. Do not duplicate the same decision, status, or next action across files. Label proposed capabilities clearly.
+
+Preserve required license/attribution notices. Verify upstream rights before bundling third-party data or media.
 ## 14. Git and Change Safety
 
 - Work on `berao609/Irminsul-codex` and the intended branch (default: `main`).
