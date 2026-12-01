@@ -38,8 +38,6 @@ import com.irminsul.codex.presentation.viewmodel.WeaponPassiveViewModel
 @Composable
 internal fun CodexScreen(
     accountViewModel: AccountViewModel,
-    themeMode: ThemeMode,
-    onThemeModeChange: (ThemeMode) -> Unit,
     enhancementCatalogueViewModel: EnhancementCatalogueViewModel,
     enhancementCalculatorViewModel: EnhancementCalculatorViewModel,
     weaponPassiveViewModel: WeaponPassiveViewModel
@@ -368,8 +366,6 @@ internal fun CodexScreen(
                         }
                     },
                     showSettings = selectedTab == CodexTab.ACCOUNT,
-                    themeMode = themeMode,
-                    onThemeModeChange = onThemeModeChange,
                     showCredentials = showCredentials,
                     onManageAccount = { showCredentials = true },
                     onHideAccountCredentials = { showCredentials = false }

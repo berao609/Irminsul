@@ -6,7 +6,6 @@ import com.irminsul.codex.presentation.AccountSection
 
 import com.irminsul.codex.presentation.InitialSignInSection
 import com.irminsul.codex.presentation.AiAssistantSheet
-import com.irminsul.codex.presentation.ThemeMode
 import com.irminsul.codex.presentation.ToolsSection
 import com.irminsul.codex.presentation.VisualsSection
 import com.irminsul.codex.presentation.ScreenErrorBanner
@@ -21,7 +20,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -29,7 +27,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -64,7 +61,6 @@ import com.irminsul.codex.data.local.IrminsulDatabase
 import com.irminsul.codex.data.local.repository.RoomAccountSnapshotStore
 import com.irminsul.codex.data.local.repository.SharedPreferencesAccountSettingsStore
 import com.irminsul.codex.data.local.repository.SharedPreferencesMaterialInventoryStore
-import com.irminsul.codex.data.local.repository.SharedPreferencesThemeSettingsStore
 import com.irminsul.codex.data.export.ContentResolverAccountDocumentStore
 import com.irminsul.codex.data.catalogue.BundledEnhancementCatalogueRepository
 import com.irminsul.codex.data.catalogue.BundledMaterialVisualMetadataRepository
@@ -76,7 +72,6 @@ import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueData
 import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueViewModel
 import com.irminsul.codex.presentation.viewmodel.EnhancementCalculatorViewModel
 import com.irminsul.codex.presentation.viewmodel.WeaponPassiveViewModel
-import com.irminsul.codex.presentation.viewmodel.ThemeSettingsViewModel
 import com.irminsul.codex.ui.HoYoLabLoginDialog
 import com.irminsul.codex.integration.security.HoYoLabCredentialStore
 import kotlinx.coroutines.launch
@@ -89,7 +84,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var enhancementCatalogueViewModel: EnhancementCatalogueViewModel
     private lateinit var enhancementCalculatorViewModel: EnhancementCalculatorViewModel
     private lateinit var weaponPassiveViewModel: WeaponPassiveViewModel
-    private lateinit var themeSettingsViewModel: ThemeSettingsViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,37 +127,18 @@ class MainActivity : ComponentActivity() {
             this,
             WeaponPassiveViewModel.Factory(GenshinDbWeaponPassiveRepository())
         )[WeaponPassiveViewModel::class.java]
-        themeSettingsViewModel = ViewModelProvider(
-            this,
-            ThemeSettingsViewModel.Factory(
-                SharedPreferencesThemeSettingsStore(
-                    getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE)
-                )
-            )
-        )[ThemeSettingsViewModel::class.java]
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
         setContent {
-            val themeSettingsState by themeSettingsViewModel.uiState.collectAsStateWithLifecycle()
-            val themeMode = themeSettingsState.mode
-            val systemDark = isSystemInDarkTheme()
-            val useDarkTheme = when (themeMode) {
-                ThemeMode.SYSTEM -> systemDark
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-            }
             val view = LocalView.current
             CodexAppTheme(
-                useDarkTheme = useDarkTheme,
                 window = window,
                 view = view
             ) {
                 CodexScreen(
                     accountViewModel = accountViewModel,
-                    themeMode = themeMode,
-                    onThemeModeChange = themeSettingsViewModel::setThemeMode,
                     enhancementCatalogueViewModel = enhancementCatalogueViewModel,
                     enhancementCalculatorViewModel = enhancementCalculatorViewModel,
                     weaponPassiveViewModel = weaponPassiveViewModel

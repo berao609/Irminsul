@@ -114,7 +114,7 @@ Do not invent missing account values, exploration counts, records, or progress. 
 
 ## 5. HoYoLAB Visual Identity and Theme
 
-HoYoLAB replaces Archival Gold as the global Irminsul Codex identity. The app must support Light, Dark, and System appearance modes. System follows the Android device theme; explicit Light and Dark selections remain respected.
+HoYoLAB replaces Archival Gold as the global Irminsul Codex identity. The current app uses a fixed Light appearance. There is no manual theme selector, system-theme observer, or theme preference persistence until the planned UI Revamp Batch 11.
 
 ### 5.1 Global Palette
 
@@ -139,13 +139,24 @@ Use the blue accent for primary actions, active navigation, selected controls, f
 
 ### 5.2 Theme Behavior and Surface Hierarchy
 
-- All shared app chrome and common controls must use the same HoYoLAB-derived semantic roles in both themes.
-- Light mode uses cool white and pale blue-grey surfaces. Dark mode uses deep navy and layered charcoal/slate surfaces, not warm brown or pure black by default.
+- All shared app chrome and common controls currently use the HoYoLAB-derived Light semantic roles.
+- Keep the existing Light and Dark palette tokens available for the planned Batch 11 implementation. Until then, render only the Light palette.
 - Use tonal separation to distinguish page background, content surface, elevated content, and interactive controls. Do not outline every surface.
 - Use the smallest surface treatment that communicates grouping, elevation, or interaction.
 - Preserve contextual imagery, gradients, and screen-specific treatments when they are part of the Battle Chronicle or game-mode reference.
-- Ensure text, icons, disabled states, focus, selection, and system bars remain legible in both themes.
+- Ensure text, icons, disabled states, focus, selection, and light system bars remain legible in the current fixed Light appearance.
 - Do not use separate feature palettes to silently override global app chrome.
+
+### 5.6 Planned UI Revamp Batch 11 — Time-Adaptive Theme
+
+**Status:** Proposal only; not implemented.
+
+- Replace the temporary fixed Light appearance with automatic local-time palettes inspired by Genshin Impact's loading-screen atmosphere.
+- Proposed visual periods: dawn, day, sunset, and night. Exact time boundaries remain open for design review.
+- Use centralized semantic palettes and smooth transitions while preserving fixed game-identity colors such as character rarity and elemental colors.
+- Recalculate on app launch and foreground resume, and handle the next period boundary while the app remains open.
+- Keep the time-period resolver deterministic and independently unit-tested before Compose integration.
+- Do not add a manual Light/Dark/System selector unless separately approved.
 
 ### 5.3 Archival Gold Retirement
 
@@ -261,7 +272,7 @@ The intended five logical slots are:
 
 ## 10. Edge-to-Edge, Insets, and Adaptive Layout
 
-Irminsul supports Light, Dark, and System themes and uses edge-to-edge rendering. Preserve theme parity and edge-to-edge behavior in all new and refactored screens.
+Irminsul currently uses a fixed Light appearance and edge-to-edge rendering. Keep new and refactored screens consistent with the Light palette. Retain semantic Light/Dark palette definitions for the planned Batch 11 theme work.
 
 - Use current Scaffold padding and Compose window-inset APIs appropriate to the project's dependency version.
 - Do not hardcode device-specific status-bar, navigation-bar, or gesture offsets.
