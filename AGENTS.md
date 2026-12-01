@@ -193,20 +193,17 @@ Guiding principle: **Set ambitious outcomes, allow agents to discover effective 
 
 #### 10.1.3 Hybrid ASD-STE100 Writing Standard
 
-Use a **hybrid ASD-STE100 approach** for project writing. Apply its clarity and consistency principles without rigid sentence or vocabulary rules.
+Use a **hybrid ASD-STE100 approach**. Apply clarity and consistency principles without rigid sentence or vocabulary rules.
 
-- **Write clearly:** Prefer direct wording, active voice, short sentences, and one main idea at a time when they improve understanding.
-- **Keep technical meaning:** Preserve exact engineering terms, identifiers, definitions, constraints, and necessary detail. Do not simplify away important distinctions.
-- **Write naturally:** Match the reader and purpose. Avoid robotic wording, repeated explanations, and unnecessary formality.
-- **Use stable terms:** Use one term for one concept. Define terms only when the reader needs the definition.
-- **Structure for retrieval:** Give each document one job. Put current status and the next action near the top when relevant. Use headings and tables to expose decisions, scope, and evidence. Remove sections that repeat another document.
-- **Use information economically:** Record each decision once in its authoritative document. Link to it elsewhere. Keep active instructions current. Retain historical detail only when it explains an outcome, decision, failure, or regression.
-- **Report progress accurately:** Distinguish planned, implemented, CI-verified, and user-confirmed device-verified work. Documentation work is not product implementation. Never carry forward an obsolete next action.
-- **Preserve exact content:** Do not alter code, identifiers, API names, quotations, legal/license text, required formats, or source wording when exact meaning must remain unchanged.
-- **Review before delivery:** Check structure, clarity, consistency, ambiguity, duplication, and technical accuracy before presenting or committing project writing.
+- **Clarity:** Prefer direct wording, active voice, short sentences, and one main idea when they improve understanding.
+- **Accuracy:** Preserve technical terms, identifiers, definitions, constraints, and necessary detail. Never simplify away important distinctions.
+- **Natural language:** Match the reader and purpose. Avoid robotic wording, repetition, and unnecessary formality. Use stable terms for the same concept.
+- **Structure and economy:** Give each document one job. Put status and next action near the top when relevant. Use headings and tables for retrieval. Record decisions once, link to their authority, and remove superseded or duplicated instructions.
+- **Progress accuracy:** Distinguish planned, implemented, CI-verified, and user-confirmed device-verified work. Documentation is not product implementation. Never carry forward an obsolete next action.
+- **Exact content:** Preserve code, identifiers, API names, quotations, legal/license text, required formats, and source wording when exact meaning is required.
+- **Review:** Check structure, clarity, consistency, duplication, ambiguity, and technical accuracy before delivery.
 
-Apply this standard to chat and repository documents.
-
+Apply this standard to chat and repository writing.
 ## 11. Code and Testing Expectations
 
 - **Local conventions:** Follow the Kotlin and Gradle style of surrounding files. Keep diffs focused and avoid unrelated formatting or renames.
@@ -228,23 +225,18 @@ Apply this standard to chat and repository documents.
 
 ## 13. Documentation and licensing
 
-Keep one authority for each kind of information:
-
-- `AGENTS.md`: repository-wide engineering rules and workflow.
+Keep one authority for each purpose:
+- `AGENTS.md`: engineering rules and workflow.
 - `docs/SPECS.md`: product direction, architecture, and domain contracts.
-- `docs/PROGRESS_MILESTONES.md`: meaningful development outcomes, verification, and active work.
-- `README.md`: concise public overview, current features, setup, and limitations.
-- UI design/reference documents: visual requirements and source evidence.
-- Dedicated plans/audits: detailed evidence for their named initiative; they do not replace the current progress record.
+- `docs/PROGRESS_MILESTONES.md`: meaningful outcomes, verification, and active work.
+- `README.md`: public overview, current features, setup, and limitations.
+- UI reference documents: design requirements and source evidence. Dedicated plans/audits retain initiative detail but do not replace current progress.
 
-Create a milestone only for an independently meaningful product, architecture, or verification outcome. Group small sequential steps, corrections, and related tests under one milestone. Do not create a milestone for every PR, CI attempt, documentation edit, or mechanical extraction. Consolidate historical entries when separate numbers do not represent independent outcomes. Preserve source identifiers, important failures, and evidence when consolidating.
+Create milestones only for independent product, architecture, or verification outcomes. Group related steps, corrections, and tests. Do not create one for every PR, CI attempt, documentation edit, or mechanical extraction. Preserve source identifiers and important failure/evidence history when consolidating; keep the total at 90 records or fewer.
 
-Keep milestone records at 90 or fewer. Record implementation, automated verification, and user-confirmed device testing separately. Never infer device acceptance from CI.
+Record implementation, automated verification, and user-confirmed device testing separately. Update affected authority documents in the same PR. Do not duplicate the same decision, status, or next action across files. Label proposed capabilities clearly.
 
-Update affected authoritative documents in the same PR. Do not copy the same status, decision, or next action into several files. Label proposed and planned capabilities clearly.
-
-Preserve required license and attribution notices. Verify upstream data and media rights before bundling third-party content.
-
+Preserve required license/attribution notices. Verify upstream rights before bundling third-party data or media.
 ## 14. Git and Change Safety
 
 - Work on `berao609/Irminsul-codex` and the intended branch (default: `main`).
