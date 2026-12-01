@@ -76,6 +76,7 @@ import com.irminsul.codex.ui.HoYoLabLoginDialog
 import com.irminsul.codex.integration.security.HoYoLabCredentialStore
 import com.irminsul.codex.integration.security.AssistantProviderCredentialStore
 import com.irminsul.codex.integration.assistant.AssistantProviderSettingsStore
+import com.irminsul.codex.integration.assistant.AssistantProviderSettingsRepositoryImpl
 import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -130,8 +131,14 @@ class MainActivity : ComponentActivity() {
         assistantProviderSettingsViewModel = ViewModelProvider(
             this,
             AssistantProviderSettingsViewModel.Factory(
-                AssistantProviderSettingsStore(applicationContext),
-                AssistantProviderCredentialStore(applicationContext)
+                AssistantProviderSettingsRepositoryImpl(
+                    AssistantProviderSettingsStore(applicationContext),
+                    AssistantProviderCredentialStore(applicationContext)
+                ),
+                AssistantProviderSettingsRepositoryImpl(
+                    AssistantProviderSettingsStore(applicationContext),
+                    AssistantProviderCredentialStore(applicationContext)
+                )
             )
         )[AssistantProviderSettingsViewModel::class.java]
         weaponPassiveViewModel = ViewModelProvider(

@@ -4,10 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.assistant.AssistantProviderConfiguration
-import com.irminsul.codex.integration.assistant.AssistantProviderSettingsStore
-import com.irminsul.codex.integration.security.AssistantProviderCredentialStore
+import com.irminsul.codex.domain.assistant.AssistantProviderSettingsRepository
+import com.irminsul.codex.domain.assistant.AssistantProviderCredentialRepository
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,8 +26,8 @@ data class AssistantProviderSettingsUiState(
 
 /** Owns provider settings and secret-store operations outside Compose. */
 class AssistantProviderSettingsViewModel(
-    private val settingsStore: AssistantProviderSettingsStore,
-    private val credentialStore: AssistantProviderCredentialStore
+    private val settingsRepository: AssistantProviderSettingsRepository,
+    private val credentialRepository: AssistantProviderCredentialRepository
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(AssistantProviderSettingsUiState())
     val uiState: StateFlow<AssistantProviderSettingsUiState> = _uiState.asStateFlow()
@@ -52,14 +51,12 @@ class AssistantProviderSettingsViewModel(
         _uiState.update { it.copy(isSaving = true, message = null, isError = false) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    if (apiKey.isNotBlank()) credentialStore.saveApiKey(configuration.providerId, apiKey)
-                    check(!credentialStore.getApiKey(configuration.providerId).isNullOrBlank()) {
-                        "Enter an API key before enabling this provider."
-                    }
-                    settingsStore.saveConfiguration(configuration)
-                    settingsStore.grantConsent(configuration)
+                if (apiKey.isNotBlank()) credentialRepository.saveApiKey(configuration.providerId, apiKey)
+                check(credentialRepository.hasApiKey(configuration.providerId)) {
+                    "Enter an API key before enabling this provider."
                 }
+                settingsRepository.saveConfiguration(configuration)
+                settingsRepository.grantConsent(configuration)
                 refresh()
                 _uiState.update { it.copy(message = "Provider settings saved. The chat transport is not connected yet.", isError = false) }
             } catch (cancelled: CancellationException) {
@@ -75,7 +72,7 @@ class AssistantProviderSettingsViewModel(
     fun revokeConsent() {
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) { settingsStore.revokeConsent() }
+                settingsRepository.revokeConsent()
                 refresh()
                 _uiState.update { it.copy(message = "AI data-use consent revoked. Provider execution is blocked.", isError = false) }
             } catch (cancelled: CancellationException) {
@@ -89,9 +86,7 @@ class AssistantProviderSettingsViewModel(
     fun clearApiKey() {
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    credentialStore.clearApiKey(AssistantProviderConfiguration.PROVIDER_ID)
-                }
+                credentialRepository.clearApiKey(AssistantProviderConfiguration.PROVIDER_ID)
                 refresh()
                 _uiState.update { it.copy(message = "Saved provider API key cleared.", isError = false) }
             } catch (cancelled: CancellationException) {
@@ -105,17 +100,15 @@ class AssistantProviderSettingsViewModel(
     private fun refresh() {
         viewModelScope.launch {
             try {
-                val loaded = withContext(Dispatchers.IO) {
-                    val configuration = settingsStore.loadConfiguration()
-                    val effective = configuration ?: AssistantProviderConfiguration(
-                        endpoint = AssistantProviderConfiguration.DEFAULT_ENDPOINT, model = ""
-                    )
-                    Triple(
-                        effective,
-                        !credentialStore.getApiKey(AssistantProviderConfiguration.PROVIDER_ID).isNullOrBlank(),
-                        configuration?.let(settingsStore::hasCurrentConsent) == true
-                    )
-                }
+                val configuration = settingsRepository.loadConfiguration()
+                val effective = configuration ?: AssistantProviderConfiguration(
+                    endpoint = AssistantProviderConfiguration.DEFAULT_ENDPOINT, model = ""
+                )
+                val loaded = Triple(
+                    effective,
+                    credentialRepository.hasApiKey(AssistantProviderConfiguration.PROVIDER_ID),
+                    configuration?.let { settingsRepository.hasCurrentConsent(it) } == true
+                )
                 _uiState.update {
                     it.copy(
                         endpoint = loaded.first.endpoint,
@@ -134,15 +127,15 @@ class AssistantProviderSettingsViewModel(
     }
 
     class Factory(
-        private val settingsStore: AssistantProviderSettingsStore,
-        private val credentialStore: AssistantProviderCredentialStore
+        private val settingsRepository: AssistantProviderSettingsRepository,
+        private val credentialRepository: AssistantProviderCredentialRepository
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(AssistantProviderSettingsViewModel::class.java)) {
                 "Unknown ViewModel class: ${modelClass.name}"
             }
-            return AssistantProviderSettingsViewModel(settingsStore, credentialStore) as T
+            return AssistantProviderSettingsViewModel(settingsRepository, credentialRepository) as T
         }
     }
 }
