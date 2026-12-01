@@ -255,7 +255,7 @@ class AssistantToolDispatcher(
             result(
                 call,
                 AssistantToolDispatchStatus.EXECUTION_FAILED,
-                error.message?.takeIf(String::isNotBlank) ?: "The action failed."
+                "The action failed unexpectedly."
             )
         }
     }
