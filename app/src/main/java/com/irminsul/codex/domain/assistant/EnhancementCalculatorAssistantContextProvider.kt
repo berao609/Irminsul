@@ -147,7 +147,7 @@ class EnhancementCalculatorAssistantContextProvider(
                 completed < workingState.materials.size -> AssistantContextDataState.PARTIAL
                 else -> AssistantContextDataState.AVAILABLE
             }
-            if (state == AssistantContextDataState.MISSING) {
+            if (state == AssistantContextDataState.MISSING || state == AssistantContextDataState.UNAVAILABLE) {
                 AssistantContextContribution(
                     section = AssistantContextSection.MATERIAL_INVENTORY,
                     ownerId = FEATURE_ID,
