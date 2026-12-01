@@ -1220,16 +1220,16 @@ For exact security, concurrency, UI, testing, CI, licensing, and Git requirement
 
 This document describes product direction and architecture. It does not claim that all planned components are implemented.
 
-As of the 2026-11-29 milestone record:
-- Account retrieval, selected-section export, normalized models, deterministic diagnostics, Room persistence, secure credential storage, and multiple presentation features exist.
+As of 2026-12-01:
+- Account retrieval, selected-section export, normalized models, deterministic diagnostics, Room persistence, secure credential storage, and multiple presentation features are implemented.
 - The export is not a complete raw API archive or complete account inventory.
 - Candidate progression data is not equivalent to trusted production cost data.
 - Automated community-source collection and trusted game-knowledge publishing are not implemented.
 - Full account-relative investment ranking still depends on missing trusted knowledge and resource inputs.
 - BYOAI provider integration is not complete.
 - The full Account Command Center graph is not complete.
-- UI Batch 10 is planned, not implemented.
-- Agent Reliability implementation is paused.
+- UI Revamp Batch 10 is approved but not yet implemented.
+- Agent Reliability Phases 1 and 2 are merged; Phase 3 has initial Compose coverage but remains incomplete and paused.
 
 Recheck current source, tests, branch, CI, and device evidence before implementation decisions. Use PROGRESS_MILESTONES.md for detailed status.
 
@@ -1237,30 +1237,7 @@ Recheck current source, tests, branch, CI, and device evidence before implementa
 
 ## 22. Implementation workflow and change reporting
 
-Follow AGENTS.md for repository inspection, scope, risk classification, implementation, testing, and Git authorization.
-
-For each task:
-1. Identify the relevant architecture and acceptance criteria.
-2. Inspect the current source and directly affected tests/configuration.
-3. Confirm existing behavior and dependencies.
-4. Define the smallest coherent scope.
-5. Preserve existing data and architecture boundaries.
-6. Add regression tests for corrected behavior.
-7. Run relevant tests and CI.
-8. Perform physical-device verification when runtime behavior changes.
-9. Report exact changes and unverified work.
-
-Reports must distinguish:
-- Designed.
-- Edited.
-- Built.
-- Automated tests passed.
-- CI passed.
-- Device-verified.
-- Committed.
-- Pushed.
-
-A successful build does not prove runtime correctness. CI does not prove physical-device behavior. A local edit is not a commit or push.
+Follow AGENTS.md for repository inspection, implementation workflow, risk classification, testing, CI, and Git authorization. This specification does not maintain a parallel task checklist. Record implementation and verification evidence in PROGRESS_MILESTONES.md.
 
 ---
 
