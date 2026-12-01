@@ -204,14 +204,14 @@ The unified theme system supports semantic Light and Dark palettes and four time
 - Atmosphere identity may be represented by the resolved state and later by additional semantic tokens only when supported by new evidence or an approved design decision.
 - Keep Genshin identity colors (rarity, elements, regions, and mode identity) semantically stable across all palette families.
 
-The Light/Dark semantic values are recorded in §5.1. The approved mapping does not itself authorize application implementation; Phase 1 must still pass its complete specification review and exit gate.
+The Light/Dark semantic values are recorded in §5.1. The approved mapping is part of the completed Phase 1 design specification.
 
 ## 6. Typography and Data Presentation
 
 - Use the existing shared theme and typography roles. If available and licensing permits, Plus Jakarta Sans or Inter may be used as the primary sans-serif; inspect the actual assets and setup before assuming availability. Do not bundle a font without license and repository-asset verification.
 - JetBrains Mono is reserved for UIDs, copyable codes, and raw technical data such as JSON. Do not use it for general UI labels or prose.
 - The captured native scale is 1 gpx coefficient = 1 sp. Common observed sizes are 8, 9, 10, 12, 14, 16, 18, 20, and 22 sp; weights are 400, 500, 600, and 700. These are source values, not a mandate to use every size as a global style.
-- Proposed shared role mapping for implementation review: display 22sp/700; screen title 20sp/600; secondary title 18sp/600; section title 16sp/600; body 14sp/400; supporting body 12sp/400; compact label 10sp/500. 8–9sp is reserved for dense reference-backed metadata only and must remain legible at user text scaling. This role mapping is a New design proposal, not a directly observed HoYoLAB style table.
+- Approved shared role mapping (owner approval 2026-12-01): display 22sp/700; screen title 20sp/600; secondary title 18sp/600; section title 16sp/600; body 14sp/400; supporting body 12sp/400; compact label 10sp/500. 8–9sp is reserved for dense reference-backed metadata only and must remain legible at user text scaling. This role mapping is a New design decision, not a directly observed HoYoLAB style table.
 - Use tabular numerals for changing or comparable values such as Resin, timers, character stats, artifact values, damage, levels, and record counts when supported by the chosen typeface.
 - Maintain readable hierarchy among display titles, section headings, labels, supporting text, and values. Use contextual line heights and do not force one global line-height ratio.
 - Do not apply arbitrary font sizes repeatedly. Use shared styles for recurring roles; one-off sizes may be used when required by a reference composition.
@@ -452,7 +452,7 @@ The following record consolidates existing reference evidence and approved decis
 | Global accent | HoYoLAB blue #657EF8 for primary actions, active navigation, selection, focus, and links. | Observed |
 | Gold | Retire Archival Gold from global app roles; retain gold for five-star identity and reference-backed Chronicle content. | Observed + approved product decision |
 | Typography source scale | 8, 9, 10, 12, 14, 16, 18, 20, 22sp; weights 400, 500, 600, 700. | Observed |
-| Typography role mapping | Display 22/700; screen title 20/600; secondary title 18/600; section title 16/600; body 14/400; supporting 12/400; compact label 10/500. | New design proposal; subject to owner review |
+| Typography role mapping | Display 22/700; screen title 20/600; secondary title 18/600; section title 16/600; body 14/400; supporting 12/400; compact label 10/500. | New design; owner-approved 2026-12-01 |
 | Spacing | Default 4, 8, 12, 16, 20, 24, 32dp; compact 2, 6, 10dp only when composition requires. Typical page inset 16dp; compact 12/8dp. | Observed coefficients, normalized native scale |
 | Radii | 2, 4, 6, 8, 10, 12, 16, 20dp; large sentinel radius for pills. | Observed |
 | Surface hierarchy | Page background, main surface, elevated surface, control surface, outline; borderless tonal grouping by default. | Observed + inferred Android adaptation |
@@ -516,7 +516,7 @@ Current shell has four destinations (Home, Visuals, Tools, Account) plus the cen
 
 Retain Kotlin/Jetpack Compose as the preferred baseline. The available references are development-time evidence only. No current requirement demonstrates a need for runtime HoYoLAB content, embedded reference pages, remote CSS, or WebView rendering. Keep the app independent of HoYoLAB availability and preserve the existing layered domain/data/integration boundaries unless a measured requirement justifies change.
 
-**Phase 1 review status:** The owner-approved atmosphere mapping is recorded. The palette and source scales are consolidated from existing evidence. Typography role mapping and any new component-level visual choices are proposals for owner review. Phase 1 remains open until the owner reviews this consolidated specification and any unresolved choices are resolved. No application implementation is authorized by this record alone.
+**Phase 1 status:** Owner approved the whole-app design direction, atmosphere mapping, semantic palette baseline, and typography role mapping on 2026-12-01. Reference provenance, destination/behavior inventory, token/component guidance, and implementation baseline are consolidated here and in the reference evidence document. Phase 1 exit gate is closed. Phase 2 may begin; this approval does not authorize application implementation outside the phase scope.
 
 
 **Exit gate:** One approved whole-app design specification, theme model, reference/provenance record, implementation decision, and destination/behavior inventory.
