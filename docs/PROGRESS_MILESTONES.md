@@ -15,7 +15,7 @@ A plan is not implementation. A source change is not a passing test. CI is not p
 
 | Area | Verified state |
 |---|---|
-| Main | `e6039811cdb4affcfb08c6eea5116df38a610d27` (documentation alignment commit; Build Debug APK #1799 and CodeQL for this exact head are pending). |
+| Main | Last verified implementation baseline `317fffaf2893d1370c52d4023ee9776db5c1980e` (Build Debug APK #1796 and CodeQL #326 passed); subsequent commits are documentation-only and their latest CI is pending. |
 | Agent Reliability PR #19 | Merged. Build #1609 and CodeQL #138 passed on the reconciled PR head. |
 | Agent Reliability Phase 2 | Completed and merged. |
 | Agent Reliability Phase 3 | Incomplete. Character Showcase roster selection/detail Compose coverage is the next target. See Milestone 121 and the unchanged initiative plan. |
