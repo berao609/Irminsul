@@ -125,6 +125,24 @@ class AssistantToolRuntimeTest {
     }
 
     @Test
+    fun consequentialToolWithoutSpecificPreviewFailsClosed() {
+        var executions = 0
+        val result = dispatcher(
+            risk = AssistantToolRisk.CONSEQUENTIAL,
+            handler = object : AssistantToolHandler {
+                override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                    executions++
+                    return AssistantToolExecutionOutcome.Success("changed")
+                }
+            }
+        ).dispatch(call(), allowedPolicy())
+
+        assertEquals(AssistantToolDispatchStatus.INVALID_TOOL_CONFIGURATION, result.status)
+        assertEquals(0, executions)
+        assertNull(result.confirmationSummary)
+    }
+
+    @Test
     fun approvedConfirmationExecutesOnlyTheMatchingCallAndRevalidatesState() {
         var validations = 0
         var executions = 0
