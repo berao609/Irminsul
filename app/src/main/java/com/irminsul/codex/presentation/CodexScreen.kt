@@ -248,7 +248,6 @@ internal fun CodexScreen(
         navigationState = navigationState.back()
     }
 
-    val isFullScreenDestination = navigationState.isFullScreenDestination
     val currentRouteKey = when (selectedTab) {
         CodexTab.HOME -> navigationState.homeStack.joinToString("|") { it.name }
         CodexTab.VISUALS -> navigationState.visualsStack.joinToString("|") { it.name }
