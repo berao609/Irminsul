@@ -2,12 +2,12 @@ package com.irminsul.codex.presentation
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -59,6 +59,7 @@ class CodexBottomNavigationBarTest {
                 .fetchSemanticsNodes().size
         )
     }
+
     @Test
     fun primaryScreenHeaderProvidesContextualAiAction() {
         var openedAiAssistant = false
@@ -81,8 +82,6 @@ class CodexBottomNavigationBarTest {
             assertEquals(true, openedAiAssistant)
         }
     }
-
-}
 
     @Test
     fun expandedCharacterDetailsHidesPrimaryNavigation() {
@@ -144,4 +143,4 @@ class CodexBottomNavigationBarTest {
         composeRule.onNodeWithText("Tools").assertIsDisplayed().assertIsSelected()
         composeRule.onNodeWithText("Account").assertIsDisplayed()
     }
-
+}
