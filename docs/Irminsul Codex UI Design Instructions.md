@@ -377,7 +377,7 @@ The target is a coherent whole-app HoYoLAB-style Genshin companion with Battle C
 
 ## 16. HoYoLAB Experience Modernization
 
-**Status:** Approved whole-app redesign. Documentation alignment is in progress; implementation has not started.
+**Status:** Whole-app redesign approved. Phase 1 direction and appearance model approved by the project owner on 2026-12-01. Phase 1 specification recording is in progress; application implementation has not started.
 
 **Scope:** Redesign the complete Irminsul Codex experience: app shell, navigation, Home, Visuals/Battle Chronicle, Enhancement Calculator and other tools, Account, and Settings. Existing layouts, components, navigation behavior, architecture, and implementation technology may change where a clear design or functional benefit justifies it.
 
@@ -391,6 +391,18 @@ The target is a coherent whole-app HoYoLAB-style Genshin companion with Battle C
 **Reference provenance:** Label important design properties as (1) directly observed in a reference, (2) inferred from incomplete evidence, or (3) newly designed for Irminsul. The reference set is incomplete; do not claim full CSS cascade, runtime, responsive, or interaction recovery. Reasonable design decisions are allowed where evidence is missing, but must not be represented as extracted facts. Never fabricate account values, game facts, material costs, or source-backed behavior.
 
 **Implementation choice:** Kotlin/Compose is the current baseline and preferred starting point, not a hard requirement. Evaluate native, hybrid, WebView, or another suitable approach when justified. Compare fidelity, Android UX/accessibility, security, privacy, data boundaries, performance, lifecycle, offline behavior, maintainability, dependencies, and complexity. Select the simplest approach that meets the outcome. No runtime dependency on HoYoLAB is assumed or required; any such dependency must be explicitly justified and pass security/reliability review.
+
+**Phase 1 approval record (2026-12-01):**
+- **Scope and authority:** Approved whole-app scope and reference hierarchy above. HoYoLAB governs global visual/interaction language; Battle Chronicle governs applicable account/game-mode composition; Calculator captures govern calculator workflows; Android governs platform adaptation.
+- **Provenance:** Every important design property is labelled Observed, Inferred, or New design. The existing evidence limits in `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md` remain binding; selector coverage is not runtime CSS proof.
+- **Implementation decision:** Retain Kotlin/Jetpack Compose as the preferred implementation baseline. No evidence currently justifies hybrid/WebView or a production dependency on HoYoLAB. Re-evaluate only for a concrete requirement and documented trade-off.
+- **Theme architecture:** One semantic theme system. It contains Light and Dark palettes plus four time-adaptive atmospheres (Dawn, Day, Sunset, Night). These are variants in one token system, not separate design systems. Genshin rarity, element, region, and mode identity colors retain their meaning across themes.
+- **Appearance modes:** System (default) follows Android appearance; Light and Dark are manual overrides; Time-adaptive is an optional mode driven by device-local time.
+- **Time-adaptive boundaries:** Dawn 05:00–07:00; Day 07:00–17:00; Sunset 17:00–19:00; Night 19:00–05:00. Re-evaluate at app launch and resume, update at the next boundary while active, and respond to local-time/time-zone changes.
+- **Theme details still to specify:** Exact semantic palette values and how each time atmosphere relates to the Light/Dark palette pair must be defined in the Phase 1 design-system record before implementation. Do not infer this mapping.
+- **Verified destination inventory:** Current source has Home, Visuals, Tools, and Account destinations, plus a centered AI entry action. Settings is not a standalone destination. Phase 2 must deliberately review the current arrangement and the older M54 three-destination decision; neither is automatically binding for the redesigned shell.
+- **Current behavior inventory:** Home owns profile/account overview, Daily Note, and dashboard content; Visuals owns Chronicle and account-analysis views; Tools owns Calculator and lineup sandbox; Account owns HoYoLAB account/session and export workflows. Real-Time Notes remain Home-only. See the source inventory and existing data contracts before changing behavior.
+- **Phase 1 status:** Direction and appearance model are approved. Close Phase 1 only after the detailed semantic token/component specification, reference-to-destination provenance map, and complete destination/behavior inventory are recorded and reviewed. No app implementation is authorized by this approval alone.
 
 ### Phase 1 — Reference and Design-System Reconstruction
 - Reconcile all available HoYoLAB global, Battle Chronicle, and Calculator evidence.
