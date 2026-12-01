@@ -666,7 +666,7 @@ This section records dependencies, not a separate task list. Current work and ne
 Do not resume paused initiatives or implement proposed capabilities without user authorization.
 
 
-## 18. Acceptance criteria by capability
+## 14. Acceptance criteria by capability
 
 | Capability | Acceptance criteria |
 |---|---|
@@ -690,7 +690,7 @@ Acceptance criteria apply when a capability is implemented. A roadmap entry is n
 
 ---
 
-## 19. Open architectural decisions
+## 15. Open architectural decisions
 
 These decisions remain deferred unless a later approved decision resolves them.
 
