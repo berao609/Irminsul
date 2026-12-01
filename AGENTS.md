@@ -43,7 +43,7 @@ Read `AGENTS.md` first. Then read only the repository files required for the act
 - **All tasks:** Inspect the exact source files, tests, and config files that the change can affect. Check the current branch and recent commits before editing.
 - **Product behavior or UI:** Read the relevant `README.md` sections for implemented behavior, navigation, and limits. Read `docs/Irminsul Codex UI Design Instructions.md` for UI rules. Read `docs/SPECS.md` when the task changes agreed product behavior, architecture, data ownership, privacy, or technical boundaries.
 - **Architecture or data models:** Read the relevant sections of `docs/SPECS.md` and the affected domain, data, and presentation source and tests.
-- **Active milestones or UI batches:** Read the relevant entries in `docs/PROGRESS_MILESTONES.md`, `docs/UI_IMPLEMENTATION_BATCHES.md`, and the active audit or plan.
+- **Active milestones or UI batches:** Read the relevant entries in `docs/PROGRESS_MILESTONES.md`, the applicable sections of `docs/Irminsul Codex UI Design Instructions.md`, and the active initiative plan. The milestone record and UI design instructions are the current sources for UI batches.
 - **Build, dependencies, or CI:** Inspect `app/build.gradle.kts`, `gradle/libs.versions.toml`, `settings.gradle.kts`, and the affected `.github/workflows/` file. Verify dependency usage before adding, updating, or removing packages.
 - **Versioning, signing, or releases:** Read `version.properties` and `RELEASE_PROCESS.md` before making changes.
 - **Narrow bug fixes or isolated refactors:** Read only the affected source, tests, and directly relevant docs. Do not load unrelated specifications or full milestone history.
