@@ -553,7 +553,7 @@ The project owner approved the whole-app modernization direction and Phase 1 app
 - The current AI entry and chat shell do not imply that provider setup, message sending, context transport, or AI responses are active.
 - Real-Time Notes remain Home-only. Existing roster decisions remain: no rarity filter, no user-controlled sorting, newest-first release order.
 
-This approved direction does not claim that Phase 1's detailed token/component specification or implementation is complete. Phase 1 must close its documented exit gate before Phase 2 implementation begins.
+Phase 1's detailed token/component specification and design exit gate were completed and owner-approved on 2026-12-01. Phase 2 shell implementation is underway on `main`; initial source commit `9c6fa7a13667e39ded0cc2d2d4ccfbce11b40539` introduces saveable independent tab stacks, nested-route state restoration, shared Back handling, four equal navigation items, and contextual AI app-bar actions. Build Debug APK #1663 and CodeQL #193 are pending on that source baseline; the saver test was corrected in `5ad619361f7907ff60507f3b1776b4b7b83447ad` and requires verification.
 
 ### 3.23 M56 local account-analysis restoration
 
@@ -670,7 +670,7 @@ Full account-relative investment, farming, pull, and resource optimization requi
 
 ## 10. BYOAI and Context-Aware Assistant
 
-The intended AI experience lets users configure a provider and invoke an assistant from the active app workflow. The assistant must understand the user's current working state, not only stored account data. It is an on-demand assistant, hidden by default; its exact in-app invocation affordance is a Phase 2 shell decision.
+The intended AI experience lets users configure a provider and invoke an assistant from the active app workflow. The assistant must understand the user's current working state, not only stored account data. It is an on-demand assistant, hidden by default, invoked through the owner-approved screen-aware app-bar or feature-owned contextual affordance.
 
 ### 10.1 Context architecture
 
@@ -730,7 +730,7 @@ This section records dependencies, not a separate task list. Current work and ne
 | Progression costs | Candidate character/weapon data exists; no trusted source is approved for production cost ingestion. |
 | BYOAI | Entry-point shell only; provider workflow not implemented. |
 | Account Command Center | Home and Visuals surfaces exist; full relationship explorer and proactive experience remain planned. |
-| UI modernization | Whole-app HoYoLAB Experience Modernization approved; documentation baseline is being aligned. Implementation has not started. See the active initiative in `docs/PROGRESS_MILESTONES.md` and the phase authority in UI Design Instructions. |
+| UI modernization | Whole-app HoYoLAB Experience Modernization approved; Phase 1 complete and Phase 2 shell implementation underway. Latest source commit `9c6fa7a13667e39ded0cc2d2d4ccfbce11b40539`; CI pending. See `docs/PROGRESS_MILESTONES.md` and UI Design Instructions. |
 | Agent Reliability | Phase 1 and Phase 2 completed and merged in PR #19. Phase 3 is paused and incomplete; see Milestone 121 and the unchanged initiative plan. |
 
 Do not resume paused initiatives or implement proposed capabilities without user authorization.
