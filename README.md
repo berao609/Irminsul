@@ -110,15 +110,17 @@ Screenshots will be added as the application interface develops.
 
 | Component | Version |
 |---|---|
-| Android Gradle Plugin | 8.5.0 |
-| Kotlin | 2.0.0 |
-| Compile SDK | 34 |
-| Target SDK | 34 |
+| Android Gradle Plugin | 9.3.1 |
+| Kotlin | 2.4.21 |
+| Compose BOM | 2026.11.01 |
+| KSP | 2.3.12 |
+| Compile SDK | 37.1 |
+| Target SDK | 36 |
 | Minimum SDK | 26 |
 | OkHttp | 4.12.0 |
-| Kotlin Coroutines | 1.8.1 |
+| Kotlin Coroutines | 1.11.0 |
 | Java for CI | 17 |
-| Gradle in CI | 8.14.8 |
+| Gradle Wrapper / CI | 9.7.0 |
 
 ---
 
