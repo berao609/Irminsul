@@ -128,17 +128,15 @@ class MainActivity : ComponentActivity() {
                 inventoryStore = materialInventoryStore
             )
         )[EnhancementCalculatorViewModel::class.java]
+        val assistantProviderSettingsRepository = AssistantProviderSettingsRepositoryImpl(
+            AssistantProviderSettingsStore(applicationContext),
+            AssistantProviderCredentialStore(applicationContext)
+        )
         assistantProviderSettingsViewModel = ViewModelProvider(
             this,
             AssistantProviderSettingsViewModel.Factory(
-                AssistantProviderSettingsRepositoryImpl(
-                    AssistantProviderSettingsStore(applicationContext),
-                    AssistantProviderCredentialStore(applicationContext)
-                ),
-                AssistantProviderSettingsRepositoryImpl(
-                    AssistantProviderSettingsStore(applicationContext),
-                    AssistantProviderCredentialStore(applicationContext)
-                )
+                assistantProviderSettingsRepository,
+                assistantProviderSettingsRepository
             )
         )[AssistantProviderSettingsViewModel::class.java]
         weaponPassiveViewModel = ViewModelProvider(

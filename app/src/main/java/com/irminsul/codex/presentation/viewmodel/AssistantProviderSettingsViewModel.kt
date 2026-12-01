@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 data class AssistantProviderSettingsUiState(
     val endpoint: String = AssistantProviderConfiguration.DEFAULT_ENDPOINT,

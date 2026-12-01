@@ -27,7 +27,7 @@ data class AssistantProviderConfiguration(
         const val MAX_ENDPOINT_LENGTH = 2048
         const val MAX_MODEL_LENGTH = 128
         private val HTTPS_ENDPOINT_PATTERN = Regex(
-            """^https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~!        const val MAX_MODEL_LENGTH = 128'()*+,;=:@%/-]*)?$""",
+            """^https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~!&'()*+,;=:@%/-]*)?$""",
             RegexOption.IGNORE_CASE
         )
     }
