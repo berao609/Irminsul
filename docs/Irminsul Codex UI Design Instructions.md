@@ -141,8 +141,9 @@ Use the blue accent for primary actions, active navigation, selected controls, f
 ### 5.2 Theme Behavior and Surface Hierarchy
 
 - The current app renders a fixed Light appearance. This is an implementation fact, not a target-state restriction.
-- Centralize semantic Light and Dark palettes and evaluate the four time-adaptive atmospheres as coordinated theme states, not separate design systems.
-- Define whether manual theme selection, system-following behavior, or time-adaptive behavior is exposed during Phase 1; do not assume a selector or preference workflow without a documented decision.
+- The approved appearance modes are System (default), Light, Dark, and optional Time-adaptive. Their behavior is specified in §5.6.
+- Use one semantic token system with a Light and Dark palette family. Dawn/Day select the Light family; Sunset/Night select the Dark family. Do not create four independent palettes.
+- Atmosphere-specific color deltas are not yet evidenced or approved. Until separately specified, each atmosphere uses its mapped Light/Dark palette without invented tint changes.
 - Use tonal separation to distinguish page background, content surface, elevated content, and interactive controls. Do not outline every surface.
 - Use the smallest surface treatment that communicates grouping, elevation, or interaction.
 - Preserve contextual imagery, gradients, and screen-specific treatments when they are part of the Battle Chronicle or game-mode reference.
@@ -174,20 +175,45 @@ Gold remains valid where it carries Genshin meaning or is part of a faithful con
 
 ### 5.6 Theme states and time adaptation
 
-The unified theme system supports semantic Light and Dark palettes and evaluates four time-adaptive atmospheres inspired by Genshin Impact's loading-screen atmosphere: dawn, day, sunset, and night.
+The unified theme system supports semantic Light and Dark palettes and four time-adaptive atmospheres inspired by Genshin Impact's loading-screen atmosphere. The project owner approved this mapping on 2026-12-01:
 
-- Treat the four atmospheres as variants in one semantic theme system, not four independent design systems.
-- Define local-time boundaries, transition behavior, launch/resume refresh, and next-boundary updates during Phase 1.
-- Keep game-identity colors (rarity, elements, regions, and mode identity) semantically stable across themes.
-- Keep the resolver deterministic and independently testable before UI integration.
-- Manual theme selection and system-following behavior remain design decisions for Phase 1; do not invent a preference workflow.
+| Atmosphere | Device-local time | Palette family |
+|---|---|---|
+| Dawn | 05:00–07:00 | Light |
+| Day | 07:00–17:00 | Light |
+| Sunset | 17:00–19:00 | Dark |
+| Night | 19:00–05:00 | Dark |
+
+**Appearance modes**
+- **System (default):** Follow Android's current Light/Dark appearance. Use the neutral Day atmosphere label; do not apply time-based switching.
+- **Light:** Force the Light palette family. Use the Day atmosphere label; do not apply time-based switching.
+- **Dark:** Force the Dark palette family. Use the Night atmosphere label; do not apply time-based switching.
+- **Time-adaptive:** Select the atmosphere and mapped palette family from device-local time using the table above.
+
+**Lifecycle and resolver requirements**
+- Re-evaluate on app launch and resume.
+- While active, schedule the next transition at 07:00, 17:00, 19:00, or 05:00 local time as applicable.
+- Recalculate immediately when the device clock, date, or time zone changes.
+- Use the device-local time zone; do not hardcode UTC or the Philippines time zone.
+- Keep the resolver deterministic and independently testable. Inject a clock/time source for tests.
+- At exact boundary times, the new interval is active: Dawn begins at 05:00, Day at 07:00, Sunset at 17:00, and Night at 19:00.
+- Manual modes do not switch palette family at time boundaries.
+
+**Palette constraints**
+- Dawn and Day currently share the approved Light palette; Sunset and Night share the approved Dark palette. No separate numeric atmosphere tint values have been approved. Do not invent them.
+- Atmosphere identity may be represented by the resolved state and later by additional semantic tokens only when supported by new evidence or an approved design decision.
+- Keep Genshin identity colors (rarity, elements, regions, and mode identity) semantically stable across all palette families.
+
+The Light/Dark semantic values are recorded in §5.1. The approved mapping does not itself authorize application implementation; Phase 1 must still pass its complete specification review and exit gate.
 
 ## 6. Typography and Data Presentation
 
-- Use the existing shared theme and typography roles. If available and licensing permits, Plus Jakarta Sans or Inter may be used as the primary sans-serif; inspect the actual assets and setup before assuming availability.
+- Use the existing shared theme and typography roles. If available and licensing permits, Plus Jakarta Sans or Inter may be used as the primary sans-serif; inspect the actual assets and setup before assuming availability. Do not bundle a font without license and repository-asset verification.
 - JetBrains Mono is reserved for UIDs, copyable codes, and raw technical data such as JSON. Do not use it for general UI labels or prose.
+- The captured native scale is 1 gpx coefficient = 1 sp. Common observed sizes are 8, 9, 10, 12, 14, 16, 18, 20, and 22 sp; weights are 400, 500, 600, and 700. These are source values, not a mandate to use every size as a global style.
+- Proposed shared role mapping for implementation review: display 22sp/700; screen title 20sp/600; secondary title 18sp/600; section title 16sp/600; body 14sp/400; supporting body 12sp/400; compact label 10sp/500. 8–9sp is reserved for dense reference-backed metadata only and must remain legible at user text scaling. This role mapping is a New design proposal, not a directly observed HoYoLAB style table.
 - Use tabular numerals for changing or comparable values such as Resin, timers, character stats, artifact values, damage, levels, and record counts when supported by the chosen typeface.
-- Maintain readable hierarchy among display titles, section headings, labels, supporting text, and values.
+- Maintain readable hierarchy among display titles, section headings, labels, supporting text, and values. Use contextual line heights and do not force one global line-height ratio.
 - Do not apply arbitrary font sizes repeatedly. Use shared styles for recurring roles; one-off sizes may be used when required by a reference composition.
 - Preserve high information density when the reference calls for it, but do not allow text, labels, or stats to become cramped or unreadable.
 - Shorten UI copy. Helper text should be brief. Put detailed technical explanations behind a deliberate information affordance when they are not essential to the task.
@@ -214,10 +240,11 @@ Do not add icon dependencies without compatibility, maintenance, licensing, and 
 
 ### 8.1 Spacing
 
-Use the established 4dp/8dp spacing family (4, 8, 12, 16, 20, 24, 32dp) as the default. Reference composition may justify deliberate deviations. Do not distort proportions to force every gap into the scale.
+Use the established 4dp/8dp spacing family (4, 8, 12, 16, 20, 24, 32dp) as the default. The reference also contains compact 2, 6, and 10dp coefficients; use them only where a specific composition supports them. Typical page insets are 16dp, with compact 12dp/8dp variants; common gaps are 4dp/8dp/12dp and section spacing is 16–24dp. Navigation icons are commonly 24dp. These are reference-derived baselines, not rigid geometry. Do not distort proportions to force every gap into the scale.
 
 ### 8.2 Radii and Shape
 
+- The observed radius family is 2, 4, 6, 8, 10, 12, 16, and 20dp; pills use a large sentinel radius. Use this as a shared scale, selecting by component context rather than assigning every value a use by default.
 - Keep related control shapes consistent.
 - Apply the concentric-radius principle to genuinely nested surfaces: innerRadius = outerRadius - padding when it produces a coherent result.
 - This is not a requirement to nest surfaces. Avoid unnecessary container nesting.
@@ -411,6 +438,86 @@ The target is a coherent whole-app HoYoLAB-style Genshin companion with Battle C
 - Define theme mode behavior, local-time boundaries, transitions, launch/resume refresh, and next-boundary handling.
 - Record observed, inferred, and newly designed properties; identify unresolved evidence and design decisions.
 - Evaluate implementation approaches and document any architecture/technology change with its measurable benefit and trade-offs.
+
+
+### Phase 1 consolidated design specification (2026-12-01)
+
+The following record consolidates existing reference evidence and approved decisions. Provenance labels apply to each row: **Observed** means supported by captured HoYoLAB HTML/CSS or screenshot evidence; **Inferred** means a reasoned translation where direct evidence is incomplete; **New design** means an Irminsul decision not claimed as a HoYoLAB observation.
+
+#### Global design-system baseline
+
+| Area | Specification | Provenance / status |
+|---|---|---|
+| Light/Dark palette | Use the exact semantic roles and values in §5.1 as the initial global baseline. | Observed calculator palette, consolidated as global starting tokens |
+| Global accent | HoYoLAB blue #657EF8 for primary actions, active navigation, selection, focus, and links. | Observed |
+| Gold | Retire Archival Gold from global app roles; retain gold for five-star identity and reference-backed Chronicle content. | Observed + approved product decision |
+| Typography source scale | 8, 9, 10, 12, 14, 16, 18, 20, 22sp; weights 400, 500, 600, 700. | Observed |
+| Typography role mapping | Display 22/700; screen title 20/600; secondary title 18/600; section title 16/600; body 14/400; supporting 12/400; compact label 10/500. | New design proposal; subject to owner review |
+| Spacing | Default 4, 8, 12, 16, 20, 24, 32dp; compact 2, 6, 10dp only when composition requires. Typical page inset 16dp; compact 12/8dp. | Observed coefficients, normalized native scale |
+| Radii | 2, 4, 6, 8, 10, 12, 16, 20dp; large sentinel radius for pills. | Observed |
+| Surface hierarchy | Page background, main surface, elevated surface, control surface, outline; borderless tonal grouping by default. | Observed + inferred Android adaptation |
+| Motion | Restrained transitions; typical 150–250ms when motion clarifies state. | New design guidance |
+| Touch/accessibility | Comfortable Android touch targets, semantic labels, text scaling, and reachable controls. | Android platform requirement |
+| Common components | Headers, tabs, segmented controls, buttons, inputs, selection states, sheets/dialogs, progress rows, compact data rows, expandable sections, and material summaries. | Observed patterns, adapted natively |
+| Component dimensions | Use source proportions where evidence exists; use Android accessibility dimensions where the web capture does not establish a safe touch size. Do not invent fixed heights globally. | Inferred |
+
+The detailed palette table remains authoritative in §5.1. Typography, spacing, radii, component and motion rules remain authoritative in §§6–11. This consolidation does not create a parallel token namespace.
+
+#### Atmosphere mapping (owner-approved)
+
+| Atmosphere | Local interval | Palette family |
+|---|---|---|
+| Dawn | 05:00–07:00 | Light |
+| Day | 07:00–17:00 | Light |
+| Sunset | 17:00–19:00 | Dark |
+| Night | 19:00–05:00 | Dark |
+
+Appearance modes, lifecycle behavior, exact boundary semantics, and the prohibition on invented atmosphere tint values are specified in §5.6.
+
+#### Reference-to-destination provenance
+
+| Destination / area | Reference evidence | Provenance and limits |
+|---|---|---|
+| Global shell, typography, controls, palette | Shared CSS docs/m_55ae43ba.css, calculator CSS, captured calculator/Chronicle chrome | Observed where selectors and captures support it; shell details absent from captures are Inferred/New design |
+| Home | No direct Home capture | New design using existing Home content and shared global language; do not claim Chronicle evidence specifies Home |
+| Visuals: account overview | docs/battle-chro.html | Observed composition; dynamic account values and unsupported fields must remain absent/unknown |
+| Visuals: character roster | docs/char-roster.html | Observed four-column portrait grid and element indicators; current product decisions remove rarity filtering and user sorting |
+| Visuals: character detail | docs/char-view.html | Observed artwork-led composition, selector, identity/progression, stats, weapon, artifacts, talents, constellations |
+| Visuals: World Exploration | docs/explo.html | Observed overview carousel and region detail hierarchy; region progress must be account-backed |
+| Visuals: Spiral Abyss | docs/abyss.html | Observed mode-specific composition; only source-backed records and fields |
+| Visuals: Imaginarium Theater | docs/theater.html | Observed mode-specific composition; only source-backed records and fields |
+| Visuals: Stygian Onslaught | docs/stygian.html | Observed mode-specific composition; retain summary-only presentation where source data is limited |
+| Tools: calculator home | docs/calc-home.html | Observed calculator entry and task hierarchy |
+| Tools: character selection/materials | docs/calc-char-select.html, docs/calc-char-matts.html | Observed selection and material presentation; do not restore obsolete controls automatically |
+| Tools: weapon selection/materials | docs/calc-weap-select.html, docs/weap-calc-matts.html | Observed selection and material presentation |
+| Tools: Lineup Simulator | No direct HoYoLAB capture | New Irminsul tool design; preserve its four-character sandbox semantics unless revised |
+| Account and authentication/export | No direct matching capture | Inferred/New design based on existing account workflows and Android security requirements |
+| Settings and appearance preferences | No direct capture | New design; use Android conventions and the approved appearance contract |
+| Center AI entry/sheet | No direct matching capture; current feature is a UI shell | New design; do not imply provider setup, sending, or responses are implemented |
+
+The seven-page screenshot set is not present in the current repository tree; use the HTML/CSS evidence and preserve the limitations in docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md. Selector coverage is not computed-style or runtime proof.
+
+#### Verified current destination and behavior inventory
+
+This inventory describes the current source baseline, not the approved future navigation arrangement. Phase 2 may reorganize destinations but must account for these behaviors explicitly.
+
+| Current destination / entry | Existing behavior and content | Important constraints |
+|---|---|---|
+| Home | Account profile/overview, Daily Note, Resin information, Visual Dashboard/account intelligence | Real-Time Notes remain Home-only; preserve cache/freshness/error distinctions |
+| Visuals | Account/Chronicle overview, character roster and details, weapon roster, World Exploration, Spiral Abyss, Imaginarium Theater, Stygian Onslaught, Account Analysis | Use supported account payloads only; preserve newest-first roster order; no rarity filter or user sorting |
+| Tools | Enhancement Calculator and four-character Lineup Simulator | Calculator uses automatic catalogue lookup and deterministic calculations; candidate costs remain labelled; no manual material entry as a substitute for missing lookup data |
+| Account | HoYoLAB sign-in, credential management, account info, account data export preview/save, sign-out | Credentials remain protected; account switch/sign-out must clear prior-account state and prevent late results crossing account boundaries |
+| Center AI action | Opens a bottom sheet / entry surface | UI shell only; no functioning provider configuration, send, or response workflow is claimed |
+| Settings | No standalone destination or general appearance preference system in current source | Future surface; do not claim existing theme preference persistence |
+
+Current shell has four destinations (Home, Visuals, Tools, Account) plus the centered AI action. Historical M54 three-destination documentation is not binding. Phase 2 decides the final structure. Do not create a fake route for reserved navigation space.
+
+#### Implementation approach
+
+Retain Kotlin/Jetpack Compose as the preferred baseline. The available references are development-time evidence only. No current requirement demonstrates a need for runtime HoYoLAB content, embedded reference pages, remote CSS, or WebView rendering. Keep the app independent of HoYoLAB availability and preserve the existing layered domain/data/integration boundaries unless a measured requirement justifies change.
+
+**Phase 1 review status:** The owner-approved atmosphere mapping is recorded. The palette and source scales are consolidated from existing evidence. Typography role mapping and any new component-level visual choices are proposals for owner review. Phase 1 remains open until the owner reviews this consolidated specification and any unresolved choices are resolved. No application implementation is authorized by this record alone.
+
 
 **Exit gate:** One approved whole-app design specification, theme model, reference/provenance record, implementation decision, and destination/behavior inventory.
 
