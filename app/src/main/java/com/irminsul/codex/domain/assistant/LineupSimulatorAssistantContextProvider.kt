@@ -27,10 +27,10 @@ class LineupSimulatorAssistantContextProvider(
             is DataValue.Stale -> value.value
             else -> emptyList()
         }
-        val normalizedIds = selectedCharacterIds.distinct().take(MAX_TEAM_SIZE)
-        val selectedIds = normalizedIds.filter { id -> characters.any { it.id == id } }
-        val unresolvedIds = normalizedIds.filterNot { it in selectedIds }
-        val selectedNames = selectedIds.mapNotNull { id ->
+        val selectedIds = selectedCharacterIds.distinct().take(MAX_TEAM_SIZE)
+        val resolvedIds = selectedIds.filter { id -> characters.any { it.id == id } }
+        val unresolvedIds = selectedIds.filterNot { it in resolvedIds }
+        val selectedNames = resolvedIds.mapNotNull { id ->
             characters.firstOrNull { it.id == id }?.name
         }
 
