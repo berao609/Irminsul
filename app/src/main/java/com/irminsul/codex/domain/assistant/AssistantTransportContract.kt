@@ -52,8 +52,8 @@ data class AssistantTransportRequest(
         val containsToolCalls = messages.any {
             it is AssistantConversationMessage.Assistant && it.toolCalls.isNotEmpty()
         }
-        require(!containsToolCalls || (maxToolCalls > 0 && tools.isNotEmpty())) {
-            "Tool calls are not allowed without registered tools and a positive limit."
+        require(!containsToolCalls || tools.isNotEmpty()) {
+            "Tool-call history requires the registered tool definitions."
         }
         require(messages.last() is AssistantConversationMessage.User ||
             messages.last() is AssistantConversationMessage.ToolResult) {
