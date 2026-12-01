@@ -19,7 +19,7 @@ Account synchronization supports the product. JSON export is optional. AI is int
 - **Optional JSON export:** versioned selected-section account data saved through Android's document picker.
 - **AI entry point:** a chat-style bottom sheet shell. Provider configuration and AI responses are not active features yet.
 
-The current implementation uses Home, Visuals, Tools, and Account navigation with a centered AI action and a fixed Light appearance. These are current-state facts, not locked redesign requirements. The approved HoYoLAB Experience Modernization will review the entire shell, navigation, all destinations, and a unified Light/Dark/time-adaptive theme system.
+The current implementation uses four equal Home, Visuals, Tools, and Account navigation items. The AI sheet is opened from contextual app-bar actions on ordinary screens; expanded Character Details hides both the bottom bar and AI action. The shell uses a saveable independent-stack navigation model. The approved HoYoLAB Experience Modernization is implementing the wider redesign in phases; the unified Light/Dark/time-adaptive theme system remains pending.
 
 ### Important behavior
 
