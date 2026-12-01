@@ -2,6 +2,7 @@ package com.irminsul.codex.integration.assistant
 
 import com.irminsul.codex.domain.assistant.*
 import com.irminsul.codex.domain.model.StructuredData
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
@@ -153,7 +154,7 @@ class OpenAiCompatibleAssistantTransportTest {
     @Test
     fun cancellationCancelsInFlightHttpCall() = runBlocking {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
-        val pending = async { transport.send(request()) }
+        val pending = async(Dispatchers.IO) { transport.send(request()) }
         assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
         pending.cancelAndJoin()
         assertTrue(pending.isCancelled)

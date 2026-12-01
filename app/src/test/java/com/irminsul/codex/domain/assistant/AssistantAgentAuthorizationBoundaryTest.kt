@@ -57,7 +57,7 @@ class AssistantAgentAuthorizationBoundaryTest {
             id = "test.action",
             description = "A test action.",
             parameters = emptyList(),
-            risk = AssistantToolRisk.REVERSIBLE
+            risk = AssistantToolRisk.PERSISTENT
         )
         val handler = object : AssistantToolHandler {
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
