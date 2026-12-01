@@ -83,4 +83,64 @@ class CodexBottomNavigationBarTest {
 
 }
 
+    @Test
+    fun expandedCharacterDetailsHidesPrimaryNavigation() {
+        val state = AppNavigationState()
+            .navigateVisuals(VisualsDestination.CHARACTER_DETAILS)
+            .selectTab(CodexTab.VISUALS)
+
+        composeRule.setContent {
+            MaterialTheme {
+                CodexPrimaryNavigationBar(
+                    navigationState = state,
+                    onTabSelected = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Home").assertDoesNotExist()
+        composeRule.onNodeWithText("Visuals").assertDoesNotExist()
+    }
+
+    @Test
+    fun ordinaryNestedVisualsDestinationRetainsPrimaryNavigation() {
+        val state = AppNavigationState()
+            .navigateVisuals(VisualsDestination.CHARACTER_ROSTER)
+            .selectTab(CodexTab.VISUALS)
+
+        composeRule.setContent {
+            MaterialTheme {
+                CodexPrimaryNavigationBar(
+                    navigationState = state,
+                    onTabSelected = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Home").assertIsDisplayed()
+        composeRule.onNodeWithText("Visuals").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithText("Tools").assertIsDisplayed()
+        composeRule.onNodeWithText("Account").assertIsDisplayed()
+    }
+
+    @Test
+    fun ordinaryNestedToolsDestinationRetainsPrimaryNavigation() {
+        val state = AppNavigationState()
+            .navigateTools(ToolsDestination.ENHANCEMENT_CALCULATOR)
+            .selectTab(CodexTab.TOOLS)
+
+        composeRule.setContent {
+            MaterialTheme {
+                CodexPrimaryNavigationBar(
+                    navigationState = state,
+                    onTabSelected = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Home").assertIsDisplayed()
+        composeRule.onNodeWithText("Visuals").assertIsDisplayed()
+        composeRule.onNodeWithText("Tools").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithText("Account").assertIsDisplayed()
+    }
 
