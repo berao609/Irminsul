@@ -458,48 +458,38 @@ The original Milestone 115 stated that current-state information was preserved i
 
 ### Milestone 116 — Agent Reliability and Enforcement Initiative
 
-**Date:** 2026-11-29  
-**Status:** In progress
+**Date:** 2026-11-29 to 2026-12-01  
+**Status:** Paused after Phase 2; Phase 3 remains incomplete.
 
-**Objective:** Close the verified gap between written engineering rules and executable enforcement while preserving the existing single-module Kotlin/Compose architecture.
+**Objective:** Close the gap between the engineering contract and executable enforcement while preserving the single-module Kotlin/Compose architecture.
 
-**Authorization and scope:**
-- The implementation plan was approved on 2026-11-29. The user later explicitly authorized implementation to resume.
-- This initiative remains separate from UI Revamp Batch 10 and the completed AUD-001–011 remediation queue.
-- No branch-protection, ruleset, or other repository-setting change is authorized.
-- Detailed scope and execution order: [docs/AGENT_RELIABILITY_ENFORCEMENT_PLAN.md](AGENT_RELIABILITY_ENFORCEMENT_PLAN.md).
+**Scope and constraints:**
+- This initiative is separate from UI Revamp Batch 10 and the AUD-001–011 remediation queue.
+- No branch-protection, ruleset, or repository-setting changes are authorized.
+- Preserve the existing architecture and lightweight ViewModel composition. Do not add DI frameworks, Gradle modules, permanent allowlists, or unrelated refactors.
+- The detailed feature-verification map and remaining Phase 3 scope live in the initiative plan.
 
-**Branch and PR:**
-- Base: `main` at `611611cc159370228980783057e8511f477e8eb9`.
-- Branch: `engineering/agent-reliability`.
-- PR [#19](https://github.com/berao609/Irminsul-codex/pull/19) remains open and unmerged.
-- Latest CI-verified implementation head: `7c94564be043e30af1b5c64e61e92da92f5be44a`.
+**Completed:**
+- **Phase 1 — CI/build foundation:** official Gradle 9.7.0 Wrapper and checksum, immutable Action SHAs, Android Lint, corrected Room instrumentation selection, scoped signing secrets, and checkout credential isolation. The initial Wrapper URL correction is recorded in the historical CI sequence: #1349 failed; #1350 passed.
+- **Phase 2 — Architecture and enforcement:** credential hardening; account-session isolation; Daily Note/profile orchestration migration; UID/settings and SAF document-store boundaries; calculator catalogue, calculation, and inventory ownership; weapon-passive repository/ViewModel; theme-settings ownership; and executable ArchitectureBoundaryTest.
+- Relevant implementation details remain in Milestones 118–120 and the PR history. Do not repeat these completed refactors.
 
-**Completed implementation slices:**
-- Phase 1 CI/build foundation: official Gradle 9.7.0 Wrapper, immutable Action SHAs, Lint gate, corrected Room test selection, scoped signing secrets, and checkout credential isolation. Initial correction: #1349 failed on Wrapper URL escaping; #1350 passed.
-- Credential hardening and domain port: commits `981f07be247bad3bb9378af985248640cb08cc2a` and `a320726277117b5a1604e7718e34a5d1117c6598`.
-- Account-session isolation: commits `9ca90c3c21e9bfc82e7617aeef6effa4e17d1e85`, `f681d6e819259c639e1b20806e0ca7b18b41b0b8`, and `cb09ded6889ec6ee35bfb93f27a31c0b01b7cf67`. UID switches and sign-out cancel obsolete jobs; late results are generation-guarded.
-- Daily Note/profile orchestration migration: recorded in Milestone 118.
-- Remaining CodexScreen responsibilities: recorded in Milestone 119. UID discovery and UID persistence now use repository/ViewModel/data boundaries; SAF stream access is in ContentResolverAccountDocumentStore; the screen only selects and passes the destination URI.
-- Active Enhancement Calculator inventory persistence now uses MaterialInventoryStore; bundled-catalogue loading remains open.
+**Integration and verification:**
+- Branch: engineering/agent-reliability.
+- PR [#19](https://github.com/berao609/Irminsul-codex/pull/19) was merged into main.
+- PR head after history reconciliation: a603f0e1e8da612436c6808583a6ce6d13ee990b.
+- Merge commit on main: c0c2bc5a4ae00e76aaca691de4668c485d897f1b.
+- Build Debug APK #1609 and CodeQL Advanced #138 passed on the reconciled PR head. Earlier CI failures remain historical evidence; they are not the current status.
+- CI/emulator evidence is not physical-device acceptance. No physical-device verification is recorded.
 
-**Latest verification:**
-- **Push CI #1487:** [run 46333373059](https://github.com/berao609/Irminsul-codex/actions/runs/46333373059) passed on 7c94564be043e30af1b5c64e61e92da92f5be44a.
-- **PR CI #1488:** [run 46333379791](https://github.com/berao609/Irminsul-codex/actions/runs/46333379791) passed on the same SHA.
-- Both passed Android Lint, JVM unit tests, Debug APK build, Room schema verification, signature verification, and artifact uploads. PR CI also passed Android 17 Room instrumentation; push CI correctly skipped it by path filter.
-- Push Debug APK artifact: irminsul-codex-debug-v1.0.0-dev.1487-vc1489, ID 15339460735.
-- PR Debug APK artifact: irminsul-codex-debug-v1.0.0-dev.1488-vc1490, ID 15339850135.
-- PR Room schema artifact: irminsul-room-schema-v3-run-1488, ID 15339850122.
-- CodeQL Advanced #22: [run 46333379853](https://github.com/berao609/Irminsul-codex/actions/runs/46333379853) failed configuration because GitHub's automatic Java/Kotlin build invoked :app:validateSigningRelease without Release signing configuration. This is separate from the repository Build Debug APK workflow; the build/test workflow passed.
-- CI evidence only. No physical-device test or user installation is claimed.
+**Phase 3 — Feature-level verification:**
+- Initial Compose coverage is implemented for bottom navigation, sign-in component states, Home account overview, and Daily Note states. See Milestone 121.
+- Remaining coverage includes account-session UI transitions, character showcase, weapon details/passives, calculator transitions, Chronicle/game modes, export flows, and fixed-Light visual rendering.
+- The next unfinished target is Character Showcase roster selection and detail states. Verify the current source and tests before adding coverage.
 
-**Remaining Phase 2 work:**
-- Move Enhancement Calculator bundled-catalogue loading and remaining active orchestration behind existing data/ViewModel boundaries. Inventory preference persistence is now behind MaterialInventoryStore.
-- Move Weapon Passive Lookup network access out of presentation.
-- Verify adjacent candidate call sites and remove only proven dead code.
-- Add and prove executable architecture-boundary guards after production violations are removed.
+**Current disposition:** Phase 1 and Phase 2 are complete and merged. Phase 3 is incomplete and paused while the separately approved UI Revamp Batch 10 is the active development task. Do not restart this initiative or duplicate completed work without an explicit change of priority.
 
-**Next action:** Map the active Enhancement Calculator catalogue-loading and state flow, then move catalogue loading behind the existing data/ViewModel boundary with focused tests. Do not repeat the completed CodexScreen, credential, session-isolation, or private-data work.
+
 ### Milestone 117 — Progress Milestones and SPECS Documentation Optimization
 
 **Date:** 2026-11-29  
@@ -556,7 +546,7 @@ The original Milestone 115 stated that current-state information was preserved i
 **Remaining:**
 - No changes to SAF export orchestration in this milestone.
 - Other `CodexScreen` responsibilities and the remaining Phase 2 architecture violations remain open under Milestone 116.
-- PR #19 remains open and unmerged.
+- PR #19 was subsequently merged into main at c0c2bc5a4ae00e76aaca691de4668c485d897f1b.
 
 ---
 
@@ -587,7 +577,7 @@ The original Milestone 115 stated that current-state information was preserved i
 **Remaining:**
 - Enhancement Calculator bundled-catalogue loading and remaining state orchestration are still active Phase 2 work.
 - Weapon Passive Lookup network access and architecture guards remain open.
-- PR #19 remains open and unmerged.
+- PR #19 was subsequently merged into main at c0c2bc5a4ae00e76aaca691de4668c485d897f1b.
 
 ---
 ## 6. Future milestone documentation standard
@@ -687,49 +677,50 @@ Before continuing development:
 ### Milestone 120 — Complete Phase 2 Architecture Refactors and Executable Guards
 
 **Date:** 2026-11-30  
-**Status:** CI-verified
+**Status:** CI-verified; merged.
 
-**Objective:** Complete the approved Phase 2 architecture cleanup, remove the remaining confirmed presentation infrastructure responsibilities, and add executable source-level boundary enforcement.
+**Objective:** Complete the approved Phase 2 architecture cleanup and enforce the established layer boundaries.
 
 **Changes:**
-- Enhancement Calculator catalogue loading, calculation orchestration, and inventory access now use the existing ViewModel/data boundaries.
-- Weapon passive network retrieval is behind `GenshinDbWeaponPassiveRepository` and `WeaponPassiveViewModel`; presentation observes state.
-- Theme preference persistence is behind `ThemeSettingsViewModel` and `ThemeSettingsStore`.
-- Removed obsolete, unreferenced manual calculator Composables after verifying they had no active call sites.
-- Added `app/src/test/java/com/irminsul/codex/architecture/ArchitectureBoundaryTest.kt` to guard domain, data, and presentation dependency rules. A prohibited-dependency fixture confirms the matcher detects SharedPreferences and raw-network violations.
-- Preserved the single-module Kotlin/Compose architecture and lightweight composition. No DI framework, permanent allowlist, or new module was introduced.
+- Enhancement Calculator catalogue loading, calculation orchestration, and inventory access use the existing ViewModel/data boundaries.
+- Weapon passive retrieval uses GenshinDbWeaponPassiveRepository and WeaponPassiveViewModel.
+- Theme preference persistence uses ThemeSettingsViewModel and ThemeSettingsStore.
+- Removed obsolete manual calculator Composables only after confirming that they had no active call sites.
+- Added app/src/test/java/com/irminsul/codex/architecture/ArchitectureBoundaryTest.kt, including a fixture that proves representative SharedPreferences and raw-network violations are detected.
+- Preserved the single-module Kotlin/Compose architecture and lightweight composition.
 
 **Verification:**
-- Final implementation head: `05b473b54f5aabfb619d807e322f170d69eef947`.
-- Build Debug APK #1527: [run 46344056159](https://github.com/berao609/Irminsul-codex/actions/runs/46344056159) passed.
-- CodeQL Advanced #56: [run 46344056156](https://github.com/berao609/Irminsul-codex/actions/runs/46344056156) passed, including Java/Kotlin analysis.
-- Earlier Phase 2 implementation slices passed their corresponding Build Debug APK and CodeQL checks; PR #19 retains the complete commit and run history.
-- No physical-device test or user installation is claimed.
+- Phase 2 implementation head: 05b473b54f5aabfb619d807e322f170d69eef947.
+- Build Debug APK #1527 passed: [run 46344056159](https://github.com/berao609/Irminsul-codex/actions/runs/46344056159).
+- CodeQL Advanced #56 passed: [run 46344056156](https://github.com/berao609/Irminsul-codex/actions/runs/46344056156).
+- The complete PR was subsequently reconciled and merged as c0c2bc5a4ae00e76aaca691de4668c485d897f1b. Build Debug APK #1609 and CodeQL Advanced #138 passed on the reconciled PR head.
+- No physical-device test is claimed.
 
-**Remaining:**
-- Phase 3 feature-to-verification mapping and deterministic Compose UI tests are in progress under `docs/AGENT_RELIABILITY_ENFORCEMENT_PLAN.md`.
-- PR #19 remains open and unmerged.
+**Remaining:** Phase 3 feature-level verification is incomplete. Its current scope and next target are recorded in Milestone 116 and docs/AGENT_RELIABILITY_ENFORCEMENT_PLAN.md. Do not repeat Phase 2.
 
 
 ### Milestone 121 — Phase 3 Navigation, Sign-In, and Home Compose Tests
 
 **Date:** 2026-11-30  
-**Status:** CI-verified
+**Status:** CI-verified; merged.
 
-**Objective:** Establish deterministic Compose UI instrumentation coverage for primary navigation, initial sign-in, Home account overview, and Daily Note states.
+**Objective:** Add deterministic Compose instrumentation coverage for primary navigation, initial sign-in, Home account overview, and Daily Note states.
 
 **Changes:**
-- Added `CodexBottomNavigationBarTest`, `InitialSignInSectionTest`, `HomeAccountOverviewSectionTest`, and `HomeDailyNoteSectionTest` under `app/src/androidTest/java/com/irminsul/codex/presentation/`.
-- Covered navigation selection and AI callback; sign-in readiness/loading/credential errors; disconnected and saved account overview; Daily Note loading, unavailable/retry, available/refresh, stale cache, and disabled refresh while loading.
-- Corrected the Daily Note loading-state assertion to expect the production label `Refreshing…` rather than `Refresh`. The production UI behavior was correct; the test expectation was wrong.
-- Tests use controlled component state and callbacks. They do not use real HoYoLAB credentials, private account data, or live network calls.
+- Added CodexBottomNavigationBarTest, InitialSignInSectionTest, HomeAccountOverviewSectionTest, and HomeDailyNoteSectionTest under app/src/androidTest/java/com/irminsul/codex/presentation/.
+- Covered navigation selection and AI callback; sign-in readiness/loading/credential errors; disconnected and saved account overview; and Daily Note loading, unavailable/retry, available/refresh, stale cache, and disabled refresh while loading.
+- Corrected the Daily Note loading assertion to match the production label Refreshing…. The test expectation was wrong; production behavior was correct.
+- Tests use controlled state and callbacks. They do not use real HoYoLAB credentials, private account data, or live network calls.
 
 **Verification:**
-- Final commit: `8c2d17deed3fa563e5d58477b14a4610df324cfa`.
-- Build Debug APK #1539: [run 46354556705](https://github.com/berao609/Irminsul-codex/actions/runs/46354556705) — passed Android Lint, JVM tests, Android 17 Room/Compose instrumentation, Debug APK packaging, Room schema verification, signature verification, and artifact upload.
-- CodeQL Advanced #68: [run 46354556747](https://github.com/berao609/Irminsul-codex/actions/runs/46354556747) — passed Actions and Java/Kotlin analysis.
-- PR [#19](https://github.com/berao609/Irminsul-codex/pull/19) remains open and unmerged.
-- Physical-device verification: not reported; CI emulator coverage is not device acceptance.
+- Initial test-slice commit: 8c2d17deed3fa563e5d58477b14a4610df324cfa.
+- Build Debug APK #1539 passed Android Lint, JVM tests, Android 17 Room/Compose instrumentation, Debug APK packaging, schema verification, signature verification, and artifact upload: [run 46354556705](https://github.com/berao609/Irminsul-codex/actions/runs/46354556705).
+- CodeQL Advanced #68 passed Actions and Java/Kotlin analysis: [run 46354556747](https://github.com/berao609/Irminsul-codex/actions/runs/46354556747).
+- PR #19 was later merged at c0c2bc5a4ae00e76aaca691de4668c485d897f1b. Build #1609 and CodeQL #138 passed on the reconciled PR head.
+- Physical-device verification is not reported. Emulator CI is not device acceptance.
 
 **Remaining:**
-- Continue Phase 3 with character showcase roster selection and detail states, followed by weapon passive states, calculator transitions, game modes, export, and theme rendering.
+- Character Showcase roster selection and detail states are the next Compose coverage target.
+- Weapon passive states, calculator transitions, Chronicle/game modes, export, and fixed-Light rendering remain unverified at the Compose screen boundary.
+- Do not infer screen-level coverage from ViewModel, repository, or mapper tests.
+
