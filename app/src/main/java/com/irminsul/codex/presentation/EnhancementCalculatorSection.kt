@@ -114,7 +114,24 @@ internal fun EnhancementCalculatorSection(
         dispatchConfig(EnhancementCalculatorConfigAction.SetFilters(element, weaponType, rarity, owned))
     }
     var pickerRequest by remember { mutableStateOf<CalculatorPickerRequest?>(null) }
-    var selected by remember { mutableStateOf<EnhancementCatalogueEntry?>(null) }
+    val selectedEntry = remember(catalogueState.entries, calculatorConfig.selectedItemId, calculatorConfig.subjectType) {
+        catalogueState.entries.firstOrNull { entry ->
+            entry.id == calculatorConfig.selectedItemId &&
+                (if (entry.subjectType == EnhancementSubjectType.CHARACTER) EnhancementCalculatorConfig.SubjectType.CHARACTER else EnhancementCalculatorConfig.SubjectType.WEAPON) == calculatorConfig.subjectType
+        }
+    }
+    LaunchedEffect(catalogueState.entries, catalogueState.isLoading, catalogueState.errorMessage, calculatorConfig.selectedItemId, calculatorConfig.subjectType) {
+        val selectedId = calculatorConfig.selectedItemId
+        if (selectedId != null && !catalogueState.isLoading && catalogueState.errorMessage == null &&
+            catalogueState.entries.none { entry ->
+                entry.id == selectedId &&
+                    (if (entry.subjectType == EnhancementSubjectType.CHARACTER) EnhancementCalculatorConfig.SubjectType.CHARACTER else EnhancementCalculatorConfig.SubjectType.WEAPON) == calculatorConfig.subjectType
+            }
+        ) {
+            dispatchConfig(EnhancementCalculatorConfigAction.ClearSelection)
+            calculatorViewModel.clearResult()
+        }
+    }
     val currentLevel = calculatorConfig.currentLevel
     val targetLevel = calculatorConfig.targetLevel
     val currentRank = calculatorConfig.currentAscensionRank
@@ -127,14 +144,14 @@ internal fun EnhancementCalculatorSection(
 
     val assistantWorkingState = EnhancementCalculatorWorkingState(
         page = page.name,
-        subjectType = selected?.subjectType?.name ?: subjectType.name,
-        selectedItemId = selected?.id,
-        selectedItemName = selected?.name,
-        selectedItemRarity = selected?.rarity,
-        currentLevel = selected?.let { currentLevel },
-        targetLevel = selected?.let { targetLevel },
-        currentAscensionRank = selected?.let { currentRank },
-        talents = if (selected?.subjectType == EnhancementSubjectType.CHARACTER) {
+        subjectType = selectedEntry?.subjectType?.name ?: subjectType.name,
+        selectedItemId = calculatorConfig.selectedItemId,
+        selectedItemName = selectedEntry?.name,
+        selectedItemRarity = selectedEntry?.rarity,
+        currentLevel = selectedEntry?.let { currentLevel },
+        targetLevel = selectedEntry?.let { targetLevel },
+        currentAscensionRank = selectedEntry?.let { currentRank },
+        talents = if (selectedEntry?.subjectType == EnhancementSubjectType.CHARACTER) {
             listOf(
                 EnhancementCalculatorWorkingState.TalentTarget("Normal Attack", normalCurrent, normalTarget),
                 EnhancementCalculatorWorkingState.TalentTarget("Elemental Skill", skillCurrent, skillTarget),
@@ -198,7 +215,6 @@ internal fun EnhancementCalculatorSection(
     }
 
     fun selectItem(entry: EnhancementCatalogueEntry) {
-        selected = entry
         val ownedLevel = when (entry.subjectType) {
             EnhancementSubjectType.CHARACTER ->
                 characters.firstOrNull { it.id.toString() == entry.id }?.level
@@ -253,7 +269,7 @@ internal fun EnhancementCalculatorSection(
     }
 
     fun calculate() {
-        val entry = selected ?: return
+        val entry = selectedEntry ?: return
         calculatorViewModel.calculate(
             EnhancementPlanRequest(
                 entry = entry,
@@ -339,7 +355,7 @@ internal fun EnhancementCalculatorSection(
                 )
             }
             CalculatorPage.PLAN -> {
-                val entry = selected
+                val entry = selectedEntry
                 if (entry == null) {
                     Text("Choose a character or weapon first.")
                     TextButton(onClick = { dispatchConfig(EnhancementCalculatorConfigAction.Navigate(EnhancementCalculatorConfig.Page.CHOOSE_TYPE)) }) { Text("Choose item") }
@@ -438,8 +454,8 @@ internal fun EnhancementCalculatorSection(
     }
 
     result?.let { plan ->
-        LaunchedEffect(plan.materials, selected?.id, selected?.subjectType) {
-            val entry = selected ?: return@LaunchedEffect
+        LaunchedEffect(plan.materials, selectedEntry?.id, selectedEntry?.subjectType) {
+            val entry = selectedEntry ?: return@LaunchedEffect
             plan.materials.forEach { material ->
                 val legacyStorageKey = "enhancement_owned_" + entry.subjectType.name + ":" + entry.id + ":" + material.id
                 calculatorViewModel.loadOwnedQuantity(material.id, legacyStorageKey)
@@ -456,7 +472,7 @@ internal fun EnhancementCalculatorSection(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text("Materials", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(selected?.name.orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        Text(selectedEntry?.name.orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
                     TextButton(onClick = { calculatorViewModel.clearResult() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
                         Text("Close", style = MaterialTheme.typography.labelMedium)
