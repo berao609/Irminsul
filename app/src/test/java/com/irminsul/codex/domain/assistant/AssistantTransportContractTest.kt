@@ -83,6 +83,27 @@ class AssistantTransportContractTest {
             messages = listOf(toolCallMessage, AssistantConversationMessage.User("Continue")),
             tools = listOf(definition)
         )
+        AssistantTransportRequest(
+            messages = listOf(
+                toolCallMessage,
+                AssistantConversationMessage.ToolResult(
+                    "call-1",
+                    "calculator.clear_selection",
+                    AssistantToolDispatchResult(
+                        status = AssistantToolDispatchStatus.SUCCESS,
+                        message = "Done",
+                        trace = AssistantToolExecutionTrace(
+                            callId = "call-1",
+                            toolId = "calculator.clear_selection",
+                            status = AssistantToolDispatchStatus.SUCCESS,
+                            completedAt = Instant.parse("2026-12-01T12:00:00Z")
+                        )
+                    )
+                )
+            ),
+            tools = listOf(definition),
+            maxToolCalls = 0
+        )
     }
 
     @Test
