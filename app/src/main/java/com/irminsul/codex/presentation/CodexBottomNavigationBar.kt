@@ -58,3 +58,17 @@ fun CodexBottomNavigationBar(
         )
     }
 }
+
+
+@Composable
+internal fun CodexPrimaryNavigationBar(
+    navigationState: AppNavigationState,
+    onTabSelected: (CodexTab) -> Unit
+) {
+    if (!navigationState.isFullScreenDestination) {
+        CodexBottomNavigationBar(
+            selectedTab = navigationState.selectedTab,
+            onTabSelected = onTabSelected
+        )
+    }
+}
