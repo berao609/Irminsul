@@ -21,6 +21,8 @@ import com.irminsul.codex.domain.assistant.CharacterDetailsAssistantContextProvi
 import com.irminsul.codex.domain.assistant.EnhancementCalculatorAssistantContextProvider
 import com.irminsul.codex.domain.assistant.EnhancementCalculatorWorkingState
 import com.irminsul.codex.domain.assistant.LineupSimulatorAssistantContextProvider
+import com.irminsul.codex.domain.assistant.AssistantToolDispatcher
+import com.irminsul.codex.domain.assistant.AssistantToolDefinition
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -70,6 +72,7 @@ internal fun CodexScreen(
     var showAiSheet by remember { mutableStateOf(false) }
     var assistantContext by remember { mutableStateOf<AssistantContextEnvelope?>(null) }
     var enhancementCalculatorWorkingState by remember { mutableStateOf<EnhancementCalculatorWorkingState?>(null) }
+    var enhancementCalculatorAssistantDispatcher by remember { mutableStateOf<AssistantToolDispatcher?>(null) }
     var showLineupSimulator by rememberSaveable { mutableStateOf(false) }
     var selectedLineupCharacterIds by rememberSaveable { mutableStateOf(emptyList<Int>()) }
     val aiSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -379,7 +382,7 @@ internal fun CodexScreen(
                 Column(
                     Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)
                 ) {
-                    EnhancementCalculatorSection(characters = toolsCharacters, catalogueViewModel = enhancementCatalogueViewModel, calculatorViewModel = enhancementCalculatorViewModel, onWorkingStateChanged = { enhancementCalculatorWorkingState = it })
+                    EnhancementCalculatorSection(characters = toolsCharacters, catalogueViewModel = enhancementCatalogueViewModel, calculatorViewModel = enhancementCalculatorViewModel, onWorkingStateChanged = { enhancementCalculatorWorkingState = it }, onAssistantDispatcherChanged = { enhancementCalculatorAssistantDispatcher = it })
                 }
             }
         } else if (selectedTab == CodexTab.VISUALS) {
@@ -538,6 +541,7 @@ internal fun CodexScreen(
             AiAssistantSheet(
                 sheetState = aiSheetState,
                 context = assistantContext,
+                registeredTools = if (assistantContext?.activeFeatureId == "enhancement-calculator") enhancementCalculatorAssistantDispatcher?.definitions().orEmpty() else emptyList(),
                 onDismiss = { showAiSheet = false }
             )
         }
