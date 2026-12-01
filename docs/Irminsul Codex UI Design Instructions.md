@@ -391,13 +391,13 @@ This plan governs the visual migration. It does not authorize screen implementat
 ### Phase 1 — Global Theme Foundation
 
 - Replace the global Material light/dark schemes with HoYoLAB-derived semantic roles.
-- Retain Light, Dark, and System selection and verify theme persistence and system-following behavior.
+- Keep the app on a fixed Light appearance until UI Revamp Batch 11. Retain semantic Light/Dark palette definitions, but do not expose theme selection, persistence, or system-following behavior before then.
 - Separate global app roles from Genshin semantic palettes and contextual Battle Chronicle/game-mode palettes.
 - Retire Archival Gold from global app roles while preserving valid rarity and reference-specific gold.
 - Consolidate duplicated calculator palette values into the global theme system where their roles genuinely match; do not blindly alias semantically different roles.
 - Audit hard-coded colors and migrate shared components to theme roles.
 
-**Exit gate:** palette parity in both themes; no unintended global Archival Gold; semantic game colors remain intact; contrast checks pass.
+**Exit gate:** the fixed Light scheme uses HoYoLAB semantic roles; no unintended global Archival Gold remains; semantic game colors remain intact. Runtime Dark appearance is deferred to Batch 11.
 
 ### Phase 2 — App Shell and Shared Components
 
@@ -406,14 +406,14 @@ This plan governs the visual migration. It does not authorize screen implementat
 - Preserve the existing five logical navigation slots and Center AI behavior. Do not create a fake destination for the reserved slot.
 - Verify edge-to-edge, insets, accessibility, touch targets, and state behavior.
 
-**Exit gate:** shell and reusable controls are visually coherent in Light and Dark themes and do not regress navigation or AI behavior.
+**Exit gate:** shell and reusable controls are coherent in the fixed Light appearance and do not regress navigation or AI behavior.
 
 ### Phase 3 — HoYoLAB Utilities and Enhancement Calculator
 
 - Use the calculator captures as the highest-detail reference for compact selectors, ownership tabs, visual filter chips, target inputs, material summaries, rarity treatments, and action hierarchy.
 - Preserve calculator functionality, calculations, material data, icon mapping, and ownership interactions.
 - Match density and interaction patterns without copying web-specific awkwardness.
-- Validate long lists, expanded/collapsed states, empty/owned states, and both themes.
+- Validate long lists, expanded/collapsed states, and empty/owned states in the fixed Light appearance. Validate Dark appearance in Batch 11.
 
 **Exit gate:** calculator workflows remain correct and the complete interaction path matches the approved reference intent.
 
@@ -441,12 +441,12 @@ This plan governs the visual migration. It does not authorize screen implementat
 - Remove remaining Archival Gold app-branding usage and obsolete duplicate palette definitions.
 - Review secondary utility surfaces and any remaining theme consumers.
 
-**Exit gate:** no unreviewed legacy global styling remains; all destinations respect Light, Dark, and System.
+**Exit gate:** no unreviewed legacy global styling remains; all destinations respect the fixed Light appearance without obsolete theme controls or persistence.
 
 ### Phase 7 — Regression and Device Verification
 
 - Run relevant unit tests, UI tests, lint, and release/debug builds.
-- Compare screenshots against the captured references for representative screens in Light and Dark themes.
+- Compare screenshots against the captured references in the fixed Light appearance. Add Dark appearance comparisons in Batch 11.
 - Test navigation, scrolling, selection, dialogs/sheets, keyboard behavior, insets, text scaling, accessibility, and empty/error/loading states.
 - Record automated CI separately from physical-device results. Do not claim device verification until the user confirms it.
 - Resolve visual regressions before declaring the migration complete.
