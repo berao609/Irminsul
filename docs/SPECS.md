@@ -478,9 +478,11 @@ M53 provides a manual planning workflow while no redistribution-approved product
 
 M53 does not add inventory synchronization, automatic costs, farming schedules, domain yields, Resin estimates, or AI-generated quantities.
 
-### 3.21 M54 navigation, Materials placement, and AI entry point
+### 3.21 Historical M54 navigation, Materials placement, and AI entry point (superseded)
 
-The agreed primary navigation has three destinations: Home, Visuals, and Account. Account is available in the bottom navigation and through the top app-bar Account shortcut.
+This section records the historical M54 baseline only. Its three-destination navigation and centered AI placement are superseded by the whole-app modernization contract in §3.24 and the Phase 2 shell specification in `docs/Irminsul Codex UI Design Instructions.md` §9. Do not treat the navigation or AI placement below as the current redesign target.
+
+The historical primary navigation had three destinations: Home, Visuals, and Account. Account is available in the bottom navigation and through the top app-bar Account shortcut.
 
 Account contains appearance preferences, HoYoLAB account management, and optional JSON export. It is not a separate Info destination.
 
