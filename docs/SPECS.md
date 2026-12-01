@@ -528,9 +528,9 @@ The project owner approved the whole-app modernization direction and Phase 1 app
 - Appearance modes: System (default, follows Android appearance and does not time-switch); Light (manual Light); Dark (manual Dark); Time-adaptive (uses the approved atmosphere/time mapping).
 - Re-evaluate on app launch and resume; schedule the next local boundary while active; respond to device clock, date, and time-zone changes. At an exact boundary, the new interval is active.
 - Dawn/Day share the existing Light palette; Sunset/Night share the existing Dark palette. No separate atmosphere tint values are approved. Do not invent them.
-- The semantic Light/Dark values are recorded in UI Design Instructions §5.1. Typography, spacing, radii, and component baselines are consolidated in §16. The approved mapping and resolver rules are in §5.6.
+- The semantic Light/Dark values are recorded in UI Design Instructions §5.1. Typography, spacing, radii, and component baselines are consolidated in §16. The typography role mapping was approved by the project owner on 2026-12-01. The approved mapping and resolver rules are in §5.6.
 - Preserve Genshin rarity, element, region, and game-mode identity colors across themes.
-- Phase 1 remains open pending owner review of the consolidated token/component specification and any unresolved new-design proposals. Do not begin application implementation until the Phase 1 exit gate is closed.
+- Phase 1 exit gate closed on 2026-12-01 after owner approval of the consolidated design specification, atmosphere mapping, and typography role mapping. Phase 2 may proceed. Do not treat this as approval for implementation beyond the active phase.
 
 **Navigation decision status**
 - The current source has Home, Visuals, Tools, and Account destinations plus a centered AI entry action; Settings is not a standalone destination.
