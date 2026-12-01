@@ -7,7 +7,7 @@
 **Platform:** Native Android  
 **Language and UI:** Kotlin, Jetpack Compose, Material 3  
 **Architecture:** Layered, local-first, deterministic-first, BYOAI  
-**Last reviewed:** 2026-11-29
+**Last reviewed:** 2026-12-01
 
 ---
 
