@@ -94,6 +94,7 @@ internal fun EnhancementCalculatorSection(
         if (calculationState.isCalculating || !calculationState.hasCalculated) null
         else CalculatorResult(calculationState.materials.map { CalculatorMaterial(it.id, it.name, it.required, it.iconUrl, it.fallbackIconUrl, it.rarity) }, calculationState.issue)
     }
+    var calculatorConfig by remember { mutableStateOf(EnhancementCalculatorConfig()) }
     val page = when (calculatorConfig.page) {
         EnhancementCalculatorConfig.Page.CHOOSE_TYPE -> CalculatorPage.CHOOSE_TYPE
         EnhancementCalculatorConfig.Page.CHOOSE_ITEM -> CalculatorPage.CHOOSE_ITEM
@@ -103,7 +104,6 @@ internal fun EnhancementCalculatorSection(
         EnhancementCalculatorConfig.SubjectType.CHARACTER -> EnhancementSubjectType.CHARACTER
         EnhancementCalculatorConfig.SubjectType.WEAPON -> EnhancementSubjectType.WEAPON
     }
-    var calculatorConfig by remember { mutableStateOf(EnhancementCalculatorConfig()) }
     fun dispatchConfig(action: EnhancementCalculatorConfigAction) {
         val result = EnhancementCalculatorConfigReducer.reduce(calculatorConfig, action)
         if (result is com.irminsul.codex.domain.assistant.EnhancementCalculatorConfigResult.Accepted) {
