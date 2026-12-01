@@ -68,6 +68,12 @@ fun AiAssistantSheet(
                 val activeState = envelope.sections.firstOrNull {
                     it.section == AssistantContextSection.ACTIVE_WORKING_STATE
                 }
+                val rosterSection = envelope.sections.firstOrNull {
+                    it.section == AssistantContextSection.OWNED_ROSTER
+                }
+                val selectedCount = (
+                    activeState?.payload?.fields?.get("selectedCount") as? StructuredData.NumberValue
+                )?.value
                 val selectedName = (
                     activeState?.payload?.fields?.get("selectedItemName") as? StructuredData.StringValue
                 )?.value ?: (
@@ -76,6 +82,7 @@ fun AiAssistantSheet(
                 val featureLabel = when (envelope.activeFeatureId) {
                     "character-details" -> "Character Details"
                     "enhancement-calculator" -> "Enhancement Calculator"
+                    "lineup-simulator" -> "Lineup Simulator"
                     else -> envelope.activeDestination
                 }
                 Surface(
@@ -112,11 +119,27 @@ fun AiAssistantSheet(
                                     AssistantContextDataState.STALE -> "The material calculation is stale."
                                     null -> "No calculation result was attached."
                                 }
+                                "lineup-simulator" -> when (rosterSection?.state) {
+                                    AssistantContextDataState.AVAILABLE -> "Your owned roster is available."
+                                    AssistantContextDataState.STALE -> "The lineup uses a previously retrieved roster."
+                                    AssistantContextDataState.PARTIAL -> "The owned roster or selected lineup is partial."
+                                    AssistantContextDataState.MISSING -> "The owned roster is missing."
+                                    AssistantContextDataState.UNAVAILABLE -> "The owned roster is unavailable."
+                                    AssistantContextDataState.FAILED -> rosterSection.message ?: "Roster retrieval failed."
+                                    null -> "No owned roster was attached."
+                                }
                                 else -> "Current feature context is attached."
                             },
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (envelope.activeFeatureId == "lineup-simulator") {
+                            Text(
+                                "Selected lineup: ${selectedCount ?: "unknown"}/4 characters.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         if (envelope.activeFeatureId == "enhancement-calculator") {
                             Text(
                                 when (inventorySection?.state) {
