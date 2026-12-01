@@ -70,7 +70,10 @@ class AppNavigationStateTest {
 
         @Suppress("UNCHECKED_CAST")
         val saver = AppNavigationState.Saver as androidx.compose.runtime.saveable.Saver<AppNavigationState, Any>
-        val saved = saver.save(androidx.compose.runtime.saveable.SaverScope { _ -> true }, state)
+        val scope = object : androidx.compose.runtime.saveable.SaverScope {
+            override fun canBeSaved(value: Any): Boolean = true
+        }
+        val saved = saver.save(scope, state)
         val restored = saver.restore(saved!!)
 
         assertEquals(state, restored)
