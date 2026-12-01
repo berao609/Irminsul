@@ -239,7 +239,7 @@ class AssistantAgentOrchestratorTest {
         val dispatcher = AssistantToolDispatcher(AssistantToolRegistry(emptyList()))
         var propagated = false
         try {
-            AssistantAgentOrchestrator(transport, dispatcher).run(AssistantAgentRequest("Hello"))
+            AssistantAgentOrchestrator(transport, dispatcher, allowedAuthorizer()).run(AssistantAgentRequest("Hello"))
         } catch (_: java.util.concurrent.CancellationException) {
             propagated = true
         }
