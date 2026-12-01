@@ -660,16 +660,34 @@ Candidate progression data remains separate from trusted production cost records
 
 Full account-relative investment, farming, pull, and resource optimization require validated evidence, complete relevant account inputs, and explicit user goals. Do not invent scores or fill missing evidence with defaults.
 
-## 10. BYOAI
+## 10. BYOAI and Context-Aware Assistant
 
-The intended AI experience lets users configure a provider and ask questions grounded in their account.
+The intended AI experience lets users configure a provider and invoke an assistant from the active app workflow. The assistant must understand the user's current working state, not only stored account data. It is an on-demand assistant, hidden by default; its exact in-app invocation affordance is a Phase 2 shell decision.
 
-- Keep provider APIs behind provider adapters.
-- Build minimal, task-specific context from normalized account facts and deterministic results.
-- Preserve provenance, freshness, assumptions, and unknown states.
-- AI may explain, summarize, compare, and help interpret goals. It must not invent account values or replace authoritative calculations.
-- Never send HoYoLAB cookies, provider keys, or unrelated raw account payloads as prompt context.
-- The current AI entry point is a UI shell. A functioning provider workflow is not implemented.
+### 10.1 Context architecture
+
+- Keep provider APIs and transport behind provider adapters. The context model/compiler must remain independent of the selected AI provider.
+- Use feature-owned context adapters/providers to expose relevant current state through a shared, typed, versionable contract. Examples include character details, enhancement calculator, lineup simulator, interactive map, and external integrations such as Paimon.moe or Akasha when implemented.
+- The context compiler combines the active feature context with only the additional account facts and deterministic domain results required by the request. It must not create a duplicate account/tool-state store or require every feature to build a separate AI integration.
+- Prefer structured JSON as the internal context representation. Context is request input, not a visible chat message or chatbox transcript.
+- Current working state includes relevant user-edited selections, targets, filters, simulator configurations, map state, and calculated results, not just persisted account records.
+- Generate or refresh context on assistant invocation or when a request requires newer relevant state. Do not continuously capture screenshots, scrape rendered UI, or transmit the entire account by default.
+- Preserve source/provenance, freshness, assumptions, and data-quality states (available, stale, partial, missing, unavailable, or failed). Never coerce missing values to zero or present stale/partial data as complete/current.
+- Numerical calculations, validation, and authoritative game/account rules remain in deterministic application/domain logic. AI may interpret their outputs but must not replace them with guesses.
+- Never send HoYoLAB cookies, provider keys, session headers, passwords, or unrelated raw account payloads as prompt context.
+
+### 10.2 Assistant actions
+
+- The assistant may invoke supported application capabilities through an explicit action boundary. Actions must call existing application/domain functions rather than mutate arbitrary internal state.
+- Validate action inputs and current state in the application layer. Require user confirmation before consequential, destructive, or persistent changes; clearly communicate the proposed change.
+- Preserve user control, account isolation, and data integrity. Report rejected, failed, or partially completed actions honestly; do not claim success without application confirmation.
+- Read-only context access and permission to perform an action are separate capabilities.
+
+### 10.3 Provider and implementation status
+
+- External provider use requires user configuration and consent.
+- The current AI entry point is a UI shell. Context compilation/transport, provider configuration, message/response workflow, and assistant actions are not implemented unless separately verified in source and recorded in the milestone log.
+- Do not imply a functioning provider workflow or action capability from the existence of the UI shell alone.
 
 Open provider candidates include OpenAI, Google Gemini, and Anthropic. Verify current API capabilities, pricing, and terms before selecting a baseline.
 
