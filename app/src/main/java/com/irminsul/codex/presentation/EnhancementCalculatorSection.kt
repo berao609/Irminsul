@@ -55,6 +55,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.irminsul.codex.data.catalogue.BundledEnhancementCatalogueRepository
 import com.irminsul.codex.domain.assistant.EnhancementCalculatorWorkingState
+import com.irminsul.codex.domain.assistant.EnhancementCalculatorConfig
+import com.irminsul.codex.domain.assistant.EnhancementCalculatorConfigAction
+import com.irminsul.codex.domain.assistant.EnhancementCalculatorConfigReducer
 import com.irminsul.codex.data.catalogue.EnhancementCatalogueEntry
 import com.irminsul.codex.data.catalogue.EnhancementSubjectType
 import com.irminsul.codex.domain.model.CharacterSnapshot
@@ -93,10 +96,16 @@ internal fun EnhancementCalculatorSection(
     }
     var page by remember { mutableStateOf(CalculatorPage.CHOOSE_TYPE) }
     var subjectType by remember { mutableStateOf(EnhancementSubjectType.CHARACTER) }
-    var selectedElementFilter by remember { mutableStateOf<String?>(null) }
-    var selectedWeaponTypeFilter by remember { mutableStateOf<String?>(null) }
-    var selectedRarityFilter by remember { mutableStateOf<Int?>(null) }
-    var ownedOnly by remember { mutableStateOf(false) }
+    var calculatorConfig by remember { mutableStateOf(EnhancementCalculatorConfig()) }
+    fun dispatchConfig(action: EnhancementCalculatorConfigAction) {
+        val result = EnhancementCalculatorConfigReducer.reduce(calculatorConfig, action)
+        if (result is com.irminsul.codex.domain.assistant.EnhancementCalculatorConfigResult.Accepted) {
+            calculatorConfig = result.state
+        }
+    }
+    fun updateFilters(element: String? = calculatorConfig.elementFilter, weaponType: String? = calculatorConfig.weaponTypeFilter, rarity: Int? = calculatorConfig.rarityFilter, owned: Boolean = calculatorConfig.ownedOnly) {
+        dispatchConfig(EnhancementCalculatorConfigAction.SetFilters(element, weaponType, rarity, owned))
+    }
     var pickerRequest by remember { mutableStateOf<CalculatorPickerRequest?>(null) }
     var selected by remember { mutableStateOf<EnhancementCatalogueEntry?>(null) }
     var currentLevel by remember { mutableIntStateOf(1) }
@@ -125,10 +134,10 @@ internal fun EnhancementCalculatorSection(
                 EnhancementCalculatorWorkingState.TalentTarget("Elemental Burst", burstCurrent, burstTarget)
             )
         } else emptyList(),
-        selectedElementFilter = selectedElementFilter,
-        selectedWeaponTypeFilter = selectedWeaponTypeFilter,
-        selectedRarityFilter = selectedRarityFilter,
-        ownedOnly = ownedOnly,
+        selectedElementFilter = calculatorConfig.elementFilter,
+        selectedWeaponTypeFilter = calculatorConfig.weaponTypeFilter,
+        selectedRarityFilter = calculatorConfig.rarityFilter,
+        ownedOnly = calculatorConfig.ownedOnly,
         catalogueState = when {
             catalogueState.errorMessage != null -> EnhancementCalculatorWorkingState.CatalogueState.FAILED
             catalogueState.isLoading -> EnhancementCalculatorWorkingState.CatalogueState.LOADING
@@ -171,13 +180,13 @@ internal fun EnhancementCalculatorSection(
         catalogueViewModel.load()
     }
 
-    val choices = remember(catalogueState.entries, characters, subjectType, selectedElementFilter, selectedWeaponTypeFilter, selectedRarityFilter, ownedOnly) {
+    val choices = remember(catalogueState.entries, characters, subjectType, calculatorConfig.elementFilter, calculatorConfig.weaponTypeFilter, calculatorConfig.rarityFilter, calculatorConfig.ownedOnly) {
         sortEnhancementCatalogueByRelease(catalogueState.entries.filter { entry ->
             entry.subjectType == subjectType &&
-                (selectedElementFilter == null || entry.element == selectedElementFilter) &&
-                (selectedWeaponTypeFilter == null || entry.weaponType == selectedWeaponTypeFilter) &&
-                (selectedRarityFilter == null || entry.rarity == selectedRarityFilter) &&
-                (!ownedOnly || if (entry.subjectType == EnhancementSubjectType.CHARACTER) characters.any { it.id.toString() == entry.id } else characters.any { c -> when (val w = c.weapon) { is DataValue.Available -> w.value.id.toString() == entry.id; is DataValue.Stale -> w.value.id.toString() == entry.id; else -> false } })
+                (calculatorConfig.elementFilter == null || entry.element == calculatorConfig.elementFilter) &&
+                (calculatorConfig.weaponTypeFilter == null || entry.weaponType == calculatorConfig.weaponTypeFilter) &&
+                (calculatorConfig.rarityFilter == null || entry.rarity == calculatorConfig.rarityFilter) &&
+                (!calculatorConfig.ownedOnly || if (entry.subjectType == EnhancementSubjectType.CHARACTER) characters.any { it.id.toString() == entry.id } else characters.any { c -> when (val w = c.weapon) { is DataValue.Available -> w.value.id.toString() == entry.id; is DataValue.Stale -> w.value.id.toString() == entry.id; else -> false } })
         })
     }
 
@@ -267,18 +276,18 @@ internal fun EnhancementCalculatorSection(
                     TextButton(onClick = { page = CalculatorPage.CHOOSE_TYPE }) { Text("‹ Back") }
                     Text(if (subjectType == EnhancementSubjectType.CHARACTER) "Choose Character" else "Choose Weapon", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
-                if (subjectType == EnhancementSubjectType.WEAPON) CalculatorRarityFilters(selectedRarityFilter) { selectedRarityFilter = it }
+                if (subjectType == EnhancementSubjectType.WEAPON) CalculatorRarityFilters(calculatorConfig.rarityFilter) { updateFilters(rarity = it) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !ownedOnly, onClick = { ownedOnly = false }, label = { Text(if (subjectType == EnhancementSubjectType.CHARACTER) "All Characters" else "All Weapons") })
-                    FilterChip(selected = ownedOnly, onClick = { ownedOnly = true }, label = { Text("Already Owned") })
+                    FilterChip(selected = !calculatorConfig.ownedOnly, onClick = { updateFilters(owned = false) }, label = { Text(if (subjectType == EnhancementSubjectType.CHARACTER) "All Characters" else "All Weapons") })
+                    FilterChip(selected = calculatorConfig.ownedOnly, onClick = { updateFilters(owned = true) }, label = { Text("Already Owned") })
                 }
                 if (subjectType == EnhancementSubjectType.CHARACTER) {
-                    CalculatorIconFilterRow("Element", calculatorElementFilterOptions(catalogueState.filterIcons?.elementIcons.orEmpty()), selectedElementFilter) {
-                        selectedElementFilter = it
+                    CalculatorIconFilterRow("Element", calculatorElementFilterOptions(catalogueState.filterIcons?.elementIcons.orEmpty()), calculatorConfig.elementFilter) {
+                        updateFilters(element = it)
                     }
                 }
-                CalculatorIconFilterRow("Weapon type", calculatorWeaponTypeFilterOptions(catalogueState.filterIcons?.weaponTypeIcons.orEmpty()), selectedWeaponTypeFilter) {
-                    selectedWeaponTypeFilter = it
+                CalculatorIconFilterRow("Weapon type", calculatorWeaponTypeFilterOptions(catalogueState.filterIcons?.weaponTypeIcons.orEmpty()), calculatorConfig.weaponTypeFilter) {
+                    updateFilters(weaponType = it
                 }
                 Text(choices.size.toString() + " available · 4-star and 5-star", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 when {
