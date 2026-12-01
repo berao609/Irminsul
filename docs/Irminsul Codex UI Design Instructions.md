@@ -290,20 +290,21 @@ These are candidates, not a checklist. Do not build all of them preemptively. In
 - Switching primary tabs must preserve independent navigation stacks. Returning to a tab restores its prior valid state.
 - Deep links, dialogs, sheets, and system activities must not corrupt the selected tab or nested stack.
 
-### 9.2 Global floating AI assistant
+### 9.2 On-demand, context-aware AI assistant
 
-**Owner-approved direction (2026-12-01):** AI is a persistent floating entry point, separate from primary navigation. It is not a bottom-navigation destination and must not consume a navigation slot.
+**Owner-approved direction (2026-12-01):** Irminsul AI is an on-demand assistant, hidden by default rather than a persistent floating control. Invocation must not consume a primary-navigation slot or obscure the active tool. The exact invocation affordance remains a Phase 2 shell decision; do not assume an Android-wide system gesture is available to an ordinary app.
 
-- Provide one consistent floating AI action across primary and ordinary nested destinations, including Visuals details and calculator workflows.
-- Default placement is bottom-right, above the bottom navigation and Android gesture/navigation safe area. Adapt its position to available content, window size, and system insets.
-- The action must not cover primary controls, important values, scroll affordances, text fields, or accessibility focus targets. Reposition or temporarily suppress it when a keyboard, modal, or constrained layout makes the default position unsafe. It must return when the obstruction is gone.
-- Use a sufficiently large touch target and an explicit accessible name such as "Open Irminsul AI".
-- The assistant opens a consistent chat/assistant surface without changing the selected primary destination or nested navigation state.
-- The assistant is **screen-aware through explicit structured app context**, not by scraping the rendered UI or silently capturing screenshots. Context may identify the current destination, nested route, selected entity, active calculator target, and relevant visible state.
-- When useful, the assistant may request additional account facts and deterministic analysis from the appropriate data/domain owners. Screen context is a starting point, not an artificial restriction to the currently visible entity.
-- Context must preserve data-quality labels (available, stale, partial, missing, unavailable, or failed). Never turn missing values into zero or imply stale/partial data is current and complete.
-- Send only the minimum relevant account facts and deterministic results. Never include HoYoLAB cookies, passwords, session headers, or other authentication secrets in AI context.
-- External provider use requires user configuration and consent. The current AI sheet remains a UI shell until a provider workflow is implemented; the floating action must not imply that messages or responses are active.
+- Provide a consistent assistant surface that can be invoked from relevant primary destinations and nested workflows without losing the user's current route, selection, or in-progress work.
+- On invocation, compile the user's **current working context**, not merely the stored account JSON. This includes the active destination and route, selected entity, current tool configuration, user-edited or simulated state, relevant results, and supporting account facts where useful.
+- Each feature owns a context adapter/provider that exposes its relevant state through a shared, typed context contract. Examples include character details, enhancement calculator, lineup simulator, interactive map, and external integrations such as Paimon.moe or Akasha. Add adapters as real features are introduced; do not build speculative empty integrations.
+- The context compiler combines only the relevant adapter output and any necessary account/domain facts. It must not require each feature to implement a separate AI integration, and it must not create a duplicate account or tool-state store.
+- Prefer structured, versionable JSON for the internal context contract. Keep serialization and provider transport behind boundaries so the context model is independent of the selected AI provider. Context is internal input, not a visible chat message or chatbox transcript.
+- Context may include deterministic calculations and results from their authoritative application/domain owners. AI can interpret and help act on them, but must not replace deterministic calculations with guesses.
+- Preserve provenance, source, freshness, assumptions, and data-quality states (available, stale, partial, missing, unavailable, or failed). Never turn missing values into zero or imply stale/partial data is current and complete.
+- Generate or refresh context when AI is invoked or when a request requires newer relevant state. Do not continuously capture the screen or silently take screenshots, scrape rendered UI, or send the whole account by default.
+- Send only the minimum context needed for the current request. Never include HoYoLAB cookies, passwords, session headers, provider keys, or other authentication secrets.
+- External provider use requires user configuration and consent. The current AI sheet remains a UI shell until provider configuration, context transport, and message/response workflows are implemented; do not imply these capabilities are already active.
+- The assistant may perform supported app actions through explicit application capabilities. It must not mutate arbitrary internal state. Show the proposed action and obtain confirmation before consequential, destructive, or persistent changes; preserve user control and report failures honestly.
 
 ### 9.3 Shared app bar and Settings access
 
@@ -522,7 +523,7 @@ Appearance modes, lifecycle behavior, exact boundary semantics, and the prohibit
 | Tools: Lineup Simulator | No direct HoYoLAB capture | New Irminsul tool design; preserve its four-character sandbox semantics unless revised |
 | Account and authentication/export | No direct matching capture | Inferred/New design based on existing account workflows and Android security requirements |
 | Settings and appearance preferences | No direct capture | New design; use Android conventions and the approved appearance contract |
-| Center AI entry/sheet | No direct matching capture; current feature is a UI shell | New design; do not imply provider setup, sending, or responses are implemented |
+| On-demand AI assistant | No direct matching capture; current feature is a UI shell | New design; hidden by default, invoked explicitly, and supplied with internal structured context from feature-owned adapters; provider/action workflows remain unimplemented |
 
 The seven-page screenshot set is not present in the current repository tree; use the HTML/CSS evidence and preserve the limitations in docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md. Selector coverage is not computed-style or runtime proof.
 
@@ -551,15 +552,18 @@ Retain Kotlin/Jetpack Compose as the preferred baseline. The available reference
 **Exit gate:** One approved whole-app design specification, theme model, reference/provenance record, implementation decision, and destination/behavior inventory.
 
 ### Phase 2 — Application Shell and Navigation
-- Establish four primary destinations: Home, Visuals, Tools, and Account. Use four evenly distributed navigation items with no reserved or placeholder slot.
-- Remove the centered AI navigation action. Implement the owner-approved persistent floating AI entry point outside the navigation hierarchy, available across primary and ordinary nested destinations.
-- Make AI screen-aware through explicit structured context (route, selected entity, active tool target, and relevant visible state). Allow it to use additional relevant account facts and deterministic analysis when needed. Preserve freshness/completeness labels and exclude authentication secrets.
-- Establish shared app-bar behavior, nested Back behavior, independent per-tab navigation state, and a Settings entry without duplicating Account.
-- Keep bottom navigation visible during ordinary nested destinations; allow documented exceptions only for genuinely full-screen/system/modal flows.
+- Finalize the primary destinations, navigation behavior, app-bar rules, and Settings placement with the owner before application-source implementation.
+- Remove the centered AI navigation action. AI remains hidden by default and is invoked explicitly through the approved in-app entry affordance; do not assume an Android-wide system gesture.
+- Build the shared context contract and compiler around feature-owned context adapters. Support current working state from account screens and interactive tools, including calculator targets/results, lineup configurations, map state, and future external integrations as those features are implemented.
+- Keep context structured, provider-independent, minimal, freshness/provenance-aware, and internal to the assistant request. Do not show it in the chatbox, capture screenshots, scrape rendered UI, duplicate app state, or send raw account JSON wholesale.
+- Let AI request relevant supporting account facts and deterministic domain results beyond the active screen when the task requires them.
+- Add a capability boundary for supported assistant actions. Route actions through existing application/domain functions, require confirmation for consequential or persistent changes, and report action failures honestly.
+- Preserve security: exclude HoYoLAB credentials, provider keys, session headers, and other secrets from context and logs. External provider use requires user configuration and consent.
+- Establish shared app-bar behavior, nested Back behavior, independent per-tab navigation state, and Settings placement after owner confirmation.
 - Integrate the approved semantic theme system, edge-to-edge behavior, system insets, accessibility, keyboard avoidance, and responsive foundations.
-- Keep AI provider configuration, consent, and message/response workflow explicitly inactive until implemented.
+- Keep provider configuration, consent, context transport, and message/response workflows explicitly inactive until implemented.
 
-**Phase 2 design status:** The floating, screen-aware AI direction is owner-approved. The four-destination shell, Settings placement, and detailed navigation behavior are the recommended Phase 2 design contract and must be confirmed before application-source implementation.
+**Phase 2 design status:** The on-demand context-aware assistant architecture is owner-approved. The four-destination shell, detailed navigation behavior, and exact invocation affordance remain subject to owner confirmation before implementation.
 
 **Exit gate:** The owner-approved shell contract is implemented; all required destinations and nested navigation work; AI entry placement is safe and context is structured/privacy-bounded; Settings is reachable; theme, insets, accessibility, and state ownership are integrated; focused functional and regression tests pass.
 
