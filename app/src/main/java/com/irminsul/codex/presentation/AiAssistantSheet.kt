@@ -59,12 +59,25 @@ fun AiAssistantSheet(
                 val characterSection = envelope.sections.firstOrNull {
                     it.section == AssistantContextSection.CHARACTER_BUILD
                 }
+                val resultSection = envelope.sections.firstOrNull {
+                    it.section == AssistantContextSection.DETERMINISTIC_RESULTS
+                }
+                val inventorySection = envelope.sections.firstOrNull {
+                    it.section == AssistantContextSection.MATERIAL_INVENTORY
+                }
                 val activeState = envelope.sections.firstOrNull {
                     it.section == AssistantContextSection.ACTIVE_WORKING_STATE
                 }
-                val characterName = (
+                val selectedName = (
+                    activeState?.payload?.fields?.get("selectedItemName") as? StructuredData.StringValue
+                )?.value ?: (
                     activeState?.payload?.fields?.get("selectedCharacterName") as? StructuredData.StringValue
                 )?.value
+                val featureLabel = when (envelope.activeFeatureId) {
+                    "character-details" -> "Character Details"
+                    "enhancement-calculator" -> "Enhancement Calculator"
+                    else -> envelope.activeDestination
+                }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -76,22 +89,49 @@ fun AiAssistantSheet(
                     ) {
                         Text("Current screen context", fontWeight = FontWeight.SemiBold)
                         Text(
-                            characterName?.let { "$it · Character Details" } ?: "Character Details",
+                            selectedName?.let { "$it · $featureLabel" } ?: featureLabel,
                             fontSize = 13.sp
                         )
                         Text(
-                            when (characterSection?.state) {
-                                AssistantContextDataState.AVAILABLE -> "Character data is available."
-                                AssistantContextDataState.STALE -> "Character data is stale. The saved snapshot is being used."
-                                AssistantContextDataState.PARTIAL -> "Character data is partial."
-                                AssistantContextDataState.MISSING -> "Character data is missing from the saved snapshot."
-                                AssistantContextDataState.UNAVAILABLE -> "Character data is unavailable."
-                                AssistantContextDataState.FAILED -> "Character data retrieval failed."
-                                null -> "Character data was not attached."
+                            when (envelope.activeFeatureId) {
+                                "character-details" -> when (characterSection?.state) {
+                                    AssistantContextDataState.AVAILABLE -> "Character data is available."
+                                    AssistantContextDataState.STALE -> "Character data is stale. The saved snapshot is being used."
+                                    AssistantContextDataState.PARTIAL -> "Character data is partial."
+                                    AssistantContextDataState.MISSING -> "Character data is missing from the saved snapshot."
+                                    AssistantContextDataState.UNAVAILABLE -> "Character data is unavailable."
+                                    AssistantContextDataState.FAILED -> "Character data retrieval failed."
+                                    null -> "Character data was not attached."
+                                }
+                                "enhancement-calculator" -> when (resultSection?.state) {
+                                    AssistantContextDataState.AVAILABLE -> "Deterministic material requirements are available."
+                                    AssistantContextDataState.PARTIAL -> "The calculated material result is partial."
+                                    AssistantContextDataState.FAILED -> resultSection.message ?: "The calculation failed."
+                                    AssistantContextDataState.UNAVAILABLE -> "No completed material calculation is available yet."
+                                    AssistantContextDataState.MISSING -> "The material calculation is missing."
+                                    AssistantContextDataState.STALE -> "The material calculation is stale."
+                                    null -> "No calculation result was attached."
+                                }
+                                else -> "Current feature context is attached."
                             },
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (envelope.activeFeatureId == "enhancement-calculator") {
+                            Text(
+                                when (inventorySection?.state) {
+                                    AssistantContextDataState.AVAILABLE -> "Owned-material quantities are available."
+                                    AssistantContextDataState.PARTIAL -> "Some owned-material quantities are not loaded."
+                                    AssistantContextDataState.MISSING -> "No owned-material quantities are recorded."
+                                    AssistantContextDataState.UNAVAILABLE -> "Owned-material quantities are unavailable."
+                                    AssistantContextDataState.STALE -> "Owned-material quantities are stale."
+                                    AssistantContextDataState.FAILED -> inventorySection.message ?: "Material inventory lookup failed."
+                                    null -> "Material inventory was not attached."
+                                },
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Text(
                             "Captured locally for this session. It is not sent to a provider in this build.",
                             fontSize = 11.sp,
