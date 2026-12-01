@@ -72,7 +72,7 @@ class AssistantContextCompilerTest {
     @Test
     fun compileMarksRequestedSectionUnavailableWhenNoProviderSuppliesIt() {
         val envelope = compiler.compile(
-            request(AssistantContextSection.MATERIAL_INVENTORY),
+            request(AssistantContextSection.MATERIAL_INVENTORY, activeFeatureId = "enhancement-calculator"),
             listOf(
                 provider(
                     contribution(
@@ -201,10 +201,13 @@ class AssistantContextCompilerTest {
         }
     }
 
-    private fun request(vararg requested: AssistantContextSection) =
+    private fun request(
+        vararg requested: AssistantContextSection,
+        activeFeatureId: String = "character-details"
+    ) =
         AssistantContextRequest(
-            activeFeatureId = "character-details",
-            activeDestination = "visuals.character-details",
+            activeFeatureId = activeFeatureId,
+            activeDestination = if (activeFeatureId == "enhancement-calculator") "tools.enhancement-calculator" else "visuals.character-details",
             requestedSections = requested.toSet()
         )
 
