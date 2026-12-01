@@ -386,27 +386,31 @@ internal fun EnhancementCalculatorSection(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                             CalculatorValueTrigger("Current", currentLevel, Modifier.weight(1f)) {
                                 pickerRequest = CalculatorPickerRequest("Current level", currentLevel, 1, 90) { next ->
-                                    currentLevel = next
-                                    if (targetLevel < next) targetLevel = next
                                     val floor = calculatorLevelCaps.indexOfFirst { cap -> next <= cap }.coerceAtLeast(0)
                                     val ceiling = if (next == calculatorLevelCaps[floor]) (floor + 1).coerceAtMost(6) else floor
-                                    currentRank = currentRank.coerceIn(floor, ceiling)
+                                    dispatchConfig(
+                                        EnhancementCalculatorConfigAction.SetLevelTargets(
+                                            current = next,
+                                            target = targetLevel.coerceAtLeast(next),
+                                            ascensionRank = currentRank.coerceIn(floor, ceiling)
+                                        )
+                                    )
                                 }
                             }
-                            CalculatorValueTrigger("Target", targetLevel, Modifier.weight(1f)) { pickerRequest = CalculatorPickerRequest("Target level", targetLevel, currentLevel, 90) { targetLevel = it } }
+                            CalculatorValueTrigger("Target", targetLevel, Modifier.weight(1f)) { pickerRequest = CalculatorPickerRequest("Target level", targetLevel, currentLevel, 90) { dispatchConfig(EnhancementCalculatorConfigAction.SetLevelTargets(currentLevel, it, currentRank)) } }
                         }
                     }
                     if (entry.subjectType == EnhancementSubjectType.CHARACTER) {
                         CalculatorInputSection("Talent levels") {
                             CalculatorTalentValueRow("Normal Attack", normalCurrent, normalTarget,
-                                { pickerRequest = CalculatorPickerRequest("Normal Attack · Current", normalCurrent, 1, 10) { normalCurrent = it; if (normalTarget < it) normalTarget = it } },
-                                { pickerRequest = CalculatorPickerRequest("Normal Attack · Target", normalTarget, normalCurrent, 10) { normalTarget = it } })
+                                { pickerRequest = CalculatorPickerRequest("Normal Attack · Current", normalCurrent, 1, 10) { dispatchConfig(EnhancementCalculatorConfigAction.SetTalentTargets(it, normalTarget.coerceAtLeast(it), skillCurrent, skillTarget, burstCurrent, burstTarget)) } },
+                                { pickerRequest = CalculatorPickerRequest("Normal Attack · Target", normalTarget, normalCurrent, 10) { dispatchConfig(EnhancementCalculatorConfigAction.SetTalentTargets(normalCurrent, it, skillCurrent, skillTarget, burstCurrent, burstTarget)) } })
                             CalculatorTalentValueRow("Elemental Skill", skillCurrent, skillTarget,
-                                { pickerRequest = CalculatorPickerRequest("Elemental Skill · Current", skillCurrent, 1, 10) { skillCurrent = it; if (skillTarget < it) skillTarget = it } },
-                                { pickerRequest = CalculatorPickerRequest("Elemental Skill · Target", skillTarget, skillCurrent, 10) { skillTarget = it } })
+                                { pickerRequest = CalculatorPickerRequest("Elemental Skill · Current", skillCurrent, 1, 10) { dispatchConfig(EnhancementCalculatorConfigAction.SetTalentTargets(normalCurrent, normalTarget, it, skillTarget.coerceAtLeast(it), burstCurrent, burstTarget)) } },
+                                { pickerRequest = CalculatorPickerRequest("Elemental Skill · Target", skillTarget, skillCurrent, 10) { dispatchConfig(EnhancementCalculatorConfigAction.SetTalentTargets(normalCurrent, normalTarget, skillCurrent, it, burstCurrent, burstTarget)) } })
                             CalculatorTalentValueRow("Elemental Burst", burstCurrent, burstTarget,
-                                { pickerRequest = CalculatorPickerRequest("Elemental Burst · Current", burstCurrent, 1, 10) { burstCurrent = it; if (burstTarget < it) burstTarget = it } },
-                                { pickerRequest = CalculatorPickerRequest("Elemental Burst · Target", burstTarget, burstCurrent, 10) { burstTarget = it } })
+                                { pickerRequest = CalculatorPickerRequest("Elemental Burst · Current", burstCurrent, 1, 10) { dispatchConfig(EnhancementCalculatorConfigAction.SetTalentTargets(normalCurrent, normalTarget, skillCurrent, skillTarget, it, burstTarget.coerceAtLeast(it))) } },
+                                { pickerRequest = CalculatorPickerRequest("Elemental Burst · Target", burstTarget, burstCurrent, 10) { dispatchConfig(EnhancementCalculatorConfigAction.SetTalentTargets(normalCurrent, normalTarget, skillCurrent, skillTarget, burstCurrent, it)) } })
                         }
                     }
                     Button(onClick = { calculate() }, enabled = !calculating, modifier = Modifier.fillMaxWidth()) {
