@@ -275,19 +275,15 @@ These are candidates, not a checklist. Do not build all of them preemptively. In
 
 ### 9.1 Primary navigation
 
-**Proposed Phase 2 direction; destination count awaits owner confirmation:**
-- The current product has four meaningful destinations: **Home, Visuals, Tools, and Account**. The recommended design is four evenly distributed bottom-navigation items, with no center gap or placeholder slot.
-- Treat this four-destination arrangement as a recommendation, not an owner-approved decision, until explicitly confirmed.
-- The selected destination must be clear through icon/label treatment and accessible semantics.
-- Preserve each destination's navigation state when switching tabs where practical and safe. Returning to a tab should not unexpectedly reset its nested destination or selection.
-- Do not create fake routes, dead navigation items, or placeholder destinations.
-
-**Nested navigation:**
-- Nested destinations use a contextual title and a clear Back action.
-- Android system Back and app-bar Back must perform the same logical pop operation and must not close the app while an in-app destination remains on the stack.
-- Keep the primary bottom navigation available during ordinary nested destinations. Hide it only for a genuinely full-screen task, system-owned flow, or modal interaction where retaining it would cause a functional or accessibility problem; document each exception.
-- Switching primary tabs must preserve independent navigation stacks. Returning to a tab restores its prior valid state.
-- Deep links, dialogs, sheets, and system activities must not corrupt the selected tab or nested stack.
+**Owner-approved Phase 2 primary navigation and nested-navigation contract (2026-12-01):**
+- Use four evenly distributed primary destinations: **Home, Visuals, Tools, and Account**. No center gap, reserved slot, or placeholder destination.
+- Make the selected destination clear through icon/label treatment and accessible semantics.
+- Maintain an independent navigation stack for each primary destination. Switching tabs preserves each tab's current destination and working state; returning restores that tab's prior valid state.
+- Nested destinations use a contextual title and a clear Back action. Android system Back and app-bar Back perform the same logical pop and must not close the app while an in-app destination remains on the stack.
+- Keep bottom navigation visible on ordinary nested destinations.
+- A genuinely full-screen expanded Visuals view hides bottom navigation completely. The expanded view provides an appropriate return action and restores the previous Visuals destination and working state, including selections, filters, and viewport position where supported.
+- Other full-screen, system-owned, or modal flows may hide bottom navigation only when retaining it would interfere with the task or platform interaction; document the reason and restoration behavior.
+- Deep links, dialogs, sheets, full-screen transitions, and system activities must not corrupt the selected tab or any nested stack.
 
 ### 9.2 On-demand, context-aware AI assistant
 
@@ -570,7 +566,7 @@ Retain Kotlin/Jetpack Compose as the preferred baseline. The available reference
 - Integrate the approved semantic theme system, edge-to-edge behavior, system insets, accessibility, keyboard avoidance, and responsive foundations.
 - Keep provider configuration, consent, context transport, and message/response workflows explicitly inactive until implemented.
 
-**Phase 2 design status:** The on-demand context-aware assistant architecture, app-title placement (Home only), Settings placement (Account only), and screen-aware/non-interruptive AI invocation rules are owner-approved. Ordinary screens use a compact app-bar action where suitable; feature-specific contextual entry points are allowed where the app bar is unsuitable; full-screen experiences hide AI by default or use only a non-obstructive secondary entry. Assistant open/close must preserve and restore working state. The four-destination shell and detailed nested navigation behavior remain subject to owner confirmation before implementation.
+**Phase 2 design status:** The on-demand context-aware assistant architecture, app-title placement (Home only), Settings placement (Account only), and screen-aware/non-interruptive AI invocation rules are owner-approved. Ordinary screens use a compact app-bar action where suitable; feature-specific contextual entry points are allowed where the app bar is unsuitable; full-screen experiences hide AI by default or use only a non-obstructive secondary entry. Assistant open/close must preserve and restore working state. The four-destination shell and nested-navigation contract are owner-approved (2026-12-01); application-source implementation remains pending.
 
 **Exit gate:** The owner-approved shell contract is implemented; all required destinations and nested navigation work; AI entry placement is safe and context is structured/privacy-bounded; Settings is reachable; theme, insets, accessibility, and state ownership are integrated; focused functional and regression tests pass.
 
