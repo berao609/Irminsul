@@ -1,20 +1,22 @@
 # HoYoLAB UI Reference and Evidence
 
-**Purpose:** Single consolidated reference for HoYoLAB source evidence, Battle Chronicle screen composition, calculator patterns, design tokens, and reconstruction limits. This is a development-time reference only; production Irminsul UI must be implemented locally in Kotlin/Jetpack Compose.
+**Purpose:** Single consolidated reference for HoYoLAB source evidence, Battle Chronicle screen composition, calculator patterns, design tokens, and reconstruction limits. It supports the whole-app HoYoLAB Experience Modernization.
 
-**Authority:** Use this file for reference observations, source provenance, token evidence, and uncertainty. Use `docs/Irminsul Codex UI Design Instructions.md` for binding design decisions, native implementation rules, and quality gates.
+**Authority:** Use this file for reference observations, source provenance, token evidence, and uncertainty. Use `docs/Irminsul Codex UI Design Instructions.md` for binding whole-app design decisions, implementation selection, phases, and quality gates. Kotlin/Compose is the current baseline, not a mandatory rendering technology.
 
 ## 1. Reference hierarchy
 
 - **HoYoLAB:** Global visual and interaction language for common chrome, palette, typography, surfaces, controls, density, and interaction patterns.
 - **Battle Chronicle:** Composition authority for applicable account, character, exploration, and game-mode screens. Preserve distinctive layout, artwork prominence, information hierarchy, contextual surfaces, and mode identity.
 - **Calculator:** Task-flow and compact data presentation reference. Adapt interactions to Android and current approved product decisions.
-- **Android:** Native interaction, accessibility, system insets, scrolling, dialogs/sheets, adaptive layout, and touch behavior authority.
-- **Irminsul:** Domain correctness, privacy, local data integrity, deterministic calculation, and established architecture always take precedence over visual fidelity.
+- **Android:** Touch behavior, accessibility, system integration, responsive layout, and platform interaction authority. The implementation may be native, hybrid, WebView, or another justified approach.
+- **Irminsul:** Security, privacy, credential protection, account isolation, data integrity, deterministic calculation, and honest data states are protected invariants. Existing architecture and behavior may be redesigned when justified by the approved outcome.
 
-Do not reproduce web source code, protected assets, proprietary internals, or web-specific behavior without product value. Do not make runtime UI depend on HoYoLAB, remote CSS, HTML, WebView, scraping, or source-site availability.
+Do not reproduce HoYoLAB source code, protected assets, or proprietary internals. A runtime WebView or external dependency is neither required nor categorically forbidden; evaluate it for authorization, security, privacy, reliability, lifecycle, accessibility, performance, and maintainability.
 
 ## 2. Scope
+
+The modernization covers the complete app: shell/navigation, Home, Visuals, Enhancement Calculator and other tools, Account, and Settings. Existing references directly cover only parts of Visuals/Battle Chronicle and the Calculator. Other surfaces require reasoned inference or new Irminsul design decisions, which must be labelled accordingly.
 
 ### Battle Chronicle / Visuals
 - Account overview and progression summaries.
@@ -22,7 +24,7 @@ Do not reproduce web source code, protected assets, proprietary internals, or we
 - World exploration overview and region detail.
 - Spiral Abyss, Imaginarium Theater, and Stygian Onslaught records, where account data supports them.
 
-Real-Time Notes belong on **Home only**. Event Calendar, Common Tools, TCG, and Serenitea Pot are outside the approved Visuals reconstruction scope unless explicitly approved later.
+Real-Time Notes belong on **Home only**. Event Calendar, Common Tools, TCG, and Serenitea Pot are not part of the Battle Chronicle reference reconstruction; their app destinations remain within whole-app review and redesign.
 
 ### Enhancement Calculator
 Reference includes home, character selection, character materials, weapon selection, and weapon materials. The native calculator should support selection, current/target levels, character talent levels, calculation, and clear material totals, but the exact interaction pattern is governed by the current UI design instructions and product decisions. Reference captures do not mandate obsolete controls or layouts.
@@ -133,7 +135,7 @@ The seven-page screenshot reference is visual evidence but exact viewport measur
 - Separate directly observed behavior, screenshot/DOM evidence, stylesheet evidence, and implementation assumptions.
 - Do not infer exact Android dp from CSS pixels or screenshot pixels without density/viewport context.
 - Use relevant captures, selector evidence, and screenshots together; no single source proves complete runtime style.
-- Reconstruct with local Compose, shared semantic tokens, and validated account data.
+- Reconstruct with the implementation approach selected in Phase 1, shared semantic tokens, and validated account data. Label each important property as directly observed, inferred, or newly designed.
 - Use the existing approved game-art URL and caching flow; do not introduce another asset pipeline.
 - Missing, zero, stale, unavailable, and failed data must remain distinct.
 - Raw reference captures may contain personal account identifiers. Sanitize or restrict them before public repository use; do not repeat account values in derived docs.
@@ -149,4 +151,4 @@ The seven-page screenshot reference is visual evidence but exact viewport measur
 - The detailed raw CSS inventories were research output, not implementation instructions. Retrieve them from Git history only when a concrete selector/declaration question needs them.
 
 ## 8. Current source file role
-This document is the concise reference/evidence layer. Do not append exhaustive class inventories or duplicated UI implementation rules. Update only when source evidence, token evidence, screenshot references, or verified observations change.
+This document is the concise reference/evidence layer. Do not append exhaustive class inventories or duplicated UI implementation rules. Update when source evidence, token evidence, screenshot references, or verified observations change. Do not use the Chronicle/Calculator captures as if they fully specify Home, Account, Settings, navigation, or every tool.

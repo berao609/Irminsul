@@ -1,10 +1,10 @@
 # Irminsul Codex — Unified UI Design Instructions
 
-> Target: AI coding agents and contributors implementing the Irminsul Codex native Android UI.
-> Platform: Kotlin, Jetpack Compose, Material 3. This is not a Flutter project.
-> Design Objective: Very-close HoYoLAB visual and interaction recreation as a native Android app, with high-fidelity Battle Chronicle screen compositions, disciplined anti-slop quality, and modern Android usability.
+> Target: AI coding agents and contributors implementing the whole Irminsul Codex Android experience.
+> Current implementation baseline: Kotlin, Jetpack Compose, and Material 3.
+> Design Objective: A whole-app HoYoLAB-led experience modernization with high-fidelity Battle Chronicle compositions where applicable, a coherent global design system, strong Android usability, and disciplined quality.
 >
-> Irminsul Codex must feel like a native HoYoLAB companion for Genshin Impact: use HoYoLAB as the global visual authority for app identity, color, surfaces, typography, controls, density, and interaction patterns. Reconstruct those patterns in Kotlin and Jetpack Compose. Preserve the distinctive Battle Chronicle composition on screens where it is the content reference. Never transplant a website, source code, or runtime dependency into Android.
+> HoYoLAB references are the primary visual and interaction authority where applicable. Rework the app shell, navigation, Home, Visuals, Calculator/tools, Account, and Settings as one coherent experience. Existing layouts, components, navigation behavior, architecture, and implementation technology may be revised when a justified design or functional requirement supports the change. Preserve useful behavior and protected data/security invariants. Distinguish observed reference evidence, reasoned inference, and newly designed properties.
 
 ---
 
@@ -12,14 +12,15 @@
 
 All UI work must follow these priorities:
 
-1. Functional correctness, data integrity, and preservation of existing behavior.
-2. HoYoLAB design fidelity. The HoYoLAB mobile experience is the global authority for the app shell, palette, surfaces, typography, controls, density, and interaction language.
-3. Screen-reference fidelity. Battle Chronicle remains the content-layout authority for applicable account, character, exploration, and game-mode screens.
-4. Native Android usability, accessibility, responsive behavior, and system integration.
-5. Anti-slop quality: remove noise and needless decoration without erasing meaningful reference design.
-6. Maintainability within the existing Kotlin, Jetpack Compose, and Material 3 architecture.
+1. Security, privacy, credential protection, account isolation, data integrity, deterministic calculations, and honest data states.
+2. HoYoLAB visual and interaction fidelity as the primary global design authority where applicable.
+3. Applicable screen-reference fidelity: Battle Chronicle for account, character, exploration, and game-mode composition; HoYoLAB Calculator for calculator workflows and presentation.
+4. Functional correctness and preservation of useful existing behavior. Redesign or replace behavior when the approved experience requires it and the change is verified.
+5. Android usability, accessibility, responsive behavior, and system integration.
+6. Maintainability, performance, reliability, and simplicity. Prefer the least complex implementation that meets the requirements.
+7. Anti-slop quality: remove noise without erasing meaningful reference identity.
 
-When authorities conflict, apply the global HoYoLAB design language to shared chrome and common components, preserve the relevant Battle Chronicle composition inside its screen, and adapt only where Android usability or functional correctness requires it. Do not flatten a distinctive screen to force uniformity.
+When authorities conflict, protect the invariants in priority 1, follow the relevant visual/interaction authority, and adapt for Android usability and functional correctness. Existing layouts, components, architecture, and implementation technology are not automatically binding.
 
 ## 2. Design Authorities
 
@@ -33,7 +34,7 @@ The selected direction is **very close HoYoLAB recreation**, not a loose inspira
 - Common interaction patterns, including selection, expansion, horizontal carousels, filters, and progressive disclosure.
 - Consistent behavior across Home, Visuals, calculators, Account, and Settings.
 
-Recreate the visual and interaction intent in native Compose. Do not copy HoYoLAB source code, proprietary internals, or protected assets. Do not embed the website, load remote CSS/components, or make production UI depend on HoYoLAB availability.
+Recreate the visual and interaction intent without copying HoYoLAB source code, proprietary internals, or protected assets. Native Compose is the current baseline, not a mandatory implementation choice. A hybrid or WebView approach may be evaluated when it materially improves the result; it must pass security, privacy, accessibility, lifecycle, performance, reliability, and maintainability review. Do not make production behavior depend on unauthorized access or an unreliable external source.
 
 The current reference set contains five calculator HTML captures, seven Battle Chronicle HTML captures, and three valid CSS sources: `docs/calc-all.css`, `docs/batt-chronicle-all.css`, and the shared `docs/m_55ae43ba.css`. The two aggregate stylesheets are the intentional replacements for the four deleted incomplete CSS files; do not recreate or rename the old files. Use `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md` as the consolidated source, token, screen-reference, and evidence authority. The aggregates pass structural checks and contain no `[object Promise]` placeholders. Their HTML class-token coverage is 89.6% for Calculator and 95.4% for Battle Chronicle; this is not proof of complete cascade or runtime computed-style recovery. Thirty-three original hashed stylesheet chunks are absent individually, but that does not establish that their rules are missing from the aggregate files. No browser `getComputedStyle()` snapshots exist. Preserve these limitations, verify screen-specific selectors and responsive rules before relying on them, and label unresolved behavior rather than guessing.
 
@@ -68,7 +69,7 @@ The Android experience governs how the design works on-device:
 - Responsive layouts for supported screen sizes and orientations.
 - Restrained motion and appropriate state preservation.
 
-Use Jetpack Compose and Material 3 as the implementation foundation, not as a mandatory visual template. Verify resolved dependencies and minimum-supported platform before using newer APIs. Never raise the minimum Android version or add dependencies solely for visual effect without approval.
+Use the current Android implementation as the starting point, not as a mandatory rendering template. Select native, hybrid, WebView, or another suitable approach from documented evidence and trade-offs. Verify dependencies, minimum-supported platform, security boundaries, accessibility, and lifecycle behavior before adoption. Never add complexity or dependencies solely for visual effect.
 
 ## 3. Battle Chronicles Fidelity Is High
 
@@ -114,7 +115,7 @@ Do not invent missing account values, exploration counts, records, or progress. 
 
 ## 5. HoYoLAB Visual Identity and Theme
 
-HoYoLAB replaces Archival Gold as the global Irminsul Codex identity. The current app uses a fixed Light appearance. There is no manual theme selector, system-theme observer, or theme preference persistence until the planned UI Revamp Batch 11.
+HoYoLAB replaces Archival Gold as the global Irminsul Codex identity. The modernization establishes one semantic theme system for Light, Dark, and proposed time-adaptive atmospheres (dawn, day, sunset, and night). Theme behavior, user controls, local-time boundaries, and transition rules are finalized during Phase 1; the old fixed-Light/Batch 11 split is superseded.
 
 ### 5.1 Global Palette
 
@@ -139,12 +140,13 @@ Use the blue accent for primary actions, active navigation, selected controls, f
 
 ### 5.2 Theme Behavior and Surface Hierarchy
 
-- All shared app chrome and common controls currently use the HoYoLAB-derived Light semantic roles.
-- Keep the existing Light and Dark palette tokens available for the planned Batch 11 implementation. Until then, render only the Light palette.
+- The current app renders a fixed Light appearance. This is an implementation fact, not a target-state restriction.
+- Centralize semantic Light and Dark palettes and evaluate the four time-adaptive atmospheres as coordinated theme states, not separate design systems.
+- Define whether manual theme selection, system-following behavior, or time-adaptive behavior is exposed during Phase 1; do not assume a selector or preference workflow without a documented decision.
 - Use tonal separation to distinguish page background, content surface, elevated content, and interactive controls. Do not outline every surface.
 - Use the smallest surface treatment that communicates grouping, elevation, or interaction.
 - Preserve contextual imagery, gradients, and screen-specific treatments when they are part of the Battle Chronicle or game-mode reference.
-- Ensure text, icons, disabled states, focus, selection, and light system bars remain legible in the current fixed Light appearance.
+- Ensure text, icons, disabled states, focus, selection, and system bars remain legible in every approved theme state.
 - Do not use separate feature palettes to silently override global app chrome.
 
 ### 5.3 Archival Gold Retirement
@@ -170,16 +172,15 @@ Gold remains valid where it carries Genshin meaning or is part of a faithful con
 - Review provenance, license, and permission before introducing third-party assets. A visible URL or captured screenshot is not redistribution permission.
 - Static assets should use Android-supported resource formats. Do not add an SVG renderer or dependency without checking existing support and getting approval when needed.
 
-### 5.6 Planned UI Revamp Batch 11 — Time-Adaptive Theme
+### 5.6 Theme states and time adaptation
 
-**Status:** Proposal only; not implemented.
+The unified theme system supports semantic Light and Dark palettes and evaluates four time-adaptive atmospheres inspired by Genshin Impact's loading-screen atmosphere: dawn, day, sunset, and night.
 
-- Replace the temporary fixed Light appearance with automatic local-time palettes inspired by Genshin Impact's loading-screen atmosphere.
-- Proposed visual periods: dawn, day, sunset, and night. Exact time boundaries remain open for design review.
-- Use centralized semantic palettes and smooth transitions while preserving fixed game-identity colors such as character rarity and elemental colors.
-- Recalculate on app launch and foreground resume, and handle the next period boundary while the app remains open.
-- Keep the time-period resolver deterministic and independently unit-tested before Compose integration.
-- Do not add a manual Light/Dark/System selector unless separately approved.
+- Treat the four atmospheres as variants in one semantic theme system, not four independent design systems.
+- Define local-time boundaries, transition behavior, launch/resume refresh, and next-boundary updates during Phase 1.
+- Keep game-identity colors (rarity, elements, regions, and mode identity) semantically stable across themes.
+- Keep the resolver deterministic and independently testable before UI integration.
+- Manual theme selection and system-following behavior remain design decisions for Phase 1; do not invent a preference workflow.
 
 ## 6. Typography and Data Presentation
 
@@ -272,7 +273,7 @@ The intended five logical slots are:
 
 ## 10. Edge-to-Edge, Insets, and Adaptive Layout
 
-Irminsul currently uses a fixed Light appearance and edge-to-edge rendering. Keep new and refactored screens consistent with the Light palette. Retain semantic Light/Dark palette definitions for the planned Batch 11 theme work.
+Irminsul currently uses a fixed Light appearance and edge-to-edge rendering. Treat Light as the current baseline only; implement and verify all theme states defined by the unified theme system.
 
 - Use current Scaffold padding and Compose window-inset APIs appropriate to the project's dependency version.
 - Do not hardcode device-specific status-bar, navigation-bar, or gesture offsets.
@@ -367,104 +368,92 @@ Irminsul Codex must be:
 - HoYoLAB-faithful: a very-close native recreation of HoYoLAB's global visual and interaction language.
 - Battle Chronicle-faithful: preserve the recognizable composition of applicable Genshin account, character, exploration, and mode screens.
 - Purposeful: anti-slop principles remove noise, not identity or useful density.
-- Native: designed for Android touch, accessibility, system behavior, and adaptive layouts.
+- Android-appropriate: designed for touch, accessibility, system behavior, and adaptive layouts, regardless of the selected implementation approach.
 - Semantically accurate: Genshin element, rarity, region, and mode colors retain their meaning.
 - Consistent: shared HoYoLAB tokens and common controls coexist with contextual screen layouts.
-- Maintainable: native Compose, existing project architecture, deliberate reuse, and no unnecessary dependencies.
+- Maintainable: select native Compose, hybrid, or WebView deliberately; avoid unnecessary dependencies and duplicated implementations.
 
-The target is a native HoYoLAB-style Genshin companion with Battle Chronicle-level screen fidelity. It must not look like a generic dashboard, a transplanted website, or a decorative game-menu clone.
+The target is a coherent whole-app HoYoLAB-style Genshin companion with Battle Chronicle-level fidelity where applicable. It must not look like a generic dashboard, an unexamined website transplant, or a decorative game-menu clone.
 
-## 16. HoYoLAB Design Migration Plan
+## 16. HoYoLAB Experience Modernization
 
-This plan governs the visual migration. It does not authorize screen implementation before the design specification is approved. Work must proceed in dependency order; do not mix unrelated feature changes into a visual migration batch.
+**Status:** Approved whole-app redesign. Documentation alignment is in progress; implementation has not started.
 
-### Phase 0 — Specification and Reference Audit (completed)
+**Scope:** Redesign the complete Irminsul Codex experience: app shell, navigation, Home, Visuals/Battle Chronicle, Enhancement Calculator and other tools, Account, and Settings. Existing layouts, components, navigation behavior, architecture, and implementation technology may change where a clear design or functional benefit justifies it.
 
-- This document is the approved project-wide design authority for the HoYoLAB visual direction and native implementation constraints.
-- The current HTML/CSS source inventory has been rechecked and token extraction rerun. The replacement aggregate CSS files are `docs/calc-all.css` and `docs/batt-chronicle-all.css`; the four earlier incomplete files were intentionally deleted and must not be recreated.
-- Confirmed token observations, source scale, palette cross-checks, class coverage, missing individual stylesheet references, and extraction limitations are recorded in `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md`.
-- Remaining selector/cascade/runtime gaps are explicit. Missing individual stylesheet chunks are not treated as proof that their rules are absent from the aggregates; no computed-style parity is claimed.
-- The user has approved proceeding to native screen implementation using the available evidence, with unresolved details verified or labelled during implementation.
+**Design authority:**
+- HoYoLAB is the primary global visual and interaction authority for app identity, shell, palette, typography, surfaces, controls, density, and interaction patterns.
+- Battle Chronicle governs applicable account, character, exploration, and game-mode composition.
+- HoYoLAB Enhancement Calculator captures govern relevant calculator workflows and presentation.
+- Android usability, accessibility, touch behavior, responsive layouts, and system integration guide platform adaptation.
+- Security, privacy, credential protection, account isolation, data integrity, deterministic calculations, and honest data states remain protected invariants.
 
-**Exit gate:** Passed for the Batch 10 scope. The approved next work is native Battle Chronicle and Enhancement Calculator fidelity implementation; Phase 0 does not certify complete CSS/runtime extraction.
+**Reference provenance:** Label important design properties as (1) directly observed in a reference, (2) inferred from incomplete evidence, or (3) newly designed for Irminsul. The reference set is incomplete; do not claim full CSS cascade, runtime, responsive, or interaction recovery. Reasonable design decisions are allowed where evidence is missing, but must not be represented as extracted facts. Never fabricate account values, game facts, material costs, or source-backed behavior.
 
-### Phase 1 — Global Theme Foundation
+**Implementation choice:** Kotlin/Compose is the current baseline and preferred starting point, not a hard requirement. Evaluate native, hybrid, WebView, or another suitable approach when justified. Compare fidelity, Android UX/accessibility, security, privacy, data boundaries, performance, lifecycle, offline behavior, maintainability, dependencies, and complexity. Select the simplest approach that meets the outcome. No runtime dependency on HoYoLAB is assumed or required; any such dependency must be explicitly justified and pass security/reliability review.
 
-- Replace the global Material light/dark schemes with HoYoLAB-derived semantic roles.
-- Keep the app on a fixed Light appearance until UI Revamp Batch 11. Retain semantic Light/Dark palette definitions, but do not expose theme selection, persistence, or system-following behavior before then.
-- Separate global app roles from Genshin semantic palettes and contextual Battle Chronicle/game-mode palettes.
-- Retire Archival Gold from global app roles while preserving valid rarity and reference-specific gold.
-- Consolidate duplicated calculator palette values into the global theme system where their roles genuinely match; do not blindly alias semantically different roles.
-- Audit hard-coded colors and migrate shared components to theme roles.
+### Phase 1 — Reference and Design-System Reconstruction
+- Reconcile all available HoYoLAB global, Battle Chronicle, and Calculator evidence.
+- Inventory every app destination, current behavior, data contract, and important interaction before redesign.
+- Define global semantic colors, Light/Dark palettes, dawn/day/sunset/night theme variants, typography, spacing, radii, surfaces, components, motion, and interaction states.
+- Define theme mode behavior, local-time boundaries, transitions, launch/resume refresh, and next-boundary handling.
+- Record observed, inferred, and newly designed properties; identify unresolved evidence and design decisions.
+- Evaluate implementation approaches and document any architecture/technology change with its measurable benefit and trade-offs.
 
-**Exit gate:** the fixed Light scheme uses HoYoLAB semantic roles; no unintended global Archival Gold remains; semantic game colors remain intact. Runtime Dark appearance is deferred to Batch 11.
+**Exit gate:** One approved whole-app design specification, theme model, reference/provenance record, implementation decision, and destination/behavior inventory.
 
-### Phase 2 — App Shell and Shared Components
+### Phase 2 — Application Shell and Navigation
+- Redesign global shell, navigation, headers, shared controls, and reusable interaction patterns.
+- Review current navigation structure and reserved destinations; retain, change, or remove slots based on a coherent user workflow rather than preserving them by default.
+- Establish theme integration, edge-to-edge behavior, insets, accessibility, and responsive foundations.
 
-- Reconstruct global navigation, top bars, page headers, tabs, buttons, inputs, filter chips, selection states, dialogs, sheets, and feedback using HoYoLAB patterns.
-- Align shared spacing, radii, typography, control heights, and density with the reference.
-- Preserve the existing five logical navigation slots and Center AI behavior. Do not create a fake destination for the reserved slot.
-- Verify edge-to-edge, insets, accessibility, touch targets, and state behavior.
+**Exit gate:** The shared shell and navigation implement the approved design system without breaking required destinations, state ownership, or account boundaries.
 
-**Exit gate:** shell and reusable controls are coherent in the fixed Light appearance and do not regress navigation or AI behavior.
-
-### Phase 3 — HoYoLAB Utilities and Enhancement Calculator
-
-- Use the calculator captures as the highest-detail reference for compact selectors, ownership tabs, visual filter chips, target inputs, material summaries, rarity treatments, and action hierarchy.
-- Preserve calculator functionality, calculations, material data, icon mapping, and ownership interactions.
-- Match density and interaction patterns without copying web-specific awkwardness.
-- Validate long lists, expanded/collapsed states, and empty/owned states in the fixed Light appearance. Validate Dark appearance in Batch 11.
-
-**Exit gate:** calculator workflows remain correct and the complete interaction path matches the approved reference intent.
-
-### Phase 4 — Account, Character Roster, and Character Details
-
-- Apply the global HoYoLAB shell and common components.
-- Preserve Battle Chronicle composition, artwork prominence, character selector behavior, identity/progression hierarchy, and detailed equipment/stat sections.
-- Reconcile roster and character detail captures before implementation; do not infer unavailable interactions from static HTML alone.
-
-**Exit gate:** recognizable reference composition, complete data presentation, and no loss of existing character functionality.
-
-### Phase 5 — Exploration and Game Modes
-
-- Migrate World Exploration, Spiral Abyss, Theater, and Stygian Onslaught.
-- Preserve each screen's distinct Battle Chronicle structure, contextual artwork, mode identity, and supported record/progression hierarchy.
-- Keep HoYoLAB palette authority on shared chrome and common controls; apply contextual colors only inside justified content regions.
-- Preserve the distinction between zero, missing, stale, unavailable, and failed data.
-
-**Exit gate:** each supported screen retains its own reference identity while remaining coherent with the global HoYoLAB shell.
-
-### Phase 6 — Home, Account, Settings, and Remaining Surfaces
-
-- Align Home, Account, and Settings with the HoYoLAB global design language.
+### Phase 3 — Core Experience: Home, Account, and Visuals
+- Redesign Home and its account overview, profile, Daily Note, and dashboard content.
+- Reconstruct Account and account-management surfaces.
+- Rebuild Visuals, including Battle Chronicle overview, character roster/details, World Exploration, Spiral Abyss, Imaginarium Theater, and Stygian Onslaught where supported by account data.
 - Keep Real-Time Notes on Home only.
-- Remove remaining Archival Gold app-branding usage and obsolete duplicate palette definitions.
-- Review secondary utility surfaces and any remaining theme consumers.
+- Preserve useful existing workflows and improve or replace weak interactions where justified.
 
-**Exit gate:** no unreviewed legacy global styling remains; all destinations respect the fixed Light appearance without obsolete theme controls or persistence.
+**Exit gate:** Core destinations match the approved design direction, retain accurate source-backed content, and pass focused functional/regression tests.
 
-### Phase 7 — Regression and Device Verification
+### Phase 4 — Enhancement Calculator and Other Tools
+- Reconstruct Calculator home, character/weapon selection, target setup, and material results against the approved Calculator workflow.
+- Review and redesign all remaining tool surfaces for consistent task completion and information hierarchy.
+- Preserve deterministic calculation rules and clearly label candidate or incomplete cost data. Automatic material lookup remains the intended workflow; do not require manual material entry as a substitute for missing lookup data.
 
-- Run relevant unit tests, UI tests, lint, and release/debug builds.
-- Compare screenshots against the captured references in the fixed Light appearance. Add Dark appearance comparisons in Batch 11.
-- Test navigation, scrolling, selection, dialogs/sheets, keyboard behavior, insets, text scaling, accessibility, and empty/error/loading states.
-- Record automated CI separately from physical-device results. Do not claim device verification until the user confirms it.
-- Resolve visual regressions before declaring the migration complete.
+**Exit gate:** Calculator and tool workflows are visually coherent, functionally correct, and honest about data coverage and uncertainty.
 
-### Migration Rules
+### Phase 5 — Settings and Theme Behavior
+- Redesign Settings and all remaining preference/account-configuration surfaces.
+- Integrate approved Light/Dark and time-adaptive theme behavior, including lifecycle and preference behavior defined in Phase 1.
+- Remove obsolete theme rules, controls, and duplicate design tokens.
 
-- One phase or tightly related screen batch per implementation change.
-- Do not combine visual migration with unrelated feature, data-model, networking, or architecture refactors.
-- Preserve existing functionality and data correctness; visual fidelity never justifies fabricated data or broken behavior.
-- Reuse the existing architecture and asset pipeline. Do not add dependencies or runtime web dependencies for visual convenience.
-- Capture before/after evidence for each migrated screen.
-- Keep the migration reversible by making focused changes and retaining semantic token boundaries.
-- Do not start Phases 1–7 until Phase 0 has passed its user-approval exit gate.
+**Exit gate:** Settings, theme selection/adaptation, and all destinations behave consistently with the approved design system.
 
+### Phase 6 — Integration, Optimization, and Acceptance
+- Run focused unit, integration, Compose/UI, lint, security, and build checks appropriate to each changed layer.
+- Compare implemented screens with references and approved inferred/new designs.
+- Verify navigation, state restoration, account switching/sign-out, scrolling, selection, dialogs/sheets, keyboard behavior, insets, text scaling, accessibility, and empty/loading/stale/error states.
+- Review performance, startup, memory, rendering, dependency size, and implementation complexity where the chosen technology warrants it.
+- Record CI, emulator, artifact, and physical-device results separately. Do not claim physical-device acceptance until the user confirms it.
 
-## 17. Consolidated Native UI Interaction Standard
+**Exit gate:** Whole-app acceptance criteria are met; unresolved issues and evidence limitations are documented.
 
-This section absorbs the former `docs/NATIVE_UI_STANDARD.md`. It is the native implementation policy; HoYoLAB and Battle Chronicle evidence is summarized in `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md`. When the source reference and these native rules appear to conflict, follow Section 1 priorities and adapt for Android without flattening a distinctive reference screen.
+### Modernization Rules
+- Implement in phase order, with focused changes inside each phase. Do not restart completed work or create competing design authorities.
+- Preserve useful behavior where it remains appropriate; redesign or replace it when the approved outcome requires it.
+- Never weaken security, privacy, credentials, account isolation, data integrity, deterministic calculations, or honest failure states for visual fidelity.
+- Do not fabricate source data, material costs, assets, or reference observations.
+- Avoid unnecessary complexity, dependencies, duplicate implementations, and architecture changes without measurable benefit.
+- Keep Real-Time Notes on Home only unless the user approves a scope change.
+- Existing preferences (no rarity filter, no user-controlled roster sorting, newest-first release order) remain unless deliberately revised.
+- Capture before/after evidence and focused regression tests for each meaningful screen/workflow change.
+- Do not declare a phase complete without its exit gate and recorded verification evidence.
+## 17. Consolidated Android Interaction and Surface Standard
+
+This section consolidates Android interaction and surface guidance. HoYoLAB and Battle Chronicle evidence is summarized in `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md`. Apply these rules with the implementation approach selected for the modernization; preserve Android usability without flattening a distinctive reference screen.
 
 
 ### Surface and layout rules

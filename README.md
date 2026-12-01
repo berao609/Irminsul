@@ -1,6 +1,6 @@
 # Irminsul Codex
 
-**A native Android companion for Genshin Impact account analysis and progression planning.**
+**An Android companion for Genshin Impact account analysis and progression planning.**
 
 Irminsul Codex retrieves supported HoYoLAB account data, stores account snapshots locally, and uses deterministic rules to explain account state. Its long-term goal is to help players decide what to develop, what to farm, and where their account has meaningful gaps.
 
@@ -19,7 +19,7 @@ Account synchronization supports the product. JSON export is optional. AI is int
 - **Optional JSON export:** versioned selected-section account data saved through Android's document picker.
 - **AI entry point:** a chat-style bottom sheet shell. Provider configuration and AI responses are not active features yet.
 
-The current navigation is Home, Visuals, Tools, and Account, with a centered AI action. The app currently uses a fixed Light appearance. Time-adaptive theme behavior is a later UI batch.
+The current implementation uses Home, Visuals, Tools, and Account navigation with a centered AI action and a fixed Light appearance. These are current-state facts, not locked redesign requirements. The approved HoYoLAB Experience Modernization will review the entire shell, navigation, all destinations, and a unified Light/Dark/time-adaptive theme system.
 
 ### Important behavior
 
@@ -41,7 +41,7 @@ These are goals, not claims of implementation. See [docs/SPECS.md](docs/SPECS.md
 | Area | Technology |
 |---|---|
 | Platform | Android |
-| Language and UI | Kotlin, Jetpack Compose, Material 3 |
+| Current language and UI | Kotlin, Jetpack Compose, Material 3 (current baseline; subject to evidence-based review during whole-app modernization) |
 | Networking | OkHttp |
 | Asynchronous work | Kotlin Coroutines |
 | Local persistence | Room |
@@ -119,7 +119,7 @@ Review [AGENTS.md](AGENTS.md) for current security and engineering requirements.
 | [AGENTS.md](AGENTS.md) | Repository identity, engineering rules, security, testing, and workflow |
 | [docs/SPECS.md](docs/SPECS.md) | Product direction, architecture, and domain contracts |
 | [docs/PROGRESS_MILESTONES.md](docs/PROGRESS_MILESTONES.md) | Consolidated development history, verification, and active work |
-| [docs/Irminsul Codex UI Design Instructions.md](docs/Irminsul%20Codex%20UI%20Design%20Instructions.md) | UI design system and batch requirements |
+| [docs/Irminsul Codex UI Design Instructions.md](docs/Irminsul%20Codex%20UI%20Design%20Instructions.md) | Whole-app HoYoLAB Experience Modernization design authority and phases |
 | [docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md](docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md) | HoYoLAB reference captures and token evidence |
 | [RELEASE_PROCESS.md](RELEASE_PROCESS.md) | Signing and release procedure |
 
@@ -134,7 +134,7 @@ Review [AGENTS.md](AGENTS.md) for current security and engineering requirements.
 
 ## Contributing
 
-Keep changes focused and consistent with the existing Kotlin/Compose architecture. Read [AGENTS.md](AGENTS.md) before modifying the repository. Record meaningful implementation and verification outcomes in [docs/PROGRESS_MILESTONES.md](docs/PROGRESS_MILESTONES.md); do not create a milestone for every commit or CI attempt.
+Keep changes focused and maintainable. Treat Kotlin/Compose as the current baseline; follow the approved whole-app modernization decision when evidence justifies a different implementation approach. Read [AGENTS.md](AGENTS.md) before modifying the repository. Record meaningful implementation and verification outcomes in [docs/PROGRESS_MILESTONES.md](docs/PROGRESS_MILESTONES.md); do not create a milestone for every commit or CI attempt.
 
 ## Disclaimer
 

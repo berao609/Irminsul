@@ -2,7 +2,7 @@
 
 ## 1. Purpose and Priority Order
 
-Irminsul Codex is a native Android application for Genshin Impact account data retrieval, deterministic analysis, and progression intelligence. `docs/SPECS.md` defines the long-term product direction.
+Irminsul Codex is an Android application for Genshin Impact account data retrieval, deterministic analysis, and progression intelligence. Kotlin and Jetpack Compose are the current implementation baseline. `docs/SPECS.md` defines the long-term product direction.
 
 This document is the primary repository-wide engineering contract for AI coding agents and automated contributors. Read and follow this document before you inspect or modify any file.
 
@@ -12,7 +12,7 @@ Apply this priority order to every task:
 2. **Security over shortcuts:** Protect credentials, account boundaries, and platform surfaces on every change.
 3. **Honest failure over false success:** Never present missing, stale, partial, or failed data as complete.
 4. **Deterministic authority over AI guesses:** Keep numerical calculations, validation, and rules in tested application logic.
-5. **Incremental evolution over rewrites:** Make the smallest coherent change that fits the existing architecture.
+5. **Measured outcomes over preservation or rewrites:** Keep existing architecture and behavior when they serve the approved outcome; replace them when evidence shows a better, maintainable solution.
 6. **Evidence over assumptions:** Report only results backed by observed source, test, CI, or device evidence.
 
 ## 2. Repository Identity and Context Isolation (Highest Priority)
@@ -52,7 +52,8 @@ Do not skip a relevant file to save context. Do not read unrelated files merely 
 
 ## 4. Architecture and Layer Boundaries
 
-- **Platform stack:** Build a native Android application in Kotlin with Jetpack Compose and Material 3.
+- **Current implementation baseline:** Android, Kotlin, Jetpack Compose, and Material 3. This is the preferred starting point, not an unconditional restriction for the approved HoYoLAB Experience Modernization.
+- **Technology selection:** Evaluate native Compose, hybrid, WebView, or another suitable Android implementation when a real design or functional requirement warrants it. Compare fidelity, Android usability/accessibility, security, privacy, data boundaries, performance, lifecycle, offline behavior, maintainability, dependencies, and long-term cost. Choose the simplest approach that meets the requirements; document material trade-offs before changing implementation architecture.
 - **Layered structure:** Separate `presentation`, `domain`, `data`, and `integration` responsibilities. Keep `domain` independent of Android UI, Room, OkHttp, WebView, and AI SDKs.
 - **Local-first data:** Store primary account data on-device. Do not add a mandatory cloud backend without an explicit architecture decision.
 - **Single module and lightweight composition:** Keep one Gradle app module. Wire repositories, databases, credential stores, and HTTP clients as instantiable classes inside a lightweight `AppContainer`. Do not add DI frameworks (Hilt, Koin), annotation processors, or extra Gradle modules without a measured benefit.
@@ -142,8 +143,11 @@ Security rules apply to all tasks, even when security is not the primary objecti
 
 ## 9. UI, Accessibility, and Design System
 
-- **Native UI standard:** Follow `docs/Irminsul Codex UI Design Instructions.md`: context-sensitive native Compose rules consolidated in the UI Design Instructions in modal bottom sheets.
-- **Keyboard-free app inputs:** Do not introduce `TextField`, `BasicTextField`, `EditText`, search bars, or keyboard-triggering numeric inputs for app-managed values. Use icon chips, artwork grids, scaled steppers, and concealed wheel pickers. The HoYoLAB sign-in WebView is the sole current exception; any future BYOAI text input requires explicit authorization.
+- **HoYoLAB Experience Modernization:** Follow `docs/Irminsul Codex UI Design Instructions.md` as the binding whole-app design and phase authority. HoYoLAB references govern visual and interaction direction where applicable; existing layouts, components, architecture, and technology may change when justified by the approved scope.
+- **Evidence provenance:** Distinguish directly observed reference properties, reasoned inferences, and newly designed properties. Do not present inferred design as extracted fact. Do not fabricate account data, game values, material costs, or source-backed behavior.
+- **Protected invariants:** Visual fidelity does not authorize weakening security, privacy, credential protection, account isolation, data integrity, deterministic calculations, or honest failure states.
+- **UI design authority:** Follow `docs/Irminsul Codex UI Design Instructions.md` and the active modernization phase. HoYoLAB references govern visual and interaction direction where applicable. The current Compose implementation is a baseline, not a mandatory rendering technology; evaluate alternatives against documented selection criteria.
+- **Input usability:** Prefer touch-based selection and suitable controls for app-managed values when they improve the workflow. Text input is appropriate when the task genuinely requires it. Review keyboard behavior, accessibility, focus, and platform integration for the selected implementation.
 - **Light and Dark theme parity:** Verify every new or modified surface and Android `View` interop in both Light and Dark themes. Never pair hardcoded dark background colors with dynamic `MaterialTheme.colorScheme` text tokens. Theme native `NumberPicker` widgets explicitly for both themes.
 - **Safe interactive controls:** Keep interactive touch targets at least `48.dp` × `48.dp`, even when visual icons are `10.dp`–`12.dp`. Match controls to value scale (do not use `+1`/`-1` steppers for thousand- or million-unit totals). When updating Android `NumberPicker` bounds, set `maxValue` before `minValue` whenever the new minimum exceeds the current maximum.
 - **Safe composable contracts:** Guard every composable against empty input lists before calling `.first()`. Wrap multi-element composables inside a single root layout container.

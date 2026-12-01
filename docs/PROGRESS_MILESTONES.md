@@ -15,12 +15,12 @@ A plan is not implementation. A source change is not a passing test. CI is not p
 
 | Area | Verified state |
 |---|---|
-| Main | `c0c2bc5a4ae00e76aaca691de4668c485d897f1b` |
+| Main | `07dba47873a16dc8310ede466c4d4df111a2bde6` (Build Debug APK #1626 passed; CodeQL status on this exact head not established at the time of this record). |
 | Agent Reliability PR #19 | Merged. Build #1609 and CodeQL #138 passed on the reconciled PR head. |
 | Agent Reliability Phase 2 | Completed and merged. |
 | Agent Reliability Phase 3 | Incomplete. Character Showcase roster selection/detail Compose coverage is the next target. See Milestone 121 and the unchanged initiative plan. |
-| UI Revamp | Batches 1–9 recorded as completed/merged. Batch 10 is approved and planned, not implemented. |
-| Batch 10 branch | `ui/batch-10-hoyolab-chronicle-calculator`, created from the verified main baseline. |
+| UI modernization | Whole-app HoYoLAB Experience Modernization approved; documentation alignment is in progress and implementation has not started. |
+| Former Batch 10 branch | Superseded as an implementation baseline. Use `main` after this documentation commit for the new initiative. |
 | Physical-device acceptance | Record only when the user confirms the specific test. CI/emulator results are separate. |
 
 ## Status and evidence rules
@@ -81,29 +81,40 @@ The ranges in the first column preserve the original milestone identifiers. Each
 | **108–109 — Chronicle detail presentation** | Added source-backed Abyss floor/chamber, lineup, Theater round, and performance details; made endgame cards consistently expanded. Stygian remains summary-only where source fields are limited. | PR #14; CI #943 and #968 passed. User confirmed device testing, including Abyss cycle selection. |
 | **110 — World Exploration hierarchy** | Added source-backed region hierarchy, emblems/fallbacks, and corrections for Natlan, Nod-Krai, Enkanomiya, and Fontaine. | PR #15; CI #1020 passed; user confirmed device testing. No synthetic asset URLs or invented artwork. |
 | **111–113 — Multi-channel data ownership and Batch 8** | Separated portable account export, private Daily Note/profile data, and visual asset loading. Added private Room cache, migration v2→v3, stale-value retention, and explicit JSON export flow. | PR #16 head `cfcef7066525568f473e20cbc3aac287fa097005`; CI #1043–1045 passed initial slices and #1050 passed lint, unit tests, Room instrumentation, APK/schema/signature/artifact checks. Schema v3 committed at `app/schemas/com.irminsul.codex.data.local.IrminsulDatabase/3.json`; artifact `irminsul-codex-debug-v1.0.0-dev.1050-vc1052` (ID 15252538431). Device acceptance was not recorded. |
-| **114 — UI Revamp Batch 10: HoYoLAB Chronicle and Calculator fidelity** | Approved scope: Battle Chronicle account overview, roster/detail, exploration, Abyss, Theater, Stygian; Calculator home, character/weapon selection, and material details. | Planned only; implementation has not started. Reference audit commit `3a28d714dd9f5d44431832c52663526ca67e71cf`. Token coverage: Calculator 285/318 (89.6%); Chronicle 783/821 (95.4%). Coverage is not proof of runtime CSS activation. See UI Design Instructions for locked requirements. |
+| **114 — Former UI Revamp Batch 10 proposal** | Proposed Battle Chronicle and Calculator fidelity scope, now superseded by the approved whole-app HoYoLAB Experience Modernization. | No implementation was started under the former batch. Preserve historical reference audit commit `3a28d714dd9f5d44431832c52663526ca67e71cf` and its evidence limits: token coverage is not proof of runtime CSS activation. |
 | **115–117 — Development-record consolidation and writing standard** | Established the milestone record as progress authority, reconciled Batch 8/9 history, and adopted hybrid ASD-STE100 writing and information-economy principles. | Documentation-only milestones. Batch 9 PR #18 and CI #1308 passed; main CI #1309 passed; user confirmed device testing. Merge commit `3767c0cec575d6b9fb9fd66c2b579a0a0edcd2d4`. M115 reconciled Batches 8–9; M117 recorded the writing/documentation rules. These are grouped to avoid separate milestone numbers for documentation maintenance. |
 | **118–120 — Agent Reliability Phase 2 architecture and enforcement** | Moved Daily Note/profile orchestration, UID/settings and SAF document writing, calculator catalogue/calculation/inventory, weapon passive lookup, and theme settings behind appropriate ViewModel/data boundaries. Added executable ArchitectureBoundaryTest. | M118 commit `9afee6b989467065cf7b7fb021bc8e0250078260`; push/PR CI #1431 passed. M119 head `7c94564be043e30af1b5c64e61e92da92f5be44a`; CI #1487/#1488 passed Lint, unit tests, Room instrumentation (PR), APK/schema/signature/artifact checks. CodeQL #22 failed because autobuild invoked `:app:validateSigningRelease` without Release signing; later reconciled PR #19 CodeQL #138 passed. M120 head `05b473b54f5aabfb619d807e322f170d69eef947`; Build #1527 and CodeQL #56 passed. PR #19 merged at `c0c2bc5a4ae00e76aaca691de4668c485d897f1b`; reconciled Build #1609 and CodeQL #138 passed. No physical-device test is claimed. Phase 2 is complete. |
 | **121 — Phase 3 Compose instrumentation foundation** | Added Compose tests for bottom navigation, sign-in states, Home account overview, and Daily Note states. Tests use controlled state/callbacks and no live credentials/network. | Initial test-slice commit `8c2d17deed3fa563e5d58477b14a4610df324cfa`. Build #1539 (run `46354556705`) passed Lint, unit tests, Room/Compose instrumentation, APK/schema/signature/artifact checks; CodeQL #68 (run `46354556747`) passed. After PR #19 merge, Build #1609 and CodeQL #138 passed on the reconciled head. Emulator CI is not physical-device acceptance. Next target: Character Showcase roster selection and detail states. |
 
 ## Active work
 
-### UI Revamp Batch 10
+### HoYoLAB Experience Modernization
 
-**Status:** Approved; not started.
+**Status:** Approved whole-app redesign. Documentation alignment is in progress; implementation has not started.
 
-**Branch:** `ui/batch-10-hoyolab-chronicle-calculator` (created from main baseline `c0c2bc5a4ae00e76aaca691de4668c485d897f1b`).
+**Objective:** Modernize the complete app: shell/navigation, Home, Visuals/Battle Chronicle, Enhancement Calculator and other tools, Account, and Settings. Implement in phases under one design authority.
 
-**Next action:** Recheck the branch and current reference/design documents, then implement the Chronicle Account Overview and World Exploration token integration with focused regression tests. Do not change the fixed Light theme; time-adaptive theme work belongs to Batch 11.
+**Implementation baseline:** Use `main` after this documentation commit. The former `ui/batch-10-hoyolab-chronicle-calculator` branch is superseded and must not be used as the new implementation baseline.
 
-**Locked requirements:** Native Compose only; no runtime HoYoLAB WebView/CSS/JS; preserve Batch 8 data ownership and Batch 9 catalogue/calculator safeguards; no rarity filter or user-controlled sorting; newest-first release order; no fabricated data/assets/styles; candidate material costs remain visibly candidate; automatic material lookup, not manual material entry.
+**Phases:**
+1. Reference and design-system reconstruction, including evidence provenance and implementation-approach evaluation.
+2. Application shell and navigation.
+3. Core experience: Home, Account, and Visuals/Battle Chronicle.
+4. Enhancement Calculator and other tools.
+5. Settings and approved theme behavior.
+6. Integration, optimization, and acceptance.
+
+See `docs/Irminsul Codex UI Design Instructions.md` §16 for scope, exit gates, and implementation rules; see `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md` for reference evidence and limitations.
+
+**Protected requirements:** Preserve security, privacy, credential protection, account isolation, data integrity, deterministic calculations, and honest data states. Label design properties as observed, inferred, or newly designed. Do not fabricate account/game data, assets, or material costs. Candidate cost data remains clearly identified. Keep Real-Time Notes on Home only. Existing roster preferences (no rarity filter, no user-controlled sorting, newest-first release order) remain unless deliberately revised.
+
+**Next action:** Complete documentation reconciliation on `main`, verify the resulting commit and CI, then start Phase 1 from that exact `main` baseline. Do not repeat completed implementation work or resume paused Agent Reliability Phase 3.
 
 ### Agent Reliability Phase 3
 
 **Status:** Paused; do not resume automatically.
 
 The next test target is Character Showcase roster selection and detail states. Preserve the existing initiative plan for detailed scope and prior failure evidence. Phase 1 and Phase 2 are complete; do not repeat them.
-
 ## Maintenance
 
 - Add a milestone only for an independently meaningful product, architecture, or verification outcome.
@@ -112,5 +123,5 @@ The next test target is Character Showcase roster selection and detail states. P
 - Preserve original milestone identifiers as source ranges when consolidating history. Do not silently discard failures, decisions, or verification qualifications.
 - Keep the numbered milestone records at **90 or fewer**. If the history grows, consolidate related work rather than adding low-value entries.
 - Keep active work near the top. Move completed work into compact historical records.
-- Update this file in the same PR when a meaningful implementation milestone changes status.
+- Update this file with each meaningful implementation milestone/status change. Documentation-only maintenance does not require a new milestone.
 

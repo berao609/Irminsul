@@ -4,9 +4,9 @@
 
 **Document role:** Long-term product direction, architecture decisions, and feature contracts  
 **Repository:** berao609/Irminsul-codex  
-**Platform:** Native Android  
-**Language and UI:** Kotlin, Jetpack Compose, Material 3  
-**Architecture:** Layered, local-first, deterministic-first, BYOAI  
+**Platform:** Android  
+**Current implementation:** Kotlin, Jetpack Compose, Material 3  
+**Architecture:** Layered, local-first, deterministic-first, BYOAI; implementation approach subject to evidence-based modernization  
 **Last reviewed:** 2026-12-01
 
 ---
@@ -45,7 +45,7 @@ PROGRESS_MILESTONES.md is the canonical implementation and verification history.
 
 This specification does not authorize:
 - A mandatory Irminsul Codex cloud backend.
-- Replacing the native Android application with a web app, Flutter, or React Native.
+- A platform or implementation-architecture migration without an explicit, evidence-based decision and review of security, privacy, data ownership, accessibility, performance, maintainability, and operating cost.
 - Automatic account-data uploads to third parties.
 - Treating AI-generated values as authoritative game calculations.
 - Implementing every planned capability before stabilizing the current application.
@@ -126,11 +126,13 @@ Recommendations must compare external guidance with the actual roster, owned wea
 
 ## 3. Agreed architecture and domain contracts
 
-### 3.1 Native Android
+### 3.1 Android implementation and technology selection
 
-Use Kotlin and Jetpack Compose with Material 3.
+The product remains an Android application. Kotlin, Jetpack Compose, and Material 3 are the current implementation baseline and preferred starting point.
 
-Do not migrate to Flutter, React Native, or a web-based architecture without a separate evidence-based decision.
+The approved HoYoLAB Experience Modernization may select native Compose, hybrid, WebView, or another suitable Android implementation when a documented requirement and comparative evidence justify it. Evaluate reference fidelity, Android usability/accessibility, security, privacy, account/data boundaries, performance, lifecycle behavior, offline behavior, maintainability, dependencies, and complexity. Prefer the simplest approach that meets the product outcome. Do not change technology merely for novelty or visual convenience.
+
+Any WebView surface must follow the WebView security and lifecycle requirements in `AGENTS.md`. Runtime access to HoYoLAB is not assumed or required.
 
 ### 3.2 Local-first data
 
@@ -554,8 +556,8 @@ See PROGRESS_MILESTONES.md for implementation commits, CI results, and device ac
 - The candidate dataset recorded in M75 contains 126 English character records; 122 have matching talent-cost payloads. Traveler variants have known missing talent records. Character and weapon EXP/cost coverage is not complete.
 - The AI entry point is a presentation shell. A functioning BYOAI provider workflow is not claimed as implemented.
 - The full Account Command Center graph experience is a product direction, not a completed feature.
-- UI Revamp Batches 1-7 are recorded as completed. Batch 8 is merged, but its physical-device acceptance is not recorded. Batch 9 is merged and device-accepted. Batch 10 is approved and planned, but implementation has not started.
-- The Agent Reliability initiative in Milestone 116 completed Phases 1 and 2 and merged through PR #19 at c0c2bc5a4ae00e76aaca691de4668c485d897f1b. Phase 3 has initial Compose coverage but remains incomplete and paused. UI Revamp Batch 10 is the next active product workstream after documentation reconciliation. See docs/AGENT_RELIABILITY_ENFORCEMENT_PLAN.md for the verified remaining scope.
+- Earlier UI Revamp Batches 1–9 are recorded as completed/merged, with device-acceptance qualifications retained in the milestone history. The approved whole-app HoYoLAB Experience Modernization supersedes the former Batch 10/11 split; documentation is being aligned and implementation has not started.
+- The Agent Reliability initiative completed Phases 1 and 2 and merged through PR #19 at c0c2bc5a4ae00e76aaca691de4668c485d897f1b. Phase 3 has initial Compose coverage but remains incomplete and paused. Do not resume it automatically. See docs/AGENT_RELIABILITY_ENFORCEMENT_PLAN.md for the verified remaining scope.
 
 ### 4.3 Historical starting baseline
 
@@ -660,7 +662,7 @@ This section records dependencies, not a separate task list. Current work and ne
 | Progression costs | Candidate character/weapon data exists; no trusted source is approved for production cost ingestion. |
 | BYOAI | Entry-point shell only; provider workflow not implemented. |
 | Account Command Center | Home and Visuals surfaces exist; full relationship explorer and proactive experience remain planned. |
-| UI Revamp | Batches 1–9 recorded as completed/merged. Batch 10 is approved and planned; see Milestone 114. |
+| UI modernization | Whole-app HoYoLAB Experience Modernization approved; documentation baseline is being aligned. Implementation has not started. See the active initiative in `docs/PROGRESS_MILESTONES.md` and the phase authority in UI Design Instructions. |
 | Agent Reliability | Phase 1 and Phase 2 completed and merged in PR #19. Phase 3 is paused and incomplete; see Milestone 121 and the unchanged initiative plan. |
 
 Do not resume paused initiatives or implement proposed capabilities without user authorization.
