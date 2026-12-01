@@ -54,6 +54,17 @@ class EnhancementCalculatorAssistantContextProviderTest {
     }
 
     @Test
+    fun emptySuccessfulPlanDoesNotClaimInventoryIsMissing() {
+        val contributions = provider(
+            state = sampleState().copy(materials = emptyList())
+        ).provide(request())
+        val inventory = contributions.single { it.section == AssistantContextSection.MATERIAL_INVENTORY }
+
+        assertEquals(AssistantContextDataState.UNAVAILABLE, inventory.state)
+        assertNull(inventory.payload)
+    }
+
+    @Test
     fun preservesPartialInventoryAndUnknownQuantities() {
         val inventory = provider(
             state = sampleState().copy(
