@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -95,13 +96,19 @@ class CodexBottomNavigationBarTest {
                     title = "Settings",
                     onBack = { wentBack = true }
                 ) {
-                    androidx.compose.material3.Text("AI provider & privacy")
+                    repeat(30) { index ->
+                        androidx.compose.material3.Text("Scroll item $index")
+                    }
+                    androidx.compose.material3.Text("Bottom content")
                 }
             }
         }
 
         composeRule.onNodeWithText("Settings").assertIsDisplayed()
-        composeRule.onNodeWithText("AI provider & privacy").assertIsDisplayed()
+        composeRule.onNodeWithText("Scroll item 0").assertIsDisplayed()
+        composeRule.onNodeWithText("Bottom content")
+            .performScrollTo()
+            .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back").performClick()
 
         composeRule.runOnIdle {
