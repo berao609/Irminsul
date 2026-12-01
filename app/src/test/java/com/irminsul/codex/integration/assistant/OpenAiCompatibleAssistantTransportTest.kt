@@ -88,6 +88,15 @@ class OpenAiCompatibleAssistantTransportTest {
     }
 
     @Test
+    fun refusesNativeProviderOnOpenAiCompatibleTransport() = runBlocking {
+        settings.configuration = configuration().copy(providerId = "claude")
+        val result = transport.send(request())
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.UNSUPPORTED_MODEL, (result as AssistantTransportResult.Failure).failure.kind)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
     fun mapsAuthenticationFailureWithoutLeakingProviderBody() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(401).setBody("invalid key: test-secret"))
 
@@ -201,7 +210,7 @@ class OpenAiCompatibleAssistantTransportTest {
     )
 
     private class FakeSettingsRepository(
-        private val configuration: AssistantProviderConfiguration
+        var configuration: AssistantProviderConfiguration
     ) : AssistantProviderSettingsRepository {
         var consent = true
         override suspend fun loadConfiguration() = configuration
