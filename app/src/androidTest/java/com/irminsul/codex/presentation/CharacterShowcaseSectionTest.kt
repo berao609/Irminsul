@@ -2,7 +2,7 @@ package com.irminsul.codex.presentation
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -130,16 +130,16 @@ class CharacterShowcaseSectionTest {
             }
         }
 
-        composeRule.onNodeWithText("Baron Bunny attracts nearby enemies.")
-            .assertDoesNotExist()
+        composeRule.onAllNodesWithText("Baron Bunny attracts nearby enemies.")
+            .assertCountEquals(0)
 
         composeRule.onNodeWithText("Explosive Puppet").performClick()
         composeRule.onNodeWithText("Baron Bunny attracts nearby enemies.")
             .assertIsDisplayed()
 
         composeRule.onNodeWithText("Explosive Puppet").performClick()
-        composeRule.onNodeWithText("Baron Bunny attracts nearby enemies.")
-            .assertDoesNotExist()
+        composeRule.onAllNodesWithText("Baron Bunny attracts nearby enemies.")
+            .assertCountEquals(0)
     }
 
     @Test
