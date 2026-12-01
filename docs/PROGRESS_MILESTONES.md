@@ -90,7 +90,7 @@ The ranges in the first column preserve the original milestone identifiers. Each
 
 ### HoYoLAB Experience Modernization
 
-**Status:** Whole-app redesign approved. Phase 1 exit gate closed 2026-12-01. Phase 2 shell implementation is underway on `main`; latest source commit `9c6fa7a13667e39ded0cc2d2d4ccfbce11b40539`. Build Debug APK #1663 and CodeQL #193 are pending on that commit. Earlier Build #1659 passed Android Lint and source compilation but failed while compiling the new saver unit test; the test invocation was corrected in `5ad619361f7907ff60507f3b1776b4b7b83447ad`, with verification pending. No physical-device testing is claimed.
+**Status:** Whole-app redesign approved. Phase 1 exit gate closed 2026-12-01. Phase 2 shell implementation is underway on `main`; latest source commit `9c6fa7a13667e39ded0cc2d2d4ccfbce11b40539`. Build Debug APK #1663 (run `46622858679`) passed Android Lint, unit tests, Debug APK build, Room schema verification, APK signature verification, and artifact upload on `9c6fa7a13667e39ded0cc2d2d4ccfbce11b40539`. CodeQL #193 remains in progress on that commit. The bottom-navigation/header instrumentation test was updated in `7e0df02` and `66611f6`; Build #1669 and CodeQL #199 are in progress on the latest source/test head `66611f6a29c4646cc69a0dbb2f0784688406be44`. No physical-device testing is claimed.
 
 **Objective:** Modernize the complete app: shell/navigation, Home, Visuals/Battle Chronicle, Enhancement Calculator and other tools, Account, and Settings. Implement in six phases under one design authority.
 
