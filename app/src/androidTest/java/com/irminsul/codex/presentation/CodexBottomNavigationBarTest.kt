@@ -54,6 +54,29 @@ class CodexBottomNavigationBarTest {
 
         composeRule.onNodeWithContentDescription("Open AI assistant").assertDoesNotExist()
     }
+    @Test
+    fun primaryScreenHeaderProvidesContextualAiAction() {
+        var openedAiAssistant = false
+
+        composeRule.setContent {
+            MaterialTheme {
+                CodexScreenHeader(
+                    title = "Irminsul Codex",
+                    uid = "",
+                    serverName = null,
+                    onOpenAi = { openedAiAssistant = true }
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Open AI assistant")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.runOnIdle {
+            assertEquals(true, openedAiAssistant)
+        }
+    }
+
 }
 
 
