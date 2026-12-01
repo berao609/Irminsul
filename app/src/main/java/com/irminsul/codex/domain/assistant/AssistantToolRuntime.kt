@@ -121,8 +121,7 @@ sealed interface AssistantToolExecutionOutcome {
  * application/domain functions; they must not mutate arbitrary internal state.
  */
 interface AssistantToolHandler {
-    fun validateCurrentState(arguments: StructuredData.ObjectValue): AssistantToolStateValidation =
-        AssistantToolStateValidation.Valid
+    fun validateCurrentState(arguments: StructuredData.ObjectValue): AssistantToolStateValidation
 
     /** Human-readable description of the exact proposed change, shown before confirmation. */
     fun confirmationSummary(arguments: StructuredData.ObjectValue): String? = null
