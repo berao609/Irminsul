@@ -4,7 +4,8 @@ import com.irminsul.codex.domain.assistant.AssistantContextEnvelope
 import com.irminsul.codex.domain.assistant.AssistantContextSectionPayload
 import com.irminsul.codex.domain.assistant.AssistantExecutionAuthorization
 import com.irminsul.codex.domain.assistant.AssistantExecutionAuthorizer
-import com.irminsul.codex.domain.assistant.AssistantProviderConfiguration\nimport com.irminsul.codex.domain.assistant.AssistantProviderRegistry\nimport com.irminsul.codex.domain.assistant.AssistantProviderTransportKind
+import com.irminsul.codex.domain.assistant.AssistantProviderConfiguration
+import com.irminsul.codex.domain.assistant.AssistantProviderRegistry\nimport com.irminsul.codex.domain.assistant.AssistantProviderTransportKind
 import com.irminsul.codex.domain.assistant.AssistantProviderCredentialRepository
 import com.irminsul.codex.domain.assistant.AssistantProviderSettingsRepository
 import com.irminsul.codex.domain.assistant.AssistantToolDefinition
