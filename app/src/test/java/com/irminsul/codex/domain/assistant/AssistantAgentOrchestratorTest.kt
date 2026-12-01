@@ -286,7 +286,8 @@ class AssistantAgentOrchestratorTest {
             transport,
             AssistantToolDispatcher(
                 AssistantToolRegistry(listOf(AssistantToolRegistration(definition, handler)))
-            )
+            ),
+            allowedAuthorizer()
         )
     }
 
