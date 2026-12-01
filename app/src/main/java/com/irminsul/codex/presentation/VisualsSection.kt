@@ -65,7 +65,7 @@ internal fun VisualsSection(
             VisualsPageHeader(
                 title = if (destination == VisualsDestination.OVERVIEW) "Visuals" else destination.title,
                 onBack = if (destination == VisualsDestination.OVERVIEW) null else onBack,
-                onOpenAi = if (destination.isFullScreen) null else onOpenAi
+                onOpenAi = if (destination == VisualsDestination.CHARACTER_DETAILS) onOpenAi else if (destination.isFullScreen) null else onOpenAi
             )
             Column(
                 modifier = Modifier.fillMaxSize()
