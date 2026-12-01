@@ -487,7 +487,7 @@ The original Milestone 115 stated that current-state information was preserved i
 - Remaining coverage includes account-session UI transitions, character showcase, weapon details/passives, calculator transitions, Chronicle/game modes, export flows, and fixed-Light visual rendering.
 - The next unfinished target is Character Showcase roster selection and detail states. Verify the current source and tests before adding coverage.
 
-**Current disposition:** Phase 1 and Phase 2 are complete and merged. Phase 3 is incomplete and paused while the separately approved UI Revamp Batch 10 is the active development task. Do not restart this initiative or duplicate completed work without an explicit change of priority.
+**Current disposition:** Phase 1 and Phase 2 are complete and merged. Phase 3 is incomplete and paused. UI Revamp Batch 10 is the next active product workstream after this documentation reconciliation. Do not restart this initiative or duplicate completed work without an explicit change of priority.
 
 
 ### Milestone 117 — Progress Milestones and SPECS Documentation Optimization
