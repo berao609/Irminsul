@@ -4,6 +4,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 
 @Composable
 fun AccountSection(
@@ -29,7 +30,8 @@ fun AccountSection(
     showSettings: Boolean,
     showCredentials: Boolean,
     onManageAccount: () -> Unit,
-    onHideAccountCredentials: () -> Unit
+    onHideAccountCredentials: () -> Unit,
+    assistantProviderSettingsViewModel: AssistantProviderSettingsViewModel
 ) {
     if (showCredentialsPanel) {
         AccountCredentialsSection(
@@ -67,7 +69,8 @@ fun AccountSection(
             showCredentials = showCredentials,
             onClearSavedCredentials = onClearSavedCredentials,
             onManageAccount = onManageAccount,
-            onHideAccountCredentials = onHideAccountCredentials
+            onHideAccountCredentials = onHideAccountCredentials,
+            assistantProviderSettingsViewModel = assistantProviderSettingsViewModel
         )
     }
 }

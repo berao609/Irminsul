@@ -74,6 +74,9 @@ import com.irminsul.codex.presentation.viewmodel.EnhancementCalculatorViewModel
 import com.irminsul.codex.presentation.viewmodel.WeaponPassiveViewModel
 import com.irminsul.codex.ui.HoYoLabLoginDialog
 import com.irminsul.codex.integration.security.HoYoLabCredentialStore
+import com.irminsul.codex.integration.security.AssistantProviderCredentialStore
+import com.irminsul.codex.integration.assistant.AssistantProviderSettingsStore
+import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -84,6 +87,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var enhancementCatalogueViewModel: EnhancementCatalogueViewModel
     private lateinit var enhancementCalculatorViewModel: EnhancementCalculatorViewModel
     private lateinit var weaponPassiveViewModel: WeaponPassiveViewModel
+    private lateinit var assistantProviderSettingsViewModel: AssistantProviderSettingsViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -123,6 +127,13 @@ class MainActivity : ComponentActivity() {
                 inventoryStore = materialInventoryStore
             )
         )[EnhancementCalculatorViewModel::class.java]
+        assistantProviderSettingsViewModel = ViewModelProvider(
+            this,
+            AssistantProviderSettingsViewModel.Factory(
+                AssistantProviderSettingsStore(applicationContext),
+                AssistantProviderCredentialStore(applicationContext)
+            )
+        )[AssistantProviderSettingsViewModel::class.java]
         weaponPassiveViewModel = ViewModelProvider(
             this,
             WeaponPassiveViewModel.Factory(GenshinDbWeaponPassiveRepository())
@@ -141,7 +152,8 @@ class MainActivity : ComponentActivity() {
                     accountViewModel = accountViewModel,
                     enhancementCatalogueViewModel = enhancementCatalogueViewModel,
                     enhancementCalculatorViewModel = enhancementCalculatorViewModel,
-                    weaponPassiveViewModel = weaponPassiveViewModel
+                    weaponPassiveViewModel = weaponPassiveViewModel,
+                    assistantProviderSettingsViewModel = assistantProviderSettingsViewModel
                 )
             }
         }

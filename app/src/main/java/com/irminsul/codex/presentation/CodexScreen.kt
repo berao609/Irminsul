@@ -41,6 +41,7 @@ import com.irminsul.codex.ui.HoYoLabLoginDialog
 import kotlinx.coroutines.launch
 import com.irminsul.codex.domain.analysis.LineupSelectionRules
 import com.irminsul.codex.presentation.viewmodel.AccountViewModel
+import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueViewModel
 import com.irminsul.codex.presentation.viewmodel.EnhancementCalculatorViewModel
 import com.irminsul.codex.presentation.viewmodel.WeaponPassiveViewModel
@@ -51,7 +52,8 @@ internal fun CodexScreen(
     accountViewModel: AccountViewModel,
     enhancementCatalogueViewModel: EnhancementCatalogueViewModel,
     enhancementCalculatorViewModel: EnhancementCalculatorViewModel,
-    weaponPassiveViewModel: WeaponPassiveViewModel
+    weaponPassiveViewModel: WeaponPassiveViewModel,
+    assistantProviderSettingsViewModel: AssistantProviderSettingsViewModel
 ) {
     val scope = rememberCoroutineScope()
     val tabStateHolder = rememberSaveableStateHolder()
@@ -450,7 +452,8 @@ internal fun CodexScreen(
                     showSettings = selectedTab == CodexTab.ACCOUNT,
                     showCredentials = showCredentials,
                     onManageAccount = { showCredentials = true },
-                    onHideAccountCredentials = { showCredentials = false }
+                    onHideAccountCredentials = { showCredentials = false },
+                    assistantProviderSettingsViewModel = assistantProviderSettingsViewModel
                 )
 
                 if (selectedTab == CodexTab.TOOLS) {
