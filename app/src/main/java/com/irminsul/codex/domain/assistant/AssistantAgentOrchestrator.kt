@@ -25,7 +25,7 @@ sealed interface AssistantAgentOutcome {
     val conversation: List<AssistantConversationMessage>
     val executedToolCalls: Int
 
-    data class Completed(
+    data class Blocked(\n        val reason: AssistantExecutionBlockReason,\n        override val conversation: List<AssistantConversationMessage>,\n        override val executedToolCalls: Int = 0\n    ) : AssistantAgentOutcome\n\n    data class Completed(
         val response: AssistantTransportResponse,
         override val conversation: List<AssistantConversationMessage>,
         override val executedToolCalls: Int
