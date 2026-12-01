@@ -2,6 +2,7 @@ package com.irminsul.codex.presentation
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -86,6 +87,59 @@ class CharacterShowcaseSectionTest {
         composeRule.onNodeWithText("Explosive Puppet").assertIsDisplayed()
         composeRule.onNodeWithText("Constellations").assertIsDisplayed()
         composeRule.onNodeWithText("Build inspection").assertIsDisplayed()
+    }
+
+    @Test
+    fun selectingTalentExpandsItsDescriptionAndSelectingAgainCollapsesIt() {
+        val characters = listOf(
+            CharacterSnapshot(
+                id = 100,
+                name = "Amber",
+                level = 40,
+                rarity = 4,
+                element = "Pyro",
+                friendshipLevel = 2,
+                activeConstellationCount = 0,
+                skills = listOf(
+                    CharacterSkillSnapshot(
+                        id = 1,
+                        type = 1,
+                        name = "Explosive Puppet",
+                        level = 2,
+                        description = "Baron Bunny attracts nearby enemies.",
+                        icon = null,
+                        isUnlocked = true,
+                        isEnhanced = false,
+                        enhancedDescription = null,
+                        canBeEnhanced = false,
+                        rawAffixes = null,
+                        rawEnhancementIndexes = null
+                    )
+                )
+            )
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                CharacterShowcaseSection(
+                    characters = characters,
+                    selectedCharacterId = 100,
+                    onCharacterSelected = {},
+                    weaponPassiveViewModel = weaponPassiveViewModel
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Baron Bunny attracts nearby enemies.")
+            .assertDoesNotExist()
+
+        composeRule.onNodeWithText("Explosive Puppet").performClick()
+        composeRule.onNodeWithText("Baron Bunny attracts nearby enemies.")
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithText("Explosive Puppet").performClick()
+        composeRule.onNodeWithText("Baron Bunny attracts nearby enemies.")
+            .assertDoesNotExist()
     }
 
     @Test
