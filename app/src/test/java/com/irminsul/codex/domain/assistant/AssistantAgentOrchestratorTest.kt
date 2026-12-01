@@ -1,0 +1,298 @@
+package com.irminsul.codex.domain.assistant
+
+import com.irminsul.codex.domain.model.StructuredData
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AssistantAgentOrchestratorTest {
+    @Test
+    fun executesRegisteredToolReturnsResultAndRequestsFinalAnswer() = runTest {
+        val call = toolCall("call-1")
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                AssistantTransportFinishReason.TOOL_CALLS
+            ),
+            success(
+                AssistantConversationMessage.Assistant(text = "The calculator selection is ready."),
+                AssistantTransportFinishReason.COMPLETED
+            )
+        )
+        var executions = 0
+        val orchestrator = orchestrator(transport) {
+            executions++
+            AssistantToolExecutionOutcome.Success("Selection updated.")
+        }
+
+        val result = orchestrator.run(
+            AssistantAgentRequest(
+                userMessage = "Select this item.",
+                actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
+                maxToolCalls = 2
+            )
+        )
+
+        assertTrue(result is AssistantAgentOutcome.Completed)
+        assertEquals(1, executions)
+        assertEquals(1, result.executedToolCalls)
+        assertEquals(2, transport.requests.size)
+        assertEquals(2, transport.requests[1].messages.size)
+        assertTrue(transport.requests[1].messages.last() is AssistantConversationMessage.ToolResult)
+        assertEquals(1, transport.requests[1].maxToolCalls)
+    }
+
+    @Test
+    fun finalAnswerCanBeRequestedAfterTheToolCallLimitIsReached() = runTest {
+        val firstCall = toolCall("call-1")
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(firstCall)),
+                AssistantTransportFinishReason.TOOL_CALLS
+            ),
+            success(
+                AssistantConversationMessage.Assistant(text = "The action is complete."),
+                AssistantTransportFinishReason.COMPLETED
+            )
+        )
+        val result = orchestrator(transport).run(
+            AssistantAgentRequest(
+                userMessage = "Run one action.",
+                actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
+                maxToolCalls = 1
+            )
+        )
+
+        assertTrue(result is AssistantAgentOutcome.Completed)
+        assertEquals(1, result.executedToolCalls)
+        assertEquals(0, transport.requests.last().maxToolCalls)
+    }
+
+    @Test
+    fun refusesAdditionalToolCallsAfterLimitWithoutDispatchingThem() = runTest {
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(toolCall("call-1"))),
+                AssistantTransportFinishReason.TOOL_CALLS
+            ),
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(toolCall("call-2"))),
+                AssistantTransportFinishReason.TOOL_CALLS
+            )
+        )
+        var executions = 0
+        val result = orchestrator(transport) {
+            executions++
+            AssistantToolExecutionOutcome.Success("done")
+        }.run(
+            AssistantAgentRequest(
+                userMessage = "Do at most one action.",
+                actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
+                maxToolCalls = 1
+            )
+        )
+
+        assertTrue(result is AssistantAgentOutcome.ToolCallLimitReached)
+        assertEquals(1, executions)
+        assertEquals(1, result.executedToolCalls)
+        assertEquals(2, transport.requests.size)
+    }
+
+    @Test
+    fun actionPermissionIsEnforcedAndFailureIsReturnedToProvider() = runTest {
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(toolCall("call-1"))),
+                AssistantTransportFinishReason.TOOL_CALLS
+            ),
+            success(
+                AssistantConversationMessage.Assistant(text = "The action was not permitted."),
+                AssistantTransportFinishReason.COMPLETED
+            )
+        )
+        var executions = 0
+        val result = orchestrator(transport) {
+            executions++
+            AssistantToolExecutionOutcome.Success("unexpected")
+        }.run(
+            AssistantAgentRequest(
+                userMessage = "Try the action.",
+                actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = false)
+            )
+        )
+
+        assertTrue(result is AssistantAgentOutcome.Completed)
+        assertEquals(0, executions)
+        val toolResult = transport.requests[1].messages.last() as AssistantConversationMessage.ToolResult
+        assertEquals(AssistantToolDispatchStatus.PERMISSION_DENIED, toolResult.outcome.status)
+    }
+
+    @Test
+    fun transportFailureStopsTheLoopWithoutDispatching() = runTest {
+        val transport = FakeTransport(
+            AssistantTransportResult.Failure(
+                AssistantTransportFailure(
+                    AssistantTransportFailureKind.NETWORK,
+                    "Network unavailable."
+                )
+            )
+        )
+        val result = orchestrator(transport).run(AssistantAgentRequest("Hello"))
+
+        assertTrue(result is AssistantAgentOutcome.TransportFailed)
+        assertEquals(0, result.executedToolCalls)
+        assertEquals(1, transport.requests.size)
+    }
+
+    @Test
+    fun incompatibleFinishReasonForToolCallsIsRejected() = runTest {
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(toolCall("call-1"))),
+                AssistantTransportFinishReason.COMPLETED
+            )
+        )
+        val result = orchestrator(transport).run(AssistantAgentRequest("Hello"))
+
+        assertTrue(result is AssistantAgentOutcome.ProtocolFailed)
+        assertEquals(0, result.executedToolCalls)
+    }
+
+    @Test
+    fun emptyToolCallPayloadWithToolCallFinishReasonIsRejected() = runTest {
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(text = "No call payload."),
+                AssistantTransportFinishReason.TOOL_CALLS
+            )
+        )
+        val result = orchestrator(transport).run(AssistantAgentRequest("Hello"))
+
+        assertTrue(result is AssistantAgentOutcome.ProtocolFailed)
+    }
+
+    @Test
+    fun confirmationRequiredUsesProvidedConfirmationAndRevalidates() = runTest {
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(toolCall("call-1"))),
+                AssistantTransportFinishReason.TOOL_CALLS
+            ),
+            success(
+                AssistantConversationMessage.Assistant(text = "Saved."),
+                AssistantTransportFinishReason.COMPLETED
+            )
+        )
+        var validations = 0
+        var executions = 0
+        val dispatcher = AssistantToolDispatcher(
+            AssistantToolRegistry(
+                listOf(
+                    AssistantToolRegistration(
+                        definition = toolDefinition(AssistantToolRisk.PERSISTENT),
+                        handler = object : AssistantToolHandler {
+                            override fun validateCurrentState(
+                                arguments: StructuredData.ObjectValue
+                            ): AssistantToolStateValidation {
+                                validations++
+                                return AssistantToolStateValidation.Valid
+                            }
+
+                            override fun confirmationSummary(
+                                arguments: StructuredData.ObjectValue
+                            ) = "Save this setting."
+
+                            override fun execute(
+                                arguments: StructuredData.ObjectValue
+                            ): AssistantToolExecutionOutcome {
+                                executions++
+                                return AssistantToolExecutionOutcome.Success("Saved.")
+                            }
+                        }
+                    )
+                )
+            )
+        )
+        val result = AssistantAgentOrchestrator(transport, dispatcher).run(
+            AssistantAgentRequest(
+                userMessage = "Save this setting.",
+                actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true)
+            )
+        ) { call, preview ->
+            assertEquals(AssistantToolDispatchStatus.CONFIRMATION_REQUIRED, preview.status)
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertTrue(result is AssistantAgentOutcome.Completed)
+        assertEquals(2, validations)
+        assertEquals(1, executions)
+    }
+
+    @Test
+    fun requestRejectsInvalidToolCallLimit() {
+        expectIllegalArgument {
+            AssistantAgentRequest("Hello", maxToolCalls = 0)
+        }
+    }
+
+    private class FakeTransport(
+        vararg responses: AssistantTransportResult
+    ) : AssistantTransport {
+        private val pending = ArrayDeque(responses.toList())
+        val requests = mutableListOf<AssistantTransportRequest>()
+
+        override suspend fun send(request: AssistantTransportRequest): AssistantTransportResult {
+            requests += request
+            return pending.removeFirst()
+        }
+    }
+
+    private fun orchestrator(
+        transport: FakeTransport,
+        execute: () -> AssistantToolExecutionOutcome = {
+            AssistantToolExecutionOutcome.Success("done")
+        }
+    ): AssistantAgentOrchestrator {
+        val definition = toolDefinition()
+        val handler = object : AssistantToolHandler {
+            override fun validateCurrentState(
+                arguments: StructuredData.ObjectValue
+            ) = AssistantToolStateValidation.Valid
+
+            override fun execute(
+                arguments: StructuredData.ObjectValue
+            ): AssistantToolExecutionOutcome = execute()
+        }
+        return AssistantAgentOrchestrator(
+            transport,
+            AssistantToolDispatcher(
+                AssistantToolRegistry(listOf(AssistantToolRegistration(definition, handler)))
+            )
+        )
+    }
+
+    private fun toolDefinition(risk: AssistantToolRisk = AssistantToolRisk.REVERSIBLE) =
+        AssistantToolDefinition(
+            id = "test.select",
+            description = "Select a supported item.",
+            parameters = emptyList(),
+            risk = risk
+        )
+
+    private fun toolCall(id: String) =
+        AssistantToolCall(id, "test.select", StructuredData.ObjectValue(emptyMap()))
+
+    private fun success(
+        message: AssistantConversationMessage.Assistant,
+        finishReason: AssistantTransportFinishReason
+    ) = AssistantTransportResult.Success(AssistantTransportResponse(message, finishReason))
+
+    private fun expectIllegalArgument(block: () -> Unit) {
+        try {
+            block()
+            throw AssertionError("Expected IllegalArgumentException.")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+    }
+}
