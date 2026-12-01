@@ -15,11 +15,11 @@ A plan is not implementation. A source change is not a passing test. CI is not p
 
 | Area | Verified state |
 |---|---|
-| Main | `07dba47873a16dc8310ede466c4d4df111a2bde6` (Build Debug APK #1626 passed; CodeQL status on this exact head not established at the time of this record). |
+| Main | `e6039811cdb4affcfb08c6eea5116df38a610d27` (documentation alignment commit; Build Debug APK #1799 and CodeQL for this exact head are pending). |
 | Agent Reliability PR #19 | Merged. Build #1609 and CodeQL #138 passed on the reconciled PR head. |
 | Agent Reliability Phase 2 | Completed and merged. |
 | Agent Reliability Phase 3 | Incomplete. Character Showcase roster selection/detail Compose coverage is the next target. See Milestone 121 and the unchanged initiative plan. |
-| UI modernization | Whole-app HoYoLAB Experience Modernization approved; documentation alignment is in progress and implementation has not started. |
+| UI modernization | Whole-app HoYoLAB Experience Modernization approved; Phase 1 complete, Phase 2 shell reconstruction in progress. |
 | Former Batch 10 branch | Superseded as an implementation baseline. Use `main` after this documentation commit for the new initiative. |
 | Physical-device acceptance | Record only when the user confirms the specific test. CI/emulator results are separate. |
 
