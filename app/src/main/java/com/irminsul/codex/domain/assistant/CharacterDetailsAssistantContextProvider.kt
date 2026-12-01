@@ -76,7 +76,7 @@ class CharacterDetailsAssistantContextProvider(
             is DataValue.Stale -> value.lastRetrievedAt
             else -> sectionMetadata?.retrievedAt
         }
-        val lastSuccessfulRetrievedAt = sectionMetadata?.lastSuccessfulRetrievedAt ?: retrievedAt
+        val lastSuccessfulRetrievedAt = sectionMetadata?.lastSuccessfulRetrievalAt ?: retrievedAt
         val failureMessage = (characters as? DataValue.Failed)?.reason
 
         return CharacterResolution(
