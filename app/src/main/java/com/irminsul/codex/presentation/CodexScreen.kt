@@ -265,15 +265,13 @@ internal fun CodexScreen(
 
     Scaffold(
         bottomBar = {
-            if (!isFullScreenDestination) {
-                CodexBottomNavigationBar(
-                    selectedTab = selectedTab,
-                    onTabSelected = { tab ->
-                        navigationState = navigationState.selectTab(tab)
-                        if (tab == CodexTab.ACCOUNT) showCredentials = true
-                    }
-                )
-            }
+            CodexPrimaryNavigationBar(
+                navigationState = navigationState,
+                onTabSelected = { tab ->
+                    navigationState = navigationState.selectTab(tab)
+                    if (tab == CodexTab.ACCOUNT) showCredentials = true
+                }
+            )
         }
     ) { innerPadding ->
         tabStateHolder.SaveableStateProvider(key = "$selectedTab:$currentRouteKey") {
