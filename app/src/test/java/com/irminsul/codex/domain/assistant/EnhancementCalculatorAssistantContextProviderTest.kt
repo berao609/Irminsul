@@ -24,6 +24,7 @@ class EnhancementCalculatorAssistantContextProviderTest {
         assertEquals("90", string(active.payload, "targetLevel"))
         assertEquals("8", string(active.payload, "talentTargets", "1", "targetLevel"))
         assertEquals("Hydro", string(active.payload, "filters", "element"))
+        assertEquals("AVAILABLE", string(active.payload, "catalogueState"))
     }
 
     @Test
@@ -124,7 +125,11 @@ class EnhancementCalculatorAssistantContextProviderTest {
         )
 
     private fun string(root: StructuredData.ObjectValue, vararg path: String): String =
-        (nested(root, *path) as StructuredData.StringValue).value
+        when (val value = nested(root, *path)) {
+            is StructuredData.StringValue -> value.value
+            is StructuredData.NumberValue -> value.value
+            else -> error("Expected string or number at ${path.joinToString(".")}.")
+        }
 
     private fun nested(root: StructuredData.ObjectValue, vararg path: String): StructuredData {
         var current: StructuredData = root
