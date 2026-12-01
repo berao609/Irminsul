@@ -18,8 +18,8 @@ class LineupSimulatorAssistantContextProviderTest {
     private val capturedAt = Instant.parse("2026-12-01T12:00:00Z")
     private val retrievedAt = Instant.parse("2026-11-30T09:00:00Z")
     private val clock = Clock.fixed(capturedAt, ZoneOffset.UTC)
-    private val furina = CharacterSnapshot(id = 10000046, name = "Furina", level = 90, rarity = 5, element = "Hydro")
-    private val yelan = CharacterSnapshot(id = 10000060, name = "Yelan", level = 80, rarity = 5, element = "Hydro")
+    private val furina = CharacterSnapshot(id = 10000046, name = "Furina", level = 90, rarity = 5, element = "Hydro", friendshipLevel = null, activeConstellationCount = null)
+    private val yelan = CharacterSnapshot(id = 10000060, name = "Yelan", level = 80, rarity = 5, element = "Hydro", friendshipLevel = null, activeConstellationCount = null)
 
     @Test
     fun capturesOrderedSelectionAndOwnedRoster() {
