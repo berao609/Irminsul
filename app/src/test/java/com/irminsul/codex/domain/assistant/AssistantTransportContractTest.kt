@@ -63,6 +63,39 @@ class AssistantTransportContractTest {
     }
 
     @Test
+    fun requestRequiresToolsForContinuationToolCalls() {
+        val toolCallMessage = AssistantConversationMessage.Assistant(
+            toolCalls = listOf(toolCall("call-1"))
+        )
+        expectIllegalArgument {
+            AssistantTransportRequest(
+                messages = listOf(toolCallMessage, AssistantConversationMessage.User("Continue")),
+                tools = emptyList()
+            )
+        }
+        val definition = AssistantToolDefinition(
+            id = "calculator.clear_selection",
+            description = "Clear calculator selection.",
+            parameters = emptyList(),
+            risk = AssistantToolRisk.REVERSIBLE
+        )
+        AssistantTransportRequest(
+            messages = listOf(toolCallMessage, AssistantConversationMessage.User("Continue")),
+            tools = listOf(definition)
+        )
+    }
+
+    @Test
+    fun responseRejectsErrorFinishReason() {
+        expectIllegalArgument {
+            AssistantTransportResponse(
+                AssistantConversationMessage.Assistant(text = "failure"),
+                AssistantTransportFinishReason.ERROR
+            )
+        }
+    }
+
+    @Test
     fun toolResultMustMatchCallIdentity() {
         val dispatch = AssistantToolDispatchResult(
             status = AssistantToolDispatchStatus.SUCCESS,
