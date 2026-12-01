@@ -275,12 +275,11 @@ These are candidates, not a checklist. Do not build all of them preemptively. In
 
 ### 9.1 Primary navigation
 
-**Phase 2 design direction:**
-- Use four primary destinations: **Home, Visuals, Tools, and Account**. These preserve the verified current product destinations and make Tools a first-class destination.
-- Use four evenly distributed bottom-navigation items. Do not reserve a center gap or a placeholder slot.
+**Proposed Phase 2 direction; destination count awaits owner confirmation:**
+- The current product has four meaningful destinations: **Home, Visuals, Tools, and Account**. The recommended design is four evenly distributed bottom-navigation items, with no center gap or placeholder slot.
+- Treat this four-destination arrangement as a recommendation, not an owner-approved decision, until explicitly confirmed.
 - The selected destination must be clear through icon/label treatment and accessible semantics.
 - Preserve each destination's navigation state when switching tabs where practical and safe. Returning to a tab should not unexpectedly reset its nested destination or selection.
-- Settings is a separate utility surface, not a fifth bottom-navigation destination. Provide a clear Settings action in the shared app-bar/header area. Do not duplicate Account in the header.
 - Do not create fake routes, dead navigation items, or placeholder destinations.
 
 **Nested navigation:**
@@ -309,8 +308,9 @@ These are candidates, not a checklist. Do not build all of them preemptively. In
 ### 9.3 Shared app bar and Settings access
 
 - Use a consistent app-bar foundation with screen-specific title, navigation affordance, and relevant actions.
-- On primary destinations, show the destination title and a Settings action.
-- On nested destinations, show Back and the nested screen title; retain access to Settings without duplicating Account.
+- **Owner-approved:** Show the Irminsul Codex app title only on Home. Other primary destinations use their own screen titles; nested destinations use their contextual page titles.
+- **Owner-approved:** Settings is accessible only from within the Account screen. Do not place a Settings action in the shared app bar or on other primary destinations.
+- On nested destinations, show Back and the nested screen title. Do not add a global Settings shortcut.
 - Do not add unrelated actions to the header or repeat information already visible in the screen content.
 - Account remains a primary destination. Do not add a second Account shortcut in the app bar.
 - Settings owns app preferences such as appearance mode and other app-level configuration. HoYoLAB credentials, account switching, and export remain in Account unless a later approved information-architecture decision explicitly moves them.
@@ -559,11 +559,11 @@ Retain Kotlin/Jetpack Compose as the preferred baseline. The available reference
 - Let AI request relevant supporting account facts and deterministic domain results beyond the active screen when the task requires them.
 - Add a capability boundary for supported assistant actions. Route actions through existing application/domain functions, require confirmation for consequential or persistent changes, and report action failures honestly.
 - Preserve security: exclude HoYoLAB credentials, provider keys, session headers, and other secrets from context and logs. External provider use requires user configuration and consent.
-- Establish shared app-bar behavior, nested Back behavior, independent per-tab navigation state, and Settings placement after owner confirmation.
+- Establish remaining shared app-bar behavior, nested Back behavior, independent per-tab navigation state, and the exact AI invocation affordance after owner confirmation.
 - Integrate the approved semantic theme system, edge-to-edge behavior, system insets, accessibility, keyboard avoidance, and responsive foundations.
 - Keep provider configuration, consent, context transport, and message/response workflows explicitly inactive until implemented.
 
-**Phase 2 design status:** The on-demand context-aware assistant architecture is owner-approved. The four-destination shell, detailed navigation behavior, and exact invocation affordance remain subject to owner confirmation before implementation.
+**Phase 2 design status:** The on-demand context-aware assistant architecture, app-title placement (Home only), and Settings placement (Account only) are owner-approved. The four-destination shell, detailed navigation behavior, and exact invocation affordance remain subject to owner confirmation before implementation.
 
 **Exit gate:** The owner-approved shell contract is implemented; all required destinations and nested navigation work; AI entry placement is safe and context is structured/privacy-bounded; Settings is reachable; theme, insets, accessibility, and state ownership are integrated; focused functional and regression tests pass.
 
