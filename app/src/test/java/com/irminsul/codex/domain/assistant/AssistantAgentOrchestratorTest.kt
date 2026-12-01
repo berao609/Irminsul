@@ -214,7 +214,7 @@ class AssistantAgentOrchestratorTest {
                 )
             )
         )
-        val result = AssistantAgentOrchestrator(transport, dispatcher).run(
+        val result = AssistantAgentOrchestrator(transport, dispatcher, allowedAuthorizer()).run(
             AssistantAgentRequest(
                 userMessage = "Save this setting.",
                 actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true)
@@ -286,8 +286,49 @@ class AssistantAgentOrchestratorTest {
             transport,
             AssistantToolDispatcher(
                 AssistantToolRegistry(listOf(AssistantToolRegistration(definition, handler)))
+            ),
+            allowedAuthorizer()
+        )
+    }
+
+    private fun allowedAuthorizer() = AssistantExecutionAuthorizer {
+        AssistantExecutionAuthorization.Allowed
+    }
+
+    @Test
+    fun blocksProviderAndToolExecutionWhenConsentIsMissing() = runTest {
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(toolCall("call-blocked"))),
+                AssistantTransportFinishReason.TOOL_CALLS
             )
         )
+        var executions = 0
+        val dispatcher = AssistantToolDispatcher(
+            AssistantToolRegistry(
+                listOf(AssistantToolRegistration(
+                    toolDefinition(),
+                    object : AssistantToolHandler {
+                        override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                            AssistantToolStateValidation.Valid
+                        override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                            executions++
+                            return AssistantToolExecutionOutcome.Success("unexpected")
+                        }
+                    }
+                ))
+            )
+        )
+        val authorizer = AssistantExecutionAuthorizer {
+            AssistantExecutionAuthorization.Blocked(AssistantExecutionBlockReason.CONSENT_REQUIRED)
+        }
+        val result = AssistantAgentOrchestrator(transport, dispatcher, authorizer)
+            .run(AssistantAgentRequest("Do not send without consent."))
+
+        assertTrue(result is AssistantAgentOutcome.Blocked)
+        assertEquals(AssistantExecutionBlockReason.CONSENT_REQUIRED, (result as AssistantAgentOutcome.Blocked).reason)
+        assertEquals(0, transport.requests.size)
+        assertEquals(0, executions)
     }
 
     private fun toolDefinition(risk: AssistantToolRisk = AssistantToolRisk.REVERSIBLE) =

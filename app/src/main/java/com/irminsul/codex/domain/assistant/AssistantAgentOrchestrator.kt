@@ -25,6 +25,12 @@ sealed interface AssistantAgentOutcome {
     val conversation: List<AssistantConversationMessage>
     val executedToolCalls: Int
 
+    data class Blocked(
+        val reason: AssistantExecutionBlockReason,
+        override val conversation: List<AssistantConversationMessage>,
+        override val executedToolCalls: Int = 0
+    ) : AssistantAgentOutcome
+
     data class Completed(
         val response: AssistantTransportResponse,
         override val conversation: List<AssistantConversationMessage>,
@@ -56,7 +62,8 @@ sealed interface AssistantAgentOutcome {
  */
 class AssistantAgentOrchestrator(
     private val transport: AssistantTransport,
-    private val dispatcher: AssistantToolDispatcher
+    private val dispatcher: AssistantToolDispatcher,
+    private val authorizer: AssistantExecutionAuthorizer
 ) {
     suspend fun run(
         request: AssistantAgentRequest,
@@ -65,6 +72,13 @@ class AssistantAgentOrchestrator(
             preview: AssistantToolDispatchResult
         ) -> AssistantToolConfirmation = { _, _ -> AssistantToolConfirmation.NotProvided }
     ): AssistantAgentOutcome {
+        val authorization = authorizer.authorize()
+        if (authorization is AssistantExecutionAuthorization.Blocked) {
+            return AssistantAgentOutcome.Blocked(
+                reason = authorization.reason,
+                conversation = listOf(AssistantConversationMessage.User(request.userMessage))
+            )
+        }
         val conversation = mutableListOf<AssistantConversationMessage>(
             AssistantConversationMessage.User(request.userMessage)
         )
