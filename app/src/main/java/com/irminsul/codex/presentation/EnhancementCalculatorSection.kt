@@ -94,8 +94,15 @@ internal fun EnhancementCalculatorSection(
         if (calculationState.isCalculating || !calculationState.hasCalculated) null
         else CalculatorResult(calculationState.materials.map { CalculatorMaterial(it.id, it.name, it.required, it.iconUrl, it.fallbackIconUrl, it.rarity) }, calculationState.issue)
     }
-    var page by remember { mutableStateOf(CalculatorPage.CHOOSE_TYPE) }
-    var subjectType by remember { mutableStateOf(EnhancementSubjectType.CHARACTER) }
+    val page = when (calculatorConfig.page) {
+        EnhancementCalculatorConfig.Page.CHOOSE_TYPE -> CalculatorPage.CHOOSE_TYPE
+        EnhancementCalculatorConfig.Page.CHOOSE_ITEM -> CalculatorPage.CHOOSE_ITEM
+        EnhancementCalculatorConfig.Page.PLAN -> CalculatorPage.PLAN
+    }
+    val subjectType = when (calculatorConfig.subjectType) {
+        EnhancementCalculatorConfig.SubjectType.CHARACTER -> EnhancementSubjectType.CHARACTER
+        EnhancementCalculatorConfig.SubjectType.WEAPON -> EnhancementSubjectType.WEAPON
+    }
     var calculatorConfig by remember { mutableStateOf(EnhancementCalculatorConfig()) }
     fun dispatchConfig(action: EnhancementCalculatorConfigAction) {
         val result = EnhancementCalculatorConfigReducer.reduce(calculatorConfig, action)
@@ -168,10 +175,10 @@ internal fun EnhancementCalculatorSection(
     BackHandler(enabled = page != CalculatorPage.CHOOSE_TYPE && result == null) {
         when (page) {
             CalculatorPage.PLAN -> {
-                page = CalculatorPage.CHOOSE_ITEM
+                dispatchConfig(EnhancementCalculatorConfigAction.Navigate(EnhancementCalculatorConfig.Page.CHOOSE_ITEM))
                 calculatorViewModel.clearResult()
             }
-            CalculatorPage.CHOOSE_ITEM -> page = CalculatorPage.CHOOSE_TYPE
+            CalculatorPage.CHOOSE_ITEM -> dispatchConfig(EnhancementCalculatorConfigAction.Navigate(EnhancementCalculatorConfig.Page.CHOOSE_TYPE))
             CalculatorPage.CHOOSE_TYPE -> Unit
         }
     }
@@ -230,8 +237,22 @@ internal fun EnhancementCalculatorSection(
         normalTarget = 10
         skillTarget = 10
         burstTarget = 10
+        dispatchConfig(
+            EnhancementCalculatorConfigAction.SelectItem(
+                itemId = entry.id,
+                subject = if (entry.subjectType == EnhancementSubjectType.CHARACTER) EnhancementCalculatorConfig.SubjectType.CHARACTER else EnhancementCalculatorConfig.SubjectType.WEAPON,
+                currentLevel = currentLevel,
+                targetLevel = targetLevel,
+                ascensionRank = currentRank,
+                normalCurrent = normalCurrent,
+                normalTarget = normalTarget,
+                skillCurrent = skillCurrent,
+                skillTarget = skillTarget,
+                burstCurrent = burstCurrent,
+                burstTarget = burstTarget
+            )
+        )
         calculatorViewModel.clearResult()
-        page = CalculatorPage.PLAN
     }
 
     fun calculate() {
@@ -263,17 +284,15 @@ internal fun EnhancementCalculatorSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 CalculatorTypeCard("Character", "Character level, ascension, and talent materials") {
-                    subjectType = EnhancementSubjectType.CHARACTER
-                                page = CalculatorPage.CHOOSE_ITEM
+                    dispatchConfig(EnhancementCalculatorConfigAction.ChooseSubject(EnhancementCalculatorConfig.SubjectType.CHARACTER))
                 }
                 CalculatorTypeCard("Weapon", "Weapon level and ascension materials") {
-                    subjectType = EnhancementSubjectType.WEAPON
-                                page = CalculatorPage.CHOOSE_ITEM
+                    dispatchConfig(EnhancementCalculatorConfigAction.ChooseSubject(EnhancementCalculatorConfig.SubjectType.WEAPON))
                 }
             }
             CalculatorPage.CHOOSE_ITEM -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { page = CalculatorPage.CHOOSE_TYPE }) { Text("‹ Back") }
+                    TextButton(onClick = { dispatchConfig(EnhancementCalculatorConfigAction.Navigate(EnhancementCalculatorConfig.Page.CHOOSE_TYPE)) }) { Text("‹ Back") }
                     Text(if (subjectType == EnhancementSubjectType.CHARACTER) "Choose Character" else "Choose Weapon", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
                 if (subjectType == EnhancementSubjectType.WEAPON) CalculatorRarityFilters(calculatorConfig.rarityFilter) { updateFilters(rarity = it) }
@@ -326,14 +345,14 @@ internal fun EnhancementCalculatorSection(
                 val entry = selected
                 if (entry == null) {
                     Text("Choose a character or weapon first.")
-                    TextButton(onClick = { page = CalculatorPage.CHOOSE_TYPE }) { Text("Choose item") }
+                    TextButton(onClick = { dispatchConfig(EnhancementCalculatorConfigAction.Navigate(EnhancementCalculatorConfig.Page.CHOOSE_TYPE)) }) { Text("Choose item") }
                 } else {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        TextButton(onClick = { page = CalculatorPage.CHOOSE_ITEM; calculatorViewModel.clearResult() }) { Text("‹ Change") }
+                        TextButton(onClick = { dispatchConfig(EnhancementCalculatorConfigAction.Navigate(EnhancementCalculatorConfig.Page.CHOOSE_ITEM)); calculatorViewModel.clearResult() }) { Text("‹ Change") }
                         if (!entry.iconUrl.isNullOrBlank()) {
                             SubcomposeAsyncImage(
                                 model = entry.iconUrl,
