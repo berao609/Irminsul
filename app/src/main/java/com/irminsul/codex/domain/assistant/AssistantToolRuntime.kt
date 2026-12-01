@@ -159,6 +159,7 @@ enum class AssistantToolDispatchStatus {
     PERMISSION_DENIED,
     INVALID_CURRENT_STATE,
     STALE_CURRENT_STATE,
+    INVALID_TOOL_CONFIGURATION,
     CONFIRMATION_REQUIRED,
     CONFIRMATION_DENIED,
     CONFIRMATION_MISMATCH,
@@ -213,7 +214,12 @@ class AssistantToolDispatcher(
             when (confirmation) {
                 AssistantToolConfirmation.NotProvided -> {
                     val summary = registration.handler.confirmationSummary(call.arguments)
-                        ?: "This action requires your confirmation."
+                        ?.takeIf(String::isNotBlank)
+                        ?: return result(
+                            call,
+                            AssistantToolDispatchStatus.INVALID_TOOL_CONFIGURATION,
+                            "This tool cannot run because it did not provide a clear confirmation summary."
+                        )
                     return result(
                         call,
                         AssistantToolDispatchStatus.CONFIRMATION_REQUIRED,
