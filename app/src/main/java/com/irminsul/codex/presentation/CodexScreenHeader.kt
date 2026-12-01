@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 
 @Composable
@@ -49,5 +50,41 @@ fun CodexScreenHeader(
                 tint = MaterialTheme.colorScheme.primary
             )
         }
+    }
+}
+
+
+/** Shared compact header for nested destinations across the app shell. */
+@Composable
+internal fun CodexDestinationHeader(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    onOpenAi: (() -> Unit)? = null
+) {
+    Column {
+        Row(
+            modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+                .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (onBack != null) {
+                androidx.compose.material3.IconButton(onClick = onBack) {
+                    AppIcon(AppIconName.BACK, contentDescription = "Back")
+                }
+            }
+            Text(
+                text = title,
+                modifier = androidx.compose.ui.Modifier.weight(1f),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+            )
+            if (onOpenAi != null) {
+                androidx.compose.material3.IconButton(onClick = onOpenAi) {
+                    AppIcon(AppIconName.AI_ASSISTANT, contentDescription = "Open AI assistant")
+                }
+            }
+        }
+        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
