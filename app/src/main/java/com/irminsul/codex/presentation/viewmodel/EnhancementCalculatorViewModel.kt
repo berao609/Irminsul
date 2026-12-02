@@ -51,18 +51,11 @@ class EnhancementCalculatorViewModel(
             _uiState.value = _uiState.value.copy(isCalculating = true, hasCalculated = false, materials = emptyList(), issue = null, ownedQuantities = emptyMap(), inventoryIssue = null)
             try {
                 val result = withContext(ioDispatcher) { calculatePlan(request, materialVisuals) }
-                _uiState.value = EnhancementCalculationUiState(
-                    hasCalculated = true,
-                    materials = result.materials,
-                    issue = result.issue
-                )
+                _uiState.update { it.copy(isCalculating = false, hasCalculated = true, materials = result.materials, issue = result.issue, ownedQuantities = emptyMap(), inventoryIssue = null) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                _uiState.value = EnhancementCalculationUiState(
-                    hasCalculated = true,
-                    issue = failure.message ?: "The calculation failed."
-                )
+                _uiState.update { it.copy(isCalculating = false, hasCalculated = true, materials = emptyList(), issue = failure.message ?: "The calculation failed.", ownedQuantities = emptyMap(), inventoryIssue = null) }
             }
         }
     }
