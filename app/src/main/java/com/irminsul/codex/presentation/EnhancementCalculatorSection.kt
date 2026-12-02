@@ -329,6 +329,10 @@ internal fun EnhancementCalculatorSection(
                 CalculatorTypeCard("Weapon", "Weapon level and ascension materials") {
                     dispatchConfig(EnhancementCalculatorConfigAction.ChooseSubject(EnhancementCalculatorConfig.SubjectType.WEAPON))
                 }
+                CalculatorTypeCard("Saved Calculation", "Reopen or delete a saved enhancement target") {
+                    calculatorViewModel.loadSavedCalculations()
+                    showSavedCalculations = true
+                }
             }
             CalculatorPage.CHOOSE_ITEM -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -544,6 +548,18 @@ internal fun EnhancementCalculatorSection(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                calculationState.savedCalculationIssue?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                Button(onClick = {
+                    val entry = selectedEntry ?: return@Button
+                    calculatorViewModel.saveSavedCalculation(SavedEnhancementCalculation(
+                        id = UUID.randomUUID().toString(),
+                        subjectType = if (entry.subjectType == EnhancementSubjectType.CHARACTER) SavedEnhancementCalculation.SubjectType.CHARACTER else SavedEnhancementCalculation.SubjectType.WEAPON,
+                        itemId = entry.id, itemName = entry.name, rarity = entry.rarity, detail = entry.detail, iconUrl = entry.iconUrl,
+                        currentLevel = currentLevel, targetLevel = targetLevel, currentAscensionRank = currentRank,
+                        normalCurrent = normalCurrent, normalTarget = normalTarget, skillCurrent = skillCurrent, skillTarget = skillTarget,
+                        burstCurrent = burstCurrent, burstTarget = burstTarget, savedAtEpochMillis = System.currentTimeMillis()
+                    ))
+                }, modifier = Modifier.fillMaxWidth()) { Text("Save Calculation") }
             }
         }
     }
