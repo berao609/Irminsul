@@ -69,25 +69,7 @@ class HoYoLabEnhancementInventorySyncService(
         )
     }
 
-    private fun discoverCalculatorApiBase(): String {
-        val html = getText(calculatorPageUrl, emptyMap())
-        val scriptPath = Regex("""<script\s+(?:type=["']text/javascript["']\s+)?src=["'](bundle[^"']+\.js)["'][^>]*>""")
-            .findAll(html)
-            .lastOrNull()
-            ?.groupValues
-            ?.getOrNull(1)
-            ?: error("HoYoLAB's calculator script could not be located.")
-        val bundleUrl = if (scriptPath.startsWith("http")) scriptPath
-            else "https://act.hoyolab.com/ys/event/calculator-sea/$scriptPath"
-        val bundle = getText(bundleUrl, emptyMap())
-        val eventPath = Regex("""\"/event/(.*?calculate)""")
-            .find(bundle)
-            ?.groupValues
-            ?.getOrNull(1)
-            ?.takeIf { it.isNotBlank() && !it.contains("..") }
-            ?: error("HoYoLAB's calculator API route could not be discovered.")
-        return "https://sg-public-api.hoyolab.com/event/$eventPath/"
-    }
+    private fun discoverCalculatorApiBase(): String = CALCULATOR_API_BASE
 
     private fun fetchSelectedItemMetadata(
         apiBase: String,
@@ -224,7 +206,7 @@ class HoYoLabEnhancementInventorySyncService(
     private fun getText(url: String, headers: Map<String, String>): String {
         val request = requestBuilder(url, headers).get().build()
         client.newCall(request).execute().use { response ->
-            check(response.isSuccessful) { "HoYoLAB request failed with HTTP ${response.code}." }
+            check(response.isSuccessful) { "HoYoLAB request failed with HTTP ${response.code} at ${request.url.encodedPath}." }
             return response.body?.string()?.takeIf(String::isNotBlank)
                 ?: error("HoYoLAB returned an empty response.")
         }
@@ -249,6 +231,7 @@ class HoYoLabEnhancementInventorySyncService(
     private companion object {
         const val CALCULATOR_PAGE_URL =
             "https://act.hoyolab.com/ys/event/calculator-sea/index.html#/"
+        const val CALCULATOR_API_BASE = "https://api-takumi.mihoyo.com/event/e20200928calculate/"
         const val INVENTORY_PROBE_COUNT = 50
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
