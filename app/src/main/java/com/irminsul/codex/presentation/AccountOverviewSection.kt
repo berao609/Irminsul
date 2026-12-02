@@ -15,9 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 @Composable
 fun AccountCredentialsSection(
@@ -98,11 +96,11 @@ fun AccountOverviewSection(
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Irminsul Codex", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text("Genshin Impact account intelligence", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Irminsul Codex", style = MaterialTheme.typography.headlineMedium)
+            Text("Genshin Impact account intelligence", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 "The HoYoLAB session cookie is encrypted with Android Keystore. The UID is stored locally.",
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (uid.isNotBlank() || cookie.isNotBlank()) {
@@ -114,7 +112,7 @@ fun AccountOverviewSection(
                 }
                 Text(
                     "Saved account snapshots remain on this device.",
-                    fontSize = 11.sp,
+                    style = CodexDenseTypography.metadata,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

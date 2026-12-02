@@ -6,9 +6,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.irminsul.codex.domain.model.CharacterSnapshot
 
 /**
@@ -27,10 +25,10 @@ fun ToolsSection(
     onToggleLineupCharacter: (Int) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Tools", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+        Text("Tools", style = MaterialTheme.typography.headlineLarge)
         Text(
             "Calculators and utilities for account progression.",
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
@@ -47,10 +45,10 @@ fun ToolsSection(
             ) {
                 AppIcon(AppIconName.TOOLS, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Enhancement Calculator", fontWeight = FontWeight.SemiBold)
+                    Text("Enhancement Calculator", style = MaterialTheme.typography.titleMedium)
                     Text(
                         "Choose any 4-star or 5-star character or weapon and calculate upgrade materials",
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -64,7 +62,7 @@ fun ToolsSection(
         ) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Lineup Simulator", fontWeight = FontWeight.SemiBold)
+                    Text("Lineup Simulator", style = MaterialTheme.typography.titleMedium)
                     Text(
                         "${selectedLineupCharacterIds.size}/4 characters selected",
                         fontSize = 12.sp,

@@ -36,7 +36,7 @@ fun CodexScreenHeader(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )
             if (uid.isNotBlank()) {
@@ -82,7 +82,7 @@ internal fun CodexDestinationHeader(
             Text(
                 text = title,
                 modifier = androidx.compose.ui.Modifier.weight(1f),
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
             )
             if (onOpenAi != null) {
