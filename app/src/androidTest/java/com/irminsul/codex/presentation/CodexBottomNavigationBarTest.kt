@@ -302,7 +302,9 @@ class CodexBottomNavigationBarTest {
     private fun assertMinimumTouchTarget(node: SemanticsNodeInteraction) {
         val bounds = node.getUnclippedBoundsInRoot()
         val minimumSizePx = with(composeRule.density) { 48.dp.toPx() }
-        assertTrue("Touch target width was ${bounds.width}, expected at least ${minimumSizePx}", bounds.width >= minimumSizePx)
-        assertTrue("Touch target height was ${bounds.height}, expected at least ${minimumSizePx}", bounds.height >= minimumSizePx)
+        val widthPx = bounds.right - bounds.left
+        val heightPx = bounds.bottom - bounds.top
+        assertTrue("Touch target width was $widthPx, expected at least $minimumSizePx", widthPx >= minimumSizePx)
+        assertTrue("Touch target height was $heightPx, expected at least $minimumSizePx", heightPx >= minimumSizePx)
     }
 }
