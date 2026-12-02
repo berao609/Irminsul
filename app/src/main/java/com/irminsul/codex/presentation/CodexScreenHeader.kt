@@ -31,7 +31,7 @@ fun CodexScreenHeader(
     title: String,
     uid: String,
     serverName: String?,
-    onOpenAi: () -> Unit
+    onOpenAi: (() -> Unit)?
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -60,15 +60,17 @@ fun CodexScreenHeader(
                 }
             }
         }
-        FilledTonalIconButton(
-            onClick = onOpenAi,
-            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-        ) {
-            AppIcon(
-                AppIconName.AI_ASSISTANT,
-                contentDescription = "Open AI assistant",
-                tint = MaterialTheme.colorScheme.primary
-            )
+        onOpenAi?.let { openAi ->
+            FilledTonalIconButton(
+                onClick = openAi,
+                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            ) {
+                AppIcon(
+                    AppIconName.AI_ASSISTANT,
+                    contentDescription = "Open AI assistant",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
         }
     }
 }
