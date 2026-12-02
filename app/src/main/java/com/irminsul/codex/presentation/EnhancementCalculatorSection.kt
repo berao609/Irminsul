@@ -68,6 +68,8 @@ import com.irminsul.codex.domain.model.DataValue
 import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueViewModel
 import com.irminsul.codex.presentation.viewmodel.EnhancementCalculatorViewModel
 import com.irminsul.codex.data.catalogue.EnhancementPlanRequest
+import com.irminsul.codex.domain.repository.SavedEnhancementCalculation
+import java.util.UUID
 import coil.compose.SubcomposeAsyncImage
 
 private enum class CalculatorPage { CHOOSE_TYPE, CHOOSE_ITEM, PLAN }
@@ -99,6 +101,7 @@ internal fun EnhancementCalculatorSection(
         else CalculatorResult(calculationState.materials.map { CalculatorMaterial(it.id, it.name, it.required, it.iconUrl, it.fallbackIconUrl, it.rarity) }, calculationState.issue)
     }
     var calculatorConfig by remember { mutableStateOf(EnhancementCalculatorConfig()) }
+    var showSavedCalculations by remember { mutableStateOf(false) }
     val page = when (calculatorConfig.page) {
         EnhancementCalculatorConfig.Page.CHOOSE_TYPE -> CalculatorPage.CHOOSE_TYPE
         EnhancementCalculatorConfig.Page.CHOOSE_ITEM -> CalculatorPage.CHOOSE_ITEM
@@ -212,8 +215,8 @@ internal fun EnhancementCalculatorSection(
         onDispose { onAssistantDispatcherChanged(null) }
     }
 
-    BackHandler(enabled = page != CalculatorPage.CHOOSE_TYPE && result == null) {
-        when (page) {
+    BackHandler(enabled = showSavedCalculations || (page != CalculatorPage.CHOOSE_TYPE && result == null)) {
+        if (showSavedCalculations) showSavedCalculations = false else when (page) {
             CalculatorPage.PLAN -> {
                 dispatchConfig(EnhancementCalculatorConfigAction.Navigate(EnhancementCalculatorConfig.Page.CHOOSE_ITEM))
                 calculatorViewModel.clearResult()
@@ -225,6 +228,7 @@ internal fun EnhancementCalculatorSection(
 
     LaunchedEffect(catalogueViewModel) {
         catalogueViewModel.load()
+        calculatorViewModel.loadSavedCalculations()
     }
 
     val choices = remember(catalogueState.entries, characters, subjectType, calculatorConfig.elementFilter, calculatorConfig.weaponTypeFilter, calculatorConfig.rarityFilter, calculatorConfig.ownedOnly) {
