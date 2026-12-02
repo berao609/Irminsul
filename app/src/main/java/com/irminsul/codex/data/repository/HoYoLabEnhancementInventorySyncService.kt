@@ -58,7 +58,7 @@ class HoYoLabEnhancementInventorySyncService(
             .put("items", batch)
             .put("uid", uid.trim())
             .put("region", HoYoLabClient.detectServer(uid))
-        val response = postJson("$apiBase/v3/batch_compute", payload, headers)
+        val response = postJson(endpoint(apiBase, "v3/batch_compute"), payload, headers)
         val data = validatedData(response, "HoYoLAB inventory calculation")
         val inferred = inferTargetQuantities(data, requiredMaterialIds)
         SyncedMaterialInventorySnapshot(
@@ -70,6 +70,9 @@ class HoYoLabEnhancementInventorySyncService(
     }
 
     private fun discoverCalculatorApiBase(): String = CALCULATOR_API_BASE
+
+    private fun endpoint(apiBase: String, path: String): String =
+        "${apiBase.trimEnd('/')}/${path.trimStart('/')}"
 
     private fun fetchSelectedItemMetadata(
         apiBase: String,
@@ -88,7 +91,7 @@ class HoYoLabEnhancementInventorySyncService(
             .put("size", 999)
             .put("is_all", true)
             .put("lang", "en-us")
-        val data = validatedData(postJson("$apiBase$path", payload, headers), "HoYoLAB item catalogue")
+        val data = validatedData(postJson(endpoint(apiBase, path), payload, headers), "HoYoLAB item catalogue")
         val items = data.optJSONArray("list")
             ?: error("HoYoLAB did not return item metadata.")
         for (index in 0 until items.length()) {
