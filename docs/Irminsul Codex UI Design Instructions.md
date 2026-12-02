@@ -600,7 +600,7 @@ Retain Kotlin/Jetpack Compose as the preferred baseline. The available reference
 - Do not fabricate source data, material costs, assets, or reference observations.
 - Avoid unnecessary complexity, dependencies, duplicate implementations, and architecture changes without measurable benefit.
 - Keep Real-Time Notes on Home only unless the user approves a scope change.
-- Existing preferences (no rarity filter, no user-controlled roster sorting, newest-first release order) remain unless deliberately revised.
+- Character roster has no rarity filter or user-controlled sorting; its deterministic order is 5-star first, then level descending (Lv. 90 to Lv. 1), then newest-first release chronology.
 - Capture before/after evidence and focused regression tests for each meaningful screen/workflow change.
 - Do not declare a phase complete without its exit gate and recorded verification evidence.
 ## 17. Consolidated Android Interaction and Surface Standard
