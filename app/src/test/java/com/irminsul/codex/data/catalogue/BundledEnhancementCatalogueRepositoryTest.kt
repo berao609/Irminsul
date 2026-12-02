@@ -14,10 +14,24 @@ class BundledEnhancementCatalogueRepositoryTest {
 
         val result = BundledEnhancementCatalogueRepository.parseCharacters(listOf(chunk))
 
-        assertEquals(listOf("1002", "1001"), result.map { it.id })
-        assertTrue(result.none { it.name == "Manekin" || it.name == "Manekina" })
+        assertEquals(listOf("1002", "1001", "1004", "1005"), result.map { it.id })
         assertTrue(result.all { it.rarity == 4 || it.rarity == 5 })
         assertTrue(result.all { it.subjectType == EnhancementSubjectType.CHARACTER })
+    }
+
+    @Test
+    fun calculatorCharacterSelectionExcludesBothManekinVariants() {
+        val parsed = BundledEnhancementCatalogueRepository.parseCharacters(
+            listOf(characterChunk(
+                """{"slug":"manekin","character":{"id":1004,"name":"Manekin","rarity":5}}"""
+            ), characterChunk(
+                """{"slug":"manekina","character":{"id":1005,"name":"Manekina","rarity":4}}"""
+            ))
+        )
+
+        val selectable = BundledEnhancementCatalogueRepository.filterPlayableCharacters(parsed)
+
+        assertTrue(selectable.isEmpty())
     }
 
     @Test
