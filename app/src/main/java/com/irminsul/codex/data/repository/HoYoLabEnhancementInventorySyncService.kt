@@ -71,7 +71,7 @@ class HoYoLabEnhancementInventorySyncService(
 
     private fun discoverCalculatorApiBase(): String {
         val html = getText(calculatorPageUrl, emptyMap())
-        val scriptPath = Regex("""<script\\s+(?:type=[\"']text/javascript[\"']\\s+)?src=[\"'](bundle[^\"']+\\.js)[\"'][^>]*>""")
+        val scriptPath = Regex("""<script\s+(?:type=["']text/javascript["']\s+)?src=["'](bundle[^"']+\.js)["'][^>]*>""")
             .findAll(html)
             .lastOrNull()
             ?.groupValues
