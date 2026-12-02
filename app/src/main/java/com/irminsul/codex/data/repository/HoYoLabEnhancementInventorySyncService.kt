@@ -50,7 +50,7 @@ class HoYoLabEnhancementInventorySyncService(
         require(requiredMaterialIds.isNotEmpty()) { "There are no target materials to sync." }
 
         val apiBase = discoverCalculatorApiBase()
-        val deviceId = UUID.randomUUID().toString().uppercase(Locale.US)
+        val deviceId = UUID.randomUUID().toString()
         val deviceFp = fetchDeviceFingerprint(deviceId)
         val headers = calculatorHeaders(cookie, deviceId, deviceFp)
         val itemMetadata = fetchSelectedItemMetadata(apiBase, request, headers)
@@ -88,7 +88,7 @@ class HoYoLabEnhancementInventorySyncService(
             .put("userAgent", CALCULATOR_USER_AGENT)
         val payload = JSONObject()
             .put("seed_id", seed)
-            .put("device_id", deviceId)
+            .put("device_id", deviceId.uppercase(Locale.US))
             .put("platform", "4")
             .put("seed_time", System.currentTimeMillis().toString())
             .put("ext_fields", extFields.toString())
