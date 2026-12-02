@@ -73,32 +73,6 @@ fun CharacterShowcaseSection(
     val hasActiveFilters = selectedElement != "All" || selectedWeaponType != "All"
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            sortCharactersByRelease(playableCharacters).forEach { character ->
-                val isSelected = character.id == selected.id
-                Column(
-                    modifier = Modifier
-                        .width(58.dp)
-                        .clickable { onCharacterSelected(character.id) }
-                        .then(if (isSelected) Modifier.background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp)) else Modifier)
-                        .padding(5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    ShowcaseArtwork(
-                        url = character.avatarIcon,
-                        description = "${character.name ?: "Character"} portrait",
-                        fallback = elementGlyph(character.element),
-                        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
-                    )
-                    Text(character.name ?: "Character #${character.id}", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                }
-            }
-        }
         if (showSelectedDetail) CharacterShowcaseDetail(character = selected, weaponPassiveViewModel = weaponPassiveViewModel)
 
         Card(
@@ -175,9 +149,9 @@ fun CharacterShowcaseSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                val visibleRowCount = ((filteredCharacters.size + 2) / 3).coerceAtMost(4)
+                val visibleRowCount = ((filteredCharacters.size + 3) / 4).coerceAtMost(4)
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
+                    columns = GridCells.Fixed(4),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = (visibleRowCount * 124).dp),
