@@ -38,7 +38,7 @@ class EnhancementCalculatorViewModel(
     private val calculatePlan: (EnhancementPlanRequest, Map<String, MaterialVisualMetadata>) -> EnhancementPlanResult,
     private val inventoryStore: MaterialInventoryStore,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val savedCalculationStore: SavedEnhancementCalculationStore? = null,
+    private val savedCalculationStore: SavedEnhancementCalculationStore? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(EnhancementCalculationUiState())
     val uiState: StateFlow<EnhancementCalculationUiState> = _uiState.asStateFlow()
@@ -48,7 +48,14 @@ class EnhancementCalculatorViewModel(
     fun calculate(request: EnhancementPlanRequest, materialVisuals: Map<String, MaterialVisualMetadata>) {
         calculationJob?.cancel()
         calculationJob = viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isCalculating = true, hasCalculated = false, materials = emptyList(), issue = null, ownedQuantities = emptyMap(), inventoryIssue = null)
+            _uiState.value = _uiState.value.copy(
+                isCalculating = true,
+                hasCalculated = false,
+                materials = emptyList(),
+                issue = null,
+                ownedQuantities = emptyMap(),
+                inventoryIssue = null
+            )
             try {
                 val result = withContext(ioDispatcher) { calculatePlan(request, materialVisuals) }
                 _uiState.update {
@@ -58,25 +65,22 @@ class EnhancementCalculatorViewModel(
                         materials = result.materials,
                         issue = result.issue,
                         ownedQuantities = emptyMap(),
-                        inventoryIssue = null,
+                        inventoryIssue = null
                     )
-                }
-            } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (syncFailure: Exception) {
-                        _uiState.update {
-                            it.copy(
-                                isSyncingInventory = false,
-                                inventoryIssue = syncFailure.message
-                                    ?: "HoYoLAB inventory sync failed. Manual quantities remain available."
-                            )
-                        }
-                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                _uiState.update { it.copy(isCalculating = false, hasCalculated = true, materials = emptyList(), issue = failure.message ?: "The calculation failed.", ownedQuantities = emptyMap(), inventoryIssue = null) }
+                _uiState.update {
+                    it.copy(
+                        isCalculating = false,
+                        hasCalculated = true,
+                        materials = emptyList(),
+                        issue = failure.message ?: "The calculation failed.",
+                        ownedQuantities = emptyMap(),
+                        inventoryIssue = null
+                    )
+                }
             }
         }
     }
@@ -84,7 +88,16 @@ class EnhancementCalculatorViewModel(
     fun clearResult() {
         calculationJob?.cancel()
         calculationJob = null
-        _uiState.update { it.copy(isCalculating = false, hasCalculated = false, materials = emptyList(), issue = null, ownedQuantities = emptyMap(), inventoryIssue = null, isSyncingInventory = false, inventorySyncMessage = null) }
+        _uiState.update {
+            it.copy(
+                isCalculating = false,
+                hasCalculated = false,
+                materials = emptyList(),
+                issue = null,
+                ownedQuantities = emptyMap(),
+                inventoryIssue = null
+            )
+        }
     }
 
     fun loadSavedCalculations() {
@@ -175,7 +188,7 @@ class EnhancementCalculatorViewModel(
         private val calculatePlan: (EnhancementPlanRequest, Map<String, MaterialVisualMetadata>) -> EnhancementPlanResult,
         private val inventoryStore: MaterialInventoryStore,
         private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-        private val savedCalculationStore: SavedEnhancementCalculationStore? = null,
+        private val savedCalculationStore: SavedEnhancementCalculationStore? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
