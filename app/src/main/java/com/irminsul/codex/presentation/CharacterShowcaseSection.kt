@@ -37,7 +37,7 @@ fun CharacterShowcaseSection(
     initialRosterExpanded: Boolean = false,
     showSelectedDetail: Boolean = true
 ) {
-    val playableCharacters = remember(playableCharacters) {
+    val playableCharacters = remember(characters) {
         characters.filterNot { CharacterRosterRules.isExcludedCharacter(it.name) }
     }
     if (playableCharacters.isEmpty()) {
@@ -51,11 +51,11 @@ fun CharacterShowcaseSection(
     var selectedWeaponType by remember { mutableStateOf("All") }
 
     val selected = playableCharacters.firstOrNull { it.id == selectedCharacterId } ?: playableCharacters.first()
-    val elements = remember(characters) {
+    val elements = remember(playableCharacters) {
         listOf("All") + playableCharacters.map { it.element?.takeIf(String::isNotBlank) ?: "Unknown" }.distinct().sorted()
     }
-    val weaponTypes = remember(characters) {
-        listOf("All") + characters.map { it.rosterWeaponType() ?: "Unknown" }.distinct().sorted()
+    val weaponTypes = remember(playableCharacters) {
+        listOf("All") + playableCharacters.map { it.rosterWeaponType() ?: "Unknown" }.distinct().sorted()
     }
     val filteredCharacters = remember(
         playableCharacters,

@@ -8,5 +8,5 @@ object CharacterRosterRules {
     private val excludedCharacterNames = setOf("manekin", "manekina")
 
     fun isExcludedCharacter(name: String?): Boolean =
-        name?.trim()?.lowercase() in excludedCharacterNames
+        name?.trim()?.lowercase()?.let { it in excludedCharacterNames } ?: false
 }
