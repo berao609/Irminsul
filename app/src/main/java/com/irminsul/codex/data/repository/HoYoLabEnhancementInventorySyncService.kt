@@ -116,7 +116,7 @@ class HoYoLabEnhancementInventorySyncService(
         error("The selected item was not found in HoYoLAB's calculator catalogue.")
     }
 
-    private fun buildTargetRequest(
+    internal fun buildTargetRequest(
         request: EnhancementPlanRequest,
         metadata: JSONObject
     ): JSONObject = when (request.entry.subjectType) {
