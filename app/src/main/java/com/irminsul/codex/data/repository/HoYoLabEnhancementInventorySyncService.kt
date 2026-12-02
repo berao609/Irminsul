@@ -216,7 +216,7 @@ class HoYoLabEnhancementInventorySyncService(
         val body = payload.toString().toRequestBody(JSON_MEDIA_TYPE)
         val request = requestBuilder(url, headers).post(body).build()
         client.newCall(request).execute().use { response ->
-            check(response.isSuccessful) { "HoYoLAB request failed with HTTP ${response.code}." }
+            check(response.isSuccessful) { "HoYoLAB request failed with HTTP ${response.code} at ${request.url.encodedPath}." }
             val text = response.body?.string()?.takeIf(String::isNotBlank)
                 ?: error("HoYoLAB returned an empty response.")
             return JSONObject(text)
