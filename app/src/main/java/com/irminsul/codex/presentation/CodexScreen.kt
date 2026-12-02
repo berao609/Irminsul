@@ -349,10 +349,18 @@ internal fun CodexScreen(
                 selectedTab == CodexTab.VISUALS &&
                 navigationState.currentVisualsDestination == VisualsDestination.CHARACTER_ROSTER
             ) {
-                ExtendedFloatingActionButton(
+                SmallFloatingActionButton(
                     onClick = { navigateVisuals(VisualsDestination.CHARACTER_DETAILS) },
-                    content = { Text("View Selected Character") }
-                )
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ) {
+                    AppIcon(
+                        AppIconName.CHEVRON_RIGHT,
+                        contentDescription = "View selected character",
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
             }
         },
         floatingActionButtonPosition = FabPosition.Center
@@ -404,7 +412,7 @@ internal fun CodexScreen(
             VisualsSection(
                 modifier = Modifier.fillMaxSize().padding(innerPadding).then(
                     if (visualsBackStack.lastOrNull() == VisualsDestination.CHARACTER_ROSTER) {
-                        Modifier.padding(bottom = 88.dp)
+                        Modifier.padding(bottom = 56.dp)
                     } else Modifier
                 ),
                 destination = visualsBackStack.last(),
