@@ -29,7 +29,7 @@ data class SyncedMaterialQuantity(
 
 /**
  * Persistence boundary for manual quantities and the last validated remote snapshot.
- * Manual entries always take precedence over synced values, including an explicit zero.
+ * A successful target sync takes precedence over manually entered values for the same material.
  */
 interface MaterialInventoryStore {
     fun getOwnedQuantity(materialId: String, legacyStorageKey: String): Long?
@@ -37,6 +37,6 @@ interface MaterialInventoryStore {
 
     fun getSyncedInventorySnapshot(): SyncedMaterialInventorySnapshot? = null
 
-    /** Replaces the remote snapshot atomically; implementations must retain manual entries. */
+    /** Merges a validated target-only sync atomically; synced values override manual values for matching IDs. */
     fun replaceSyncedInventorySnapshot(snapshot: SyncedMaterialInventorySnapshot) = Unit
 }

@@ -8,20 +8,20 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Stores manual quantities separately from the last validated synced snapshot.
- * Manual values (including zero) override remote values and are never overwritten
- * by a refresh. Snapshot replacement uses one committed preference value so a
- * failed write cannot expose a partially updated inventory.
+ * Stores manual quantities separately from validated target-only sync results.
+ * A synced value wins for any material returned by a successful sync. Manual
+ * values remain the fallback for materials that have not been synced. Snapshot
+ * updates are committed atomically.
  */
 class SharedPreferencesMaterialInventoryStore(
     private val preferences: SharedPreferences
 ) : MaterialInventoryStore {
     override fun getOwnedQuantity(materialId: String, legacyStorageKey: String): Long? {
-        val manual = preferences.getString(storageKey(materialId), null)
+        val synced = getSyncedInventorySnapshot()?.quantities?.get(materialId)?.quantity
+        if (synced != null) return synced
+        return preferences.getString(storageKey(materialId), null)
             ?.toLongOrNull()?.coerceAtLeast(0L)
             ?: preferences.getString(legacyStorageKey, null)?.toLongOrNull()?.coerceAtLeast(0L)
-        if (manual != null) return manual
-        return getSyncedInventorySnapshot()?.quantities?.get(materialId)?.quantity
     }
 
     override fun saveOwnedQuantity(materialId: String, quantity: Long) {
@@ -55,8 +55,12 @@ class SharedPreferencesMaterialInventoryStore(
     }
 
     override fun replaceSyncedInventorySnapshot(snapshot: SyncedMaterialInventorySnapshot) {
+        // Each calculation sync is scoped to its required material IDs.
+        // Retain prior synced IDs while refreshing the current target set.
+        val mergedQuantities = getSyncedInventorySnapshot()?.quantities.orEmpty() + snapshot.quantities
+        val mergedSnapshot = snapshot.copy(quantities = mergedQuantities)
         val materials = JSONArray()
-        snapshot.quantities.toSortedMap().forEach { (id, value) ->
+        mergedSnapshot.quantities.toSortedMap().forEach { (id, value) ->
             materials.put(
                 JSONObject()
                     .put("id", id)
@@ -66,7 +70,7 @@ class SharedPreferencesMaterialInventoryStore(
         }
         val encoded = JSONObject()
             .put("schemaVersion", SYNCED_INVENTORY_SCHEMA)
-            .put("retrievedAtEpochMillis", snapshot.retrievedAtEpochMillis)
+            .put("retrievedAtEpochMillis", mergedSnapshot.retrievedAtEpochMillis)
             .put("materials", materials)
             .toString()
         check(preferences.edit().putString(SYNCED_INVENTORY_KEY, encoded).commit()) {
