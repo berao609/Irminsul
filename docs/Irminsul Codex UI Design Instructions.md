@@ -630,7 +630,9 @@ Use the current approved calculator flow and active UI batch as the authority. G
 
 - **World Exploration:** region title and hierarchy on the page background; use contextual single-level tonal elements rather than an oversized enclosing card.
 - **Tools:** flat headings and entries. Show the Tools heading once in the destination content; do not repeat it in a separate app header or show account UID/server metadata on this tab. Avoid wrapping a calculator in a Tools card.
+- **Account:** do not repeat the Account tab label or show UID/server metadata in a separate page header. Keep the account-management content and contextual AI action.
 - **Visuals overview:** do not repeat the Visuals tab label as a page heading. Keep the contextual AI action available without adding a redundant title.
+- **Immersive destinations:** remove the destination title, header container, and divider. Place only small, unfilled Back (upper-left) and AI (upper-right) icon actions over the page. Keep at least 48dp touch targets while keeping glyphs visually compact. Do not remove AI access.
 - **Spiral Abyss and game modes:** use screen-specific composition and meaningful grouping. Do not force nested cards or generic tables when the reference provides another layout.
 - **Account Overview:** use as the baseline for tonal contrast, typography, whitespace, and expansion affordances, subject to the current reference direction.
 

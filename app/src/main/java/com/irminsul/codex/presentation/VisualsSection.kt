@@ -62,7 +62,8 @@ internal fun VisualsSection(
             modifier = modifier,
             title = if (destination == VisualsDestination.OVERVIEW) "" else destination.title,
             onBack = if (destination == VisualsDestination.OVERVIEW) null else onBack,
-            onOpenAi = if (destination == VisualsDestination.CHARACTER_DETAILS) onOpenAi else if (destination.isFullScreen) null else onOpenAi
+            onOpenAi = onOpenAi,
+            immersive = destination.isFullScreen
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(CodexSpacing.xl)

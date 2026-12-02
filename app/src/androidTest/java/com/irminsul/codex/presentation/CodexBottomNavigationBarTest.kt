@@ -180,6 +180,41 @@ class CodexBottomNavigationBarTest {
         }
     }
 
+
+    @Test
+    fun immersiveDestinationUsesFloatingBackAndAiActionsWithoutTitleOrDivider() {
+        var wentBack = false
+        var openedAiAssistant = false
+
+        composeRule.setContent {
+            MaterialTheme {
+                CodexNestedDestinationLayout(
+                    title = "Enhancement Calculator",
+                    onBack = { wentBack = true },
+                    onOpenAi = { openedAiAssistant = true },
+                    immersive = true
+                ) {
+                    androidx.compose.material3.Text("Immersive content")
+                }
+            }
+        }
+
+        composeRule.onAllNodesWithText("Enhancement Calculator").assertCountEquals(0)
+        composeRule.onNodeWithText("Immersive content").assertIsDisplayed()
+        val back = composeRule.onNodeWithContentDescription("Back")
+        val ai = composeRule.onNodeWithContentDescription("Open AI assistant")
+        back.assertIsDisplayed()
+        ai.assertIsDisplayed()
+        assertMinimumTouchTarget(back)
+        assertMinimumTouchTarget(ai)
+        back.performClick()
+        ai.performClick()
+        composeRule.runOnIdle {
+            assertTrue(wentBack)
+            assertTrue(openedAiAssistant)
+        }
+    }
+
     @Test
     fun accountSettingsRetainsPrimaryNavigation() {
         val state = AppNavigationState()

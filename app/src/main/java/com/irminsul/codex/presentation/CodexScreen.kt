@@ -365,7 +365,8 @@ internal fun CodexScreen(
                 modifier = Modifier.padding(innerPadding),
                 title = "Enhancement Calculator",
                 onBack = { navigationState = navigationState.back() },
-                onOpenAi = ::openAiAssistant
+                onOpenAi = ::openAiAssistant,
+                immersive = true
             ) {
                 EnhancementCalculatorSection(
                     characters = toolsCharacters,
@@ -416,11 +417,18 @@ internal fun CodexScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                if (selectedTab != CodexTab.TOOLS) {
+                if (selectedTab == CodexTab.HOME) {
                     CodexScreenHeader(
-                        title = if (selectedTab == CodexTab.HOME) "Irminsul Codex" else selectedTab.label,
+                        title = "Irminsul Codex",
                         uid = uid,
                         serverName = if (uid.isNotBlank()) GenshinServer.fromUid(uid) else null,
+                        onOpenAi = ::openAiAssistant
+                    )
+                } else {
+                    CodexScreenHeader(
+                        title = "",
+                        uid = "",
+                        serverName = null,
                         onOpenAi = ::openAiAssistant
                     )
                 }

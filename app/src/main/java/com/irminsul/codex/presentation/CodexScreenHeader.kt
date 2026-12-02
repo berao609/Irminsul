@@ -2,19 +2,26 @@ package com.irminsul.codex.presentation
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -116,21 +123,55 @@ internal fun CodexNestedDestinationLayout(
     onBack: (() -> Unit)? = null,
     onOpenAi: (() -> Unit)? = null,
     contentPadding: Dp = 16.dp,
+    immersive: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
-        CodexDestinationHeader(
-            title = title,
-            onBack = onBack,
-            onOpenAi = onOpenAi
-        )
-        Column(
-            modifier = Modifier.fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(contentPadding),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            content = content
-        )
+    if (immersive) {
+        Box(modifier = modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = contentPadding)
+                    .padding(top = 56.dp, bottom = contentPadding),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                content = content
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 4.dp, vertical = 0.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (onBack != null) {
+                    IconButton(onClick = onBack, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
+                        AppIcon(AppIconName.BACK, contentDescription = "Back", modifier = Modifier.size(18.dp))
+                    }
+                } else {
+                    Spacer(Modifier.width(48.dp))
+                }
+                if (onOpenAi != null) {
+                    IconButton(onClick = onOpenAi, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
+                        AppIcon(AppIconName.AI_ASSISTANT, contentDescription = "Open AI assistant", modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+    } else {
+        Column(modifier = modifier.fillMaxSize()) {
+            CodexDestinationHeader(
+                title = title,
+                onBack = onBack,
+                onOpenAi = onOpenAi
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                content = content
+            )
+        }
     }
 }
