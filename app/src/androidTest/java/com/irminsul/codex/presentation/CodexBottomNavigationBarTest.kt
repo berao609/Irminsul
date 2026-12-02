@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,7 +14,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -65,7 +68,23 @@ class CodexBottomNavigationBarTest {
     }
 
     @Test
-    fun primaryScreenHeaderProvidesContextualAiAction() {
+    fun primaryNavigationDestinationsMeetMinimumTouchTarget() {
+        composeRule.setContent {
+            MaterialTheme {
+                CodexBottomNavigationBar(
+                    selectedTab = CodexTab.HOME,
+                    onTabSelected = {}
+                )
+            }
+        }
+
+        listOf("Home", "Visuals", "Tools", "Account").forEach { label ->
+            assertMinimumTouchTarget(composeRule.onNodeWithText(label))
+        }
+    }
+
+    @Test
+    fun primaryScreenHeaderProvidesAccessibleAiActionAndMinimumTouchTarget() {
         var openedAiAssistant = false
 
         composeRule.setContent {
@@ -83,14 +102,49 @@ class CodexBottomNavigationBarTest {
             composeRule.onNodeWithText("Irminsul Codex")
                 .fetchSemanticsNode().config.contains(SemanticsProperties.Heading)
         )
-        composeRule.onNodeWithContentDescription("Open AI assistant")
-            .assertIsDisplayed()
-            .performClick()
+        val aiAction = composeRule.onNodeWithContentDescription("Open AI assistant")
+        aiAction.assertIsDisplayed()
+        assertMinimumTouchTarget(aiAction)
+        aiAction.performClick()
         composeRule.runOnIdle {
             assertEquals(true, openedAiAssistant)
         }
     }
 
+    @Test
+    fun nestedDestinationHeaderActionsMeetMinimumTouchTargetAndRemainAccessible() {
+        var wentBack = false
+        var openedAiAssistant = false
+
+        composeRule.setContent {
+            MaterialTheme {
+                CodexDestinationHeader(
+                    title = "Settings",
+                    onBack = { wentBack = true },
+                    onOpenAi = { openedAiAssistant = true }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+        assertTrue(
+            composeRule.onNodeWithText("Settings")
+                .fetchSemanticsNode().config.contains(SemanticsProperties.Heading)
+        )
+        val backAction = composeRule.onNodeWithContentDescription("Back")
+        val aiAction = composeRule.onNodeWithContentDescription("Open AI assistant")
+        backAction.assertIsDisplayed()
+        aiAction.assertIsDisplayed()
+        assertMinimumTouchTarget(backAction)
+        assertMinimumTouchTarget(aiAction)
+
+        backAction.performClick()
+        aiAction.performClick()
+        composeRule.runOnIdle {
+            assertTrue(wentBack)
+            assertTrue(openedAiAssistant)
+        }
+    }
 
     @Test
     fun nestedDestinationLayoutRendersTitleContentAndBackAction() {
@@ -245,4 +299,10 @@ class CodexBottomNavigationBarTest {
         composeRule.onNodeWithText("Account").assertIsDisplayed()
     }
 
+    private fun assertMinimumTouchTarget(node: SemanticsNodeInteraction) {
+        val bounds = node.getUnclippedBoundsInRoot()
+        val minimumSizePx = with(composeRule.density) { 48.dp.toPx() }
+        assertTrue("Touch target width was ${bounds.width}, expected at least ${minimumSizePx}", bounds.width >= minimumSizePx)
+        assertTrue("Touch target height was ${bounds.height}, expected at least ${minimumSizePx}", bounds.height >= minimumSizePx)
+    }
 }

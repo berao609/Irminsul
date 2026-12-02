@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalIconButton
@@ -51,7 +52,8 @@ fun CodexScreenHeader(
             }
         }
         FilledTonalIconButton(
-            onClick = onOpenAi
+            onClick = onOpenAi,
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
         ) {
             AppIcon(
                 AppIconName.AI_ASSISTANT,
@@ -72,23 +74,29 @@ internal fun CodexDestinationHeader(
 ) {
     Column {
         Row(
-            modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth()
                 .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (onBack != null) {
-                androidx.compose.material3.IconButton(onClick = onBack) {
+                androidx.compose.material3.IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                ) {
                     AppIcon(AppIconName.BACK, contentDescription = "Back")
                 }
             }
             Text(
                 text = title,
-                modifier = androidx.compose.ui.Modifier.weight(1f).semantics { heading() },
+                modifier = Modifier.weight(1f).semantics { heading() },
                 style = CodexTextRoles.screenTitle
             )
             if (onOpenAi != null) {
-                androidx.compose.material3.IconButton(onClick = onOpenAi) {
+                androidx.compose.material3.IconButton(
+                    onClick = onOpenAi,
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                ) {
                     AppIcon(AppIconName.AI_ASSISTANT, contentDescription = "Open AI assistant")
                 }
             }
