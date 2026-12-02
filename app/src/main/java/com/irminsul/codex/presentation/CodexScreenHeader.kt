@@ -134,6 +134,7 @@ internal fun CodexNestedDestinationLayout(
     onOpenAi: (() -> Unit)? = null,
     contentPadding: Dp = 16.dp,
     immersive: Boolean = false,
+    showImmersiveHeader: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     if (immersive) {
@@ -142,27 +143,32 @@ internal fun CodexNestedDestinationLayout(
                 modifier = Modifier.fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = contentPadding)
-                    .padding(top = 56.dp, bottom = contentPadding),
+                    .padding(
+                        top = if (showImmersiveHeader) 56.dp else 0.dp,
+                        bottom = contentPadding
+                    ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 content = content
             )
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .align(Alignment.TopCenter)
-                    .padding(horizontal = 4.dp, vertical = 0.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (onBack != null) {
-                    IconButton(onClick = onBack, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-                        AppIcon(AppIconName.BACK, contentDescription = "Back", modifier = Modifier.size(18.dp))
+            if (showImmersiveHeader) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 4.dp, vertical = 0.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
+                            AppIcon(AppIconName.BACK, contentDescription = "Back", modifier = Modifier.size(18.dp))
+                        }
+                    } else {
+                        Spacer(Modifier.width(48.dp))
                     }
-                } else {
-                    Spacer(Modifier.width(48.dp))
-                }
-                if (onOpenAi != null) {
-                    IconButton(onClick = onOpenAi, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-                        AppIcon(AppIconName.AI_ASSISTANT, contentDescription = "Open AI assistant", modifier = Modifier.size(18.dp))
+                    if (onOpenAi != null) {
+                        IconButton(onClick = onOpenAi, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
+                            AppIcon(AppIconName.AI_ASSISTANT, contentDescription = "Open AI assistant", modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }
