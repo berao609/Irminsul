@@ -57,6 +57,7 @@ import com.irminsul.codex.api.HoYoLabClient
 import com.irminsul.codex.data.repository.HoYoLabAccountRepository
 import com.irminsul.codex.data.repository.GenshinDbWeaponPassiveRepository
 import com.irminsul.codex.data.repository.HoYoLabPrivateDataCoordinator
+import com.irminsul.codex.data.repository.HoYoLabEnhancementInventorySyncService
 import com.irminsul.codex.data.local.repository.RoomPrivateAccountDataStore
 import com.irminsul.codex.data.local.IrminsulDatabase
 import com.irminsul.codex.data.local.repository.RoomAccountSnapshotStore
@@ -94,18 +95,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val hoyoLabCredentialStore = HoYoLabCredentialStore(applicationContext)
+        val accountSettingsStore = SharedPreferencesAccountSettingsStore(
+            getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE)
+        )
         accountViewModel = ViewModelProvider(
             this,
             AccountViewModel.Factory(
                 HoYoLabAccountRepository(),
                 RoomAccountSnapshotStore(IrminsulDatabase.getInstance(applicationContext)),
-                credentialStore = HoYoLabCredentialStore(applicationContext),
+                credentialStore = hoyoLabCredentialStore,
                 privateDataCoordinator = HoYoLabPrivateDataCoordinator(
                     privateDataStore = RoomPrivateAccountDataStore(IrminsulDatabase.getInstance(applicationContext))
                 ),
-                accountSettingsStore = SharedPreferencesAccountSettingsStore(
-                    getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE)
-                ),
+                accountSettingsStore = accountSettingsStore,
                 accountDocumentStore = ContentResolverAccountDocumentStore(contentResolver)
             )
         )[AccountViewModel::class.java]
@@ -130,7 +133,10 @@ class MainActivity : ComponentActivity() {
                 inventoryStore = materialInventoryStore,
                 savedCalculationStore = SharedPreferencesSavedEnhancementCalculationStore(
                     getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE)
-                )
+                ),
+                credentialStore = hoyoLabCredentialStore,
+                accountSettingsStore = accountSettingsStore,
+                syncInventory = HoYoLabEnhancementInventorySyncService()::sync
             )
         )[EnhancementCalculatorViewModel::class.java]
         val assistantProviderSettingsRepository = AssistantProviderSettingsRepositoryImpl(
