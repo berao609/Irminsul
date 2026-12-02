@@ -120,7 +120,7 @@ internal fun WeaponShowcaseSection(characters: List<CharacterSnapshot>) {
             )
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
+                columns = GridCells.Fixed(4),
                 modifier = Modifier.fillMaxWidth().heightIn(max = 640.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
