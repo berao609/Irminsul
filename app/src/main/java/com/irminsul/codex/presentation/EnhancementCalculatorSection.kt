@@ -317,7 +317,51 @@ internal fun EnhancementCalculatorSection(
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         when (page) {
             CalculatorPage.CHOOSE_TYPE -> {
-                Text("Enhancement Calculator", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                if (showSavedCalculations) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { showSavedCalculations = false }) { Text("‹ Back") }
+                        Text("Saved Calculation", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    }
+                    calculationState.savedCalculationIssue?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    when {
+                        calculationState.isLoadingSavedCalculations -> CircularProgressIndicator()
+                        calculationState.savedCalculations.isEmpty() -> Text("No saved calculations yet.")
+                        else -> calculationState.savedCalculations.forEach { saved ->
+                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(saved.itemName, fontWeight = FontWeight.SemiBold)
+                                        Text(saved.subjectType.name + " · " + saved.currentLevel + " → " + saved.targetLevel, style = MaterialTheme.typography.bodySmall)
+                                        TextButton(onClick = {
+                                            val type = if (saved.subjectType == SavedEnhancementCalculation.SubjectType.CHARACTER) EnhancementSubjectType.CHARACTER else EnhancementSubjectType.WEAPON
+                                            val entry = catalogueState.entries.firstOrNull { it.id == saved.itemId && it.subjectType == type }
+                                            if (entry != null) {
+                                                dispatchConfig(EnhancementCalculatorConfigAction.SelectItem(
+                                                    itemId = saved.itemId,
+                                                    subject = if (type == EnhancementSubjectType.CHARACTER) EnhancementCalculatorConfig.SubjectType.CHARACTER else EnhancementCalculatorConfig.SubjectType.WEAPON,
+                                                    currentLevel = saved.currentLevel, targetLevel = saved.targetLevel, ascensionRank = saved.currentAscensionRank,
+                                                    normalCurrent = saved.normalCurrent, normalTarget = saved.normalTarget,
+                                                    skillCurrent = saved.skillCurrent, skillTarget = saved.skillTarget,
+                                                    burstCurrent = saved.burstCurrent, burstTarget = saved.burstTarget
+                                                ))
+                                                showSavedCalculations = false
+                                                calculatorViewModel.calculate(EnhancementPlanRequest(
+                                                    entry, saved.currentLevel, saved.targetLevel, saved.currentAscensionRank,
+                                                    saved.normalCurrent, saved.normalTarget, saved.skillCurrent, saved.skillTarget,
+                                                    saved.burstCurrent, saved.burstTarget
+                                                ), catalogueState.materialVisuals)
+                                            } else {
+                                                calculatorViewModel.loadSavedCalculations()
+                                            }
+                                        }) { Text("Open") }
+                                    }
+                                    TextButton(onClick = { calculatorViewModel.deleteSavedCalculation(saved.id) }) { Text("Delete") }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text("Enhancement Calculator", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
                     "Choose a character or weapon. The catalogue includes all supported 4-star and 5-star game items, not only items on your account.",
                     style = MaterialTheme.typography.bodySmall,
@@ -332,6 +376,7 @@ internal fun EnhancementCalculatorSection(
                 CalculatorTypeCard("Saved Calculation", "Reopen or delete a saved enhancement target") {
                     calculatorViewModel.loadSavedCalculations()
                     showSavedCalculations = true
+                }
                 }
             }
             CalculatorPage.CHOOSE_ITEM -> {
