@@ -66,48 +66,50 @@ fun CharacterShowcaseSection(
                 (selectedWeaponType == "All" || weaponType == selectedWeaponType)
         })
     }
-    val hasActiveFilters = selectedElement != "All" || selectedWeaponType != "All"
-
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (showSelectedDetail) CharacterShowcaseDetail(character = selected, weaponPassiveViewModel = weaponPassiveViewModel)
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 elements.forEach { element ->
-                    val active = selectedElement.equals(element, ignoreCase = true)
                     FilterChip(
-                        selected = active,
+                        selected = selectedElement.equals(element, ignoreCase = true),
                         onClick = { selectedElement = element },
                         label = {
                             Text(
-                                if (element == "All") "✦" else elementGlyph(element),
-                                fontSize = 15.sp
+                                if (element == "All") "All elements" else element,
+                                fontSize = 13.sp,
+                                maxLines = 1
                             )
                         },
-                        modifier = Modifier.height(34.dp),
-                        shape = RoundedCornerShape(50),
-                        colors = FilterChipDefaults.filterChipColors()
+                        modifier = Modifier.heightIn(min = 32.dp),
+                        shape = RoundedCornerShape(50)
                     )
                 }
             }
-            RosterWeaponTypeMenu(weaponTypes, selectedWeaponType) { selectedWeaponType = it }
-            if (hasActiveFilters) {
-                IconButton(
-                    onClick = {
-                        selectedElement = "All"
-                        selectedWeaponType = "All"
-                    },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Text("×", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                weaponTypes.forEach { weaponType ->
+                    FilterChip(
+                        selected = selectedWeaponType == weaponType,
+                        onClick = { selectedWeaponType = weaponType },
+                        label = {
+                            Text(
+                                if (weaponType == "All") "All weapons" else weaponType,
+                                fontSize = 12.sp,
+                                maxLines = 1
+                            )
+                        },
+                        modifier = Modifier.heightIn(min = 32.dp),
+                        shape = RoundedCornerShape(50)
+                    )
                 }
             }
         }
@@ -168,42 +170,6 @@ fun CharacterShowcaseSection(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RosterWeaponTypeMenu(
-    options: List<String>,
-    selected: String,
-    onSelected: (String) -> Unit
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        FilterChip(
-            selected = selected != "All",
-            onClick = { expanded = true },
-            label = {
-                Text(
-                    if (selected == "All") "⚔" else selected.replace("Claymore", "Clay.").replace("Polearm", "Pole."),
-                    fontSize = 12.sp,
-                    maxLines = 1
-                )
-            },
-            leadingIcon = { Text("⚔", fontSize = 12.sp) },
-            modifier = Modifier.height(34.dp),
-            shape = RoundedCornerShape(50)
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(if (option == "All") "All weapons" else option) },
-                    onClick = {
-                        onSelected(option)
-                        expanded = false
-                    }
-                )
             }
         }
     }
