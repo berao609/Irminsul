@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 
 @Composable
 fun CodexScreenHeader(
@@ -81,7 +83,7 @@ internal fun CodexDestinationHeader(
             }
             Text(
                 text = title,
-                modifier = androidx.compose.ui.Modifier.weight(1f),
+                modifier = androidx.compose.ui.Modifier.weight(1f).semantics { heading() },
                 style = CodexTextRoles.screenTitle
             )
             if (onOpenAi != null) {

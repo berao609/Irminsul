@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -77,6 +78,7 @@ class CodexBottomNavigationBarTest {
             }
         }
 
+        composeRule.onNodeWithText("Irminsul Codex").assert(isHeading())
         composeRule.onNodeWithContentDescription("Open AI assistant")
             .assertIsDisplayed()
             .performClick()
@@ -104,7 +106,7 @@ class CodexBottomNavigationBarTest {
             }
         }
 
-        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Settings").assertIsDisplayed().assert(isHeading())
         composeRule.onNodeWithText("Scroll item 0").assertIsDisplayed()
         composeRule.onNodeWithText("Bottom content")
             .performScrollTo()

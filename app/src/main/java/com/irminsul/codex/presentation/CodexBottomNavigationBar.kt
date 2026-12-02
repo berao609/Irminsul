@@ -31,7 +31,7 @@ fun CodexBottomNavigationBar(
         NavigationBarItem(
             selected = selectedTab == CodexTab.HOME,
             onClick = { onTabSelected(CodexTab.HOME) },
-            icon = { AppIcon(AppIconName.HOME, contentDescription = "Home") },
+            icon = { AppIcon(AppIconName.HOME, contentDescription = null) },
             label = { Text("Home", style = CodexTextRoles.compactLabel) },
             alwaysShowLabel = true,
             colors = navigationItemColors()
@@ -39,7 +39,7 @@ fun CodexBottomNavigationBar(
         NavigationBarItem(
             selected = selectedTab == CodexTab.VISUALS,
             onClick = { onTabSelected(CodexTab.VISUALS) },
-            icon = { AppIcon(AppIconName.VISUALS, contentDescription = "Visuals") },
+            icon = { AppIcon(AppIconName.VISUALS, contentDescription = null) },
             label = { Text("Visuals", style = CodexTextRoles.compactLabel) },
             alwaysShowLabel = true,
             colors = navigationItemColors()
@@ -47,7 +47,7 @@ fun CodexBottomNavigationBar(
         NavigationBarItem(
             selected = selectedTab == CodexTab.TOOLS,
             onClick = { onTabSelected(CodexTab.TOOLS) },
-            icon = { AppIcon(AppIconName.TOOLS, contentDescription = "Tools") },
+            icon = { AppIcon(AppIconName.TOOLS, contentDescription = null) },
             label = { Text("Tools", style = CodexTextRoles.compactLabel) },
             alwaysShowLabel = true,
             colors = navigationItemColors()
@@ -55,7 +55,7 @@ fun CodexBottomNavigationBar(
         NavigationBarItem(
             selected = selectedTab == CodexTab.ACCOUNT,
             onClick = { onTabSelected(CodexTab.ACCOUNT) },
-            icon = { AppIcon(AppIconName.ACCOUNT, contentDescription = "Account") },
+            icon = { AppIcon(AppIconName.ACCOUNT, contentDescription = null) },
             label = { Text("Account", style = CodexTextRoles.compactLabel) },
             alwaysShowLabel = true,
             colors = navigationItemColors()
