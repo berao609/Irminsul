@@ -156,7 +156,6 @@ internal fun VisualsSection(
                                     selectedCharacterId = selectedCharacterId,
                                     onCharacterSelected = onCharacterSelected,
                                     weaponPassiveViewModel = weaponPassiveViewModel,
-                                    initialRosterExpanded = true,
                                     showSelectedDetail = false
                                 )
                             }
