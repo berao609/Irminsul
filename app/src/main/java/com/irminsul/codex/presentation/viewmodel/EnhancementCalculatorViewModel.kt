@@ -7,10 +7,7 @@ import com.irminsul.codex.data.catalogue.EnhancementMaterialRequirement
 import com.irminsul.codex.data.catalogue.EnhancementPlanRequest
 import com.irminsul.codex.data.catalogue.EnhancementPlanResult
 import com.irminsul.codex.data.catalogue.MaterialVisualMetadata
-import com.irminsul.codex.domain.repository.AccountSettingsStore
-import com.irminsul.codex.domain.repository.CredentialStore
 import com.irminsul.codex.domain.repository.MaterialInventoryStore
-import com.irminsul.codex.domain.repository.SyncedMaterialInventorySnapshot
 import com.irminsul.codex.domain.repository.SavedEnhancementCalculation
 import com.irminsul.codex.domain.repository.SavedEnhancementCalculationStore
 import kotlinx.coroutines.CancellationException
@@ -31,8 +28,6 @@ data class EnhancementCalculationUiState(
     val issue: String? = null,
     val ownedQuantities: Map<String, Long?> = emptyMap(),
     val inventoryIssue: String? = null,
-    val isSyncingInventory: Boolean = false,
-    val inventorySyncMessage: String? = null,
     val savedCalculations: List<SavedEnhancementCalculation> = emptyList(),
     val isLoadingSavedCalculations: Boolean = false,
     val savedCalculationIssue: String? = null
@@ -44,9 +39,6 @@ class EnhancementCalculatorViewModel(
     private val inventoryStore: MaterialInventoryStore,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val savedCalculationStore: SavedEnhancementCalculationStore? = null,
-    private val credentialStore: CredentialStore? = null,
-    private val accountSettingsStore: AccountSettingsStore? = null,
-    private val syncInventory: (suspend (EnhancementPlanRequest, Set<String>, String, String) -> SyncedMaterialInventorySnapshot)? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(EnhancementCalculationUiState())
     val uiState: StateFlow<EnhancementCalculationUiState> = _uiState.asStateFlow()
@@ -56,7 +48,7 @@ class EnhancementCalculatorViewModel(
     fun calculate(request: EnhancementPlanRequest, materialVisuals: Map<String, MaterialVisualMetadata>) {
         calculationJob?.cancel()
         calculationJob = viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isCalculating = true, hasCalculated = false, materials = emptyList(), issue = null, ownedQuantities = emptyMap(), inventoryIssue = null, isSyncingInventory = false, inventorySyncMessage = null)
+            _uiState.value = _uiState.value.copy(isCalculating = true, hasCalculated = false, materials = emptyList(), issue = null, ownedQuantities = emptyMap(), inventoryIssue = null)
             try {
                 val result = withContext(ioDispatcher) { calculatePlan(request, materialVisuals) }
                 _uiState.update {
@@ -67,53 +59,9 @@ class EnhancementCalculatorViewModel(
                         issue = result.issue,
                         ownedQuantities = emptyMap(),
                         inventoryIssue = null,
-                        isSyncingInventory = false,
-                        inventorySyncMessage = null
                     )
                 }
-                if (result.issue == null && result.materials.isNotEmpty() && syncInventory != null) {
-                    _uiState.update {
-                        it.copy(
-                            isSyncingInventory = true,
-                            inventoryIssue = null,
-                            inventorySyncMessage = null
-                        )
-                    }
-                    try {
-                        val (uid, cookie) = withContext(ioDispatcher) {
-                            val selectedUid = accountSettingsStore?.getUid()
-                                ?.trim()
-                                ?.takeIf(String::isNotBlank)
-                                ?: error("Connect your Genshin account in Account before syncing inventory.")
-                            val savedCookie = credentialStore?.getCookie()
-                                ?.trim()
-                                ?.takeIf(String::isNotBlank)
-                                ?: error("Reconnect HoYoLAB in Account before syncing inventory.")
-                            selectedUid to savedCookie
-                        }
-                        val snapshot = syncInventory.invoke(
-                            request,
-                            result.materials.map { it.id }.toSet(),
-                            uid,
-                            cookie
-                        )
-                        val quantities = withContext(ioDispatcher) {
-                            inventoryStore.replaceSyncedInventorySnapshot(snapshot)
-                            result.materials.associate { material ->
-                                val legacyKey = "enhancement_owned_" + request.entry.subjectType.name +
-                                    ":" + request.entry.id + ":" + material.id
-                                material.id to inventoryStore.getOwnedQuantity(material.id, legacyKey)
-                            }
-                        }
-                        _uiState.update {
-                            it.copy(
-                                isSyncingInventory = false,
-                                ownedQuantities = quantities,
-                                inventoryIssue = null,
-                                inventorySyncMessage = "HoYoLAB inventory synced · estimated quantities"
-                            )
-                        }
-                    } catch (cancelled: CancellationException) {
+            } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (syncFailure: Exception) {
                         _uiState.update {
@@ -228,16 +176,13 @@ class EnhancementCalculatorViewModel(
         private val inventoryStore: MaterialInventoryStore,
         private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         private val savedCalculationStore: SavedEnhancementCalculationStore? = null,
-        private val credentialStore: CredentialStore? = null,
-        private val accountSettingsStore: AccountSettingsStore? = null,
-        private val syncInventory: (suspend (EnhancementPlanRequest, Set<String>, String, String) -> SyncedMaterialInventorySnapshot)? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(EnhancementCalculatorViewModel::class.java)) {
                 "Unknown ViewModel class: ${modelClass.name}"
             }
-            return EnhancementCalculatorViewModel(calculatePlan, inventoryStore, ioDispatcher, savedCalculationStore, credentialStore, accountSettingsStore, syncInventory) as T
+            return EnhancementCalculatorViewModel(calculatePlan, inventoryStore, ioDispatcher, savedCalculationStore) as T
         }
     }
 }
