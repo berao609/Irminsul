@@ -62,6 +62,7 @@ import com.irminsul.codex.data.local.IrminsulDatabase
 import com.irminsul.codex.data.local.repository.RoomAccountSnapshotStore
 import com.irminsul.codex.data.local.repository.SharedPreferencesAccountSettingsStore
 import com.irminsul.codex.data.local.repository.SharedPreferencesMaterialInventoryStore
+import com.irminsul.codex.data.local.repository.SharedPreferencesSavedEnhancementCalculationStore
 import com.irminsul.codex.data.export.ContentResolverAccountDocumentStore
 import com.irminsul.codex.data.catalogue.BundledEnhancementCatalogueRepository
 import com.irminsul.codex.data.catalogue.BundledMaterialVisualMetadataRepository
@@ -126,7 +127,10 @@ class MainActivity : ComponentActivity() {
             this,
             EnhancementCalculatorViewModel.Factory(
                 calculatePlan = BundledEnhancementPlanCalculator(applicationContext)::calculate,
-                inventoryStore = materialInventoryStore
+                inventoryStore = materialInventoryStore,
+                savedCalculationStore = SharedPreferencesSavedEnhancementCalculationStore(
+                    getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE)
+                )
             )
         )[EnhancementCalculatorViewModel::class.java]
         val assistantProviderSettingsRepository = AssistantProviderSettingsRepositoryImpl(
