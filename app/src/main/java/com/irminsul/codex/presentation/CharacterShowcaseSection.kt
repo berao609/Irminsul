@@ -34,7 +34,6 @@ fun CharacterShowcaseSection(
     selectedCharacterId: Int?,
     onCharacterSelected: (Int) -> Unit,
     weaponPassiveViewModel: WeaponPassiveViewModel,
-    initialRosterExpanded: Boolean = false,
     showSelectedDetail: Boolean = true
 ) {
     val playableCharacters = remember(characters) {
@@ -45,23 +44,21 @@ fun CharacterShowcaseSection(
         return
     }
 
-    var rosterExpanded by remember(playableCharacters) { mutableStateOf(initialRosterExpanded) }
-    var filtersExpanded by remember { mutableStateOf(false) }
     var selectedElement by remember { mutableStateOf("All") }
     var selectedWeaponType by remember { mutableStateOf("All") }
 
     val selected = playableCharacters.firstOrNull { it.id == selectedCharacterId } ?: playableCharacters.first()
     val elements = remember(playableCharacters) {
-        listOf("All") + playableCharacters.map { it.element?.takeIf(String::isNotBlank) ?: "Unknown" }.distinct().sorted()
+        val present = playableCharacters.map { it.element?.takeIf(String::isNotBlank) ?: "Unknown" }
+            .distinct()
+        listOf("All", "Pyro", "Hydro", "Anemo", "Electro", "Dendro", "Cryo", "Geo")
+            .filter { it == "All" || present.any { value -> value.equals(it, ignoreCase = true) } } +
+            if (present.any { it == "Unknown" }) listOf("Unknown") else emptyList()
     }
     val weaponTypes = remember(playableCharacters) {
         listOf("All") + playableCharacters.map { it.rosterWeaponType() ?: "Unknown" }.distinct().sorted()
     }
-    val filteredCharacters = remember(
-        playableCharacters,
-        selectedElement,
-        selectedWeaponType
-    ) {
+    val filteredCharacters = remember(playableCharacters, selectedElement, selectedWeaponType) {
         sortCharactersByRelease(playableCharacters.filter { character ->
             val weaponType = character.rosterWeaponType() ?: "Unknown"
             val element = character.element?.takeIf(String::isNotBlank) ?: "Unknown"
@@ -69,160 +66,139 @@ fun CharacterShowcaseSection(
                 (selectedWeaponType == "All" || weaponType == selectedWeaponType)
         })
     }
-
     val hasActiveFilters = selectedElement != "All" || selectedWeaponType != "All"
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (showSelectedDetail) CharacterShowcaseDetail(character = selected, weaponPassiveViewModel = weaponPassiveViewModel)
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+            Row(
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Character Roster", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (rosterExpanded) "${filteredCharacters.size} of ${playableCharacters.size} characters shown"
-                    else "${playableCharacters.size} characters • Selected: ${selected.name ?: "Character #${selected.id}"}",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                IconButton(onClick = { rosterExpanded = !rosterExpanded }, modifier = Modifier.size(22.dp)) {
-                    AppIcon(
-                        if (rosterExpanded) AppIconName.EXPAND_LESS else AppIconName.EXPAND_MORE,
-                        contentDescription = if (rosterExpanded) "Collapse character roster" else "Expand character roster",
-                        modifier = Modifier.size(10.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                elements.forEach { element ->
+                    val active = selectedElement.equals(element, ignoreCase = true)
+                    FilterChip(
+                        selected = active,
+                        onClick = { selectedElement = element },
+                        label = {
+                            Text(
+                                if (element == "All") "✦" else elementGlyph(element),
+                                fontSize = 15.sp
+                            )
+                        },
+                        modifier = Modifier.height(34.dp),
+                        shape = RoundedCornerShape(50),
+                        colors = FilterChipDefaults.filterChipColors()
                     )
+                }
+            }
+            RosterWeaponTypeMenu(weaponTypes, selectedWeaponType) { selectedWeaponType = it }
+            if (hasActiveFilters) {
+                IconButton(
+                    onClick = {
+                        selectedElement = "All"
+                        selectedWeaponType = "All"
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Text("×", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
 
-        if (rosterExpanded) {
-            IconButton(
-                onClick = { filtersExpanded = !filtersExpanded },
-                modifier = Modifier.align(Alignment.CenterHorizontally).size(22.dp)
+        if (filteredCharacters.isEmpty()) {
+            Text(
+                "No characters match these filters.",
+                modifier = Modifier.padding(vertical = 12.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            val visibleRowCount = ((filteredCharacters.size + 3) / 4).coerceAtMost(4)
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                modifier = Modifier.fillMaxWidth().heightIn(max = (visibleRowCount * 124).dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                AppIcon(
-                    if (filtersExpanded) AppIconName.EXPAND_LESS else AppIconName.EXPAND_MORE,
-                    contentDescription = if (filtersExpanded) "Hide roster filters" else "Show roster filters",
-                    modifier = Modifier.size(10.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                )
-            }
-
-            if (filtersExpanded) {
-                Column(
-                    modifier = Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text("Filter roster", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        RosterChoiceMenu("Element: $selectedElement", elements, selectedElement) { selectedElement = it }
-                        RosterChoiceMenu("Weapon: $selectedWeaponType", weaponTypes, selectedWeaponType) { selectedWeaponType = it }
-                    }
-                    if (hasActiveFilters) {
-                        TextButton(
-                            onClick = {
-                                selectedElement = "All"
-                                selectedWeaponType = "All"
-                            },
-                            modifier = Modifier.align(Alignment.End)
-                        ) { Text("Clear filters") }
-                    }
-                }
-            }
-
-            if (filteredCharacters.isEmpty()) {
-                Text(
-                    "No characters match these filters. Adjust or clear the filters.",
-                    modifier = Modifier.padding(vertical = 12.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                val visibleRowCount = ((filteredCharacters.size + 3) / 4).coerceAtMost(4)
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(4),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = (visibleRowCount * 124).dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(
-                        items = filteredCharacters,
-                        key = { character -> character.id }
-                    ) { character ->
-                        val isSelected = character.id == selected.id
-                        Card(
-                            onClick = { onCharacterSelected(character.id) },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = when {
-                                    isSelected -> MaterialTheme.colorScheme.secondaryContainer
-                                    character.rarity == 5 -> Color(0xFFFFC857).copy(alpha = 0.24f)
-                                    character.rarity == 4 -> Color(0xFFB388FF).copy(alpha = 0.24f)
-                                    else -> MaterialTheme.colorScheme.surfaceContainerLow
-                                }
-                            ),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                            shape = RoundedCornerShape(13.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(7.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                ShowcaseArtwork(
-                                    url = character.avatarIcon,
-                                    description = "${character.name ?: "Character"} portrait",
-                                    fallback = elementGlyph(character.element),
-                                    modifier = Modifier.size(66.dp)
-                                )
-                                Text(
-                                    character.name ?: "Character #${character.id}",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    "Lv. ${character.level ?: "—"} • ${character.rarity?.let { "★".repeat(it.coerceIn(1, 5)) } ?: "—"}",
-                                    fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                items(items = filteredCharacters, key = { character -> character.id }) { character ->
+                    val isSelected = character.id == selected.id
+                    Card(
+                        onClick = { onCharacterSelected(character.id) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = when {
+                                isSelected -> MaterialTheme.colorScheme.secondaryContainer
+                                character.rarity == 5 -> Color(0xFFFFC857).copy(alpha = 0.24f)
+                                character.rarity == 4 -> Color(0xFFB388FF).copy(alpha = 0.24f)
+                                else -> MaterialTheme.colorScheme.surfaceContainerLow
                             }
+                        ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        shape = RoundedCornerShape(13.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            ShowcaseArtwork(
+                                url = character.avatarIcon,
+                                description = "${character.name ?: "Character"} portrait",
+                                fallback = elementGlyph(character.element),
+                                modifier = Modifier.size(66.dp)
+                            )
+                            Text(
+                                character.name ?: "Character #${character.id}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                "Lv. ${character.level ?: "—"} • ${character.rarity?.let { "★".repeat(it.coerceIn(1, 5)) } ?: "—"}",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             }
         }
-
     }
 }
 
 @Composable
-private fun RosterChoiceMenu(
-    label: String,
+private fun RosterWeaponTypeMenu(
     options: List<String>,
     selected: String,
     onSelected: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        FilterChip(selected = selected != "All", onClick = { expanded = true }, label = { Text(label, maxLines = 1) })
+        FilterChip(
+            selected = selected != "All",
+            onClick = { expanded = true },
+            label = {
+                Text(
+                    if (selected == "All") "⚔" else selected.replace("Claymore", "Clay.").replace("Polearm", "Pole."),
+                    fontSize = 12.sp,
+                    maxLines = 1
+                )
+            },
+            leadingIcon = { Text("⚔", fontSize = 12.sp) },
+            modifier = Modifier.height(34.dp),
+            shape = RoundedCornerShape(50)
+        )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->
                 DropdownMenuItem(
-                    text = { Text(option) },
+                    text = { Text(if (option == "All") "All weapons" else option) },
                     onClick = {
                         onSelected(option)
                         expanded = false
