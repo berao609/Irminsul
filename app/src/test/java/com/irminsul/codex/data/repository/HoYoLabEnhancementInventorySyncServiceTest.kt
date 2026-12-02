@@ -28,6 +28,24 @@ class HoYoLabEnhancementInventorySyncServiceTest {
         )
     }
 
+
+    @Test
+    fun calculatorHeadersUseDeviceFingerprintContextInsteadOfGenericDs() {
+        val headers = service.calculatorHeaders(
+            cookie = "ltuid_v2=uid; ltoken_v2=token",
+            deviceId = "device-id",
+            deviceFp = "device-fingerprint"
+        )
+
+        assertEquals("device-fingerprint", headers["x-rpc-device_fp"])
+        assertEquals("device-id", headers["x-rpc-device_id"])
+        assertEquals("4", headers["x-rpc-platform"])
+        assertEquals("__#", headers["x-rpc-page"])
+        assertEquals("", headers["x-rpc-lrsag"])
+        assertEquals("ltuid_v2=uid; ltoken_v2=token", headers["Cookie"])
+        org.junit.Assert.assertFalse(headers.containsKey("DS"))
+    }
+
     @Test
     fun infersOwnedQuantitiesFromRequiredMissingAndAvailableCounts() {
         val response = JSONObject()
