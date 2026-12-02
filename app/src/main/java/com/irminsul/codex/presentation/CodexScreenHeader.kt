@@ -38,6 +38,7 @@ fun CodexScreenHeader(
         ) {
             Text(
                 text = title,
+                modifier = Modifier.semantics { heading() },
                 style = CodexTextRoles.screenTitle,
                 color = MaterialTheme.colorScheme.onBackground
             )
