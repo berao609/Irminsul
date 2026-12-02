@@ -2,6 +2,7 @@ package com.irminsul.codex.presentation
 
 import com.irminsul.codex.data.catalogue.EnhancementCatalogueEntry
 import com.irminsul.codex.data.catalogue.EnhancementSubjectType
+import com.irminsul.codex.domain.model.CharacterSnapshot
 
 /**
  * First-release dates for the 4-star and 5-star weapon catalogue.
@@ -97,18 +98,44 @@ private val weaponReleaseDateByName: Map<String, String> = buildMap {
     add("2026-09-23", "Silver Light")
 }
 
-fun sortEnhancementCatalogueByRelease(entries: List<EnhancementCatalogueEntry>): List<EnhancementCatalogueEntry> =
-    entries.sortedWith(
-        compareBy<EnhancementCatalogueEntry> { entry ->
-            when (entry.subjectType) {
-                EnhancementSubjectType.CHARACTER -> characterReleaseIndex(entry.name) == null
-                EnhancementSubjectType.WEAPON -> weaponReleaseDateByName[entry.name.trim().lowercase()] == null
+fun sortEnhancementCatalogueByRelease(
+    entries: List<EnhancementCatalogueEntry>,
+    characters: List<CharacterSnapshot> = emptyList()
+): List<EnhancementCatalogueEntry> {
+    val characterById = characters.associateBy { it.id.toString() }
+    return entries.sortedWith { left, right ->
+        val subjectOrder = left.subjectType.compareTo(right.subjectType)
+        if (subjectOrder != 0) return@sortedWith subjectOrder
+
+        if (left.subjectType == EnhancementSubjectType.CHARACTER) {
+            fun rarityRank(rarity: Int): Int = when (rarity) {
+                5 -> 0
+                4 -> 1
+                else -> 2
             }
-        }.thenByDescending { entry ->
-            when (entry.subjectType) {
-                EnhancementSubjectType.CHARACTER -> -(characterReleaseIndex(entry.name) ?: Int.MAX_VALUE)
-                EnhancementSubjectType.WEAPON -> weaponReleaseDateByName[entry.name.trim().lowercase()]
-                    ?.replace("-", "")?.toIntOrNull() ?: Int.MIN_VALUE
+            val rarityOrder = rarityRank(left.rarity).compareTo(rarityRank(right.rarity))
+            if (rarityOrder != 0) return@sortedWith rarityOrder
+
+            val leftLevel = characterById[left.id]?.level ?: Int.MIN_VALUE
+            val rightLevel = characterById[right.id]?.level ?: Int.MIN_VALUE
+            val levelOrder = rightLevel.compareTo(leftLevel)
+            if (levelOrder != 0) return@sortedWith levelOrder
+
+            val leftRelease = characterReleaseIndex(left.name) ?: Int.MAX_VALUE
+            val rightRelease = characterReleaseIndex(right.name) ?: Int.MAX_VALUE
+            val releaseOrder = leftRelease.compareTo(rightRelease)
+            if (releaseOrder != 0) return@sortedWith releaseOrder
+        } else {
+            val leftDate = weaponReleaseDateByName[left.name.trim().lowercase()]
+            val rightDate = weaponReleaseDateByName[right.name.trim().lowercase()]
+            if ((leftDate == null) != (rightDate == null)) {
+                return@sortedWith if (leftDate == null) 1 else -1
             }
-        }.thenBy { it.name.lowercase() }.thenBy { it.id }
-    )
+            val dateOrder = (rightDate ?: "").compareTo(leftDate ?: "")
+            if (dateOrder != 0) return@sortedWith dateOrder
+        }
+
+        val nameOrder = left.name.lowercase().compareTo(right.name.lowercase())
+        if (nameOrder != 0) nameOrder else left.id.compareTo(right.id)
+    }
+}

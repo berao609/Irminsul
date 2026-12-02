@@ -234,7 +234,7 @@ internal fun EnhancementCalculatorSection(
                 (calculatorConfig.weaponTypeFilter == null || entry.weaponType == calculatorConfig.weaponTypeFilter) &&
                 (calculatorConfig.rarityFilter == null || entry.rarity == calculatorConfig.rarityFilter) &&
                 (!calculatorConfig.ownedOnly || if (entry.subjectType == EnhancementSubjectType.CHARACTER) characters.any { it.id.toString() == entry.id } else characters.any { c -> when (val w = c.weapon) { is DataValue.Available -> w.value.id.toString() == entry.id; is DataValue.Stale -> w.value.id.toString() == entry.id; else -> false } })
-        })
+        }, characters)
     }
 
     fun selectItem(entry: EnhancementCatalogueEntry) {
