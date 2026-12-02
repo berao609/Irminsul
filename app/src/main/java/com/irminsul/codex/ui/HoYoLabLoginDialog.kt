@@ -45,12 +45,12 @@ fun HoYoLabLoginDialog(
         if (captured) return
         val cm = CookieManager.getInstance()
         val rawCookies = listOf(
-            cm.getCookie("https://act.hoyolab.com"),
-            cm.getCookie("https://sg-public-api.hoyolab.com"),
             cm.getCookie("https://www.hoyolab.com"),
+            cm.getCookie("https://sg-public-api.hoyolab.com"),
+            cm.getCookie("https://bbs-api-os.hoyolab.com"),
             cm.getCookie("https://account.hoyoverse.com"),
             cm.getCookie("https://passport.hoyoverse.com"),
-            cm.getCookie("https://bbs-api-os.hoyolab.com")
+            cm.getCookie("https://act.hoyolab.com")
         ).filterNotNull().joinToString("; ")
 
         val cookieMap = mutableMapOf<String, String>()
