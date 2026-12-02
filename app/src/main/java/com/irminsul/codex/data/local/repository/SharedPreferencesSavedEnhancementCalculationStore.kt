@@ -48,6 +48,8 @@ class SharedPreferencesSavedEnhancementCalculationStore(
                 )
             }
         }.sortedByDescending(SavedEnhancementCalculation::savedAtEpochMillis)
+            // Collapse duplicate legacy records created before item-level upserts.
+            .distinctBy { it.subjectType to it.itemId }
     }
 
     override fun save(calculation: SavedEnhancementCalculation) = synchronized(LOCK) {
