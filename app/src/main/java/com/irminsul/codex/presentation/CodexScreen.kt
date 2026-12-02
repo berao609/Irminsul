@@ -416,12 +416,14 @@ internal fun CodexScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                CodexScreenHeader(
-                    title = if (selectedTab == CodexTab.HOME) "Irminsul Codex" else selectedTab.label,
-                    uid = uid,
-                    serverName = if (uid.isNotBlank()) GenshinServer.fromUid(uid) else null,
-                    onOpenAi = ::openAiAssistant
-                )
+                if (selectedTab != CodexTab.TOOLS) {
+                    CodexScreenHeader(
+                        title = if (selectedTab == CodexTab.HOME) "Irminsul Codex" else selectedTab.label,
+                        uid = uid,
+                        serverName = if (uid.isNotBlank()) GenshinServer.fromUid(uid) else null,
+                        onOpenAi = ::openAiAssistant
+                    )
+                }
 
                 AccountSection(
                     showCredentialsPanel = showCredentials && (

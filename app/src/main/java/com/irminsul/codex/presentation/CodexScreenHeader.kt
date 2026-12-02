@@ -87,11 +87,13 @@ internal fun CodexDestinationHeader(
                     AppIcon(AppIconName.BACK, contentDescription = "Back")
                 }
             }
-            Text(
-                text = title,
-                modifier = Modifier.weight(1f).semantics { heading() },
-                style = CodexTextRoles.screenTitle
-            )
+            if (title.isNotBlank()) {
+                Text(
+                    text = title,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                    style = CodexTextRoles.screenTitle
+                )
+            }
             if (onOpenAi != null) {
                 androidx.compose.material3.IconButton(
                     onClick = onOpenAi,

@@ -60,7 +60,7 @@ internal fun VisualsSection(
     saveableStateHolder.SaveableStateProvider(destination.name) {
         CodexNestedDestinationLayout(
             modifier = modifier,
-            title = if (destination == VisualsDestination.OVERVIEW) "Visuals" else destination.title,
+            title = if (destination == VisualsDestination.OVERVIEW) "" else destination.title,
             onBack = if (destination == VisualsDestination.OVERVIEW) null else onBack,
             onOpenAi = if (destination == VisualsDestination.CHARACTER_DETAILS) onOpenAi else if (destination.isFullScreen) null else onOpenAi
         ) {
