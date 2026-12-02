@@ -111,6 +111,26 @@ class CodexBottomNavigationBarTest {
         }
     }
 
+
+    @Test
+    fun accountAndToolsPrimaryHeaderCanKeepAiActionWithoutTitleOrUid() {
+        composeRule.setContent {
+            MaterialTheme {
+                CodexScreenHeader(
+                    title = "",
+                    uid = "",
+                    serverName = null,
+                    onOpenAi = {}
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithText("Account").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Tools").assertCountEquals(0)
+        composeRule.onAllNodesWithText("UID").assertCountEquals(0)
+        composeRule.onNodeWithContentDescription("Open AI assistant").assertIsDisplayed()
+    }
+
     @Test
     fun nestedDestinationHeaderActionsMeetMinimumTouchTargetAndRemainAccessible() {
         var wentBack = false
