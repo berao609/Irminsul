@@ -39,11 +39,11 @@ class EnhancementCatalogueReleaseOrderTest {
     @Test
     fun sortsCalculatorCharactersByRarityThenLevelThenReleaseDate() {
         val entries = listOf(
-            character("amber", "Amber", 5),
-            character("vesna", "Vesna", 5),
-            character("xiao", "Xiao", 5),
-            character("bennett", "Bennett", 4),
-            character("varka", "Varka", 5)
+            character("100", "Amber", 5),
+            character("101", "Vesna", 5),
+            character("102", "Xiao", 5),
+            character("103", "Bennett", 4),
+            character("104", "Varka", 5)
         )
         val accountCharacters = listOf(
             accountCharacter(100, "Amber", 20, 5),
