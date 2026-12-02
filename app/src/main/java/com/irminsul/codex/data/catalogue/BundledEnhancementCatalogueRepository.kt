@@ -46,7 +46,7 @@ object BundledEnhancementCatalogueRepository {
             val fileName = "genshin_db/characters_7_2_${index.toString().padStart(2, '0')}.json"
             context.assets.open(fileName).bufferedReader().use { JSONObject(it.readText()) }
         }
-        return applyVisualMetadata(context, parseCharacters(chunks), "characters")
+        return applyVisualMetadata(context, filterPlayableCharacters(parseCharacters(chunks)), "characters")
     }
 
     internal fun parseCharacters(chunks: List<JSONObject>): List<EnhancementCatalogueEntry> {
@@ -73,7 +73,7 @@ object BundledEnhancementCatalogueRepository {
                 val name = character.optString("name").takeIf(String::isNotBlank)
                     ?: throw IllegalArgumentException("Character $id has no name.")
                 val rarity = character.optInt("rarity", -1)
-                if ((rarity == 4 || rarity == 5) && !CharacterRosterRules.isExcludedCharacter(name)) {
+                if (rarity == 4 || rarity == 5) {
                     entries += EnhancementCatalogueEntry(id, name, rarity, EnhancementSubjectType.CHARACTER)
                 }
             }
@@ -83,6 +83,13 @@ object BundledEnhancementCatalogueRepository {
         }
         return entries.sortedWith(compareBy<EnhancementCatalogueEntry> { it.name.lowercase() }.thenBy { it.id })
     }
+
+    internal fun filterPlayableCharacters(
+        entries: List<EnhancementCatalogueEntry>
+    ): List<EnhancementCatalogueEntry> =
+        entries.filterNot { it.subjectType == EnhancementSubjectType.CHARACTER &&
+            CharacterRosterRules.isExcludedCharacter(it.name)
+        }
 
     fun loadWeapons(context: Context): List<EnhancementCatalogueEntry> {
         val encoded = context.assets.open(WEAPON_ASSET).bufferedReader().use { it.readText() }
