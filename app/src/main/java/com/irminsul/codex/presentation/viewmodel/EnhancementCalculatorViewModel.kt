@@ -8,6 +8,8 @@ import com.irminsul.codex.data.catalogue.EnhancementPlanRequest
 import com.irminsul.codex.data.catalogue.EnhancementPlanResult
 import com.irminsul.codex.data.catalogue.MaterialVisualMetadata
 import com.irminsul.codex.domain.repository.MaterialInventoryStore
+import com.irminsul.codex.domain.repository.SavedEnhancementCalculation
+import com.irminsul.codex.domain.repository.SavedEnhancementCalculationStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -25,23 +27,28 @@ data class EnhancementCalculationUiState(
     val materials: List<EnhancementMaterialRequirement> = emptyList(),
     val issue: String? = null,
     val ownedQuantities: Map<String, Long?> = emptyMap(),
-    val inventoryIssue: String? = null
+    val inventoryIssue: String? = null,
+    val savedCalculations: List<SavedEnhancementCalculation> = emptyList(),
+    val isLoadingSavedCalculations: Boolean = false,
+    val savedCalculationIssue: String? = null
 )
 
 /** Owns enhancement calculation orchestration and material inventory persistence. */
 class EnhancementCalculatorViewModel(
     private val calculatePlan: (EnhancementPlanRequest, Map<String, MaterialVisualMetadata>) -> EnhancementPlanResult,
     private val inventoryStore: MaterialInventoryStore,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val savedCalculationStore: SavedEnhancementCalculationStore? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(EnhancementCalculationUiState())
     val uiState: StateFlow<EnhancementCalculationUiState> = _uiState.asStateFlow()
     private var calculationJob: Job? = null
+    private var savedCalculationsJob: Job? = null
 
     fun calculate(request: EnhancementPlanRequest, materialVisuals: Map<String, MaterialVisualMetadata>) {
         calculationJob?.cancel()
         calculationJob = viewModelScope.launch {
-            _uiState.value = EnhancementCalculationUiState(isCalculating = true)
+            _uiState.value = _uiState.value.copy(isCalculating = true, hasCalculated = false, materials = emptyList(), issue = null, ownedQuantities = emptyMap(), inventoryIssue = null)
             try {
                 val result = withContext(ioDispatcher) { calculatePlan(request, materialVisuals) }
                 _uiState.value = EnhancementCalculationUiState(
@@ -63,7 +70,56 @@ class EnhancementCalculatorViewModel(
     fun clearResult() {
         calculationJob?.cancel()
         calculationJob = null
-        _uiState.value = EnhancementCalculationUiState()
+        _uiState.update { it.copy(isCalculating = false, hasCalculated = false, materials = emptyList(), issue = null, ownedQuantities = emptyMap(), inventoryIssue = null) }
+    }
+
+    fun loadSavedCalculations() {
+        val store = savedCalculationStore ?: return
+        if (savedCalculationsJob?.isActive == true) return
+        savedCalculationsJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingSavedCalculations = true, savedCalculationIssue = null) }
+            try {
+                val values = withContext(ioDispatcher) { store.getAll() }
+                _uiState.update { it.copy(savedCalculations = values, isLoadingSavedCalculations = false) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                _uiState.update { it.copy(isLoadingSavedCalculations = false, savedCalculationIssue = failure.message ?: "Could not load saved calculations.") }
+            }
+        }
+    }
+
+    fun saveSavedCalculation(calculation: SavedEnhancementCalculation) {
+        val store = savedCalculationStore ?: run {
+            _uiState.update { it.copy(savedCalculationIssue = "Saved calculations are unavailable.") }
+            return
+        }
+        viewModelScope.launch {
+            try {
+                withContext(ioDispatcher) { store.save(calculation) }
+                val values = withContext(ioDispatcher) { store.getAll() }
+                _uiState.update { it.copy(savedCalculations = values, savedCalculationIssue = null) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                _uiState.update { it.copy(savedCalculationIssue = failure.message ?: "Could not save this calculation.") }
+            }
+        }
+    }
+
+    fun deleteSavedCalculation(id: String) {
+        val store = savedCalculationStore ?: return
+        viewModelScope.launch {
+            try {
+                withContext(ioDispatcher) { store.delete(id) }
+                val values = withContext(ioDispatcher) { store.getAll() }
+                _uiState.update { it.copy(savedCalculations = values, savedCalculationIssue = null) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                _uiState.update { it.copy(savedCalculationIssue = failure.message ?: "Could not delete this calculation.") }
+            }
+        }
     }
 
     fun loadOwnedQuantity(materialId: String, legacyStorageKey: String) {
@@ -104,14 +160,15 @@ class EnhancementCalculatorViewModel(
     class Factory(
         private val calculatePlan: (EnhancementPlanRequest, Map<String, MaterialVisualMetadata>) -> EnhancementPlanResult,
         private val inventoryStore: MaterialInventoryStore,
-        private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+        private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        private val savedCalculationStore: SavedEnhancementCalculationStore? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(EnhancementCalculatorViewModel::class.java)) {
                 "Unknown ViewModel class: ${modelClass.name}"
             }
-            return EnhancementCalculatorViewModel(calculatePlan, inventoryStore, ioDispatcher) as T
+            return EnhancementCalculatorViewModel(calculatePlan, inventoryStore, ioDispatcher, savedCalculationStore) as T
         }
     }
 }
