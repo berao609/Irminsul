@@ -60,6 +60,9 @@ fun CodexScreenHeader(
                 }
             }
         }
+        if (title.isBlank() && uid.isBlank() && onOpenAi != null) {
+            Spacer(Modifier.weight(1f))
+        }
         onOpenAi?.let { openAi ->
             FilledTonalIconButton(
                 onClick = openAi,
@@ -105,8 +108,11 @@ internal fun CodexDestinationHeader(
                     style = CodexTextRoles.screenTitle
                 )
             }
+            if (title.isBlank() && onBack == null && onOpenAi != null) {
+                Spacer(Modifier.weight(1f))
+            }
             if (onOpenAi != null) {
-                androidx.compose.material3.IconButton(
+                androidx.compose.material3.FilledTonalIconButton(
                     onClick = onOpenAi,
                     modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                 ) {
