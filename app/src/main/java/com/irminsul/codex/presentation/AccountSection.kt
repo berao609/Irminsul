@@ -1,8 +1,9 @@
 package com.irminsul.codex.presentation
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 
 @Composable
 fun AccountSection(
@@ -60,7 +61,7 @@ fun AccountSection(
     }
 
     if (showAccountOverview) {
-        Text("Account", style = MaterialTheme.typography.headlineLarge)
+        Text("Account", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
         AccountOverviewSection(
             uid = uid,
             cookie = cookie,

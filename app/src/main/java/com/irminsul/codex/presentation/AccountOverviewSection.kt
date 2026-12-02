@@ -66,7 +66,7 @@ fun AccountCredentialsSection(
                 Text(
                     "The saved session could not be unlocked. Clear it before signing in again.",
                     color = MaterialTheme.colorScheme.error,
-                    fontSize = 12.sp
+                    style = MaterialTheme.typography.bodySmall
                 )
                 TextButton(onClick = onClearSavedCredentials) {
                     Text("Clear saved credentials")

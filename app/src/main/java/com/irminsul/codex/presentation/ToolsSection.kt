@@ -65,7 +65,7 @@ fun ToolsSection(
                     Text("Lineup Simulator", style = MaterialTheme.typography.titleMedium)
                     Text(
                         "${selectedLineupCharacterIds.size}/4 characters selected",
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
