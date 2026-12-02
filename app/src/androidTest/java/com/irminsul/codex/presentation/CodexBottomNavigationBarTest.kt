@@ -4,7 +4,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,7 +13,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.semantics.SemanticsProperties
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -78,7 +79,10 @@ class CodexBottomNavigationBarTest {
             }
         }
 
-        composeRule.onNodeWithText("Irminsul Codex").assert(isHeading())
+        assertTrue(
+            composeRule.onNodeWithText("Irminsul Codex")
+                .fetchSemanticsNode().config.contains(SemanticsProperties.Heading)
+        )
         composeRule.onNodeWithContentDescription("Open AI assistant")
             .assertIsDisplayed()
             .performClick()
@@ -106,7 +110,11 @@ class CodexBottomNavigationBarTest {
             }
         }
 
-        composeRule.onNodeWithText("Settings").assertIsDisplayed().assert(isHeading())
+        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+        assertTrue(
+            composeRule.onNodeWithText("Settings")
+                .fetchSemanticsNode().config.contains(SemanticsProperties.Heading)
+        )
         composeRule.onNodeWithText("Scroll item 0").assertIsDisplayed()
         composeRule.onNodeWithText("Bottom content")
             .performScrollTo()
