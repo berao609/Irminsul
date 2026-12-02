@@ -73,7 +73,15 @@ internal fun characterReleaseIndex(name: String): Int? =
 fun sortCharactersByRelease(characters: List<CharacterSnapshot>): List<CharacterSnapshot> =
     characters.sortedWith(
         compareBy<CharacterSnapshot> { character ->
-            releaseRankByName[character.name?.trim()?.lowercase()] ?: Int.MAX_VALUE
-        }.thenBy { it.name?.lowercase().orEmpty() }
+            when (character.rarity) {
+                5 -> 0
+                4 -> 1
+                else -> 2
+            }
+        }.thenByDescending { it.level ?: Int.MIN_VALUE }
+            .thenBy { character ->
+                releaseRankByName[character.name?.trim()?.lowercase()] ?: Int.MAX_VALUE
+            }
+            .thenBy { it.name?.lowercase().orEmpty() }
             .thenBy { it.id }
     )

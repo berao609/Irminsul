@@ -28,7 +28,7 @@ The current implementation uses four equal Home, Visuals, Tools, and Account nav
 - Section availability, stale data, missing data, and failures must remain distinct.
 - Character and weapon material previews use candidate game data. They are not approved production cost records.
 - The lineup sandbox records character selection only. It does not calculate combat synergy, damage, rotations, or team rankings.
-- Character Showcase uses newest-first release order. It has no rarity filter or user-controlled sorting controls.
+- Character Showcase sorts 5-star characters before 4-star characters, then by level descending, then newest-first release chronology. It has no rarity filter or user-controlled sorting controls.
 
 ## Planned capabilities
 
