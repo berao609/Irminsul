@@ -334,23 +334,15 @@ internal fun CodexScreen(
         )
     }
 
-    val isImmersiveRoster = selectedTab == CodexTab.VISUALS &&
-        navigationState.currentVisualsDestination in setOf(
-            VisualsDestination.CHARACTER_ROSTER,
-            VisualsDestination.WEAPON_ROSTER
-        )
-
     Scaffold(
         bottomBar = {
-            if (!isImmersiveRoster) {
-                CodexPrimaryNavigationBar(
-                    navigationState = navigationState,
-                    onTabSelected = { tab ->
-                        navigationState = navigationState.selectTab(tab)
-                        if (tab == CodexTab.ACCOUNT) showCredentials = true
-                    }
-                )
-            }
+            CodexPrimaryNavigationBar(
+                navigationState = navigationState,
+                onTabSelected = { tab ->
+                    navigationState = navigationState.selectTab(tab)
+                    if (tab == CodexTab.ACCOUNT) showCredentials = true
+                }
+            )
         },
         floatingActionButton = {
             if (
@@ -418,7 +410,11 @@ internal fun CodexScreen(
             }
         } else if (selectedTab == CodexTab.VISUALS) {
             VisualsSection(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                modifier = Modifier.fillMaxSize().padding(innerPadding).then(
+                    if (visualsBackStack.lastOrNull() == VisualsDestination.CHARACTER_ROSTER) {
+                        Modifier.padding(bottom = 56.dp)
+                    } else Modifier
+                ),
                 destination = visualsBackStack.last(),
                 onNavigate = ::navigateVisuals,
                 onBack = ::backFromVisuals,
