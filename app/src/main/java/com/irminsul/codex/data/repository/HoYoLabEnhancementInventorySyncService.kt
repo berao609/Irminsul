@@ -37,7 +37,8 @@ class HoYoLabEnhancementInventorySyncService(
         .callTimeout(45, TimeUnit.SECONDS)
         .build(),
     private val calculatorPageUrl: String = CALCULATOR_PAGE_URL,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val deviceId: String = UUID.randomUUID().toString()
 ) {
     suspend fun sync(
         request: EnhancementPlanRequest,
@@ -50,7 +51,6 @@ class HoYoLabEnhancementInventorySyncService(
         require(requiredMaterialIds.isNotEmpty()) { "There are no target materials to sync." }
 
         val apiBase = discoverCalculatorApiBase()
-        val deviceId = UUID.randomUUID().toString()
         val deviceFp = fetchDeviceFingerprint(deviceId)
         val headers = calculatorHeaders(cookie, deviceId, deviceFp)
         val itemMetadata = fetchSelectedItemMetadata(apiBase, request, headers)
@@ -106,6 +106,23 @@ class HoYoLabEnhancementInventorySyncService(
             ?: error("HoYoLAB did not provide a device fingerprint for calculator access.")
     }
 
+
+    internal fun normalizeCookieHeader(cookie: String): String {
+        val values = linkedMapOf<String, String>()
+        cookie.split(";").forEach { part ->
+            val separator = part.indexOf('=')
+            if (separator > 0) {
+                val name = part.substring(0, separator).trim()
+                val value = part.substring(separator + 1).trim()
+                if (name.isNotBlank() && value.isNotBlank()) {
+                    values.putIfAbsent(name, value)
+                }
+            }
+        }
+        require(values.isNotEmpty()) { "HoYoLAB credentials are unavailable." }
+        return values.entries.joinToString("; ") { (name, value) -> "$name=$value" }
+    }
+
     internal fun calculatorHeaders(
         cookie: String,
         deviceId: String,
@@ -115,7 +132,7 @@ class HoYoLabEnhancementInventorySyncService(
         require(deviceId.isNotBlank()) { "HoYoLAB device identity is unavailable." }
         require(deviceFp.isNotBlank()) { "HoYoLAB device fingerprint is unavailable." }
         return mapOf(
-            "Cookie" to cookie.trim(),
+            "Cookie" to normalizeCookieHeader(cookie),
             "User-Agent" to CALCULATOR_USER_AGENT,
             "Referer" to calculatorPageUrl.substringBefore("#"),
             "Origin" to CALCULATOR_ORIGIN,
