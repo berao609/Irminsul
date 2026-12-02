@@ -25,7 +25,7 @@ fun ToolsSection(
     onToggleLineupCharacter: (Int) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Tools", style = MaterialTheme.typography.headlineLarge)
+        Text("Tools", style = CodexTextRoles.screenTitle)
         Text(
             "Calculators and utilities for account progression.",
             style = MaterialTheme.typography.bodySmall,
@@ -45,7 +45,7 @@ fun ToolsSection(
             ) {
                 AppIcon(AppIconName.TOOLS, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Enhancement Calculator", style = MaterialTheme.typography.titleMedium)
+                    Text("Enhancement Calculator", style = CodexTextRoles.sectionTitle)
                     Text(
                         "Choose any 4-star or 5-star character or weapon and calculate upgrade materials",
                         style = MaterialTheme.typography.bodySmall,

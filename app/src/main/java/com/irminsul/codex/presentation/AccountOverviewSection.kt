@@ -96,7 +96,7 @@ fun AccountOverviewSection(
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Irminsul Codex", style = MaterialTheme.typography.headlineMedium)
+            Text("Irminsul Codex", style = CodexTextRoles.secondaryTitle)
             Text("Genshin Impact account intelligence", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 "The HoYoLAB session cookie is encrypted with Android Keystore. The UID is stored locally.",

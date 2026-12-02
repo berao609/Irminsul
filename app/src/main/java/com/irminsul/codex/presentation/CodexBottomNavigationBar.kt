@@ -8,7 +8,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 
 enum class CodexTab(val label: String) {
@@ -33,7 +32,7 @@ fun CodexBottomNavigationBar(
             selected = selectedTab == CodexTab.HOME,
             onClick = { onTabSelected(CodexTab.HOME) },
             icon = { AppIcon(AppIconName.HOME, contentDescription = "Home") },
-            label = { Text("Home", fontSize = 10.sp) },
+            label = { Text("Home", style = CodexTextRoles.compactLabel) },
             alwaysShowLabel = true,
             colors = navigationItemColors()
         )
@@ -41,7 +40,7 @@ fun CodexBottomNavigationBar(
             selected = selectedTab == CodexTab.VISUALS,
             onClick = { onTabSelected(CodexTab.VISUALS) },
             icon = { AppIcon(AppIconName.VISUALS, contentDescription = "Visuals") },
-            label = { Text("Visuals", fontSize = 10.sp) },
+            label = { Text("Visuals", style = CodexTextRoles.compactLabel) },
             alwaysShowLabel = true,
             colors = navigationItemColors()
         )
@@ -49,7 +48,7 @@ fun CodexBottomNavigationBar(
             selected = selectedTab == CodexTab.TOOLS,
             onClick = { onTabSelected(CodexTab.TOOLS) },
             icon = { AppIcon(AppIconName.TOOLS, contentDescription = "Tools") },
-            label = { Text("Tools", fontSize = 10.sp) },
+            label = { Text("Tools", style = CodexTextRoles.compactLabel) },
             alwaysShowLabel = true,
             colors = navigationItemColors()
         )
@@ -57,7 +56,7 @@ fun CodexBottomNavigationBar(
             selected = selectedTab == CodexTab.ACCOUNT,
             onClick = { onTabSelected(CodexTab.ACCOUNT) },
             icon = { AppIcon(AppIconName.ACCOUNT, contentDescription = "Account") },
-            label = { Text("Account", fontSize = 10.sp) },
+            label = { Text("Account", style = CodexTextRoles.compactLabel) },
             alwaysShowLabel = true,
             colors = navigationItemColors()
         )
