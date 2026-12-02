@@ -13,6 +13,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
@@ -46,8 +47,12 @@ class HoYoLabEnhancementInventorySyncService(
         val apiBase = discoverCalculatorApiBase()
         val headers = mapOf(
             "Cookie" to cookie.trim(),
+            "DS" to generateDs(),
+            "x-rpc-app_version" to "1.5.0",
+            "x-rpc-client_type" to "5",
+            "x-rpc-language" to "en-us",
             "User-Agent" to "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36",
-            "Referer" to "https://act.hoyolab.com/",
+            "Referer" to calculatorPageUrl.substringBefore("#"),
             "Origin" to "https://act.hoyolab.com"
         )
         val itemMetadata = fetchSelectedItemMetadata(apiBase, request, headers)
@@ -70,6 +75,22 @@ class HoYoLabEnhancementInventorySyncService(
     }
 
     private fun discoverCalculatorApiBase(): String = CALCULATOR_API_BASE
+
+    /**
+     * Match the signed request headers used by HoYoLabClient. The calculator
+     * event API rejects cookie-only requests as unauthenticated (-100).
+     */
+    private fun generateDs(): String {
+        val timestamp = System.currentTimeMillis() / 1000
+        val random = (1..6).map { DS_CHARACTERS.random() }.joinToString("")
+        val hash = md5("salt=$DS_SALT&t=$timestamp&r=$random")
+        return "$timestamp,$random,$hash"
+    }
+
+    private fun md5(value: String): String =
+        MessageDigest.getInstance("MD5")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 
     private fun endpoint(apiBase: String, path: String): String =
         "${apiBase.trimEnd('/')}/${path.trimStart('/')}"
@@ -194,9 +215,13 @@ class HoYoLabEnhancementInventorySyncService(
     }
 
     private fun validatedData(response: JSONObject, source: String): JSONObject {
-        require(response.optInt("retcode", -1) == 0) {
-            response.optString("message").takeIf(String::isNotBlank)
-                ?: "$source failed (code ${response.optInt("retcode", -1)})."
+        val retcode = response.optInt("retcode", -1)
+        require(retcode == 0) {
+            when (retcode) {
+                -100 -> "HoYoLAB rejected the saved session. Reconnect HoYoLAB in Account, then retry the calculator sync."
+                else -> response.optString("message").takeIf(String::isNotBlank)
+                    ?: "$source failed (code $retcode)."
+            }
         }
         val data = response.optJSONObject("data")
             ?: error("$source returned an incomplete response.")
@@ -236,6 +261,8 @@ class HoYoLabEnhancementInventorySyncService(
             "https://act.hoyolab.com/ys/event/calculator-sea/index.html#/"
         const val CALCULATOR_API_BASE = "https://api-takumi.mihoyo.com/event/e20200928calculate/"
         const val INVENTORY_PROBE_COUNT = 50
+        const val DS_SALT = "6s25p5ox5y14umn1p61aqyyvbvvl3lrt"
+        const val DS_CHARACTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }
