@@ -1,6 +1,5 @@
 package com.irminsul.codex.data.repository
 
-import android.os.Build
 import com.irminsul.codex.api.HoYoLabClient
 import com.irminsul.codex.data.catalogue.EnhancementPlanRequest
 import com.irminsul.codex.data.catalogue.EnhancementSubjectType
@@ -83,20 +82,18 @@ class HoYoLabEnhancementInventorySyncService(
     private fun fetchDeviceFingerprint(deviceId: String): String {
         val seedBytes = ByteArray(16).also(SecureRandom()::nextBytes)
         val seed = seedBytes.joinToString("") { "%02x".format(it) }
+        // HoYoLAB's overseas web client uses platform 4 and requires userAgent
+        // in ext_fields. Keep the fingerprint payload aligned with that contract.
         val extFields = JSONObject()
-            .put("osVersion", Build.VERSION.RELEASE.orEmpty())
-            .put("model", Build.MODEL.orEmpty())
-            .put("deviceModel", Build.MODEL.orEmpty())
-            .put("cpuCores", Runtime.getRuntime().availableProcessors())
-            .put("networkType", "WIFI")
+            .put("userAgent", CALCULATOR_USER_AGENT)
         val payload = JSONObject()
             .put("seed_id", seed)
             .put("device_id", deviceId)
             .put("platform", "4")
             .put("seed_time", System.currentTimeMillis().toString())
             .put("ext_fields", extFields.toString())
-            .put("app_name", "bbs_global")
-            .put("device_fp", "")
+            .put("app_name", "bbs_oversea")
+            .put("device_fp", "0000000000000")
         val baseHeaders = mapOf(
             "User-Agent" to CALCULATOR_USER_AGENT,
             "Referer" to CALCULATOR_REFERER
@@ -298,8 +295,8 @@ class HoYoLabEnhancementInventorySyncService(
         const val CALCULATOR_PAGE_URL =
             "https://act.hoyolab.com/ys/event/calculator-sea/index.html#/"
         const val CALCULATOR_API_BASE = "https://api-takumi.mihoyo.com/event/e20200928calculate/"
-        const val DEVICE_FINGERPRINT_URL = "https://public-data-api.mihoyo.com/device-fp/api/getFp"
-        const val CALCULATOR_REFERER = "https://act.mihoyo.com/"
+        const val DEVICE_FINGERPRINT_URL = "https://sg-public-data-api.hoyoverse.com/device-fp/api/getFp"
+        const val CALCULATOR_REFERER = "https://act.hoyolab.com/"
         const val CALCULATOR_ORIGIN = "https://act.hoyolab.com"
         const val CALCULATOR_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
