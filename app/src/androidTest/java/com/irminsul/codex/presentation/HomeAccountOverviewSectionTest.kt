@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -61,6 +62,10 @@ class HomeAccountOverviewSectionTest {
         composeRule.onAllNodesWithText("UID 123456789").assertCountEquals(0)
         composeRule.onAllNodesWithText("Asia Server").assertCountEquals(0)
         composeRule.onNodeWithText("Account snapshot").assertIsDisplayed()
+        assertTrue(
+            composeRule.onNodeWithText("Account snapshot")
+                .fetchSemanticsNode().config.contains(SemanticsProperties.Heading)
+        )
         composeRule.onNodeWithText("12").assertIsDisplayed()
         composeRule.onNodeWithText("Characters retrieved").assertIsDisplayed()
         composeRule.onNodeWithText("Last retrieved").assertIsDisplayed()

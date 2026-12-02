@@ -12,7 +12,6 @@ import com.irminsul.codex.domain.model.AccountIntelligenceOverview
 @Composable
 fun HomeSection(
     uid: String,
-    serverName: String,
     accountProfile: AccountProfileSummary?,
     rosterCount: Int?,
     exportedAt: String?,

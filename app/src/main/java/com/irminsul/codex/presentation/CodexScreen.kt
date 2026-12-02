@@ -499,7 +499,6 @@ internal fun CodexScreen(
                     }
                     HomeSection(
                         uid = uid,
-                        serverName = GenshinServer.fromUid(uid.orEmpty()),
                         accountProfile = accountProfile,
                         rosterCount = rosterCount,
                         exportedAt = homeSnapshot?.metadata?.exportedAt?.toString(),
