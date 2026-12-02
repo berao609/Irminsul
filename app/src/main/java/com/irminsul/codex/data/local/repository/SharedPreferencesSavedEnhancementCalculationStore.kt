@@ -51,7 +51,15 @@ class SharedPreferencesSavedEnhancementCalculationStore(
     }
 
     override fun save(calculation: SavedEnhancementCalculation) = synchronized(LOCK) {
-        val updated = getAll().filterNot { it.id == calculation.id } + calculation
+        // A saved target is unique per game item. Saving the same character or
+        // weapon again updates its target instead of creating duplicate cards.
+        val existing = getAll().firstOrNull {
+            it.subjectType == calculation.subjectType && it.itemId == calculation.itemId
+        }
+        val saved = if (existing == null) calculation else calculation.copy(id = existing.id)
+        val updated = getAll().filterNot {
+            it.subjectType == calculation.subjectType && it.itemId == calculation.itemId
+        } + saved
         persist(updated)
     }
 
