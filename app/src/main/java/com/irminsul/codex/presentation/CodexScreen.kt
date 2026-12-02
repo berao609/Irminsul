@@ -343,7 +343,19 @@ internal fun CodexScreen(
                     if (tab == CodexTab.ACCOUNT) showCredentials = true
                 }
             )
-        }
+        },
+        floatingActionButton = {
+            if (
+                selectedTab == CodexTab.VISUALS &&
+                navigationState.currentVisualsDestination == VisualsDestination.CHARACTER_ROSTER
+            ) {
+                ExtendedFloatingActionButton(
+                    onClick = { navigateVisuals(VisualsDestination.CHARACTER_DETAILS) },
+                    text = { Text("View Selected Character") }
+                )
+            }
+        },
+        floatingActionButtonPosition = FabPosition.Center
     ) { innerPadding ->
         tabStateHolder.SaveableStateProvider(key = "$selectedTab:$currentRouteKey") {
             if (isInitialSignIn) {
@@ -390,7 +402,11 @@ internal fun CodexScreen(
             }
         } else if (selectedTab == CodexTab.VISUALS) {
             VisualsSection(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                modifier = Modifier.fillMaxSize().padding(innerPadding).then(
+                    if (visualsBackStack.lastOrNull() == VisualsDestination.CHARACTER_ROSTER) {
+                        Modifier.padding(bottom = 88.dp)
+                    } else Modifier
+                ),
                 destination = visualsBackStack.last(),
                 onNavigate = ::navigateVisuals,
                 onBack = ::backFromVisuals,
