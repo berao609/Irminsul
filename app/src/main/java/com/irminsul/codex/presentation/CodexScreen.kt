@@ -365,7 +365,7 @@ internal fun CodexScreen(
                 modifier = Modifier.padding(innerPadding),
                 title = "Enhancement Calculator",
                 onBack = { navigationState = navigationState.back() },
-                onOpenAi = ::openAiAssistant
+                onOpenAi = null
             ) {
                 EnhancementCalculatorSection(
                     characters = toolsCharacters,

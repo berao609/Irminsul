@@ -39,15 +39,43 @@ class AppNavigationStateTest {
     }
 
     @Test
-    fun fullScreenIsLimitedToExpandedVisualsDestination() {
-        val state = AppNavigationState()
-            .navigateVisuals(VisualsDestination.CHARACTER_DETAILS)
-            .selectTab(CodexTab.VISUALS)
+    fun approvedExpandedVisualsAndCalculatorDestinationsAreFullScreen() {
+        val expandedVisuals = listOf(
+            VisualsDestination.CHARACTER_ROSTER,
+            VisualsDestination.CHARACTER_DETAILS,
+            VisualsDestination.WORLD_EXPLORATION,
+            VisualsDestination.SPIRAL_ABYSS,
+            VisualsDestination.IMAGINARIUM_THEATER,
+            VisualsDestination.STYGIAN_ONSLAUGHT
+        )
 
-        assertTrue(state.isFullScreenDestination)
-        assertFalse(state.selectTab(CodexTab.TOOLS).isFullScreenDestination)
+        expandedVisuals.forEach { destination ->
+            assertTrue(
+                "$destination should hide primary navigation",
+                AppNavigationState()
+                    .navigateVisuals(destination)
+                    .selectTab(CodexTab.VISUALS)
+                    .isFullScreenDestination
+            )
+        }
+
+        assertTrue(
+            AppNavigationState()
+                .navigateTools(ToolsDestination.ENHANCEMENT_CALCULATOR)
+                .selectTab(CodexTab.TOOLS)
+                .isFullScreenDestination
+        )
+        assertFalse(AppNavigationState().isFullScreenDestination)
         assertFalse(
-            state.navigateVisuals(VisualsDestination.OVERVIEW)
+            AppNavigationState()
+                .navigateVisuals(VisualsDestination.ACCOUNT_ANALYSIS)
+                .selectTab(CodexTab.VISUALS)
+                .isFullScreenDestination
+        )
+        assertFalse(
+            AppNavigationState()
+                .navigateTools(ToolsDestination.OVERVIEW)
+                .selectTab(CodexTab.TOOLS)
                 .isFullScreenDestination
         )
     }

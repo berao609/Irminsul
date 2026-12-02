@@ -19,7 +19,7 @@ Account synchronization supports the product. JSON export is optional. AI is int
 - **Optional JSON export:** versioned selected-section account data saved through Android's document picker.
 - **AI entry point:** a chat-style bottom sheet shell. Account settings supports an OpenAI-compatible endpoint/model, a Keystore-protected API key, and explicit data-use consent. AI responses remain inactive until the provider transport and chat workflow are implemented.
 
-The current implementation uses four equal Home, Visuals, Tools, and Account navigation items. The AI sheet is opened from contextual app-bar actions on ordinary screens; expanded Character Details hides both the bottom bar and AI action. The shell uses a saveable independent-stack navigation model. Phase 2 of the HoYoLAB Experience Modernization has completed its shared-shell reconstruction and automated accessibility/navigation checks. Appearance preferences and Light/Dark/time-adaptive behavior remain Phase 5 work.
+The current implementation uses four equal Home, Visuals, Tools, and Account navigation items. The AI sheet is opened from contextual app-bar actions on ordinary screens. Enhancement Calculator, the expanded character roster, World Exploration, Spiral Abyss, Imaginarium Theater, Stygian Onslaught, and Character Details use full-screen layouts with only an upper-left Back action; the bottom navigation and AI action are hidden. The shell uses a saveable independent-stack navigation model. Phase 2 of the HoYoLAB Experience Modernization has completed its shared-shell reconstruction and automated accessibility/navigation checks. Appearance preferences and Light/Dark/time-adaptive behavior remain Phase 5 work.
 
 ### Important behavior
 

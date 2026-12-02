@@ -7,9 +7,9 @@ internal enum class HomeDestination {
     OVERVIEW
 }
 
-internal enum class ToolsDestination(val title: String) {
+internal enum class ToolsDestination(val title: String, val isFullScreen: Boolean = false) {
     OVERVIEW("Tools"),
-    ENHANCEMENT_CALCULATOR("Enhancement Calculator")
+    ENHANCEMENT_CALCULATOR("Enhancement Calculator", isFullScreen = true)
 }
 
 internal enum class AccountDestination {
@@ -48,8 +48,11 @@ internal data class AppNavigationState(
         }
 
     val isFullScreenDestination: Boolean
-        get() = selectedTab == CodexTab.VISUALS &&
-            currentVisualsDestination.isFullScreen
+        get() = when (selectedTab) {
+            CodexTab.VISUALS -> currentVisualsDestination.isFullScreen
+            CodexTab.TOOLS -> currentToolsDestination.isFullScreen
+            CodexTab.HOME, CodexTab.ACCOUNT -> false
+        }
 
     fun selectTab(tab: CodexTab): AppNavigationState =
         if (selectedTab == tab) this else copy(selectedTab = tab)

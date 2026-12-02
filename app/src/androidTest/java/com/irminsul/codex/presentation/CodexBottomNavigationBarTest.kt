@@ -221,28 +221,46 @@ class CodexBottomNavigationBarTest {
     }
 
     @Test
-    fun ordinaryNestedVisualsDestinationRetainsPrimaryNavigation() {
-        val state = AppNavigationState()
-            .navigateVisuals(VisualsDestination.CHARACTER_ROSTER)
-            .selectTab(CodexTab.VISUALS)
+    fun expandedVisualsDestinationsHidePrimaryNavigation() {
+        val navigationState = mutableStateOf(AppNavigationState())
 
         composeRule.setContent {
             MaterialTheme {
                 CodexPrimaryNavigationBar(
-                    navigationState = state,
+                    navigationState = navigationState.value,
                     onTabSelected = {}
                 )
             }
         }
 
+        listOf(
+            VisualsDestination.CHARACTER_ROSTER,
+            VisualsDestination.WORLD_EXPLORATION,
+            VisualsDestination.SPIRAL_ABYSS,
+            VisualsDestination.IMAGINARIUM_THEATER,
+            VisualsDestination.STYGIAN_ONSLAUGHT
+        ).forEach { destination ->
+            composeRule.runOnIdle {
+                navigationState.value = AppNavigationState()
+                    .navigateVisuals(destination)
+                    .selectTab(CodexTab.VISUALS)
+            }
+            composeRule.waitForIdle()
+            composeRule.onAllNodesWithText("Home").assertCountEquals(0)
+            composeRule.onAllNodesWithText("Visuals").assertCountEquals(0)
+            composeRule.onAllNodesWithText("Tools").assertCountEquals(0)
+            composeRule.onAllNodesWithText("Account").assertCountEquals(0)
+        }
+
+        composeRule.runOnIdle {
+            navigationState.value = AppNavigationState().selectTab(CodexTab.VISUALS)
+        }
         composeRule.onNodeWithText("Home").assertIsDisplayed()
         composeRule.onNodeWithText("Visuals").assertIsDisplayed().assertIsSelected()
-        composeRule.onNodeWithText("Tools").assertIsDisplayed()
-        composeRule.onNodeWithText("Account").assertIsDisplayed()
     }
 
     @Test
-    fun ordinaryNestedToolsDestinationRetainsPrimaryNavigation() {
+    fun enhancementCalculatorHidesPrimaryNavigation() {
         val state = AppNavigationState()
             .navigateTools(ToolsDestination.ENHANCEMENT_CALCULATOR)
             .selectTab(CodexTab.TOOLS)
@@ -256,10 +274,10 @@ class CodexBottomNavigationBarTest {
             }
         }
 
-        composeRule.onNodeWithText("Home").assertIsDisplayed()
-        composeRule.onNodeWithText("Visuals").assertIsDisplayed()
-        composeRule.onNodeWithText("Tools").assertIsDisplayed().assertIsSelected()
-        composeRule.onNodeWithText("Account").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Home").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Visuals").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Tools").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Account").assertCountEquals(0)
     }
 
     @Test
