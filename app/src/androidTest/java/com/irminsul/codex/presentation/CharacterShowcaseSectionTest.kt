@@ -286,7 +286,7 @@ class CharacterShowcaseSectionTest {
         composeRule.onNodeWithText("1 of 1 characters shown").assertIsDisplayed()
         composeRule.onAllNodesWithText("Manekin").assertCountEquals(0)
         composeRule.onAllNodesWithText("Manekina").assertCountEquals(0)
-        composeRule.onNodeWithText("Amber").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Amber").assertCountEquals(2)
     }
 
     private fun characterWithWeapon() = CharacterSnapshot(
