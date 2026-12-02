@@ -112,8 +112,6 @@ object WeaponExperienceCalculator {
         var totalRequiredExperience = 0L
         var totalGrantedExperience = 0L
         var totalMysticOre = 0L
-        var totalFineOre = 0L
-        var totalEnhancementOre = 0L
 
         while (cursorLevel < request.targetLevel) {
             val phaseEnd = ascensionPhaseEnds.first { it > cursorLevel }
@@ -122,20 +120,16 @@ object WeaponExperienceCalculator {
                 experienceWithinCursorLevel
             val segmentTargetTotal = cumulativeExperienceByLevel[segmentTarget - 1]
             val segmentRequired = (segmentTargetTotal - segmentStartTotal).coerceAtLeast(0L)
-            val segmentGranted = if (segmentRequired == 0L) 0L
-                else ((segmentRequired + ENHANCEMENT_ORE_EXP - 1L) / ENHANCEMENT_ORE_EXP) *
-                    ENHANCEMENT_ORE_EXP
+            // EXP cannot carry across ascension caps. Round each phase up to
+            // whole Mystic Enhancement Ore units; do not substitute smaller ores.
+            val mysticOreCount = if (segmentRequired == 0L) 0L
+                else segmentRequired / MYSTIC_ENHANCEMENT_ORE_EXP +
+                    if (segmentRequired % MYSTIC_ENHANCEMENT_ORE_EXP == 0L) 0L else 1L
+            val segmentGranted = Math.multiplyExact(mysticOreCount, MYSTIC_ENHANCEMENT_ORE_EXP)
+            totalMysticOre = Math.addExact(totalMysticOre, mysticOreCount)
 
-            // All ore values are multiples of 400 EXP. Greedy decomposition
-            // gives the fewest items for the granted amount without exceeding it.
-            val oreUnits = segmentGranted / ENHANCEMENT_ORE_EXP
-            totalMysticOre += oreUnits / (MYSTIC_ENHANCEMENT_ORE_EXP / ENHANCEMENT_ORE_EXP)
-            val afterMystic = oreUnits % (MYSTIC_ENHANCEMENT_ORE_EXP / ENHANCEMENT_ORE_EXP)
-            totalFineOre += afterMystic / (FINE_ENHANCEMENT_ORE_EXP / ENHANCEMENT_ORE_EXP)
-            totalEnhancementOre += afterMystic % (FINE_ENHANCEMENT_ORE_EXP / ENHANCEMENT_ORE_EXP)
-
-            totalRequiredExperience += segmentRequired
-            totalGrantedExperience += segmentGranted
+            totalRequiredExperience = Math.addExact(totalRequiredExperience, segmentRequired)
+            totalGrantedExperience = Math.addExact(totalGrantedExperience, segmentGranted)
             cursorLevel = segmentTarget
             experienceWithinCursorLevel = 0L
         }
@@ -144,12 +138,6 @@ object WeaponExperienceCalculator {
         val materials = buildList {
             if (totalMysticOre > 0L) {
                 add(WeaponExperienceMaterialRequirement(MYSTIC_ENHANCEMENT_ORE_ITEM_ID, totalMysticOre))
-            }
-            if (totalFineOre > 0L) {
-                add(WeaponExperienceMaterialRequirement(FINE_ENHANCEMENT_ORE_ITEM_ID, totalFineOre))
-            }
-            if (totalEnhancementOre > 0L) {
-                add(WeaponExperienceMaterialRequirement(ENHANCEMENT_ORE_ITEM_ID, totalEnhancementOre))
             }
             if (moraRequired > 0L) {
                 add(WeaponExperienceMaterialRequirement(MORA_ITEM_ID, moraRequired))
