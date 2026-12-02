@@ -453,7 +453,7 @@ internal fun CodexScreen(
                         title = "",
                         uid = "",
                         serverName = null,
-                        onOpenAi = ::openAiAssistant
+                        onOpenAi = if (selectedTab == CodexTab.TOOLS) ::openAiAssistant else null
                     )
                 }
 
