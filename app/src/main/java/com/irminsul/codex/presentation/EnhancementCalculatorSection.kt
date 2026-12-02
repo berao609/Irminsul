@@ -332,6 +332,15 @@ internal fun EnhancementCalculatorSection(
                                     Column(Modifier.weight(1f)) {
                                         Text(saved.itemName, fontWeight = FontWeight.SemiBold)
                                         Text(saved.subjectType.name + " · " + saved.currentLevel + " → " + saved.targetLevel, style = MaterialTheme.typography.bodySmall)
+                                        // Keep the saved subject artwork beneath its identifying text.
+                                        if (!saved.iconUrl.isNullOrBlank()) {
+                                            SubcomposeAsyncImage(
+                                                model = saved.iconUrl,
+                                                contentDescription = saved.itemName,
+                                                modifier = Modifier.padding(top = 6.dp).size(44.dp),
+                                                contentScale = ContentScale.Fit
+                                            )
+                                        }
                                         TextButton(onClick = {
                                             val type = if (saved.subjectType == SavedEnhancementCalculation.SubjectType.CHARACTER) EnhancementSubjectType.CHARACTER else EnhancementSubjectType.WEAPON
                                             val entry = catalogueState.entries.firstOrNull { it.id == saved.itemId && it.subjectType == type }
