@@ -29,6 +29,7 @@ import coil.compose.AsyncImage
 import com.irminsul.codex.domain.model.AccountIntelligenceOverview
 import com.irminsul.codex.domain.model.AccountSnapshot
 import com.irminsul.codex.domain.model.CharacterSnapshot
+import com.irminsul.codex.domain.model.CharacterRosterRules
 import com.irminsul.codex.domain.model.DataValue
 import com.irminsul.codex.domain.model.StructuredData
 import com.irminsul.codex.domain.model.StygianOnslaughtSnapshot
@@ -440,8 +441,8 @@ private fun AccountAnalysisPreview(
 }
 
 private fun DataValue<List<CharacterSnapshot>>?.charactersOrEmpty(): List<CharacterSnapshot> = when (this) {
-    is DataValue.Available -> value
-    is DataValue.Stale -> value
+    is DataValue.Available -> value.filterNot { CharacterRosterRules.isExcludedCharacter(it.name) }
+    is DataValue.Stale -> value.filterNot { CharacterRosterRules.isExcludedCharacter(it.name) }
     else -> emptyList()
 }
 

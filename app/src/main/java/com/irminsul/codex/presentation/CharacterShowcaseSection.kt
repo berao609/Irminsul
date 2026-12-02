@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import com.irminsul.codex.domain.model.CharacterSnapshot
+import com.irminsul.codex.domain.model.CharacterRosterRules
 import com.irminsul.codex.domain.model.DataValue
 import com.irminsul.codex.presentation.viewmodel.WeaponPassiveViewModel
 import com.irminsul.codex.presentation.viewmodel.weaponPassiveRequestKey
@@ -36,24 +37,32 @@ fun CharacterShowcaseSection(
     initialRosterExpanded: Boolean = false,
     showSelectedDetail: Boolean = true
 ) {
-    var rosterExpanded by remember(characters) { mutableStateOf(initialRosterExpanded) }
+    val playableCharacters = remember(playableCharacters) {
+        characters.filterNot { CharacterRosterRules.isExcludedCharacter(it.name) }
+    }
+    if (playableCharacters.isEmpty()) {
+        Text("No playable characters are available.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+
+    var rosterExpanded by remember(playableCharacters) { mutableStateOf(initialRosterExpanded) }
     var filtersExpanded by remember { mutableStateOf(false) }
     var selectedElement by remember { mutableStateOf("All") }
     var selectedWeaponType by remember { mutableStateOf("All") }
 
-    val selected = characters.firstOrNull { it.id == selectedCharacterId } ?: characters.first()
+    val selected = playableCharacters.firstOrNull { it.id == selectedCharacterId } ?: playableCharacters.first()
     val elements = remember(characters) {
-        listOf("All") + characters.map { it.element?.takeIf(String::isNotBlank) ?: "Unknown" }.distinct().sorted()
+        listOf("All") + playableCharacters.map { it.element?.takeIf(String::isNotBlank) ?: "Unknown" }.distinct().sorted()
     }
     val weaponTypes = remember(characters) {
         listOf("All") + characters.map { it.rosterWeaponType() ?: "Unknown" }.distinct().sorted()
     }
     val filteredCharacters = remember(
-        characters,
+        playableCharacters,
         selectedElement,
         selectedWeaponType
     ) {
-        sortCharactersByRelease(characters.filter { character ->
+        sortCharactersByRelease(playableCharacters.filter { character ->
             val weaponType = character.rosterWeaponType() ?: "Unknown"
             val element = character.element?.takeIf(String::isNotBlank) ?: "Unknown"
             (selectedElement == "All" || element.equals(selectedElement, ignoreCase = true)) &&
@@ -69,7 +78,7 @@ fun CharacterShowcaseSection(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            sortCharactersByRelease(characters).forEach { character ->
+            sortCharactersByRelease(playableCharacters).forEach { character ->
                 val isSelected = character.id == selected.id
                 Column(
                     modifier = Modifier
@@ -104,8 +113,8 @@ fun CharacterShowcaseSection(
             ) {
                 Text("Character Roster", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (rosterExpanded) "${filteredCharacters.size} of ${characters.size} characters shown"
-                    else "${characters.size} characters • Selected: ${selected.name ?: "Character #${selected.id}"}",
+                    if (rosterExpanded) "${filteredCharacters.size} of ${playableCharacters.size} characters shown"
+                    else "${playableCharacters.size} characters • Selected: ${selected.name ?: "Character #${selected.id}"}",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

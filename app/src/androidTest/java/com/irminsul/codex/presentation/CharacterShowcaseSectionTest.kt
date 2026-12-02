@@ -262,6 +262,33 @@ class CharacterShowcaseSectionTest {
         ).fetchSemanticsNode()
     }
 
+    @Test
+    fun excludesBothManekinsFromCharacterRosterAndSelectionCarousel() {
+        val characters = listOf(
+            CharacterSnapshot(id = 100, name = "Amber", level = 40, rarity = 4, element = "Pyro", friendshipLevel = 2, activeConstellationCount = 0),
+            CharacterSnapshot(id = 300, name = "Manekin", level = 1, rarity = 5, element = "Unknown", friendshipLevel = null, activeConstellationCount = null),
+            CharacterSnapshot(id = 301, name = "Manekina", level = 1, rarity = 5, element = "Unknown", friendshipLevel = null, activeConstellationCount = null)
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                CharacterShowcaseSection(
+                    characters = characters,
+                    selectedCharacterId = 100,
+                    onCharacterSelected = {},
+                    weaponPassiveViewModel = weaponPassiveViewModel,
+                    initialRosterExpanded = true,
+                    showSelectedDetail = false
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("1 of 1 characters shown").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Manekin").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Manekina").assertCountEquals(0)
+        composeRule.onNodeWithText("Amber").assertIsDisplayed()
+    }
+
     private fun characterWithWeapon() = CharacterSnapshot(
         id = 100,
         name = "Amber",

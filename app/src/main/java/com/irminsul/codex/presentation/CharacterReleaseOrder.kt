@@ -59,7 +59,7 @@ private val releaseGroups = listOf(
     listOf("Sandrone"),
     listOf("Alyosha", "Odette"),
     listOf("Vesna", "Vodyanitsa"),
-    listOf("Mitya", "Valeriy", "Manekin", "Manekina")
+    listOf("Mitya", "Valeriy")
 )
 
 private val releaseRankByName = releaseGroups

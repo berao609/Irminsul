@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import org.json.JSONObject
 import org.json.JSONArray
+import com.irminsul.codex.domain.model.CharacterRosterRules
 import java.io.ByteArrayInputStream
 import java.util.zip.GZIPInputStream
 
@@ -72,7 +73,7 @@ object BundledEnhancementCatalogueRepository {
                 val name = character.optString("name").takeIf(String::isNotBlank)
                     ?: throw IllegalArgumentException("Character $id has no name.")
                 val rarity = character.optInt("rarity", -1)
-                if (rarity == 4 || rarity == 5) {
+                if ((rarity == 4 || rarity == 5) && !CharacterRosterRules.isExcludedCharacter(name)) {
                     entries += EnhancementCatalogueEntry(id, name, rarity, EnhancementSubjectType.CHARACTER)
                 }
             }
