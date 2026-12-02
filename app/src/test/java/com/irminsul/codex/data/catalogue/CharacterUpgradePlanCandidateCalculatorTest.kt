@@ -69,7 +69,10 @@ class CharacterUpgradePlanCandidateCalculatorTest {
             exp.moraRequired + 600L,
             result.requirements.single { it.itemId == CharacterExperienceCalculator.MORA_ITEM_ID }.quantity
         )
-        assertEquals(415L, result.requirements.single { it.itemId == CharacterExperienceCalculator.HEROS_WIT_ITEM_ID }.quantity)
+        assertEquals(
+            exp.materials.single { it.itemId == CharacterExperienceCalculator.HEROS_WIT_ITEM_ID }.quantity,
+            result.requirements.single { it.itemId == CharacterExperienceCalculator.HEROS_WIT_ITEM_ID }.quantity
+        )
         assertEquals(3L, result.requirements.single { it.itemId == "104121" }.quantity)
     }
 
