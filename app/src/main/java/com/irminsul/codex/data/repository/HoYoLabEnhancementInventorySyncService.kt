@@ -1,5 +1,6 @@
 package com.irminsul.codex.data.repository
 
+import android.os.Build
 import com.irminsul.codex.api.HoYoLabClient
 import com.irminsul.codex.data.catalogue.EnhancementPlanRequest
 import com.irminsul.codex.data.catalogue.EnhancementSubjectType
@@ -13,7 +14,9 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /**
@@ -27,8 +30,11 @@ import java.util.concurrent.TimeUnit
  */
 class HoYoLabEnhancementInventorySyncService(
     private val client: OkHttpClient = OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
         .callTimeout(45, TimeUnit.SECONDS)
         .build(),
     private val calculatorPageUrl: String = CALCULATOR_PAGE_URL,
@@ -45,16 +51,9 @@ class HoYoLabEnhancementInventorySyncService(
         require(requiredMaterialIds.isNotEmpty()) { "There are no target materials to sync." }
 
         val apiBase = discoverCalculatorApiBase()
-        val headers = mapOf(
-            "Cookie" to cookie.trim(),
-            "DS" to generateDs(),
-            "x-rpc-app_version" to "1.5.0",
-            "x-rpc-client_type" to "5",
-            "x-rpc-language" to "en-us",
-            "User-Agent" to "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36",
-            "Referer" to calculatorPageUrl.substringBefore("#"),
-            "Origin" to "https://act.hoyolab.com"
-        )
+        val deviceId = UUID.randomUUID().toString().uppercase(Locale.US)
+        val deviceFp = fetchDeviceFingerprint(deviceId)
+        val headers = calculatorHeaders(cookie, deviceId, deviceFp)
         val itemMetadata = fetchSelectedItemMetadata(apiBase, request, headers)
         val target = buildTargetRequest(request, itemMetadata)
         val batch = JSONArray()
@@ -63,6 +62,7 @@ class HoYoLabEnhancementInventorySyncService(
             .put("items", batch)
             .put("uid", uid.trim())
             .put("region", HoYoLabClient.detectServer(uid))
+            .put("lang", "en-us")
         val response = postJson(endpoint(apiBase, "v3/batch_compute"), payload, headers)
         val data = validatedData(response, "HoYoLAB inventory calculation")
         val inferred = inferTargetQuantities(data, requiredMaterialIds)
@@ -77,20 +77,58 @@ class HoYoLabEnhancementInventorySyncService(
     private fun discoverCalculatorApiBase(): String = CALCULATOR_API_BASE
 
     /**
-     * Match the signed request headers used by HoYoLabClient. The calculator
-     * event API rejects cookie-only requests as unauthenticated (-100).
+     * The calculator endpoint uses its own browser/device request context.
+     * A generic DS header is not part of the observed Genshin calculator flow.
      */
-    private fun generateDs(): String {
-        val timestamp = System.currentTimeMillis() / 1000
-        val random = (1..6).map { DS_CHARACTERS.random() }.joinToString("")
-        val hash = md5("salt=$DS_SALT&t=$timestamp&r=$random")
-        return "$timestamp,$random,$hash"
+    private fun fetchDeviceFingerprint(deviceId: String): String {
+        val seedBytes = ByteArray(16).also(SecureRandom()::nextBytes)
+        val seed = seedBytes.joinToString("") { "%02x".format(it) }
+        val extFields = JSONObject()
+            .put("osVersion", Build.VERSION.RELEASE.orEmpty())
+            .put("model", Build.MODEL.orEmpty())
+            .put("deviceModel", Build.MODEL.orEmpty())
+            .put("cpuCores", Runtime.getRuntime().availableProcessors())
+            .put("networkType", "WIFI")
+        val payload = JSONObject()
+            .put("seed_id", seed)
+            .put("device_id", deviceId)
+            .put("platform", "4")
+            .put("seed_time", System.currentTimeMillis().toString())
+            .put("ext_fields", extFields.toString())
+            .put("app_name", "bbs_global")
+            .put("device_fp", "")
+        val baseHeaders = mapOf(
+            "User-Agent" to CALCULATOR_USER_AGENT,
+            "Referer" to CALCULATOR_REFERER
+        )
+        val data = validatedData(
+            postJson(DEVICE_FINGERPRINT_URL, payload, baseHeaders),
+            "HoYoLAB device verification"
+        )
+        return data.optString("device_fp").takeIf(String::isNotBlank)
+            ?: error("HoYoLAB did not provide a device fingerprint for calculator access.")
     }
 
-    private fun md5(value: String): String =
-        MessageDigest.getInstance("MD5")
-            .digest(value.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+    internal fun calculatorHeaders(
+        cookie: String,
+        deviceId: String,
+        deviceFp: String
+    ): Map<String, String> {
+        require(cookie.isNotBlank()) { "HoYoLAB credentials are unavailable." }
+        require(deviceId.isNotBlank()) { "HoYoLAB device identity is unavailable." }
+        require(deviceFp.isNotBlank()) { "HoYoLAB device fingerprint is unavailable." }
+        return mapOf(
+            "Cookie" to cookie.trim(),
+            "User-Agent" to CALCULATOR_USER_AGENT,
+            "Referer" to calculatorPageUrl.substringBefore("#"),
+            "Origin" to CALCULATOR_ORIGIN,
+            "x-rpc-device_fp" to deviceFp,
+            "x-rpc-device_id" to deviceId,
+            "x-rpc-platform" to "4",
+            "x-rpc-lrsag" to "",
+            "x-rpc-page" to "__#"
+        )
+    }
 
     private fun endpoint(apiBase: String, path: String): String =
         "${apiBase.trimEnd('/')}/${path.trimStart('/')}"
@@ -260,9 +298,12 @@ class HoYoLabEnhancementInventorySyncService(
         const val CALCULATOR_PAGE_URL =
             "https://act.hoyolab.com/ys/event/calculator-sea/index.html#/"
         const val CALCULATOR_API_BASE = "https://api-takumi.mihoyo.com/event/e20200928calculate/"
+        const val DEVICE_FINGERPRINT_URL = "https://public-data-api.mihoyo.com/device-fp/api/getFp"
+        const val CALCULATOR_REFERER = "https://act.mihoyo.com/"
+        const val CALCULATOR_ORIGIN = "https://act.hoyolab.com"
+        const val CALCULATOR_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
         const val INVENTORY_PROBE_COUNT = 50
-        const val DS_SALT = "6s25p5ox5y14umn1p61aqyyvbvvl3lrt"
-        const val DS_CHARACTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }
