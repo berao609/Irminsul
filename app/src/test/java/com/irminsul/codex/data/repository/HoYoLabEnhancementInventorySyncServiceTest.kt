@@ -13,6 +13,22 @@ class HoYoLabEnhancementInventorySyncServiceTest {
     private val service = HoYoLabEnhancementInventorySyncService()
 
     @Test
+    fun loginRequiredResponseIsTranslatedToActionableEnglish() {
+        val response = JSONObject()
+            .put("retcode", -100)
+            .put("message", "请先登录后参与活动(-100)")
+
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            service.validatedData(response, "HoYoLAB inventory calculation")
+        }
+
+        assertEquals(
+            "HoYoLAB rejected the saved session. Reconnect HoYoLAB in Account, then retry the calculator sync.",
+            error.message
+        )
+    }
+
+    @Test
     fun infersOwnedQuantitiesFromRequiredMissingAndAvailableCounts() {
         val response = JSONObject()
             .put(

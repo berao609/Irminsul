@@ -214,7 +214,7 @@ class HoYoLabEnhancementInventorySyncService(
         return inferred
     }
 
-    private fun validatedData(response: JSONObject, source: String): JSONObject {
+    internal fun validatedData(response: JSONObject, source: String): JSONObject {
         val retcode = response.optInt("retcode", -1)
         require(retcode == 0) {
             when (retcode) {
