@@ -46,6 +46,17 @@ class HoYoLabEnhancementInventorySyncServiceTest {
         org.junit.Assert.assertFalse(headers.containsKey("DS"))
     }
 
+
+    @Test
+    fun duplicateCookieNamesKeepFirstApiHostValue() {
+        assertEquals(
+            "ltuid_v2=api-user; ltoken_v2=api-token; account_id_v2=account",
+            service.normalizeCookieHeader(
+                "ltuid_v2=api-user; ltoken_v2=api-token; ltuid_v2=other-user; account_id_v2=account"
+            )
+        )
+    }
+
     @Test
     fun infersOwnedQuantitiesFromRequiredMissingAndAvailableCounts() {
         val response = JSONObject()
