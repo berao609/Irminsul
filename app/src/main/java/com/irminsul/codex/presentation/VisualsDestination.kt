@@ -4,7 +4,7 @@ internal enum class VisualsDestination(val title: String, val isFullScreen: Bool
     OVERVIEW("Battle Chronicles"),
     CHARACTER_ROSTER("All Characters", isFullScreen = true),
     CHARACTER_DETAILS("Character Details", isFullScreen = true),
-    WEAPON_ROSTER("Weapon Roster"),
+    WEAPON_ROSTER("Weapon Roster", isFullScreen = true),
     WORLD_EXPLORATION("World Exploration", isFullScreen = true),
     SPIRAL_ABYSS("Spiral Abyss", isFullScreen = true),
     IMAGINARIUM_THEATER("Imaginarium Theater", isFullScreen = true),
