@@ -351,7 +351,7 @@ internal fun CodexScreen(
             ) {
                 ExtendedFloatingActionButton(
                     onClick = { navigateVisuals(VisualsDestination.CHARACTER_DETAILS) },
-                    text = { Text("View Selected Character") }
+                    content = { Text("View Selected Character") }
                 )
             }
         },
