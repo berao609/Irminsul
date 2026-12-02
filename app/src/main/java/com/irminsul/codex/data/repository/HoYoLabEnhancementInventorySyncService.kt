@@ -170,7 +170,7 @@ class HoYoLabEnhancementInventorySyncService(
         }
     }
 
-    private fun inferTargetQuantities(
+    internal fun inferTargetQuantities(
         data: JSONObject,
         requiredMaterialIds: Set<String>
     ): Map<String, Long> {
