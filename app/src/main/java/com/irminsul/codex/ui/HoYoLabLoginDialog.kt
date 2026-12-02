@@ -45,8 +45,14 @@ fun HoYoLabLoginDialog(
         if (captured) return
         val cm = CookieManager.getInstance()
         val rawCookies = listOf(
+            cm.getCookie("https://act.hoyolab.com/ys/event/calculator-sea/index.html#/"),
+            cm.getCookie("https://act.hoyolab.com"),
+            cm.getCookie("https://api-takumi.mihoyo.com"),
+            cm.getCookie("https://sg-public-api.hoyolab.com"),
             cm.getCookie("https://www.hoyolab.com"),
-            cm.getCookie("https://act.hoyolab.com")
+            cm.getCookie("https://account.hoyoverse.com"),
+            cm.getCookie("https://passport.hoyoverse.com"),
+            cm.getCookie("https://bbs-api-os.hoyolab.com")
         ).filterNotNull().joinToString("; ")
 
         val cookieMap = mutableMapOf<String, String>()
@@ -67,7 +73,7 @@ fun HoYoLabLoginDialog(
 
         if (!ltoken.isNullOrEmpty() && !ltuid.isNullOrEmpty()) {
             captured = true
-            val cleanCookie = "ltuid_v2=$ltuid; ltoken_v2=$ltoken"
+            val cleanCookie = rawCookies.split(";").map { it.trim() }.distinct().joinToString("; ")
             wipeWebView(view)
             onCookieCaptured(cleanCookie)
         }
@@ -170,7 +176,7 @@ fun HoYoLabLoginDialog(
                             }
 
                             webViewRef = this
-                            loadUrl("https://www.hoyolab.com/")
+                            loadUrl("https://act.hoyolab.com/ys/event/calculator-sea/index.html#/")
                         }
                     },
                     onRelease = { view ->
