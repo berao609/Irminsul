@@ -45,9 +45,6 @@ fun HoYoLabLoginDialog(
         if (captured) return
         val cm = CookieManager.getInstance()
         val rawCookies = listOf(
-            // Prefer cookies scoped to the calculator API host when duplicate names exist.
-            cm.getCookie("https://api-takumi.mihoyo.com"),
-            cm.getCookie("https://act.hoyolab.com/ys/event/calculator-sea/index.html#/"),
             cm.getCookie("https://act.hoyolab.com"),
             cm.getCookie("https://sg-public-api.hoyolab.com"),
             cm.getCookie("https://www.hoyolab.com"),
@@ -177,7 +174,7 @@ fun HoYoLabLoginDialog(
                             }
 
                             webViewRef = this
-                            loadUrl("https://act.hoyolab.com/ys/event/calculator-sea/index.html#/")
+                            loadUrl("https://www.hoyolab.com/")
                         }
                     },
                     onRelease = { view ->
