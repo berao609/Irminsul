@@ -56,7 +56,7 @@ class EnhancementCalculatorViewModel(
     fun calculate(request: EnhancementPlanRequest, materialVisuals: Map<String, MaterialVisualMetadata>) {
         calculationJob?.cancel()
         calculationJob = viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isCalculating = true, hasCalculated = false, materials = emptyList(), issue = null, ownedQuantities = emptyMap(), inventoryIssue = null)
+            _uiState.value = _uiState.value.copy(isCalculating = true, hasCalculated = false, materials = emptyList(), issue = null, ownedQuantities = emptyMap(), inventoryIssue = null, isSyncingInventory = false, inventorySyncMessage = null)
             try {
                 val result = withContext(ioDispatcher) { calculatePlan(request, materialVisuals) }
                 _uiState.update {
@@ -136,7 +136,7 @@ class EnhancementCalculatorViewModel(
     fun clearResult() {
         calculationJob?.cancel()
         calculationJob = null
-        _uiState.update { it.copy(isCalculating = false, hasCalculated = false, materials = emptyList(), issue = null, ownedQuantities = emptyMap(), inventoryIssue = null) }
+        _uiState.update { it.copy(isCalculating = false, hasCalculated = false, materials = emptyList(), issue = null, ownedQuantities = emptyMap(), inventoryIssue = null, isSyncingInventory = false, inventorySyncMessage = null) }
     }
 
     fun loadSavedCalculations() {
