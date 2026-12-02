@@ -79,7 +79,7 @@ internal fun CodexPrimaryNavigationBar(
 
 @Composable
 private fun navigationItemColors() = NavigationBarItemDefaults.colors(
-    selectedIconColor = MaterialTheme.colorScheme.primary,
+    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
     // Keep small navigation labels at body-text contrast; the selected icon and
     // indicator retain the accent color to communicate the active destination.
     selectedTextColor = MaterialTheme.colorScheme.onSurface,
