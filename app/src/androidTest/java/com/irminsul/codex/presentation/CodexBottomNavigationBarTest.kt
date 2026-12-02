@@ -197,4 +197,42 @@ class CodexBottomNavigationBarTest {
         composeRule.onNodeWithText("Tools").assertIsDisplayed().assertIsSelected()
         composeRule.onNodeWithText("Account").assertIsDisplayed()
     }
+
+    @Test
+    fun returningFromExpandedCharacterDetailsRestoresSelectedVisualsNavigation() {
+        val navigationState = mutableStateOf(
+            AppNavigationState()
+                .navigateVisuals(VisualsDestination.CHARACTER_DETAILS)
+                .selectTab(CodexTab.VISUALS)
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                androidx.compose.foundation.layout.Column {
+                    CodexPrimaryNavigationBar(
+                        navigationState = navigationState.value,
+                        onTabSelected = { tab ->
+                            navigationState.value = navigationState.value.selectTab(tab)
+                        }
+                    )
+                    androidx.compose.material3.Button(
+                        onClick = { navigationState.value = navigationState.value.back() }
+                    ) {
+                        androidx.compose.material3.Text("Back from details")
+                    }
+                }
+            }
+        }
+
+        composeRule.onAllNodesWithText("Home").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Visuals").assertCountEquals(0)
+
+        composeRule.onNodeWithText("Back from details").performClick()
+
+        composeRule.onNodeWithText("Home").assertIsDisplayed()
+        composeRule.onNodeWithText("Visuals").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithText("Tools").assertIsDisplayed()
+        composeRule.onNodeWithText("Account").assertIsDisplayed()
+    }
+
 }
