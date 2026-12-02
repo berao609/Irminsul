@@ -159,12 +159,6 @@ internal fun VisualsSection(
                                     initialRosterExpanded = true,
                                     showSelectedDetail = false
                                 )
-                                TextButton(
-                                    onClick = { onNavigate(VisualsDestination.CHARACTER_DETAILS) },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text("View Selected Character")
-                                }
                             }
                         }
                     }
