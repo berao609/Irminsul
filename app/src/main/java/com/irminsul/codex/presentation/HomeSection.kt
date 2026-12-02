@@ -33,7 +33,6 @@ fun HomeSection(
     ) {
         HomeAccountOverviewSection(
             uid = uid,
-            serverName = serverName,
             accountProfile = accountProfile,
             statusMessage = accountProfileStatusMessage,
             rosterCount = rosterCount,

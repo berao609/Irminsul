@@ -20,6 +20,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import com.irminsul.codex.domain.model.AccountProfileSummary
@@ -27,7 +29,6 @@ import com.irminsul.codex.domain.model.AccountProfileSummary
 @Composable
 fun HomeAccountOverviewSection(
     uid: String,
-    serverName: String,
     accountProfile: AccountProfileSummary?,
     statusMessage: String?,
     rosterCount: Int?,
@@ -69,33 +70,21 @@ fun HomeAccountOverviewSection(
                 ) {
                     Text(
                         text = "ADVENTURER PROFILE",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = CodexTextRoles.compactLabel,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
                         text = accountProfile?.nickname?.takeIf { it.isNotBlank() }
                             ?: if (uid.isNotBlank()) "Genshin Impact" else "No account connected",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        style = CodexTextRoles.secondaryTitle,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (uid.isNotBlank()) {
-                        Text(
-                            text = "UID ${uid.trim()}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            text = formatHomeServerName(accountProfile?.serverName ?: serverName),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    } else {
+                    if (uid.isBlank()) {
                         Text(
                             text = "Connect your HoYoLAB account from Account to get started",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = CodexTextRoles.body,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
@@ -117,8 +106,9 @@ fun HomeAccountOverviewSection(
                 verticalArrangement = Arrangement.spacedBy(CodexSpacing.sm)
             ) {
                 Text(
-                    text = "ACCOUNT SNAPSHOT",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "Account snapshot",
+                    modifier = Modifier.semantics { heading() },
+                    style = CodexTextRoles.sectionTitle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Row(
@@ -132,12 +122,12 @@ fun HomeAccountOverviewSection(
                     ) {
                         Text(
                             text = rosterCount?.toString() ?: "—",
-                            style = MaterialTheme.typography.headlineSmall.merge(CodexTabularNumericStyle),
+                            style = CodexTextRoles.display.merge(CodexTabularNumericStyle),
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
                             text = if (rosterCount == null) "Roster unavailable" else "Characters retrieved",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = CodexTextRoles.supportingBody,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -151,12 +141,12 @@ fun HomeAccountOverviewSection(
                 ) {
                     Text(
                         text = "Last retrieved",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = CodexTextRoles.supportingBody,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         text = exportedAt?.takeIf { it.isNotBlank() } ?: "Time unavailable",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = CodexTextRoles.compactLabel,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -190,12 +180,3 @@ private fun ProfileAvatarFallback(nickname: String?) {
     }
 }
 
-private fun formatHomeServerName(value: String): String {
-    return when (value.trim().lowercase()) {
-        "os_asia", "asia", "cn_gf01" -> "Asia Server"
-        "os_usa", "america", "na" -> "America Server"
-        "os_euro", "europe" -> "Europe Server"
-        "os_cht", "tw", "hk", "mo" -> "TW, HK, MO Server"
-        else -> if (value.isBlank()) "Server unavailable" else "$value Server"
-    }
-}

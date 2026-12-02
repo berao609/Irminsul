@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -19,7 +20,6 @@ class HomeAccountOverviewSectionTest {
             MaterialTheme {
                 HomeAccountOverviewSection(
                     uid = "",
-                    serverName = "os_asia",
                     accountProfile = null,
                     statusMessage = null,
                     rosterCount = null,
@@ -47,7 +47,6 @@ class HomeAccountOverviewSectionTest {
             MaterialTheme {
                 HomeAccountOverviewSection(
                     uid = "123456789",
-                    serverName = "os_asia",
                     accountProfile = null,
                     statusMessage = null,
                     rosterCount = 12,
@@ -59,9 +58,9 @@ class HomeAccountOverviewSectionTest {
         }
 
         composeRule.onNodeWithText("Genshin Impact").assertIsDisplayed()
-        composeRule.onNodeWithText("UID 123456789").assertIsDisplayed()
-        composeRule.onNodeWithText("Asia Server").assertIsDisplayed()
-        composeRule.onNodeWithText("ACCOUNT SNAPSHOT").assertIsDisplayed()
+        composeRule.onAllNodesWithText("UID 123456789").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Asia Server").assertCountEquals(0)
+        composeRule.onNodeWithText("Account snapshot").assertIsDisplayed()
         composeRule.onNodeWithText("12").assertIsDisplayed()
         composeRule.onNodeWithText("Characters retrieved").assertIsDisplayed()
         composeRule.onNodeWithText("Last retrieved").assertIsDisplayed()
