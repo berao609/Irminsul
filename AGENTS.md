@@ -274,6 +274,78 @@ Do not continue with an unsafe workaround.
 ### 15.3 User workflow
 The project owner works primarily from an Android phone using Termux, GitHub, and Obsidian. Write concise, sequential steps for manual device actions. Do not assume desktop-only tools are available. Never ask the user to paste credentials or secrets into chat.
 
+### 15.4 Task routing and workflow selection
+
+Select the workflow that matches the task. Load or apply specialist procedures only when relevant; do not run every workflow for every task.
+
+- **Investigation:** Define the question, inspect authoritative source and evidence, then report findings and uncertainty. Keep the task read-only unless implementation is separately authorized.
+- **Bug fix:** Reproduce the failure, trace the root cause and affected paths, add a focused regression test where practical, make the smallest effective fix, and verify adjacent behavior.
+- **Feature:** Establish user-visible requirements and acceptance criteria, inspect existing patterns and constraints, then design, implement, and verify the smallest complete slice.
+- **Refactor:** Identify callers and consumers first. Preserve observable behavior unless the task explicitly changes it; verify the affected contracts and regression paths.
+- **UI redesign:** Use the active design authority and reference evidence. Verify visual hierarchy, interaction, accessibility, theme parity, and functional behavior.
+- **Performance:** Establish a relevant baseline, profile or measure the suspected bottleneck, make a targeted change, and compare results under equivalent conditions.
+- **Security:** Identify assets, trust boundaries, threats, and failure modes. Prioritize exploitable paths and verify both the correction and adjacent protections.
+- **Multi-phase work:** Define outcomes, acceptance gates, dependencies, and phase boundaries. Complete and verify one coherent slice at a time.
+- **Session pickup:** Reconcile the current branch, commits, working tree, active plan, and unfinished work before continuing. Do not assume prior chat status is current.
+
+### 15.5 Task complexity modes
+
+Choose a complexity mode independently of the risk tier in §15.1. Risk determines the required caution; complexity determines the depth and structure of the workflow.
+
+- **Lightweight:** One clear, isolated change. Inspect the target and direct dependencies, make the focused change, and run the smallest relevant checks.
+- **Standard:** A multi-file change or a change with meaningful integration points. Inspect affected flows, state a short implementation plan, check regressions, and review the final diff.
+- **Complex:** An architectural change, major feature, or multi-phase initiative. Define requirements and acceptance criteria, map dependencies, plan checkpoints, and use focused implementation and independent review gates.
+
+Do not inflate a small task into a formal plan. Do not reduce a complex or high-impact task to an unreviewed patch.
+
+### 15.6 Blast-radius analysis
+
+Before changing shared components, public or cross-layer interfaces, navigation, state ownership, schemas, persistence, or architecture:
+
+1. Identify direct callers, consumers, and ownership boundaries.
+2. Trace affected data, state, and lifecycle paths.
+3. Identify dependent features, tests, and external contracts.
+4. Check migration, compatibility, privacy, security, and regression risks.
+5. Prefer the smallest change that satisfies the acceptance criteria.
+
+Scale this analysis to the change. A narrow isolated edit does not require a repository-wide dependency audit.
+
+### 15.7 Test-first verification and review
+
+Use test-first development when it provides a meaningful behavioral check; do not apply it as ceremony to copy, styling-only, or documentation changes.
+
+- Define expected behavior and relevant edge cases before implementation.
+- For a reproducible defect, add a regression test that fails for the original cause when practical; confirm the test detects the defect before applying the fix.
+- Implement the smallest correction, then run focused tests and broader checks required by the affected risk and boundaries.
+- Review the result independently against the request, acceptance criteria, architecture, security, maintainability, and likely regressions. A passing test suite does not replace code review.
+- If a suitable automated test is impractical, state the alternative verification and its limits.
+
+### 15.8 Project verification map
+
+Choose verification from the affected behavior, not from a fixed universal test list:
+
+- **Navigation and lifecycle:** Compose/navigation tests, state restoration, Back behavior, and device or emulator checks where relevant.
+- **Room and persistence:** Migration tests against checked-in schemas, transaction and retention tests, and privacy-cleanup checks.
+- **Credentials and account isolation:** Keystore/credential-store tests, account-switch and sign-out race tests, and checks for secret or cross-account leakage.
+- **Calculators and game data:** Deterministic unit tests, boundary/overflow cases, source-catalogue validation, and sanitized real-payload fixtures where available.
+- **UI and design changes:** Compose interaction/semantics tests, Light/Dark review, screenshots or visual comparison where useful, accessibility checks, and emulator/device verification.
+- **Networking and BYOAI:** MockWebServer or adapter tests for authentication, redirects, timeouts, malformed responses, cancellation, and sanitized failures.
+- **Build and release configuration:** Relevant Gradle tasks, workflow inspection, signing verification, and actual CI results.
+
+Record which checks ran and distinguish local tests, CI, emulator, and physical-device acceptance. Do not imply that one proves another.
+
+### 15.9 Retrospective-to-enforcement
+
+When a defect, missed requirement, or workflow mistake recurs, identify the systemic cause and choose the strongest proportionate prevention:
+
+1. Correct an architecture or ownership boundary where that is the root cause.
+2. Add type-system or static-analysis enforcement where practical.
+3. Add an automated regression test for observable behavior.
+4. Add runtime verification when static checks cannot establish correctness.
+5. Update written instructions when stronger deterministic enforcement is impractical.
+
+Do not add process or documentation as a substitute for an available, reliable automated guard. Keep prevention focused on the failure that occurred.
+
 ## 16. Pre-Merge Verification Checklist
 
 Verify every applicable item before committing or reporting completion:
