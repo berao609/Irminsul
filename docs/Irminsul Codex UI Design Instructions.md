@@ -431,7 +431,7 @@ The target is a coherent whole-app HoYoLAB-style Genshin companion with Battle C
 
 ## 16. HoYoLAB Experience Modernization
 
-**Status:** Whole-app redesign approved. Phase 1 reference and design-system reconstruction is complete; Phase 2 application shell and navigation implementation is underway. The current verified source baseline and acceptance status are recorded in `docs/PROGRESS_MILESTONES.md`.
+**Status:** Whole-app redesign approved. Phase 1 reference and design-system reconstruction and Phase 2 application shell and navigation are complete; Phase 3 core experience (Home, Account, and Visuals) is active. The current verified source baseline and acceptance status are recorded in `docs/PROGRESS_MILESTONES.md`.
 
 **Scope:** Redesign the complete Irminsul Codex experience: app shell, navigation, Home, Visuals/Battle Chronicle, Enhancement Calculator and other tools, Account, and Settings. Existing layouts, components, navigation behavior, architecture, and implementation technology may change where a clear design or functional benefit justifies it.
 
