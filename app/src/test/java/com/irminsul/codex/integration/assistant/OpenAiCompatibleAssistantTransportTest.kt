@@ -174,12 +174,12 @@ class OpenAiCompatibleAssistantTransportTest {
         context = AssistantContextEnvelope(
             schemaVersion = 1,
             generatedAt = java.time.Instant.parse("2026-12-01T00:00:00Z"),
-            activeFeatureId = "character-details",
-            activeDestination = "visuals/character-details",
+            activeFeatureId = "assistant",
+            activeDestination = "assistant",
             sections = listOf(
                 AssistantContextSectionPayload(
-                    section = AssistantContextSection.CHARACTER_BUILD,
-                    ownerId = "character-details",
+                    section = AssistantContextSection.USER_PROFILE,
+                    ownerId = "assistant",
                     source = AssistantContextSource(
                         sourceId = "test-source",
                         kind = AssistantContextSourceKind.APP_STATE,
@@ -187,7 +187,7 @@ class OpenAiCompatibleAssistantTransportTest {
                     ),
                     state = AssistantContextDataState.AVAILABLE,
                     payload = StructuredData.ObjectValue(
-                        mapOf("character_level" to StructuredData.NumberValue("90"))
+                        mapOf("profile_record_count" to StructuredData.NumberValue("3"))
                     )
                 )
             )
