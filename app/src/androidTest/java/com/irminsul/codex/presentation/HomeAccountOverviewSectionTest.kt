@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.performClick
+import com.irminsul.codex.domain.model.AccountProfileSummary
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -39,10 +40,11 @@ class HomeAccountOverviewSectionTest {
         composeRule.onNodeWithText(
             "No account snapshot yet. Retrieve your account data from Visuals to build your profile."
         ).assertIsDisplayed()
+        composeRule.onAllNodesWithText("UID").assertCountEquals(0)
     }
 
     @Test
-    fun savedAccountSnapshotDisplaysOverviewAndOpensAnalysis() {
+    fun savedAccountSnapshotDisplaysIdentityOverviewAndOpensAnalysis() {
         var analysisRequested = false
 
         composeRule.setContent {
@@ -60,8 +62,8 @@ class HomeAccountOverviewSectionTest {
         }
 
         composeRule.onNodeWithText("Genshin Impact").assertIsDisplayed()
-        composeRule.onAllNodesWithText("UID 123456789").assertCountEquals(0)
-        composeRule.onAllNodesWithText("Asia Server").assertCountEquals(0)
+        composeRule.onNodeWithText("UID 123456789").assertIsDisplayed()
+        composeRule.onNodeWithText("Asia Server").assertIsDisplayed()
         composeRule.onNodeWithText("Account snapshot").assertIsDisplayed()
         assertTrue(
             composeRule.onNodeWithText("Account snapshot")
@@ -76,5 +78,32 @@ class HomeAccountOverviewSectionTest {
         composeRule.runOnIdle {
             assertTrue(analysisRequested)
         }
+    }
+
+    @Test
+    fun profileIdentityUsesProfileUidAndServerName() {
+        composeRule.setContent {
+            MaterialTheme {
+                HomeAccountOverviewSection(
+                    uid = "800111222",
+                    accountProfile = AccountProfileSummary(
+                        nickname = "Traveler",
+                        uid = "800333444",
+                        serverName = "Asia",
+                        avatarUrl = null
+                    ),
+                    statusMessage = null,
+                    rosterCount = null,
+                    exportedAt = null,
+                    hasSnapshot = false,
+                    onOpenAnalysis = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Traveler").assertIsDisplayed()
+        composeRule.onNodeWithText("UID 800333444").assertIsDisplayed()
+        composeRule.onNodeWithText("Asia Server").assertIsDisplayed()
+        composeRule.onAllNodesWithText("UID 800111222").assertCountEquals(0)
     }
 }
