@@ -35,7 +35,7 @@ These are product goals. They are not claims that every capability is implemente
 
 ## Current implementation
 
-The active main branch now contains the new Irminsul shell and the retained provider-neutral assistant foundation. The previous game-specific screens, domain models, network integration, bundled game data, tests, and reference documents have been removed from the active source tree. The previous baseline is preserved on the archive/genshin-codex-final-baseline-2026-12-04 branch. The new memory engine, knowledge graph, project store, conversation workflow, agents, and automations are not implemented yet.
+The active main branch contains a native Irminsul shell and a provider-neutral assistant foundation. The app includes Home, Assistant, Memory, Knowledge, Projects, and Agents destinations, provider configuration, encrypted credential storage, and initial model transport and tool-execution boundaries. Durable memory, knowledge relationships, project storage, connected conversation workflows, agents, and automations remain under development.
 
 The current application ID and signing configuration are retained during the initial transition to avoid unnecessary installation and signing changes. Any later identity or data migration must have an explicit compatibility plan.
 
