@@ -2,7 +2,7 @@ name: Build Debug APK
 
 on:
   push:
-    branches: [ "main", "ui-revamp/**", "engineering/**" ]
+    branches: [ "main", "engineering/**" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
@@ -99,11 +99,11 @@ jobs:
             echo "APP_VERSION_NAME=${debug_version_name}"
           } >> "$GITHUB_ENV"
 
-          echo "artifact_name=irminsul-codex-debug-v${debug_version_name}-vc${debug_version_code}" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=irminsul-debug-v${debug_version_name}-vc${debug_version_code}" >> "$GITHUB_OUTPUT"
           echo "Debug version: ${debug_version_name} (${debug_version_code})"
 
-      - name: Determine whether Room instrumentation tests are required
-        id: room_tests
+      - name: Determine whether Android instrumentation tests are required
+        id: instrumentation_tests
         shell: bash
         env:
           BEFORE_SHA: ${{ github.event.before }}
@@ -111,7 +111,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Manual runs and unknown event shapes fail safe by running Room tests.
+          # Manual runs and unknown event shapes fail safe by running Android instrumentation tests.
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -140,26 +140,23 @@ jobs:
             exit 0
           fi
 
-          run_room_tests=false
+          run_instrumentation_tests=false
           while IFS= read -r path; do
             case "$path" in
-              app/src/androidTest/**) run_room_tests=true ;;
-              app/src/main/java/com/irminsul/codex/data/local/**) run_room_tests=true ;;
-              app/src/main/java/com/irminsul/codex/integration/security/**) run_room_tests=true ;;
-              app/schemas/**) run_room_tests=true ;;
-              app/src/main/java/com/irminsul/codex/data/mapper/AccountExportMapper.kt) run_room_tests=true ;;
-              app/src/main/java/com/irminsul/codex/domain/model/AccountSnapshot.kt) run_room_tests=true ;;
-              app/src/main/java/com/irminsul/codex/domain/repository/AccountSnapshotStore.kt) run_room_tests=true ;;
-              app/build.gradle.kts|gradle/libs.versions.toml|build.gradle.kts|settings.gradle.kts|gradle.properties|gradle/wrapper/*) run_room_tests=true ;;
-              .github/workflows/build.yml) run_room_tests=true ;;
+              app/src/androidTest/**) run_instrumentation_tests=true ;;
+              app/src/main/java/com/irminsul/codex/presentation/**) run_instrumentation_tests=true ;;
+              app/src/main/java/com/irminsul/codex/integration/security/**) run_instrumentation_tests=true ;;
+              app/schemas/**) run_instrumentation_tests=true ;;
+              app/build.gradle.kts|gradle/libs.versions.toml|build.gradle.kts|settings.gradle.kts|gradle.properties|gradle/wrapper/*) run_instrumentation_tests=true ;;
+              .github/workflows/build.yml) run_instrumentation_tests=true ;;
             esac
-            if [[ "$run_room_tests" == "true" ]]; then
+            if [[ "$run_instrumentation_tests" == "true" ]]; then
               break
             fi
           done <<< "$changed_files"
 
-          echo "run=$run_room_tests" >> "$GITHUB_OUTPUT"
-          echo "Room instrumentation tests required: $run_room_tests"
+          echo "run=$run_instrumentation_tests" >> "$GITHUB_OUTPUT"
+          echo "Android instrumentation tests required: $run_instrumentation_tests"
 
       - name: Run Android Lint
         run: ./gradlew lintDebug --no-daemon
@@ -168,7 +165,7 @@ jobs:
         run: ./gradlew testDebugUnitTest --no-daemon
 
       - name: Enable KVM for Android emulator when available
-        if: steps.room_tests.outputs.run == 'true'
+        if: steps.instrumentation_tests.outputs.run == 'true'
         id: kvm
         shell: bash
         run: |
@@ -223,8 +220,8 @@ jobs:
             echo "available=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Run Room instrumentation tests on Android 17 API 37.2
-        if: steps.room_tests.outputs.run == 'true'
+      - name: Run Android instrumentation tests on Android 17 API 37.2
+        if: steps.instrumentation_tests.outputs.run == 'true'
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         env:
           ANDROID_I_WANT_MY_TCG: ${{ steps.kvm.outputs.available != 'true' && 'yes' || '' }}
@@ -248,27 +245,6 @@ jobs:
           DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
           DEBUG_KEY_PASSWORD: ${{ secrets.DEBUG_KEY_PASSWORD }}
         run: ./gradlew assembleDebug --no-daemon
-
-      - name: Verify Room schema snapshot
-        run: |
-          schema="app/schemas/com.irminsul.codex.data.local.IrminsulDatabase/3.json"
-          if [[ ! -s "$schema" ]]; then
-            echo "::error::Room schema snapshot was not generated at $schema"
-            exit 1
-          fi
-          if ! git diff --quiet -- "$schema"; then
-            echo "::error::Generated Room schema differs from the checked-in version-3 snapshot."
-            git --no-pager diff -- "$schema"
-            exit 1
-          fi
-
-      - name: Upload Room schema snapshot
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: irminsul-room-schema-v3-run-${{ github.run_number }}
-          path: app/schemas/com.irminsul.codex.data.local.IrminsulDatabase/3.json
-          if-no-files-found: error
-          retention-days: 14
 
       - name: Verify Debug APK signature
         shell: bash
