@@ -14,15 +14,12 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import com.irminsul.codex.integration.assistant.AssistantProviderSettingsRepositoryImpl
 import com.irminsul.codex.integration.assistant.AssistantProviderSettingsStore
-import com.irminsul.codex.integration.migration.LegacyGameDataCleanup
 import com.irminsul.codex.integration.security.AssistantProviderCredentialStore
 import com.irminsul.codex.presentation.CodexAppTheme
 import com.irminsul.codex.presentation.IrminsulScreen
 import com.irminsul.codex.presentation.IrminsulStartupScreen
 import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,9 +43,6 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(Unit) {
                     try {
-                        withContext(Dispatchers.IO) {
-                            LegacyGameDataCleanup(applicationContext).runIfNeeded()
-                        }
                         val providerRepository = AssistantProviderSettingsRepositoryImpl(
                             AssistantProviderSettingsStore(applicationContext),
                             AssistantProviderCredentialStore(applicationContext)
@@ -63,7 +57,7 @@ class MainActivity : ComponentActivity() {
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        startupError = "Irminsul could not finish its one-time data transition. Restart the app to retry."
+                        startupError = "Irminsul could not initialize the assistant provider settings. Restart the app to retry."
                     }
                 }
 
