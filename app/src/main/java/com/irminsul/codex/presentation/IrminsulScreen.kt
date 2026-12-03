@@ -136,7 +136,7 @@ private fun DestinationContent(
                 )
                 StatusCard(
                     title = "Foundation reset",
-                    body = "Irminsul is transitioning to a personal AI system. The previous game-specific product is being retired."
+                    body = "Irminsul is transitioning to a personal AI system. The previous product has been retired; the new system is being built."
                 )
                 StatusCard(
                     title = "What is being built",
@@ -153,7 +153,7 @@ private fun DestinationContent(
             }
             IrminsulDestination.MEMORY -> {
                 DestinationHeading("Memory", "Capture and retrieve durable information with sources, timestamps, and revision history.")
-                StatusCard("Memory foundation", "Not implemented yet. Existing game-account storage is being retired and will not be reused as the memory model.")
+                StatusCard("Memory foundation", "Not implemented yet. The legacy account store has been removed; a purpose-built memory model is next.")
             }
             IrminsulDestination.KNOWLEDGE -> {
                 DestinationHeading("Knowledge", "Connect people, concepts, projects, files, decisions, and experiences.")

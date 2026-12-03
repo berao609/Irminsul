@@ -91,7 +91,7 @@ fun AssistantProviderSettingsSection(viewModel: AssistantProviderSettingsViewMod
                 style = MaterialTheme.typography.bodySmall
             )
             Text(
-                "The provider processes this data under its own privacy policy and retention terms. Irminsul does not control provider-side processing or retention. HoYoLAB cookies, session credentials, and API keys are not sent as prompt context.",
+                "The provider processes this data under its own privacy policy and retention terms. Irminsul does not control provider-side processing or retention. API keys and other credentials are never included in prompt context.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

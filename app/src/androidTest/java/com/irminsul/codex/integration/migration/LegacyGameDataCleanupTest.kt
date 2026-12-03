@@ -27,7 +27,7 @@ class LegacyGameDataCleanupTest {
         context.getSharedPreferences("irminsul_assistant_provider_settings", Context.MODE_PRIVATE)
             .edit().putString("model", "preserve-this-model").commit()
         context.getSharedPreferences("irminsul_assistant_provider_credentials", Context.MODE_PRIVATE)
-            .edit().putString("credential_openai-compatible", "preserve-this-ciphertext").commit()
+            .edit().putString("provider_api_key:openai-compatible", "preserve-this-ciphertext").commit()
 
         val database = context.getDatabasePath("irminsul_codex.db")
         database.parentFile?.mkdirs()
