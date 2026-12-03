@@ -3,19 +3,17 @@ package com.irminsul.codex.domain.assistant
 import com.irminsul.codex.domain.model.StructuredData
 import java.time.Instant
 
-/**
- * Stable, provider-independent sections that may be supplied to an assistant request.
- * Feature-specific details stay inside the structured payload owned by the feature.
- */
+/** Context categories are product-neutral. Feature-specific schemas stay with their owners. */
 enum class AssistantContextSection {
     ACTIVE_WORKING_STATE,
-    ACCOUNT_PROFILE,
-    OWNED_ROSTER,
-    CHARACTER_BUILD,
-    DAILY_NOTE,
-    MATERIAL_INVENTORY,
+    USER_PROFILE,
+    MEMORY,
+    KNOWLEDGE,
+    PROJECTS,
+    TASKS,
+    DECISIONS,
     DETERMINISTIC_RESULTS,
-    EXTERNAL_DATA
+    EXTERNAL_SOURCES
 }
 
 enum class AssistantContextDataState {
@@ -29,13 +27,12 @@ enum class AssistantContextDataState {
 
 enum class AssistantContextSourceKind {
     APP_STATE,
-    ACCOUNT_SNAPSHOT,
-    DOMAIN_RESULT,
+    LOCAL_MEMORY,
+    PROJECT_STORE,
     EXTERNAL_INTEGRATION,
     NONE
 }
 
-/** Provenance and freshness metadata for one curated context contribution. */
 data class AssistantContextSource(
     val sourceId: String,
     val kind: AssistantContextSourceKind,
@@ -52,10 +49,6 @@ data class AssistantContextSource(
     }
 }
 
-/**
- * A deliberately curated context section. Payloads must contain only facts needed by
- * the requested feature; raw account exports and credentials are never valid payloads.
- */
 data class AssistantContextContribution(
     val section: AssistantContextSection,
     val ownerId: String,
@@ -83,7 +76,6 @@ data class AssistantContextContribution(
     }
 }
 
-/** Request metadata only; user prompt text and provider configuration are not context. */
 data class AssistantContextRequest(
     val activeFeatureId: String,
     val activeDestination: String,
@@ -98,7 +90,6 @@ data class AssistantContextRequest(
     }
 }
 
-/** A provider captures immutable state at invocation time; it must not scrape rendered UI. */
 fun interface AssistantContextProvider {
     fun provide(request: AssistantContextRequest): List<AssistantContextContribution>
 }

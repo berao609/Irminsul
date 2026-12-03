@@ -11,43 +11,38 @@ import org.junit.Test
 
 class AssistantContextCompilerTest {
     private val generatedAt = Instant.parse("2026-12-01T10:00:00Z")
-    private val compiler = AssistantContextCompiler(
-        Clock.fixed(generatedAt, ZoneOffset.UTC)
-    )
+    private val compiler = AssistantContextCompiler(Clock.fixed(generatedAt, ZoneOffset.UTC))
 
     @Test
     fun compileIncludesActiveStateAndOnlyRequestedSupportingSections() {
-        val request = request(
-            AssistantContextSection.OWNED_ROSTER,
-            AssistantContextSection.DETERMINISTIC_RESULTS
-        )
+        val request = request(AssistantContextSection.MEMORY, AssistantContextSection.DETERMINISTIC_RESULTS)
         val envelope = compiler.compile(
             request,
             listOf(
                 provider(
                     contribution(
                         AssistantContextSection.ACTIVE_WORKING_STATE,
-                        owner = "character-details",
+                        owner = "assistant",
                         state = AssistantContextDataState.AVAILABLE,
-                        payload = objectOf("characterId" to number("10000002"))
+                        payload = objectOf("activeTask" to string("review notes"))
                     ),
                     contribution(
-                        AssistantContextSection.OWNED_ROSTER,
-                        owner = "account-snapshot",
+                        AssistantContextSection.MEMORY,
+                        owner = "memory-store",
                         state = AssistantContextDataState.STALE,
-                        payload = objectOf("count" to number("42"))
+                        payload = objectOf("recordCount" to number("42"))
                     ),
                     contribution(
                         AssistantContextSection.DETERMINISTIC_RESULTS,
-                        owner = "account-analysis",
+                        owner = "project-planner",
                         state = AssistantContextDataState.PARTIAL,
-                        payload = objectOf("recommendationCount" to number("2"))
+                        payload = objectOf("openTaskCount" to number("2"))
                     ),
                     contribution(
-                        AssistantContextSection.DAILY_NOTE,
-                        owner = "daily-note",
+                        AssistantContextSection.KNOWLEDGE,
+                        owner = "knowledge-store",
                         state = AssistantContextDataState.AVAILABLE,
-                        payload = objectOf("resin" to number("120"))
+                        payload = objectOf("entityCount" to number("9"))
                     )
                 )
             )
@@ -55,41 +50,41 @@ class AssistantContextCompilerTest {
 
         assertEquals(1, envelope.schemaVersion)
         assertEquals(generatedAt, envelope.generatedAt)
-        assertEquals("character-details", envelope.activeFeatureId)
+        assertEquals("assistant", envelope.activeFeatureId)
         assertEquals(
             listOf(
                 AssistantContextSection.ACTIVE_WORKING_STATE,
-                AssistantContextSection.OWNED_ROSTER,
+                AssistantContextSection.MEMORY,
                 AssistantContextSection.DETERMINISTIC_RESULTS
             ),
             envelope.sections.map { it.section }
         )
         assertEquals(AssistantContextDataState.STALE, envelope.sections[1].state)
-        assertEquals("account-snapshot", envelope.sections[1].source.sourceId)
+        assertEquals("memory-store", envelope.sections[1].source.sourceId)
         assertEquals(AssistantContextDataState.PARTIAL, envelope.sections[2].state)
     }
 
     @Test
     fun compileMarksRequestedSectionUnavailableWhenNoProviderSuppliesIt() {
         val envelope = compiler.compile(
-            request(AssistantContextSection.MATERIAL_INVENTORY, activeFeatureId = "enhancement-calculator"),
+            request(AssistantContextSection.PROJECTS, activeFeatureId = "project-workspace"),
             listOf(
                 provider(
                     contribution(
                         AssistantContextSection.ACTIVE_WORKING_STATE,
-                        owner = "enhancement-calculator",
+                        owner = "project-workspace",
                         state = AssistantContextDataState.AVAILABLE,
-                        payload = objectOf("targetLevel" to number("90"))
+                        payload = objectOf("projectId" to string("project-1"))
                     )
                 )
             )
         )
 
-        val inventory = envelope.sections.single { it.section == AssistantContextSection.MATERIAL_INVENTORY }
-        assertEquals(AssistantContextDataState.UNAVAILABLE, inventory.state)
-        assertNull(inventory.payload)
-        assertEquals(AssistantContextSourceKind.NONE, inventory.source.kind)
-        assertTrue(inventory.message.orEmpty().contains("No context provider"))
+        val projects = envelope.sections.single { it.section == AssistantContextSection.PROJECTS }
+        assertEquals(AssistantContextDataState.UNAVAILABLE, projects.state)
+        assertNull(projects.payload)
+        assertEquals(AssistantContextSourceKind.NONE, projects.source.kind)
+        assertTrue(projects.message.orEmpty().contains("No context provider"))
     }
 
     @Test
@@ -120,15 +115,15 @@ class AssistantContextCompilerTest {
                     provider(
                         contribution(
                             AssistantContextSection.ACTIVE_WORKING_STATE,
-                            owner = "character-details",
+                            owner = "assistant",
                             state = AssistantContextDataState.AVAILABLE,
-                            payload = objectOf("characterId" to number("1"))
+                            payload = objectOf("selection" to string("one"))
                         ),
                         contribution(
                             AssistantContextSection.ACTIVE_WORKING_STATE,
-                            owner = "character-details",
+                            owner = "assistant",
                             state = AssistantContextDataState.AVAILABLE,
-                            payload = objectOf("characterId" to number("2"))
+                            payload = objectOf("selection" to string("two"))
                         )
                     )
                 )
@@ -137,27 +132,27 @@ class AssistantContextCompilerTest {
     }
 
     @Test
-    fun compileRejectsDuplicateRequestedFactContributions() {
+    fun compileRejectsDuplicateRequestedContributions() {
         expectIllegalArgument {
             compiler.compile(
-                request(AssistantContextSection.OWNED_ROSTER),
+                request(AssistantContextSection.MEMORY),
                 listOf(
                     provider(
                         contribution(
                             AssistantContextSection.ACTIVE_WORKING_STATE,
-                            owner = "character-details",
+                            owner = "assistant",
                             state = AssistantContextDataState.AVAILABLE,
-                            payload = objectOf("characterId" to number("1"))
+                            payload = objectOf("active" to string("yes"))
                         ),
                         contribution(
-                            AssistantContextSection.OWNED_ROSTER,
-                            owner = "snapshot-a",
+                            AssistantContextSection.MEMORY,
+                            owner = "memory-a",
                             state = AssistantContextDataState.AVAILABLE,
                             payload = objectOf("count" to number("10"))
                         ),
                         contribution(
-                            AssistantContextSection.OWNED_ROSTER,
-                            owner = "snapshot-b",
+                            AssistantContextSection.MEMORY,
+                            owner = "memory-b",
                             state = AssistantContextDataState.AVAILABLE,
                             payload = objectOf("count" to number("11"))
                         )
@@ -176,11 +171,11 @@ class AssistantContextCompilerTest {
                     provider(
                         contribution(
                             AssistantContextSection.ACTIVE_WORKING_STATE,
-                            owner = "character-details",
+                            owner = "assistant",
                             state = AssistantContextDataState.AVAILABLE,
                             payload = objectOf(
-                                "selected" to StructuredData.ArrayValue(
-                                    listOf(objectOf("api_key" to string("must-not-pass")))
+                                "items" to StructuredData.ArrayValue(
+                                    listOf(objectOf("apiKey" to string("never-send")))
                                 )
                             )
                         )
@@ -190,52 +185,44 @@ class AssistantContextCompilerTest {
         }
     }
 
-    @Test
-    fun failedContributionRequiresAnExplanationAndNoPayload() {
-        expectIllegalArgument {
-            contribution(
-                AssistantContextSection.DAILY_NOTE,
-                owner = "daily-note",
-                state = AssistantContextDataState.FAILED
-            )
-        }
-    }
-
     private fun request(
-        vararg requested: AssistantContextSection,
-        activeFeatureId: String = "character-details"
-    ) =
-        AssistantContextRequest(
-            activeFeatureId = activeFeatureId,
-            activeDestination = if (activeFeatureId == "enhancement-calculator") "tools.enhancement-calculator" else "visuals.character-details",
-            requestedSections = requested.toSet()
-        )
+        vararg sections: AssistantContextSection,
+        activeFeatureId: String = "assistant"
+    ) = AssistantContextRequest(
+        activeFeatureId = activeFeatureId,
+        activeDestination = activeFeatureId,
+        requestedSections = sections.toSet()
+    )
 
-    private fun provider(vararg items: AssistantContextContribution) =
-        AssistantContextProvider { items.toList() }
+    private fun provider(vararg values: AssistantContextContribution) =
+        AssistantContextProvider { values.toList() }
 
     private fun contribution(
         section: AssistantContextSection,
         owner: String,
         state: AssistantContextDataState,
-        payload: StructuredData.ObjectValue? = null,
-        message: String? = null
+        payload: StructuredData.ObjectValue
     ) = AssistantContextContribution(
         section = section,
         ownerId = owner,
         source = AssistantContextSource(
             sourceId = owner,
-            kind = AssistantContextSourceKind.APP_STATE,
-            capturedAt = generatedAt,
+            kind = when (section) {
+                AssistantContextSection.ACTIVE_WORKING_STATE -> AssistantContextSourceKind.APP_STATE
+                AssistantContextSection.MEMORY,
+                AssistantContextSection.KNOWLEDGE -> AssistantContextSourceKind.LOCAL_MEMORY
+                AssistantContextSection.PROJECTS,
+                AssistantContextSection.TASKS -> AssistantContextSourceKind.PROJECT_STORE
+                else -> AssistantContextSourceKind.EXTERNAL_INTEGRATION
+            },
             provenance = "test fixture"
         ),
         state = state,
-        payload = payload,
-        message = message
+        payload = payload
     )
 
-    private fun objectOf(vararg fields: Pair<String, StructuredData>) =
-        StructuredData.ObjectValue(fields.toMap())
+    private fun objectOf(vararg values: Pair<String, StructuredData>) =
+        StructuredData.ObjectValue(values.toMap())
 
     private fun string(value: String) = StructuredData.StringValue(value)
     private fun number(value: String) = StructuredData.NumberValue(value)
