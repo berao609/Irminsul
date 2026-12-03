@@ -1,50 +1,34 @@
 # Irminsul Progress Milestones
 
-**Purpose:** Track meaningful progress and verification for the current Irminsul product. The active record was reset to zero as part of the product transition.
+**Purpose:** Record meaningful implementation progress and verified outcomes for the current Irminsul product.
 
-## Milestone 0 — Product reset and legacy retirement
+## Milestone 0 — Project baseline
 
-**Status:** In progress; automated verification pending.
+**Status:** In progress.
 
-**Outcome:** Replace the former game-specific account/progression product with an Android-first personal AI system.
+**Goal:** Establish a reliable Android-first personal AI system with user-owned memory, connected knowledge, project workflows, and authorized AI assistance.
 
-**Agreed direction:**
-- Product name remains **Irminsul**.
-- Android is the primary interface.
-- Deployment starts hybrid and moves toward self-hosting gradually.
-- Memory and knowledge remain user-owned, exportable, and independent of model providers.
-- AI providers and external integrations remain replaceable.
-- The phone is not an always-on backend host.
-- Preserve coding discipline, security, root-cause analysis, CI-first verification, and evidence-based reporting.
+**Current baseline:**
+- Native Android application using Kotlin, Jetpack Compose, MVVM, and StateFlow.
+- Main destinations: Home, Assistant, Memory, Knowledge, Projects, and Agents.
+- Provider-neutral assistant configuration and transport foundation.
+- Encrypted provider credential storage backed by Android Keystore.
+- Initial tool execution and authorization boundaries.
+- Existing Gradle, signing, CI, and CodeQL foundation retained.
 
-**Preservation:** The previous product baseline is preserved on branch archive/genshin-codex-final-baseline-2026-12-04. Git history is not rewritten.
-
-**Completed source changes:**
-- Replaced README, engineering contract, product specification, and progress record.
-- Removed the former game UI references, audit documents, HTML/CSS captures, and private game-data export.
-- Removed game-specific Android screens, account/network/domain features, progression calculators, bundled game assets, legacy Room schema snapshots, and their tests.
-- Retained the Android build/signing/CI foundation, AI provider configuration, Android Keystore credential storage, provider transports, generic context compiler, tool runtime, and agent orchestrator. Replaced the old game/reference palettes and dense UI tokens with a neutral Irminsul Material 3 theme.
-- Replaced game-specific assistant context categories with profile, memory, knowledge, projects, tasks, decisions, external sources, and deterministic results.
-- Added a new Irminsul navigation shell for Home, Assistant, Memory, Knowledge, Projects, and Agents.
-- Added a one-time on-device cleanup for the old game database, account preferences, HoYoLAB credential preferences, and its Keystore alias. Assistant provider settings and credentials are explicitly preserved.
-- Kept the current Android application ID and signing configuration to preserve installation continuity.
-
-**Current evidence:** The active branch contains the new shell and generic assistant foundation. The cleanup has an Android instrumentation test. The latest source commit is awaiting CI. No physical-device verification is claimed.
+**Not yet implemented:** Durable memory records, provenance and revision history, local search, export/restore, knowledge relationships, connected conversation workflow, project/task persistence, agent execution, and automations.
 
 **Exit criteria:**
-- [x] Active product documentation describes Irminsul's new purpose.
-- [x] Game-specific reference documents and private game-data exports are removed from the active product tree.
-- [x] Game-specific source, tests, and bundled assets are removed from the active source tree.
-- [x] Reusable Android, AI provider, security, build, and CI foundations are retained.
-- [x] One-time cleanup for old on-device game data is implemented with a test.
-- [ ] New foundation passes CI, including unit tests, Android instrumentation, lint, and Debug APK/signature checks.
-- [ ] New build is installed and checked on the physical Android device.
+- [ ] Current Android foundation passes required CI checks.
+- [ ] Debug APK builds and signing/package checks pass.
+- [ ] App installs and starts on the physical Android device.
+- [ ] Initial architecture and persistence boundaries are documented and tested.
 
 ## Next milestone
 
-**Milestone 1 — Irminsul Android foundation.**
+**Milestone 1 — Durable memory foundation.**
 
-Complete CI and physical-device verification. Then establish the new app architecture and implement the first durable memory slice: typed records, provenance, revisions, local persistence, search, export, and restore.
+Implement a small complete memory slice: typed records, provenance, revisions, local persistence, retrieval, and export/restore. Define observable acceptance criteria before implementation.
 
 ## Verification rules
 
@@ -65,4 +49,4 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Group related implementation, corrections, and tests.
 - Do not create one for every commit, PR, CI attempt, or documentation edit.
 - Keep active work near the top and historical records concise.
-- Do not restore the former product milestone history to this active progress record. It remains available in the archived Git baseline.
+- Preserve the engineering discipline and workflow defined in AGENTS.md.
