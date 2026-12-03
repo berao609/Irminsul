@@ -23,7 +23,7 @@
 - Replaced README, engineering contract, product specification, and progress record.
 - Removed legacy UI references, audit documents, HTML/CSS captures, and the private account export.
 - Removed legacy Android screens, account/network/domain features, progression calculators, bundled datasets, old Room schema snapshots, and their tests.
-- Retained the Android build/signing/CI foundation, AI provider configuration, Android Keystore credential storage, provider transports, generic context compiler, tool runtime, and agent orchestrator. Replaced the old game/reference palettes and dense UI tokens with a neutral Irminsul Material 3 theme.
+- Retained the Android build/signing/CI foundation, AI provider configuration, Android Keystore credential storage, provider transports, generic context compiler, tool runtime, and agent orchestrator. Replaced the legacy reference palettes and dense UI tokens with a neutral Irminsul Material 3 theme.
 - Replaced product-specific assistant context categories with profile, memory, knowledge, projects, tasks, decisions, external sources, and deterministic results.
 - Added a new Irminsul navigation shell for Home, Assistant, Memory, Knowledge, Projects, and Agents.
 - Added a one-time on-device cleanup for the old database, account preferences, legacy service credentials, and its Keystore alias. Assistant provider settings and credentials are explicitly preserved.
