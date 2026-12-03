@@ -7,10 +7,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.core.view.WindowInsetsControllerCompat
 
 @Composable
-internal fun CodexSystemBars(
-    window: Window,
-    view: View
-) {
+internal fun IrminsulSystemBars(window: Window, view: View) {
     SideEffect {
         val controller = WindowInsetsControllerCompat(window, view)
         controller.isAppearanceLightStatusBars = true

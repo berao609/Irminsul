@@ -16,7 +16,7 @@ import com.irminsul.codex.integration.assistant.AssistantProviderSettingsReposit
 import com.irminsul.codex.integration.assistant.AssistantProviderSettingsStore
 import com.irminsul.codex.integration.migration.LegacyGameDataCleanup
 import com.irminsul.codex.integration.security.AssistantProviderCredentialStore
-import com.irminsul.codex.presentation.CodexAppTheme
+import com.irminsul.codex.presentation.IrminsulTheme
 import com.irminsul.codex.presentation.IrminsulScreen
 import com.irminsul.codex.presentation.IrminsulStartupScreen
 import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val view = LocalView.current
-            CodexAppTheme(window = window, view = view) {
+            IrminsulTheme(window = window, view = view) {
                 var settingsViewModel by remember {
                     mutableStateOf<AssistantProviderSettingsViewModel?>(null)
                 }
