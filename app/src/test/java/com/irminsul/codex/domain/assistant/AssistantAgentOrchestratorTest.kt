@@ -16,7 +16,7 @@ class AssistantAgentOrchestratorTest {
                 AssistantTransportFinishReason.TOOL_CALLS
             ),
             success(
-                AssistantConversationMessage.Assistant(text = "The calculator selection is ready."),
+                AssistantConversationMessage.Assistant(text = "The project workspace is ready."),
                 AssistantTransportFinishReason.COMPLETED
             )
         )

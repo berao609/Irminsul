@@ -12,7 +12,7 @@ class AssistantTransportContractTest {
         val user = AssistantConversationMessage.User("Help me plan an upgrade.")
         val assistantText = AssistantConversationMessage.Assistant(text = "I can help.")
         val assistantCall = AssistantConversationMessage.Assistant(
-            toolCalls = listOf(AssistantToolCall("call-1", "calculator.clear_selection", objectValue()))
+            toolCalls = listOf(AssistantToolCall("call-1", "memory.create_note", objectValue()))
         )
 
         assertEquals("Help me plan an upgrade.", user.text)
@@ -74,8 +74,8 @@ class AssistantTransportContractTest {
             )
         }
         val definition = AssistantToolDefinition(
-            id = "calculator.clear_selection",
-            description = "Clear calculator selection.",
+            id = "memory.create_note",
+            description = "Create a memory note.",
             parameters = emptyList(),
             risk = AssistantToolRisk.REVERSIBLE
         )
@@ -88,13 +88,13 @@ class AssistantTransportContractTest {
                 toolCallMessage,
                 AssistantConversationMessage.ToolResult(
                     "call-1",
-                    "calculator.clear_selection",
+                    "memory.create_note",
                     AssistantToolDispatchResult(
                         status = AssistantToolDispatchStatus.SUCCESS,
                         message = "Done",
                         trace = AssistantToolExecutionTrace(
                             callId = "call-1",
-                            toolId = "calculator.clear_selection",
+                            toolId = "memory.create_note",
                             status = AssistantToolDispatchStatus.SUCCESS,
                             completedAt = Instant.parse("2026-12-01T12:00:00Z")
                         )
@@ -123,16 +123,16 @@ class AssistantTransportContractTest {
             message = "Done",
             trace = AssistantToolExecutionTrace(
                 callId = "call-1",
-                toolId = "calculator.clear_selection",
+                toolId = "memory.create_note",
                 status = AssistantToolDispatchStatus.SUCCESS,
                 completedAt = Instant.parse("2026-12-01T12:00:00Z")
             ),
             output = null
         )
-        val valid = AssistantConversationMessage.ToolResult("call-1", "calculator.clear_selection", dispatch)
+        val valid = AssistantConversationMessage.ToolResult("call-1", "memory.create_note", dispatch)
         assertEquals("call-1", valid.callId)
         expectIllegalArgument {
-            AssistantConversationMessage.ToolResult("call-2", "calculator.clear_selection", dispatch)
+            AssistantConversationMessage.ToolResult("call-2", "memory.create_note", dispatch)
         }
     }
 
@@ -150,7 +150,7 @@ class AssistantTransportContractTest {
     }
 
     private fun toolCall(id: String) =
-        AssistantToolCall(id, "calculator.clear_selection", objectValue())
+        AssistantToolCall(id, "memory.create_note", objectValue())
 
     private fun objectValue() = StructuredData.ObjectValue(emptyMap())
 

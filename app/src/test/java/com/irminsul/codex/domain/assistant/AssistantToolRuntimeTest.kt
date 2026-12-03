@@ -124,7 +124,7 @@ class AssistantToolRuntimeTest {
             risk = AssistantToolRisk.CONSEQUENTIAL,
             handler = object : TestHandler() {
                 override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
-                    "Change the selected character to ID 7."
+                    "Change the project priority to high."
 
                 override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
                     executions++
@@ -134,7 +134,7 @@ class AssistantToolRuntimeTest {
         ).dispatch(call(), allowedPolicy())
 
         assertEquals(AssistantToolDispatchStatus.CONFIRMATION_REQUIRED, result.status)
-        assertEquals("Change the selected character to ID 7.", result.confirmationSummary)
+        assertEquals("Change the project priority to high.", result.confirmationSummary)
         assertEquals(0, executions)
     }
 
