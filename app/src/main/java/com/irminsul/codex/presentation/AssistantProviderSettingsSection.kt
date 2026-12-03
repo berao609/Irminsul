@@ -42,7 +42,7 @@ fun AssistantProviderSettingsSection(viewModel: AssistantProviderSettingsViewMod
         ) {
             Text("AI provider", style = MaterialTheme.typography.titleMedium)
             Text(
-                "OpenAI-compatible endpoint. The API key is encrypted with Android Keystore and is never included in assistant context.",
+                "Configure a supported AI provider. The API key is encrypted with Android Keystore and is never included in assistant context.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -87,11 +87,11 @@ fun AssistantProviderSettingsSection(viewModel: AssistantProviderSettingsViewMod
             )
             Text("Before enabling AI, review what leaves this device:", style = MaterialTheme.typography.labelLarge)
             Text(
-                "When you invoke the assistant, your message and the selected feature context may be sent to the configured provider for processing. Context can include relevant character/build details, lineup selections, calculator targets, calculated material requirements, and other requested account facts. Only context needed for the active request should be included.",
+                "When you invoke the assistant, your message and selected context may be sent to the configured provider for processing. Irminsul must send only the information required for the active request.",
                 style = MaterialTheme.typography.bodySmall
             )
             Text(
-                "The provider processes this data under its own privacy policy and retention terms. Irminsul Codex does not control provider-side processing or retention. HoYoLAB cookies, session credentials, and API keys are not sent as prompt context.",
+                "The provider processes this data under its own privacy policy and retention terms. Irminsul does not control provider-side processing or retention. HoYoLAB cookies, session credentials, and API keys are not sent as prompt context.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
