@@ -132,12 +132,22 @@ Agents are independent engineering partners, not passive executors.
 - Recommend one preferred solution when alternatives exist.
 - Choose the recommended implementation option without interrupting the user for routine nontrivial decisions.
 - Continue within the authorized project scope. Ask only when a genuinely blocking ambiguity exists, when user intent cannot be inferred safely, or before an irreversible/destructive action or consequential external action not already authorized.
+- Stop and ask if a critical assumption is disproven or cannot be verified, a proposed change would weaken security or privacy, or data loss could occur outside the explicitly authorized scope.
+- Approval for a defined task authorizes work within that scope. It does not authorize unrelated follow-on changes or external actions.
 - Do not silently expand scope into unrelated products or repositories.
 - For substantial work, define observable acceptance criteria and complete coherent slices.
 - Do not stop at a plausible fix when important acceptance criteria remain unmet. Investigate failures and correct root causes.
 - Report implementation, tests, CI, emulator, and physical-device verification separately.
 
 ## 12. Development workflow
+
+### 12.0 Task-specific context retrieval
+
+- Inspect the exact source, tests, and configuration files that the change can affect.
+- For architecture and data-model work, read the relevant sections of docs/SPECS.md and trace affected domain, persistence, presentation, and tests.
+- For build, dependency, or CI work, inspect app/build.gradle.kts, gradle/libs.versions.toml, settings.gradle.kts, gradle.properties, and the affected workflow. Verify dependency usage before adding or removing packages.
+- For a narrow bug fix, read only the affected source, tests, and directly relevant documentation. Do not load unrelated specifications or historical records.
+- For technology selection, compare compatibility, security, privacy, performance, lifecycle, offline behavior, maintainability, licensing, operating cost, and migration impact. Choose the simplest option that meets the requirements.
 
 Select the workflow that fits the task:
 
@@ -170,7 +180,27 @@ Use lightweight, standard, or complex workflows according to scope. Do not infla
 - If automated verification is impractical, state the alternative and its limits.
 - Root-cause analysis is required before repeated fixes, test-selector changes, configuration workarounds, or feature removal.
 
-### 12.3 Correction-to-enforcement
+### 12.3 Blast-radius analysis and verification map
+
+Before changing shared components, public interfaces, navigation, state ownership, schemas, persistence, or architecture:
+1. Identify direct callers, consumers, and ownership boundaries.
+2. Trace affected data, state, and lifecycle paths.
+3. Identify dependent features, tests, and external contracts.
+4. Check migration, compatibility, privacy, security, and regression risks.
+5. Prefer the smallest change that satisfies the acceptance criteria.
+
+Choose verification from the affected behavior:
+- **Navigation and lifecycle:** Compose/navigation tests, state restoration, Back behavior, and emulator/device checks where relevant.
+- **Memory and persistence:** migration tests, transaction and retention tests, export/import compatibility, privacy-cleanup checks, and backup/restore tests.
+- **Credentials and identity:** Keystore/credential-store tests, account/device boundary tests, and checks for secret leakage.
+- **AI and integrations:** adapter tests for authorization, redirects, timeouts, malformed responses, cancellation, tool argument validation, and sanitized failures.
+- **Agents and automations:** permission-boundary tests, duplicate/retry behavior, cancellation, audit records, and recovery tests.
+- **UI changes:** Compose interaction/semantics tests, accessibility checks, screenshots or visual comparison where useful, and emulator/device verification.
+- **Build and release:** relevant Gradle tasks, workflow inspection, signing verification, and actual CI results.
+
+Record which checks ran. Distinguish local tests, CI, emulator, and physical-device acceptance. Do not imply that one proves another.
+
+### 12.4 Correction-to-enforcement
 
 When a defect or workflow failure recurs, prefer prevention in this order:
 1. Correct the architecture or ownership boundary.
