@@ -82,7 +82,7 @@ class OpenAiCompatibleAssistantTransportTest {
         assertEquals("test-model", body.getString("model"))
         assertEquals(2, body.getJSONArray("messages").length())
         assertEquals("system", body.getJSONArray("messages").getJSONObject(0).getString("role"))
-        assertTrue(body.getJSONArray("messages").getJSONObject(0).getString("content").contains("character_level"))
+        assertTrue(body.getJSONArray("messages").getJSONObject(0).getString("content").contains("profile_record_count"))
         assertEquals("function", body.getJSONArray("tools").getJSONObject(0).getString("type"))
         assertEquals("tool_0", body.getJSONArray("tools").getJSONObject(0).getJSONObject("function").getString("name"))
     }
