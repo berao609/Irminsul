@@ -5,7 +5,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="Irminsul Codex"
+        android:label="Irminsul"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
