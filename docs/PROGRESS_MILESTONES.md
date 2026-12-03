@@ -1,128 +1,57 @@
-# Irminsul Codex Progress Milestones
+# Irminsul Progress Milestones
 
-**Purpose:** Record meaningful development outcomes and their verification. This is the only current progress authority.
+**Purpose:** Track meaningful progress and verification for the current Irminsul product. This record has been reset to zero as part of the product transition.
 
-**Document ownership**
-- `AGENTS.md`: repository rules and engineering workflow.
-- `docs/SPECS.md`: product direction, architecture, and domain contracts.
-- `docs/Irminsul Codex UI Design Instructions.md`: UI design and batch acceptance.
-- GitHub: source diffs, commits, PRs, CI logs, and artifacts.
-- Dedicated plans and audits: detailed evidence for their own initiatives. They do not override this progress record.
+## Milestone 0 — Product reset and direction
 
-A plan is not implementation. A source change is not a passing test. CI is not physical-device acceptance.
+**Status:** In progress.
 
-## Current state
+**Outcome:** Retire the former game-specific account/progression product direction. Irminsul is now an Android-first personal AI system with durable memory, connected knowledge, projects, agents, automations, and integrations.
 
-| Area | Verified state |
-|---|---|
-| Main | `e307e7c55168f61844ce1365bf1b2f3e0049175d` (`feat: prioritize roster rarity and character level`); Build #1853 (run `46811424474`) and CodeQL #383 (run `46811424435`) passed. |
-| UI modernization | Phase 1 (Reference and Design-System Reconstruction) and Phase 2 (Application Shell and Navigation) complete. Phase 3 (Core Experience: Home, Account, and Visuals) is next. |
-| Agent Reliability | Phase 3 remains paused; do not resume automatically. |
-| Physical-device acceptance | Not yet confirmed. CI/emulator results are separate; no physical-device acceptance is claimed. |
+**Agreed direction:**
+- Product name remains **Irminsul**.
+- Android is the primary interface.
+- Deployment starts hybrid and moves toward self-hosting gradually.
+- Memory and knowledge remain user-owned, exportable, and independent of model providers.
+- AI providers and external integrations remain replaceable.
+- The phone is not an always-on backend host.
+- Preserve coding discipline, security, root-cause analysis, CI-first verification, and evidence-based reporting.
 
+**Preservation:** The former product baseline is preserved on branch archive/genshin-codex-final-baseline-2026-12-04. Git history is not rewritten.
 
-## Status and evidence rules
+**Current evidence:** The repository identity is berao609/Irminsul; default branch is main. The previous product code and data have not yet been fully removed. The current application ID and signing configuration remain unchanged during this transition.
 
-Use the smallest status that accurately describes the result:
+**Exit criteria:**
+- [ ] Active product documentation describes Irminsul's new purpose.
+- [ ] Game-specific reference documents and private game-data exports are removed from the active product tree.
+- [ ] Source, tests, resources, dependencies, and workflows are audited for obsolete product coupling.
+- [ ] Reusable Android, persistence, security, networking, testing, and CI foundations are identified.
+- [ ] Game-specific implementation is retired in controlled, tested changes.
+- [ ] New foundation builds and passes the applicable CI checks.
 
-- **Planned:** approved scope; implementation not started.
-- **In progress:** work or acceptance remains open.
+## Next milestone
+
+**Milestone 1 — Repository and Android foundation.**
+
+Audit the current implementation. Identify reusable infrastructure and obsolete product code. Establish the new app structure and shell without weakening existing persistence, security, signing, or CI safeguards.
+
+## Verification rules
+
+Use the smallest accurate status:
+- **Planned:** scope is defined; work has not started.
+- **In progress:** implementation or acceptance remains open.
 - **Implemented:** source is committed; verification is incomplete.
 - **CI-verified:** applicable automated checks passed.
 - **Device-verified:** the user confirmed the relevant physical-device test.
 - **Completed:** all defined acceptance gates are satisfied.
-- **Paused / Blocked / Superseded:** state the reason and what may resume it.
+- **Paused / Blocked:** state the reason and the condition to resume.
 
-For active work, record the relevant commit, PR, CI run, test groups, artifact, device result, and remaining action. Keep historical records compact. Preserve important failures and corrections when they explain a root cause or regression. Do not list every failed intermediate run when a concise failure sequence is enough.
+A plan is not implementation. A source change is not a passing test. CI/emulator results are not physical-device acceptance. Record commit SHAs, CI runs, tests, artifacts, device results, and remaining actions only when verified.
 
-## Consolidated development history
-
-The ranges in the first column preserve the original milestone identifiers. Each row is one consolidated milestone record. Small steps that contributed to one outcome are grouped; independently meaningful features and decisions remain separate.
-
-| Source milestone(s) | Outcome | Verification and important qualification |
-|---|---|---|
-| **001 — Daily Note data reliability** | Added strict parsing and preserved missing, null, malformed, zero, and false as distinct states. | CI #56 passed; commit `d692a8c3f69cb445ed770abfdaa7402a66cccdd3`. User reported the app worked. Device testing did not cover every parser edge case. |
-| **002 — HoYoLAB HTTP response handling** | Unified GET/POST response handling; exposed HTTP, empty-body, malformed-JSON, and API failures. | CI #59 passed; commit `a9687fa0054730d8275faf38722c366d7ea7564f`. |
-| **003 — Partial account export resilience** | Isolated section and character-detail batch failures; added overall and per-section status. | CI #63 passed; commit `ab45853b9660494e3a399d6121a87311632f6009`. |
-| **004 — Export fidelity and versioning** | Preserved supplied nested fields, nulls, arrays, URLs, and stat metadata; introduced export format v1. | CI #73 passed; commit `19c229aa964cf4a6384696066a8172fc88c0771a`. Physical inspection confirmed a valid selected-section export, not a complete raw API archive. |
-| **005 — Debug build versioning** | Added unique CI Debug version overrides while keeping official Release versioning independent. | Commits `6349a79daa009952cdbd46271d100125a6b11d2d`, `9c1f5a172ba656ed87f6ab0da36703e33d77c88`. User confirmed in-place Debug update. Debug and Release signing keys differ. |
-| **006 — Export retrieval reliability and provenance** | Added response/container validation, required-section rules, cancellation propagation, per-section provenance, and raw character source preservation. | CI #94 passed on `ddf230bbd6d1a686237c25479c962dfa98e69e2a`. Device export inspected; historical freshness across exports was not established. |
-| **007 — Unified account model and typed character data** | Added account/snapshot/section models, profile and endgame mapping, raw account-card/character sources, typed character/equipment models, equipment integrity, build validation, stat reconciliation, and FightProp classification. | CI #99 (`83cdb9ae3c457890a31533f9e8f92b95a98b6ca7`), #104 (`c7866f9f5556074b9a85c9a1420f7ba0aa0c6cc6`), and #109 (`d05af627821d3e4e0e69456bf8d787cd6fcf8a2b`) passed. Validation commits: M011 `d7529dd889ecb99dc209801a7c421ef52e5bcbf9`; M012 `d999eeb4591cff36344051b67c67dd329882102b`; stat-rounding correction `5c1017b6439633b32a6ce66e99491dfe333077d2`; classification correction `0fe078c645dc689203245e245b86edf6cede7dd8`. Unknown source fields remain explicit; no UI or Room integration was implied. |
-| **008 — Snapshot completeness and freshness** | Added payload/metadata consistency, FRESH/STALE/UNKNOWN/INVALID_TIMESTAMP assessment, and last-successful-payload provenance. | CI #128, #131, documentation #132, and #134–135 passed. Implementation commit `e5b4be8c9007cc5e8ee6aeb26ae6110dcee283be`. |
-| **009 — Repository, ViewModel, and Room foundation** | Added account repository boundaries, AccountViewModel export state, exact raw JSON document save, and transactional Room snapshot persistence with schema/migration coverage. | CI #138 and #140 passed; Room unit/instrumentation, Debug CI, and physical-device verification were confirmed on 2026-11-25. |
-| **010 — Character assessment foundation** | Added availability-aware build findings, account summaries, explainable stat findings, and unified assessment with completeness evidence. | CI #155 passed on `495488f7f4438615205a02a090c4d9da2083c79b`; #165–175 passed after constructor/test corrections. Domain foundation only. |
-| **011 — Recommendations and account confidence** | Added evidence-backed recommendations, goal-aware ordering, roster/equipment gap analysis, unified overview, and data-confidence reporting. | CI #181–209 passed. Intermediate failures #207–208 were corrected. Missing data is not treated as a confirmed defect. |
-| **012 — Intelligence pipeline and stat tolerance** | Connected deterministic assessment/recommendations into an application pipeline and adjusted stat mismatch tolerance for source rounding. | CI #216 passed on `885481a1d5a0938cfe7778fa02f5973b9cfd310e`; #219–221 and #233–234 passed. |
-| **013 — Primary navigation and appearance** | Added Home/Visuals/AI/Info navigation, consolidated analysis into Visuals, and introduced edge-to-edge Light/Dark appearance. | CI #236–245 passed after correction. Device verification was not recorded for every screen at that stage. |
-| **014 — Analysis UX and Character Showcase foundation** | Removed duplicate Analyze action, exposed full recommendations, added player-friendly cards, and introduced roster/profile/weapon views. | CI #249 and #264/#266 passed; user confirmed device tests for #037, #039, and #040. M038's original record did not establish full CI/device verification. |
-| **015 — Analysis semantics and artifact state** | Removed misleading analysis modes that only reordered the same findings; treated unequipped artifacts as a valid state. | CI and physical-device checks passed; user confirmed both changes. |
-| **016 — Account-relative investment and game-knowledge contracts** | Defined account-first investment requirements, source validation, versioned knowledge and shortlist contracts, account-input evidence boundaries, character capability claims, and roster coverage states. | Documentation and domain CI passed. No automated external ingestion, combat synergy score, investment ranking, or AI workflow was authorized by these milestones. KQM/Prydwen remain link-only under the reviewed permissions. |
-| **017 — Upgrade-cost governance and deterministic aggregation** | Defined versioned source-attributed cost records, trusted-use gates, exact contiguous-segment aggregation, checked arithmetic, and explicit inventory semantics. | CI and documentation checks passed. No source was approved for automated bulk ingestion or bundled production cost redistribution. |
-| **018 — Planner, navigation, lineup, and local restoration** | Added manual Materials Planner UI, streamlined Home/Visuals/Account navigation with AI entry shell, four-character lineup sandbox, and startup restoration of UID-matched Room analysis. | CI #376 (Debug artifact produced), #384, and #402 passed; user confirmed device tests for navigation and lineup. M056 startup restoration was CI-verified and user-confirmed. Planner quantities were manual/unverified; lineup is not a combat simulator. |
-| **019 — Persistence, calculator, credentials, and export integrity** | Added chunked snapshot persistence/migration, candidate progression calculator foundation, AES-GCM credential protection with Room migration tests, and truthful JSON save-result handling. | M057 schema CI #432 failed; correction commit `50c5f981b14e9940599a80f5f981c7aee188762a` was recorded, but final verification was not established there. M058 #435/#436 failed compilation from duplicate calculator types; #468 failed a fixture expectation; correction `f404f723772f42081ec8c947d146e3dfb7ce2aa4` and parser checks #469/#470 passed. Candidate data only. M059 CI #521/#522 and user device checks passed. M060 #526–530 included intermediate failures; final CI #530 passed and user confirmed save-result UX. |
-| **020 — CPU-bound account processing** | Moved export mapping, analysis, and Room JSON chunk work to an injected CPU dispatcher. | CI #541/#542 passed. Device verification was pending. |
-| **021 — Chronicle renderer correction** | Replaced generic recursive payload rendering with allowlisted account/mode summaries and named region cards. | Initial renderer approach was rejected by the user; #550 failed compilation. Corrective source work was recorded, but fresh CI/device verification was not established in the original entry. No performance gain is claimed. |
-| **022 — Release unit-test gate** | Added JVM tests before Release signing and publication. | Release workflow checks passed. Tagged release publication was not run. |
-| **023 — Lazy Character Showcase roster** | Replaced eager roster rendering with LazyVerticalGrid, stable keys, bounded viewport, and memoized filtering/sorting. | CI #557 and user device test passed. No benchmark was recorded. Later direction removed rarity and user-controlled sorting; newest-first release order remains. |
-| **024 — Presentation extraction: Chronicle, Lineup, Character, Planner** | Extracted major feature presentation from the root screen while retaining state ownership and feature behavior. | Character extraction CI #581 and device checklist passed. Lineup device checklist passed on 2026-11-27. M066/M069 individual CI/device closeouts were not consistently recorded; no behavior change was intended. |
-| **025 — Candidate progression calculators** | Added candidate character/weapon ascension and EXP cost calculations, including level-cap and cross-ascension handling. | Candidate data only. #601/#602 exposed character EXP rounding errors; corrected implementation passed #603 (310 tests). #605 and #612/#613 were recorded as running. #615–617 were also running; #692 later passed a regression suite after fixture correction, not every earlier integration check. |
-| **026 — Offline candidate catalogue and calculator integration** | Bundled 126 English Genshin-DB 7.2 character records (122 with talent payloads); integrated automatic character material preview and moved calculator to Tools. | CI #691 failed a fixture expectation; correction `18b293ad4de5ab26dadae8121bf5c45d61abe65d`; #692 passed 375 unit tests and Debug build/schema/signature/artifact checks. M077 docs #713 and build #714 passed. User confirmed M078 calculator relocation. Data remains candidate; Traveler talent records are incomplete. |
-| **027 — Home/dashboard/navigation presentation extraction** | Extracted dashboard metrics, bottom navigation, Visual Dashboard, Home Daily Note, and export presentation; removed the Home coverage panel. | M079 user reported CI #727 and device checklist passed (artifact details not independently recorded). M080 CI #738 and device test passed. M081 CI #745 passed; device check pending. M082 #752 and M083–084 #756/#767 passed with user-confirmed device checks. No performance claims. |
-| **028 — Sign-in, Lineup, Account Settings, AI sheet extraction** | Simplified first-run sign-in, moved Lineup into Tools, and extracted Account Settings and AI sheet presentation. | M085 CI #774 and M086 #778 passed; user confirmed device checks. Separate closeout evidence for M087–088 was not recorded. AI sheet is a shell, not provider integration. |
-| **029 — Home, Tools, and Visuals destination extraction** | Extracted destination compositions and corrected Home/Tools integration issues. | #799 exposed an Instant/String mismatch; #800 passed after correction. #801 exposed a missing import; #805 passed after correction. Individual device verification remained unrecorded. |
-| **030 — Shared feedback and destination/theme extraction** | Extracted shared screen feedback, Home and Account compositions, header, theme colors/system bars, and app theme. | CI #811–812, #815–816, #819–823, and #845 passed. User confirmed device checks for shared feedback, Home, Account, and theme changes; no separate header CI result was recorded. |
-| **031 — Root screen and agent context retrieval** | Extracted CodexScreen from MainActivity and replaced blanket context loading with task-specific retrieval. | CI #852 passed for root-screen extraction; device check pending. M099 static review was recorded; CI/read-back verification remained pending. No product behavior changed in M099. |
-| **032 — UI Revamp design system and Home** | Established Archival Gold Light/Dark palettes and rebuilt Home; added profile identity and Parametric Transformer presentation. | M100–101 were later grouped as completed in M115, but individual run/device evidence was not identified. M102 commit `c062890bbc857ae789a29871fa96a4eba8d243b7`; CI #875 passed; device check pending in its original record. |
-| **033 — Visuals and reference-fidelity correction** | Rebuilt Visuals and corrected reference-alignment gaps. | #877 failed on a missing dp import; #878 passed on `e74f2c1ff7360444415ef097dd4b3f50264e6888` (Debug artifact 15198589056). PR #6 corrected grouping assertion failure #880. Device acceptance was partial, not complete. |
-| **034 — Expanded Battle Chronicle coverage** | Added source-backed Stygian summary and Chronicle coverage using existing payloads; avoided duplicate network calls. | PRs #7/#8 and CI #883/#884 passed. User confirmed initial Abyss, Theater, and Stygian visibility; detailed field completeness was not fully device-verified. |
-| **035 — Visuals navigation and Android platform modernization** | Added nested Visuals routes and system Back behavior; introduced Lucide icons; aligned AGP 9.3.1, Gradle 9.7.0, Kotlin 2.4.21, KSP 2.3.12, compileSdk 37.1, targetSdk 36, minSdk 26, JVM 11. | PR #13 and CI #929 passed; user confirmed device testing. Earlier #915 failed Room instrumentation (AbstractMethodError), #918/#920 used obsolete SDK/emulator package IDs, and #926 failed JVM target alignment; all were corrected before integration. Feature-branch commit `bec6f3b95326251d04bc90b7e093f0c3439f729e`. |
-| **036 — Chronicle detail presentation** | Added source-backed Abyss floor/chamber, lineup, Theater round, and performance details; made endgame cards consistently expanded. Stygian remains summary-only where source fields are limited. | PR #14; CI #943 and #968 passed. User confirmed device testing, including Abyss cycle selection. |
-| **037 — World Exploration hierarchy** | Added source-backed region hierarchy, emblems/fallbacks, and corrections for Natlan, Nod-Krai, Enkanomiya, and Fontaine. | PR #15; CI #1020 passed; user confirmed device testing. No synthetic asset URLs or invented artwork. |
-| **038 — Multi-channel data ownership and Batch 8** | Separated portable account export, private Daily Note/profile data, and visual asset loading. Added private Room cache, migration v2→v3, stale-value retention, and explicit JSON export flow. | PR #16 head `cfcef7066525568f473e20cbc3aac287fa097005`; CI #1043–1045 passed initial slices and #1050 passed lint, unit tests, Room instrumentation, APK/schema/signature/artifact checks. Schema v3 committed at `app/schemas/com.irminsul.codex.data.local.IrminsulDatabase/3.json`; artifact `irminsul-codex-debug-v1.0.0-dev.1050-vc1052` (ID 15252538431). Device acceptance was not recorded. |
-| **039 — Former UI Revamp Batch 10 proposal** | Proposed Battle Chronicle and Calculator fidelity scope, now superseded by the approved whole-app HoYoLAB Experience Modernization. | No implementation was started under the former batch. Preserve historical reference audit commit `3a28d714dd9f5d44431832c52663526ca67e71cf` and its evidence limits: token coverage is not proof of runtime CSS activation. |
-| **040 — Development-record consolidation and writing standard** | Established the milestone record as progress authority, reconciled Batch 8/9 history, and adopted hybrid ASD-STE100 writing and information-economy principles. | Documentation-only milestones. Batch 9 PR #18 and CI #1308 passed; main CI #1309 passed; user confirmed device testing. Merge commit `3767c0cec575d6b9fb9fd66c2b579a0a0edcd2d4`. M115 reconciled Batches 8–9; M117 recorded the writing/documentation rules. These are grouped to avoid separate milestone numbers for documentation maintenance. |
-| **041 — Agent Reliability Phase 2 architecture and enforcement** | Moved Daily Note/profile orchestration, UID/settings and SAF document writing, calculator catalogue/calculation/inventory, weapon passive lookup, and theme settings behind appropriate ViewModel/data boundaries. Added executable ArchitectureBoundaryTest. | M118 commit `9afee6b989467065cf7b7fb021bc8e0250078260`; push/PR CI #1431 passed. M119 head `7c94564be043e30af1b5c64e61e92da92f5be44a`; CI #1487/#1488 passed Lint, unit tests, Room instrumentation (PR), APK/schema/signature/artifact checks. CodeQL #22 failed because autobuild invoked `:app:validateSigningRelease` without Release signing; later reconciled PR #19 CodeQL #138 passed. M120 head `05b473b54f5aabfb619d807e322f170d69eef947`; Build #1527 and CodeQL #56 passed. PR #19 merged at `c0c2bc5a4ae00e76aaca691de4668c485d897f1b`; reconciled Build #1609 and CodeQL #138 passed. No physical-device test is claimed. Phase 2 is complete. |
-| **042 — Phase 3 Compose instrumentation foundation** | Added Compose tests for bottom navigation, sign-in states, Home account overview, and Daily Note states. Tests use controlled state/callbacks and no live credentials/network. | Initial test-slice commit `8c2d17deed3fa563e5d58477b14a4610df324cfa`. Build #1539 (run `46354556705`) passed Lint, unit tests, Room/Compose instrumentation, APK/schema/signature/artifact checks; CodeQL #68 (run `46354556747`) passed. After PR #19 merge, Build #1609 and CodeQL #138 passed on the reconciled head. Emulator CI is not physical-device acceptance. Next target: Character Showcase roster selection and detail states. |
-
-## Active work
-
-### HoYoLAB Experience Modernization
-
-**Status:** Phase 1 and Phase 2 complete; Phase 3 is active.
-
-**Last CI-verified baseline:** `main` at `dabcd6bbbe21b8f2cabe144ddf73a0ef2fc2049b`; Build #1937 and CodeQL #467 passed. The current Home profile identity slice is committed after that baseline; its CI is pending. Build #1853 passed Android Lint, unit tests, Debug APK build, Room schema verification, signing, and artifact upload; Android 17 API 37.2 instrumentation was not run for this domain sorting/test change. The latest shell instrumentation was Build #1850 (run `46808721426`), which passed, including the 48dp navigation/header touch-target checks. CodeQL #380 passed on the same shell test commit. Builds #1851/#1852 and CodeQL #381/#382 also passed the successive shell contrast corrections. These are automated CI/emulator results, not physical-device acceptance.
-
-**Objective:** Redesign the complete experience: app shell/navigation, Home, Visuals/Battle Chronicle, Enhancement Calculator and other tools, Account, and Settings. HoYoLAB is the global visual/interaction authority; Battle Chronicle and Calculator references govern their applicable screens. Preserve useful behavior and safeguards, and replace weak workflows where justified. Native, hybrid, or WebView implementation may change only when a clear benefit is established and trade-offs are evaluated.
-
-**Locked design and product constraints:** One semantic Light/Dark theme system with System, Light, Dark, and optional Time-adaptive modes; approved Dawn/Day/Sunset/Night local-time mapping remains in UI Design Instructions §5.6. Full appearance preference and time-adaptive behavior are Phase 5 work. Distinguish reference fidelity from inferred/new design. Protect security, privacy, credentials, account isolation, data integrity, deterministic calculations, and honest data states. Do not fabricate source data, assets, or material costs. Keep Real-Time Notes on Home only. Character roster has no rarity filter or user-controlled sorting; order 5-star first, then level descending (Lv. 90 to Lv. 1), then newest-first release chronology.
-
-**Phase status:**
-1. **Reference and Design-System Reconstruction** — complete; exit gate closed. Palette, typography roles, spacing, radii, surfaces, component guidance, theme modes/mapping, reference provenance, and destination/behavior inventory are consolidated in UI Design Instructions §16 and the reference evidence document.
-2. **Application Shell and Navigation** — complete; exit gate closed for the Phase 2 scope. The four-destination navigation, independent saveable tab stacks, route restoration, shared Back behavior, contextual AI entry, nested Settings under Account, shared nested-page layout, semantic Light/Dark palettes, shared headers, typography roles, edge-to-edge system insets, and navigation styling are implemented. Focused Compose coverage verifies navigation selection, nested/full-screen navigation visibility and restoration, headings, accessible action descriptions, and 48dp touch targets. Build #1850 passed Android 17 API 37.2 instrumentation; CodeQL #380 passed. Contrast fixes passed Builds #1851/#1852 and CodeQL #381/#382. Appearance preference and time-adaptive behavior remain Phase 5 work. No physical-device acceptance is claimed.
-3. **Core Experience: Home, Account, and Visuals** — active. Reconstruct source-backed Home, Account, and Battle Chronicle surfaces; keep Real-Time Notes on Home. Begin with Home hierarchy and account/profile overview, then proceed through the remaining core surfaces.
-4. **Enhancement Calculator and Other Tools** — pending. Reconstruct calculator workflows and redesign remaining tools; retain deterministic calculations and honest catalogue coverage.
-5. **Settings and Theme Behavior** — pending. Complete settings, appearance preferences, persistence, and lifecycle-aware theme transitions.
-6. **Integration, Optimization, and Acceptance** — pending. Verify visual fidelity, functionality, accessibility, performance, reliability, security, CI, emulator, and user-confirmed physical-device acceptance separately.
-
-See `docs/Irminsul Codex UI Design Instructions.md` §16 for phase specifications and exit gates; `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md` for reference evidence and limitations; and `docs/SPECS.md` §3.24 for the product contract.
-
-**Current implementation:** Home profile identity now displays the profile nickname/avatar, UID, and server label using the cached profile values with a UID-derived server fallback. Compose coverage checks disconnected state, UID/server fallback, profile-provided identity, and the analysis action. Commits: `ef8a0bf9c91a4458b0766ff8dc64b37b7cabf916` (implementation), `950da73378852a5de153a3c230e10b1052e7a300` (instrumentation test). CI for this slice is pending; no physical-device verification is claimed.
-
-**Next action:** Continue the Home redesign audit with Daily Note and dashboard composition, then review Home state/loading/stale/error behavior against the approved design direction. Preserve source-backed values and keep Real-Time Notes on Home only.
-
-
-### Agent Reliability Phase 3
-
-**Status:** Paused; do not resume automatically.
-
-The next test target is the remaining shell-wide visual and accessibility gaps; Character Showcase roster selection and detail states are already covered by existing focused tests. Preserve the existing initiative plan for detailed scope and prior failure evidence. Phase 1 and Phase 2 are complete; do not repeat them.
 ## Maintenance
 
 - Add a milestone only for an independently meaningful product, architecture, or verification outcome.
-- Group small sequential steps, corrections, and tightly related tests under one milestone when they serve the same outcome.
-- Do not create milestones for every PR, CI attempt, documentation edit, or mechanical extraction.
-- Preserve original milestone identifiers as source ranges when consolidating history. Do not silently discard failures, decisions, or verification qualifications.
-- Keep the numbered milestone records at **90 or fewer**. If the history grows, consolidate related work rather than adding low-value entries.
-- Keep active work near the top. Move completed work into compact historical records.
-- Update this file with each meaningful implementation milestone/status change. Documentation-only maintenance does not require a new milestone.
-
+- Group related implementation, corrections, and tests.
+- Do not create one for every commit, PR, CI attempt, or documentation edit.
+- Keep active work near the top and historical records concise.
+- Do not restore the former product milestone history to this active progress record. It remains available in the archived Git baseline.
