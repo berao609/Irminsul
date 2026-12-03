@@ -69,7 +69,7 @@ class LegacyGameDataCleanupTest {
         assertEquals(
             "preserve-this-ciphertext",
             context.getSharedPreferences("irminsul_assistant_provider_credentials", Context.MODE_PRIVATE)
-                .getString("credential_openai-compatible", null)
+                .getString("provider_api_key:openai-compatible", null)
         )
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         assertFalse(keyStore.containsAlias("irminsul_hoyolab_cookie_aes_gcm_v1"))
