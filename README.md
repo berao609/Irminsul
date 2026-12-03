@@ -44,7 +44,7 @@ The current application ID and signing configuration are retained during the ini
 | Area | Current or candidate direction |
 |---|---|
 | Android | Kotlin, Jetpack Compose, MVVM, StateFlow |
-| Local persistence | Existing Room foundation; schema redesign required |
+| Local persistence | Room dependency retained for planned local storage; the Irminsul memory schema is not implemented yet |
 | Local search | SQLite FTS5 candidate |
 | Secure credentials | Android Keystore |
 | Background Android work | WorkManager for bounded jobs and synchronization |
