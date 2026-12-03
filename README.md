@@ -1,146 +1,94 @@
-# Irminsul Codex
+# Irminsul
 
-**An Android companion for Genshin Impact account analysis and progression planning.**
+**An Android-first personal AI system for memory, knowledge, projects, and intelligent workflows.**
 
-Irminsul Codex retrieves supported HoYoLAB account data, stores account snapshots locally, and uses deterministic rules to explain account state. Its long-term goal is to help players decide what to develop, what to farm, and where their account has meaningful gaps.
+Irminsul is being developed as a personal system that helps its owner capture information, build durable memory, connect knowledge, manage projects, and delegate work to AI agents and automations.
 
-Account synchronization supports the product. JSON export is optional. AI is intended to explain and explore verified account information, not replace deterministic calculations.
+The project follows a **hybrid-first, gradual self-hosting** direction. Android is the primary interface. Cloud or self-hosted services can provide orchestration, integrations, scheduled work, and long-running tasks. Local capabilities should remain useful when the network or AI provider is unavailable.
 
-## Current application
+## Product direction
 
-### Available features
+The long-term system is organized around:
 
-- **HoYoLAB account access:** embedded sign-in, credential management, and account UID/server settings.
-- **Home:** account identity, profile information, latest saved snapshot summary, Daily Note, Resin and Parametric Transformer status, and a Visual Dashboard.
-- **Account data:** selected account sections, Battle Chronicle data, and local Room snapshot persistence with startup restoration.
-- **Visuals:** character roster and detail views, equipment/stat information, account analysis, recommendations, account gaps, and data-quality summaries.
-- **Battle Chronicle:** World Exploration, Spiral Abyss, Imaginarium Theater, and source-supported Stygian Onslaught summaries/details.
-- **Tools:** character and weapon material planning, plus a four-character lineup selection sandbox.
-- **Optional JSON export:** versioned selected-section account data saved through Android's document picker.
-- **AI entry point:** a chat-style bottom sheet shell. Account settings supports an OpenAI-compatible endpoint/model, a Keystore-protected API key, and explicit data-use consent. AI responses remain inactive until the provider transport and chat workflow are implemented.
+- **Assistant:** text and voice interaction, grounded answers, and tool use.
+- **Memory:** durable personal facts, knowledge, decisions, and experiences with provenance and revision history.
+- **Knowledge:** connected entities and relationships, with a distinction between verified facts and inferred links.
+- **Projects:** goals, tasks, plans, documents, and progress.
+- **Agents:** delegated research and work with scoped permissions and auditable activity.
+- **Automations:** scheduled or condition-based workflows with clear controls and execution history.
+- **Integrations:** model providers, files, repositories, and external services through replaceable adapters.
 
-The current implementation uses four equal Home, Visuals, Tools, and Account navigation items. The AI sheet is opened from contextual app-bar actions on ordinary screens. Enhancement Calculator, the expanded character roster, World Exploration, Spiral Abyss, Imaginarium Theater, Stygian Onslaught, and Character Details use full-screen layouts with only an upper-left Back action; the bottom navigation and AI action are hidden. The shell uses a saveable independent-stack navigation model. Phase 2 of the HoYoLAB Experience Modernization has completed its shared-shell reconstruction and automated accessibility/navigation checks. Appearance preferences and Light/Dark/time-adaptive behavior remain Phase 5 work.
+These are product goals. They are not claims that every capability is implemented.
 
-### Important behavior
+## Architecture principles
 
-- Account analysis uses normalized local data and deterministic application logic.
-- Cached snapshots remain available when refresh fails.
-- Section availability, stale data, missing data, and failures must remain distinct.
-- Character and weapon material previews use candidate game data. They are not approved production cost records.
-- The lineup sandbox records character selection only. It does not calculate combat synergy, damage, rotations, or team rankings.
-- Character Showcase sorts 5-star characters before 4-star characters, then by level descending, then newest-first release chronology. It has no rarity filter or user-controlled sorting controls.
+- Native Android application as the primary interface.
+- Hybrid deployment first, with a gradual path to self-hosting.
+- User-owned, exportable memory that is independent of any model provider.
+- Replaceable AI providers and integration adapters.
+- Provenance, timestamps, confidence, and revision history for durable records.
+- Explicit distinction between verified facts, imported content, calculations, and AI inferences.
+- Offline access to cached records and bounded offline capture where practical.
+- Scoped permissions, audit logs, and explicit approval for consequential actions.
+- Automatic backups with a tested restore process.
+- No always-on server process on the Android phone.
 
-## Planned capabilities
+## Current implementation
 
-The product direction includes deeper account analytics, account-relative investment recommendations, trusted game-knowledge integration, farming and Resin optimization, pull evaluation, progression history, proactive next-step guidance, active BYOAI, and the full Account Command Center with relationship exploration.
+The repository currently contains the previous Android application foundation and product code. The transition to the new Irminsul direction is in progress. Existing components must be audited before reuse. A technology or feature is not considered part of the new product merely because it exists in the codebase.
 
-These are goals, not claims of implementation. See [docs/SPECS.md](docs/SPECS.md) for product and architecture decisions and [docs/PROGRESS_MILESTONES.md](docs/PROGRESS_MILESTONES.md) for verified progress.
+The current application ID and signing configuration are retained during the initial transition to avoid unnecessary installation and signing changes. Any later identity or data migration must have an explicit compatibility plan.
 
-## Technology
+## Technology baseline
 
-| Area | Technology |
+| Area | Current or candidate direction |
 |---|---|
-| Platform | Android |
-| Current language and UI | Kotlin, Jetpack Compose, Material 3 (current baseline; subject to evidence-based review during whole-app modernization) |
-| Networking | OkHttp |
-| Asynchronous work | Kotlin Coroutines |
-| Local persistence | Room |
-| Credential protection | AES-GCM with Android Keystore |
-| Build and CI | Gradle Wrapper, GitHub Actions |
+| Android | Kotlin, Jetpack Compose, MVVM, StateFlow |
+| Local persistence | Existing Room foundation; schema redesign required |
+| Local search | SQLite FTS5 candidate |
+| Secure credentials | Android Keystore |
+| Background Android work | WorkManager for bounded jobs and synchronization |
+| Backend | Python + FastAPI candidate |
+| Server storage | PostgreSQL candidate; local SQLite for development or self-hosted deployment |
+| AI | OpenRouter or another replaceable provider adapter initially; local models later |
+| Integrations | MCP and explicit service adapters |
+| Knowledge graph | Structured entity/relationship storage first; visualization approach to be evaluated |
 
-### Current build versions
-
-| Component | Version |
-|---|---|
-| Android Gradle Plugin | 9.3.1 |
-| Kotlin | 2.4.21 |
-| Compose BOM | 2026.11.01 |
-| KSP | 2.3.12 |
-| Compile SDK | 37.1 |
-| Target SDK | 36 |
-| Minimum SDK | 26 |
-| Gradle Wrapper | 9.7.0 |
-| JDK | 17 |
+Candidate technologies are not locked decisions. Validate current compatibility, security, licensing, maintenance, and operating cost before adoption.
 
 ## Build and run
 
-### Requirements
-
+Requirements:
 - Android Studio.
-- Android SDK Platform 37.1.
 - JDK 17.
-- Android device or emulator running API 26 or later.
+- Android SDK versions configured by the project.
+- Android device or emulator running the configured minimum API level.
 
-The repository includes the Gradle Wrapper. Do not install a separate Gradle distribution.
+Build a Debug APK from the repository root:
 
-### Build a Debug APK
-
-From the repository root:
-
-```bash
+~~~bash
 ./gradlew assembleDebug
-```
+~~~
 
 APK output:
 
-```text
+~~~text
 app/build/outputs/apk/debug/app-debug.apk
-```
-
-To run the app, open the repository in Android Studio, sync Gradle, connect a device or start an emulator, and run the `app` configuration.
-
-## Versioning and releases
-
-The official version is stored in root `version.properties`:
-
-- `VERSION_NAME`: user-facing version.
-- `VERSION_CODE`: increasing Android version code.
-
-Debug CI builds receive unique development versions. Debug builds use a persistent Debug signing key. Official Release builds use a separate Release key and the exact values in `version.properties`. Switching between Debug and Release requires uninstalling the current app first.
-
-See [RELEASE_PROCESS.md](RELEASE_PROCESS.md) for signing, secrets, versioning, and release requirements. Do not create release tags or publish releases without explicit authorization.
-
-## Account data and privacy
-
-The app stores account snapshots locally in Room. Raw account data and credentials are different data classes:
-
-- HoYoLAB credentials are protected with Android Keystore-backed encryption.
-- Credentials must not appear in logs, exports, source control, or AI prompts.
-- AI provider API keys are encrypted with Android Keystore. Provider configuration and consent are stored separately from the credential.
-- Account JSON export is optional and includes selected supported sections. It is not a complete raw HoYoLAB API archive.
-- AI context, when implemented, must contain only the minimum relevant account facts and deterministic results. Sending account context to an external provider requires user configuration and consent.
-- No mandatory Irminsul Codex cloud backend is part of the current architecture.
-
-Review [AGENTS.md](AGENTS.md) for current security and engineering requirements.
+~~~
 
 ## Project documentation
 
 | Document | Purpose |
 |---|---|
-| [AGENTS.md](AGENTS.md) | Repository identity, engineering rules, security, testing, and workflow |
-| [docs/SPECS.md](docs/SPECS.md) | Product direction, architecture, and domain contracts |
-| [docs/PROGRESS_MILESTONES.md](docs/PROGRESS_MILESTONES.md) | Consolidated development history, verification, and active work |
-| [docs/Irminsul Codex UI Design Instructions.md](docs/Irminsul%20Codex%20UI%20Design%20Instructions.md) | Whole-app HoYoLAB Experience Modernization design authority and phases |
-| [docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md](docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md) | HoYoLAB reference captures and token evidence |
-| [RELEASE_PROCESS.md](RELEASE_PROCESS.md) | Signing and release procedure |
+| [AGENTS.md](AGENTS.md) | Engineering discipline, security, testing, and workflow |
+| [docs/SPECS.md](docs/SPECS.md) | Product vision, architecture, and decisions |
+| [docs/PROGRESS_MILESTONES.md](docs/PROGRESS_MILESTONES.md) | Active milestones and verified outcomes |
+| [RELEASE_PROCESS.md](RELEASE_PROCESS.md) | Android versioning, signing, and release procedure |
 
-## Current limitations
+## Development discipline
 
-- Account data coverage depends on the fields and endpoints currently supported by HoYoLAB.
-- External game-knowledge collection and trusted community-guide ingestion are not implemented.
-- Candidate progression data is incomplete and is not approved for production-trusted cost calculations.
-- The AI sheet remains a UI shell. Provider configuration and consent are available, but no external AI requests or responses are active yet.
-- The full Account Command Center, relationship explorer, historical analytics, farming intelligence, and pull intelligence remain planned.
-- Automated Compose UI coverage is incomplete. CI and emulator results do not establish physical-device acceptance.
-
-## Contributing
-
-Keep changes focused and maintainable. Treat Kotlin/Compose as the current baseline; follow the approved whole-app modernization decision when evidence justifies a different implementation approach. Read [AGENTS.md](AGENTS.md) before modifying the repository. Record meaningful implementation and verification outcomes in [docs/PROGRESS_MILESTONES.md](docs/PROGRESS_MILESTONES.md); do not create a milestone for every commit or CI attempt.
-
-## Disclaimer
-
-Irminsul Codex is an independent, unofficial fan-made application. It is not affiliated with or endorsed by HoYoverse. Genshin Impact and related game content are trademarks and property of their respective owners.
+Read AGENTS.md before changing the repository. Use root-cause analysis, focused changes, regression tests, CI-based verification, and concise evidence-based reports. Keep the progress record limited to meaningful outcomes.
 
 ## License
 
-See [LICENSE](LICENSE) for the repository license.
+Irminsul remains licensed under GPL-3.0-or-later. See LICENSE.
