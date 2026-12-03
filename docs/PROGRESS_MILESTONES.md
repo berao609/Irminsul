@@ -4,7 +4,7 @@
 
 ## Milestone 0 — Product reset and legacy retirement
 
-**Status:** In progress; automated verification pending.
+**Status:** CI-verified; physical-device verification pending.
 
 **Outcome:** Replace the previous account/progression product with an Android-first personal AI system.
 
@@ -29,7 +29,7 @@
 - Added a one-time on-device cleanup for the old database, account preferences, legacy service credentials, and its Keystore alias. Assistant provider settings and credentials are explicitly preserved.
 - Kept the current Android application ID and signing configuration to preserve installation continuity.
 
-**Current evidence:** The active branch contains the new shell and generic assistant foundation. The cleanup has an Android instrumentation test. The latest source commit is awaiting CI. No physical-device verification is claimed.
+**Current evidence:** Main is at 65592cde. Build run 1987 passed unit tests, Android instrumentation, lint, Debug APK build, and signature verification for the current source implementation. Build run 1989 passed unit tests, lint, Debug APK build, and signature verification on the current main commit. CodeQL run 519 passed on 65592cde. No physical-device verification is claimed.
 
 **Exit criteria:**
 - [x] Active product documentation describes Irminsul's new purpose.
@@ -37,14 +37,14 @@
 - [x] Legacy source, tests, and bundled assets are removed from the active source tree.
 - [x] Reusable Android, AI provider, security, build, and CI foundations are retained.
 - [x] One-time cleanup for old on-device account data is implemented with a test.
-- [ ] New foundation passes CI, including unit tests, Android instrumentation, lint, and Debug APK/signature checks.
+- [x] New foundation passes CI, including unit tests, Android instrumentation, lint, and Debug APK/signature checks.
 - [ ] New build is installed and checked on the physical Android device.
 
 ## Next milestone
 
-**Milestone 1 — Irminsul Android foundation.**
+**Milestone 1 — Durable memory foundation.**
 
-Complete CI and physical-device verification. Then establish the new app architecture and implement the first durable memory slice: typed records, provenance, revisions, local persistence, search, export, and restore.
+The Android shell and CI baseline are ready. Physical-device verification remains outstanding. The next implementation slice is typed memory records, provenance, revisions, local persistence, search, export, and restore.
 
 ## Verification rules
 
