@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import com.irminsul.codex.domain.model.AccountProfileSummary
+import com.irminsul.codex.domain.model.GenshinServer
 
 @Composable
 fun HomeAccountOverviewSection(
@@ -80,6 +81,21 @@ fun HomeAccountOverviewSection(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val profileUid = accountProfile?.uid?.takeIf { it.isNotBlank() } ?: uid
+                    if (profileUid.isNotBlank()) {
+                        Text(
+                            text = "UID $profileUid",
+                            style = CodexTextRoles.supportingBody,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    serverLabel(accountProfile?.serverName, profileUid)?.let { server ->
+                        Text(
+                            text = server,
+                            style = CodexTextRoles.supportingBody,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
                     if (uid.isBlank()) {
                         Text(
                             text = "Connect your HoYoLAB account from Account to get started",
@@ -162,6 +178,20 @@ fun HomeAccountOverviewSection(
     }
 }
 
+private fun serverLabel(serverName: String?, uid: String): String? {
+    val source = serverName?.trim()?.takeIf { it.isNotBlank() }
+        ?: GenshinServer.fromUid(uid).takeIf { uid.isNotBlank() }
+        ?: return null
+
+    return when (source.lowercase()) {
+        "os_asia" -> "Asia Server"
+        "os_usa" -> "America Server"
+        "os_euro" -> "Europe Server"
+        "os_cht" -> "TW, HK, MO Server"
+        else -> if (source.endsWith("server", ignoreCase = true)) source else "$source Server"
+    }
+}
+
 @Composable
 private fun ProfileAvatarFallback(nickname: String?) {
     Surface(
@@ -178,4 +208,3 @@ private fun ProfileAvatarFallback(nickname: String?) {
         }
     }
 }
-
