@@ -33,7 +33,8 @@ class LegacyGameDataCleanupTest {
         database.parentFile?.mkdirs()
         database.writeText("legacy database fixture")
 
-        createLegacyCredentialKey()
+        createCredentialKey("irminsul_hoyolab_cookie_aes_gcm_v1")
+        createCredentialKey("irminsul_assistant_api_key_aes_gcm_v1_openai-compatible")
     }
 
     @After
@@ -45,11 +46,12 @@ class LegacyGameDataCleanupTest {
             "irminsul_assistant_provider_settings",
             "irminsul_assistant_provider_credentials",
             "irminsul_migration_flags"
-        ).forEach(context::deleteSharedPreferences)
+        ).forEach { name -> context.deleteSharedPreferences(name) }
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        if (keyStore.containsAlias("irminsul_hoyolab_cookie_aes_gcm_v1")) {
-            keyStore.deleteEntry("irminsul_hoyolab_cookie_aes_gcm_v1")
-        }
+        listOf(
+            "irminsul_hoyolab_cookie_aes_gcm_v1",
+            "irminsul_assistant_api_key_aes_gcm_v1_openai-compatible"
+        ).forEach { alias -> if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias) }
     }
 
     @Test
@@ -71,6 +73,7 @@ class LegacyGameDataCleanupTest {
         )
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         assertFalse(keyStore.containsAlias("irminsul_hoyolab_cookie_aes_gcm_v1"))
+        assertTrue(keyStore.containsAlias("irminsul_assistant_api_key_aes_gcm_v1_openai-compatible"))
     }
 
     @Test
@@ -84,15 +87,13 @@ class LegacyGameDataCleanupTest {
         )
     }
 
-    private fun createLegacyCredentialKey() {
+    private fun createCredentialKey(alias: String) {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        if (keyStore.containsAlias("irminsul_hoyolab_cookie_aes_gcm_v1")) {
-            keyStore.deleteEntry("irminsul_hoyolab_cookie_aes_gcm_v1")
-        }
+        if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(
             KeyGenParameterSpec.Builder(
-                "irminsul_hoyolab_cookie_aes_gcm_v1",
+                alias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
