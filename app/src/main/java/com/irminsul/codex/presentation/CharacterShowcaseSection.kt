@@ -1,5 +1,7 @@
 package com.irminsul.codex.presentation
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -20,228 +22,154 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.irminsul.codex.domain.model.CharacterSnapshot
+import com.irminsul.codex.domain.model.CharacterRosterRules
 import com.irminsul.codex.domain.model.DataValue
+import com.irminsul.codex.presentation.viewmodel.WeaponPassiveViewModel
+import com.irminsul.codex.presentation.viewmodel.weaponPassiveRequestKey
 
 @Composable
 fun CharacterShowcaseSection(
     characters: List<CharacterSnapshot>,
     selectedCharacterId: Int?,
     onCharacterSelected: (Int) -> Unit,
-    initialRosterExpanded: Boolean = false,
+    weaponPassiveViewModel: WeaponPassiveViewModel,
     showSelectedDetail: Boolean = true
 ) {
-    var rosterExpanded by remember(characters) { mutableStateOf(initialRosterExpanded) }
-    var filtersExpanded by remember { mutableStateOf(false) }
+    val playableCharacters = remember(characters) {
+        characters.filterNot { CharacterRosterRules.isExcludedCharacter(it.name) }
+    }
+    if (playableCharacters.isEmpty()) {
+        Text("No playable characters are available.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+
     var selectedElement by remember { mutableStateOf("All") }
     var selectedWeaponType by remember { mutableStateOf("All") }
 
-    val selected = characters.firstOrNull { it.id == selectedCharacterId } ?: characters.first()
-    val elements = remember(characters) {
-        listOf("All") + characters.map { it.element?.takeIf(String::isNotBlank) ?: "Unknown" }.distinct().sorted()
+    val selected = playableCharacters.firstOrNull { it.id == selectedCharacterId } ?: playableCharacters.first()
+    val elements = remember(playableCharacters) {
+        val present = playableCharacters.map { it.element?.takeIf(String::isNotBlank) ?: "Unknown" }
+            .distinct()
+        listOf("All", "Pyro", "Hydro", "Anemo", "Electro", "Dendro", "Cryo", "Geo")
+            .filter { it == "All" || present.any { value -> value.equals(it, ignoreCase = true) } } +
+            if (present.any { it == "Unknown" }) listOf("Unknown") else emptyList()
     }
-    val weaponTypes = remember(characters) {
-        listOf("All") + characters.map { it.rosterWeaponType() ?: "Unknown" }.distinct().sorted()
+    val weaponTypes = remember(playableCharacters) {
+        listOf("All") + playableCharacters.map { it.rosterWeaponType() ?: "Unknown" }.distinct().sorted()
     }
-    val filteredCharacters = remember(
-        characters,
-        selectedElement,
-        selectedWeaponType
-    ) {
-        sortCharactersByRelease(characters.filter { character ->
+    val filteredCharacters = remember(playableCharacters, selectedElement, selectedWeaponType) {
+        sortCharactersByRelease(playableCharacters.filter { character ->
             val weaponType = character.rosterWeaponType() ?: "Unknown"
             val element = character.element?.takeIf(String::isNotBlank) ?: "Unknown"
             (selectedElement == "All" || element.equals(selectedElement, ignoreCase = true)) &&
                 (selectedWeaponType == "All" || weaponType == selectedWeaponType)
         })
     }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (showSelectedDetail) CharacterShowcaseDetail(character = selected, weaponPassiveViewModel = weaponPassiveViewModel)
 
-    val hasActiveFilters = selectedElement != "All" || selectedWeaponType != "All"
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            sortCharactersByRelease(characters).forEach { character ->
-                val isSelected = character.id == selected.id
-                Column(
-                    modifier = Modifier
-                        .width(58.dp)
-                        .clickable { onCharacterSelected(character.id) }
-                        .then(if (isSelected) Modifier.background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp)) else Modifier)
-                        .padding(5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    ShowcaseArtwork(
-                        url = character.avatarIcon,
-                        description = "${character.name ?: "Character"} portrait",
-                        fallback = elementGlyph(character.element),
-                        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                elements.forEach { element ->
+                    FilterChip(
+                        selected = selectedElement.equals(element, ignoreCase = true),
+                        onClick = { selectedElement = element },
+                        label = {
+                            Text(
+                                if (element == "All") "All elements" else element,
+                                fontSize = 13.sp,
+                                maxLines = 1
+                            )
+                        },
+                        modifier = Modifier.heightIn(min = 32.dp),
+                        shape = RoundedCornerShape(50)
                     )
-                    Text(character.name ?: "Character #${character.id}", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             }
-        }
-        if (showSelectedDetail) CharacterShowcaseDetail(character = selected)
-
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Character Roster", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (rosterExpanded) "${filteredCharacters.size} of ${characters.size} characters shown"
-                    else "${characters.size} characters • Selected: ${selected.name ?: "Character #${selected.id}"}",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                IconButton(onClick = { rosterExpanded = !rosterExpanded }, modifier = Modifier.size(22.dp)) {
-                    AppIcon(
-                        if (rosterExpanded) AppIconName.EXPAND_LESS else AppIconName.EXPAND_MORE,
-                        contentDescription = if (rosterExpanded) "Collapse character roster" else "Expand character roster",
-                        modifier = Modifier.size(10.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                weaponTypes.forEach { weaponType ->
+                    FilterChip(
+                        selected = selectedWeaponType == weaponType,
+                        onClick = { selectedWeaponType = weaponType },
+                        label = {
+                            Text(
+                                if (weaponType == "All") "All weapons" else weaponType,
+                                fontSize = 12.sp,
+                                maxLines = 1
+                            )
+                        },
+                        modifier = Modifier.heightIn(min = 32.dp),
+                        shape = RoundedCornerShape(50)
                     )
                 }
             }
         }
 
-        if (rosterExpanded) {
-            IconButton(
-                onClick = { filtersExpanded = !filtersExpanded },
-                modifier = Modifier.align(Alignment.CenterHorizontally).size(22.dp)
+        if (filteredCharacters.isEmpty()) {
+            Text(
+                "No characters match these filters.",
+                modifier = Modifier.padding(vertical = 12.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            val visibleRowCount = ((filteredCharacters.size + 3) / 4).coerceAtMost(4)
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                modifier = Modifier.fillMaxWidth().heightIn(max = (visibleRowCount * 124).dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                AppIcon(
-                    if (filtersExpanded) AppIconName.EXPAND_LESS else AppIconName.EXPAND_MORE,
-                    contentDescription = if (filtersExpanded) "Hide roster filters" else "Show roster filters",
-                    modifier = Modifier.size(10.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                )
-            }
-
-            if (filtersExpanded) {
-                Column(
-                    modifier = Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text("Filter roster", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        RosterChoiceMenu("Element: $selectedElement", elements, selectedElement) { selectedElement = it }
-                        RosterChoiceMenu("Weapon: $selectedWeaponType", weaponTypes, selectedWeaponType) { selectedWeaponType = it }
-                    }
-                    if (hasActiveFilters) {
-                        TextButton(
-                            onClick = {
-                                selectedElement = "All"
-                                selectedWeaponType = "All"
-                            },
-                            modifier = Modifier.align(Alignment.End)
-                        ) { Text("Clear filters") }
-                    }
-                }
-            }
-
-            if (filteredCharacters.isEmpty()) {
-                Text(
-                    "No characters match these filters. Adjust or clear the filters.",
-                    modifier = Modifier.padding(vertical = 12.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                val visibleRowCount = ((filteredCharacters.size + 2) / 3).coerceAtMost(4)
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = (visibleRowCount * 124).dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(
-                        items = filteredCharacters,
-                        key = { character -> character.id }
-                    ) { character ->
-                        val isSelected = character.id == selected.id
-                        Card(
-                            onClick = { onCharacterSelected(character.id) },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = when {
-                                    isSelected -> MaterialTheme.colorScheme.secondaryContainer
-                                    character.rarity == 5 -> Color(0xFFFFC857).copy(alpha = 0.24f)
-                                    character.rarity == 4 -> Color(0xFFB388FF).copy(alpha = 0.24f)
-                                    else -> MaterialTheme.colorScheme.surfaceContainerLow
-                                }
-                            ),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                            shape = RoundedCornerShape(13.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(7.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                ShowcaseArtwork(
-                                    url = character.avatarIcon,
-                                    description = "${character.name ?: "Character"} portrait",
-                                    fallback = elementGlyph(character.element),
-                                    modifier = Modifier.size(66.dp)
-                                )
-                                Text(
-                                    character.name ?: "Character #${character.id}",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    "Lv. ${character.level ?: "—"} • ${character.rarity?.let { "★".repeat(it.coerceIn(1, 5)) } ?: "—"}",
-                                    fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                items(items = filteredCharacters, key = { character -> character.id }) { character ->
+                    val isSelected = character.id == selected.id
+                    Card(
+                        onClick = { onCharacterSelected(character.id) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = when {
+                                isSelected -> MaterialTheme.colorScheme.secondaryContainer
+                                character.rarity == 5 -> Color(0xFFFFC857).copy(alpha = 0.24f)
+                                character.rarity == 4 -> Color(0xFFB388FF).copy(alpha = 0.24f)
+                                else -> MaterialTheme.colorScheme.surfaceContainerLow
                             }
+                        ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        shape = RoundedCornerShape(13.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            ShowcaseArtwork(
+                                url = character.avatarIcon,
+                                description = "${character.name ?: "Character"} portrait",
+                                fallback = elementGlyph(character.element),
+                                modifier = Modifier.size(66.dp)
+                            )
+                            Text(
+                                character.name ?: "Character #${character.id}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                "Lv. ${character.level ?: "—"} • ${character.rarity?.let { "★".repeat(it.coerceIn(1, 5)) } ?: "—"}",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
-            }
-        }
-
-    }
-}
-
-@Composable
-private fun RosterChoiceMenu(
-    label: String,
-    options: List<String>,
-    selected: String,
-    onSelected: (String) -> Unit
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        FilterChip(selected = selected != "All", onClick = { expanded = true }, label = { Text(label, maxLines = 1) })
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option) },
-                    onClick = {
-                        onSelected(option)
-                        expanded = false
-                    }
-                )
             }
         }
     }
@@ -258,7 +186,7 @@ private fun CharacterSnapshot.rosterWeaponType(): String? {
 }
 
 @Composable
-internal fun CharacterShowcaseDetail(character: CharacterSnapshot) {
+internal fun CharacterShowcaseDetail(character: CharacterSnapshot, weaponPassiveViewModel: WeaponPassiveViewModel) {
     var expandedDetailKey by remember(character.id) { mutableStateOf<String?>(null) }
     fun toggleDetail(key: String) {
         expandedDetailKey = if (expandedDetailKey == key) null else key
@@ -438,11 +366,13 @@ internal fun CharacterShowcaseDetail(character: CharacterSnapshot) {
             when (val weapon = character.weapon) {
                 is DataValue.Available -> WeaponShowcaseRow(
                     weapon.value,
+                    weaponPassiveViewModel = weaponPassiveViewModel,
                     expanded = expandedDetailKey == "weapon",
                     onClick = { toggleDetail("weapon") }
                 )
                 is DataValue.Stale -> WeaponShowcaseRow(
                     weapon.value,
+                    weaponPassiveViewModel = weaponPassiveViewModel,
                     stale = true,
                     expanded = expandedDetailKey == "weapon",
                     onClick = { toggleDetail("weapon") }
@@ -540,29 +470,19 @@ private fun ShowcaseDetailSurface(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun WeaponShowcaseRow(
     weapon: com.irminsul.codex.domain.model.WeaponSnapshot,
+    weaponPassiveViewModel: WeaponPassiveViewModel,
     stale: Boolean = false,
     expanded: Boolean,
     onClick: () -> Unit
 ) {
-    val passiveKey = "${weapon.id}:${weapon.refinementLevel ?: 1}"
-    var passive by remember(passiveKey) { mutableStateOf<com.irminsul.codex.presentation.WeaponPassive?>(null) }
-    var passiveLoading by remember(passiveKey) { mutableStateOf(false) }
-    var passiveLoaded by remember(passiveKey) { mutableStateOf(false) }
+    val refinementLevel = weapon.refinementLevel ?: 1
+    val passiveKey = weaponPassiveRequestKey(weapon.id, refinementLevel)
+    val passiveStates by weaponPassiveViewModel.uiState.collectAsStateWithLifecycle()
+    val passiveState = passiveStates[passiveKey]
 
-    LaunchedEffect(expanded, passiveKey) {
-        if (expanded && !passiveLoaded && !passiveLoading) {
-            passiveLoading = true
-            try {
-                passive = withContext(Dispatchers.IO) {
-                    com.irminsul.codex.presentation.WeaponPassiveLookup.fetch(
-                        weapon.name,
-                        weapon.refinementLevel ?: 1
-                    )
-                }
-                passiveLoaded = true
-            } finally {
-                passiveLoading = false
-            }
+    LaunchedEffect(expanded, passiveKey, weapon.name) {
+        if (expanded) {
+            weaponPassiveViewModel.load(weapon.id, weapon.name, refinementLevel)
         }
     }
 
@@ -606,14 +526,14 @@ private fun WeaponShowcaseRow(
                 }
                 Text("Weapon passive", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 when {
-                    passiveLoading -> Text("Loading passive description…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    passive != null -> {
-                        passive?.name?.let { name ->
+                    passiveState?.isLoading == true -> Text("Loading passive description…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    passiveState?.passive != null -> {
+                        passiveState.passive?.name?.let { name ->
                             Text(name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                         }
-                        Text(passive!!.description, style = MaterialTheme.typography.bodySmall)
+                        Text(passiveState.passive.description, style = MaterialTheme.typography.bodySmall)
                     }
-                    passiveLoaded -> Text("No passive description is available from the game-data source.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    passiveState?.isLoaded == true -> Text("No passive description is available from the game-data source.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 weapon.mainProperty?.let { stat ->
                     Text(

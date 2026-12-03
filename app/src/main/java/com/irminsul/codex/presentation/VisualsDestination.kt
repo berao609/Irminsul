@@ -1,14 +1,14 @@
 package com.irminsul.codex.presentation
 
-internal enum class VisualsDestination(val title: String) {
+internal enum class VisualsDestination(val title: String, val isFullScreen: Boolean = false) {
     OVERVIEW("Battle Chronicles"),
-    CHARACTER_ROSTER("All Characters"),
-    CHARACTER_DETAILS("Character Details"),
-    WEAPON_ROSTER("Weapon Roster"),
-    WORLD_EXPLORATION("World Exploration"),
-    SPIRAL_ABYSS("Spiral Abyss"),
-    IMAGINARIUM_THEATER("Imaginarium Theater"),
-    STYGIAN_ONSLAUGHT("Stygian Onslaught"),
+    CHARACTER_ROSTER("All Characters", isFullScreen = true),
+    CHARACTER_DETAILS("Character Details", isFullScreen = true),
+    WEAPON_ROSTER("Weapon Roster", isFullScreen = true),
+    WORLD_EXPLORATION("World Exploration", isFullScreen = true),
+    SPIRAL_ABYSS("Spiral Abyss", isFullScreen = true),
+    IMAGINARIUM_THEATER("Imaginarium Theater", isFullScreen = true),
+    STYGIAN_ONSLAUGHT("Stygian Onslaught", isFullScreen = true),
     ACCOUNT_ANALYSIS("Account Analysis")
 }
 

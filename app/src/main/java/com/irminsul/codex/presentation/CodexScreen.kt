@@ -4,110 +4,93 @@ package com.irminsul.codex.presentation
 
 
 
-import android.content.Context
-import android.content.SharedPreferences
-import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import coil.compose.SubcomposeAsyncImage
-import com.irminsul.codex.domain.model.CharacterSnapshot
 import com.irminsul.codex.domain.model.DataValue
+import com.irminsul.codex.domain.assistant.AssistantContextCompiler
+import com.irminsul.codex.domain.assistant.AssistantContextEnvelope
+import com.irminsul.codex.domain.assistant.AssistantContextRequest
+import com.irminsul.codex.domain.assistant.AssistantContextSection
+import com.irminsul.codex.domain.assistant.CharacterDetailsAssistantContextProvider
+import com.irminsul.codex.domain.assistant.EnhancementCalculatorAssistantContextProvider
+import com.irminsul.codex.domain.assistant.EnhancementCalculatorWorkingState
+import com.irminsul.codex.domain.assistant.LineupSimulatorAssistantContextProvider
+import com.irminsul.codex.domain.assistant.AssistantToolDispatcher
+import com.irminsul.codex.domain.assistant.AssistantToolDefinition
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.irminsul.codex.api.AccountProfile
-import com.irminsul.codex.api.DailyNote
-import com.irminsul.codex.api.HoYoLabClient
-import com.irminsul.codex.data.repository.HoYoLabAccountRepository
-import com.irminsul.codex.data.repository.HoYoLabPrivateDataCoordinator
 import com.irminsul.codex.domain.model.RetrievalChannelState
-import com.irminsul.codex.data.export.JsonDocumentWriter
-import com.irminsul.codex.data.local.IrminsulDatabase
-import com.irminsul.codex.data.local.repository.RoomAccountSnapshotStore
-import com.irminsul.codex.data.local.repository.RoomPrivateAccountDataStore
+import com.irminsul.codex.domain.model.GenshinServer
 import com.irminsul.codex.ui.HoYoLabLoginDialog
-import com.irminsul.codex.integration.security.HoYoLabCredentialStore
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.irminsul.codex.domain.analysis.LineupSelectionRules
 import com.irminsul.codex.presentation.viewmodel.AccountViewModel
+import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
+import com.irminsul.codex.presentation.viewmodel.EnhancementCatalogueViewModel
+import com.irminsul.codex.presentation.viewmodel.EnhancementCalculatorViewModel
+import com.irminsul.codex.presentation.viewmodel.WeaponPassiveViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CodexScreen(
     accountViewModel: AccountViewModel,
-    themeMode: ThemeMode,
-    onThemeModeChange: (ThemeMode) -> Unit
+    enhancementCatalogueViewModel: EnhancementCatalogueViewModel,
+    enhancementCalculatorViewModel: EnhancementCalculatorViewModel,
+    weaponPassiveViewModel: WeaponPassiveViewModel,
+    assistantProviderSettingsViewModel: AssistantProviderSettingsViewModel
 ) {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE) }
-    val credentialStore = remember(context) { HoYoLabCredentialStore(context.applicationContext) }
-    val storedCookieResult = remember(credentialStore) { runCatching { credentialStore.getCookie() } }
     val scope = rememberCoroutineScope()
+    val tabStateHolder = rememberSaveableStateHolder()
     val accountExportState by accountViewModel.uiState.collectAsStateWithLifecycle()
 
-    var uid by remember { mutableStateOf(prefs.getString("uid", "") ?: "") }
-    var credentialLoadError by remember { mutableStateOf(storedCookieResult.isFailure) }
-    var cookie by remember { mutableStateOf(storedCookieResult.getOrNull().orEmpty()) }
-    var showCredentials by remember { mutableStateOf(uid.isBlank() || cookie.isBlank()) }
+    var uid by remember { mutableStateOf("") }
+    var credentialLoadError by remember { mutableStateOf(false) }
+    var cookie by remember { mutableStateOf("") }
+    var showCredentials by remember { mutableStateOf(uid.isBlank()) }
     var showWebLogin by remember { mutableStateOf(false) }
-    var selectedTab by remember { mutableStateOf(CodexTab.HOME) }
-    var visualsBackStack by rememberSaveable { mutableStateOf(listOf(VisualsDestination.OVERVIEW)) }
-    var showAiSheet by remember { mutableStateOf(false) }
-    var showEnhancementCalculator by remember { mutableStateOf(false) }
-    var showLineupSimulator by remember { mutableStateOf(false) }
-    var selectedLineupCharacterIds by remember { mutableStateOf(emptyList<Int>()) }
-    val aiSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var showAllRecommendations by remember { mutableStateOf(false) }
-    var selectedCharacterId by remember { mutableStateOf<Int?>(null) }
-
-    val privateDataCoordinator = remember(context) {
-        HoYoLabPrivateDataCoordinator(
-            privateDataStore = RoomPrivateAccountDataStore(
-                IrminsulDatabase.getInstance(context.applicationContext)
-            )
-        )
+    var navigationState by rememberSaveable(stateSaver = AppNavigationState.Saver) {
+        mutableStateOf(AppNavigationState())
     }
-    var dailyNoteChannel by remember { mutableStateOf(RetrievalChannelState<DailyNote>()) }
-    var accountProfileChannel by remember { mutableStateOf(RetrievalChannelState<AccountProfile>()) }
-    var privateDataUid by remember { mutableStateOf("") }
+    val selectedTab = navigationState.selectedTab
+    val visualsBackStack = navigationState.visualsStack
+    val showEnhancementCalculator =
+        navigationState.currentToolsDestination == ToolsDestination.ENHANCEMENT_CALCULATOR
+    var showAiSheet by remember { mutableStateOf(false) }
+    var assistantContext by remember { mutableStateOf<AssistantContextEnvelope?>(null) }
+    var enhancementCalculatorWorkingState by remember { mutableStateOf<EnhancementCalculatorWorkingState?>(null) }
+    var enhancementCalculatorAssistantDispatcher by remember { mutableStateOf<AssistantToolDispatcher?>(null) }
+    var showLineupSimulator by rememberSaveable { mutableStateOf(false) }
+    var selectedLineupCharacterIds by rememberSaveable { mutableStateOf(emptyList<Int>()) }
+    val aiSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showAllRecommendations by rememberSaveable { mutableStateOf(false) }
+    var selectedCharacterId by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    val dailyNoteChannel = accountExportState.dailyNoteChannel
+    val accountProfileChannel = accountExportState.accountProfileChannel
     val dailyNote = dailyNoteChannel.value
     val accountProfile = accountProfileChannel.value
-    var isLoading by remember { mutableStateOf(false) }
+    var isDetectingUid by remember { mutableStateOf(false) }
+    val isLoading = isDetectingUid || accountExportState.isExporting || accountExportState.isRefreshingPrivateData
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    val displayedErrorMessage = errorMessage ?: accountExportState.privateDataErrorMessage
+
+
 
     var exportedJson by remember { mutableStateOf<String?>(null) }
     var exportStatus by remember { mutableStateOf<String?>(null) }
@@ -127,16 +110,15 @@ internal fun CodexScreen(
                 errorMessage = "No export data is available to save."
             }
             else -> {
-                try {
-                    val byteCount = JsonDocumentWriter.write(content) {
-                        context.contentResolver.openOutputStream(uri)
+                scope.launch {
+                    accountViewModel.saveExportDocument(content, uri.toString()).onSuccess { byteCount ->
+                        val kb = (byteCount / 1024).coerceAtLeast(1)
+                        errorMessage = null
+                        exportStatus = "Saved JSON file ($kb KB)."
+                    }.onFailure { error ->
+                        exportStatus = null
+                        errorMessage = "Could not save file: ${error.message ?: "Unknown error."}"
                     }
-                    val kb = (byteCount / 1024).coerceAtLeast(1)
-                    errorMessage = null
-                    exportStatus = "Saved JSON file ($kb KB)."
-                } catch (e: Exception) {
-                    exportStatus = null
-                    errorMessage = "Could not save file: ${e.message ?: "Unknown error."}"
                 }
             }
         }
@@ -147,112 +129,21 @@ internal fun CodexScreen(
             errorMessage = "Enter both your UID and HoYoLAB cookie."
             return
         }
-        try {
-            credentialStore.saveCookie(targetCookie.trim())
-        } catch (_: Exception) {
-            errorMessage = "Could not securely save HoYoLAB credentials. Clear saved credentials and sign in again."
-            return
-        }
-        prefs.edit().putString("uid", targetUid.trim()).apply()
-        credentialLoadError = false
         scope.launch {
-            isLoading = true
+            val normalizedUid = targetUid.trim()
+            val normalizedCookie = targetCookie.trim()
+            val saved = accountViewModel.saveAccountSession(normalizedUid, normalizedCookie)
+            if (saved.isFailure) {
+                errorMessage = "Could not securely save the account session. Clear saved credentials and sign in again."
+                credentialLoadError = true
+                return@launch
+            }
+            uid = normalizedUid
+            cookie = normalizedCookie
+            credentialLoadError = false
             errorMessage = null
-
-            // One refresh starts the portable account/Battle Chronicle retrieval
-            // alongside the independent Daily Note and profile channels.
-            // This path updates the in-app snapshot only; JSON export remains explicit.
-            accountViewModel.analyzeAccount(targetUid.trim(), targetCookie.trim())
-
-            if (privateDataUid != targetUid.trim()) {
-                privateDataUid = targetUid.trim()
-                dailyNoteChannel = RetrievalChannelState()
-                accountProfileChannel = RetrievalChannelState()
-                try {
-                    val cached = privateDataCoordinator.restore(targetUid.trim())
-                    if (cached != null) {
-                        dailyNoteChannel = cached.dailyNote?.let {
-                            RetrievalChannelState(
-                                value = it.value,
-                                status = RetrievalChannelState.Status.STALE,
-                                retrievedAt = it.retrievedAt,
-                                lastSuccessfulRetrievedAt = it.retrievedAt,
-                                message = "Showing saved Daily Note while refreshing."
-                            )
-                        } ?: cached.dailyNoteError?.let {
-                            RetrievalChannelState(status = RetrievalChannelState.Status.FAILED, message = it)
-                        } ?: RetrievalChannelState()
-                        accountProfileChannel = cached.accountProfile?.let {
-                            RetrievalChannelState(
-                                value = it.value,
-                                status = RetrievalChannelState.Status.STALE,
-                                retrievedAt = it.retrievedAt,
-                                lastSuccessfulRetrievedAt = it.retrievedAt,
-                                message = "Showing saved profile while refreshing."
-                            )
-                        } ?: cached.accountProfileError?.let {
-                            RetrievalChannelState(status = RetrievalChannelState.Status.FAILED, message = it)
-                        } ?: RetrievalChannelState()
-                    }
-                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    dailyNoteChannel = RetrievalChannelState(
-                        status = RetrievalChannelState.Status.FAILED,
-                        message = "Could not restore saved Daily Note: ${error.message ?: "local storage error"}"
-                    )
-                    accountProfileChannel = RetrievalChannelState(
-                        status = RetrievalChannelState.Status.FAILED,
-                        message = "Could not restore saved profile: ${error.message ?: "local storage error"}"
-                    )
-                }
-            }
-
-            dailyNoteChannel = dailyNoteChannel.loading()
-            accountProfileChannel = accountProfileChannel.loading()
-            val refreshed = privateDataCoordinator.refresh(targetUid.trim(), targetCookie.trim())
-            dailyNoteChannel = refreshed.dailyNote.result.fold(
-                onSuccess = { value ->
-                    dailyNoteChannel.success(value, refreshed.dailyNote.retrievedAt).copy(
-                        message = refreshed.dailyNote.persistenceError
-                    )
-                },
-                onFailure = { error ->
-                    dailyNoteChannel.failure(
-                        error.message ?: "Daily Note retrieval failed.",
-                        refreshed.dailyNote.retrievedAt
-                    )
-                }
-            )
-            accountProfileChannel = refreshed.accountProfile.result.fold(
-                onSuccess = { value ->
-                    accountProfileChannel.success(value, refreshed.accountProfile.retrievedAt).copy(
-                        message = refreshed.accountProfile.persistenceError
-                    )
-                },
-                onFailure = { error ->
-                    accountProfileChannel.failure(
-                        error.message ?: "HoYoLAB profile retrieval failed.",
-                        refreshed.accountProfile.retrievedAt
-                    )
-                }
-            )
-
-            val channelFailures = buildList {
-                if (dailyNoteChannel.status == RetrievalChannelState.Status.FAILED ||
-                    dailyNoteChannel.status == RetrievalChannelState.Status.STALE ||
-                    dailyNoteChannel.message != null
-                ) add("Daily Note: ${dailyNoteChannel.message}")
-                if (accountProfileChannel.status == RetrievalChannelState.Status.FAILED ||
-                    accountProfileChannel.status == RetrievalChannelState.Status.STALE ||
-                    accountProfileChannel.message != null
-                ) add("Profile: ${accountProfileChannel.message}")
-            }
-            errorMessage = channelFailures.joinToString("\n").takeIf { it.isNotBlank() }
-            if (dailyNoteChannel.status == RetrievalChannelState.Status.SUCCESS) {
-                showCredentials = false
-            }
-            isLoading = false
+            accountViewModel.analyzeAccount(normalizedUid, normalizedCookie)
+            accountViewModel.refreshPrivateData(normalizedUid, normalizedCookie)
         }
     }
 
@@ -287,53 +178,41 @@ internal fun CodexScreen(
 
     fun handleWebLoginSuccess(capturedCookie: String) {
         showWebLogin = false
-        try {
-            credentialStore.saveCookie(capturedCookie.trim())
-        } catch (_: Exception) {
-            cookie = ""
-            credentialLoadError = true
-            showCredentials = true
-            errorMessage = "Could not securely save the HoYoLAB session. Clear saved credentials and sign in again."
-            return
-        }
-        cookie = capturedCookie.trim()
-        privateDataUid = ""
-        credentialLoadError = false
-
         scope.launch {
-            isLoading = true
+            cookie = capturedCookie.trim()
+            credentialLoadError = false
+            isDetectingUid = true
             errorMessage = null
-            HoYoLabClient.fetchGenshinUid(capturedCookie)
-                .onSuccess { detectedUid ->
-                    uid = detectedUid
-                    refreshData(detectedUid, capturedCookie)
+            accountViewModel.resolveGenshinUid(capturedCookie, uid)
+                .onSuccess { resolvedUid ->
+                    isDetectingUid = false
+                    uid = resolvedUid
+                    refreshData(resolvedUid, capturedCookie)
                 }
                 .onFailure {
-                    isLoading = false
-                    if (uid.isNotBlank()) {
-                        refreshData(uid, capturedCookie)
-                    } else {
-                        errorMessage = "Could not detect your Genshin UID from this HoYoLAB session. Open Account to enter your UID manually, then tap Save & Sync."
-                    }
+                    isDetectingUid = false
+                    errorMessage = "Could not detect your Genshin UID from this HoYoLAB session. Open Account to enter your UID manually, then tap Save & Sync."
                 }
         }
     }
 
     fun clearSavedCredentials() {
-        credentialStore.clearCookie()
-        prefs.edit().remove("uid").apply()
-        uid = ""
-        cookie = ""
-        dailyNoteChannel = RetrievalChannelState()
-        accountProfileChannel = RetrievalChannelState()
-        privateDataUid = ""
-        exportedJson = null
-        exportStatus = null
-        showJsonPreview = false
-        showCredentials = true
-        showWebLogin = false
-        credentialLoadError = false
-        errorMessage = null
+        scope.launch {
+            val cleared = accountViewModel.clearSavedAccountSession()
+            if (cleared.isFailure) {
+                errorMessage = "Could not completely clear the saved account session. Please retry."
+                return@launch
+            }
+            uid = ""
+            cookie = ""
+            exportedJson = null
+            exportStatus = null
+            showJsonPreview = false
+            showCredentials = true
+            showWebLogin = false
+            credentialLoadError = false
+            errorMessage = null
+        }
     }
 
     LaunchedEffect(uid) {
@@ -343,36 +222,110 @@ internal fun CodexScreen(
     }
 
     LaunchedEffect(Unit) {
-        if (uid.isNotBlank() && cookie.isNotBlank()) {
-            refreshData()
+        accountViewModel.loadSavedAccountSession()
+            .onSuccess { savedSession ->
+                uid = savedSession.uid.orEmpty()
+                cookie = savedSession.cookie.orEmpty()
+                credentialLoadError = false
+                showCredentials = uid.isBlank() || cookie.isBlank()
+                if (uid.isNotBlank() && cookie.isNotBlank()) {
+                    refreshData(uid, cookie)
+                }
+            }
+            .onFailure {
+                uid = ""
+                cookie = ""
+                credentialLoadError = true
+                showCredentials = true
+                errorMessage = "Saved account settings or HoYoLAB credentials could not be loaded. Clear them and sign in again."
+            }
+    }
+
+    LaunchedEffect(accountExportState.dailyNoteChannel.status) {
+        if (accountExportState.dailyNoteChannel.status == com.irminsul.codex.domain.model.RetrievalChannelState.Status.SUCCESS) {
+            showCredentials = false
         }
     }
 
     val isInitialSignIn = selectedTab == CodexTab.HOME && (uid.isBlank() || cookie.isBlank())
 
+    fun openAiAssistant() {
+        assistantContext = when {
+            selectedTab == CodexTab.VISUALS &&
+                navigationState.currentVisualsDestination == VisualsDestination.CHARACTER_DETAILS -> {
+                val snapshot = accountExportState.snapshot
+                val provider = CharacterDetailsAssistantContextProvider(
+                    characters = snapshot?.characters ?: DataValue.Missing,
+                    sectionMetadata = snapshot?.sections?.get("characters"),
+                    selectedCharacterId = selectedCharacterId
+                )
+                AssistantContextCompiler().compile(
+                    request = AssistantContextRequest(
+                        activeFeatureId = CharacterDetailsAssistantContextProvider.FEATURE_ID,
+                        activeDestination = "visuals.character-details",
+                        requestedSections = setOf(AssistantContextSection.CHARACTER_BUILD)
+                    ),
+                    providers = listOf(provider)
+                )
+            }
+            selectedTab == CodexTab.TOOLS && showEnhancementCalculator -> {
+                enhancementCalculatorWorkingState?.let { workingState ->
+                    val provider = EnhancementCalculatorAssistantContextProvider(workingState)
+                    AssistantContextCompiler().compile(
+                        request = AssistantContextRequest(
+                            activeFeatureId = EnhancementCalculatorAssistantContextProvider.FEATURE_ID,
+                            activeDestination = "tools.enhancement-calculator",
+                            requestedSections = setOf(
+                                AssistantContextSection.DETERMINISTIC_RESULTS,
+                                AssistantContextSection.MATERIAL_INVENTORY
+                            )
+                        ),
+                        providers = listOf(provider)
+                    )
+                }
+            }
+            selectedTab == CodexTab.TOOLS && !showEnhancementCalculator && showLineupSimulator -> {
+                val snapshot = accountExportState.snapshot
+                val provider = LineupSimulatorAssistantContextProvider(
+                    roster = snapshot?.characters ?: DataValue.Missing,
+                    sectionMetadata = snapshot?.sections?.get("characters"),
+                    selectedCharacterIds = selectedLineupCharacterIds
+                )
+                AssistantContextCompiler().compile(
+                    request = AssistantContextRequest(
+                        activeFeatureId = LineupSimulatorAssistantContextProvider.FEATURE_ID,
+                        activeDestination = "tools.lineup-simulator",
+                        requestedSections = setOf(AssistantContextSection.OWNED_ROSTER)
+                    ),
+                    providers = listOf(provider)
+                )
+            }
+            else -> null
+        }
+        showAiSheet = true
+    }
+
+
     fun navigateVisuals(destination: VisualsDestination) {
-        visualsBackStack = VisualsNavigationStack.navigate(visualsBackStack, destination)
+        navigationState = navigationState.navigateVisuals(destination)
     }
 
     fun backFromVisuals() {
-        visualsBackStack = VisualsNavigationStack.back(visualsBackStack)
+        navigationState = navigationState.back()
     }
 
     BackHandler(
-        enabled = selectedTab == CodexTab.VISUALS && visualsBackStack.size > 1 && !showAiSheet
+        enabled = navigationState.currentTabCanGoBack && !showAiSheet
     ) {
-        backFromVisuals()
+        navigationState = navigationState.back()
     }
 
-    BackHandler(
-        enabled = selectedTab == CodexTab.TOOLS && showEnhancementCalculator && !showAiSheet
-    ) {
-        showEnhancementCalculator = false
+    val currentRouteKey = when (selectedTab) {
+        CodexTab.HOME -> navigationState.homeStack.joinToString("|") { it.name }
+        CodexTab.VISUALS -> navigationState.visualsStack.joinToString("|") { it.name }
+        CodexTab.TOOLS -> navigationState.toolsStack.joinToString("|") { it.name }
+        CodexTab.ACCOUNT -> navigationState.accountStack.joinToString("|") { it.name }
     }
-
-    val isNestedDestination =
-        (selectedTab == CodexTab.TOOLS && showEnhancementCalculator) ||
-            (selectedTab == CodexTab.VISUALS && visualsBackStack.size > 1)
 
     if (showWebLogin) {
         HoYoLabLoginDialog(
@@ -383,24 +336,42 @@ internal fun CodexScreen(
 
     Scaffold(
         bottomBar = {
-            if (!isNestedDestination) {
-                CodexBottomNavigationBar(
-                    selectedTab = selectedTab,
-                    onTabSelected = { tab ->
-                        selectedTab = tab
-                        if (tab == CodexTab.ACCOUNT) showCredentials = true
-                    },
-                    onOpenAi = { showAiSheet = true }
-                )
+            CodexPrimaryNavigationBar(
+                navigationState = navigationState,
+                onTabSelected = { tab ->
+                    navigationState = navigationState.selectTab(tab)
+                    if (tab == CodexTab.ACCOUNT) showCredentials = true
+                }
+            )
+        },
+        floatingActionButton = {
+            if (
+                selectedTab == CodexTab.VISUALS &&
+                navigationState.currentVisualsDestination == VisualsDestination.CHARACTER_ROSTER
+            ) {
+                SmallFloatingActionButton(
+                    onClick = { navigateVisuals(VisualsDestination.CHARACTER_DETAILS) },
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ) {
+                    AppIcon(
+                        AppIconName.CHEVRON_RIGHT,
+                        contentDescription = "View selected character",
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
             }
-        }
+        },
+        floatingActionButtonPosition = FabPosition.Center
     ) { innerPadding ->
-        if (isInitialSignIn) {
+        tabStateHolder.SaveableStateProvider(key = "$selectedTab:$currentRouteKey") {
+            if (isInitialSignIn) {
             InitialSignInSection(
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
                 isLoading = isLoading,
                 credentialLoadError = credentialLoadError,
-                errorMessage = errorMessage,
+                errorMessage = displayedErrorMessage,
                 onSignIn = { showWebLogin = true },
                 onClearSavedCredentials = { clearSavedCredentials() }
             )
@@ -410,30 +381,44 @@ internal fun CodexScreen(
                 is DataValue.Stale -> value.value
                 else -> emptyList()
             }
-            Column(Modifier.fillMaxSize().padding(innerPadding)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    IconButton(onClick = { showEnhancementCalculator = false }) {
-                        AppIcon(AppIconName.BACK, contentDescription = "Back to Tools")
-                    }
-                    Text("Enhancement Calculator", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(
-                    Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)
-                ) {
-                    EnhancementCalculatorSection(characters = toolsCharacters, preferences = prefs)
-                }
+            CodexNestedDestinationLayout(
+                modifier = Modifier.padding(innerPadding),
+                title = "Enhancement Calculator",
+                onBack = { navigationState = navigationState.back() },
+                onOpenAi = ::openAiAssistant,
+                immersive = true
+            ) {
+                EnhancementCalculatorSection(
+                    characters = toolsCharacters,
+                    catalogueViewModel = enhancementCatalogueViewModel,
+                    calculatorViewModel = enhancementCalculatorViewModel,
+                    onWorkingStateChanged = { enhancementCalculatorWorkingState = it },
+                    onAssistantDispatcherChanged = { enhancementCalculatorAssistantDispatcher = it }
+                )
+            }
+        } else if (
+            selectedTab == CodexTab.ACCOUNT &&
+            navigationState.currentAccountDestination == AccountDestination.SETTINGS
+        ) {
+            CodexNestedDestinationLayout(
+                modifier = Modifier.padding(innerPadding),
+                title = "Settings",
+                onBack = { navigationState = navigationState.back() }
+            ) {
+                Text("AI provider & privacy", style = MaterialTheme.typography.titleLarge)
+                AssistantProviderSettingsSection(viewModel = assistantProviderSettingsViewModel)
             }
         } else if (selectedTab == CodexTab.VISUALS) {
             VisualsSection(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                modifier = Modifier.fillMaxSize().padding(innerPadding).then(
+                    if (visualsBackStack.lastOrNull() == VisualsDestination.CHARACTER_ROSTER) {
+                        Modifier.padding(bottom = 56.dp)
+                    } else Modifier
+                ),
                 destination = visualsBackStack.last(),
                 onNavigate = ::navigateVisuals,
                 onBack = ::backFromVisuals,
+                onOpenAi = ::openAiAssistant,
                 snapshot = accountExportState.snapshot,
                 intelligenceOverview = accountExportState.intelligenceOverview,
                 isExporting = accountExportState.isExporting,
@@ -445,20 +430,32 @@ internal fun CodexScreen(
                 onCharacterSelected = { selectedCharacterId = it },
                 showAllRecommendations = showAllRecommendations,
                 onShowAllRecommendationsChange = { showAllRecommendations = it },
-                onAnalyzeAccount = { accountViewModel.analyzeAccount(uid, cookie) }
+                onAnalyzeAccount = { accountViewModel.analyzeAccount(uid, cookie) },
+                weaponPassiveViewModel = weaponPassiveViewModel
             )
         } else {
             Column(
                 modifier = Modifier.fillMaxSize()
                     .padding(innerPadding)
                     .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                CodexScreenHeader(
-                    uid = uid,
-                    serverName = if (uid.isNotBlank()) HoYoLabClient.detectServer(uid) else null
-                )
+                if (selectedTab == CodexTab.HOME) {
+                    CodexScreenHeader(
+                        title = "Irminsul Codex",
+                        uid = uid,
+                        serverName = if (uid.isNotBlank()) GenshinServer.fromUid(uid) else null,
+                        onOpenAi = ::openAiAssistant
+                    )
+                } else {
+                    CodexScreenHeader(
+                        title = "",
+                        uid = "",
+                        serverName = null,
+                        onOpenAi = if (selectedTab == CodexTab.TOOLS) ::openAiAssistant else null
+                    )
+                }
 
                 AccountSection(
                     showCredentialsPanel = showCredentials && (
@@ -486,12 +483,13 @@ internal fun CodexScreen(
                             saveFileLauncher.launch("genshin_${uid.trim()}.json")
                         }
                     },
-                    showSettings = selectedTab == CodexTab.ACCOUNT,
-                    themeMode = themeMode,
-                    onThemeModeChange = onThemeModeChange,
+                    showAccountOverview = selectedTab == CodexTab.ACCOUNT,
                     showCredentials = showCredentials,
                     onManageAccount = { showCredentials = true },
-                    onHideAccountCredentials = { showCredentials = false }
+                    onHideAccountCredentials = { showCredentials = false },
+                    onOpenSettings = {
+                        navigationState = navigationState.navigateAccount(AccountDestination.SETTINGS)
+                    }
                 )
 
                 if (selectedTab == CodexTab.TOOLS) {
@@ -508,7 +506,9 @@ internal fun CodexScreen(
                         selectedLineupCharacterIds = activeLineupIds,
                         rosterIsStale = accountExportState.snapshot?.characters is DataValue.Stale,
                         rosterIsPartial = accountExportState.snapshot?.sections?.get("characters")?.status?.name == "PARTIAL",
-                        onOpenEnhancementCalculator = { showEnhancementCalculator = true },
+                        onOpenEnhancementCalculator = {
+                            navigationState = navigationState.navigateTools(ToolsDestination.ENHANCEMENT_CALCULATOR)
+                        },
                         onToggleLineupSimulator = { showLineupSimulator = !showLineupSimulator },
                         onToggleLineupCharacter = { characterId ->
                             selectedLineupCharacterIds = LineupSelectionRules.toggle(activeLineupIds, characterId)
@@ -516,7 +516,7 @@ internal fun CodexScreen(
                     )
                 }
 
-                (errorMessage ?: accountExportState.errorMessage)?.let { message ->
+                (displayedErrorMessage ?: accountExportState.errorMessage)?.let { message ->
                     ScreenErrorBanner(message)
                 }
 
@@ -533,7 +533,6 @@ internal fun CodexScreen(
                     }
                     HomeSection(
                         uid = uid,
-                        serverName = HoYoLabClient.detectServer(uid),
                         accountProfile = accountProfile,
                         rosterCount = rosterCount,
                         exportedAt = homeSnapshot?.metadata?.exportedAt?.toString(),
@@ -556,16 +555,15 @@ internal fun CodexScreen(
                         isExporting = accountExportState.isExporting,
                         intelligenceOverview = accountExportState.intelligenceOverview,
                         onOpenAnalysis = {
-                            selectedTab = CodexTab.VISUALS
-                            visualsBackStack = listOf(
-                                VisualsDestination.OVERVIEW,
-                                VisualsDestination.ACCOUNT_ANALYSIS
-                            )
+                            navigationState = navigationState
+                                .selectTab(CodexTab.VISUALS)
+                                .navigateVisuals(VisualsDestination.ACCOUNT_ANALYSIS)
                         },
                         onRefreshDailyNote = { refreshData() }
                     )
                 }
             }
+        }
         }
         if (showJsonPreview && exportedJson != null) {
             AccountDataJsonPreviewDialog(
@@ -580,6 +578,8 @@ internal fun CodexScreen(
         if (showAiSheet) {
             AiAssistantSheet(
                 sheetState = aiSheetState,
+                context = assistantContext,
+                registeredTools = if (assistantContext?.activeFeatureId == "enhancement-calculator") enhancementCalculatorAssistantDispatcher?.definitions().orEmpty() else emptyList(),
                 onDismiss = { showAiSheet = false }
             )
         }

@@ -2,7 +2,7 @@ name: Build Debug APK
 
 on:
   push:
-    branches: [ "main", "ui-revamp/**" ]
+    branches: [ "main", "ui-revamp/**", "engineering/**" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
@@ -15,20 +15,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           java-version: '17'
           distribution: 'temurin'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '9.7.0'
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
 
       - name: Install Android compile SDK platform
         shell: bash
@@ -46,6 +45,7 @@ jobs:
           "$sdkmanager_path" --install "platforms;android-37.1" "build-tools;37.0.0" "platform-tools"
 
       - name: Configure persistent Debug signing
+        id: debug_signing
         shell: bash
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
@@ -68,12 +68,7 @@ jobs:
 
           keytool -list -keystore "$keystore_path" -storepass "$DEBUG_KEYSTORE_PASSWORD" -alias "$DEBUG_KEY_ALIAS" >/dev/null
 
-          {
-            echo "DEBUG_KEYSTORE_PATH=$keystore_path"
-            echo "DEBUG_KEYSTORE_PASSWORD=$DEBUG_KEYSTORE_PASSWORD"
-            echo "DEBUG_KEY_ALIAS=$DEBUG_KEY_ALIAS"
-            echo "DEBUG_KEY_PASSWORD=$DEBUG_KEY_PASSWORD"
-          } >> "$GITHUB_ENV"
+          echo "keystore_path=$keystore_path" >> "$GITHUB_OUTPUT"
 
       - name: Calculate unique Debug build version
         id: app_version
@@ -112,37 +107,50 @@ jobs:
         shell: bash
         env:
           BEFORE_SHA: ${{ github.event.before }}
+          PULL_REQUEST_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
 
-          # Manual runs always execute the complete test suite.
+          # Manual runs and unknown event shapes fail safe by running Room tests.
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          # A missing/initial base commit must never cause tests to be skipped.
-          if [[ -z "${BEFORE_SHA:-}" || "$BEFORE_SHA" =~ ^0+$ ]]; then
+          if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            # Push events must compare the actual previous and new push tips.
+            # Comparing against origin/main on a main push can produce an
+            # empty diff because origin/main already points at GITHUB_SHA.
+            if [[ -z "${BEFORE_SHA:-}" || "$BEFORE_SHA" =~ ^0+$ ]] ||
+              ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+              echo "run=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            changed_files="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")"
+          elif [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+            # The PR event supplies the exact base tip used for its merge ref.
+            if [[ -z "${PULL_REQUEST_BASE_SHA:-}" ]] ||
+              ! git cat-file -e "${PULL_REQUEST_BASE_SHA}^{commit}" 2>/dev/null; then
+              echo "run=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            changed_files="$(git diff --name-only "$PULL_REQUEST_BASE_SHA" "$GITHUB_SHA")"
+          else
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          # Evaluate the complete branch delta against main, not only the
-          # latest push. This keeps database tests enabled for a PR whose
-          # migration landed in an earlier commit of the same branch.
-          git fetch origin main --quiet
-          merge_base="$(git merge-base origin/main "$GITHUB_SHA")"
-          changed_files="$(git diff --name-only "$merge_base" "$GITHUB_SHA")"
           run_room_tests=false
-
           while IFS= read -r path; do
             case "$path" in
-              app/src/androidTest/*) run_room_tests=true ;;
-              app/src/main/java/com/irminsul/codex/data/local/*) run_room_tests=true ;;
+              app/src/androidTest/**) run_room_tests=true ;;
+              app/src/main/java/com/irminsul/codex/data/local/**) run_room_tests=true ;;
+              app/src/main/java/com/irminsul/codex/integration/security/**) run_room_tests=true ;;
+              app/schemas/**) run_room_tests=true ;;
               app/src/main/java/com/irminsul/codex/data/mapper/AccountExportMapper.kt) run_room_tests=true ;;
               app/src/main/java/com/irminsul/codex/domain/model/AccountSnapshot.kt) run_room_tests=true ;;
               app/src/main/java/com/irminsul/codex/domain/repository/AccountSnapshotStore.kt) run_room_tests=true ;;
-              app/build.gradle.kts|gradle/libs.versions.toml|build.gradle.kts|settings.gradle.kts|gradle.properties) run_room_tests=true ;;
+              app/build.gradle.kts|gradle/libs.versions.toml|build.gradle.kts|settings.gradle.kts|gradle.properties|gradle/wrapper/*) run_room_tests=true ;;
               .github/workflows/build.yml) run_room_tests=true ;;
             esac
             if [[ "$run_room_tests" == "true" ]]; then
@@ -153,8 +161,11 @@ jobs:
           echo "run=$run_room_tests" >> "$GITHUB_OUTPUT"
           echo "Room instrumentation tests required: $run_room_tests"
 
+      - name: Run Android Lint
+        run: ./gradlew lintDebug --no-daemon
+
       - name: Run unit tests
-        run: gradle testDebugUnitTest --no-daemon
+        run: ./gradlew testDebugUnitTest --no-daemon
 
       - name: Enable KVM for Android emulator when available
         if: steps.room_tests.outputs.run == 'true'
@@ -214,7 +225,7 @@ jobs:
 
       - name: Run Room instrumentation tests on Android 17 API 37.2
         if: steps.room_tests.outputs.run == 'true'
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         env:
           ANDROID_I_WANT_MY_TCG: ${{ steps.kvm.outputs.available != 'true' && 'yes' || '' }}
         with:
@@ -228,10 +239,15 @@ jobs:
           profile: pixel_2
           ram-size: 4096M
           disable-linux-hw-accel: ${{ steps.kvm.outputs.available != 'true' }}
-          script: gradle connectedDebugAndroidTest --no-daemon
+          script: ./gradlew connectedDebugAndroidTest --no-daemon
 
       - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+        env:
+          DEBUG_KEYSTORE_PATH: ${{ steps.debug_signing.outputs.keystore_path }}
+          DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
+          DEBUG_KEY_PASSWORD: ${{ secrets.DEBUG_KEY_PASSWORD }}
+        run: ./gradlew assembleDebug --no-daemon
 
       - name: Verify Room schema snapshot
         run: |
@@ -247,7 +263,7 @@ jobs:
           fi
 
       - name: Upload Room schema snapshot
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: irminsul-room-schema-v3-run-${{ github.run_number }}
           path: app/schemas/com.irminsul.codex.data.local.IrminsulDatabase/3.json
@@ -276,7 +292,7 @@ jobs:
           "$apksigner_path" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload Debug APK
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ${{ steps.app_version.outputs.artifact_name }}
           path: app/build/outputs/apk/debug/app-debug.apk

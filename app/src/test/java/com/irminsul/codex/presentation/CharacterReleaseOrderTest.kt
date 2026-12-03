@@ -21,11 +21,29 @@ class CharacterReleaseOrderTest {
     }
 
     @Test
+    fun sortsByRarityThenLevelThenNewestReleaseChronology() {
+        val input = listOf(
+            CharacterSnapshot(id = 1, name = "Amber", level = 90, rarity = 4, element = null, friendshipLevel = null, activeConstellationCount = null),
+            CharacterSnapshot(id = 2, name = "Xiao", level = 80, rarity = 5, element = null, friendshipLevel = null, activeConstellationCount = null),
+            CharacterSnapshot(id = 3, name = "Albedo", level = 90, rarity = 5, element = null, friendshipLevel = null, activeConstellationCount = null),
+            CharacterSnapshot(id = 4, name = "Varka", level = 90, rarity = 5, element = null, friendshipLevel = null, activeConstellationCount = null),
+            CharacterSnapshot(id = 5, name = "Vesna", level = 80, rarity = 5, element = null, friendshipLevel = null, activeConstellationCount = null),
+            CharacterSnapshot(id = 6, name = "Dahlia", level = 90, rarity = 4, element = null, friendshipLevel = null, activeConstellationCount = null),
+            CharacterSnapshot(id = 7, name = "Kaeya", level = 80, rarity = 4, element = null, friendshipLevel = null, activeConstellationCount = null)
+        )
+
+        assertEquals(
+            listOf("Varka", "Albedo", "Vesna", "Xiao", "Dahlia", "Amber", "Kaeya"),
+            sortCharactersByRelease(input).map { it.name }
+        )
+    }
+
+    @Test
     fun sortsCharactersWithinSameReleaseUpdateAlphabetically() {
         val input = listOf(
-            CharacterSnapshot(id = 2, name = "Keqing", level = 1, rarity = 5, element = null, friendshipLevel = null, activeConstellationCount = null),
-            CharacterSnapshot(id = 1, name = "Amber", level = 1, rarity = 4, element = null, friendshipLevel = null, activeConstellationCount = null)
+            CharacterSnapshot(id = 2, name = "Kaeya", level = 90, rarity = 4, element = null, friendshipLevel = null, activeConstellationCount = null),
+            CharacterSnapshot(id = 1, name = "Amber", level = 90, rarity = 4, element = null, friendshipLevel = null, activeConstellationCount = null)
         )
-        assertEquals(listOf("Amber", "Keqing"), sortCharactersByRelease(input).map { it.name })
+        assertEquals(listOf("Amber", "Kaeya"), sortCharactersByRelease(input).map { it.name })
     }
 }

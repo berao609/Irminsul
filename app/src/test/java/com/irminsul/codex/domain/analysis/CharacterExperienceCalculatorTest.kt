@@ -36,13 +36,12 @@ class CharacterExperienceCalculatorTest {
         val calculated = result(request(target = 20))
         assertEquals(CharacterExperienceCalculationStatus.CANDIDATE_DATA, calculated.status)
         assertEquals(120_175L, calculated.requiredExperience)
-        assertEquals(121_000L, calculated.grantedExperience)
-        assertEquals(825L, calculated.wastedExperience)
-        assertEquals(24_200L, calculated.moraRequired)
+        assertEquals(140_000L, calculated.grantedExperience)
+        assertEquals(19_825L, calculated.wastedExperience)
+        assertEquals(28_000L, calculated.moraRequired)
         assertEquals(
             mapOf(
-                CharacterExperienceCalculator.HEROS_WIT_ITEM_ID to 6L,
-                CharacterExperienceCalculator.WANDERERS_ADVICE_ITEM_ID to 1L
+                CharacterExperienceCalculator.HEROS_WIT_ITEM_ID to 7L
             ),
             calculated.materials.filter { it.itemId != CharacterExperienceCalculator.MORA_ITEM_ID }
                 .associate { it.itemId to it.quantity }
@@ -52,15 +51,13 @@ class CharacterExperienceCalculatorTest {
     @Test fun levelOneToNinetyMatchesPublishedTotals() {
         val calculated = result(request(target = 90))
         assertEquals(8_362_650L, calculated.requiredExperience)
-        assertEquals(8_367_000L, calculated.grantedExperience)
-        assertEquals(4_350L, calculated.wastedExperience)
-        assertEquals(1_673_400L, calculated.moraRequired)
+        assertEquals(8_420_000L, calculated.grantedExperience)
+        assertEquals(57_350L, calculated.wastedExperience)
+        assertEquals(1_684_000L, calculated.moraRequired)
         assertEquals(
             mapOf(
-                CharacterExperienceCalculator.HEROS_WIT_ITEM_ID to 415L,
-                CharacterExperienceCalculator.ADVENTURERS_EXPERIENCE_ITEM_ID to 11L,
-                CharacterExperienceCalculator.WANDERERS_ADVICE_ITEM_ID to 12L,
-                CharacterExperienceCalculator.MORA_ITEM_ID to 1_673_400L
+                CharacterExperienceCalculator.HEROS_WIT_ITEM_ID to 421L,
+                CharacterExperienceCalculator.MORA_ITEM_ID to 1_684_000L
             ),
             calculated.materials.associate { it.itemId to it.quantity }
         )
@@ -69,16 +66,21 @@ class CharacterExperienceCalculatorTest {
     @Test fun currentLevelExperienceIsSubtractedBeforeBookRounding() {
         val calculated = result(request(current = 20, currentExp = 5_000L, target = 40, cap = 40))
         assertEquals(573_325L, calculated.requiredExperience)
-        assertEquals(574_000L, calculated.grantedExperience)
-        assertEquals(675L, calculated.wastedExperience)
-        assertEquals(114_800L, calculated.moraRequired)
+        assertEquals(580_000L, calculated.grantedExperience)
+        assertEquals(6_675L, calculated.wastedExperience)
+        assertEquals(116_000L, calculated.moraRequired)
+        assertEquals(29L, calculated.materials.single {
+            it.itemId == CharacterExperienceCalculator.HEROS_WIT_ITEM_ID
+        }.quantity)
     }
 
     @Test fun expBooksAreRoundedSeparatelyAtEachAscensionCap() {
         val calculated = result(request(target = 90))
-        assertEquals(415L, calculated.materials.single { it.itemId == CharacterExperienceCalculator.HEROS_WIT_ITEM_ID }.quantity)
-        assertEquals(11L, calculated.materials.single { it.itemId == CharacterExperienceCalculator.ADVENTURERS_EXPERIENCE_ITEM_ID }.quantity)
-        assertEquals(12L, calculated.materials.single { it.itemId == CharacterExperienceCalculator.WANDERERS_ADVICE_ITEM_ID }.quantity)
+        assertEquals(421L, calculated.materials.single { it.itemId == CharacterExperienceCalculator.HEROS_WIT_ITEM_ID }.quantity)
+        assertTrue(calculated.materials.none {
+            it.itemId == CharacterExperienceCalculator.ADVENTURERS_EXPERIENCE_ITEM_ID ||
+                it.itemId == CharacterExperienceCalculator.WANDERERS_ADVICE_ITEM_ID
+        })
     }
 
     @Test fun aCharacterAtItsUnlockedLevelCapCannotHaveUnspentWithinLevelExperience() {

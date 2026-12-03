@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import org.json.JSONObject
 import org.json.JSONArray
+import com.irminsul.codex.domain.model.CharacterRosterRules
 import java.io.ByteArrayInputStream
 import java.util.zip.GZIPInputStream
 
@@ -45,7 +46,7 @@ object BundledEnhancementCatalogueRepository {
             val fileName = "genshin_db/characters_7_2_${index.toString().padStart(2, '0')}.json"
             context.assets.open(fileName).bufferedReader().use { JSONObject(it.readText()) }
         }
-        return applyVisualMetadata(context, parseCharacters(chunks), "characters")
+        return applyVisualMetadata(context, filterPlayableCharacters(parseCharacters(chunks)), "characters")
     }
 
     internal fun parseCharacters(chunks: List<JSONObject>): List<EnhancementCatalogueEntry> {
@@ -82,6 +83,13 @@ object BundledEnhancementCatalogueRepository {
         }
         return entries.sortedWith(compareBy<EnhancementCatalogueEntry> { it.name.lowercase() }.thenBy { it.id })
     }
+
+    internal fun filterPlayableCharacters(
+        entries: List<EnhancementCatalogueEntry>
+    ): List<EnhancementCatalogueEntry> =
+        entries.filterNot { it.subjectType == EnhancementSubjectType.CHARACTER &&
+            CharacterRosterRules.isExcludedCharacter(it.name)
+        }
 
     fun loadWeapons(context: Context): List<EnhancementCatalogueEntry> {
         val encoded = context.assets.open(WEAPON_ASSET).bufferedReader().use { it.readText() }

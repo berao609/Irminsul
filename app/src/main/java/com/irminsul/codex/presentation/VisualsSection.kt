@@ -3,22 +3,18 @@ package com.irminsul.codex.presentation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,9 +29,11 @@ import coil.compose.AsyncImage
 import com.irminsul.codex.domain.model.AccountIntelligenceOverview
 import com.irminsul.codex.domain.model.AccountSnapshot
 import com.irminsul.codex.domain.model.CharacterSnapshot
+import com.irminsul.codex.domain.model.CharacterRosterRules
 import com.irminsul.codex.domain.model.DataValue
 import com.irminsul.codex.domain.model.StructuredData
 import com.irminsul.codex.domain.model.StygianOnslaughtSnapshot
+import com.irminsul.codex.presentation.viewmodel.WeaponPassiveViewModel
 
 @Composable
 internal fun VisualsSection(
@@ -43,6 +41,7 @@ internal fun VisualsSection(
     destination: VisualsDestination,
     onNavigate: (VisualsDestination) -> Unit,
     onBack: () -> Unit,
+    onOpenAi: () -> Unit,
     snapshot: AccountSnapshot?,
     intelligenceOverview: AccountIntelligenceOverview?,
     isExporting: Boolean,
@@ -54,18 +53,19 @@ internal fun VisualsSection(
     onCharacterSelected: (Int) -> Unit,
     showAllRecommendations: Boolean,
     onShowAllRecommendationsChange: (Boolean) -> Unit,
-    onAnalyzeAccount: () -> Unit
+    onAnalyzeAccount: () -> Unit,
+    weaponPassiveViewModel: WeaponPassiveViewModel
 ) {
     val saveableStateHolder = rememberSaveableStateHolder()
     saveableStateHolder.SaveableStateProvider(destination.name) {
-        Column(modifier = modifier) {
-            if (destination != VisualsDestination.OVERVIEW) {
-                VisualsPageHeader(title = destination.title, onBack = onBack)
-            }
+        CodexNestedDestinationLayout(
+            modifier = modifier,
+            title = if (destination == VisualsDestination.OVERVIEW) "" else destination.title,
+            onBack = if (destination == VisualsDestination.OVERVIEW) null else onBack,
+            onOpenAi = onOpenAi,
+            immersive = destination.isFullScreen
+        ) {
             Column(
-                modifier = Modifier.fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(CodexSpacing.xl)
             ) {
                 when (destination) {
@@ -155,15 +155,9 @@ internal fun VisualsSection(
                                     characters = roster,
                                     selectedCharacterId = selectedCharacterId,
                                     onCharacterSelected = onCharacterSelected,
-                                    initialRosterExpanded = true,
+                                    weaponPassiveViewModel = weaponPassiveViewModel,
                                     showSelectedDetail = false
                                 )
-                                TextButton(
-                                    onClick = { onNavigate(VisualsDestination.CHARACTER_DETAILS) },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text("View Selected Character")
-                                }
                             }
                         }
                     }
@@ -183,7 +177,7 @@ internal fun VisualsSection(
                                 selectedCharacterId = character.id,
                                 onCharacterSelected = onCharacterSelected
                             )
-                            CharacterShowcaseDetail(character)
+                            CharacterShowcaseDetail(character, weaponPassiveViewModel)
                         }
                     }
 
@@ -250,21 +244,6 @@ internal fun VisualsSection(
             }
         }
     }
-}
-
-@Composable
-private fun VisualsPageHeader(title: String, onBack: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        IconButton(onClick = onBack) {
-            AppIcon(AppIconName.BACK, contentDescription = "Back")
-        }
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-    }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable
@@ -456,8 +435,8 @@ private fun AccountAnalysisPreview(
 }
 
 private fun DataValue<List<CharacterSnapshot>>?.charactersOrEmpty(): List<CharacterSnapshot> = when (this) {
-    is DataValue.Available -> value
-    is DataValue.Stale -> value
+    is DataValue.Available -> value.filterNot { CharacterRosterRules.isExcludedCharacter(it.name) }
+    is DataValue.Stale -> value.filterNot { CharacterRosterRules.isExcludedCharacter(it.name) }
     else -> emptyList()
 }
 

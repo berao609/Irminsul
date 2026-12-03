@@ -68,7 +68,7 @@ class WeaponUpgradePlanCandidateCalculatorTest {
         val result = WeaponUpgradePlanCandidateCalculator.calculate(request(), fiveStarCurve, stages())
         assertEquals(WeaponUpgradePlanCandidateStatus.COMPLETE_CANDIDATE_DATA, result.status)
         assertEquals(6, result.usedAscensionCandidateIds.size)
-        assertEquals(9, result.requirements.size)
+        assertEquals(7, result.requirements.size)
         val mora = result.requirements.single { it.itemId == WeaponExperienceCalculator.MORA_ITEM_ID }
         val expectedExperience = WeaponExperienceCalculator.calculate(
             com.irminsul.codex.domain.analysis.WeaponExperienceCalculationRequest(

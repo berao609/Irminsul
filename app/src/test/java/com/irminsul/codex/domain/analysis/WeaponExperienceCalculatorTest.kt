@@ -43,15 +43,13 @@ class WeaponExperienceCalculatorTest {
         val calculated = result(request(target = 90))
         assertEquals(WeaponExperienceCalculationStatus.CANDIDATE_DATA, calculated.status)
         assertEquals(6_042_650L, calculated.requiredExperience)
-        assertEquals(6_044_000L, calculated.grantedExperience)
-        assertEquals(1_350L, calculated.wastedExperience)
-        assertEquals(604_400L, calculated.moraRequired)
+        assertEquals(6_070_000L, calculated.grantedExperience)
+        assertEquals(27_350L, calculated.wastedExperience)
+        assertEquals(607_000L, calculated.moraRequired)
         assertEquals(
             mapOf(
-                WeaponExperienceCalculator.MYSTIC_ENHANCEMENT_ORE_ITEM_ID to 600L,
-                WeaponExperienceCalculator.FINE_ENHANCEMENT_ORE_ITEM_ID to 19L,
-                WeaponExperienceCalculator.ENHANCEMENT_ORE_ITEM_ID to 15L,
-                WeaponExperienceCalculator.MORA_ITEM_ID to 604_400L
+                WeaponExperienceCalculator.MYSTIC_ENHANCEMENT_ORE_ITEM_ID to 607L,
+                WeaponExperienceCalculator.MORA_ITEM_ID to 607_000L
             ),
             quantities(calculated)
         )
@@ -60,15 +58,13 @@ class WeaponExperienceCalculatorTest {
     @Test fun fiveStarLevelOneToNinetyCalculatesOreOnlyTotals() {
         val calculated = result(request(rarity = WeaponExperienceRarity.FIVE_STAR, target = 90))
         assertEquals(9_064_450L, calculated.requiredExperience)
-        assertEquals(9_065_200L, calculated.grantedExperience)
-        assertEquals(750L, calculated.wastedExperience)
-        assertEquals(906_520L, calculated.moraRequired)
+        assertEquals(9_100_000L, calculated.grantedExperience)
+        assertEquals(35_550L, calculated.wastedExperience)
+        assertEquals(910_000L, calculated.moraRequired)
         assertEquals(
             mapOf(
-                WeaponExperienceCalculator.MYSTIC_ENHANCEMENT_ORE_ITEM_ID to 903L,
-                WeaponExperienceCalculator.FINE_ENHANCEMENT_ORE_ITEM_ID to 15L,
-                WeaponExperienceCalculator.ENHANCEMENT_ORE_ITEM_ID to 13L,
-                WeaponExperienceCalculator.MORA_ITEM_ID to 906_520L
+                WeaponExperienceCalculator.MYSTIC_ENHANCEMENT_ORE_ITEM_ID to 910L,
+                WeaponExperienceCalculator.MORA_ITEM_ID to 910_000L
             ),
             quantities(calculated)
         )
@@ -77,16 +73,22 @@ class WeaponExperienceCalculatorTest {
     @Test fun eachAscensionPhaseRoundsOreExperienceIndependently() {
         val calculated = result(request(target = 40, cap = 40))
         assertEquals(496_125L, calculated.requiredExperience)
-        assertEquals(496_400L, calculated.grantedExperience)
-        assertEquals(275L, calculated.wastedExperience)
-        assertEquals(49_640L, calculated.moraRequired)
+        assertEquals(510_000L, calculated.grantedExperience)
+        assertEquals(13_875L, calculated.wastedExperience)
+        assertEquals(51_000L, calculated.moraRequired)
+        assertEquals(51L, calculated.materials.single {
+            it.itemId == WeaponExperienceCalculator.MYSTIC_ENHANCEMENT_ORE_ITEM_ID
+        }.quantity)
     }
 
     @Test fun currentWithinLevelExperienceIsSubtractedBeforeOreRounding() {
         val calculated = result(request(current = 20, currentExp = 5_000L, target = 40, cap = 40))
         assertEquals(410_125L, calculated.requiredExperience)
-        assertEquals(410_400L, calculated.grantedExperience)
-        assertEquals(275L, calculated.wastedExperience)
+        assertEquals(420_000L, calculated.grantedExperience)
+        assertEquals(9_875L, calculated.wastedExperience)
+        assertEquals(42L, calculated.materials.single {
+            it.itemId == WeaponExperienceCalculator.MYSTIC_ENHANCEMENT_ORE_ITEM_ID
+        }.quantity)
     }
 
 

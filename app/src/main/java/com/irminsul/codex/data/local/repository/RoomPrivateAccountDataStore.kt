@@ -1,8 +1,10 @@
 package com.irminsul.codex.data.local.repository
 
 import androidx.room.withTransaction
-import com.irminsul.codex.api.AccountProfile
-import com.irminsul.codex.api.DailyNote
+import com.irminsul.codex.domain.model.AccountProfileSummary
+import com.irminsul.codex.domain.model.AccountDailyNote
+import com.irminsul.codex.domain.model.CachedAccountChannel
+import com.irminsul.codex.domain.model.PrivateAccountDataCache
 import com.irminsul.codex.data.local.IrminsulDatabase
 import com.irminsul.codex.data.local.entity.PrivateAccountDataEntity
 import kotlinx.coroutines.CoroutineDispatcher
@@ -36,7 +38,7 @@ class RoomPrivateAccountDataStore(
         }
     }
 
-    override suspend fun saveDailyNote(uid: String, value: DailyNote, retrievedAt: Instant) {
+    override suspend fun saveDailyNote(uid: String, value: AccountDailyNote, retrievedAt: Instant) {
         val json = withContext(cpuDispatcher) { encodeDailyNote(value).toString() }
         database.withTransaction {
             val dao = database.privateAccountDataDao()
@@ -45,7 +47,7 @@ class RoomPrivateAccountDataStore(
         }
     }
 
-    override suspend fun saveAccountProfile(uid: String, value: AccountProfile, retrievedAt: Instant) {
+    override suspend fun saveAccountProfile(uid: String, value: AccountProfileSummary, retrievedAt: Instant) {
         val json = withContext(cpuDispatcher) { encodeAccountProfile(value).toString() }
         database.withTransaction {
             val dao = database.privateAccountDataDao()
@@ -54,7 +56,7 @@ class RoomPrivateAccountDataStore(
         }
     }
 
-    private data class DecodedChannel<T>(val value: CachedPrivateData<T>?, val error: String?)
+    private data class DecodedChannel<T>(val value: CachedAccountChannel<T>?, val error: String?)
 
     private fun <T> decodeChannel(
         json: String?,
@@ -67,13 +69,13 @@ class RoomPrivateAccountDataStore(
             return DecodedChannel(null, "Saved $channelName cache is incomplete.")
         }
         return try {
-            DecodedChannel(CachedPrivateData(decoder(JSONObject(json)), Instant.parse(timestamp)), null)
+            DecodedChannel(CachedAccountChannel(decoder(JSONObject(json)), Instant.parse(timestamp)), null)
         } catch (error: Exception) {
             DecodedChannel(null, "Saved $channelName cache is malformed: ${error.message ?: "invalid data"}")
         }
     }
 
-    private fun encodeDailyNote(value: DailyNote): JSONObject = JSONObject().apply {
+    private fun encodeDailyNote(value: AccountDailyNote): JSONObject = JSONObject().apply {
         putNullable("currentResin", value.currentResin)
         putNullable("maxResin", value.maxResin)
         putNullable("resinRecoveryTime", value.resinRecoveryTime)
@@ -91,7 +93,7 @@ class RoomPrivateAccountDataStore(
         putNullable("transformerReached", value.transformerReached)
     }
 
-    private fun decodeDailyNote(json: JSONObject) = DailyNote(
+    private fun decodeDailyNote(json: JSONObject) = AccountDailyNote(
         currentResin = json.intOrNull("currentResin"),
         maxResin = json.intOrNull("maxResin"),
         resinRecoveryTime = json.longOrNull("resinRecoveryTime"),
@@ -109,14 +111,14 @@ class RoomPrivateAccountDataStore(
         transformerReached = json.booleanOrNull("transformerReached")
     )
 
-    private fun encodeAccountProfile(value: AccountProfile): JSONObject = JSONObject().apply {
+    private fun encodeAccountProfile(value: AccountProfileSummary): JSONObject = JSONObject().apply {
         put("nickname", value.nickname ?: JSONObject.NULL)
         put("uid", value.uid)
         put("serverName", value.serverName ?: JSONObject.NULL)
         put("avatarUrl", value.avatarUrl ?: JSONObject.NULL)
     }
 
-    private fun decodeAccountProfile(json: JSONObject) = AccountProfile(
+    private fun decodeAccountProfile(json: JSONObject) = AccountProfileSummary(
         nickname = json.stringOrNull("nickname"),
         uid = json.optString("uid").takeIf { it.isNotBlank() }
             ?: throw IllegalArgumentException("Profile UID is missing."),

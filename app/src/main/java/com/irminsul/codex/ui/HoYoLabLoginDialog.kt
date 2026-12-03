@@ -46,6 +46,10 @@ fun HoYoLabLoginDialog(
         val cm = CookieManager.getInstance()
         val rawCookies = listOf(
             cm.getCookie("https://www.hoyolab.com"),
+            cm.getCookie("https://sg-public-api.hoyolab.com"),
+            cm.getCookie("https://bbs-api-os.hoyolab.com"),
+            cm.getCookie("https://account.hoyoverse.com"),
+            cm.getCookie("https://passport.hoyoverse.com"),
             cm.getCookie("https://act.hoyolab.com")
         ).filterNotNull().joinToString("; ")
 
@@ -57,7 +61,7 @@ fun HoYoLabLoginDialog(
                 val key = trimmed.substring(0, eqIdx).trim()
                 val value = trimmed.substring(eqIdx + 1).trim()
                 if (value.isNotEmpty()) {
-                    cookieMap[key] = value
+                    cookieMap.putIfAbsent(key, value)
                 }
             }
         }
@@ -67,7 +71,7 @@ fun HoYoLabLoginDialog(
 
         if (!ltoken.isNullOrEmpty() && !ltuid.isNullOrEmpty()) {
             captured = true
-            val cleanCookie = "ltuid_v2=$ltuid; ltoken_v2=$ltoken"
+            val cleanCookie = cookieMap.entries.joinToString("; ") { (key, value) -> "$key=$value" }
             wipeWebView(view)
             onCookieCaptured(cleanCookie)
         }

@@ -104,8 +104,6 @@ object CharacterExperienceCalculator {
         var totalRequiredExperience = 0L
         var totalGrantedExperience = 0L
         var totalHerosWit = 0L
-        var totalAdventurersExperience = 0L
-        var totalWanderersAdvice = 0L
 
         while (cursorLevel < request.targetLevel) {
             val phaseEnd = ascensionPhaseEnds.first { it > cursorLevel }
@@ -114,18 +112,16 @@ object CharacterExperienceCalculator {
                 experienceWithinCursorLevel
             val segmentTargetTotal = cumulativeExperienceByLevel[segmentTarget - 1]
             val segmentRequired = (segmentTargetTotal - segmentStartTotal).coerceAtLeast(0L)
-            val segmentGranted = if (segmentRequired == 0L) 0L
-                else ((segmentRequired + 999L) / 1_000L) * 1_000L
+            // EXP cannot carry across ascension caps. Round each phase up to
+            // whole Hero's Wit units; do not substitute smaller EXP books.
+            val heroWitCount = if (segmentRequired == 0L) 0L
+                else segmentRequired / HEROS_WIT_EXP +
+                    if (segmentRequired % HEROS_WIT_EXP == 0L) 0L else 1L
+            val segmentGranted = Math.multiplyExact(heroWitCount, HEROS_WIT_EXP)
+            totalHerosWit = Math.addExact(totalHerosWit, heroWitCount)
 
-            var remainder = segmentGranted
-            totalHerosWit += remainder / HEROS_WIT_EXP
-            remainder %= HEROS_WIT_EXP
-            totalAdventurersExperience += remainder / ADVENTURERS_EXPERIENCE_EXP
-            remainder %= ADVENTURERS_EXPERIENCE_EXP
-            totalWanderersAdvice += remainder / WANDERERS_ADVICE_EXP
-
-            totalRequiredExperience += segmentRequired
-            totalGrantedExperience += segmentGranted
+            totalRequiredExperience = Math.addExact(totalRequiredExperience, segmentRequired)
+            totalGrantedExperience = Math.addExact(totalGrantedExperience, segmentGranted)
             cursorLevel = segmentTarget
             experienceWithinCursorLevel = 0L
         }
@@ -135,12 +131,6 @@ object CharacterExperienceCalculator {
         val materials = buildList {
             if (totalHerosWit > 0L) {
                 add(CharacterExperienceMaterialRequirement(HEROS_WIT_ITEM_ID, totalHerosWit))
-            }
-            if (totalAdventurersExperience > 0L) {
-                add(CharacterExperienceMaterialRequirement(ADVENTURERS_EXPERIENCE_ITEM_ID, totalAdventurersExperience))
-            }
-            if (totalWanderersAdvice > 0L) {
-                add(CharacterExperienceMaterialRequirement(WANDERERS_ADVICE_ITEM_ID, totalWanderersAdvice))
             }
             if (moraRequired > 0L) add(CharacterExperienceMaterialRequirement(MORA_ITEM_ID, moraRequired))
         }

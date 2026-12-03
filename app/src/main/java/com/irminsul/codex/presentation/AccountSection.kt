@@ -2,8 +2,6 @@ package com.irminsul.codex.presentation
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 
 @Composable
 fun AccountSection(
@@ -26,9 +24,8 @@ fun AccountSection(
     onExport: () -> Unit,
     onPreview: () -> Unit,
     onSave: () -> Unit,
-    showSettings: Boolean,
-    themeMode: ThemeMode,
-    onThemeModeChange: (ThemeMode) -> Unit,
+    showAccountOverview: Boolean,
+    onOpenSettings: () -> Unit,
     showCredentials: Boolean,
     onManageAccount: () -> Unit,
     onHideAccountCredentials: () -> Unit
@@ -61,17 +58,16 @@ fun AccountSection(
         )
     }
 
-    if (showSettings) {
-        Text("Account & settings", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-        AccountSettingsSection(
-            themeMode = themeMode,
-            onThemeModeChange = onThemeModeChange,
+    if (showAccountOverview) {
+        Text("Account", style = CodexTextRoles.screenTitle)
+        AccountOverviewSection(
             uid = uid,
             cookie = cookie,
             showCredentials = showCredentials,
             onClearSavedCredentials = onClearSavedCredentials,
             onManageAccount = onManageAccount,
-            onHideAccountCredentials = onHideAccountCredentials
+            onHideAccountCredentials = onHideAccountCredentials,
+            onOpenSettings = onOpenSettings
         )
     }
 }
