@@ -21,20 +21,20 @@
 
 **Completed source changes:**
 - Replaced README, engineering contract, product specification, and progress record.
-- Removed the former game UI references, audit documents, HTML/CSS captures, and private private account export.
-- Removed game-specific Android screens, account/network/domain features, progression calculators, bundled game assets, legacy Room schema snapshots, and their tests.
+- Removed legacy UI references, audit documents, HTML/CSS captures, and the private account export.
+- Removed legacy Android screens, account/network/domain features, progression calculators, bundled datasets, old Room schema snapshots, and their tests.
 - Retained the Android build/signing/CI foundation, AI provider configuration, Android Keystore credential storage, provider transports, generic context compiler, tool runtime, and agent orchestrator. Replaced the old game/reference palettes and dense UI tokens with a neutral Irminsul Material 3 theme.
-- Replaced game-specific assistant context categories with profile, memory, knowledge, projects, tasks, decisions, external sources, and deterministic results.
+- Replaced product-specific assistant context categories with profile, memory, knowledge, projects, tasks, decisions, external sources, and deterministic results.
 - Added a new Irminsul navigation shell for Home, Assistant, Memory, Knowledge, Projects, and Agents.
-- Added a one-time on-device cleanup for the old game database, account preferences, legacy credential preferences, and its Keystore alias. Assistant provider settings and credentials are explicitly preserved.
+- Added a one-time on-device cleanup for the old database, account preferences, legacy service credentials, and its Keystore alias. Assistant provider settings and credentials are explicitly preserved.
 - Kept the current Android application ID and signing configuration to preserve installation continuity.
 
 **Current evidence:** The active branch contains the new shell and generic assistant foundation. The cleanup has an Android instrumentation test. The latest source commit is awaiting CI. No physical-device verification is claimed.
 
 **Exit criteria:**
 - [x] Active product documentation describes Irminsul's new purpose.
-- [x] Game-specific reference documents and private private account exports are removed from the active product tree.
-- [x] Game-specific source, tests, and bundled assets are removed from the active source tree.
+- [x] Legacy reference documents and the private account export are removed from the active product tree.
+- [x] Legacy source, tests, and bundled assets are removed from the active source tree.
 - [x] Reusable Android, AI provider, security, build, and CI foundations are retained.
 - [x] One-time cleanup for old on-device account data is implemented with a test.
 - [ ] New foundation passes CI, including unit tests, Android instrumentation, lint, and Debug APK/signature checks.
