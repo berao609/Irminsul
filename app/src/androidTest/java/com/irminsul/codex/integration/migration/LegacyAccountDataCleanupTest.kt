@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-class LegacyGameDataCleanupTest {
+class LegacyAccountDataCleanupTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Before
@@ -55,8 +55,8 @@ class LegacyGameDataCleanupTest {
     }
 
     @Test
-    fun removesLegacyGameDataButPreservesAssistantProviderConfigurationAndCredentials() {
-        LegacyGameDataCleanup(context).runIfNeeded()
+    fun removesLegacyAccountDataButPreservesAssistantProviderConfigurationAndCredentials() {
+        LegacyAccountDataCleanup(context).runIfNeeded()
 
         assertFalse(context.getDatabasePath("irminsul_codex.db").exists())
         assertTrue(context.getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE).all.isEmpty())
@@ -78,7 +78,7 @@ class LegacyGameDataCleanupTest {
 
     @Test
     fun cleanupIsIdempotent() {
-        val cleanup = LegacyGameDataCleanup(context)
+        val cleanup = LegacyAccountDataCleanup(context)
         cleanup.runIfNeeded()
         cleanup.runIfNeeded()
         assertTrue(

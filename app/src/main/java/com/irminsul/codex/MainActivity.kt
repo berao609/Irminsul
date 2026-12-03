@@ -14,7 +14,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import com.irminsul.codex.integration.assistant.AssistantProviderSettingsRepositoryImpl
 import com.irminsul.codex.integration.assistant.AssistantProviderSettingsStore
-import com.irminsul.codex.integration.migration.LegacyGameDataCleanup
+import com.irminsul.codex.integration.migration.LegacyAccountDataCleanup
 import com.irminsul.codex.integration.security.AssistantProviderCredentialStore
 import com.irminsul.codex.presentation.IrminsulTheme
 import com.irminsul.codex.presentation.IrminsulScreen
@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     try {
                         withContext(Dispatchers.IO) {
-                            LegacyGameDataCleanup(applicationContext).runIfNeeded()
+                            LegacyAccountDataCleanup(applicationContext).runIfNeeded()
                         }
                         val providerRepository = AssistantProviderSettingsRepositoryImpl(
                             AssistantProviderSettingsStore(applicationContext),

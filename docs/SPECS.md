@@ -288,7 +288,7 @@ Core acceptance expectations:
 
 The active milestone record owns current status. The initial roadmap is:
 
-0. **Product reset:** replace the former game-specific product direction and reset the active progress record.
+0. **Product reset:** establish the personal AI direction and reset the active progress record.
 1. **Repository and Android foundation:** audit existing code, identify reusable infrastructure, remove obsolete product coupling, and establish the new app shell.
 2. **Memory foundation:** durable records, provenance, revisions, local search, import/export, and backup/restore.
 3. **Assistant foundation:** provider adapters, grounded retrieval, conversation state, and tool permissions.

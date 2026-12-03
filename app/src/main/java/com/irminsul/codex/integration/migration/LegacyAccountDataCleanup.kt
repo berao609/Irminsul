@@ -4,12 +4,12 @@ import android.content.Context
 import java.security.KeyStore
 
 /**
- * Removes the previous game-product data from this app installation once.
+ * Removes the previous account-product data from this app installation once.
  *
  * Assistant provider preferences, encrypted provider credentials, and their
  * Android Keystore aliases are intentionally preserved.
  */
-class LegacyGameDataCleanup(context: Context) {
+class LegacyAccountDataCleanup(context: Context) {
     private val appContext = context.applicationContext
 
     fun runIfNeeded() = synchronized(LOCK) {
@@ -17,12 +17,12 @@ class LegacyGameDataCleanup(context: Context) {
         if (flags.getBoolean(CLEANUP_COMPLETE_KEY, false)) return@synchronized
 
         clearPreferences(LEGACY_APP_PREFERENCES)
-        clearPreferences(LEGACY_GAME_CREDENTIAL_PREFERENCES)
+        clearPreferences(LEGACY_ACCOUNT_CREDENTIAL_PREFERENCES)
         appContext.deleteDatabase(LEGACY_DATABASE_NAME)
 
         val keyStore = KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
-        if (keyStore.containsAlias(LEGACY_GAME_CREDENTIAL_KEY_ALIAS)) {
-            keyStore.deleteEntry(LEGACY_GAME_CREDENTIAL_KEY_ALIAS)
+        if (keyStore.containsAlias(LEGACY_ACCOUNT_CREDENTIAL_KEY_ALIAS)) {
+            keyStore.deleteEntry(LEGACY_ACCOUNT_CREDENTIAL_KEY_ALIAS)
         }
 
         check(flags.edit().putBoolean(CLEANUP_COMPLETE_KEY, true).commit()) {
@@ -43,9 +43,9 @@ class LegacyGameDataCleanup(context: Context) {
         const val FLAGS_PREFERENCES = "irminsul_migration_flags"
         const val CLEANUP_COMPLETE_KEY = "legacy_game_data_removed_v1"
         const val LEGACY_APP_PREFERENCES = "irminsul_prefs"
-        const val LEGACY_GAME_CREDENTIAL_PREFERENCES = "irminsul_hoyolab_credentials"
+        const val LEGACY_ACCOUNT_CREDENTIAL_PREFERENCES = "irminsul_hoyolab_credentials"
         const val LEGACY_DATABASE_NAME = "irminsul_codex.db"
-        const val LEGACY_GAME_CREDENTIAL_KEY_ALIAS = "irminsul_hoyolab_cookie_aes_gcm_v1"
+        const val LEGACY_ACCOUNT_CREDENTIAL_KEY_ALIAS = "irminsul_hoyolab_cookie_aes_gcm_v1"
         const val ANDROID_KEY_STORE = "AndroidKeyStore"
     }
 }
