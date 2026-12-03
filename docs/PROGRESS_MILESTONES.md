@@ -90,7 +90,7 @@ The ranges in the first column preserve the original milestone identifiers. Each
 
 **Status:** Phase 1 and Phase 2 complete; Phase 3 is active.
 
-**Verified baseline:** `main` at `e307e7c55168f61844ce1365bf1b2f3e0049175d`. Build #1853 (run `46811424474`) and CodeQL #383 (run `46811424435`) passed on this commit. Build #1853 passed Android Lint, unit tests, Debug APK build, Room schema verification, signing, and artifact upload; Android 17 API 37.2 instrumentation was not run for this domain sorting/test change. The latest shell instrumentation was Build #1850 (run `46808721426`), which passed, including the 48dp navigation/header touch-target checks. CodeQL #380 passed on the same shell test commit. Builds #1851/#1852 and CodeQL #381/#382 also passed the successive shell contrast corrections. These are automated CI/emulator results, not physical-device acceptance.
+**Last CI-verified baseline:** `main` at `dabcd6bbbe21b8f2cabe144ddf73a0ef2fc2049b`; Build #1937 and CodeQL #467 passed. The current Home profile identity slice is committed after that baseline; its CI is pending. Build #1853 passed Android Lint, unit tests, Debug APK build, Room schema verification, signing, and artifact upload; Android 17 API 37.2 instrumentation was not run for this domain sorting/test change. The latest shell instrumentation was Build #1850 (run `46808721426`), which passed, including the 48dp navigation/header touch-target checks. CodeQL #380 passed on the same shell test commit. Builds #1851/#1852 and CodeQL #381/#382 also passed the successive shell contrast corrections. These are automated CI/emulator results, not physical-device acceptance.
 
 **Objective:** Redesign the complete experience: app shell/navigation, Home, Visuals/Battle Chronicle, Enhancement Calculator and other tools, Account, and Settings. HoYoLAB is the global visual/interaction authority; Battle Chronicle and Calculator references govern their applicable screens. Preserve useful behavior and safeguards, and replace weak workflows where justified. Native, hybrid, or WebView implementation may change only when a clear benefit is established and trade-offs are evaluated.
 
@@ -106,7 +106,9 @@ The ranges in the first column preserve the original milestone identifiers. Each
 
 See `docs/Irminsul Codex UI Design Instructions.md` §16 for phase specifications and exit gates; `docs/HOYOLAB_UI_REFERENCE_AND_EVIDENCE.md` for reference evidence and limitations; and `docs/SPECS.md` §3.24 for the product contract.
 
-**Next action:** Start Phase 3 with a focused Home redesign audit. Inspect current Home composition, its account/profile summary, Daily Note, dashboard, state handling, and Compose tests against the approved reference/inference rules. Preserve source-backed values and explicit missing/stale/error states. Implement and test the first Home slice without moving Real-Time Notes off Home.
+**Current implementation:** Home profile identity now displays the profile nickname/avatar, UID, and server label using the cached profile values with a UID-derived server fallback. Compose coverage checks disconnected state, UID/server fallback, profile-provided identity, and the analysis action. Commits: `ef8a0bf9c91a4458b0766ff8dc64b37b7cabf916` (implementation), `950da73378852a5de153a3c230e10b1052e7a300` (instrumentation test). CI for this slice is pending; no physical-device verification is claimed.
+
+**Next action:** Continue the Home redesign audit with Daily Note and dashboard composition, then review Home state/loading/stale/error behavior against the approved design direction. Preserve source-backed values and keep Real-Time Notes on Home only.
 
 
 ### Agent Reliability Phase 3
