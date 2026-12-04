@@ -184,6 +184,8 @@ A durable record should support:
 - Privacy/retention classification.
 - Optional user visibility and review state.
 
+**Initial persistence contract:** A record starts with revision 1. Updates append a new revision and retain earlier content and provenance. Creation rejects duplicate IDs. Revision updates use an expected-revision check inside a Room transaction so stale writes cannot silently replace newer content. The local Room store provides bounded recent retrieval. Full-text search and portable export/restore are separate follow-up slices.
+
 ### 7.3 Capture and curation pipeline
 
 Proposed pipeline:
