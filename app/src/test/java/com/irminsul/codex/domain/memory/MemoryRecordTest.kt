@@ -102,7 +102,7 @@ class MemoryRecordTest {
         updatedAtEpochMillis: Long = 100L,
         content: String = "A durable memory",
         supersedesRecordId: String? = null,
-        revisions: List<MemoryRevision> = emptyList()
+        revisions: List<MemoryRevision>? = null
     ) = MemoryRecord(
         id = "memory-1",
         category = MemoryCategory.KNOWLEDGE,
@@ -111,6 +111,13 @@ class MemoryRecordTest {
         updatedAtEpochMillis = updatedAtEpochMillis,
         provenance = provenance,
         supersedesRecordId = supersedesRecordId,
-        revisions = revisions
+        revisions = revisions ?: listOf(
+            MemoryRevision(
+                revision = 1,
+                content = content,
+                recordedAtEpochMillis = 100L,
+                provenance = provenance
+            )
+        )
     )
 }
