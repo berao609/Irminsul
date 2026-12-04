@@ -97,7 +97,7 @@ Keep a clean API boundary between Android and backend services. Cloud-hosted and
 
 ### 5.1 Technology baseline
 
-**Current implementation:** Kotlin, Jetpack Compose, MVVM, StateFlow, Android Keystore-backed provider credentials, and a first Room-backed memory store. The former product database and schema were removed. The new Room database stores typed memory records and their revision/provenance history. Capture/review UI, full-text search, export/restore, and production database lifecycle wiring remain outstanding.
+**Current implementation:** Kotlin, Jetpack Compose, MVVM, StateFlow, Android Keystore-backed provider credentials, and an encrypted Room-backed memory store. The former product database and schema were removed. The new Room database stores AES-GCM ciphertext for typed memory records and their revision/provenance history. Capture/review UI, full-text search, export/restore, and production database lifecycle wiring remain outstanding.
 
 **Proposed supporting components:**
 - SQLite FTS5 for local full-text search.
