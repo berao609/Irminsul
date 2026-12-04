@@ -160,9 +160,11 @@ class RoomMemoryRepositoryTest {
     }
 
     @Test
-    fun searchRejectsAnInvalidResultLimit() = runBlocking {
-        assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { repository.search("original", MemoryRepository.MAX_PAGE_SIZE + 1) }
+    fun searchRejectsAnInvalidResultLimit() {
+        runBlocking {
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking { repository.search("original", MemoryRepository.MAX_PAGE_SIZE + 1) }
+            }
         }
     }
 
