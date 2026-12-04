@@ -3,9 +3,6 @@ package com.irminsul.codex.integration.security
 import android.content.Context
 import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
-import com.irminsul.codex.data.memory.MemoryRecordEntity
-import com.irminsul.codex.data.memory.MemoryRecordWithRevisions
-import com.irminsul.codex.data.memory.MemoryRevisionEntity
 import com.irminsul.codex.domain.memory.MemoryCategory
 import com.irminsul.codex.domain.memory.MemoryProvenance
 import com.irminsul.codex.domain.memory.MemoryRecord
@@ -41,25 +38,27 @@ class MemoryRecordCipherTest {
         val original = sampleRecord()
         val encryptedRecord = cipher.encryptRecord(original)
         val encryptedRevisions = original.revisions.map { revision ->
-            MemoryRevisionEntity(
-                recordId = original.id,
-                revision = revision.revision,
-                encryptedPayload = cipher.encryptRevision(original.id, revision)
-            )
+            revision.revision to cipher.encryptRevision(original.id, revision)
         }
 
         assertFalse(encryptedRecord.contains(original.content))
-        assertFalse(encryptedRevisions.any { it.encryptedPayload.contains(original.content) })
+        assertFalse(encryptedRevisions.any { it.second.contains(original.content) })
 
-        val restored = cipher.decrypt(
-            MemoryRecordWithRevisions(
-                record = MemoryRecordEntity(
-                    id = original.id,
-                    updatedAtEpochMillis = original.updatedAtEpochMillis,
-                    encryptedPayload = encryptedRecord
-                ),
-                revisions = encryptedRevisions
-            )
+        val payload = cipher.decryptRecord(original.id, encryptedRecord)
+        val revisions = encryptedRevisions.map { (number, encrypted) ->
+            cipher.decryptRevision(original.id, number, encrypted)
+        }
+        val restored = MemoryRecord(
+            id = original.id,
+            schemaVersion = payload.schemaVersion,
+            category = payload.category,
+            content = payload.content,
+            createdAtEpochMillis = payload.createdAtEpochMillis,
+            updatedAtEpochMillis = payload.updatedAtEpochMillis,
+            provenance = payload.provenance,
+            status = payload.status,
+            supersedesRecordId = payload.supersedesRecordId,
+            revisions = revisions
         )
 
         assertEquals(original, restored)
@@ -69,24 +68,8 @@ class MemoryRecordCipherTest {
     fun authenticatedPayloadCannotBeMovedToAnotherRecordId() {
         val original = sampleRecord()
         val encryptedRecord = cipher.encryptRecord(original)
-        val encryptedRevisions = original.revisions.map { revision ->
-            MemoryRevisionEntity(
-                recordId = original.id,
-                revision = revision.revision,
-                encryptedPayload = cipher.encryptRevision(original.id, revision)
-            )
-        }
-        val moved = MemoryRecordWithRevisions(
-            record = MemoryRecordEntity(
-                id = "different-record",
-                updatedAtEpochMillis = original.updatedAtEpochMillis,
-                encryptedPayload = encryptedRecord
-            ),
-            revisions = encryptedRevisions
-        )
-
         assertThrows(GeneralSecurityException::class.java) {
-            cipher.decrypt(moved)
+            cipher.decryptRecord("different-record", encryptedRecord)
         }
     }
 
@@ -98,17 +81,8 @@ class MemoryRecordCipherTest {
         payload[payload.lastIndex] = (payload.last().toInt() xor 1).toByte()
         val tampered = "v1:" + Base64.encodeToString(payload, Base64.NO_WRAP)
 
-        val record = MemoryRecordWithRevisions(
-            record = MemoryRecordEntity(
-                id = original.id,
-                updatedAtEpochMillis = original.updatedAtEpochMillis,
-                encryptedPayload = tampered
-            ),
-            revisions = emptyList()
-        )
-
         assertThrows(GeneralSecurityException::class.java) {
-            cipher.decrypt(record)
+            cipher.decryptRecord(original.id, tampered)
         }
     }
 
