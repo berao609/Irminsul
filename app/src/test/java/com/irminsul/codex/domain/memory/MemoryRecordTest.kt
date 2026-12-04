@@ -24,6 +24,8 @@ class MemoryRecordTest {
         assertEquals(MemoryStatus.CANDIDATE, record.status)
         assertEquals(MemorySourceType.USER_PROVIDED, record.provenance.sourceType)
         assertEquals(MemoryRecord.CURRENT_SCHEMA_VERSION, record.schemaVersion)
+        assertEquals(1, record.revisions.size)
+        assertEquals(record.content, record.revisions.single().content)
     }
 
     @Test
@@ -62,6 +64,37 @@ class MemoryRecordTest {
         }
         assertThrows(IllegalArgumentException::class.java) {
             record(content = "Updated", revisions = listOf(first, second.copy(recordedAtEpochMillis = 50L)))
+        }
+    }
+
+ 
+    @Test
+    fun appendRevisionKeepsHistoryAndUpdatesCurrentProvenance() {
+        val nextProvenance = provenance.copy(
+            sourceId = "conversation-2",
+            capturedAtEpochMillis = 200L
+        )
+        val updated = record().appendRevision(
+            newContent = "Revised memory",
+            recordedAtEpochMillis = 200L,
+            newProvenance = nextProvenance
+        )
+
+        assertEquals("Revised memory", updated.content)
+        assertEquals(200L, updated.updatedAtEpochMillis)
+        assertEquals(nextProvenance, updated.provenance)
+        assertEquals(listOf("A durable memory", "Revised memory"), updated.revisions.map { it.content })
+        assertEquals(2, updated.revisions.last().revision)
+    }
+
+    @Test
+    fun appendRevisionRejectsTimeBeforeCurrentUpdate() {
+        assertThrows(IllegalArgumentException::class.java) {
+            record(updatedAtEpochMillis = 150L).appendRevision(
+                newContent = "Stale revision",
+                recordedAtEpochMillis = 149L,
+                newProvenance = provenance
+            )
         }
     }
 
