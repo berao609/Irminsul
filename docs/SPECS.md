@@ -184,7 +184,7 @@ A durable record should support:
 - Privacy/retention classification.
 - Optional user visibility and review state.
 
-**Initial persistence contract:** A record starts with revision 1. Updates append a new revision and retain earlier content and provenance. Creation rejects duplicate IDs. Revision updates use an expected-revision check inside a Room transaction so stale writes cannot silently replace newer content. The local Room store provides bounded recent retrieval. Full-text search and portable export/restore are separate follow-up slices.
+**Initial persistence contract:** A record starts with revision 1. Updates append a new revision and retain earlier content and provenance. Creation rejects duplicate IDs. Revision updates use an expected-revision check inside a Room transaction so stale writes cannot silently replace newer content. The local Room store provides bounded recent retrieval. Memory content and provenance are encrypted with AES-256-GCM using an app-scoped Android Keystore key. Room stores only opaque record IDs, update timestamps, revision indexes, and authenticated ciphertext. The encryption key is not exportable from Android Keystore. Android backup remains disabled; portable export/restore must use a separate authenticated format and a user-controlled recovery key. Full-text search must not introduce a plaintext content index.
 
 ### 7.3 Capture and curation pipeline
 
