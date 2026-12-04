@@ -1,0 +1,230 @@
+package com.irminsul.codex.presentation
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.irminsul.codex.domain.memory.MemoryCategory
+import com.irminsul.codex.domain.memory.MemoryRecord
+import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+fun MemoryScreen(
+    viewModel: MemoryViewModel,
+    modifier: Modifier = Modifier
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var draft by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(state.message) {
+        if (state.message == "Memory saved on this device.") draft = ""
+    }
+    var categoryName by rememberSaveable { mutableStateOf(MemoryCategory.PROFILE.name) }
+    var categoryMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    val category = MemoryCategory.valueOf(categoryName)
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("Capture a memory", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Saved locally with encrypted content and a record of its source. New entries remain candidates until reviewed.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        OutlinedTextField(
+            value = draft,
+            onValueChange = { draft = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("What should Irminsul remember?") },
+            minLines = 3,
+            maxLines = 6
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column {
+                TextButton(onClick = { categoryMenuExpanded = true }) {
+                    Text("Category: ${category.name.lowercase().replace('_', ' ')}")
+                }
+                DropdownMenu(
+                    expanded = categoryMenuExpanded,
+                    onDismissRequest = { categoryMenuExpanded = false }
+                ) {
+                    MemoryCategory.entries.forEach { item ->
+                        DropdownMenuItem(
+                            text = { Text(item.name.lowercase().replace('_', ' ')) },
+                            onClick = {
+                                categoryName = item.name
+                                categoryMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+            Button(
+                onClick = {
+                    viewModel.capture(draft, category)
+                },
+                enabled = draft.isNotBlank() && !state.isSaving
+            ) {
+                Text(if (state.isSaving) "Saving…" else "Save memory")
+            }
+        }
+
+        state.error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        state.message?.let {
+            Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Recent memories", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            TextButton(onClick = viewModel::refresh, enabled = !state.isLoading) { Text("Refresh") }
+        }
+
+        when {
+            state.isLoading && state.records.isEmpty() -> Text("Loading your encrypted memories…")
+            state.records.isEmpty() -> Text(
+                "No memories yet. Capture a preference, decision, useful fact, or experience above.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            else -> state.records.forEach { record ->
+                MemoryRecordCard(record = record, onClick = { viewModel.selectRecord(record.id) })
+            }
+        }
+
+        state.selectedRecord?.let { record ->
+            MemoryReviewCard(
+                record = record,
+                isSaving = state.isSaving,
+                onClose = viewModel::closeRecord,
+                onRevise = viewModel::reviseSelected
+            )
+        }
+    }
+}
+
+@Composable
+private fun MemoryRecordCard(record: MemoryRecord, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    record.category.name.lowercase().replace('_', ' '),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    record.status.name.lowercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(record.content, style = MaterialTheme.typography.bodyLarge, maxLines = 3)
+            Text(
+                "${record.revisions.size} revision(s) · Updated ${formatTimestamp(record.updatedAtEpochMillis)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun MemoryReviewCard(
+    record: MemoryRecord,
+    isSaving: Boolean,
+    onClose: () -> Unit,
+    onRevise: (String) -> Unit
+) {
+    var revisionDraft by rememberSaveable(record.id, record.revisions.last().revision) {
+        mutableStateOf(record.content)
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Review memory", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = onClose) { Text("Close") }
+            }
+            Text(
+                "Source: ${record.provenance.sourceType} · Captured ${formatTimestamp(record.provenance.capturedAtEpochMillis)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text("Revision history", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            record.revisions.asReversed().forEach { revision ->
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        "Revision ${revision.revision} · ${formatTimestamp(revision.recordedAtEpochMillis)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(revision.content, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            OutlinedTextField(
+                value = revisionDraft,
+                onValueChange = { revisionDraft = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Revise current memory") },
+                minLines = 2,
+                maxLines = 5
+            )
+            Button(
+                onClick = { onRevise(revisionDraft) },
+                enabled = revisionDraft.isNotBlank() && revisionDraft.trim() != record.content && !isSaving
+            ) {
+                Text(if (isSaving) "Saving…" else "Append revision")
+            }
+        }
+    }
+}
+
+private fun formatTimestamp(epochMillis: Long): String =
+    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(epochMillis))
