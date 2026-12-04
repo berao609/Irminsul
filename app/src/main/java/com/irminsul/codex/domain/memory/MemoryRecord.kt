@@ -72,7 +72,14 @@ data class MemoryRecord(
     val provenance: MemoryProvenance,
     val status: MemoryStatus = MemoryStatus.CANDIDATE,
     val supersedesRecordId: String? = null,
-    val revisions: List<MemoryRevision> = emptyList()
+    val revisions: List<MemoryRevision> = listOf(
+        MemoryRevision(
+            revision = 1,
+            content = content,
+            recordedAtEpochMillis = createdAtEpochMillis,
+            provenance = provenance
+        )
+    )
 ) {
     init {
         require(id.isNotBlank()) { "Memory ID must not be blank." }
@@ -86,15 +93,44 @@ data class MemoryRecord(
             "Superseded record ID must not be blank."
         }
         require(supersedesRecordId != id) { "A memory record cannot supersede itself." }
+        require(revisions.isNotEmpty()) { "A memory record must have an initial revision." }
         require(revisions.map { it.revision } == revisions.indices.map { it + 1 }) {
             "Revision history must be contiguous and start at 1."
         }
         require(revisions.zipWithNext().all { (first, second) ->
             second.recordedAtEpochMillis >= first.recordedAtEpochMillis
         }) { "Revision timestamps must be chronological." }
-        require(revisions.isEmpty() || revisions.last().content == content) {
+        require(revisions.last().content == content) {
             "The latest revision must match the current content."
         }
+        require(revisions.last().provenance == provenance) {
+            "The latest revision provenance must match the current provenance."
+        }
+        require(revisions.last().recordedAtEpochMillis <= updatedAtEpochMillis) {
+            "The latest revision time must not follow the record update time."
+        }
+    }
+
+    fun appendRevision(
+        newContent: String,
+        recordedAtEpochMillis: Long,
+        newProvenance: MemoryProvenance
+    ): MemoryRecord {
+        require(recordedAtEpochMillis >= updatedAtEpochMillis) {
+            "A new revision cannot be recorded before the current update time."
+        }
+        val nextRevision = MemoryRevision(
+            revision = revisions.last().revision + 1,
+            content = newContent,
+            recordedAtEpochMillis = recordedAtEpochMillis,
+            provenance = newProvenance
+        )
+        return copy(
+            content = newContent,
+            updatedAtEpochMillis = recordedAtEpochMillis,
+            provenance = newProvenance,
+            revisions = revisions + nextRevision
+        )
     }
 
     companion object {
