@@ -10,18 +10,8 @@ import androidx.room.Relation
 @Entity(tableName = "memory_records")
 data class MemoryRecordEntity(
     @PrimaryKey val id: String,
-    val schemaVersion: Int,
-    val category: String,
-    val content: String,
-    val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
-    val sourceType: String,
-    val sourceId: String?,
-    val capturedAtEpochMillis: Long,
-    val effectiveAtEpochMillis: Long?,
-    val confidence: Float?,
-    val status: String,
-    val supersedesRecordId: String?
+    val encryptedPayload: String
 )
 
 @Entity(
@@ -40,13 +30,7 @@ data class MemoryRecordEntity(
 data class MemoryRevisionEntity(
     val recordId: String,
     val revision: Int,
-    val content: String,
-    val recordedAtEpochMillis: Long,
-    val sourceType: String,
-    val sourceId: String?,
-    val capturedAtEpochMillis: Long,
-    val effectiveAtEpochMillis: Long?,
-    val confidence: Float?
+    val encryptedPayload: String
 )
 
 data class MemoryRecordWithRevisions(
