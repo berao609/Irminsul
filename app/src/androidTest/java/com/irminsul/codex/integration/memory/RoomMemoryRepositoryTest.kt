@@ -172,9 +172,11 @@ class RoomMemoryRepositoryTest {
     }
 
     @Test
-    fun invalidPageSizeIsRejected() = runBlocking {
-        assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { repository.recent(limit = 0) }
+    fun invalidPageSizeIsRejected() {
+        runBlocking {
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking { repository.recent(limit = 0) }
+            }
         }
     }
 
