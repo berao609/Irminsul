@@ -52,7 +52,7 @@ class RoomMemoryRepository(
             .map { it.toDomain(memoryCipher) }
             .filter { record ->
                 val content = record.content.lowercase(Locale.ROOT)
-                terms.all(content::contains)
+                terms.all { term -> content.contains(term) }
             }
             .take(limit)
             .toList()

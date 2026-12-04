@@ -134,7 +134,7 @@ class MemoryViewModelTest {
             val terms = query.trim().lowercase().split(Regex("\\s+")).filter(String::isNotBlank)
             if (terms.isEmpty()) return emptyList()
             return records.sortedByDescending { it.updatedAtEpochMillis }
-                .filter { record -> terms.all(record.content.lowercase()::contains) }
+                .filter { record -> terms.all { term -> record.content.lowercase().contains(term) } }
                 .take(limit)
         }
 
