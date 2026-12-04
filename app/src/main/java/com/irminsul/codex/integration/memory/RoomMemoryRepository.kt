@@ -15,7 +15,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.security.GeneralSecurityException
-import java.util.Locale
 
 class RoomMemoryRepository(
     private val memoryDao: MemoryDao,
@@ -39,24 +38,6 @@ class RoomMemoryRepository(
             "Page size must be between 1 and ${MemoryRepository.MAX_PAGE_SIZE}."
         }
         memoryDao.getRecentRecordsWithRevisions(limit).map { it.toDomain(memoryCipher) }
-    }
-
-    override suspend fun search(query: String, limit: Int): List<MemoryRecord> = withContext(ioDispatcher) {
-        require(limit in 1..MemoryRepository.MAX_PAGE_SIZE) {
-            "Page size must be between 1 and ${MemoryRepository.MAX_PAGE_SIZE}."
-        }
-        val terms = query.trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter(String::isNotBlank)
-        if (terms.isEmpty()) return@withContext emptyList()
-
-        memoryDao.getRecentRecordsWithRevisions(MemoryRepository.MAX_PAGE_SIZE)
-            .asSequence()
-            .map { it.toDomain(memoryCipher) }
-            .filter { record ->
-                val content = record.content.lowercase(Locale.ROOT)
-                terms.all(content::contains)
-            }
-            .take(limit)
-            .toList()
     }
 
     override suspend fun appendRevision(

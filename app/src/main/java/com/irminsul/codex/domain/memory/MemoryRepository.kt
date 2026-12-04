@@ -7,8 +7,6 @@ interface MemoryRepository {
 
     suspend fun recent(limit: Int = DEFAULT_PAGE_SIZE): List<MemoryRecord>
 
-    suspend fun search(query: String, limit: Int = DEFAULT_PAGE_SIZE): List<MemoryRecord>
-
     suspend fun appendRevision(
         id: String,
         expectedRevision: Int,

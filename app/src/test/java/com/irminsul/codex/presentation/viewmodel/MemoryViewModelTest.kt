@@ -56,6 +56,30 @@ class MemoryViewModelTest {
     }
 
     @Test
+    fun searchIsCaseInsensitiveAndRequiresEveryTerm() = runTest(dispatcher) {
+        repository.create(sampleRecord())
+        advanceUntilIdle()
+
+        viewModel.search("ORIGINAL preference")
+        advanceUntilIdle()
+        assertEquals(listOf("memory-test"), viewModel.uiState.value.searchResults?.map { it.id })
+
+        viewModel.search("original missing")
+        advanceUntilIdle()
+        assertEquals(emptyList<MemoryRecord>(), viewModel.uiState.value.searchResults)
+    }
+
+    @Test
+    fun emptySearchRestoresRecentMemories() = runTest(dispatcher) {
+        viewModel.search("anything")
+        advanceUntilIdle()
+        viewModel.search("  ")
+        advanceUntilIdle()
+        assertEquals(null, viewModel.uiState.value.searchResults)
+        assertEquals(false, viewModel.uiState.value.isSearching)
+    }
+
+    @Test
     fun revisionAppendsHistoryInsteadOfReplacingOriginal() = runTest(dispatcher) {
         val original = sampleRecord()
         repository.create(original)
@@ -105,6 +129,14 @@ class MemoryViewModelTest {
 
         override suspend fun recent(limit: Int): List<MemoryRecord> =
             records.sortedByDescending { it.updatedAtEpochMillis }.take(limit)
+
+        override suspend fun search(query: String, limit: Int): List<MemoryRecord> {
+            val terms = query.trim().lowercase().split(Regex("\\s+")).filter(String::isNotBlank)
+            if (terms.isEmpty()) return emptyList()
+            return records.sortedByDescending { it.updatedAtEpochMillis }
+                .filter { record -> terms.all(record.content.lowercase()::contains) }
+                .take(limit)
+        }
 
         override suspend fun appendRevision(
             id: String,
