@@ -14,6 +14,7 @@ import com.irminsul.codex.integration.security.MemoryRecordCipher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.security.GeneralSecurityException
 
 class RoomMemoryRepository(
     private val memoryDao: MemoryDao,
@@ -85,5 +86,26 @@ private fun MemoryRevision.toEntity(
     encryptedPayload = cipher.encryptRevision(recordId, this)
 )
 
-private fun MemoryRecordWithRevisions.toDomain(cipher: MemoryRecordCipher) =
-    cipher.decrypt(this)
+private fun MemoryRecordWithRevisions.toDomain(cipher: MemoryRecordCipher): MemoryRecord {
+    val payload = cipher.decryptRecord(record.id, record.encryptedPayload)
+    if (payload.updatedAtEpochMillis != record.updatedAtEpochMillis) {
+        throw GeneralSecurityException("Memory record metadata does not match its encrypted payload.")
+    }
+    val revisionHistory = revisions
+        .sortedBy { it.revision }
+        .map { revision ->
+            cipher.decryptRevision(record.id, revision.revision, revision.encryptedPayload)
+        }
+    return MemoryRecord(
+        id = record.id,
+        schemaVersion = payload.schemaVersion,
+        category = payload.category,
+        content = payload.content,
+        createdAtEpochMillis = payload.createdAtEpochMillis,
+        updatedAtEpochMillis = payload.updatedAtEpochMillis,
+        provenance = payload.provenance,
+        status = payload.status,
+        supersedesRecordId = payload.supersedesRecordId,
+        revisions = revisionHistory
+    )
+}
