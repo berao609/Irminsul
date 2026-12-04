@@ -33,6 +33,9 @@ class LegacyAccountDataCleanupTest {
         database.parentFile?.mkdirs()
         database.writeText("legacy database fixture")
 
+        val memoryDatabase = context.getDatabasePath("irminsul_memory.db")
+        memoryDatabase.writeText("new memory database fixture")
+
         createCredentialKey("irminsul_hoyolab_cookie_aes_gcm_v1")
         createCredentialKey("irminsul_assistant_api_key_aes_gcm_v1_openai-compatible")
     }
@@ -40,6 +43,7 @@ class LegacyAccountDataCleanupTest {
     @After
     fun tearDown() {
         context.deleteDatabase("irminsul_codex.db")
+        context.deleteDatabase("irminsul_memory.db")
         listOf(
             "irminsul_prefs",
             "irminsul_hoyolab_credentials",
@@ -59,6 +63,11 @@ class LegacyAccountDataCleanupTest {
         LegacyAccountDataCleanup(context).runIfNeeded()
 
         assertFalse(context.getDatabasePath("irminsul_codex.db").exists())
+        assertTrue(context.getDatabasePath("irminsul_memory.db").exists())
+        assertEquals(
+            "new memory database fixture",
+            context.getDatabasePath("irminsul_memory.db").readText()
+        )
         assertTrue(context.getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE).all.isEmpty())
         assertTrue(context.getSharedPreferences("irminsul_hoyolab_credentials", Context.MODE_PRIVATE).all.isEmpty())
         assertEquals(
