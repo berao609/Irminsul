@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -20,7 +19,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,7 +39,10 @@ fun MemoryScreen(
     viewModel: MemoryViewModel,
     modifier: Modifier = Modifier
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(state.message) {
+        if (state.message == "Memory saved on this device.") draft = ""
+    }
     var draft by rememberSaveable { mutableStateOf("") }
     var categoryName by rememberSaveable { mutableStateOf(MemoryCategory.PROFILE.name) }
     var categoryMenuExpanded by rememberSaveable { mutableStateOf(false) }
@@ -88,7 +91,6 @@ fun MemoryScreen(
             Button(
                 onClick = {
                     viewModel.capture(draft, category)
-                    draft = ""
                 },
                 enabled = draft.isNotBlank() && !state.isSaving
             ) {
