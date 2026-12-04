@@ -16,6 +16,7 @@ import com.irminsul.codex.integration.security.MemoryRecordCipher
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
@@ -46,6 +47,9 @@ class RoomMemoryRepositoryTest {
     fun createAndRetrievePreservesProvenanceAndRevisionHistory() = runBlocking {
         val record = sampleRecord()
         repository.create(record)
+        val stored = database.memoryDao().getRecordWithRevisions(record.id)
+        assertFalse(stored!!.record.encryptedPayload.contains(record.content))
+        assertFalse(stored.revisions.any { it.encryptedPayload.contains(record.content) })
 
         val retrieved = repository.get(record.id)
 
