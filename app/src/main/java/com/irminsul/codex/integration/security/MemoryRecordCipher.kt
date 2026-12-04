@@ -80,28 +80,29 @@ class MemoryRecordCipher(context: Context) {
             )
         }
 
-    fun decryptRevision(recordId: String, revision: MemoryRevisionEntity): MemoryRevision {
-        if (revision.recordId != recordId) {
-            throw GeneralSecurityException("Memory revision belongs to a different record.")
-        }
-        val payload = JSONObject(
-            decrypt(
-                associatedData(recordId, revisionPayload(revision.revision)),
-                revision.encryptedPayload
+    fun decryptRevision(recordId: String, revision: MemoryRevisionEntity): MemoryRevision =
+        synchronized(KEYSTORE_LOCK) {
+            if (revision.recordId != recordId) {
+                throw GeneralSecurityException("Memory revision belongs to a different record.")
+            }
+            val payload = JSONObject(
+                decrypt(
+                    associatedData(recordId, revisionPayload(revision.revision)),
+                    revision.encryptedPayload
+                )
             )
-        )
-        checkPayloadVersion(payload)
-        val decryptedRevision = MemoryRevision(
-            revision = payload.getInt("revision"),
-            content = payload.getString("content"),
-            recordedAtEpochMillis = payload.getLong("recordedAtEpochMillis"),
-            provenance = payload.getJSONObject("provenance").toProvenance()
-        )
-        if (decryptedRevision.revision != revision.revision) {
-            throw GeneralSecurityException("Memory revision metadata does not match its encrypted payload.")
+            checkPayloadVersion(payload)
+            val decryptedRevision = MemoryRevision(
+                revision = payload.getInt("revision"),
+                content = payload.getString("content"),
+                recordedAtEpochMillis = payload.getLong("recordedAtEpochMillis"),
+                provenance = payload.getJSONObject("provenance").toProvenance()
+            )
+            if (decryptedRevision.revision != revision.revision) {
+                throw GeneralSecurityException("Memory revision metadata does not match its encrypted payload.")
+            }
+            decryptedRevision
         }
-        return decryptedRevision
-    }
 
     private fun encrypt(associatedData: ByteArray, plainText: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
