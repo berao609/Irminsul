@@ -4,8 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import com.irminsul.codex.data.memory.MemoryRecordWithRevisions
-import com.irminsul.codex.data.memory.MemoryRevisionEntity
 import com.irminsul.codex.domain.memory.MemoryCategory
 import com.irminsul.codex.domain.memory.MemoryProvenance
 import com.irminsul.codex.domain.memory.MemoryRecord
@@ -20,6 +18,17 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+data class DecryptedMemoryRecordPayload(
+    val schemaVersion: Int,
+    val category: MemoryCategory,
+    val content: String,
+    val createdAtEpochMillis: Long,
+    val updatedAtEpochMillis: Long,
+    val provenance: MemoryProvenance,
+    val status: MemoryStatus,
+    val supersedesRecordId: String?
+)
 
 /**
  * Encrypts complete memory payloads with an Android Keystore AES-GCM key.
@@ -46,62 +55,50 @@ class MemoryRecordCipher(context: Context) {
             )
         }
 
-    fun decrypt(record: MemoryRecordWithRevisions): MemoryRecord =
+    fun decryptRecord(recordId: String, encryptedPayload: String): DecryptedMemoryRecordPayload =
         synchronized(KEYSTORE_LOCK) {
             val payload = JSONObject(
                 decrypt(
-                    associatedData(record.record.id, RECORD_PAYLOAD),
-                    record.record.encryptedPayload
+                    associatedData(recordId, RECORD_PAYLOAD),
+                    encryptedPayload
                 )
             )
             checkPayloadVersion(payload)
-            val revisions = record.revisions
-                .sortedBy { it.revision }
-                .map { revision ->
-                    decryptRevision(record.record.id, revision)
-                }
-            val updatedAt = payload.getLong("updatedAtEpochMillis")
-            if (updatedAt != record.record.updatedAtEpochMillis) {
-                throw GeneralSecurityException("Memory record metadata does not match its encrypted payload.")
-            }
-
-            MemoryRecord(
-                id = record.record.id,
+            DecryptedMemoryRecordPayload(
                 schemaVersion = payload.getInt("schemaVersion"),
                 category = enumValueOf<MemoryCategory>(payload.getString("category")),
                 content = payload.getString("content"),
                 createdAtEpochMillis = payload.getLong("createdAtEpochMillis"),
-                updatedAtEpochMillis = updatedAt,
+                updatedAtEpochMillis = payload.getLong("updatedAtEpochMillis"),
                 provenance = payload.getJSONObject("provenance").toProvenance(),
                 status = enumValueOf<MemoryStatus>(payload.getString("status")),
-                supersedesRecordId = payload.nullableString("supersedesRecordId"),
-                revisions = revisions
+                supersedesRecordId = payload.nullableString("supersedesRecordId")
             )
         }
 
-    fun decryptRevision(recordId: String, revision: MemoryRevisionEntity): MemoryRevision =
-        synchronized(KEYSTORE_LOCK) {
-            if (revision.recordId != recordId) {
-                throw GeneralSecurityException("Memory revision belongs to a different record.")
-            }
-            val payload = JSONObject(
-                decrypt(
-                    associatedData(recordId, revisionPayload(revision.revision)),
-                    revision.encryptedPayload
-                )
+    fun decryptRevision(
+        recordId: String,
+        revisionNumber: Int,
+        encryptedPayload: String
+    ): MemoryRevision = synchronized(KEYSTORE_LOCK) {
+        val payload = JSONObject(
+            decrypt(
+                associatedData(recordId, revisionPayload(revisionNumber)),
+                encryptedPayload
             )
-            checkPayloadVersion(payload)
-            val decryptedRevision = MemoryRevision(
-                revision = payload.getInt("revision"),
-                content = payload.getString("content"),
-                recordedAtEpochMillis = payload.getLong("recordedAtEpochMillis"),
-                provenance = payload.getJSONObject("provenance").toProvenance()
-            )
-            if (decryptedRevision.revision != revision.revision) {
-                throw GeneralSecurityException("Memory revision metadata does not match its encrypted payload.")
-            }
-            decryptedRevision
+        )
+        checkPayloadVersion(payload)
+        val revision = MemoryRevision(
+            revision = payload.getInt("revision"),
+            content = payload.getString("content"),
+            recordedAtEpochMillis = payload.getLong("recordedAtEpochMillis"),
+            provenance = payload.getJSONObject("provenance").toProvenance()
+        )
+        if (revision.revision != revisionNumber) {
+            throw GeneralSecurityException("Memory revision metadata does not match its encrypted payload.")
         }
+        revision
+    }
 
     private fun encrypt(associatedData: ByteArray, plainText: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
