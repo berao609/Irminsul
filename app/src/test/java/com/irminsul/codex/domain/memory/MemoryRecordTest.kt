@@ -53,7 +53,7 @@ class MemoryRecordTest {
         val first = MemoryRevision(1, "Initial", 100L, provenance)
         val second = MemoryRevision(2, "Updated", 200L, provenance)
 
-        val valid = record(content = "Updated", revisions = listOf(first, second))
+        val valid = record(updatedAtEpochMillis = 200L, content = "Updated", revisions = listOf(first, second))
         assertEquals("Updated", valid.revisions.last().content)
 
         assertThrows(IllegalArgumentException::class.java) {
