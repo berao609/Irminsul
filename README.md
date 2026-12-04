@@ -35,7 +35,7 @@ These are product goals. They are not claims that every capability is implemente
 
 ## Current implementation
 
-The active main branch now contains the new Irminsul shell and the retained provider-neutral assistant foundation. The former account/progression implementation, bundled datasets, feature tests, and reference documents have been removed from the active source tree. Its historical baseline is preserved on the archive branch. The new memory engine, knowledge graph, project store, conversation workflow, agents, and automations are not implemented yet.
+The active main branch contains the new Irminsul shell and provider-neutral assistant foundation. The former account/progression implementation, bundled datasets, feature tests, and reference documents have been removed from the active source tree; its historical baseline is preserved on the archive branch. The first durable-memory slice now includes typed records, provenance, revision history, and AES-GCM-encrypted Room persistence with optimistic concurrency. Memory capture/review UI, full-text search, portable export/restore, knowledge graph, project store, connected conversation workflow, agents, and automations remain under development.
 
 The current application ID and signing configuration are retained during the initial transition to avoid unnecessary installation and signing changes. Any later identity or data migration must have an explicit compatibility plan.
 

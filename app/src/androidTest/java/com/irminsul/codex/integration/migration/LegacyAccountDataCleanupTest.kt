@@ -6,6 +6,11 @@ import java.security.KeyStore
 import javax.crypto.KeyGenerator
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import com.irminsul.codex.domain.memory.MemoryCategory
+import com.irminsul.codex.domain.memory.MemoryProvenance
+import com.irminsul.codex.domain.memory.MemoryRecord
+import com.irminsul.codex.domain.memory.MemorySourceType
+import com.irminsul.codex.integration.security.MemoryRecordCipher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,6 +38,22 @@ class LegacyAccountDataCleanupTest {
         database.parentFile?.mkdirs()
         database.writeText("legacy database fixture")
 
+        val memoryDatabase = context.getDatabasePath("irminsul_memory.db")
+        memoryDatabase.writeText("new memory database fixture")
+        MemoryRecordCipher(context).encryptRecord(
+            MemoryRecord(
+                id = "cleanup-memory-test",
+                category = MemoryCategory.PROFILE,
+                content = "Keep this encrypted memory",
+                createdAtEpochMillis = 1L,
+                updatedAtEpochMillis = 1L,
+                provenance = MemoryProvenance(
+                    sourceType = MemorySourceType.USER_PROVIDED,
+                    capturedAtEpochMillis = 1L
+                )
+            )
+        )
+
         createCredentialKey("irminsul_hoyolab_cookie_aes_gcm_v1")
         createCredentialKey("irminsul_assistant_api_key_aes_gcm_v1_openai-compatible")
     }
@@ -40,6 +61,7 @@ class LegacyAccountDataCleanupTest {
     @After
     fun tearDown() {
         context.deleteDatabase("irminsul_codex.db")
+        context.deleteDatabase("irminsul_memory.db")
         listOf(
             "irminsul_prefs",
             "irminsul_hoyolab_credentials",
@@ -50,7 +72,8 @@ class LegacyAccountDataCleanupTest {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         listOf(
             "irminsul_hoyolab_cookie_aes_gcm_v1",
-            "irminsul_assistant_api_key_aes_gcm_v1_openai-compatible"
+            "irminsul_assistant_api_key_aes_gcm_v1_openai-compatible",
+            MemoryRecordCipher.KEY_ALIAS
         ).forEach { alias -> if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias) }
     }
 
@@ -59,6 +82,11 @@ class LegacyAccountDataCleanupTest {
         LegacyAccountDataCleanup(context).runIfNeeded()
 
         assertFalse(context.getDatabasePath("irminsul_codex.db").exists())
+        assertTrue(context.getDatabasePath("irminsul_memory.db").exists())
+        assertEquals(
+            "new memory database fixture",
+            context.getDatabasePath("irminsul_memory.db").readText()
+        )
         assertTrue(context.getSharedPreferences("irminsul_prefs", Context.MODE_PRIVATE).all.isEmpty())
         assertTrue(context.getSharedPreferences("irminsul_hoyolab_credentials", Context.MODE_PRIVATE).all.isEmpty())
         assertEquals(
@@ -74,6 +102,7 @@ class LegacyAccountDataCleanupTest {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         assertFalse(keyStore.containsAlias("irminsul_hoyolab_cookie_aes_gcm_v1"))
         assertTrue(keyStore.containsAlias("irminsul_assistant_api_key_aes_gcm_v1_openai-compatible"))
+        assertTrue(keyStore.containsAlias(MemoryRecordCipher.KEY_ALIAS))
     }
 
     @Test

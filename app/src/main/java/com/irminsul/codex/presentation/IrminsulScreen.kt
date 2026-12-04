@@ -153,7 +153,7 @@ private fun DestinationContent(
             }
             IrminsulDestination.MEMORY -> {
                 DestinationHeading("Memory", "Capture and retrieve durable information with sources, timestamps, and revision history.")
-                StatusCard("Memory foundation", "Not implemented yet. The legacy account store has been removed; a purpose-built memory model is next.")
+                StatusCard("Memory storage foundation", "Typed records, provenance, revision history, and encrypted Room-backed local persistence are implemented. Capture and review UI, search, and export/restore are next.")
             }
             IrminsulDestination.KNOWLEDGE -> {
                 DestinationHeading("Knowledge", "Connect people, concepts, projects, files, decisions, and experiences.")

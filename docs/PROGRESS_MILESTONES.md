@@ -42,13 +42,13 @@
 
 ## Milestone 1 — Durable memory foundation
 
-**Status:** In progress; domain model and invariant tests committed. CI verification pending.
+**Status:** In progress; domain model, Room persistence, and test coverage implemented in source. CI verification pending.
 
-**Implemented:** Added typed memory categories, lifecycle status, provenance source types, timestamp/confidence validation, schema versioning, supersession metadata, and contiguous chronological revision history. The model keeps user-provided, imported, external, deterministic, and AI-inferred origins distinct. Persistence, search, export, and restore remain outstanding.
+**Implemented:** Typed memory categories, lifecycle status, provenance source types, timestamp/confidence validation, schema versioning, supersession metadata, and mandatory chronological revision history. Room stores AES-GCM-encrypted record and revision payloads. Android Keystore protects the app-scoped encryption key. The repository supports insert-only creation, retrieval, bounded recent listing, and append-only revision updates. Revision writes use an expected-revision check inside a transaction to reject stale updates. User-provided, imported, external, deterministic, and AI-inferred origins remain distinct.
 
-**Commits:** `db65bca7e64ddef0ad320513f3c3a07320050a39` (domain model); `a174392a5d1c7fc1ea6f73b87e9a76885b3f424e` (unit tests).
+**Verification added:** Domain invariant tests and Android instrumentation tests for encrypted persistence round trips, ciphertext tamper/move rejection, provenance/revision retention, duplicate-ID rejection, append behavior, stale-write conflicts, bounded recent retrieval, and legacy-cleanup preservation of the new database and key. CI has not yet verified this branch.
 
-**Next:** Add local persistence and migration tests, then search and portable export/restore. Physical-device verification of the new app shell also remains outstanding.
+**Next:** Verify this persistence slice in CI. Then add local full-text search and a versioned portable export/restore format. Physical-device verification of the new app shell also remains outstanding.
 
 ## Verification rules
 
