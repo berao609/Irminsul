@@ -12,6 +12,7 @@ import com.irminsul.codex.domain.memory.MemoryRevision
 import com.irminsul.codex.domain.memory.MemorySourceType
 import com.irminsul.codex.domain.memory.MemoryStatus
 import com.irminsul.codex.domain.memory.MemoryRevisionConflictException
+import com.irminsul.codex.integration.security.MemoryRecordCipher
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -23,6 +24,7 @@ import java.util.UUID
 class RoomMemoryRepositoryTest {
     private lateinit var database: IrminsulDatabase
     private lateinit var repository: RoomMemoryRepository
+    private lateinit var memoryCipher: MemoryRecordCipher
 
     @Before
     fun setUp() {
@@ -31,7 +33,8 @@ class RoomMemoryRepositoryTest {
             context,
             IrminsulDatabase::class.java
         ).build()
-        repository = RoomMemoryRepository(database.memoryDao())
+        memoryCipher = MemoryRecordCipher(context)
+        repository = RoomMemoryRepository(database.memoryDao(), memoryCipher)
     }
 
     @After
@@ -145,7 +148,7 @@ class RoomMemoryRepositoryTest {
         ).build()
 
         try {
-            val fileRepository = RoomMemoryRepository(fileDatabase.memoryDao())
+            val fileRepository = RoomMemoryRepository(fileDatabase.memoryDao(), memoryCipher)
             val record = sampleRecord(id = "persisted-memory")
             fileRepository.create(record)
             fileDatabase.close()
@@ -155,7 +158,7 @@ class RoomMemoryRepositoryTest {
                 IrminsulDatabase::class.java,
                 databaseName
             ).build()
-            val reopenedRepository = RoomMemoryRepository(fileDatabase.memoryDao())
+            val reopenedRepository = RoomMemoryRepository(fileDatabase.memoryDao(), memoryCipher)
 
             assertEquals(record, reopenedRepository.get(record.id))
         } finally {
