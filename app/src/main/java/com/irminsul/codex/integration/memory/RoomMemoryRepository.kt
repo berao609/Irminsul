@@ -4,32 +4,39 @@ import com.irminsul.codex.data.memory.MemoryDao
 import com.irminsul.codex.data.memory.MemoryRecordEntity
 import com.irminsul.codex.data.memory.MemoryRecordWithRevisions
 import com.irminsul.codex.data.memory.MemoryRevisionEntity
-import com.irminsul.codex.domain.memory.MemoryCategory
 import com.irminsul.codex.domain.memory.MemoryProvenance
 import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.domain.memory.MemoryRepository
 import com.irminsul.codex.domain.memory.MemoryRevision
-import com.irminsul.codex.domain.memory.MemorySourceType
-import com.irminsul.codex.domain.memory.MemoryStatus
 import com.irminsul.codex.domain.memory.MemoryRecordNotFoundException
 import com.irminsul.codex.domain.memory.MemoryRevisionConflictException
+import com.irminsul.codex.integration.security.MemoryRecordCipher
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class RoomMemoryRepository(
-    private val memoryDao: MemoryDao
+    private val memoryDao: MemoryDao,
+    private val memoryCipher: MemoryRecordCipher,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : MemoryRepository {
 
-    override suspend fun create(record: MemoryRecord) {
-        memoryDao.insert(record.toEntity(), record.revisions.map { it.toEntity(record.id) })
+    override suspend fun create(record: MemoryRecord) = withContext(ioDispatcher) {
+        memoryDao.insert(
+            record.toEntity(memoryCipher),
+            record.revisions.map { it.toEntity(record.id, memoryCipher) }
+        )
     }
 
-    override suspend fun get(id: String): MemoryRecord? =
-        memoryDao.getRecordWithRevisions(id)?.toDomain()
+    override suspend fun get(id: String): MemoryRecord? = withContext(ioDispatcher) {
+        memoryDao.getRecordWithRevisions(id)?.toDomain(memoryCipher)
+    }
 
-    override suspend fun recent(limit: Int): List<MemoryRecord> {
+    override suspend fun recent(limit: Int): List<MemoryRecord> = withContext(ioDispatcher) {
         require(limit in 1..MemoryRepository.MAX_PAGE_SIZE) {
             "Page size must be between 1 and ${MemoryRepository.MAX_PAGE_SIZE}."
         }
-        return memoryDao.getRecentRecordsWithRevisions(limit).map { it.toDomain() }
+        memoryDao.getRecentRecordsWithRevisions(limit).map { it.toDomain(memoryCipher) }
     }
 
     override suspend fun appendRevision(
@@ -38,9 +45,10 @@ class RoomMemoryRepository(
         content: String,
         recordedAtEpochMillis: Long,
         provenance: MemoryProvenance
-    ): MemoryRecord {
+    ): MemoryRecord = withContext(ioDispatcher) {
         require(expectedRevision > 0) { "Expected revision must be positive." }
-        val current = get(id) ?: throw MemoryRecordNotFoundException(id)
+        val current = memoryDao.getRecordWithRevisions(id)?.toDomain(memoryCipher)
+            ?: throw MemoryRecordNotFoundException(id)
         val latestRevision = current.revisions.last().revision
         if (latestRevision != expectedRevision) {
             throw MemoryRevisionConflictException(expectedRevision, latestRevision)
@@ -48,8 +56,8 @@ class RoomMemoryRepository(
 
         val updated = current.appendRevision(content, recordedAtEpochMillis, provenance)
         val appended = memoryDao.appendRevision(
-            record = updated.toEntity(),
-            revision = updated.revisions.last().toEntity(id),
+            record = updated.toEntity(memoryCipher),
+            revision = updated.revisions.last().toEntity(id, memoryCipher),
             expectedRevision = expectedRevision
         )
         if (!appended) {
@@ -58,72 +66,24 @@ class RoomMemoryRepository(
                 memoryDao.latestRevisionNumber(id)
             )
         }
-        return updated
+        updated
     }
 }
 
-private fun MemoryRecord.toEntity() = MemoryRecordEntity(
+private fun MemoryRecord.toEntity(cipher: MemoryRecordCipher) = MemoryRecordEntity(
     id = id,
-    schemaVersion = schemaVersion,
-    category = category.name,
-    content = content,
-    createdAtEpochMillis = createdAtEpochMillis,
     updatedAtEpochMillis = updatedAtEpochMillis,
-    sourceType = provenance.sourceType.name,
-    sourceId = provenance.sourceId,
-    capturedAtEpochMillis = provenance.capturedAtEpochMillis,
-    effectiveAtEpochMillis = provenance.effectiveAtEpochMillis,
-    confidence = provenance.confidence,
-    status = status.name,
-    supersedesRecordId = supersedesRecordId
+    encryptedPayload = cipher.encryptRecord(this)
 )
 
-private fun MemoryRevision.toEntity(recordId: String) = MemoryRevisionEntity(
+private fun MemoryRevision.toEntity(
+    recordId: String,
+    cipher: MemoryRecordCipher
+) = MemoryRevisionEntity(
     recordId = recordId,
     revision = revision,
-    content = content,
-    recordedAtEpochMillis = recordedAtEpochMillis,
-    sourceType = provenance.sourceType.name,
-    sourceId = provenance.sourceId,
-    capturedAtEpochMillis = provenance.capturedAtEpochMillis,
-    effectiveAtEpochMillis = provenance.effectiveAtEpochMillis,
-    confidence = provenance.confidence
+    encryptedPayload = cipher.encryptRevision(recordId, this)
 )
 
-private fun MemoryRecordWithRevisions.toDomain() = MemoryRecord(
-    id = record.id,
-    schemaVersion = record.schemaVersion,
-    category = enumValueOf<MemoryCategory>(record.category),
-    content = record.content,
-    createdAtEpochMillis = record.createdAtEpochMillis,
-    updatedAtEpochMillis = record.updatedAtEpochMillis,
-    provenance = record.toProvenance(),
-    status = enumValueOf<MemoryStatus>(record.status),
-    supersedesRecordId = record.supersedesRecordId,
-    revisions = revisions
-        .sortedBy { it.revision }
-        .map { revision ->
-            MemoryRevision(
-                revision = revision.revision,
-                content = revision.content,
-                recordedAtEpochMillis = revision.recordedAtEpochMillis,
-                provenance = revision.toProvenance()
-            )
-        }
-)
-
-private fun MemoryRecordEntity.toProvenance() = MemoryProvenance(
-    sourceType = enumValueOf<MemorySourceType>(sourceType),
-    sourceId = sourceId,
-    capturedAtEpochMillis = capturedAtEpochMillis,
-    effectiveAtEpochMillis = effectiveAtEpochMillis,
-    confidence = confidence
-)
-
-private fun MemoryRevisionEntity.toProvenance() = MemoryProvenance(
-    sourceType = enumValueOf<MemorySourceType>(sourceType),
-    sourceId = sourceId,
-    capturedAtEpochMillis = capturedAtEpochMillis,
-    effectiveAtEpochMillis = effectiveAtEpochMillis,
-    confidence = confidence
-)
+private fun MemoryRecordWithRevisions.toDomain(cipher: MemoryRecordCipher) =
+    cipher.decrypt(this)
