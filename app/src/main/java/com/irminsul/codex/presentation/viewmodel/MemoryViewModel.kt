@@ -86,14 +86,10 @@ class MemoryViewModel(
                         )
                     )
                 )
-                val records = repository.recent()
                 _uiState.update {
-                    it.copy(
-                        records = records,
-                        isSaving = false,
-                        message = "Memory saved on this device."
-                    )
+                    it.copy(isSaving = false, message = "Memory saved on this device.")
                 }
+                refresh()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -145,15 +141,14 @@ class MemoryViewModel(
                         capturedAtEpochMillis = now
                     )
                 )
-                val records = repository.recent()
                 _uiState.update {
                     it.copy(
-                        records = records,
                         selectedRecord = updated,
                         isSaving = false,
                         message = "A new revision was saved. Previous versions remain available."
                     )
                 }
+                refresh()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
