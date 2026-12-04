@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
+import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
 
 private enum class IrminsulDestination(val label: String, val glyph: String) {
     HOME("Home", "⌂"),
@@ -41,7 +42,8 @@ private enum class IrminsulDestination(val label: String, val glyph: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IrminsulScreen(
-    assistantProviderSettingsViewModel: AssistantProviderSettingsViewModel
+    assistantProviderSettingsViewModel: AssistantProviderSettingsViewModel,
+    memoryViewModel: MemoryViewModel
 ) {
     var selectedDestination by rememberSaveable { mutableStateOf(IrminsulDestination.HOME.name) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -107,7 +109,8 @@ fun IrminsulScreen(
             DestinationContent(
                 destination = destination,
                 padding = padding,
-                onOpenSettings = { settingsOpen = true }
+                onOpenSettings = { settingsOpen = true },
+                memoryViewModel = memoryViewModel
             )
         }
     }
@@ -117,8 +120,20 @@ fun IrminsulScreen(
 private fun DestinationContent(
     destination: IrminsulDestination,
     padding: PaddingValues,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    memoryViewModel: MemoryViewModel
 ) {
+    if (destination == IrminsulDestination.MEMORY) {
+        MemoryScreen(
+            viewModel = memoryViewModel,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 18.dp, vertical = 16.dp)
+        )
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -148,13 +163,10 @@ private fun DestinationContent(
                 DestinationHeading("Assistant", "A grounded assistant that can retrieve context and carry out authorized work.")
                 StatusCard(
                     title = "Conversation interface",
-                    body = "The assistant experience is being rebuilt. Provider configuration is available in Settings; chat execution is not yet connected to this new screen."
+                    body = "The assistant experience is being rebuilt. Provider configuration is available in Settings; chat execution is not yet connected to this screen."
                 )
             }
-            IrminsulDestination.MEMORY -> {
-                DestinationHeading("Memory", "Capture and retrieve durable information with sources, timestamps, and revision history.")
-                StatusCard("Memory storage foundation", "Typed records, provenance, revision history, and encrypted Room-backed local persistence are implemented. Capture and review UI, search, and export/restore are next.")
-            }
+            IrminsulDestination.MEMORY -> Unit
             IrminsulDestination.KNOWLEDGE -> {
                 DestinationHeading("Knowledge", "Connect people, concepts, projects, files, decisions, and experiences.")
                 StatusCard("Knowledge graph", "Not implemented yet. Verified facts and AI-inferred relationships will remain distinct.")
