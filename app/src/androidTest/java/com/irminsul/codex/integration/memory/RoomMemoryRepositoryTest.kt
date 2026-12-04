@@ -18,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
+import java.util.UUID
 
 class RoomMemoryRepositoryTest {
     private lateinit var database: IrminsulDatabase
@@ -130,6 +131,37 @@ class RoomMemoryRepositoryTest {
 
         assertEquals(1, recent.size)
         assertEquals("second", recent.single().id)
+    }
+
+
+    @Test
+    fun fileBackedDatabaseRetainsMemoryAfterReopen() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "memory-test-${UUID.randomUUID()}.db"
+        var fileDatabase = Room.databaseBuilder(
+            context,
+            IrminsulDatabase::class.java,
+            databaseName
+        ).build()
+
+        try {
+            val fileRepository = RoomMemoryRepository(fileDatabase.memoryDao())
+            val record = sampleRecord(id = "persisted-memory")
+            fileRepository.create(record)
+            fileDatabase.close()
+
+            fileDatabase = Room.databaseBuilder(
+                context,
+                IrminsulDatabase::class.java,
+                databaseName
+            ).build()
+            val reopenedRepository = RoomMemoryRepository(fileDatabase.memoryDao())
+
+            assertEquals(record, reopenedRepository.get(record.id))
+        } finally {
+            fileDatabase.close()
+            context.deleteDatabase(databaseName)
+        }
     }
 
     @Test
