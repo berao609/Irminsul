@@ -1,0 +1,172 @@
+package com.irminsul.codex.integration.memory
+
+import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.irminsul.codex.data.memory.IrminsulDatabase
+import com.irminsul.codex.domain.memory.MemoryCategory
+import com.irminsul.codex.domain.memory.MemoryProvenance
+import com.irminsul.codex.domain.memory.MemoryRecord
+import com.irminsul.codex.domain.memory.MemoryRevision
+import com.irminsul.codex.domain.memory.MemorySourceType
+import com.irminsul.codex.domain.memory.MemoryStatus
+import com.irminsul.codex.domain.memory.MemoryRevisionConflictException
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class RoomMemoryRepositoryTest {
+    private lateinit var database: IrminsulDatabase
+    private lateinit var repository: RoomMemoryRepository
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = Room.inMemoryDatabaseBuilder(
+            context,
+            IrminsulDatabase::class.java
+        ).build()
+        repository = RoomMemoryRepository(database.memoryDao())
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun createAndRetrievePreservesProvenanceAndRevisionHistory() = runBlocking {
+        val record = sampleRecord()
+        repository.create(record)
+
+        val retrieved = repository.get(record.id)
+
+        assertEquals(record, retrieved)
+        assertEquals(MemorySourceType.USER_PROVIDED, retrieved?.provenance?.sourceType)
+        assertEquals(1, retrieved?.revisions?.size)
+        assertEquals("Original preference", retrieved?.revisions?.single()?.content)
+    }
+
+    @Test
+    fun duplicateRecordIdIsRejectedWithoutReplacingExistingMemory() = runBlocking {
+        val original = sampleRecord()
+        repository.create(original)
+
+        assertThrows(SQLiteConstraintException::class.java) {
+            runBlocking { repository.create(original.copy(content = "Replacement")) }
+        }
+
+        assertEquals(original, repository.get(original.id))
+    }
+
+    @Test
+    fun appendingRevisionPreservesHistoryAndUpdatesCurrentRecord() = runBlocking {
+        val original = sampleRecord()
+        repository.create(original)
+        val newProvenance = MemoryProvenance(
+            sourceType = MemorySourceType.USER_PROVIDED,
+            sourceId = "conversation-2",
+            capturedAtEpochMillis = 200L,
+            confidence = 1f
+        )
+
+        val updated = repository.appendRevision(
+            id = original.id,
+            expectedRevision = 1,
+            content = "Updated preference",
+            recordedAtEpochMillis = 200L,
+            provenance = newProvenance
+        )
+
+        assertEquals("Updated preference", updated.content)
+        assertEquals(2, updated.revisions.size)
+        assertEquals("Original preference", updated.revisions[0].content)
+        assertEquals("Updated preference", updated.revisions[1].content)
+        assertEquals(newProvenance, updated.provenance)
+        assertEquals(updated, repository.get(original.id))
+    }
+
+    @Test
+    fun staleRevisionCannotOverwriteNewerMemory() = runBlocking {
+        val original = sampleRecord()
+        repository.create(original)
+        repository.appendRevision(
+            id = original.id,
+            expectedRevision = 1,
+            content = "Newer content",
+            recordedAtEpochMillis = 200L,
+            provenance = original.provenance
+        )
+
+        val conflict = assertThrows(MemoryRevisionConflictException::class.java) {
+            runBlocking {
+                repository.appendRevision(
+                    id = original.id,
+                    expectedRevision = 1,
+                    content = "Stale overwrite",
+                    recordedAtEpochMillis = 300L,
+                    provenance = original.provenance
+                )
+            }
+        }
+
+        assertEquals(1, conflict.expectedRevision)
+        assertEquals("Newer content", repository.get(original.id)?.content)
+        assertEquals(2, repository.get(original.id)?.revisions?.size)
+    }
+
+    @Test
+    fun recentRecordsAreOrderedByUpdateTimeAndBounded() = runBlocking {
+        val first = sampleRecord(id = "first", createdAt = 100L)
+        val second = sampleRecord(id = "second", createdAt = 200L)
+        repository.create(first)
+        repository.create(second)
+
+        val recent = repository.recent(limit = 1)
+
+        assertEquals(1, recent.size)
+        assertEquals("second", recent.single().id)
+    }
+
+    @Test
+    fun invalidPageSizeIsRejected() = runBlocking {
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.recent(limit = 0) }
+        }
+    }
+
+    private fun sampleRecord(
+        id: String = "memory-1",
+        createdAt: Long = 100L
+    ): MemoryRecord {
+        val provenance = MemoryProvenance(
+            sourceType = MemorySourceType.USER_PROVIDED,
+            sourceId = "conversation-1",
+            capturedAtEpochMillis = createdAt,
+            confidence = 1f
+        )
+        return MemoryRecord(
+            id = id,
+            category = MemoryCategory.PROFILE,
+            content = "Original preference",
+            createdAtEpochMillis = createdAt,
+            updatedAtEpochMillis = createdAt,
+            provenance = provenance,
+            status = MemoryStatus.ACCEPTED,
+            revisions = listOf(
+                MemoryRevision(
+                    revision = 1,
+                    content = "Original preference",
+                    recordedAtEpochMillis = createdAt,
+                    provenance = provenance
+                )
+            )
+        )
+    }
+}
