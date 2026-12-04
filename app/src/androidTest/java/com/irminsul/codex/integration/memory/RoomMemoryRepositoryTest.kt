@@ -15,9 +15,7 @@ import com.irminsul.codex.domain.memory.MemoryRevisionConflictException
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -59,7 +57,7 @@ class RoomMemoryRepositoryTest {
         repository.create(original)
 
         assertThrows(SQLiteConstraintException::class.java) {
-            runBlocking { repository.create(original.copy(content = "Replacement")) }
+            runBlocking { repository.create(sampleRecord()) }
         }
 
         assertEquals(original, repository.get(original.id))
