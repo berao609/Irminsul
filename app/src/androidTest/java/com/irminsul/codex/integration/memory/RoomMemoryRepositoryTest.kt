@@ -8,6 +8,7 @@ import com.irminsul.codex.data.memory.IrminsulDatabase
 import com.irminsul.codex.domain.memory.MemoryCategory
 import com.irminsul.codex.domain.memory.MemoryProvenance
 import com.irminsul.codex.domain.memory.MemoryRecord
+import com.irminsul.codex.domain.memory.MemoryRepository
 import com.irminsul.codex.domain.memory.MemoryRevision
 import com.irminsul.codex.domain.memory.MemorySourceType
 import com.irminsul.codex.domain.memory.MemoryStatus
@@ -142,6 +143,30 @@ class RoomMemoryRepositoryTest {
 
 
     @Test
+    fun searchIsCaseInsensitiveMatchesAllTermsAndReturnsNoResultsForBlankQuery() = runBlocking {
+        repository.create(sampleRecord())
+        assertEquals(listOf("memory-1"), repository.search("ORIGINAL preference").map { it.id })
+        assertEquals(emptyList<MemoryRecord>(), repository.search("original absent"))
+        assertEquals(emptyList<MemoryRecord>(), repository.search("   "))
+    }
+
+    @Test
+    fun searchScansOnlyTheNewestMaximumPage() = runBlocking {
+        repository.create(sampleRecord(id = "oldest", createdAt = 1L))
+        for (index in 1..MemoryRepository.MAX_PAGE_SIZE) {
+            repository.create(sampleRecord(id = "record-$index", createdAt = index.toLong() + 1L, content = "unrelated note"))
+        }
+        assertEquals(emptyList<MemoryRecord>(), repository.search("original"))
+    }
+
+    @Test
+    fun searchRejectsAnInvalidResultLimit() = runBlocking {
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.search("original", MemoryRepository.MAX_PAGE_SIZE + 1) }
+        }
+    }
+
+    @Test
     fun fileBackedDatabaseRetainsMemoryAfterReopen() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val databaseName = "memory-test-${UUID.randomUUID()}.db"
@@ -182,7 +207,8 @@ class RoomMemoryRepositoryTest {
 
     private fun sampleRecord(
         id: String = "memory-1",
-        createdAt: Long = 100L
+        createdAt: Long = 100L,
+        content: String = "Original preference"
     ): MemoryRecord {
         val provenance = MemoryProvenance(
             sourceType = MemorySourceType.USER_PROVIDED,
@@ -193,7 +219,7 @@ class RoomMemoryRepositoryTest {
         return MemoryRecord(
             id = id,
             category = MemoryCategory.PROFILE,
-            content = "Original preference",
+            content = content,
             createdAtEpochMillis = createdAt,
             updatedAtEpochMillis = createdAt,
             provenance = provenance,
@@ -201,7 +227,7 @@ class RoomMemoryRepositoryTest {
             revisions = listOf(
                 MemoryRevision(
                     revision = 1,
-                    content = "Original preference",
+                    content = content,
                     recordedAtEpochMillis = createdAt,
                     provenance = provenance
                 )
