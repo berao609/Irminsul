@@ -4,7 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import com.irminsul.codex.data.memory.MemoryRecordEntity
 import com.irminsul.codex.data.memory.MemoryRecordWithRevisions
 import com.irminsul.codex.data.memory.MemoryRevisionEntity
 import com.irminsul.codex.domain.memory.MemoryCategory
