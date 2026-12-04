@@ -6,6 +6,11 @@ import java.security.KeyStore
 import javax.crypto.KeyGenerator
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import com.irminsul.codex.domain.memory.MemoryCategory
+import com.irminsul.codex.domain.memory.MemoryProvenance
+import com.irminsul.codex.domain.memory.MemoryRecord
+import com.irminsul.codex.domain.memory.MemorySourceType
+import com.irminsul.codex.integration.security.MemoryRecordCipher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,6 +40,19 @@ class LegacyAccountDataCleanupTest {
 
         val memoryDatabase = context.getDatabasePath("irminsul_memory.db")
         memoryDatabase.writeText("new memory database fixture")
+        MemoryRecordCipher(context).encryptRecord(
+            MemoryRecord(
+                id = "cleanup-memory-test",
+                category = MemoryCategory.PROFILE,
+                content = "Keep this encrypted memory",
+                createdAtEpochMillis = 1L,
+                updatedAtEpochMillis = 1L,
+                provenance = MemoryProvenance(
+                    sourceType = MemorySourceType.USER_PROVIDED,
+                    capturedAtEpochMillis = 1L
+                )
+            )
+        )
 
         createCredentialKey("irminsul_hoyolab_cookie_aes_gcm_v1")
         createCredentialKey("irminsul_assistant_api_key_aes_gcm_v1_openai-compatible")
@@ -54,7 +72,8 @@ class LegacyAccountDataCleanupTest {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         listOf(
             "irminsul_hoyolab_cookie_aes_gcm_v1",
-            "irminsul_assistant_api_key_aes_gcm_v1_openai-compatible"
+            "irminsul_assistant_api_key_aes_gcm_v1_openai-compatible",
+            MemoryRecordCipher.KEY_ALIAS
         ).forEach { alias -> if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias) }
     }
 
@@ -83,6 +102,7 @@ class LegacyAccountDataCleanupTest {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         assertFalse(keyStore.containsAlias("irminsul_hoyolab_cookie_aes_gcm_v1"))
         assertTrue(keyStore.containsAlias("irminsul_assistant_api_key_aes_gcm_v1_openai-compatible"))
+        assertTrue(keyStore.containsAlias(MemoryRecordCipher.KEY_ALIAS))
     }
 
     @Test
