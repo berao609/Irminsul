@@ -20,6 +20,7 @@ import com.irminsul.codex.presentation.IrminsulTheme
 import com.irminsul.codex.presentation.IrminsulScreen
 import com.irminsul.codex.presentation.IrminsulStartupScreen
 import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
+import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -42,6 +43,9 @@ class MainActivity : ComponentActivity() {
                 var settingsViewModel by remember {
                     mutableStateOf<AssistantProviderSettingsViewModel?>(null)
                 }
+                var memoryViewModel by remember {
+                    mutableStateOf<MemoryViewModel?>(null)
+                }
                 var startupError by remember { mutableStateOf<String?>(null) }
 
                 LaunchedEffect(Unit) {
@@ -60,18 +64,28 @@ class MainActivity : ComponentActivity() {
                                 providerRepository
                             )
                         )[AssistantProviderSettingsViewModel::class.java]
+
+                        val appContainer = application as IrminsulApplication
+                        memoryViewModel = ViewModelProvider(
+                            this@MainActivity,
+                            MemoryViewModel.Factory(appContainer.memoryRepository)
+                        )[MemoryViewModel::class.java]
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        startupError = "Irminsul could not finish its one-time data transition. Restart the app to retry."
+                        startupError = "Irminsul could not initialize its local data stores. Restart the app to retry."
                     }
                 }
 
-                val currentViewModel = settingsViewModel
-                if (currentViewModel == null) {
+                val currentSettingsViewModel = settingsViewModel
+                val currentMemoryViewModel = memoryViewModel
+                if (currentSettingsViewModel == null || currentMemoryViewModel == null) {
                     IrminsulStartupScreen(error = startupError)
                 } else {
-                    IrminsulScreen(assistantProviderSettingsViewModel = currentViewModel)
+                    IrminsulScreen(
+                        assistantProviderSettingsViewModel = currentSettingsViewModel,
+                        memoryViewModel = currentMemoryViewModel
+                    )
                 }
             }
         }
