@@ -1,7 +1,6 @@
 package com.irminsul.codex.integration.security
 
 import android.content.Context
-import android.security.keystore.KeyStoreException
 import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
 import com.irminsul.codex.data.memory.MemoryRecordEntity
