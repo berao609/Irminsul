@@ -46,7 +46,7 @@
 
 **Implemented:** Typed memory categories, lifecycle status, provenance source types, timestamp/confidence validation, schema versioning, supersession metadata, and mandatory chronological revision history. Room stores AES-GCM-encrypted record and revision payloads. Android Keystore protects the app-scoped encryption key. The repository supports insert-only creation, retrieval, bounded recent listing, and append-only revision updates. App-scoped repository wiring and capture/review UI are merged. Revision writes use an expected-revision check inside a transaction to reject stale updates. User-provided, imported, external, deterministic, and AI-inferred origins remain distinct.
 
-**Verification added:** Domain invariant tests and Android instrumentation tests for encrypted persistence round trips, ciphertext tamper/move rejection, provenance/revision retention, duplicate-ID rejection, append behavior, stale-write conflicts, bounded recent retrieval, and legacy-cleanup preservation of the new database and key. CI has not yet verified this branch.
+**Verification:** Encrypted persistence passed required CI checks in PR #24. App wiring and capture/review passed Build Debug APK and CodeQL in PR #25. This search batch adds ViewModel and Room instrumentation tests for case-insensitive all-term matching, blank queries, bounded scanning, and invalid limits. Its CI checks are pending.
 
 **Next:** Verify this persistence slice in CI. Then add local full-text search and a versioned portable export/restore format. Physical-device verification of the new app shell also remains outstanding.
 
