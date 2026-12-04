@@ -40,10 +40,10 @@ fun MemoryScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var draft by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(state.message) {
         if (state.message == "Memory saved on this device.") draft = ""
     }
-    var draft by rememberSaveable { mutableStateOf("") }
     var categoryName by rememberSaveable { mutableStateOf(MemoryCategory.PROFILE.name) }
     var categoryMenuExpanded by rememberSaveable { mutableStateOf(false) }
     val category = MemoryCategory.valueOf(categoryName)
