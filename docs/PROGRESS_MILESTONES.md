@@ -40,11 +40,15 @@
 - [x] New foundation passes CI, including unit tests, Android instrumentation, lint, and Debug APK/signature checks.
 - [ ] New build is installed and checked on the physical Android device.
 
-## Next milestone
+## Milestone 1 — Durable memory foundation
 
-**Milestone 1 — Durable memory foundation.**
+**Status:** In progress; domain model and invariant tests committed. CI verification pending.
 
-The Android shell and CI baseline are ready. Physical-device verification remains outstanding. The next implementation slice is typed memory records, provenance, revisions, local persistence, search, export, and restore.
+**Implemented:** Added typed memory categories, lifecycle status, provenance source types, timestamp/confidence validation, schema versioning, supersession metadata, and contiguous chronological revision history. The model keeps user-provided, imported, external, deterministic, and AI-inferred origins distinct. Persistence, search, export, and restore remain outstanding.
+
+**Commits:** `db65bca7e64ddef0ad320513f3c3a07320050a39` (domain model); `a174392a5d1c7fc1ea6f73b87e9a76885b3f424e` (unit tests).
+
+**Next:** Add local persistence and migration tests, then search and portable export/restore. Physical-device verification of the new app shell also remains outstanding.
 
 ## Verification rules
 
