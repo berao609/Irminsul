@@ -35,7 +35,7 @@ These are product goals. They are not claims that every capability is implemente
 
 ## Current implementation
 
-The active main branch contains the new Irminsul shell and provider-neutral assistant foundation. The former account/progression implementation, bundled datasets, feature tests, and reference documents have been removed from the active source tree; its historical baseline is preserved on the archive branch. The first durable-memory slice now includes typed records, provenance, revision history, and AES-GCM-encrypted Room persistence with optimistic concurrency. Memory capture/review UI, full-text search, portable export/restore, knowledge graph, project store, connected conversation workflow, agents, and automations remain under development.
+The active main branch contains the new Irminsul shell and provider-neutral assistant foundation. The former account/progression implementation, bundled datasets, feature tests, and reference documents have been removed from the active source tree; its historical baseline is preserved on the archive branch. The durable-memory foundation now includes typed records, provenance, revision history, AES-GCM-encrypted Room persistence with optimistic concurrency, capture/review UI, and bounded local search over the newest 100 records. Search decrypts records in memory and does not create a plaintext index. Portable export/restore, knowledge graph, project store, connected conversation workflow, agents, and automations remain under development.
 
 The current application ID and signing configuration are retained during the initial transition to avoid unnecessary installation and signing changes. Any later identity or data migration must have an explicit compatibility plan.
 
@@ -44,8 +44,8 @@ The current application ID and signing configuration are retained during the ini
 | Area | Current or candidate direction |
 |---|---|
 | Android | Kotlin, Jetpack Compose, MVVM, StateFlow |
-| Local persistence | Room dependency retained for planned local storage; the Irminsul memory schema is not implemented yet |
-| Local search | SQLite FTS5 candidate |
+| Local persistence | Room-backed encrypted memory records and revision history |
+| Local search | Bounded decrypted scan of the newest 100 records; no plaintext index |
 | Secure credentials | Android Keystore |
 | Background Android work | WorkManager for bounded jobs and synchronization |
 | Backend | Python + FastAPI candidate |
