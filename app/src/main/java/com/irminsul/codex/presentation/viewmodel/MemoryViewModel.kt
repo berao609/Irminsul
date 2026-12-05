@@ -23,6 +23,7 @@ data class MemoryUiState(
     val searchQuery: String = "",
     val searchResults: List<MemoryRecord>? = null,
     val isSearching: Boolean = false,
+    val searchFailed: Boolean = false,
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val error: String? = null,
@@ -57,6 +58,7 @@ class MemoryViewModel(
                         isLoading = false
                     )
                 }
+                _uiState.value.searchQuery.takeIf(String::isNotBlank)?.let(::search)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -110,7 +112,7 @@ class MemoryViewModel(
 
     fun search(query: String) {
         searchJob?.cancel()
-        _uiState.update { it.copy(searchQuery = query, searchResults = null, isSearching = query.isNotBlank(), error = null) }
+        _uiState.update { it.copy(searchQuery = query, searchResults = null, isSearching = query.isNotBlank(), searchFailed = false, error = null) }
         if (query.isBlank()) return
         searchJob = viewModelScope.launch {
             try {
@@ -122,7 +124,7 @@ class MemoryViewModel(
                 throw cancelled
             } catch (_: Exception) {
                 _uiState.update { current ->
-                    if (current.searchQuery == query) current.copy(isSearching = false, error = "Could not search saved memories. Your stored data was not changed.") else current
+                    if (current.searchQuery == query) current.copy(isSearching = false, searchFailed = true, error = "Could not search saved memories. Your stored data was not changed.") else current
                 }
             }
         }
