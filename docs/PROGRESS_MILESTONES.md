@@ -46,9 +46,9 @@
 
 **Implemented:** Typed memory categories, lifecycle status, provenance source types, timestamp/confidence validation, schema versioning, supersession metadata, and mandatory chronological revision history. Room stores AES-GCM-encrypted record and revision payloads. Android Keystore protects the app-scoped encryption key. The repository supports insert-only creation, retrieval, bounded recent listing, and append-only revision updates. App-scoped repository wiring and capture/review UI are merged. Revision writes use an expected-revision check inside a transaction to reject stale updates. User-provided, imported, external, deterministic, and AI-inferred origins remain distinct.
 
-**Verification:** Encrypted persistence passed required CI checks in PR #24. App wiring and capture/review passed Build Debug APK and CodeQL in PR #25. This search batch adds ViewModel and Room instrumentation tests for case-insensitive all-term matching, blank queries, bounded scanning, and invalid limits. Its CI checks are pending.
+**Verification:** Encrypted persistence passed required CI checks in PR #24. App wiring and capture/review passed Build Debug APK and CodeQL in PR #25. Local search passed Build Debug APK #2022 and CodeQL #552 on PR #26 head `28578ebac71ac9ca1f847e018790aaa118bc1ed7`. The build job ran Android Lint, unit tests, Android instrumentation tests on Android 17 API 37.2, Debug APK packaging, and signature verification. The CodeQL Java/Kotlin analysis and actions analysis passed. No physical-device verification is claimed.
 
-**Next:** Verify this persistence slice in CI. Then add local full-text search and a versioned portable export/restore format. Physical-device verification of the new app shell also remains outstanding.
+**Next:** Implement a versioned portable export/restore format with a user-controlled recovery key. Validate the archive before import, preserve provenance and complete revision history, prevent cross-device identity/key assumptions, and test restoration and failure recovery. Physical-device verification of the new app shell also remains outstanding.
 
 ## Verification rules
 
