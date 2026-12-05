@@ -120,9 +120,10 @@ fun MemoryScreen(
             TextButton(onClick = viewModel::refresh, enabled = !state.isLoading) { Text("Refresh") }
         }
 
-        val visibleRecords = state.searchResults ?: state.records
+        val visibleRecords = if (state.searchQuery.isBlank()) state.records else state.searchResults.orEmpty()
         when {
             state.isSearching -> Text("Searching your encrypted memories…")
+            state.searchFailed -> Text("Search is unavailable. Refresh or try again.", color = MaterialTheme.colorScheme.error)
             state.searchResults != null && visibleRecords.isEmpty() -> Text("No matching memories in the recent local search window.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             state.isLoading && visibleRecords.isEmpty() -> Text("Loading your encrypted memories…")
             visibleRecords.isEmpty() -> Text("No memories yet. Capture a preference, decision, useful fact, or experience above.", color = MaterialTheme.colorScheme.onSurfaceVariant)
