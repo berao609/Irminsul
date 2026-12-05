@@ -97,6 +97,42 @@ class MemoryViewModelTest {
         assertEquals("Revised preference", viewModel.uiState.value.selectedRecord?.content)
     }
 
+
+    @Test
+    fun activeSearchRefreshesAfterCaptureAndRevision() = runTest(dispatcher) {
+        val original = sampleRecord()
+        repository.create(original)
+        advanceUntilIdle()
+        viewModel.search("preference")
+        advanceUntilIdle()
+        assertEquals(listOf("memory-test"), viewModel.uiState.value.searchResults?.map { it.id })
+
+        viewModel.capture("Another preference", MemoryCategory.PROFILE)
+        advanceUntilIdle()
+        assertEquals(2, viewModel.uiState.value.searchResults?.size)
+
+        viewModel.selectRecord(original.id)
+        advanceUntilIdle()
+        viewModel.reviseSelected("Updated preference")
+        advanceUntilIdle()
+        assertEquals(2, viewModel.uiState.value.searchResults?.size)
+        assertEquals("preference", viewModel.uiState.value.searchQuery)
+    }
+
+    @Test
+    fun failedSearchDoesNotExposeRecentRecordsAsSearchResults() = runTest(dispatcher) {
+        repository.create(sampleRecord())
+        advanceUntilIdle()
+        repository.failSearch = true
+
+        viewModel.search("preference")
+        advanceUntilIdle()
+
+        assertEquals(true, viewModel.uiState.value.searchFailed)
+        assertEquals(null, viewModel.uiState.value.searchResults)
+        assertNotNull(viewModel.uiState.value.error)
+    }
+
     private fun sampleRecord(): MemoryRecord {
         val provenance = MemoryProvenance(
             sourceType = MemorySourceType.USER_PROVIDED,
@@ -118,6 +154,7 @@ class MemoryViewModelTest {
 
     private class FakeMemoryRepository : MemoryRepository {
         val records = mutableListOf<MemoryRecord>()
+        var failSearch = false
 
         override suspend fun create(record: MemoryRecord) {
             require(records.none { it.id == record.id })
@@ -131,6 +168,7 @@ class MemoryViewModelTest {
             records.sortedByDescending { it.updatedAtEpochMillis }.take(limit)
 
         override suspend fun search(query: String, limit: Int): List<MemoryRecord> {
+            check(!failSearch) { "Simulated search failure" }
             val terms = query.trim().lowercase().split(Regex("\\s+")).filter(String::isNotBlank)
             if (terms.isEmpty()) return emptyList()
             return records.sortedByDescending { it.updatedAtEpochMillis }
