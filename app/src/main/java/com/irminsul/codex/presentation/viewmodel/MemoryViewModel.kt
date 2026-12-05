@@ -9,6 +9,7 @@ import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.domain.memory.MemoryRepository
 import com.irminsul.codex.domain.memory.MemorySourceType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +20,10 @@ import java.util.UUID
 data class MemoryUiState(
     val records: List<MemoryRecord> = emptyList(),
     val selectedRecord: MemoryRecord? = null,
+    val searchQuery: String = "",
+    val searchResults: List<MemoryRecord>? = null,
+    val isSearching: Boolean = false,
+    val searchFailed: Boolean = false,
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val error: String? = null,
@@ -30,6 +35,7 @@ class MemoryViewModel(
     private val repository: MemoryRepository
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(MemoryUiState())
+    private var searchJob: Job? = null
     val uiState: StateFlow<MemoryUiState> = _uiState.asStateFlow()
 
     init {
@@ -52,6 +58,7 @@ class MemoryViewModel(
                         isLoading = false
                     )
                 }
+                _uiState.value.searchQuery.takeIf(String::isNotBlank)?.let(::search)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -98,6 +105,26 @@ class MemoryViewModel(
                         isSaving = false,
                         error = "Could not save this memory. The existing records were left unchanged."
                     )
+                }
+            }
+        }
+    }
+
+    fun search(query: String) {
+        searchJob?.cancel()
+        _uiState.update { it.copy(searchQuery = query, searchResults = null, isSearching = query.isNotBlank(), searchFailed = false, error = null) }
+        if (query.isBlank()) return
+        searchJob = viewModelScope.launch {
+            try {
+                val results = repository.search(query)
+                _uiState.update { current ->
+                    if (current.searchQuery == query) current.copy(searchResults = results, isSearching = false) else current
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { current ->
+                    if (current.searchQuery == query) current.copy(isSearching = false, searchFailed = true, error = "Could not search saved memories. Your stored data was not changed.") else current
                 }
             }
         }

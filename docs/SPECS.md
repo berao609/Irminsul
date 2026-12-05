@@ -97,7 +97,7 @@ Keep a clean API boundary between Android and backend services. Cloud-hosted and
 
 ### 5.1 Technology baseline
 
-**Current implementation:** Kotlin, Jetpack Compose, MVVM, StateFlow, Android Keystore-backed provider credentials, and an encrypted Room-backed memory store. The former product database and schema were removed. The new Room database stores AES-GCM ciphertext for typed memory records and their revision/provenance history. Capture/review UI, full-text search, export/restore, and production database lifecycle wiring remain outstanding.
+**Current implementation:** Kotlin, Jetpack Compose, MVVM, StateFlow, Android Keystore-backed provider credentials, and an encrypted Room-backed memory store. The former product database and schema were removed. The new Room database stores AES-GCM ciphertext for typed memory records and their revision/provenance history. Capture/review UI is implemented. Local search is implemented as a bounded decrypted scan; export/restore and production database lifecycle hardening remain outstanding.
 
 **Proposed supporting components:**
 - SQLite FTS5 for local full-text search.
@@ -184,7 +184,7 @@ A durable record should support:
 - Privacy/retention classification.
 - Optional user visibility and review state.
 
-**Initial persistence contract:** A record starts with revision 1. Updates append a new revision and retain earlier content and provenance. Creation rejects duplicate IDs. Revision updates use an expected-revision check inside a Room transaction so stale writes cannot silently replace newer content. The local Room store provides bounded recent retrieval. Memory content and provenance are encrypted with AES-256-GCM using an app-scoped Android Keystore key. Room stores only opaque record IDs, update timestamps, revision indexes, and authenticated ciphertext. The encryption key is not exportable from Android Keystore. Android backup remains disabled; portable export/restore must use a separate authenticated format and a user-controlled recovery key. Full-text search must not introduce a plaintext content index.
+**Initial persistence contract:** A record starts with revision 1. Updates append a new revision and retain earlier content and provenance. Creation rejects duplicate IDs. Revision updates use an expected-revision check inside a Room transaction so stale writes cannot silently replace newer content. The local Room store provides bounded recent retrieval and local search over at most the newest 100 records. Search decrypts records in memory on an I/O dispatcher, matches all normalized query terms case-insensitively, and does not persist a plaintext index. Empty queries return no results. Memory content and provenance are encrypted with AES-256-GCM using an app-scoped Android Keystore key. Room stores only opaque record IDs, update timestamps, revision indexes, and authenticated ciphertext. The encryption key is not exportable from Android Keystore. Android backup remains disabled; portable export/restore must use a separate authenticated format and a user-controlled recovery key. Full-text search must not introduce a plaintext content index.
 
 ### 7.3 Capture and curation pipeline
 

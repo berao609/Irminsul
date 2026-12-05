@@ -56,6 +56,30 @@ class MemoryViewModelTest {
     }
 
     @Test
+    fun searchIsCaseInsensitiveAndRequiresEveryTerm() = runTest(dispatcher) {
+        repository.create(sampleRecord())
+        advanceUntilIdle()
+
+        viewModel.search("ORIGINAL preference")
+        advanceUntilIdle()
+        assertEquals(listOf("memory-test"), viewModel.uiState.value.searchResults?.map { it.id })
+
+        viewModel.search("original missing")
+        advanceUntilIdle()
+        assertEquals(emptyList<MemoryRecord>(), viewModel.uiState.value.searchResults)
+    }
+
+    @Test
+    fun emptySearchRestoresRecentMemories() = runTest(dispatcher) {
+        viewModel.search("anything")
+        advanceUntilIdle()
+        viewModel.search("  ")
+        advanceUntilIdle()
+        assertEquals(null, viewModel.uiState.value.searchResults)
+        assertEquals(false, viewModel.uiState.value.isSearching)
+    }
+
+    @Test
     fun revisionAppendsHistoryInsteadOfReplacingOriginal() = runTest(dispatcher) {
         val original = sampleRecord()
         repository.create(original)
@@ -71,6 +95,42 @@ class MemoryViewModelTest {
         assertEquals(listOf("Original preference", "Revised preference"), saved!!.revisions.map { it.content })
         assertEquals(2, saved.revisions.last().revision)
         assertEquals("Revised preference", viewModel.uiState.value.selectedRecord?.content)
+    }
+
+
+    @Test
+    fun activeSearchRefreshesAfterCaptureAndRevision() = runTest(dispatcher) {
+        val original = sampleRecord()
+        repository.create(original)
+        advanceUntilIdle()
+        viewModel.search("preference")
+        advanceUntilIdle()
+        assertEquals(listOf("memory-test"), viewModel.uiState.value.searchResults?.map { it.id })
+
+        viewModel.capture("Another preference", MemoryCategory.PROFILE)
+        advanceUntilIdle()
+        assertEquals(2, viewModel.uiState.value.searchResults?.size)
+
+        viewModel.selectRecord(original.id)
+        advanceUntilIdle()
+        viewModel.reviseSelected("Updated preference")
+        advanceUntilIdle()
+        assertEquals(2, viewModel.uiState.value.searchResults?.size)
+        assertEquals("preference", viewModel.uiState.value.searchQuery)
+    }
+
+    @Test
+    fun failedSearchDoesNotExposeRecentRecordsAsSearchResults() = runTest(dispatcher) {
+        repository.create(sampleRecord())
+        advanceUntilIdle()
+        repository.failSearch = true
+
+        viewModel.search("preference")
+        advanceUntilIdle()
+
+        assertEquals(true, viewModel.uiState.value.searchFailed)
+        assertEquals(null, viewModel.uiState.value.searchResults)
+        assertNotNull(viewModel.uiState.value.error)
     }
 
     private fun sampleRecord(): MemoryRecord {
@@ -94,6 +154,7 @@ class MemoryViewModelTest {
 
     private class FakeMemoryRepository : MemoryRepository {
         val records = mutableListOf<MemoryRecord>()
+        var failSearch = false
 
         override suspend fun create(record: MemoryRecord) {
             require(records.none { it.id == record.id })
@@ -105,6 +166,15 @@ class MemoryViewModelTest {
 
         override suspend fun recent(limit: Int): List<MemoryRecord> =
             records.sortedByDescending { it.updatedAtEpochMillis }.take(limit)
+
+        override suspend fun search(query: String, limit: Int): List<MemoryRecord> {
+            check(!failSearch) { "Simulated search failure" }
+            val terms = query.trim().lowercase().split(Regex("\\s+")).filter(String::isNotBlank)
+            if (terms.isEmpty()) return emptyList()
+            return records.sortedByDescending { it.updatedAtEpochMillis }
+                .filter { record -> terms.all { term -> record.content.lowercase().contains(term) } }
+                .take(limit)
+        }
 
         override suspend fun appendRevision(
             id: String,

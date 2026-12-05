@@ -105,23 +105,29 @@ fun MemoryScreen(
             Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         }
 
+        OutlinedTextField(
+            value = state.searchQuery,
+            onValueChange = viewModel::search,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Search saved memories") },
+            singleLine = true
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("Recent memories", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(if (state.searchQuery.isBlank()) "Recent memories" else "Search results", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             TextButton(onClick = viewModel::refresh, enabled = !state.isLoading) { Text("Refresh") }
         }
 
+        val visibleRecords = if (state.searchQuery.isBlank()) state.records else state.searchResults.orEmpty()
         when {
-            state.isLoading && state.records.isEmpty() -> Text("Loading your encrypted memories…")
-            state.records.isEmpty() -> Text(
-                "No memories yet. Capture a preference, decision, useful fact, or experience above.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            else -> state.records.forEach { record ->
-                MemoryRecordCard(record = record, onClick = { viewModel.selectRecord(record.id) })
-            }
+            state.isSearching -> Text("Searching your encrypted memories…")
+            state.searchFailed -> Text("Search is unavailable. Refresh or try again.", color = MaterialTheme.colorScheme.error)
+            state.searchResults != null && visibleRecords.isEmpty() -> Text("No matching memories in the recent local search window.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            state.isLoading && visibleRecords.isEmpty() -> Text("Loading your encrypted memories…")
+            visibleRecords.isEmpty() -> Text("No memories yet. Capture a preference, decision, useful fact, or experience above.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else -> visibleRecords.forEach { record -> MemoryRecordCard(record = record, onClick = { viewModel.selectRecord(record.id) }) }
         }
 
         state.selectedRecord?.let { record ->
