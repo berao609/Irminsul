@@ -9,7 +9,6 @@ import com.irminsul.codex.domain.memory.MemoryStatus
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 import java.security.GeneralSecurityException
 import java.security.SecureRandom
@@ -254,11 +253,11 @@ class MemoryArchiveCodec(
         "$FORMAT_ID:$FORMAT_VERSION:$createdAtEpochMillis".toByteArray(StandardCharsets.UTF_8)
 
     private fun encodeBase64(bytes: ByteArray) =
-        android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        java.util.Base64.getEncoder().encodeToString(bytes)
 
     private fun decodeBase64(value: String, expectedBytes: Int? = null, minimumBytes: Int = 0): ByteArray {
         val decoded = try {
-            android.util.Base64.decode(value, android.util.Base64.NO_WRAP)
+            java.util.Base64.getDecoder().decode(value)
         } catch (error: IllegalArgumentException) {
             throw MemoryArchiveException("The archive contains invalid binary data.", error)
         }
