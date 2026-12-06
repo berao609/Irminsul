@@ -241,7 +241,7 @@ class RoomMemoryRepositoryTest {
         repository.create(existing)
         val other = sampleRecord(id = "new-record", content = "Must not be partially imported")
         val conflict = assertThrows(MemoryImportConflictException::class.java) {
-            runBlocking { repository.importAll(listOf(other, existing.copy(content = "overwrite attempt"))) }
+            runBlocking { repository.importAll(listOf(other, existing.appendRevision("overwrite attempt", 200L, existing.provenance.copy(capturedAtEpochMillis = 200L)))) }
         }
 
         assertEquals(listOf(existing.id), conflict.conflictingIds)
