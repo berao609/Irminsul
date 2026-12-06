@@ -111,7 +111,6 @@ class MemoryArchiveCodec(
                 throw MemoryArchiveException("The recovery key is incorrect or the archive was changed.", error)
             } catch (error: GeneralSecurityException) {
                 throw MemoryArchiveException("The memory archive could not be authenticated.", error)
-            } finally {
             }
             try {
                 if (plainText.size > MAX_PLAINTEXT_BYTES) {
