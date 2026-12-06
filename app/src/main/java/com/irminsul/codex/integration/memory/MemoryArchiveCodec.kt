@@ -87,7 +87,7 @@ class MemoryArchiveCodec(
         } catch (error: JSONException) {
             throw MemoryArchiveException("The memory archive is malformed.", error)
         }
-        try {
+        return try {
             if (envelope.getString("format") != FORMAT_ID ||
                 envelope.getInt("formatVersion") != FORMAT_VERSION ||
                 envelope.getString("kdf") != KDF_ID ||
