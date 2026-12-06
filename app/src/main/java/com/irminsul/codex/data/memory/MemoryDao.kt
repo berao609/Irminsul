@@ -46,12 +46,16 @@ interface MemoryDao {
     suspend fun insertRecords(records: List<MemoryRecordEntity>)
 
     @Transaction
-    suspend fun importRecords(records: List<MemoryRecordEntity>, revisions: List<MemoryRevisionEntity>) {
-        if (records.isEmpty()) return
+    suspend fun importRecords(
+        records: List<MemoryRecordEntity>,
+        revisions: List<MemoryRevisionEntity>
+    ): List<String> {
+        if (records.isEmpty()) return emptyList()
         val conflicts = records.map { it.id }.chunked(500).flatMap { getExistingRecordIds(it) }
-        check(conflicts.isEmpty()) { "Import conflict: existing memory IDs were not changed." }
+        if (conflicts.isNotEmpty()) return conflicts
         insertRecords(records)
         insertRevisions(revisions)
+        return emptyList()
     }
 
     @Query("SELECT MAX(revision) FROM memory_revisions WHERE recordId = :recordId")
