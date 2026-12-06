@@ -73,7 +73,6 @@ class MemoryArchiveCodec(
         } catch (error: GeneralSecurityException) {
             throw MemoryArchiveException("Could not encrypt the memory archive.", error)
         } finally {
-            key.encoded.fill(0)
             plainText.fill(0)
         }
     }
@@ -113,7 +112,6 @@ class MemoryArchiveCodec(
             } catch (error: GeneralSecurityException) {
                 throw MemoryArchiveException("The memory archive could not be authenticated.", error)
             } finally {
-                key.encoded.fill(0)
             }
             try {
                 if (plainText.size > MAX_PLAINTEXT_BYTES) {
@@ -232,10 +230,12 @@ class MemoryArchiveCodec(
     private fun deriveKey(password: CharArray, salt: ByteArray): SecretKeySpec {
         val spec = PBEKeySpec(password, salt, KDF_ITERATIONS, KEY_LENGTH_BITS)
         return try {
-            SecretKeySpec(
-                SecretKeyFactory.getInstance(KDF_ID).generateSecret(spec).encoded,
-                "AES"
-            )
+            val encodedKey = SecretKeyFactory.getInstance(KDF_ID).generateSecret(spec).encoded
+            try {
+                SecretKeySpec(encodedKey, "AES")
+            } finally {
+                encodedKey.fill(0)
+            }
         } catch (error: GeneralSecurityException) {
             throw MemoryArchiveException("The recovery-key encryption is unavailable on this device.", error)
         } finally {
