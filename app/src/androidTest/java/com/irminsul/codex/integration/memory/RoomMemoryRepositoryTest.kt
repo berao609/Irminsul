@@ -13,6 +13,7 @@ import com.irminsul.codex.domain.memory.MemoryRevision
 import com.irminsul.codex.domain.memory.MemorySourceType
 import com.irminsul.codex.domain.memory.MemoryStatus
 import com.irminsul.codex.domain.memory.MemoryRevisionConflictException
+import com.irminsul.codex.domain.memory.MemoryImportConflictException
 import com.irminsul.codex.integration.security.MemoryRecordCipher
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -205,6 +206,57 @@ class RoomMemoryRepositoryTest {
                 runBlocking { repository.recent(limit = 0) }
             }
         }
+    }
+
+    @Test
+    fun exportAndImportPreserveCompleteHistoryAndDoNotReplaceExistingRecords() = runBlocking {
+        val original = sampleRecord(id = "portable-record")
+        repository.create(original)
+        val revised = repository.appendRevision(
+            id = original.id,
+            expectedRevision = 1,
+            content = "Portable revised preference",
+            recordedAtEpochMillis = 200L,
+            provenance = original.provenance.copy(capturedAtEpochMillis = 200L)
+        )
+
+        val exported = repository.exportAll()
+        val targetDatabase = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            IrminsulDatabase::class.java
+        ).build()
+        try {
+            val target = RoomMemoryRepository(targetDatabase.memoryDao(), memoryCipher)
+            target.importAll(exported)
+            assertEquals(listOf(revised), target.exportAll())
+            assertEquals(revised, target.get(original.id))
+        } finally {
+            targetDatabase.close()
+        }
+    }
+
+    @Test
+    fun importCollisionIsAtomicAndLeavesExistingAndUnrelatedRecordsUntouched() = runBlocking {
+        val existing = sampleRecord(id = "collision", content = "Keep this original")
+        repository.create(existing)
+        val other = sampleRecord(id = "new-record", content = "Must not be partially imported")
+        val conflict = assertThrows(MemoryImportConflictException::class.java) {
+            runBlocking { repository.importAll(listOf(other, existing.appendRevision("overwrite attempt", 200L, existing.provenance.copy(capturedAtEpochMillis = 200L)))) }
+        }
+
+        assertEquals(listOf(existing.id), conflict.conflictingIds)
+        assertEquals(existing, repository.get(existing.id))
+        assertEquals(null, repository.get(other.id))
+        assertEquals(listOf(existing), repository.exportAll())
+    }
+
+    @Test
+    fun importWithDuplicateIdsIsRejectedBeforeDatabaseMutation() = runBlocking {
+        val record = sampleRecord(id = "duplicate-import")
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.importAll(listOf(record, record)) }
+        }
+        assertEquals(emptyList<MemoryRecord>(), repository.exportAll())
     }
 
     private fun sampleRecord(

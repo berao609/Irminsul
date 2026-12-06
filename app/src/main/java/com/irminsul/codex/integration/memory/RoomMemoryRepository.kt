@@ -9,6 +9,7 @@ import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.domain.memory.MemoryRepository
 import com.irminsul.codex.domain.memory.MemoryRevision
 import com.irminsul.codex.domain.memory.MemoryRecordNotFoundException
+import com.irminsul.codex.domain.memory.MemoryImportConflictException
 import com.irminsul.codex.domain.memory.MemoryRevisionConflictException
 import com.irminsul.codex.integration.security.MemoryRecordCipher
 import kotlinx.coroutines.CoroutineDispatcher
@@ -56,6 +57,23 @@ class RoomMemoryRepository(
             }
             .take(limit)
             .toList()
+    }
+
+    override suspend fun exportAll(): List<MemoryRecord> = withContext(ioDispatcher) {
+        memoryDao.getAllRecordsWithRevisions().map { it.toDomain(memoryCipher) }
+    }
+
+    override suspend fun importAll(records: List<MemoryRecord>) = withContext(ioDispatcher) {
+        require(records.map { it.id }.distinct().size == records.size) {
+            "Import contains duplicate memory IDs."
+        }
+        val conflicts = memoryDao.importRecords(
+            records.map { it.toEntity(memoryCipher) },
+            records.flatMap { record ->
+                record.revisions.map { it.toEntity(record.id, memoryCipher) }
+            }
+        )
+        if (conflicts.isNotEmpty()) throw MemoryImportConflictException(conflicts)
     }
 
     override suspend fun appendRevision(

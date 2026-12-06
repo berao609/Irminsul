@@ -176,6 +176,14 @@ class MemoryViewModelTest {
                 .take(limit)
         }
 
+        override suspend fun exportAll(): List<MemoryRecord> = records.toList()
+
+        override suspend fun importAll(records: List<MemoryRecord>) {
+            require(records.map { it.id }.distinct().size == records.size)
+            require(records.none { imported -> this.records.any { it.id == imported.id } })
+            this.records.addAll(records)
+        }
+
         override suspend fun appendRevision(
             id: String,
             expectedRevision: Int,

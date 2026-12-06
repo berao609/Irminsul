@@ -9,6 +9,12 @@ interface MemoryRepository {
 
     suspend fun search(query: String, limit: Int = DEFAULT_PAGE_SIZE): List<MemoryRecord>
 
+    /** Returns the complete local dataset for an explicit user-requested export. */
+    suspend fun exportAll(): List<MemoryRecord>
+
+    /** Atomically adds records without replacing any existing user-owned record. */
+    suspend fun importAll(records: List<MemoryRecord>)
+
     suspend fun appendRevision(
         id: String,
         expectedRevision: Int,
@@ -22,6 +28,9 @@ interface MemoryRepository {
         const val MAX_PAGE_SIZE = 100
     }
 }
+
+class MemoryImportConflictException(val conflictingIds: List<String>) :
+    IllegalStateException("Import would overwrite existing memory IDs: ${conflictingIds.joinToString()}")
 
 class MemoryRecordNotFoundException(id: String) :
     IllegalArgumentException("Memory record '$id' does not exist.")

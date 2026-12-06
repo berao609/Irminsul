@@ -35,6 +35,29 @@ interface MemoryDao {
     )
     suspend fun getRecentRecordsWithRevisions(limit: Int): List<MemoryRecordWithRevisions>
 
+    @Transaction
+    @Query("SELECT * FROM memory_records ORDER BY updatedAtEpochMillis DESC, id ASC")
+    suspend fun getAllRecordsWithRevisions(): List<MemoryRecordWithRevisions>
+
+    @Query("SELECT id FROM memory_records WHERE id IN (:ids)")
+    suspend fun getExistingRecordIds(ids: List<String>): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertRecords(records: List<MemoryRecordEntity>)
+
+    @Transaction
+    suspend fun importRecords(
+        records: List<MemoryRecordEntity>,
+        revisions: List<MemoryRevisionEntity>
+    ): List<String> {
+        if (records.isEmpty()) return emptyList()
+        val conflicts = records.map { it.id }.chunked(500).flatMap { getExistingRecordIds(it) }
+        if (conflicts.isNotEmpty()) return conflicts
+        insertRecords(records)
+        insertRevisions(revisions)
+        return emptyList()
+    }
+
     @Query("SELECT MAX(revision) FROM memory_revisions WHERE recordId = :recordId")
     suspend fun latestRevisionNumber(recordId: String): Int?
 
