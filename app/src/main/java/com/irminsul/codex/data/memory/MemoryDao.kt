@@ -48,7 +48,7 @@ interface MemoryDao {
     @Transaction
     suspend fun importRecords(records: List<MemoryRecordEntity>, revisions: List<MemoryRevisionEntity>) {
         if (records.isEmpty()) return
-        val conflicts = getExistingRecordIds(records.map { it.id })
+        val conflicts = records.map { it.id }.chunked(500).flatMap { getExistingRecordIds(it) }
         check(conflicts.isEmpty()) { "Import conflict: existing memory IDs were not changed." }
         insertRecords(records)
         insertRevisions(revisions)
