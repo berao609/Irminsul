@@ -38,6 +38,9 @@ class MemoryArchiveCodec(
         requireRecoveryKey(recoveryKey)
         require(createdAtEpochMillis >= 0) { "Archive time must be a non-negative epoch timestamp." }
         require(records.size <= MAX_RECORDS) { "The archive contains too many records." }
+        if (records.any { it.revisions.size !in 1..MAX_REVISIONS_PER_RECORD }) {
+            throw MemoryArchiveException("A memory record has an unsupported revision count.")
+        }
         require(records.map { it.id }.distinct().size == records.size) {
             "The archive contains duplicate memory IDs."
         }
