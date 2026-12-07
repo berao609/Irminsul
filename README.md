@@ -84,6 +84,7 @@ app/build/outputs/apk/debug/app-debug.apk
 | [docs/SPECS.md](docs/SPECS.md) | Product vision, architecture, and decisions |
 | [docs/PROGRESS_MILESTONES.md](docs/PROGRESS_MILESTONES.md) | Active milestones and verified outcomes |
 | [RELEASE_PROCESS.md](RELEASE_PROCESS.md) | Android versioning, signing, and release procedure |
+| [archive/genshin-legacy/README.md](archive/genshin-legacy/README.md) | Historical Irminsul Codex Genshin-era identity, features, and development record |
 
 ## Development discipline
 
