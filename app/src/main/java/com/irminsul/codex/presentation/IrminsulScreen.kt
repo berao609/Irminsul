@@ -4,19 +4,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,23 +51,27 @@ fun IrminsulScreen(
     Scaffold(
         bottomBar = {
             if (!settingsOpen) {
-                NavigationBar(
-                    modifier = Modifier.height(68.dp),
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    tonalElevation = 0.dp
-                ) {
-                    IrminsulDestination.entries.forEach { item ->
-                        NavigationBarItem(
-                            selected = destination == item,
-                            onClick = { selectedDestination = item.name },
-                            icon = {
-                                androidx.compose.material3.Icon(
-                                    painter = painterResource(item.iconRes),
-                                    contentDescription = null
-                                )
-                            },
-                            label = { Text(item.label, maxLines = 1) }
-                        )
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .height(64.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IrminsulDestination.entries.forEach { item ->
+                            NavigationBarItem(
+                                selected = destination == item,
+                                onClick = { selectedDestination = item.name },
+                                icon = {
+                                    androidx.compose.material3.Icon(
+                                        painter = painterResource(item.iconRes),
+                                        contentDescription = null
+                                    )
+                                },
+                                label = { Text(item.label, maxLines = 1) }
+                            )
+                        }
                     }
                 }
             }
