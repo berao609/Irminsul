@@ -150,7 +150,8 @@ class AutomationServiceRepository(
             if (!response.isSuccessful) throw IllegalStateException(errorMessage(response.code))
             val body = response.body ?: throw IllegalStateException("The automation service returned an empty response.")
             if (body.contentLength() > MAX_RESPONSE_BYTES) throw IllegalStateException("The automation service response was too large.")
-            return try { JSONArray(String(body.source().readByteArray(MAX_RESPONSE_BYTES + 1).also { if (it.size > MAX_RESPONSE_BYTES) throw IllegalStateException("The automation service response was too large.") }, Charsets.UTF_8)) } catch (_: Exception) {
+            val payload = readBounded(body)
+            return try { JSONArray(payload) } catch (_: JSONException) {
                 throw IllegalStateException("The automation service returned an invalid response.")
             }
         }
