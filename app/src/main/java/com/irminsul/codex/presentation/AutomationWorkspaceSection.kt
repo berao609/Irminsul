@@ -9,6 +9,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -44,11 +45,12 @@ fun AutomationWorkspaceSection(
     var scheduleName by rememberSaveable { mutableStateOf("") }
     var task by rememberSaveable { mutableStateOf("") }
     var interval by rememberSaveable { mutableStateOf("60") }
+    var scheduleConsent by rememberSaveable { mutableStateOf(false) }
     var selectedAgentId by rememberSaveable { mutableStateOf("") }
     var agentMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<RemoteAutomation?>(null) }
 
-    val selectedAgent = agents.firstOrNull { it.id == selectedAgentId } ?: agents.firstOrNull { it.enabled }
+    val selectedAgent = agents.firstOrNull { it.id == selectedAgentId && it.enabled } ?: agents.firstOrNull { it.enabled }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)) {
         Text("Automation service", style = MaterialTheme.typography.titleLarge)
         Text(
@@ -119,14 +121,24 @@ fun AutomationWorkspaceSection(
                     }
                     OutlinedTextField(task, { task = it.take(AgentProfile.MAX_INSTRUCTION_CHARS) }, modifier = Modifier.fillMaxWidth(), label = { Text("Scheduled task") }, minLines = 3)
                     Text("Minimum 15 minutes; maximum 7 days. The agent's role and instructions are copied into the schedule when it is created.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Each scheduled run sends this complete prompt to the connected backend. The backend stores it encrypted and forwards it to the configured AI provider. Provider-side processing and retention follow that provider's terms.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked = scheduleConsent, onCheckedChange = { scheduleConsent = it }, enabled = !state.isSaving)
+                        Text("I consent to sending this scheduled task to the configured provider.", style = MaterialTheme.typography.bodySmall)
+                    }
                     Button(
                         onClick = {
                             selectedAgent?.let { viewModel.create(it, scheduleName, task, interval.toInt()) }
                             scheduleName = ""
                             task = ""
+                            scheduleConsent = false
                         },
                         enabled = !state.isSaving && selectedAgent != null && scheduleName.isNotBlank() &&
-                            task.isNotBlank() && (interval.toIntOrNull() ?: 0) in 15..10080
+                            task.isNotBlank() && scheduleConsent && (interval.toIntOrNull() ?: 0) in 15..10080
                     ) { Text("Create schedule") }
                 }
             }
@@ -224,7 +236,7 @@ private fun RemoteRunCard(
             Text("\${run.triggerType} · \${run.status.lowercase().replace('_', ' ')} · attempt \${run.attempt}/\${run.maxAttempts}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             run.result?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             run.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-            run.approvalSummary?.let { summary ->
+            if (run.status == "AWAITING_APPROVAL") run.approvalSummary?.let { summary ->
                 Text("Approval required", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
                 Text(summary, style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
