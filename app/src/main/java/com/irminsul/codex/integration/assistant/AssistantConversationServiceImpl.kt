@@ -184,7 +184,7 @@ class AssistantConversationServiceImpl(
                     )
                 )
                 if (AssistantContextSection.MEMORY in request.requestedSections) {
-                    selectedMemory?.let(::add)
+                    selectedMemory?.let { add(it) }
                 }
             }
         }
