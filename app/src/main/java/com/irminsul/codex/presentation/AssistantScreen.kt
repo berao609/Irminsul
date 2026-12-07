@@ -228,7 +228,7 @@ fun AssistantScreen(
         AlertDialog(
             onDismissRequest = { conversationPendingDeletion = null },
             title = { Text("Delete conversation?") },
-            text = { Text("This permanently deletes the encrypted conversation from this device. This cannot be undone.") },
+            text = { Text("This removes the conversation and its messages from Irminsul on this device. This cannot be undone from the app.") },
             confirmButton = {
                 TextButton(
                     onClick = {
