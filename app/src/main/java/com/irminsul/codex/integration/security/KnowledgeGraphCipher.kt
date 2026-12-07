@@ -67,7 +67,7 @@ class KnowledgeGraphCipher(context: Context) {
     fun encryptRelationship(relationship: KnowledgeRelationship): String =
         synchronized(KEYSTORE_LOCK) {
             encrypt(
-                associatedData(RELATIONSHIP_PAYLOAD, relationship.id),
+                associatedData(RELATIONSHIP_PAYLOAD, relationship.id, relationship.fromEntityId, relationship.toEntityId),
                 relationship.toPayload().toString()
             )
         }
@@ -76,7 +76,7 @@ class KnowledgeGraphCipher(context: Context) {
         synchronized(KEYSTORE_LOCK) {
             val payload = JSONObject(
                 decrypt(
-                    associatedData(RELATIONSHIP_PAYLOAD, record.id),
+                    associatedData(RELATIONSHIP_PAYLOAD, record.id, record.fromEntityId, record.toEntityId),
                     record.encryptedPayload
                 )
             )
@@ -170,8 +170,8 @@ class KnowledgeGraphCipher(context: Context) {
         return generator.generateKey()
     }
 
-    private fun associatedData(payloadType: String, id: String): ByteArray =
-        listOf(appContext.packageName, payloadType, id)
+    private fun associatedData(payloadType: String, vararg identityParts: String): ByteArray =
+        (listOf(appContext.packageName, payloadType) + identityParts)
             .joinToString(ASSOCIATED_DATA_SEPARATOR)
             .toByteArray(StandardCharsets.UTF_8)
 
