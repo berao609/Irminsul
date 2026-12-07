@@ -298,7 +298,8 @@ class AssistantConversationServiceImplTest {
         assertEquals(2, entries.items.size)
         val entry = entries.items.first() as StructuredData.ObjectValue
         assertEquals("USER_CONFIRMED", (entry.fields["source_type"] as StructuredData.StringValue).value)
-        assertEquals(1, repositoryReads)
+        // Context compilation and the separately invoked search tool each read the bounded entity window.
+        assertEquals(2, repositoryReads)
         assertEquals(listOf("knowledge.search"), finalRequest.tools.map { it.id })
         assertTrue(knowledgeToolIssued)
         assertTrue(result is com.irminsul.codex.domain.assistant.AssistantConversationResult.Success)
