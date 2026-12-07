@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
@@ -78,7 +79,7 @@ fun IrminsulScreen(
                         NavigationBarItem(
                             selected = destination == item,
                             onClick = { selectedDestination = item.name },
-                            icon = { Icon(imageVector = item.icon, contentDescription = null) },
+                            icon = { Icon(painter = painterResource(item.iconRes), contentDescription = null) },
                             label = { Text(item.label, maxLines = 1) }
                         )
                     }
