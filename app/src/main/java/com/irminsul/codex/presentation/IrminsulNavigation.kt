@@ -1,7 +1,6 @@
 package com.irminsul.codex.presentation
 
-import androidx.compose.ui.graphics.vector.ImageVector
-import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.R
 
 /**
  * Primary destinations are intentionally limited to five.
@@ -9,13 +8,13 @@ import com.composables.icons.lucide.Lucide
  */
 internal enum class IrminsulDestination(
     val label: String,
-    val icon: ImageVector
+    val iconRes: Int
 ) {
-    HOME("Home", Lucide.Home),
-    ASSISTANT("Assistant", Lucide.MessageCircle),
-    LIBRARY("Library", Lucide.BookOpen),
-    PROJECTS("Projects", Lucide.Folder),
-    AGENTS("Agents", Lucide.Bot)
+    HOME("Home", R.drawable.lucide_ic_house),
+    ASSISTANT("Assistant", R.drawable.lucide_ic_message_circle),
+    LIBRARY("Library", R.drawable.lucide_ic_book_open),
+    PROJECTS("Projects", R.drawable.lucide_ic_folder),
+    AGENTS("Agents", R.drawable.lucide_ic_bot)
 }
 
 internal enum class LibrarySection(val label: String) {
