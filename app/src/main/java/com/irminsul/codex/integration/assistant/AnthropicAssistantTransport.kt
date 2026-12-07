@@ -165,6 +165,8 @@ class AnthropicAssistantTransport(
                         previous.getJSONArray("content").put(resultBlock)
                     } else messages.put(JSONObject().put("role", "user").put("content", JSONArray().put(resultBlock)))
                 }
+                is AssistantConversationMessage.ToolActivity ->
+                    throw IllegalArgumentException("Local-only tool activity cannot be sent to a provider.")
             }
         }
         val body = JSONObject().put("model", config.model).put("max_tokens", MAX_TOKENS).put("messages", messages)
