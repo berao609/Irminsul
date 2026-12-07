@@ -28,7 +28,8 @@ class AutomationServiceRepository(
         .writeTimeout(15, TimeUnit.SECONDS)
         .followRedirects(false)
         .followSslRedirects(false)
-        .build()
+        .build(),
+    private val allowLocalHttpForTests: Boolean = false
 ) : AutomationRepository {
     override suspend fun connection() = withContext(Dispatchers.IO) {
         AutomationConnection(store.baseUrl(), !store.accessToken().isNullOrBlank())
@@ -192,7 +193,7 @@ class AutomationServiceRepository(
             throw IllegalArgumentException("Enter a valid HTTPS automation service URL.")
         }
         val local = uri.host in setOf("localhost", "127.0.0.1", "::1")
-        require(uri.scheme == "https" || (uri.scheme == "http" && local)) {
+        require(uri.scheme == "https" || (allowLocalHttpForTests && uri.scheme == "http" && local)) {
             "Use HTTPS for remote servers. HTTP is allowed only for localhost testing."
         }
         require(!uri.host.isNullOrBlank() && uri.userInfo == null && uri.query == null && uri.fragment == null) {
