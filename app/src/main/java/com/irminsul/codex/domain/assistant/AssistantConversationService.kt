@@ -20,4 +20,14 @@ fun interface AssistantConversationService {
         messages: List<AssistantConversationMessage>,
         includeRelevantLocalMemory: Boolean
     ): AssistantConversationResult
+
+    /** Optional per-call approval channel. Services without action tools remain read-only. */
+    suspend fun sendWithConfirmation(
+        messages: List<AssistantConversationMessage>,
+        includeRelevantLocalMemory: Boolean,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
+    ): AssistantConversationResult = send(messages, includeRelevantLocalMemory)
 }
