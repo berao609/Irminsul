@@ -42,6 +42,7 @@ import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.domain.model.StructuredData
 import kotlinx.coroutines.CancellationException
 import java.time.Clock
+import java.time.Instant
 import java.util.Locale
 
 fun interface AssistantTransportFactory {
