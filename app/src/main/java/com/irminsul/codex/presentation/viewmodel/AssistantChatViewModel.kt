@@ -155,14 +155,16 @@ class AssistantChatViewModel(
             it.copy(messages = messages, draft = "", includeRelevantLocalMemory = false, isSending = true, error = null)
         }
         viewModelScope.launch {
-            var conversationId = current.conversationId
+            var activeConversationId = current.conversationId
+            val repository = conversationRepository
             try {
-                conversationRepository?.let { repository ->
+                if (repository != null) {
                     val now = System.currentTimeMillis()
-                    if (conversationId == null) {
-                        conversationId = repository.create(text.take(MAX_TITLE_CHARS), now).id
-                        _uiState.update { it.copy(conversationId = conversationId) }
-                    }
+                    val conversationId = activeConversationId
+                        ?: repository.create(text.take(MAX_TITLE_CHARS), now).id.also { createdId ->
+                            activeConversationId = createdId
+                            _uiState.update { it.copy(conversationId = createdId) }
+                        }
                     repository.append(
                         conversationId,
                         StoredAssistantMessage(
@@ -177,9 +179,9 @@ class AssistantChatViewModel(
 
                 when (val result = conversationService.send(messages, current.includeRelevantLocalMemory)) {
                     is AssistantTransportResult.Failure -> {
-                        if (conversationId != null) {
-                            conversationRepository?.updateMessageState(
-                                conversationId,
+                        activeConversationId?.let { id ->
+                            repository?.updateMessageState(
+                                id,
                                 userMessageId,
                                 StoredAssistantMessageState.FAILED,
                                 System.currentTimeMillis()
@@ -190,9 +192,9 @@ class AssistantChatViewModel(
                     is AssistantTransportResult.Success -> {
                         val response = result.response
                         if (response.assistantMessage.toolCalls.isNotEmpty()) {
-                            if (conversationId != null) {
-                                conversationRepository?.updateMessageState(
-                                    conversationId,
+                            activeConversationId?.let { id ->
+                                repository?.updateMessageState(
+                                    id,
                                     userMessageId,
                                     StoredAssistantMessageState.FAILED,
                                     System.currentTimeMillis()
@@ -202,9 +204,9 @@ class AssistantChatViewModel(
                                 it.copy(error = "The provider proposed an action, but tool execution is not enabled in this chat.")
                             }
                         } else if (response.assistantMessage.text.isBlank()) {
-                            if (conversationId != null) {
-                                conversationRepository?.updateMessageState(
-                                    conversationId,
+                            activeConversationId?.let { id ->
+                                repository?.updateMessageState(
+                                    id,
                                     userMessageId,
                                     StoredAssistantMessageState.FAILED,
                                     System.currentTimeMillis()
@@ -214,15 +216,15 @@ class AssistantChatViewModel(
                                 it.copy(error = "The provider returned no text response. You can try again.")
                             }
                         } else {
-                            if (conversationId != null) {
-                                conversationRepository?.updateMessageState(
-                                    conversationId,
+                            activeConversationId?.let { id ->
+                                repository?.updateMessageState(
+                                    id,
                                     userMessageId,
                                     StoredAssistantMessageState.COMPLETE,
                                     System.currentTimeMillis()
                                 )
-                                conversationRepository?.append(
-                                    conversationId,
+                                repository?.append(
+                                    id,
                                     StoredAssistantMessage(
                                         id = UUID.randomUUID().toString(),
                                         role = StoredAssistantMessageRole.ASSISTANT,
@@ -239,16 +241,16 @@ class AssistantChatViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                if (conversationId != null) {
+                activeConversationId?.let { id ->
                     try {
-                        conversationRepository?.updateMessageState(
-                            conversationId,
+                        repository?.updateMessageState(
+                            id,
                             userMessageId,
                             StoredAssistantMessageState.FAILED,
                             System.currentTimeMillis()
                         )
                     } catch (_: Exception) {
-                        // The original persistence/provider failure remains the user-visible error.
+                        // Preserve the original persistence/provider failure for the user.
                     }
                 }
                 _uiState.update {
