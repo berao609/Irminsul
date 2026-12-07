@@ -52,7 +52,7 @@
 
 ## Milestone 2 — Assistant foundation
 
-**Status:** In progress; initial text conversation, provider routing, and opt-in local-memory context are implemented on the current feature branch. CI verification is pending. Conversation persistence and tool execution are not yet implemented in the chat surface.
+**Status:** In progress; text conversation, provider routing, opt-in local-memory context, and encrypted local conversation persistence are implemented on the feature branch. CI verification is pending. Tool execution remains disabled.
 
 **Current batch:** Connects the existing provider registry, OpenAI-compatible and Anthropic transports, secure credential repository, consent checks, and context compiler to a native Assistant screen. Each turn can include up to five matching local memory records only when the user explicitly enables the per-turn option. Memory context carries category, status, source type, source ID, capture/effective timestamps, confidence, and revision count. Missing or failed local search is represented as a distinct context state; no records are fabricated. Chat history is bounded to the provider contract's 50-message limit and remains transient in ViewModel memory. The chat surface does not expose tools, so provider action proposals are not executed.
 
