@@ -75,6 +75,7 @@ class RoomAgentRepositoryTest {
         assertThrows(GeneralSecurityException::class.java) {
             runBlocking { repository.listRuns(agent.id) }
         }
+        Unit
     }
 
     private fun agent() = AgentProfile(
