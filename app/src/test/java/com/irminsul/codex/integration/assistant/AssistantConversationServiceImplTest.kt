@@ -43,6 +43,36 @@ class AssistantConversationServiceImplTest {
     }
 
     @Test
+    fun providerToolProposalIsRejectedWhenLocalMemoryIsNotOptedIn() = runTest {
+        var captured: AssistantTransportRequest? = null
+        val service = createService { request ->
+            captured = request
+            AssistantTransportResult.Success(
+                AssistantTransportResponse(
+                    AssistantConversationMessage.Assistant(
+                        toolCalls = listOf(
+                            com.irminsul.codex.domain.assistant.AssistantToolCall(
+                                callId = "unapproved-call",
+                                toolId = "memory.search",
+                                arguments = StructuredData.ObjectValue(emptyMap())
+                            )
+                        )
+                    ),
+                    AssistantTransportFinishReason.TOOL_CALLS
+                )
+            )
+        }
+
+        val result = service.send(
+            listOf(AssistantConversationMessage.User("Search my private notes")),
+            includeRelevantLocalMemory = false
+        )
+
+        assertTrue(captured?.tools.isNullOrEmpty())
+        assertTrue(result is com.irminsul.codex.domain.assistant.AssistantConversationResult.Failure)
+        assertTrue((result as com.irminsul.codex.domain.assistant.AssistantConversationResult.Failure).message.contains("no tools are available"))
+    }
+    @Test
     fun optedInMemoryIncludesMatchingRecordsWithProvenance() = runTest {
         var captured: AssistantTransportRequest? = null
         val service = createService { request ->
