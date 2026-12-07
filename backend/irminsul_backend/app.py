@@ -138,7 +138,7 @@ def initialize(path: str) -> None:
                 agent_id TEXT NOT NULL, prompt_ciphertext TEXT NOT NULL, trigger_type TEXT NOT NULL,
                 scheduled_for INTEGER, status TEXT NOT NULL, attempt INTEGER NOT NULL DEFAULT 0,
                 max_attempts INTEGER NOT NULL DEFAULT 3, available_at INTEGER NOT NULL,
-                lease_token_hash TEXT, lease_expires_at INTEGER, approval_summary TEXT,
+                lease_token_hash TEXT, lease_expires_at INTEGER, approval_summary_ciphertext TEXT,
                 approval_digest TEXT, approved_digest TEXT, result_ciphertext TEXT, error_ciphertext TEXT,
                 created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, finished_at INTEGER
             );
@@ -286,7 +286,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         identifier = str(uuid.uuid4())
         with database(config.database_path) as db:
             db.execute("""
-                INSERT INTO automations(id,name,agent_id,prompt,interval_minutes,enabled,
+                INSERT INTO automations(id,name,agent_id,prompt_ciphertext,interval_minutes,enabled,
                     next_run_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)
             """, (
                 identifier, payload.name, payload.agent_id, cipher.encrypt(payload.prompt, f'automation/{identifier}/prompt'),
@@ -307,14 +307,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if old["interval_minutes"] != payload.interval_minutes:
                 next_run = now + payload.interval_minutes * 60
             db.execute("""
-                UPDATE automations SET name=?,agent_id=?,prompt=?,interval_minutes=?,
+                UPDATE automations SET name=?,agent_id=?,prompt_ciphertext=?,interval_minutes=?,
                     enabled=?,next_run_at=?,updated_at=? WHERE id=?
             """, (
                 payload.name, payload.agent_id, cipher.encrypt(payload.prompt, f'automation/{automation_id}/prompt'), payload.interval_minutes,
                 int(payload.enabled), next_run, now, automation_id,
             ))
             row = db.execute("SELECT * FROM automations WHERE id=?", (automation_id,)).fetchone()
-        return automation_view(row)
+        return automation_view(row, cipher)
 
     @app.delete("/v1/automations/{automation_id}", status_code=204)
     def delete_automation(automation_id: str, _: Device):
@@ -367,7 +367,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if cursor.rowcount != 1:
                 raise HTTPException(409, "Run is missing or no longer cancellable.")
             row = db.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
-        return run_view(row)
+        return run_view(row, cipher)
 
     @app.post("/v1/runs/{run_id}/approval")
     def decide_approval(run_id: str, payload: ApprovalDecision, _: Device):
@@ -389,7 +389,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                   now, now, None if payload.approved else now, run_id))
             updated = db.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
             db.commit()
-        return run_view(updated)
+        return run_view(updated, cipher)
 
     @app.post("/internal/worker/claim")
     def claim_run(_: Worker):
@@ -405,14 +405,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     delay = min(3600, 30 * (2 ** max(0, item["attempt"] - 1)))
                     db.execute("""
                         UPDATE runs SET status='RETRY_WAIT',available_at=?,lease_token_hash=NULL,
-                            lease_expires_at=NULL,updated_at=?,error='Worker lease expired.' WHERE id=?
-                    """, (now + delay, now, item["id"]))
+                            lease_expires_at=NULL,updated_at=?,error_ciphertext=? WHERE id=?
+                    """, (now + delay, now, cipher.encrypt("Worker lease expired.", f'run/{item["id"]}/error'), item["id"]))
                 else:
                     db.execute("""
                         UPDATE runs SET status='FAILED',lease_token_hash=NULL,lease_expires_at=NULL,
-                            updated_at=?,finished_at=?,error='Worker lease expired; retry limit reached.'
-                        WHERE id=?
-                    """, (now, now, item["id"]))
+                            updated_at=?,finished_at=?,error_ciphertext=? WHERE id=?
+                    """, (now, now, cipher.encrypt("Worker lease expired; retry limit reached.", f'run/{item["id"]}/error'), item["id"]))
             row = db.execute("""
                 SELECT * FROM runs WHERE status IN ('PENDING','RETRY_WAIT') AND available_at<=?
                 ORDER BY available_at,created_at,id LIMIT 1
@@ -489,7 +488,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 """, (cipher.encrypt((payload.error or "Worker execution failed.")[:2000], f'run/{run_id}/error'), now, now, run_id))
             updated = db.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
             db.commit()
-        return run_view(updated)
+        return run_view(updated, cipher)
 
     return app
 
