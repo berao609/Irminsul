@@ -107,7 +107,7 @@ class AutomationServiceRepositoryTest {
         assertEquals(digest, run.approvalDigest)
     }
 
-    @Test fun disconnectRevokesRemoteDeviceAndClearsLocalCredentialEvenWhenServerFails() = runBlocking {
+    @Test fun disconnectRevokesRemoteDeviceBeforeClearingLocalCredential() = runBlocking {
         credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
         credentials.tokenValue = "stored-device-token"
         server.enqueue(MockResponse().setResponseCode(204))
@@ -118,6 +118,16 @@ class AutomationServiceRepositoryTest {
         assertEquals("Bearer stored-device-token", request.getHeader("Authorization"))
         assertEquals(null, credentials.tokenValue)
         assertEquals(null, credentials.baseUrlValue)
+    }
+
+    @Test fun disconnectKeepsCredentialWhenServerRevocationFails() = runBlocking {
+        credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
+        credentials.tokenValue = "stored-device-token"
+        server.enqueue(MockResponse().setResponseCode(503).setBody("private server details"))
+
+        assertThrows(IllegalStateException::class.java) { runBlocking { repository.disconnect() } }
+        assertEquals("stored-device-token", credentials.tokenValue)
+        assertTrue(credentials.baseUrlValue != null)
     }
 
     private class FakeCredentials : AutomationConnectionCredentials {
