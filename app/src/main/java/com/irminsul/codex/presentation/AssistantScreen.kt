@@ -127,9 +127,9 @@ fun AssistantScreen(
                 enabled = !state.isSending
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text("Include relevant local memories", style = MaterialTheme.typography.labelLarge)
+                Text("Allow local memory access for this turn", style = MaterialTheme.typography.labelLarge)
                 Text(
-                    "When enabled, up to five matching records from encrypted local storage are shared with the provider for this turn only.",
+                    "When enabled, up to five relevant records are included and the assistant may run up to three additional searches across your 100 most recent encrypted memories. Matching results are shared with the selected provider for this turn only.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -179,7 +179,13 @@ fun AssistantScreen(
                         )
                         is AssistantConversationMessage.Assistant -> MessageCard(
                             label = "Irminsul",
-                            content = message.text.ifBlank { "The provider returned an action proposal that this chat cannot execute." },
+                            content = message.text.ifBlank {
+                                if (message.toolCalls.isNotEmpty()) {
+                                    "Requested tool: ${message.toolCalls.joinToString { it.toolId }}"
+                                } else {
+                                    "The provider returned an unsupported action proposal."
+                                }
+                            },
                             isUser = false,
                             statusLabel = status
                         )
