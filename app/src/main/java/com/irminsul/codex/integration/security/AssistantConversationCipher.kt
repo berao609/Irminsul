@@ -4,7 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import com.irminsul.codex.domain.assistant.StoredAssistantConversation
 import com.irminsul.codex.domain.assistant.StoredAssistantMessage
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageRole
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
