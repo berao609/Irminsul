@@ -142,6 +142,23 @@ class KnowledgeGraphRepositoryTest {
         assertEquals(emptyList<KnowledgeRelationship>(), repository.relationshipsForEntity("target"))
     }
 
+
+    @Test
+    fun relationshipCiphertextCannotBeMovedToDifferentEndpoints() = runBlocking {
+        repository.createEntity(entity("source", "Source"))
+        repository.createEntity(entity("target", "Target"))
+        val edge = relationship("bound-edge", "source", "target")
+        repository.createRelationship(edge)
+        val record = database.knowledgeGraphDao().getRelationship(edge.id)!!
+        database.knowledgeGraphDao().updateRelationship(
+            record.copy(fromEntityId = "target", toEntityId = "source")
+        )
+
+        assertThrows(GeneralSecurityException::class.java) {
+            runBlocking { repository.getRelationship(edge.id) }
+        }
+    }
+
     private fun provenance(sourceId: String = "conversation-1") = KnowledgeProvenance(
         sourceType = KnowledgeSourceType.USER_CONFIRMED,
         sourceId = sourceId,
