@@ -26,7 +26,7 @@ interface AutomationRepository {
     suspend fun updateAutomation(item: RemoteAutomation): RemoteAutomation
     suspend fun deleteAutomation(id: String)
     suspend fun runAutomation(id: String): RemoteAutomationRun
-    suspend fun listRuns(limit: Int = 50): List<RemoteAutomationRun>
+    suspend fun listRuns(limit: Int = 20): List<RemoteAutomationRun>
     suspend fun cancelRun(id: String): RemoteAutomationRun
     suspend fun decideApproval(id: String, digest: String, approved: Boolean): RemoteAutomationRun
 }
