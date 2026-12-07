@@ -1,0 +1,244 @@
+package com.irminsul.codex.presentation
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.irminsul.codex.domain.agent.AgentProfile
+import com.irminsul.codex.domain.automation.RemoteAutomation
+import com.irminsul.codex.domain.automation.RemoteAutomationRun
+import com.irminsul.codex.presentation.viewmodel.AutomationViewModel
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+fun AutomationWorkspaceSection(
+    viewModel: AutomationViewModel,
+    agents: List<AgentProfile>,
+    modifier: Modifier = Modifier
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var baseUrl by rememberSaveable { mutableStateOf(state.connection.baseUrl.orEmpty()) }
+    var pairingToken by rememberSaveable { mutableStateOf("") }
+    var scheduleName by rememberSaveable { mutableStateOf("") }
+    var task by rememberSaveable { mutableStateOf("") }
+    var interval by rememberSaveable { mutableStateOf("60") }
+    var selectedAgentId by rememberSaveable { mutableStateOf("") }
+    var agentMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf<RemoteAutomation?>(null) }
+
+    val selectedAgent = agents.firstOrNull { it.id == selectedAgentId } ?: agents.firstOrNull { it.enabled }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)) {
+        Text("Automation service", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Schedules run on your connected backend, not on this phone. The backend worker currently performs one read-only AI response per run.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (!state.connection.paired) {
+            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                    Text("Pair this device", style = MaterialTheme.typography.titleMedium)
+                    OutlinedTextField(
+                        value = baseUrl, onValueChange = { baseUrl = it },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("Automation service URL") },
+                        placeholder = { Text("https://automation.example.com") }, singleLine = true,
+                        enabled = !state.isSaving
+                    )
+                    OutlinedTextField(
+                        value = pairingToken, onValueChange = { pairingToken = it },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("Pairing token") },
+                        visualTransformation = PasswordVisualTransformation(), singleLine = true,
+                        enabled = !state.isSaving
+                    )
+                    Button(
+                        onClick = {
+                            viewModel.pair(baseUrl, pairingToken)
+                            pairingToken = ""
+                        },
+                        enabled = !state.isSaving && baseUrl.isNotBlank() && pairingToken.isNotBlank()
+                    ) { Text(if (state.isSaving) "Pairing…" else "Pair device") }
+                    Text(
+                        "Use the HTTPS address and pairing secret configured by the server administrator. The returned device credential is encrypted with Android Keystore.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                    Text("Connected", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(state.connection.baseUrl.orEmpty(), style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = viewModel::disconnect, enabled = !state.isSaving) { Text("Disconnect this device") }
+                }
+            }
+
+            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                    Text("Create a schedule", style = MaterialTheme.typography.titleMedium)
+                    OutlinedTextField(scheduleName, { scheduleName = it.take(80) }, modifier = Modifier.fillMaxWidth(), label = { Text("Schedule name") }, singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(selectedAgent?.name ?: "No enabled agent", style = MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick = { agentMenuExpanded = true }, enabled = agents.any { it.enabled }) { Text("Choose agent") }
+                            DropdownMenu(expanded = agentMenuExpanded, onDismissRequest = { agentMenuExpanded = false }) {
+                                agents.filter { it.enabled }.forEach { agent ->
+                                    DropdownMenuItem(text = { Text(agent.name) }, onClick = {
+                                        selectedAgentId = agent.id
+                                        agentMenuExpanded = false
+                                    })
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = interval, onValueChange = { interval = it.filter(Char::isDigit).take(5) },
+                            modifier = Modifier.weight(1f), label = { Text("Every (minutes)") }, singleLine = true
+                        )
+                    }
+                    OutlinedTextField(task, { task = it.take(AgentProfile.MAX_INSTRUCTION_CHARS) }, modifier = Modifier.fillMaxWidth(), label = { Text("Scheduled task") }, minLines = 3)
+                    Text("Minimum 15 minutes; maximum 7 days. The agent's role and instructions are copied into the schedule when it is created.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(
+                        onClick = {
+                            selectedAgent?.let { viewModel.create(it, scheduleName, task, interval.toInt()) }
+                            scheduleName = ""
+                            task = ""
+                        },
+                        enabled = !state.isSaving && selectedAgent != null && scheduleName.isNotBlank() &&
+                            task.isNotBlank() && (interval.toIntOrNull() ?: 0) in 15..10080
+                    ) { Text("Create schedule") }
+                }
+            }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Schedules", style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = viewModel::refresh, enabled = !state.isLoading && !state.isSaving) { Text("Refresh") }
+            }
+            if (state.automations.isEmpty()) {
+                Text("No remote schedules yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                state.automations.forEach { item ->
+                    AutomationCard(
+                        item = item,
+                        enabled = !state.isSaving,
+                        onToggle = { viewModel.setEnabled(item, !item.enabled) },
+                        onRun = { viewModel.runNow(item) },
+                        onDelete = { deleting = item }
+                    )
+                }
+            }
+
+            Text("Remote run history", style = MaterialTheme.typography.titleMedium)
+            if (state.runs.isEmpty()) {
+                Text("Scheduled and manual runs will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                state.runs.forEach { run ->
+                    RemoteRunCard(
+                        run = run,
+                        enabled = !state.isSaving,
+                        onCancel = { viewModel.cancel(run) },
+                        onApprove = { viewModel.decideApproval(run, true) },
+                        onReject = { viewModel.decideApproval(run, false) }
+                    )
+                }
+            }
+        }
+
+        if (state.isLoading) Text("Loading automation service…", style = MaterialTheme.typography.bodySmall)
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
+    }
+
+    deleting?.let { item ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete schedule?") },
+            text = { Text("Delete “\${item.name}”? Pending runs for this schedule will be cancelled.") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.delete(item); deleting = null }, enabled = !state.isSaving) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Keep") } }
+        )
+    }
+}
+
+@Composable
+private fun AutomationCard(
+    item: RemoteAutomation,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+    onRun: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(item.name, style = MaterialTheme.typography.titleMedium)
+                Text(if (item.enabled) "Active" else "Paused", color = if (item.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("Every \${item.intervalMinutes} minutes · next run \${formatEpoch(item.nextRunAtEpochSeconds)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(item.prompt, style = MaterialTheme.typography.bodySmall, maxLines = 3)
+            Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                Button(onClick = onRun, enabled = enabled && item.enabled) { Text("Run now") }
+                TextButton(onClick = onToggle, enabled = enabled) { Text(if (item.enabled) "Pause" else "Resume") }
+                TextButton(onClick = onDelete, enabled = enabled) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoteRunCard(
+    run: RemoteAutomationRun,
+    enabled: Boolean,
+    onCancel: () -> Unit,
+    onApprove: () -> Unit,
+    onReject: () -> Unit
+) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+            Text(run.prompt, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+            Text("\${run.triggerType} · \${run.status.lowercase().replace('_', ' ')} · attempt \${run.attempt}/\${run.maxAttempts}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            run.result?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            run.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            run.approvalSummary?.let { summary ->
+                Text("Approval required", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
+                Text(summary, style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                    Button(onClick = onApprove, enabled = enabled && run.approvalDigest != null) { Text("Approve") }
+                    TextButton(onClick = onReject, enabled = enabled && run.approvalDigest != null) { Text("Reject") }
+                }
+            }
+            if (run.status in setOf("PENDING", "RETRY_WAIT", "AWAITING_APPROVAL")) {
+                TextButton(onClick = onCancel, enabled = enabled) { Text("Cancel run", color = MaterialTheme.colorScheme.error) }
+            }
+            Text("Created \${formatEpoch(run.createdAtEpochSeconds)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private fun formatEpoch(value: Long): String =
+    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(value * 1000))
