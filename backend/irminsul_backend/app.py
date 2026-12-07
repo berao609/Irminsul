@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import logging
 import os
@@ -12,6 +13,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import BaseModel, Field, field_validator
 
 logger = logging.getLogger("irminsul.automation")
@@ -28,12 +30,38 @@ def digest_token(value: str) -> str:
 
 class Settings:
     def __init__(self, database_path: str | None = None, pairing_secret: str | None = None,
-                 worker_token: str | None = None, scheduler_interval_seconds: int = 15):
+                 worker_token: str | None = None, encryption_key: str | None = None, scheduler_interval_seconds: int = 15):
         self.database_path = database_path or os.getenv("IRMINSUL_DATABASE_PATH", "data/irminsul.db")
         self.pairing_secret = pairing_secret if pairing_secret is not None else os.getenv("IRMINSUL_PAIRING_SECRET", "")
         self.worker_token = worker_token if worker_token is not None else os.getenv("IRMINSUL_WORKER_TOKEN", "")
+        self.encryption_key = encryption_key if encryption_key is not None else os.getenv("IRMINSUL_ENCRYPTION_KEY", "")
         self.scheduler_interval_seconds = scheduler_interval_seconds
 
+
+
+class PayloadCipher:
+    def __init__(self, encoded_key: str):
+        try:
+            key = base64.urlsafe_b64decode(encoded_key + "=" * (-len(encoded_key) % 4))
+        except Exception as error:
+            raise ValueError("IRMINSUL_ENCRYPTION_KEY must be URL-safe base64 for 32 random bytes.") from error
+        if len(key) != 32:
+            raise ValueError("IRMINSUL_ENCRYPTION_KEY must decode to exactly 32 bytes.")
+        self._cipher = AESGCM(key)
+
+    def encrypt(self, value: str, context: str) -> str:
+        nonce = secrets.token_bytes(12)
+        sealed = self._cipher.encrypt(nonce, value.encode("utf-8"), context.encode("utf-8"))
+        return base64.urlsafe_b64encode(nonce + sealed).decode("ascii")
+
+    def decrypt(self, value: str, context: str) -> str:
+        try:
+            raw = base64.urlsafe_b64decode(value.encode("ascii"))
+            if len(raw) < 29:
+                raise ValueError("Ciphertext is truncated.")
+            return self._cipher.decrypt(raw[:12], raw[12:], context.encode("utf-8")).decode("utf-8")
+        except Exception as error:
+            raise ValueError("Encrypted automation data failed authentication.") from error
 
 class AutomationInput(BaseModel):
     name: str = Field(min_length=1, max_length=80)
@@ -100,18 +128,18 @@ def initialize(path: str) -> None:
             );
             CREATE TABLE IF NOT EXISTS automations (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, agent_id TEXT NOT NULL,
-                prompt TEXT NOT NULL, interval_minutes INTEGER NOT NULL CHECK(interval_minutes >= 15),
+                prompt_ciphertext TEXT NOT NULL, interval_minutes INTEGER NOT NULL CHECK(interval_minutes >= 15),
                 enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), next_run_at INTEGER NOT NULL,
                 created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS runs (
                 id TEXT PRIMARY KEY, dedupe_key TEXT UNIQUE,
                 automation_id TEXT REFERENCES automations(id) ON DELETE SET NULL,
-                agent_id TEXT NOT NULL, prompt TEXT NOT NULL, trigger_type TEXT NOT NULL,
+                agent_id TEXT NOT NULL, prompt_ciphertext TEXT NOT NULL, trigger_type TEXT NOT NULL,
                 scheduled_for INTEGER, status TEXT NOT NULL, attempt INTEGER NOT NULL DEFAULT 0,
                 max_attempts INTEGER NOT NULL DEFAULT 3, available_at INTEGER NOT NULL,
                 lease_token_hash TEXT, lease_expires_at INTEGER, approval_summary TEXT,
-                approval_digest TEXT, approved_digest TEXT, result TEXT, error TEXT,
+                approval_digest TEXT, approved_digest TEXT, result_ciphertext TEXT, error_ciphertext TEXT,
                 created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, finished_at INTEGER
             );
             CREATE INDEX IF NOT EXISTS index_automations_due ON automations(enabled,next_run_at);
@@ -120,17 +148,24 @@ def initialize(path: str) -> None:
         """)
 
 
-def automation_view(row: sqlite3.Row) -> dict[str, Any]:
-    return {**dict(row), "enabled": bool(row["enabled"])}
-
-
-def run_view(row: sqlite3.Row) -> dict[str, Any]:
+def automation_view(row: sqlite3.Row, cipher: PayloadCipher) -> dict[str, Any]:
     result = dict(row)
-    result.pop("lease_token_hash", None)
+    result["prompt"] = cipher.decrypt(result.pop("prompt_ciphertext"), f'automation/{row["id"]}/prompt')
+    result["enabled"] = bool(row["enabled"])
     return result
 
 
-def enqueue_due(path: str, current: int | None = None) -> int:
+def run_view(row: sqlite3.Row, cipher: PayloadCipher) -> dict[str, Any]:
+    result = dict(row)
+    result.pop("lease_token_hash", None)
+    result["prompt"] = cipher.decrypt(result.pop("prompt_ciphertext"), f'run/{row["id"]}/prompt')
+    for field in ("result", "error", "approval_summary"):
+        ciphertext = result.pop(field + "_ciphertext", None)
+        result[field] = cipher.decrypt(ciphertext, f'run/{row["id"]}/{field}') if ciphertext else None
+    return result
+
+
+def enqueue_due(path: str, cipher: PayloadCipher, current: int | None = None) -> int:
     now = now_epoch() if current is None else current
     created = 0
     with database(path) as db:
@@ -143,12 +178,12 @@ def enqueue_due(path: str, current: int | None = None) -> int:
             scheduled_for = item["next_run_at"]
             cursor = db.execute("""
                 INSERT OR IGNORE INTO runs(
-                    id,dedupe_key,automation_id,agent_id,prompt,trigger_type,scheduled_for,
+                    id,dedupe_key,automation_id,agent_id,prompt_ciphertext,trigger_type,scheduled_for,
                     status,attempt,max_attempts,available_at,created_at,updated_at
                 ) VALUES(?,?,?,?,?, 'schedule', ?, 'PENDING', 0, 3, ?, ?, ?)
             """, (
-                str(uuid.uuid4()), f'{item["id"]}:{scheduled_for}', item["id"],
-                item["agent_id"], item["prompt"], scheduled_for, now, now, now,
+                run_id := str(uuid.uuid4()), f'{item["id"]}:{scheduled_for}', item["id"],
+                item["agent_id"], cipher.encrypt(cipher.decrypt(item["prompt_ciphertext"], f'automation/{item["id"]}/prompt'), f'run/{run_id}/prompt'), scheduled_for, now, now, now,
             ))
             created += cursor.rowcount
             db.execute(
@@ -161,12 +196,13 @@ def enqueue_due(path: str, current: int | None = None) -> int:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     config = settings or Settings()
+    cipher = PayloadCipher(config.encryption_key)
     initialize(config.database_path)
 
     async def scheduler_loop():
         while True:
             try:
-                await asyncio.to_thread(enqueue_due, config.database_path)
+                await asyncio.to_thread(enqueue_due, config.database_path, cipher)
             except Exception:
                 logger.exception("Automation scheduler pass failed.")
             await asyncio.sleep(max(5, config.scheduler_interval_seconds))
@@ -189,6 +225,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = config
+    app.state.cipher = cipher
 
     def authenticate_device(authorization: Annotated[str | None, Header()] = None) -> str:
         if not authorization or not authorization.startswith("Bearer "):
@@ -241,7 +278,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def list_automations(_: Device):
         with database(config.database_path) as db:
             rows = db.execute("SELECT * FROM automations ORDER BY updated_at DESC,id").fetchall()
-        return [automation_view(row) for row in rows]
+        return [automation_view(row, cipher) for row in rows]
 
     @app.post("/v1/automations", status_code=201)
     def create_automation(payload: AutomationInput, _: Device):
@@ -252,12 +289,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 INSERT INTO automations(id,name,agent_id,prompt,interval_minutes,enabled,
                     next_run_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)
             """, (
-                identifier, payload.name, payload.agent_id, payload.prompt,
+                identifier, payload.name, payload.agent_id, cipher.encrypt(payload.prompt, f'automation/{identifier}/prompt'),
                 payload.interval_minutes, int(payload.enabled),
                 now + payload.interval_minutes * 60, now, now,
             ))
             row = db.execute("SELECT * FROM automations WHERE id=?", (identifier,)).fetchone()
-        return automation_view(row)
+        return automation_view(row, cipher)
 
     @app.put("/v1/automations/{automation_id}")
     def update_automation(automation_id: str, payload: AutomationInput, _: Device):
@@ -273,7 +310,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 UPDATE automations SET name=?,agent_id=?,prompt=?,interval_minutes=?,
                     enabled=?,next_run_at=?,updated_at=? WHERE id=?
             """, (
-                payload.name, payload.agent_id, payload.prompt, payload.interval_minutes,
+                payload.name, payload.agent_id, cipher.encrypt(payload.prompt, f'automation/{automation_id}/prompt'), payload.interval_minutes,
                 int(payload.enabled), next_run, now, automation_id,
             ))
             row = db.execute("SELECT * FROM automations WHERE id=?", (automation_id,)).fetchone()
@@ -304,12 +341,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if item is None:
                 raise HTTPException(404, "Automation not found.")
             db.execute("""
-                INSERT INTO runs(id,automation_id,agent_id,prompt,trigger_type,status,
+                INSERT INTO runs(id,automation_id,agent_id,prompt_ciphertext,trigger_type,status,
                     attempt,max_attempts,available_at,created_at,updated_at)
                 VALUES(?,?,?,?,'manual','PENDING',0,3,?,?,?)
-            """, (identifier, automation_id, item["agent_id"], item["prompt"], now, now, now))
+            """, (identifier, automation_id, item["agent_id"], cipher.encrypt(cipher.decrypt(item["prompt_ciphertext"], f'automation/{automation_id}/prompt'), f'run/{identifier}/prompt'), now, now, now))
             row = db.execute("SELECT * FROM runs WHERE id=?", (identifier,)).fetchone()
-        return run_view(row)
+        return run_view(row, cipher)
 
     @app.get("/v1/runs")
     def list_runs(_: Device, limit: int = 50):
@@ -317,7 +354,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(422, "Limit must be between 1 and 200.")
         with database(config.database_path) as db:
             rows = db.execute("SELECT * FROM runs ORDER BY created_at DESC,id LIMIT ?", (limit,)).fetchall()
-        return [run_view(row) for row in rows]
+        return [run_view(row, cipher) for row in rows]
 
     @app.post("/v1/runs/{run_id}/cancel")
     def cancel_run(run_id: str, _: Device):
@@ -391,7 +428,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             """, (digest_token(lease), expiry, now, row["id"]))
             claimed = db.execute("SELECT * FROM runs WHERE id=?", (row["id"],)).fetchone()
             db.commit()
-        result = run_view(claimed)
+        result = run_view(claimed, cipher)
         result["lease_token"] = lease
         result["lease_expires_at"] = expiry
         return result
@@ -414,10 +451,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         now = now_epoch()
         with database(config.database_path) as db:
             cursor = db.execute("""
-                UPDATE runs SET status='AWAITING_APPROVAL',approval_summary=?,approval_digest=?,approved_digest=NULL,
+                UPDATE runs SET status='AWAITING_APPROVAL',approval_summary_ciphertext=?,approval_digest=?,approved_digest=NULL,
                     lease_token_hash=NULL,lease_expires_at=NULL,updated_at=?
                 WHERE id=? AND status='RUNNING' AND lease_token_hash=? AND lease_expires_at>?
-            """, (payload.summary, payload.action_digest, now, run_id, digest_token(payload.lease_token), now))
+            """, (cipher.encrypt(payload.summary, f'run/{run_id}/approval_summary'), payload.action_digest, now, run_id, digest_token(payload.lease_token), now))
             if cursor.rowcount != 1:
                 raise HTTPException(409, "Worker lease is invalid or expired.")
         return {"status": "AWAITING_APPROVAL"}
@@ -436,25 +473,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if payload.result is None or not payload.result.strip():
                     raise HTTPException(422, "Successful runs require a non-empty result.")
                 db.execute("""
-                    UPDATE runs SET status='SUCCEEDED',result=?,error=NULL,lease_token_hash=NULL,
+                    UPDATE runs SET status='SUCCEEDED',result_ciphertext=?,error_ciphertext=NULL,lease_token_hash=NULL,
                         lease_expires_at=NULL,updated_at=?,finished_at=? WHERE id=?
-                """, (payload.result, now, now, run_id))
+                """, (cipher.encrypt(payload.result, f'run/{run_id}/result'), now, now, run_id))
             elif row["attempt"] < row["max_attempts"]:
                 delay = min(3600, 30 * (2 ** max(0, row["attempt"] - 1)))
                 db.execute("""
-                    UPDATE runs SET status='RETRY_WAIT',error=?,available_at=?,lease_token_hash=NULL,
+                    UPDATE runs SET status='RETRY_WAIT',error_ciphertext=?,available_at=?,lease_token_hash=NULL,
                         lease_expires_at=NULL,updated_at=? WHERE id=?
-                """, ((payload.error or "Worker execution failed.")[:2000], now + delay, now, run_id))
+                """, (cipher.encrypt((payload.error or "Worker execution failed.")[:2000], f'run/{run_id}/error'), now + delay, now, run_id))
             else:
                 db.execute("""
-                    UPDATE runs SET status='FAILED',error=?,lease_token_hash=NULL,lease_expires_at=NULL,
+                    UPDATE runs SET status='FAILED',error_ciphertext=?,lease_token_hash=NULL,lease_expires_at=NULL,
                         updated_at=?,finished_at=? WHERE id=?
-                """, ((payload.error or "Worker execution failed.")[:2000], now, now, run_id))
+                """, (cipher.encrypt((payload.error or "Worker execution failed.")[:2000], f'run/{run_id}/error'), now, now, run_id))
             updated = db.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
             db.commit()
         return run_view(updated)
 
     return app
 
-
-app = create_app()
