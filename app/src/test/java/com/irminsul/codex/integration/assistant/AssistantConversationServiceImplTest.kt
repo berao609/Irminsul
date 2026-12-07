@@ -81,6 +81,47 @@ class AssistantConversationServiceImplTest {
         assertTrue(memory.message!!.contains("no memory records were included"))
     }
 
+    @Test
+    fun optedInMemorySearchToolReturnsBoundedResultsToTheProvider() = runTest {
+        val call = com.irminsul.codex.domain.assistant.AssistantToolCall(
+            callId = "memory-search-1",
+            toolId = "memory.search",
+            arguments = StructuredData.ObjectValue(
+                mapOf("query" to StructuredData.StringValue("decided"))
+            )
+        )
+        var round = 0
+        val service = createService { request ->
+            round++
+            if (round == 1) {
+                assertEquals("memory.search", request.tools.single().id)
+                AssistantTransportResult.Success(
+                    AssistantTransportResponse(
+                        AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                        AssistantTransportFinishReason.TOOL_CALLS
+                    )
+                )
+            } else {
+                val toolResult = request.messages.last() as AssistantConversationMessage.ToolResult
+                assertEquals("memory.search", toolResult.toolId)
+                assertEquals(AssistantToolDispatchStatus.SUCCESS, toolResult.outcome.status)
+                val records = toolResult.outcome.output!!.fields["records"] as StructuredData.ArrayValue
+                assertEquals(1, records.items.size)
+                success()
+            }
+        }
+
+        val result = service.send(
+            listOf(AssistantConversationMessage.User("Find my decision")),
+            includeRelevantLocalMemory = true
+        )
+
+        assertTrue(result is com.irminsul.codex.domain.assistant.AssistantConversationResult.Success)
+        assertEquals(2, round)
+        val activity = (result as com.irminsul.codex.domain.assistant.AssistantConversationResult.Success).messages
+        assertTrue(activity.any { it is AssistantConversationMessage.ToolResult })
+        assertEquals("Grounded answer", (activity.last() as AssistantConversationMessage.Assistant).text)
+    }
     private fun createService(
         memoryRepository: MemoryRepository = FakeMemoryRepository(),
         transport: (AssistantTransportRequest) -> AssistantTransportResult
