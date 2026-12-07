@@ -35,7 +35,7 @@ data class KnowledgeUiState(
             return if (terms.isEmpty()) entities else entities.filter { entity ->
                 val searchable = listOfNotNull(entity.name, entity.description)
                     .joinToString(" ").lowercase()
-                terms.all(searchable::contains)
+                terms.all { term -> searchable.contains(term) }
             }
         }
 }
