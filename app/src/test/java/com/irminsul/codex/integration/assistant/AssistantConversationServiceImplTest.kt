@@ -226,10 +226,11 @@ class AssistantConversationServiceImplTest {
 
         service.sendWithConfirmation(
             listOf(AssistantConversationMessage.User("Tell me about Irminsul")),
-            includeRelevantLocalMemory = false,
+            includeRelevantLocalMemory = true,
             includeRelevantKnowledge = false
         ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
         assertEquals(0, repositoryReads)
+        assertTrue(requireNotNull(captured).context!!.sections.any { it.section.name == "MEMORY" })
         assertTrue(requireNotNull(captured).context!!.sections.none { it.section.name == "KNOWLEDGE" })
 
         service.sendWithConfirmation(
