@@ -35,8 +35,6 @@ import com.irminsul.codex.domain.assistant.AssistantToolRisk
 import com.irminsul.codex.domain.assistant.AssistantToolStateValidation
 import com.irminsul.codex.domain.assistant.AssistantToolValueType
 import com.irminsul.codex.domain.assistant.AssistantTransport
-import com.irminsul.codex.domain.assistant.AssistantTransportFailure
-import com.irminsul.codex.domain.assistant.AssistantTransportFailureKind
 import com.irminsul.codex.domain.assistant.AssistantTransportRequest
 import com.irminsul.codex.domain.assistant.AssistantTransportResult
 import com.irminsul.codex.domain.memory.MemoryRepository
