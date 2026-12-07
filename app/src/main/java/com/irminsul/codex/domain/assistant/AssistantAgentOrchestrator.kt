@@ -6,6 +6,7 @@ package com.irminsul.codex.domain.assistant
  */
 data class AssistantAgentRequest(
     val userMessage: String,
+    val history: List<AssistantConversationMessage> = emptyList(),
     val context: AssistantContextEnvelope? = null,
     val actionPolicy: AssistantToolExecutionPolicy = AssistantToolExecutionPolicy(
         canExecuteActions = false
@@ -14,6 +15,9 @@ data class AssistantAgentRequest(
 ) {
     init {
         require(userMessage.isNotBlank()) { "User message must not be blank." }
+        require(history.size < AssistantTransportRequest.MAX_MESSAGES) {
+            "Conversation history leaves no room for the current user message."
+        }
         require(maxToolCalls in 1..AssistantTransportRequest.MAX_MAX_TOOL_CALLS) {
             "Tool call limit is outside the supported range."
         }
@@ -73,9 +77,9 @@ class AssistantAgentOrchestrator(
             preview: AssistantToolDispatchResult
         ) -> AssistantToolConfirmation = { _, _ -> AssistantToolConfirmation.NotProvided }
     ): AssistantAgentOutcome {
-        val conversation = mutableListOf<AssistantConversationMessage>(
-            AssistantConversationMessage.User(request.userMessage)
-        )
+        val conversation = request.history.toMutableList().apply {
+            add(AssistantConversationMessage.User(request.userMessage))
+        }
         var executedToolCalls = 0
         val definitions = dispatcher.definitions()
 
