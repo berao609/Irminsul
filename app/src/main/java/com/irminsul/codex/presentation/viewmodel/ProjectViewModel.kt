@@ -10,6 +10,7 @@ import com.irminsul.codex.domain.project.ProjectTask
 import com.irminsul.codex.domain.project.ProjectTaskPriority
 import com.irminsul.codex.domain.project.ProjectTaskStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,56 +32,78 @@ class ProjectViewModel(private val repository: ProjectRepository) : ViewModel() 
     private val _uiState = MutableStateFlow(ProjectUiState())
     val uiState: StateFlow<ProjectUiState> = _uiState.asStateFlow()
 
-    init { refresh() }
+    private var refreshJob: Job? = null
+    private var selectionJob: Job? = null
+    private var selectionRequestId: String? = null
+
+    init {
+        refresh()
+    }
 
     fun refresh() {
-        if (_uiState.value.isLoading) return
-        _uiState.update { it.copy(isLoading = true, error = null) }
-        viewModelScope.launch {
+        if (_uiState.value.isLoading || _uiState.value.isSaving) return
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
             try {
-                val projects = repository.recentProjects()
-                val selectedId = _uiState.value.selectedProject?.id
-                _uiState.update { it.copy(projects = projects, isLoading = false) }
-                selectedId?.let { id -> projects.firstOrNull { it.id == id }?.let { selectProject(id) } }
+                reloadProjectData(_uiState.value.selectedProject?.id)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                _uiState.update { it.copy(isLoading = false, error = "Could not load your projects. Existing data was not changed.") }
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        error = "Could not load your projects. Existing data was not changed."
+                    )
+                }
             }
         }
     }
 
     fun createProject(name: String, description: String) {
         val cleanName = name.trim()
-        if (cleanName.isEmpty() || _uiState.value.isSaving) return
+        if (cleanName.isEmpty() || !beginSaving()) return
         save {
             val now = System.currentTimeMillis()
-            repository.createProject(Project(
-                id = UUID.randomUUID().toString(),
-                name = cleanName,
-                description = description.trim().ifEmpty { null },
-                createdAtEpochMillis = now,
-                updatedAtEpochMillis = now
-            ))
+            repository.createProject(
+                Project(
+                    id = UUID.randomUUID().toString(),
+                    name = cleanName,
+                    description = description.trim().ifEmpty { null },
+                    createdAtEpochMillis = now,
+                    updatedAtEpochMillis = now
+                )
+            )
             _uiState.update { it.copy(message = "Project created on this device.") }
-            refresh()
+            reloadProjectData(selectedProjectId = null)
         }
     }
 
     fun closeProject() {
-        _uiState.update { it.copy(selectedProject = null, tasks = emptyList(), error = null, message = null) }
+        selectionJob?.cancel()
+        selectionRequestId = null
+        _uiState.update {
+            it.copy(selectedProject = null, tasks = emptyList(), error = null, message = null)
+        }
     }
 
     fun selectProject(id: String) {
-        viewModelScope.launch {
+        selectionRequestId = id
+        selectionJob?.cancel()
+        selectionJob = viewModelScope.launch {
             try {
                 val project = repository.getProject(id) ?: return@launch
                 val tasks = repository.tasksForProject(id)
-                _uiState.update { it.copy(selectedProject = project, tasks = tasks, error = null) }
+                if (selectionRequestId != id) return@launch
+                _uiState.update {
+                    it.copy(selectedProject = project, tasks = tasks, error = null, message = null)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                _uiState.update { it.copy(error = "Could not open this project's tasks.") }
+                if (selectionRequestId == id) {
+                    _uiState.update { it.copy(error = "Could not open this project's tasks.") }
+                }
             }
         }
     }
@@ -88,24 +111,27 @@ class ProjectViewModel(private val repository: ProjectRepository) : ViewModel() 
     fun createTask(title: String, description: String, priority: ProjectTaskPriority) {
         val project = _uiState.value.selectedProject ?: return
         val cleanTitle = title.trim()
-        if (cleanTitle.isEmpty() || _uiState.value.isSaving) return
+        if (cleanTitle.isEmpty() || !beginSaving()) return
         save {
             val now = System.currentTimeMillis()
-            repository.createTask(ProjectTask(
-                id = UUID.randomUUID().toString(),
-                projectId = project.id,
-                title = cleanTitle,
-                description = description.trim().ifEmpty { null },
-                priority = priority,
-                createdAtEpochMillis = now,
-                updatedAtEpochMillis = now
-            ))
+            repository.createTask(
+                ProjectTask(
+                    id = UUID.randomUUID().toString(),
+                    projectId = project.id,
+                    title = cleanTitle,
+                    description = description.trim().ifEmpty { null },
+                    priority = priority,
+                    createdAtEpochMillis = now,
+                    updatedAtEpochMillis = now
+                )
+            )
             _uiState.update { it.copy(message = "Task added.") }
-            selectProject(project.id)
+            reloadProjectData(project.id)
         }
     }
 
     fun cycleTaskStatus(task: ProjectTask) {
+        if (!beginSaving()) return
         val next = when (task.status) {
             ProjectTaskStatus.NOT_STARTED -> ProjectTaskStatus.IN_PROGRESS
             ProjectTaskStatus.IN_PROGRESS -> ProjectTaskStatus.BLOCKED
@@ -114,43 +140,85 @@ class ProjectViewModel(private val repository: ProjectRepository) : ViewModel() 
         }
         save {
             val now = System.currentTimeMillis()
-            repository.updateTask(task.copy(
-                status = next,
-                completedAtEpochMillis = if (next == ProjectTaskStatus.COMPLETED) now else null,
-                updatedAtEpochMillis = now
-            ))
-            selectProject(task.projectId)
+            repository.updateTask(
+                task.copy(
+                    status = next,
+                    completedAtEpochMillis = if (next == ProjectTaskStatus.COMPLETED) now else null,
+                    updatedAtEpochMillis = now
+                )
+            )
+            reloadProjectData(task.projectId)
         }
     }
 
     fun deleteTask(task: ProjectTask) {
+        if (!beginSaving()) return
         save {
             repository.deleteTask(task.id)
             _uiState.update { it.copy(message = "Task deleted.") }
-            selectProject(task.projectId)
+            reloadProjectData(task.projectId)
         }
     }
 
     fun updateProjectStatus(status: ProjectStatus) {
         val project = _uiState.value.selectedProject ?: return
+        if (!beginSaving()) return
         save {
-            repository.updateProject(project.copy(status = status, updatedAtEpochMillis = System.currentTimeMillis()))
-            selectProject(project.id)
+            repository.updateProject(
+                project.copy(status = status, updatedAtEpochMillis = System.currentTimeMillis())
+            )
+            reloadProjectData(project.id)
+        }
+    }
+
+    /**
+     * Reloads the list and, when requested, its selected project's current record and tasks.
+     * All reads complete in this coroutine so callers cannot race a nested selection job.
+     */
+    private suspend fun reloadProjectData(selectedProjectId: String?) {
+        val projects = repository.recentProjects()
+        val selectedProject = selectedProjectId
+            ?.let { id -> projects.firstOrNull { it.id == id }?.let { repository.getProject(id) } }
+        val tasks = selectedProject?.let { repository.tasksForProject(it.id) }.orEmpty()
+
+        selectionJob?.cancel()
+        selectionRequestId = selectedProject?.id
+        _uiState.update {
+            it.copy(
+                projects = projects,
+                selectedProject = selectedProject,
+                tasks = tasks,
+                isLoading = false,
+                error = null
+            )
+        }
+    }
+
+    private fun beginSaving(): Boolean {
+        while (true) {
+            val current = _uiState.value
+            if (current.isSaving) return false
+            if (_uiState.compareAndSet(current, current.copy(isSaving = true, error = null, message = null))) {
+                return true
+            }
         }
     }
 
     private fun save(block: suspend () -> Unit) {
-        if (_uiState.value.isSaving) return
-        _uiState.update { it.copy(isSaving = true, error = null, message = null) }
         viewModelScope.launch {
             try {
                 block()
                 _uiState.update { it.copy(isSaving = false) }
-                refresh()
             } catch (cancelled: CancellationException) {
+                _uiState.update { it.copy(isSaving = false) }
                 throw cancelled
             } catch (_: Exception) {
-                _uiState.update { it.copy(isSaving = false, error = "Could not save this change. Existing project data was left unchanged.") }
+                _uiState.update {
+                    it.copy(
+                        isSaving = false,
+                        error = "Could not save this change. Existing project data was left unchanged."
+                    )
+                }
             }
         }
     }
@@ -158,7 +226,9 @@ class ProjectViewModel(private val repository: ProjectRepository) : ViewModel() 
     class Factory(private val repository: ProjectRepository) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            require(modelClass.isAssignableFrom(ProjectViewModel::class.java)) { "Unknown ViewModel class: " + modelClass.name }
+            require(modelClass.isAssignableFrom(ProjectViewModel::class.java)) {
+                "Unknown ViewModel class: " + modelClass.name
+            }
             return ProjectViewModel(repository) as T
         }
     }
