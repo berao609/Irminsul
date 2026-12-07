@@ -108,3 +108,17 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Encryption and repository:** Added an Android Keystore AES-GCM cipher with separate payload domains for entities and relationships. Names, descriptions, types, relationship semantics, and provenance are encrypted. Opaque IDs, edge endpoints, and indexed timestamps remain as relational metadata. Ciphertext is authenticated against package, payload type, record ID, and both relationship endpoints; decrypted timestamps are checked against indexed metadata. The Room repository provides entity and relationship create/update/read/delete operations, adjacency queries, and bounded recent queries.
 
 **Verification coverage:** Instrumentation tests cover foreign-key enforcement, cascade deletion, transaction rollback, directed adjacency, migration preservation, encrypted round trips, plaintext absence, ciphertext tampering, record-ID swapping, and timestamp tampering. CI is required to validate the implementation; physical-device acceptance is not claimed.
+
+## Milestone 4 — Project and task workspace
+
+**Status:** CI-verified; physical-device acceptance remains outstanding.
+
+**Delivered across PRs #45–#50:** Project and task domain contracts; encrypted Room persistence using Android Keystore AES-GCM; non-destructive database migration 3→4; relational integrity for project/task ownership and parent-child tasks; native project/task management; state coordination and concurrency protection; task editing, priority, due dates, and subtasks; and explicit confirmation before deleting a task whose removal cascades to its subtasks. Project and task payloads remain encrypted at rest. Migration, cipher integrity, repository, ViewModel, and UI behavior have automated coverage. PR #50 merged as `1ddafd8a81a2cf83b19c801287c22439e823a42c`; required Android build and CodeQL checks passed. No physical-device acceptance is claimed.
+
+## Milestone 5 — Agent workspace foundation
+
+**Status:** In progress in PR #51; CI and device verification pending.
+
+**Batch scope:** Replace the Agents placeholder with a native workspace for creating, editing, disabling, and deleting agent profiles; manually launching focused, read-only provider tasks; and reviewing encrypted run history. Agent profile instructions, task prompts, and results are stored in Room as AES-GCM ciphertext protected by Android Keystore. Database migration 4→5 adds agent profile/run tables without rewriting existing data. Run status and timestamps are authenticated as associated metadata. Foreign-key deletion cascades run history with its profile. Runs do not attach local memory or enable app tools. Interrupted queued/running records are marked failed on the next workspace load rather than presented as successful.
+
+**Explicit boundary:** This is a manually invoked, single-turn agent capability. It does not claim autonomous delegation, durable background execution, scheduled or condition-based automation, external integrations, or backend orchestration. Those remain in the hybrid backend phase. Automated tests cover profile lifecycle, successful and failed runs, disabled-agent enforcement, interruption recovery, ciphertext-at-rest, metadata tampering, deletion cascades, and migration preservation. CI must pass before merge; physical-device verification remains outstanding.
