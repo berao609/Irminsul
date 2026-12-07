@@ -37,13 +37,15 @@ import androidx.compose.ui.unit.dp
 import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
 import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
+import com.irminsul.codex.presentation.viewmodel.KnowledgeViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IrminsulScreen(
     assistantProviderSettingsViewModel: AssistantProviderSettingsViewModel,
     memoryViewModel: MemoryViewModel,
-    assistantChatViewModel: AssistantChatViewModel
+    assistantChatViewModel: AssistantChatViewModel,
+    knowledgeViewModel: KnowledgeViewModel
 ) {
     var selectedDestination by rememberSaveable { mutableStateOf(IrminsulDestination.HOME.name) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -104,7 +106,8 @@ fun IrminsulScreen(
                     onOpenSettings = { settingsOpen = true },
                     onOpenAssistant = { selectedDestination = IrminsulDestination.ASSISTANT.name },
                     memoryViewModel = memoryViewModel,
-                    assistantChatViewModel = assistantChatViewModel
+                    assistantChatViewModel = assistantChatViewModel,
+                    knowledgeViewModel = knowledgeViewModel
                 )
             }
         }
@@ -118,7 +121,8 @@ private fun DestinationContent(
     onOpenSettings: () -> Unit,
     onOpenAssistant: () -> Unit,
     memoryViewModel: MemoryViewModel,
-    assistantChatViewModel: AssistantChatViewModel
+    assistantChatViewModel: AssistantChatViewModel,
+    knowledgeViewModel: KnowledgeViewModel
 ) {
     when (destination) {
         IrminsulDestination.ASSISTANT -> AssistantScreen(
@@ -128,6 +132,7 @@ private fun DestinationContent(
 
         IrminsulDestination.LIBRARY -> LibraryScreen(
             memoryViewModel = memoryViewModel,
+            knowledgeViewModel = knowledgeViewModel,
             modifier = Modifier.fillMaxSize().padding(padding)
         )
 
@@ -228,6 +233,7 @@ private fun DestinationContent(
 @Composable
 private fun LibraryScreen(
     memoryViewModel: MemoryViewModel,
+    knowledgeViewModel: KnowledgeViewModel,
     modifier: Modifier = Modifier
 ) {
     var selectedSectionName by rememberSaveable {
@@ -256,22 +262,10 @@ private fun LibraryScreen(
                         .padding(horizontal = IrminsulSpacing.lg, vertical = IrminsulSpacing.md)
                 )
 
-                LibrarySection.KNOWLEDGE -> Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(IrminsulSpacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)
-                ) {
-                    DestinationHeading(
-                        "Knowledge",
-                        "Connect people, concepts, projects, files, decisions, and experiences."
-                    )
-                    StatusCard(
-                        "Knowledge graph",
-                        "This area is not available yet. Verified facts and AI-inferred relationships will remain distinct."
-                    )
-                }
+                LibrarySection.KNOWLEDGE -> KnowledgeScreen(
+                    viewModel = knowledgeViewModel,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
     }
