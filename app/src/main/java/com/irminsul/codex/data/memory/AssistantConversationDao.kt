@@ -25,10 +25,9 @@ interface AssistantConversationDao {
         """
         SELECT * FROM assistant_conversations
         ORDER BY updatedAtEpochMillis DESC, id ASC
-        LIMIT :limit
         """
     )
-    suspend fun getRecentConversations(limit: Int): List<AssistantConversationEntity>
+    suspend fun getConversations(): List<AssistantConversationEntity>
 
     @Query("SELECT * FROM assistant_conversations WHERE id = :id")
     suspend fun getConversation(id: String): AssistantConversationEntity?
