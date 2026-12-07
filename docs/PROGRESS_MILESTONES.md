@@ -125,7 +125,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 6 — Hybrid automation control plane
 
-**Status:** In progress on `feature/hybrid-automation-orchestration`; backend CI and review pending. No Android pairing UI or worker execution adapter is claimed.
+**Status:** In progress on `feature/hybrid-automation-orchestration`; backend CI and review pending. The read-only provider worker is included; Android pairing and automation UI remain unimplemented.
 
 **Batch scope:** Add a self-hostable FastAPI service under `backend/`, Python 3.12 packaging, Dockerfile/Compose deployment, and a dedicated backend test workflow. The service supports pairing-secret device enrollment, hashed/revocable device bearer tokens, interval automation CRUD, manual run queueing, durable scheduled run creation, worker authentication, expiring leases and heartbeats, bounded exponential retry, run cancellation, and approval hand-offs bound to the SHA-256 digest of the exact proposed action payload.
 
