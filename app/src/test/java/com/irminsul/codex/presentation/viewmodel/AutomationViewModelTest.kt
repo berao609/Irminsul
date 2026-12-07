@@ -58,6 +58,21 @@ class AutomationViewModelTest {
         assertTrue(viewModel.uiState.value.error.orEmpty().contains("8,000-character"))
     }
 
+    @Test fun refreshReturnsToPairingWhenTheServerRevokesDeviceCredentials() = runTest {
+        val repository = FakeAutomationRepository()
+        val viewModel = AutomationViewModel(repository)
+        advanceUntilIdle()
+        viewModel.pair("https://automation.example.test", "pairing-secret")
+        advanceUntilIdle()
+        repository.rejectNextAutomationList = true
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.connection.paired)
+        assertTrue(viewModel.uiState.value.error.orEmpty().contains("revoked"))
+    }
+
     @Test fun approvalUsesTheDigestReturnedByTheServer() = runTest {
         val repository = FakeAutomationRepository()
         val viewModel = AutomationViewModel(repository)
@@ -88,13 +103,21 @@ class AutomationViewModelTest {
     private class FakeAutomationRepository : AutomationRepository {
         private var paired = false
         val automations = mutableListOf<RemoteAutomation>()
+        var rejectNextAutomationList = false
         var approvedDigest: String? = null
         var approved: Boolean? = null
 
         override suspend fun connection() = AutomationConnection("https://automation.example.test", paired)
         override suspend fun pair(baseUrl: String, pairingToken: String) { paired = true }
         override suspend fun disconnect() { paired = false; automations.clear() }
-        override suspend fun listAutomations() = automations.toList()
+        override suspend fun listAutomations(): List<RemoteAutomation> {
+            if (rejectNextAutomationList) {
+                rejectNextAutomationList = false
+                paired = false
+                throw IllegalStateException("Device credential revoked.")
+            }
+            return automations.toList()
+        }
         override suspend fun createAutomation(name: String, agentId: String, prompt: String, intervalMinutes: Int, enabled: Boolean): RemoteAutomation {
             val item = RemoteAutomation("schedule-1", name, agentId, prompt, intervalMinutes, enabled, 100, 1)
             automations.add(item)
