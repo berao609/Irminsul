@@ -114,7 +114,6 @@ class QueueWorker:
                 "lease_token": lease_token,
                 "succeeded": True,
                 "result": result,
-                "executed_action_digest": run.get("approved_digest"),
             }
         except Exception:
             logger.warning("Provider execution failed for run %s; reporting a retryable failure.", run_id)
