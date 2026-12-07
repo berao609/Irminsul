@@ -23,7 +23,6 @@ import com.irminsul.codex.domain.assistant.AssistantProviderDescriptor
 import com.irminsul.codex.domain.assistant.AssistantProviderRegistry
 import com.irminsul.codex.domain.assistant.AssistantProviderSettingsRepository
 import com.irminsul.codex.domain.assistant.AssistantProviderTransportKind
-import com.irminsul.codex.domain.assistant.AssistantToolCall
 import com.irminsul.codex.domain.assistant.AssistantToolDefinition
 import com.irminsul.codex.domain.assistant.AssistantToolDispatcher
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionOutcome
@@ -45,7 +44,6 @@ import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.domain.model.StructuredData
 import kotlinx.coroutines.CancellationException
 import java.time.Clock
-import java.time.Instant
 import java.util.Locale
 
 fun interface AssistantTransportFactory {
@@ -140,7 +138,7 @@ class AssistantConversationServiceImpl(
                 .takeLast(AssistantTransportRequest.MAX_MESSAGES - 1)
 
             if (!includeRelevantLocalMemory) {
-                sendWithoutTools(transport, providerHistory, latestMessage)
+                sendWithoutTools(transport, providerHistory, latestMessage, context)
             } else {
                 val recentRecords = try {
                     memoryRepository.recent(MemoryRepository.MAX_PAGE_SIZE)
@@ -242,7 +240,7 @@ class AssistantConversationServiceImpl(
                 val matches = records.asSequence()
                     .filter { record ->
                         val content = record.content.lowercase(Locale.ROOT)
-                        terms.all(content::contains)
+                        terms.all { term -> content.contains(term) }
                     }
                     .take(MEMORY_TOOL_RESULT_LIMIT)
                     .toList()
@@ -455,8 +453,6 @@ class AssistantConversationServiceImpl(
                 "revision_count" to StructuredData.NumberValue(record.revisions.size.toString())
             )
         )
-
-    private fun failure(message: String) = AssistantConversationResult.Failure(message)
 
     companion object {
         private const val ASSISTANT_FEATURE_ID = "assistant"
