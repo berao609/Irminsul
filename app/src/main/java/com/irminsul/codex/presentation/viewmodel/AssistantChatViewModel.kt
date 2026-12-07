@@ -8,7 +8,6 @@ import com.irminsul.codex.domain.assistant.AssistantConversationService
 import com.irminsul.codex.domain.assistant.AssistantTransportRequest
 import com.irminsul.codex.domain.assistant.AssistantTransportResult
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,7 +28,6 @@ class AssistantChatViewModel(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(AssistantChatUiState())
     val uiState: StateFlow<AssistantChatUiState> = _uiState.asStateFlow()
-    private var sendJob: Job? = null
 
     fun updateDraft(value: String) {
         _uiState.update { it.copy(draft = value.take(MAX_MESSAGE_CHARS), error = null) }
@@ -47,9 +45,9 @@ class AssistantChatViewModel(
         val messages = (current.messages.takeLast(AssistantTransportRequest.MAX_MESSAGES - 1) +
             AssistantConversationMessage.User(text))
         _uiState.update {
-            it.copy(messages = messages, draft = "", isSending = true, error = null)
+            it.copy(messages = messages, draft = "", includeRelevantLocalMemory = false, isSending = true, error = null)
         }
-        sendJob = viewModelScope.launch {
+        viewModelScope.launch {
             try {
                 when (val result = conversationService.send(messages, current.includeRelevantLocalMemory)) {
                     is AssistantTransportResult.Failure -> _uiState.update {
@@ -80,7 +78,6 @@ class AssistantChatViewModel(
                 }
             } finally {
                 _uiState.update { it.copy(isSending = false) }
-                sendJob = null
             }
         }
     }
