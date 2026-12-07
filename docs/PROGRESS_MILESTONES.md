@@ -50,6 +50,14 @@
 
 **Latest:** PR #27 added the versioned AES-256-GCM archive using PBKDF2-HMAC-SHA256 and a user-controlled recovery key, plus complete record export and transactional no-overwrite bulk import. PR #28 added an encoder-side revision-count guard so the app cannot create archives that its decoder would reject. PR #30 added the Android document-provider export/import workflow, bounded 32 MiB file reads, transient recovery-key entry, and UI/service tests. Build Debug APK #2042 and CodeQL #572 passed on PR #30 head `253c158a4da2edd2aefce51411d0a6fe40abd418`. The build ran Android Lint, unit tests, Android instrumentation tests on Android 17 API 37.2, Debug APK packaging, and signature verification. CodeQL Java/Kotlin and Actions analysis passed. PR #30 was squash-merged as `13e577d020bb76b1783aac81f47ff47dffe64b54`. No physical-device verification is claimed.
 
+## Milestone 2 — Assistant foundation
+
+**Status:** In progress; initial text conversation, provider routing, and opt-in local-memory context are implemented on the current feature branch. CI verification is pending. Conversation persistence and tool execution are not yet implemented in the chat surface.
+
+**Current batch:** Connects the existing provider registry, OpenAI-compatible and Anthropic transports, secure credential repository, consent checks, and context compiler to a native Assistant screen. Each turn can include up to five matching local memory records only when the user explicitly enables the per-turn option. Memory context carries category, status, source type, source ID, capture/effective timestamps, confidence, and revision count. Missing or failed local search is represented as a distinct context state; no records are fabricated. Chat history is bounded to the provider contract's 50-message limit and remains transient in ViewModel memory. The chat surface does not expose tools, so provider action proposals are not executed.
+
+**Acceptance still outstanding:** CI on the complete PR head; provider integration and UI instrumentation verification; persistent encrypted conversation history; explicit tool-permission and confirmation UX; cancellation/retry polish; physical-device usability verification.
+
 ## Verification rules
 
 Use the smallest accurate status:
