@@ -43,7 +43,7 @@ fun AutomationWorkspaceSection(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var baseUrl by rememberSaveable { mutableStateOf(state.connection.baseUrl.orEmpty()) }
-    var pairingToken by rememberSaveable { mutableStateOf("") }
+    var pairingToken by remember { mutableStateOf("") }
     var scheduleName by rememberSaveable { mutableStateOf("") }
     var task by rememberSaveable { mutableStateOf("") }
     var interval by rememberSaveable { mutableStateOf("60") }
@@ -272,7 +272,7 @@ private fun AutomationEditDialog(
     onSave: (RemoteAutomation) -> Unit
 ) {
     var name by rememberSaveable(item.id) { mutableStateOf(item.name) }
-    var prompt by rememberSaveable(item.id) { mutableStateOf(item.prompt) }
+    var prompt by remember(item.id) { mutableStateOf(item.prompt) }
     var interval by rememberSaveable(item.id) { mutableStateOf(item.intervalMinutes.toString()) }
     AlertDialog(
         onDismissRequest = onDismiss,
