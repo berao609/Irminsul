@@ -38,6 +38,7 @@ import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
 import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
 import com.irminsul.codex.presentation.viewmodel.KnowledgeViewModel
+import com.irminsul.codex.presentation.viewmodel.ProjectViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,7 +46,8 @@ fun IrminsulScreen(
     assistantProviderSettingsViewModel: AssistantProviderSettingsViewModel,
     memoryViewModel: MemoryViewModel,
     assistantChatViewModel: AssistantChatViewModel,
-    knowledgeViewModel: KnowledgeViewModel
+    knowledgeViewModel: KnowledgeViewModel,
+    projectViewModel: ProjectViewModel
 ) {
     var selectedDestination by rememberSaveable { mutableStateOf(IrminsulDestination.HOME.name) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -107,7 +109,8 @@ fun IrminsulScreen(
                     onOpenAssistant = { selectedDestination = IrminsulDestination.ASSISTANT.name },
                     memoryViewModel = memoryViewModel,
                     assistantChatViewModel = assistantChatViewModel,
-                    knowledgeViewModel = knowledgeViewModel
+                    knowledgeViewModel = knowledgeViewModel,
+                    projectViewModel = projectViewModel
                 )
             }
         }
@@ -122,7 +125,8 @@ private fun DestinationContent(
     onOpenAssistant: () -> Unit,
     memoryViewModel: MemoryViewModel,
     assistantChatViewModel: AssistantChatViewModel,
-    knowledgeViewModel: KnowledgeViewModel
+    knowledgeViewModel: KnowledgeViewModel,
+    projectViewModel: ProjectViewModel
 ) {
     when (destination) {
         IrminsulDestination.ASSISTANT -> AssistantScreen(
@@ -204,13 +208,7 @@ private fun DestinationContent(
                     }
                 }
 
-                IrminsulDestination.PROJECTS -> {
-                    DestinationHeading(
-                        "Projects",
-                        "Goals, tasks, plans, documents, and progress will live here."
-                    )
-                    StatusCard("Project workspace", "This area is not available yet.")
-                }
+                IrminsulDestination.PROJECTS -> ProjectScreen(projectViewModel, Modifier.fillMaxSize())
 
                 IrminsulDestination.AGENTS -> {
                     DestinationHeading(

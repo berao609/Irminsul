@@ -24,6 +24,7 @@ import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
 import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
 import com.irminsul.codex.presentation.viewmodel.KnowledgeViewModel
+import com.irminsul.codex.presentation.viewmodel.ProjectViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
                 var memoryViewModel by remember {
                     mutableStateOf<MemoryViewModel?>(null)
                 }
+                var projectViewModel by remember { mutableStateOf<ProjectViewModel?>(null) }
                 var knowledgeViewModel by remember {
                     mutableStateOf<KnowledgeViewModel?>(null)
                 }
@@ -87,6 +89,10 @@ class MainActivity : ComponentActivity() {
                             this@MainActivity,
                             KnowledgeViewModel.Factory(appContainer.knowledgeGraphRepository)
                         )[KnowledgeViewModel::class.java]
+                        projectViewModel = ViewModelProvider(
+                            this@MainActivity,
+                            ProjectViewModel.Factory(appContainer.projectRepository)
+                        )[ProjectViewModel::class.java]
                         assistantChatViewModel = ViewModelProvider(
                             this@MainActivity,
                             AssistantChatViewModel.Factory(
@@ -110,14 +116,16 @@ class MainActivity : ComponentActivity() {
                 val currentMemoryViewModel = memoryViewModel
                 val currentAssistantChatViewModel = assistantChatViewModel
                 val currentKnowledgeViewModel = knowledgeViewModel
-                if (currentSettingsViewModel == null || currentMemoryViewModel == null || currentAssistantChatViewModel == null || currentKnowledgeViewModel == null) {
+                val currentProjectViewModel = projectViewModel
+                if (currentSettingsViewModel == null || currentMemoryViewModel == null || currentAssistantChatViewModel == null || currentKnowledgeViewModel == null || currentProjectViewModel == null) {
                     IrminsulStartupScreen(error = startupError)
                 } else {
                     IrminsulScreen(
                         assistantProviderSettingsViewModel = currentSettingsViewModel,
                         memoryViewModel = currentMemoryViewModel,
                         assistantChatViewModel = currentAssistantChatViewModel,
-                        knowledgeViewModel = currentKnowledgeViewModel
+                        knowledgeViewModel = currentKnowledgeViewModel,
+                        projectViewModel = currentProjectViewModel
                     )
                 }
             }
