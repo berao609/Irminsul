@@ -4,8 +4,9 @@ services:
     restart: unless-stopped
     environment:
       IRMINSUL_DATABASE_PATH: /data/irminsul.db
-      IRMINSUL_PAIRING_SECRET: \${IRMINSUL_PAIRING_SECRET:?Set IRMINSUL_PAIRING_SECRET in the environment}
-      IRMINSUL_WORKER_TOKEN: \${IRMINSUL_WORKER_TOKEN:?Set IRMINSUL_WORKER_TOKEN in the environment}
+      IRMINSUL_PAIRING_SECRET: ${IRMINSUL_PAIRING_SECRET:?Set IRMINSUL_PAIRING_SECRET in the environment}
+      IRMINSUL_WORKER_TOKEN: ${IRMINSUL_WORKER_TOKEN:?Set IRMINSUL_WORKER_TOKEN in the environment}
+      IRMINSUL_ENCRYPTION_KEY: ${IRMINSUL_ENCRYPTION_KEY:?Set IRMINSUL_ENCRYPTION_KEY in the environment}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
