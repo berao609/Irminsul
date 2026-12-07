@@ -1,17 +1,13 @@
 package com.irminsul.codex.integration.memory
 
-import com.irminsul.codex.domain.memory.MemoryArchiveService
 import com.irminsul.codex.domain.memory.MemoryCategory
 import com.irminsul.codex.domain.memory.MemoryImportConflictException
 import com.irminsul.codex.domain.memory.MemoryProvenance
 import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.domain.memory.MemoryRepository
-import com.irminsul.codex.domain.memory.MemoryRevision
 import com.irminsul.codex.domain.memory.MemorySourceType
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -46,14 +42,15 @@ class EncryptedMemoryArchiveServiceTest {
         val archive = EncryptedMemoryArchiveService(source)
             .createArchive(RECOVERY_KEY.toCharArray(), 300)
         val wrongKey = "incorrect-recovery-key".toCharArray()
+        var rejected = false
 
-        assertThrows(MemoryArchiveException::class.java) {
-            kotlinx.coroutines.runBlocking {
-                EncryptedMemoryArchiveService(destination)
-                    .restoreArchive(archive, wrongKey)
-            }
+        try {
+            EncryptedMemoryArchiveService(destination).restoreArchive(archive, wrongKey)
+        } catch (_: MemoryArchiveException) {
+            rejected = true
         }
 
+        assertTrue(rejected)
         assertTrue(destination.exportAll().isEmpty())
         assertTrue(wrongKey.all { it == '\u0000' })
     }
@@ -61,25 +58,27 @@ class EncryptedMemoryArchiveServiceTest {
     @Test
     fun conflictingIdsRejectEntireRestoreWithoutOverwritingExistingRecords() = runTest {
         val source = FakeMemoryRepository().apply { create(sampleRecord()) }
-        val destination = FakeMemoryRepository().apply {
-            create(sampleRecord().copy(content = "Existing local content").let { record ->
-                record.copy(revisions = listOf(
-                    MemoryRevision(1, record.content, record.createdAtEpochMillis, record.provenance)
-                ))
-            })
-        }
+        val existing = sampleRecord().appendRevision(
+            "Existing local content",
+            200,
+            provenance(200)
+        )
+        val destination = FakeMemoryRepository().apply { create(existing) }
         val archive = EncryptedMemoryArchiveService(source)
             .createArchive(RECOVERY_KEY.toCharArray(), 300)
+        var rejected = false
 
-        assertThrows(MemoryImportConflictException::class.java) {
-            kotlinx.coroutines.runBlocking {
-                EncryptedMemoryArchiveService(destination)
-                    .restoreArchive(archive, RECOVERY_KEY.toCharArray())
-            }
+        try {
+            EncryptedMemoryArchiveService(destination)
+                .restoreArchive(archive, RECOVERY_KEY.toCharArray())
+        } catch (_: MemoryImportConflictException) {
+            rejected = true
         }
 
+        assertTrue(rejected)
         assertEquals(1, destination.exportAll().size)
         assertEquals("Existing local content", destination.get("archive-test")?.content)
+        assertEquals(2, destination.get("archive-test")?.revisions?.size)
     }
 
     private fun sampleRecord() = MemoryRecord(
