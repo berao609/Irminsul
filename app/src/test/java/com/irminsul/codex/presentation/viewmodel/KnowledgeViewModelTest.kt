@@ -41,8 +41,10 @@ class KnowledgeViewModelTest {
 
     @Test
     fun searchIsCaseInsensitiveAndRequiresEveryTerm() = runTest(dispatcher) {
+        advanceUntilIdle()
         repository.createEntity(entity("one", "Irminsul Codex", "Personal knowledge system"))
         repository.createEntity(entity("two", "Genshin Impact", "Game reference"))
+        viewModel.refresh()
         advanceUntilIdle()
 
         viewModel.search("IR CODEX")
