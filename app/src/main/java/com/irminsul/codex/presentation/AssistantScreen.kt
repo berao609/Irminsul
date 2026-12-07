@@ -61,7 +61,7 @@ fun AssistantScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text("Include relevant local memories", style = MaterialTheme.typography.labelLarge)
                 Text(
-                    "When enabled, up to five matching encrypted records are sent for this turn only.",
+                    "When enabled, up to five matching records from encrypted local storage are shared with the provider for this turn only.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
