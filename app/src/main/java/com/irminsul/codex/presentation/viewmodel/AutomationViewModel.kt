@@ -57,24 +57,27 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
         reload()
     }
 
-    fun create(agent: AgentProfile, name: String, task: String, intervalMinutes: Int) {
+    fun create(agent: AgentProfile, name: String, task: String, intervalMinutes: Int): Boolean {
         val cleanName = name.trim()
         val cleanTask = task.trim()
-        if (cleanName.isBlank() || cleanTask.isBlank() || intervalMinutes !in 15..10080) return
-        mutate("Schedule created on the automation service.") {
-            val completePrompt = """
-                You are acting as the "${agent.name}" agent.
-                Role: ${agent.role}
-                Operating instructions:
-                ${agent.instructions}
+        if (cleanName.isBlank() || cleanTask.isBlank() || intervalMinutes !in 15..10080) return false
+        val completePrompt = """
+            You are acting as the "${agent.name}" agent.
+            Role: ${agent.role}
+            Operating instructions:
+            ${agent.instructions}
 
-                Task:
-                $cleanTask
+            Task:
+            $cleanTask
 
-                Work read-only. Do not claim to have changed external state or performed actions.
-                State uncertainty and any limitations clearly.
-            """.trimIndent()
-            require(completePrompt.length <= MAX_REMOTE_PROMPT_CHARS) { "Combined agent instructions and task exceed the 8,000-character service limit." }
+            Work read-only. Do not claim to have changed external state or performed actions.
+            State uncertainty and any limitations clearly.
+        """.trimIndent()
+        if (completePrompt.length > MAX_REMOTE_PROMPT_CHARS) {
+            _uiState.update { it.copy(error = "Combined agent instructions and task exceed the 8,000-character service limit.", message = null) }
+            return false
+        }
+        return mutate("Schedule created on the automation service.") {
             repository.createAutomation(cleanName, agent.id, completePrompt, intervalMinutes, true)
             reload()
         }
@@ -110,10 +113,10 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
         }
     }
 
-    private fun mutate(successMessage: String, block: suspend () -> Unit) {
+    private fun mutate(successMessage: String, block: suspend () -> Unit): Boolean {
         while (true) {
             val current = _uiState.value
-            if (current.isSaving) return
+            if (current.isSaving) return false
             if (_uiState.compareAndSet(current, current.copy(isSaving = true, error = null, message = null))) break
         }
         viewModelScope.launch {
@@ -128,6 +131,7 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
                 _uiState.update { it.copy(isSaving = false) }
             }
         }
+        return true
     }
 
     private suspend fun reload() {
