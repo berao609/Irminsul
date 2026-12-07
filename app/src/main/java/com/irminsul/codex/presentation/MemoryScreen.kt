@@ -62,7 +62,7 @@ fun MemoryScreen(
         pendingExportKey = null
         isChoosingExportLocation = false
         if (uri == null || key == null) {
-            key?.fill('\\u0000')
+            key?.fill('\u0000')
             viewModel.cancelArchiveExport()
         } else {
             viewModel.exportArchive(uri.toString(), key)
@@ -76,7 +76,7 @@ fun MemoryScreen(
         pendingRestoreKey = null
         isChoosingRestoreFile = false
         if (uri == null || key == null) {
-            key?.fill('\\u0000')
+            key?.fill('\u0000')
         } else {
             viewModel.restoreArchive(uri.toString(), key)
         }
@@ -227,13 +227,13 @@ fun MemoryScreen(
                     onExport = {
                         val key = recoveryKey.toCharArray()
                         recoveryKey = ""
-                        pendingExportKey?.fill('\\u0000')
+                        pendingExportKey?.fill('\u0000')
                         pendingExportKey = key
                         isChoosingExportLocation = true
                         try {
                             createBackupLauncher.launch("irminsul-memory-backup.irmem")
                         } catch (_: Exception) {
-                            pendingExportKey?.fill('\\u0000')
+                            pendingExportKey?.fill('\u0000')
                             pendingExportKey = null
                             isChoosingExportLocation = false
                             viewModel.failArchiveExport()
@@ -242,13 +242,13 @@ fun MemoryScreen(
                     onImport = {
                         val key = recoveryKey.toCharArray()
                         recoveryKey = ""
-                        pendingRestoreKey?.fill('\\u0000')
+                        pendingRestoreKey?.fill('\u0000')
                         pendingRestoreKey = key
                         isChoosingRestoreFile = true
                         try {
                             openBackupLauncher.launch(arrayOf("application/octet-stream", "application/json"))
                         } catch (_: Exception) {
-                            pendingRestoreKey?.fill('\\u0000')
+                            pendingRestoreKey?.fill('\u0000')
                             pendingRestoreKey = null
                             isChoosingRestoreFile = false
                             viewModel.failArchiveRestore()
