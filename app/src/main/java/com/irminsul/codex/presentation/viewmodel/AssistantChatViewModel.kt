@@ -22,6 +22,7 @@ import java.util.UUID
 
 data class AssistantChatUiState(
     val messages: List<AssistantConversationMessage> = emptyList(),
+    val messageStates: List<StoredAssistantMessageState?> = emptyList(),
     val draft: String = "",
     val includeRelevantLocalMemory: Boolean = false,
     val isSending: Boolean = false,
@@ -75,6 +76,7 @@ class AssistantChatViewModel(
         _uiState.update {
             it.copy(
                 messages = emptyList(),
+                messageStates = emptyList(),
                 draft = "",
                 includeRelevantLocalMemory = false,
                 error = null,
@@ -111,6 +113,7 @@ class AssistantChatViewModel(
                                 StoredAssistantMessageRole.ASSISTANT -> AssistantConversationMessage.Assistant(message.text)
                             }
                         },
+                        messageStates = detail.messages.map { it.state },
                         includeRelevantLocalMemory = false,
                         draft = "",
                         error = null
@@ -152,7 +155,16 @@ class AssistantChatViewModel(
             AssistantConversationMessage.User(text))
         val userMessageId = UUID.randomUUID().toString()
         _uiState.update {
-            it.copy(messages = messages, draft = "", includeRelevantLocalMemory = false, isSending = true, error = null)
+            it.copy(
+                messages = messages,
+                messageStates = it.messageStates + if (conversationRepository != null) {
+                    StoredAssistantMessageState.PENDING
+                } else null,
+                draft = "",
+                includeRelevantLocalMemory = false,
+                isSending = true,
+                error = null
+            )
         }
         viewModelScope.launch {
             var activeConversationId = current.conversationId
@@ -187,6 +199,7 @@ class AssistantChatViewModel(
                                 System.currentTimeMillis()
                             )
                         }
+                        updateLastMessageState(StoredAssistantMessageState.FAILED)
                         _uiState.update { it.copy(error = result.failure.message) }
                     }
                     is AssistantTransportResult.Success -> {
@@ -200,6 +213,7 @@ class AssistantChatViewModel(
                                     System.currentTimeMillis()
                                 )
                             }
+                            updateLastMessageState(StoredAssistantMessageState.FAILED)
                             _uiState.update {
                                 it.copy(error = "The provider proposed an action, but tool execution is not enabled in this chat.")
                             }
@@ -212,6 +226,7 @@ class AssistantChatViewModel(
                                     System.currentTimeMillis()
                                 )
                             }
+                            updateLastMessageState(StoredAssistantMessageState.FAILED)
                             _uiState.update {
                                 it.copy(error = "The provider returned no text response. You can try again.")
                             }
@@ -234,7 +249,15 @@ class AssistantChatViewModel(
                                     )
                                 )
                             }
-                            _uiState.update { it.copy(messages = it.messages + response.assistantMessage) }
+                            updateLastMessageState(StoredAssistantMessageState.COMPLETE)
+                            _uiState.update {
+                                it.copy(
+                                    messages = it.messages + response.assistantMessage,
+                                    messageStates = it.messageStates + if (repository != null) {
+                                        StoredAssistantMessageState.COMPLETE
+                                    } else null
+                                )
+                            }
                         }
                     }
                 }
@@ -253,6 +276,7 @@ class AssistantChatViewModel(
                         // Preserve the original persistence/provider failure for the user.
                     }
                 }
+                updateLastMessageState(StoredAssistantMessageState.FAILED)
                 _uiState.update {
                     it.copy(error = "The assistant request failed. Your message remains in this conversation when local storage is available.")
                 }
@@ -260,6 +284,17 @@ class AssistantChatViewModel(
                 _uiState.update { it.copy(isSending = false) }
                 refreshConversations()
             }
+        }
+    }
+
+    private fun updateLastMessageState(state: StoredAssistantMessageState) {
+        _uiState.update { current ->
+            if (current.messageStates.isEmpty()) current
+            else current.copy(
+                messageStates = current.messageStates.toMutableList().apply {
+                    this[lastIndex] = if (conversationRepository != null) state else null
+                }
+            )
         }
     }
 
