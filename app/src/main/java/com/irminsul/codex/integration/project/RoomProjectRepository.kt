@@ -1,0 +1,68 @@
+package com.irminsul.codex.integration.project
+
+import com.irminsul.codex.data.project.*
+import com.irminsul.codex.domain.project.*
+import com.irminsul.codex.integration.security.ProjectCipher
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+class RoomProjectRepository(
+    private val dao: ProjectDao,
+    private val cipher: ProjectCipher,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) : ProjectRepository {
+    override suspend fun createProject(project: Project) = withContext(ioDispatcher) {
+        dao.insertProject(ProjectRecord(project.id, project.createdAtEpochMillis,
+            project.updatedAtEpochMillis, cipher.encryptProject(project)))
+    }
+
+    override suspend fun updateProject(project: Project) = withContext(ioDispatcher) {
+        check(dao.updateProject(ProjectRecord(project.id, project.createdAtEpochMillis,
+            project.updatedAtEpochMillis, cipher.encryptProject(project))) == 1) {
+            "Project '${project.id}' no longer exists."
+        }
+    }
+
+    override suspend fun getProject(id: String): Project? = withContext(ioDispatcher) {
+        dao.getProject(id)?.let(cipher::decryptProject)
+    }
+
+    override suspend fun recentProjects(limit: Int): List<Project> = withContext(ioDispatcher) {
+        require(limit in 1..ProjectRepository.MAX_PAGE_SIZE)
+        dao.recentProjects(limit).map(cipher::decryptProject)
+    }
+
+    override suspend fun deleteProject(id: String) = withContext(ioDispatcher) {
+        dao.deleteProject(id); Unit
+    }
+
+    override suspend fun createTask(task: ProjectTask) = withContext(ioDispatcher) {
+        dao.insertTask(task.toRecord())
+    }
+
+    override suspend fun updateTask(task: ProjectTask) = withContext(ioDispatcher) {
+        val current = dao.getTask(task.id) ?: throw ProjectTaskNotFoundException(task.id)
+        require(current.projectId == task.projectId && current.parentTaskId == task.parentTaskId) {
+            "A task's project and parent cannot be changed after creation."
+        }
+        check(dao.updateTask(task.toRecord()) == 1) { "Project task '${task.id}' no longer exists." }
+    }
+
+    override suspend fun getTask(id: String): ProjectTask? = withContext(ioDispatcher) {
+        dao.getTask(id)?.let(cipher::decryptTask)
+    }
+
+    override suspend fun tasksForProject(projectId: String, limit: Int): List<ProjectTask> =
+        withContext(ioDispatcher) {
+            require(limit in 1..ProjectRepository.MAX_PAGE_SIZE)
+            dao.tasksForProject(projectId, limit).map(cipher::decryptTask)
+        }
+
+    override suspend fun deleteTask(id: String) = withContext(ioDispatcher) {
+        dao.deleteTask(id); Unit
+    }
+
+    private fun ProjectTask.toRecord() = ProjectTaskRecord(id, projectId, parentTaskId,
+        createdAtEpochMillis, updatedAtEpochMillis, dueAtEpochMillis, cipher.encryptTask(this))
+}
