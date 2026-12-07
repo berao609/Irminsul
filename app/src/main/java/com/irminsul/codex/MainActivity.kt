@@ -26,6 +26,7 @@ import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
 import com.irminsul.codex.presentation.viewmodel.KnowledgeViewModel
 import com.irminsul.codex.presentation.viewmodel.ProjectViewModel
 import com.irminsul.codex.presentation.viewmodel.AgentViewModel
+import com.irminsul.codex.presentation.viewmodel.AutomationViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity() {
                 }
                 var projectViewModel by remember { mutableStateOf<ProjectViewModel?>(null) }
                 var agentViewModel by remember { mutableStateOf<AgentViewModel?>(null) }
+                var automationViewModel by remember { mutableStateOf<AutomationViewModel?>(null) }
                 var knowledgeViewModel by remember {
                     mutableStateOf<KnowledgeViewModel?>(null)
                 }
@@ -112,6 +114,10 @@ class MainActivity : ComponentActivity() {
                             this@MainActivity,
                             AgentViewModel.Factory(appContainer.agentRepository, conversationService)
                         )[AgentViewModel::class.java]
+                        automationViewModel = ViewModelProvider(
+                            this@MainActivity,
+                            AutomationViewModel.Factory(appContainer.automationRepository)
+                        )[AutomationViewModel::class.java]
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
@@ -125,7 +131,8 @@ class MainActivity : ComponentActivity() {
                 val currentKnowledgeViewModel = knowledgeViewModel
                 val currentProjectViewModel = projectViewModel
                 val currentAgentViewModel = agentViewModel
-                if (currentSettingsViewModel == null || currentMemoryViewModel == null || currentAssistantChatViewModel == null || currentKnowledgeViewModel == null || currentProjectViewModel == null || currentAgentViewModel == null) {
+                val currentAutomationViewModel = automationViewModel
+                if (currentSettingsViewModel == null || currentMemoryViewModel == null || currentAssistantChatViewModel == null || currentKnowledgeViewModel == null || currentProjectViewModel == null || currentAgentViewModel == null || currentAutomationViewModel == null) {
                     IrminsulStartupScreen(error = startupError)
                 } else {
                     IrminsulScreen(
@@ -134,7 +141,8 @@ class MainActivity : ComponentActivity() {
                         assistantChatViewModel = currentAssistantChatViewModel,
                         knowledgeViewModel = currentKnowledgeViewModel,
                         projectViewModel = currentProjectViewModel,
-                        agentViewModel = currentAgentViewModel
+                        agentViewModel = currentAgentViewModel,
+                        automationViewModel = currentAutomationViewModel
                     )
                 }
             }
