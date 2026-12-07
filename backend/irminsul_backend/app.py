@@ -392,7 +392,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return run_view(updated, cipher)
 
     @app.post("/internal/worker/claim")
-    def claim_run(_: Worker):
+    def claim_run(_: Worker, supports_approved_actions: bool = False):
         now = now_epoch()
         with database(config.database_path) as db:
             db.execute("BEGIN IMMEDIATE")
@@ -414,8 +414,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     """, (now, now, cipher.encrypt("Worker lease expired; retry limit reached.", f'run/{item["id"]}/error'), item["id"]))
             row = db.execute("""
                 SELECT * FROM runs WHERE status IN ('PENDING','RETRY_WAIT') AND available_at<=?
+                    AND (approved_digest IS NULL OR ? = 1)
                 ORDER BY available_at,created_at,id LIMIT 1
-            """, (now,)).fetchone()
+            """, (now, int(supports_approved_actions))).fetchone()
             if row is None:
                 db.commit()
                 return None
