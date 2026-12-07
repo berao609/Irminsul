@@ -96,7 +96,9 @@ class AutomationViewModelTest {
         override suspend fun disconnect() { paired = false; automations.clear() }
         override suspend fun listAutomations() = automations.toList()
         override suspend fun createAutomation(name: String, agentId: String, prompt: String, intervalMinutes: Int, enabled: Boolean): RemoteAutomation {
-            return RemoteAutomation("schedule-1", name, agentId, prompt, intervalMinutes, enabled, 100, 1).also(automations::add)
+            val item = RemoteAutomation("schedule-1", name, agentId, prompt, intervalMinutes, enabled, 100, 1)
+            automations.add(item)
+            return item
         }
         override suspend fun updateAutomation(item: RemoteAutomation): RemoteAutomation {
             val index = automations.indexOfFirst { it.id == item.id }
