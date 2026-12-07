@@ -78,7 +78,7 @@ class AutomationServiceRepository(
     }
 
     override suspend fun listAutomations() = withContext(Dispatchers.IO) {
-        executeArray(authenticated("/v1/automations")).map(::automation)
+        executeArray(authenticated("/v1/automations")).mapObjects(::automation)
     }
 
     override suspend fun createAutomation(name: String, agentId: String, prompt: String, intervalMinutes: Int, enabled: Boolean) =
@@ -108,7 +108,7 @@ class AutomationServiceRepository(
 
     override suspend fun listRuns(limit: Int) = withContext(Dispatchers.IO) {
         require(limit in 1..200)
-        executeArray(authenticated("/v1/runs?limit=" + limit)).map(::run)
+        executeArray(authenticated("/v1/runs?limit=" + limit)).mapObjects(::run)
     }
 
     override suspend fun cancelRun(id: String) = withContext(Dispatchers.IO) {
@@ -181,6 +181,9 @@ class AutomationServiceRepository(
         }
         return buffer.readUtf8()
     }
+
+    private fun <T> JSONArray.mapObjects(transform: (JSONObject) -> T): List<T> =
+        (0 until length()).map { index -> transform(getJSONObject(index)) }
 
     private fun automation(json: JSONObject) = RemoteAutomation(
         id = json.getString("id"), name = json.getString("name"), agentId = json.getString("agent_id"),
