@@ -98,6 +98,7 @@ def test_worker_claim_requires_auth_and_completion_requires_lease(client):
     assert completed.status_code == 200
     assert completed.json()["status"] == "SUCCEEDED"
     assert "lease_token_hash" not in completed.json()
+    assert "lease_token" not in client.get("/v1/runs").json()[0]
 
 
 def test_expired_or_wrong_lease_cannot_complete_run(client):
@@ -215,3 +216,19 @@ def test_reenabling_schedule_resets_next_run_instead_of_catching_up(client):
     )
     assert updated.status_code == 200
     assert updated.json()["next_run_at"] > 1
+
+
+def test_payload_cipher_rejects_wrong_associated_context(client):
+    cipher = client.app.state.cipher
+    sealed = cipher.encrypt("private prompt", "automation/example/prompt")
+    assert cipher.decrypt(sealed, "automation/example/prompt") == "private prompt"
+    with pytest.raises(ValueError):
+        cipher.decrypt(sealed, "run/example/prompt")
+
+
+def test_device_bearer_token_is_not_stored_in_plaintext(client):
+    raw_token = client.headers["Authorization"].removeprefix("Bearer ")
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        stored_hash = db.execute("SELECT token_hash FROM devices").fetchone()[0]
+    assert raw_token != stored_hash
+    assert hashlib.sha256(raw_token.encode("utf-8")).hexdigest() == stored_hash
