@@ -48,4 +48,6 @@ jobs:
           IRMINSUL_PAIRING_SECRET: ci-pairing-secret
           IRMINSUL_WORKER_TOKEN: ci-worker-secret
           IRMINSUL_ENCRYPTION_KEY: YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=
+          IRMINSUL_AI_API_KEY: ci-provider-key
+          IRMINSUL_AI_MODEL: ci-test-model
         run: docker compose config --quiet
