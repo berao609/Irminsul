@@ -95,7 +95,7 @@ class AssistantConversationServiceImpl(
 
         val authorizer = createAuthorizer()
         val context = try {
-            compileContext(messages.last().text, includeRelevantLocalMemory)
+            compileContext(latestMessage.text, includeRelevantLocalMemory)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
