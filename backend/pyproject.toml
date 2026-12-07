@@ -12,10 +12,11 @@ dependencies = [
   "uvicorn[standard]==0.55.0",
   "pydantic==2.14.4",
   "cryptography==51.0.1",
+  "httpx==0.28.1",
 ]
 
 [project.optional-dependencies]
-test = ["pytest==8.3.5", "httpx==0.28.1"]
+test = ["pytest==8.3.5"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
