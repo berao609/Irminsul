@@ -84,7 +84,7 @@ class RoomAssistantConversationRepository(
     }
 
     override suspend fun list(): List<StoredAssistantConversation> = withContext(ioDispatcher) {
-        dao.getRecentConversations(MAX_CONVERSATIONS).map { entity ->
+        dao.getConversations().map { entity ->
             val metadata = cipher.decryptConversation(entity.id, entity.encryptedMetadata)
             if (metadata.createdAtEpochMillis != entity.createdAtEpochMillis) {
                 throw SecurityException("Conversation metadata failed integrity validation.")
@@ -133,7 +133,6 @@ class RoomAssistantConversationRepository(
     }
 
     companion object {
-        const val MAX_CONVERSATIONS = 100
         const val MAX_TITLE_CHARS = 80
     }
 }
