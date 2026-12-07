@@ -295,7 +295,8 @@ class AssistantConversationServiceImplTest {
         val section = finalRequest.context!!.sections.single { it.section.name == "KNOWLEDGE" }
         assertEquals("AVAILABLE", section.state.name)
         val entries = section.payload!!.fields["entries"] as StructuredData.ArrayValue
-        val entry = entries.items.single() as StructuredData.ObjectValue
+        assertEquals(2, entries.items.size)
+        val entry = entries.items.first() as StructuredData.ObjectValue
         assertEquals("USER_CONFIRMED", (entry.fields["source_type"] as StructuredData.StringValue).value)
         assertEquals(1, repositoryReads)
         assertEquals(listOf("knowledge.search"), finalRequest.tools.map { it.id })
