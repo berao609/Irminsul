@@ -86,7 +86,8 @@ class MainActivity : ComponentActivity() {
                                     providerRepository,
                                     providerRepository,
                                     appContainer.memoryRepository
-                                )
+                                ),
+                                appContainer.assistantConversationRepository
                             )
                         )[AssistantChatViewModel::class.java]
                     } catch (cancelled: CancellationException) {
