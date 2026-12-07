@@ -132,10 +132,14 @@ fun AutomationWorkspaceSection(
                     }
                     Button(
                         onClick = {
-                            selectedAgent?.let { viewModel.create(it, scheduleName, task, interval.toInt()) }
-                            scheduleName = ""
-                            task = ""
-                            scheduleConsent = false
+                            val created = selectedAgent?.let {
+                                viewModel.create(it, scheduleName, task, interval.toInt())
+                            } ?: false
+                            if (created) {
+                                scheduleName = ""
+                                task = ""
+                                scheduleConsent = false
+                            }
                         },
                         enabled = !state.isSaving && selectedAgent != null && scheduleName.isNotBlank() &&
                             task.isNotBlank() && scheduleConsent && (interval.toIntOrNull() ?: 0) in 15..10080
