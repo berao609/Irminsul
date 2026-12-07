@@ -80,6 +80,24 @@ class AutomationServiceRepositoryTest {
         assertTrue(items.single().enabled)
     }
 
+    @Test fun listsRecentRunHistoryAndParsesApprovalMetadata() = runBlocking {
+        credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
+        credentials.tokenValue = "stored-device-token"
+        val digest = "c".repeat(64)
+        server.enqueue(MockResponse().setBody(
+            """[{"id":"run-1","automation_id":null,"agent_id":"agent-1","prompt":"Review tasks","trigger_type":"manual","status":"AWAITING_APPROVAL","attempt":1,"max_attempts":3,"result":null,"error":null,"created_at":1000,"finished_at":null,"approval_summary":"Approve this action","approval_digest":"$digest","approved_digest":null}]"""
+        ))
+
+        val runs = repository.listRuns()
+        val request = server.takeRequest()
+
+        assertEquals("/v1/runs?limit=20", request.path)
+        assertEquals(1, runs.size)
+        assertEquals("AWAITING_APPROVAL", runs.single().status)
+        assertEquals("Approve this action", runs.single().approvalSummary)
+        assertEquals(digest, runs.single().approvalDigest)
+    }
+
     @Test fun serverRevocationResponseClearsInvalidDeviceCredential() = runBlocking {
         credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
         credentials.tokenValue = "revoked-device-token"
