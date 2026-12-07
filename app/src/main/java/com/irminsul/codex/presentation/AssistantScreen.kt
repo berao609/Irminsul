@@ -55,22 +55,17 @@ fun AssistantScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = IrminsulSpacing.md, vertical = IrminsulSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
     ) {
         Text("Assistant", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Text(
-            "Ask questions and get responses grounded in the context you choose to share.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
         if (state.isHistoryEnabled) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Conversations", style = MaterialTheme.typography.labelLarge)
+                Text("Conversations", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 TextButton(
                     onClick = viewModel::startNewConversation,
                     enabled = !state.isSending && !state.isLoadingHistory
@@ -87,7 +82,7 @@ fun AssistantScreen(
                             )
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = IrminsulSpacing.xs, vertical = 4.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 TextButton(
@@ -129,7 +124,7 @@ fun AssistantScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text("Allow local memory access for this turn", style = MaterialTheme.typography.labelLarge)
                 Text(
-                    "When enabled, up to five relevant records are included and the assistant may run up to three additional searches across your 100 most recent encrypted memories. Matching results are shared with the selected provider for this turn only.",
+                    "Shares up to five relevant memories and allows up to three additional searches. Matching content is sent to your selected provider for this turn only.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -146,7 +141,7 @@ fun AssistantScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("Start a conversation", style = MaterialTheme.typography.titleMedium)
+                    Text("Start a conversation", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Text(
                         if (state.isHistoryEnabled) {
                             "Conversations are encrypted and saved on this device. You can delete them at any time."
@@ -162,7 +157,7 @@ fun AssistantScreen(
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 state = listState,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
             ) {
                 itemsIndexed(state.messages) { index, message ->
                     val status = when (state.messageStates.getOrNull(index)) {
@@ -204,7 +199,7 @@ fun AssistantScreen(
                 if (state.isSending) {
                     item {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.xs),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -297,16 +292,23 @@ private fun MessageCard(
     isUser: Boolean,
     statusLabel: String? = null
 ) {
-    Card(
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isUser) MaterialTheme.colorScheme.primaryContainer
-            else MaterialTheme.colorScheme.surfaceContainer
-        )
+        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        Card(
+            modifier = Modifier.widthIn(max = 560.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = if (isUser) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainer
+            )
+        ) {
+            Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 560.dp)
+                .padding(IrminsulSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
         ) {
             Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             Text(content, style = MaterialTheme.typography.bodyMedium)
@@ -316,6 +318,7 @@ private fun MessageCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error
                 )
+            }
             }
         }
     }
