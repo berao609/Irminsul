@@ -45,7 +45,7 @@ class KnowledgeViewModelTest {
         repository.createEntity(entity("two", "Genshin Impact", "Game reference"))
         advanceUntilIdle()
 
-        viewModel.search("IR MINSUL")
+        viewModel.search("IR CODEX")
         assertEquals(listOf("one"), viewModel.uiState.value.visibleEntities.map { it.id })
 
         viewModel.search("irminsul missing")
