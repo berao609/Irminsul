@@ -67,7 +67,11 @@ class ProjectViewModel(private val repository: ProjectRepository) : ViewModel() 
         }
     }
 
-    fun closeProject() {\n        _uiState.update { it.copy(selectedProject = null, tasks = emptyList(), error = null, message = null) }\n    }\n\n    fun selectProject(id: String) {
+    fun closeProject() {
+        _uiState.update { it.copy(selectedProject = null, tasks = emptyList(), error = null, message = null) }
+    }
+
+    fun selectProject(id: String) {
         viewModelScope.launch {
             try {
                 val project = repository.getProject(id) ?: return@launch
