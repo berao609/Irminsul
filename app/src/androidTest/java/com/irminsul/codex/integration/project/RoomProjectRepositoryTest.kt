@@ -47,16 +47,18 @@ class RoomProjectRepositoryTest {
     }
 
     @Test
-    fun taskRequiresExistingProjectAndParentInSameProject() {\n        runBlocking {
-        repository.createProject(project("one", "One"))
-        repository.createProject(project("two", "Two"))
-        repository.createTask(task("parent", "one", "Parent"))
+    fun taskRequiresExistingProjectAndParentInSameProject() {
+        runBlocking {
+            repository.createProject(project("one", "One"))
+            repository.createProject(project("two", "Two"))
+            repository.createTask(task("parent", "one", "Parent"))
 
-        assertThrows(SQLiteConstraintException::class.java) {
-            runBlocking { repository.createTask(task("orphan", "missing", "Orphan")) }
-        }
-        assertThrows(SQLiteConstraintException::class.java) {
-            runBlocking { repository.createTask(task("cross-project-child", "two", "Child", "parent")) }
+            assertThrows(SQLiteConstraintException::class.java) {
+                runBlocking { repository.createTask(task("orphan", "missing", "Orphan")) }
+            }
+            assertThrows(SQLiteConstraintException::class.java) {
+                runBlocking { repository.createTask(task("cross-project-child", "two", "Child", "parent")) }
+            }
         }
     }
 
@@ -76,26 +78,30 @@ class RoomProjectRepositoryTest {
     }
 
     @Test
-    fun indexedMetadataTamperingAndCiphertextMovementAreRejected() {\n        runBlocking {
-        val project = project("bound-project", "Bound project")
-        repository.createProject(project)
-        val row = database.projectDao().getProject(project.id)!!
-        database.projectDao().updateProject(row.copy(updatedAtEpochMillis = 999))
-        assertThrows(GeneralSecurityException::class.java) {
-            runBlocking { repository.getProject(project.id) }
+    fun indexedMetadataTamperingAndCiphertextMovementAreRejected() {
+        runBlocking {
+            val project = project("bound-project", "Bound project")
+            repository.createProject(project)
+            val row = database.projectDao().getProject(project.id)!!
+            database.projectDao().updateProject(row.copy(updatedAtEpochMillis = 999))
+            assertThrows(GeneralSecurityException::class.java) {
+                runBlocking { repository.getProject(project.id) }
+            }
         }
     }
 
     @Test
-    fun taskCannotBeMovedToAnotherProjectOrParentByChangingMetadata() {\n        runBlocking {
-        repository.createProject(project("first", "First"))
-        repository.createProject(project("second", "Second"))
-        val task = task("bound-task", "first", "Bound task")
-        repository.createTask(task)
-        val row = database.projectDao().getTask(task.id)!!
-        database.projectDao().updateTask(row.copy(projectId = "second"))
-        assertThrows(GeneralSecurityException::class.java) {
-            runBlocking { repository.getTask(task.id) }
+    fun taskCannotBeMovedToAnotherProjectOrParentByChangingMetadata() {
+        runBlocking {
+            repository.createProject(project("first", "First"))
+            repository.createProject(project("second", "Second"))
+            val task = task("bound-task", "first", "Bound task")
+            repository.createTask(task)
+            val row = database.projectDao().getTask(task.id)!!
+            database.projectDao().updateTask(row.copy(projectId = "second"))
+            assertThrows(GeneralSecurityException::class.java) {
+                runBlocking { repository.getTask(task.id) }
+            }
         }
     }
 
@@ -111,4 +117,4 @@ class RoomProjectRepositoryTest {
             priority = ProjectTaskPriority.HIGH, dueAtEpochMillis = 500,
             createdAtEpochMillis = 300, updatedAtEpochMillis = 400
         )
-}\n        }\n        }\n        }
+}
