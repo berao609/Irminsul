@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.StoredAssistantConversation
+import com.irminsul.codex.domain.assistant.StoredAssistantMessageRole
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
 import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
 
@@ -177,18 +178,22 @@ fun AssistantScreen(
                             isUser = true,
                             statusLabel = status
                         )
-                        is AssistantConversationMessage.Assistant -> MessageCard(
-                            label = "Irminsul",
-                            content = message.text.ifBlank {
-                                if (message.toolCalls.isNotEmpty()) {
-                                    "Requested tool: ${message.toolCalls.joinToString { it.toolId }}"
-                                } else {
-                                    "The provider returned an unsupported action proposal."
-                                }
-                            },
-                            isUser = false,
-                            statusLabel = status
-                        )
+                        is AssistantConversationMessage.Assistant -> {
+                            val isToolActivity = state.messageRoles.getOrNull(index) ==
+                                StoredAssistantMessageRole.TOOL_ACTIVITY
+                            MessageCard(
+                                label = if (isToolActivity) "Tool activity" else "Irminsul",
+                                content = message.text.ifBlank {
+                                    if (message.toolCalls.isNotEmpty()) {
+                                        "Requested tool: ${message.toolCalls.joinToString { it.toolId }}"
+                                    } else {
+                                        "The provider returned an unsupported action proposal."
+                                    }
+                                },
+                                isUser = false,
+                                statusLabel = status
+                            )
+                        }
                         is AssistantConversationMessage.ToolResult -> MessageCard(
                             label = "Tool result",
                             content = message.outcome.message,
