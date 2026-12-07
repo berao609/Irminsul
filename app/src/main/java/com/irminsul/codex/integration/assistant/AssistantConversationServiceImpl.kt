@@ -1,5 +1,8 @@
 package com.irminsul.codex.integration.assistant
 
+import com.irminsul.codex.domain.assistant.AssistantAgentOrchestrator
+import com.irminsul.codex.domain.assistant.AssistantAgentOutcome
+import com.irminsul.codex.domain.assistant.AssistantAgentRequest
 import com.irminsul.codex.domain.assistant.AssistantContextCompiler
 import com.irminsul.codex.domain.assistant.AssistantContextContribution
 import com.irminsul.codex.domain.assistant.AssistantContextDataState
@@ -10,19 +13,28 @@ import com.irminsul.codex.domain.assistant.AssistantContextSection
 import com.irminsul.codex.domain.assistant.AssistantContextSource
 import com.irminsul.codex.domain.assistant.AssistantContextSourceKind
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
+import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.AssistantConversationService
 import com.irminsul.codex.domain.assistant.AssistantExecutionAuthorization
 import com.irminsul.codex.domain.assistant.AssistantExecutionAuthorizer
 import com.irminsul.codex.domain.assistant.AssistantExecutionBlockReason
-import com.irminsul.codex.domain.assistant.AssistantProviderConfiguration
 import com.irminsul.codex.domain.assistant.AssistantProviderCredentialRepository
 import com.irminsul.codex.domain.assistant.AssistantProviderDescriptor
 import com.irminsul.codex.domain.assistant.AssistantProviderRegistry
 import com.irminsul.codex.domain.assistant.AssistantProviderSettingsRepository
 import com.irminsul.codex.domain.assistant.AssistantProviderTransportKind
+import com.irminsul.codex.domain.assistant.AssistantToolDefinition
+import com.irminsul.codex.domain.assistant.AssistantToolDispatcher
+import com.irminsul.codex.domain.assistant.AssistantToolExecutionOutcome
+import com.irminsul.codex.domain.assistant.AssistantToolExecutionPolicy
+import com.irminsul.codex.domain.assistant.AssistantToolHandler
+import com.irminsul.codex.domain.assistant.AssistantToolParameter
+import com.irminsul.codex.domain.assistant.AssistantToolRegistration
+import com.irminsul.codex.domain.assistant.AssistantToolRegistry
+import com.irminsul.codex.domain.assistant.AssistantToolRisk
+import com.irminsul.codex.domain.assistant.AssistantToolStateValidation
+import com.irminsul.codex.domain.assistant.AssistantToolValueType
 import com.irminsul.codex.domain.assistant.AssistantTransport
-import com.irminsul.codex.domain.assistant.AssistantTransportFailure
-import com.irminsul.codex.domain.assistant.AssistantTransportFailureKind
 import com.irminsul.codex.domain.assistant.AssistantTransportRequest
 import com.irminsul.codex.domain.assistant.AssistantTransportResult
 import com.irminsul.codex.domain.memory.MemoryRepository
@@ -31,6 +43,7 @@ import com.irminsul.codex.domain.model.StructuredData
 import kotlinx.coroutines.CancellationException
 import java.time.Clock
 import java.time.Instant
+import java.util.Locale
 
 fun interface AssistantTransportFactory {
     fun create(
@@ -56,9 +69,9 @@ object DefaultAssistantTransportFactory : AssistantTransportFactory {
 }
 
 /**
- * Builds one minimal, provenance-aware context envelope and routes the turn through
- * the selected provider adapter. Local memory is searched only when the user opts in
- * for this turn; tool execution is intentionally not enabled by this chat surface.
+ * Builds minimal provenance-aware context and routes turns through replaceable provider
+ * adapters. Local-memory search is exposed as a bounded, read-only tool only when the
+ * user explicitly enables local-memory access for the current turn.
  */
 class AssistantConversationServiceImpl(
     private val settingsRepository: AssistantProviderSettingsRepository,
@@ -71,12 +84,14 @@ class AssistantConversationServiceImpl(
     override suspend fun send(
         messages: List<AssistantConversationMessage>,
         includeRelevantLocalMemory: Boolean
-    ): AssistantTransportResult {
+    ): AssistantConversationResult {
         val latestMessage = messages.lastOrNull()
         if (messages.isEmpty() || messages.size > AssistantTransportRequest.MAX_MESSAGES ||
             latestMessage !is AssistantConversationMessage.User
         ) {
-            return failure("The conversation is invalid or exceeds the supported history limit.")
+            return AssistantConversationResult.Failure(
+                "The conversation is invalid or exceeds the supported history limit."
+            )
         }
 
         val configuration = try {
@@ -84,14 +99,16 @@ class AssistantConversationServiceImpl(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            return failure("AI provider settings could not be loaded.")
-        } ?: return failure("Configure an AI provider in Settings before starting a conversation.")
+            return AssistantConversationResult.Failure("AI provider settings could not be loaded.")
+        } ?: return AssistantConversationResult.Failure(
+            "Configure an AI provider in Settings before starting a conversation."
+        )
 
         if (configuration.validationError() != null) {
-            return failure("The configured AI provider settings are invalid.")
+            return AssistantConversationResult.Failure("The configured AI provider settings are invalid.")
         }
         val descriptor = AssistantProviderRegistry.get(configuration.providerId)
-            ?: return failure("The configured AI provider is not supported.")
+            ?: return AssistantConversationResult.Failure("The configured AI provider is not supported.")
 
         val authorizer = createAuthorizer()
         val context = try {
@@ -99,7 +116,7 @@ class AssistantConversationServiceImpl(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            return failure("Assistant context could not be prepared.")
+            return AssistantConversationResult.Failure("Assistant context could not be prepared.")
         }
 
         return try {
@@ -109,20 +126,195 @@ class AssistantConversationServiceImpl(
                 credentialRepository,
                 authorizer
             )
-            transport.send(
+            val providerHistory = messages.dropLast(1)
+                .filter { message ->
+                    when (message) {
+                        is AssistantConversationMessage.User -> true
+                        is AssistantConversationMessage.Assistant -> message.toolCalls.isEmpty() && message.text.isNotBlank()
+                        is AssistantConversationMessage.ToolResult -> false
+                    }
+                }
+                .takeLast(AssistantTransportRequest.MAX_MESSAGES - 1)
+
+            if (!includeRelevantLocalMemory) {
+                sendWithoutTools(transport, providerHistory, latestMessage, context)
+            } else {
+                val recentRecords = try {
+                    memoryRepository.recent(MemoryRepository.MAX_PAGE_SIZE)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                if (recentRecords.isEmpty()) {
+                    sendWithoutTools(transport, providerHistory, latestMessage, context)
+                } else {
+                    runWithMemorySearchTool(
+                        transport = transport,
+                        authorizer = authorizer,
+                        history = providerHistory,
+                        latestMessage = latestMessage,
+                        context = context,
+                        records = recentRecords
+                    )
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            AssistantConversationResult.Failure("The assistant could not complete this request.")
+        }
+    }
+
+    private suspend fun sendWithoutTools(
+        transport: AssistantTransport,
+        history: List<AssistantConversationMessage>,
+        latestMessage: AssistantConversationMessage.User,
+        context: AssistantContextEnvelope? = null
+    ): AssistantConversationResult {
+        return when (
+            val result = transport.send(
                 AssistantTransportRequest(
-                    messages = messages.takeLast(AssistantTransportRequest.MAX_MESSAGES),
+                    messages = history + latestMessage,
                     context = context,
                     tools = emptyList(),
                     maxToolCalls = 0
                 )
             )
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            failure("The assistant could not complete this request.")
+        ) {
+            is AssistantTransportResult.Failure ->
+                AssistantConversationResult.Failure(result.failure.message)
+            is AssistantTransportResult.Success -> {
+                val response = result.response
+                if (response.assistantMessage.toolCalls.isNotEmpty()) {
+                    AssistantConversationResult.Failure(
+                        "The provider proposed a tool call, but no tools are available for this turn."
+                    )
+                } else if (response.finishReason == com.irminsul.codex.domain.assistant.AssistantTransportFinishReason.TOOL_CALLS) {
+                    AssistantConversationResult.Failure(
+                        "The provider reported a tool call but returned no tool-call payload."
+                    )
+                } else {
+                    AssistantConversationResult.Success(listOf(response.assistantMessage))
+                }
+            }
         }
     }
+
+    private suspend fun runWithMemorySearchTool(
+        transport: AssistantTransport,
+        authorizer: AssistantExecutionAuthorizer,
+        history: List<AssistantConversationMessage>,
+        latestMessage: AssistantConversationMessage.User,
+        context: AssistantContextEnvelope,
+        records: List<MemoryRecord>
+    ): AssistantConversationResult {
+        val definition = AssistantToolDefinition(
+            id = MEMORY_SEARCH_TOOL_ID,
+            description = "Search the most recent 100 encrypted local memories. Returns up to five records matching every query term, including provenance. Use only for information the user has allowed for this turn.",
+            parameters = listOf(
+                AssistantToolParameter(
+                    name = "query",
+                    type = AssistantToolValueType.STRING,
+                    maxLength = MAX_QUERY_CHARS
+                )
+            ),
+            risk = AssistantToolRisk.REVERSIBLE
+        )
+        val handler = object : AssistantToolHandler {
+            override fun validateCurrentState(
+                arguments: StructuredData.ObjectValue
+            ): AssistantToolStateValidation {
+                val query = (arguments.fields["query"] as? StructuredData.StringValue)?.value
+                return if (query.isNullOrBlank()) {
+                    AssistantToolStateValidation.Invalid("A non-empty search query is required.")
+                } else {
+                    AssistantToolStateValidation.Valid
+                }
+            }
+
+            override fun execute(
+                arguments: StructuredData.ObjectValue
+            ): AssistantToolExecutionOutcome {
+                val query = (arguments.fields["query"] as StructuredData.StringValue).value
+                val terms = query.trim().lowercase(Locale.ROOT)
+                    .split(Regex("\\s+"))
+                    .filter(String::isNotBlank)
+                val matches = records.asSequence()
+                    .filter { record ->
+                        val content = record.content.lowercase(Locale.ROOT)
+                        terms.all { term -> content.contains(term) }
+                    }
+                    .take(MEMORY_TOOL_RESULT_LIMIT)
+                    .toList()
+                val payload = StructuredData.ObjectValue(
+                    mapOf("records" to StructuredData.ArrayValue(matches.map(::memoryRecordPayload)))
+                )
+                return AssistantToolExecutionOutcome.Success(
+                    message = if (matches.isEmpty()) {
+                        "No matching local memories were found in the recent on-device search window."
+                    } else {
+                        "Found ${matches.size} matching local memories. The results are shared with the selected provider for this turn."
+                    },
+                    data = payload
+                )
+            }
+        }
+        val dispatcher = AssistantToolDispatcher(
+            AssistantToolRegistry(listOf(AssistantToolRegistration(definition, handler))),
+            clock
+        )
+        val orchestrator = AssistantAgentOrchestrator(transport, dispatcher, authorizer)
+        val baseMessages = history + latestMessage
+        return when (
+            val outcome = orchestrator.run(
+                AssistantAgentRequest(
+                    userMessage = latestMessage.text,
+                    history = history,
+                    context = context,
+                    actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
+                    maxToolCalls = MAX_TOOL_CALLS
+                )
+            )
+        ) {
+            is AssistantAgentOutcome.Completed ->
+                AssistantConversationResult.Success(outcome.conversation.drop(baseMessages.size))
+            is AssistantAgentOutcome.TransportFailed ->
+                AssistantConversationResult.Failure(
+                    outcome.failure.message,
+                    outcome.conversation.drop(baseMessages.size)
+                )
+            is AssistantAgentOutcome.Blocked ->
+                AssistantConversationResult.Failure(
+                    authorizationFailureMessage(outcome.reason),
+                    outcome.conversation.drop(baseMessages.size)
+                )
+            is AssistantAgentOutcome.ToolCallLimitReached ->
+                AssistantConversationResult.Failure(
+                    "The assistant reached the per-turn local-memory search limit.",
+                    outcome.conversation.drop(baseMessages.size)
+                )
+            is AssistantAgentOutcome.ProtocolFailed ->
+                AssistantConversationResult.Failure(
+                    outcome.message,
+                    outcome.conversation.drop(baseMessages.size)
+                )
+        }
+    }
+
+    private fun authorizationFailureMessage(reason: AssistantExecutionBlockReason): String =
+        when (reason) {
+            AssistantExecutionBlockReason.PROVIDER_NOT_CONFIGURED ->
+                "Configure an AI provider before starting a conversation."
+            AssistantExecutionBlockReason.INVALID_PROVIDER_CONFIGURATION ->
+                "The configured AI provider settings are invalid."
+            AssistantExecutionBlockReason.API_KEY_MISSING ->
+                "The configured AI provider credential is unavailable."
+            AssistantExecutionBlockReason.CREDENTIAL_UNAVAILABLE ->
+                "The configured AI provider credential could not be accessed."
+            AssistantExecutionBlockReason.CONSENT_REQUIRED ->
+                "Review and accept the provider data-sharing notice in Settings before continuing."
+        }
 
     private fun createAuthorizer() = AssistantExecutionAuthorizer { authorizeProvider() }
 
@@ -265,16 +457,15 @@ class AssistantConversationServiceImpl(
             )
         )
 
-    private fun failure(message: String) = AssistantTransportResult.Failure(
-        AssistantTransportFailure(AssistantTransportFailureKind.AUTHENTICATION, message)
-    )
-
     companion object {
         private const val ASSISTANT_FEATURE_ID = "assistant"
         private const val ASSISTANT_DESTINATION = "assistant"
         private const val MEMORY_OWNER_ID = "local-memory"
         private const val MEMORY_RESULT_LIMIT = 5
+        private const val MEMORY_TOOL_RESULT_LIMIT = 5
         private const val MAX_QUERY_CHARS = 200
         private const val MAX_RECORD_CHARS = 1200
+        private const val MAX_TOOL_CALLS = 3
+        private const val MEMORY_SEARCH_TOOL_ID = "memory.search"
     }
 }

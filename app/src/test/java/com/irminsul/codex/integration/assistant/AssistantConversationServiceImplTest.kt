@@ -1,6 +1,7 @@
 package com.irminsul.codex.integration.assistant
 
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
+import com.irminsul.codex.domain.assistant.AssistantToolDispatchStatus
 import com.irminsul.codex.domain.assistant.AssistantExecutionAuthorization
 import com.irminsul.codex.domain.assistant.AssistantProviderConfiguration
 import com.irminsul.codex.domain.assistant.AssistantProviderCredentialRepository
@@ -16,6 +17,7 @@ import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.domain.memory.MemoryRepository
 import com.irminsul.codex.domain.memory.MemoryRevision
 import com.irminsul.codex.domain.memory.MemorySourceType
+import com.irminsul.codex.domain.model.StructuredData
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,8 +38,40 @@ class AssistantConversationServiceImplTest {
         val context = requireNotNull(captured).context
         assertEquals(1, context?.sections?.size)
         assertEquals("ACTIVE_WORKING_STATE", context?.sections?.single()?.section?.name)
+        assertTrue(captured?.tools.isNullOrEmpty())
+        assertEquals(0, captured?.maxToolCalls)
     }
 
+    @Test
+    fun providerToolProposalIsRejectedWhenLocalMemoryIsNotOptedIn() = runTest {
+        var captured: AssistantTransportRequest? = null
+        val service = createService { request ->
+            captured = request
+            AssistantTransportResult.Success(
+                AssistantTransportResponse(
+                    AssistantConversationMessage.Assistant(
+                        toolCalls = listOf(
+                            com.irminsul.codex.domain.assistant.AssistantToolCall(
+                                callId = "unapproved-call",
+                                toolId = "memory.search",
+                                arguments = StructuredData.ObjectValue(emptyMap())
+                            )
+                        )
+                    ),
+                    AssistantTransportFinishReason.TOOL_CALLS
+                )
+            )
+        }
+
+        val result = service.send(
+            listOf(AssistantConversationMessage.User("Search my private notes")),
+            includeRelevantLocalMemory = false
+        )
+
+        assertTrue(captured?.tools.isNullOrEmpty())
+        assertTrue(result is com.irminsul.codex.domain.assistant.AssistantConversationResult.Failure)
+        assertTrue((result as com.irminsul.codex.domain.assistant.AssistantConversationResult.Failure).message.contains("no tools are available"))
+    }
     @Test
     fun optedInMemoryIncludesMatchingRecordsWithProvenance() = runTest {
         var captured: AssistantTransportRequest? = null
@@ -53,8 +87,10 @@ class AssistantConversationServiceImplTest {
         assertEquals("AVAILABLE", memory.state.name)
         val records = memory.payload!!.fields["records"] as com.irminsul.codex.domain.model.StructuredData.ArrayValue
         val record = records.items.single() as com.irminsul.codex.domain.model.StructuredData.ObjectValue
-        assertEquals("USER_PROVIDED", (record.fields["source_type"] as com.irminsul.codex.domain.model.StructuredData.StringValue).value)
-        assertEquals("What I decided", (record.fields["content"] as com.irminsul.codex.domain.model.StructuredData.StringValue).value)
+        assertEquals("USER_PROVIDED", (record.fields["source_type"] as StructuredData.StringValue).value)
+        assertEquals("What I decided", (record.fields["content"] as StructuredData.StringValue).value)
+        assertEquals("memory.search", captured?.tools?.single()?.id)
+        assertEquals(3, captured?.maxToolCalls)
     }
 
     @Test
@@ -75,6 +111,47 @@ class AssistantConversationServiceImplTest {
         assertTrue(memory.message!!.contains("no memory records were included"))
     }
 
+    @Test
+    fun optedInMemorySearchToolReturnsBoundedResultsToTheProvider() = runTest {
+        val call = com.irminsul.codex.domain.assistant.AssistantToolCall(
+            callId = "memory-search-1",
+            toolId = "memory.search",
+            arguments = StructuredData.ObjectValue(
+                mapOf("query" to StructuredData.StringValue("decided"))
+            )
+        )
+        var round = 0
+        val service = createService { request ->
+            round++
+            if (round == 1) {
+                assertEquals("memory.search", request.tools.single().id)
+                AssistantTransportResult.Success(
+                    AssistantTransportResponse(
+                        AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                        AssistantTransportFinishReason.TOOL_CALLS
+                    )
+                )
+            } else {
+                val toolResult = request.messages.last() as AssistantConversationMessage.ToolResult
+                assertEquals("memory.search", toolResult.toolId)
+                assertEquals(AssistantToolDispatchStatus.SUCCESS, toolResult.outcome.status)
+                val records = toolResult.outcome.output!!.fields["records"] as StructuredData.ArrayValue
+                assertEquals(1, records.items.size)
+                success()
+            }
+        }
+
+        val result = service.send(
+            listOf(AssistantConversationMessage.User("Find my decision")),
+            includeRelevantLocalMemory = true
+        )
+
+        assertTrue(result is com.irminsul.codex.domain.assistant.AssistantConversationResult.Success)
+        assertEquals(2, round)
+        val activity = (result as com.irminsul.codex.domain.assistant.AssistantConversationResult.Success).messages
+        assertTrue(activity.any { it is AssistantConversationMessage.ToolResult })
+        assertEquals("Grounded answer", (activity.last() as AssistantConversationMessage.Assistant).text)
+    }
     private fun createService(
         memoryRepository: MemoryRepository = FakeMemoryRepository(),
         transport: (AssistantTransportRequest) -> AssistantTransportResult
@@ -134,7 +211,7 @@ class AssistantConversationServiceImplTest {
 
         override suspend fun create(record: MemoryRecord) = Unit
         override suspend fun get(id: String): MemoryRecord? = null
-        override suspend fun recent(limit: Int): List<MemoryRecord> = emptyList()
+        override suspend fun recent(limit: Int): List<MemoryRecord> = listOf(record).take(limit)
         override suspend fun search(query: String, limit: Int): List<MemoryRecord> {
             check(!failSearch) { "simulated local search failure" }
             return listOf(record).take(limit)

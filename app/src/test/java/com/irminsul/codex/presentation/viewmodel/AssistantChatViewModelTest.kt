@@ -2,13 +2,9 @@ package com.irminsul.codex.presentation.viewmodel
 
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationService
+import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.AssistantToolCall
-import com.irminsul.codex.domain.assistant.AssistantTransportFailure
-import com.irminsul.codex.domain.assistant.AssistantTransportFailureKind
-import com.irminsul.codex.domain.assistant.AssistantTransportFinishReason
 import com.irminsul.codex.domain.assistant.AssistantTransportRequest
-import com.irminsul.codex.domain.assistant.AssistantTransportResponse
-import com.irminsul.codex.domain.assistant.AssistantTransportResult
 import com.irminsul.codex.domain.model.StructuredData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -75,9 +71,7 @@ class AssistantChatViewModelTest {
 
     @Test
     fun providerFailurePreservesUserMessageAndShowsSafeFailure() = runTest(dispatcher) {
-        service.result = AssistantTransportResult.Failure(
-            AssistantTransportFailure(AssistantTransportFailureKind.NETWORK, "The AI provider could not be reached.")
-        )
+        service.result = AssistantConversationResult.Failure("The AI provider could not be reached.")
         viewModel.updateDraft("Keep this message")
         viewModel.send()
         advanceUntilIdle()
@@ -90,9 +84,10 @@ class AssistantChatViewModelTest {
 
     @Test
     fun toolProposalIsNeverExecutedByTheChatSurface() = runTest(dispatcher) {
-        service.result = AssistantTransportResult.Success(
-            AssistantTransportResponse(
-                assistantMessage = AssistantConversationMessage.Assistant(
+        service.result = AssistantConversationResult.Failure(
+            "The provider proposed a tool call, but no tools are available for this turn.",
+            listOf(
+                AssistantConversationMessage.Assistant(
                     toolCalls = listOf(
                         AssistantToolCall(
                             callId = "call-1",
@@ -100,17 +95,17 @@ class AssistantChatViewModelTest {
                             arguments = StructuredData.ObjectValue(emptyMap())
                         )
                     )
-                ),
-                finishReason = AssistantTransportFinishReason.TOOL_CALLS
+                )
             )
         )
         viewModel.updateDraft("Do something")
         viewModel.send()
         advanceUntilIdle()
 
-        assertEquals(1, viewModel.uiState.value.messages.size)
+        assertEquals(2, viewModel.uiState.value.messages.size)
+        assertTrue(viewModel.uiState.value.messages.last() is AssistantConversationMessage.Assistant)
         assertNotNull(viewModel.uiState.value.error)
-        assertTrue(viewModel.uiState.value.error!!.contains("tool execution is not enabled"))
+        assertTrue(viewModel.uiState.value.error!!.contains("no tools are available"))
     }
 
     @Test
@@ -128,17 +123,14 @@ class AssistantChatViewModelTest {
     private class FakeConversationService : AssistantConversationService {
         var lastMessages: List<AssistantConversationMessage> = emptyList()
         var lastIncludeMemory: Boolean = false
-        var result: AssistantTransportResult = AssistantTransportResult.Success(
-            AssistantTransportResponse(
-                AssistantConversationMessage.Assistant("Hello. How can I help?"),
-                AssistantTransportFinishReason.COMPLETED
-            )
+        var result: AssistantConversationResult = AssistantConversationResult.Success(
+            listOf(AssistantConversationMessage.Assistant("Hello. How can I help?"))
         )
 
         override suspend fun send(
             messages: List<AssistantConversationMessage>,
             includeRelevantLocalMemory: Boolean
-        ): AssistantTransportResult {
+        ): AssistantConversationResult {
             lastMessages = messages
             lastIncludeMemory = includeRelevantLocalMemory
             return result

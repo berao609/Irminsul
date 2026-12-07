@@ -6,8 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.assistant.AssistantConversationService
+import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.AssistantTransportRequest
-import com.irminsul.codex.domain.assistant.AssistantTransportResult
 import com.irminsul.codex.domain.assistant.StoredAssistantConversation
 import com.irminsul.codex.domain.assistant.StoredAssistantMessage
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageRole
@@ -157,7 +157,7 @@ class AssistantChatViewModel(
         _uiState.update {
             it.copy(
                 messages = messages,
-                messageStates = it.messageStates + if (conversationRepository != null) {
+                messageStates = it.messageStates.takeLast(AssistantTransportRequest.MAX_MESSAGES - 1) + if (conversationRepository != null) {
                     StoredAssistantMessageState.PENDING
                 } else null,
                 draft = "",
@@ -190,7 +190,7 @@ class AssistantChatViewModel(
                 }
 
                 when (val result = conversationService.send(messages, current.includeRelevantLocalMemory)) {
-                    is AssistantTransportResult.Failure -> {
+                    is AssistantConversationResult.Failure -> {
                         activeConversationId?.let { id ->
                             repository?.updateMessageState(
                                 id,
@@ -200,11 +200,16 @@ class AssistantChatViewModel(
                             )
                         }
                         updateLastMessageState(StoredAssistantMessageState.FAILED)
-                        _uiState.update { it.copy(error = result.failure.message) }
+                        appendConversationMessages(result.messages)
+                        _uiState.update { it.copy(error = result.message) }
                     }
-                    is AssistantTransportResult.Success -> {
-                        val response = result.response
-                        if (response.assistantMessage.toolCalls.isNotEmpty()) {
+                    is AssistantConversationResult.Success -> {
+                        val finalAssistantMessage = result.messages.lastOrNull()
+                            as? AssistantConversationMessage.Assistant
+                        if (finalAssistantMessage == null ||
+                            finalAssistantMessage.toolCalls.isNotEmpty() ||
+                            finalAssistantMessage.text.isBlank()
+                        ) {
                             activeConversationId?.let { id ->
                                 repository?.updateMessageState(
                                     id,
@@ -214,21 +219,9 @@ class AssistantChatViewModel(
                                 )
                             }
                             updateLastMessageState(StoredAssistantMessageState.FAILED)
+                            appendConversationMessages(result.messages)
                             _uiState.update {
-                                it.copy(error = "The provider proposed an action, but tool execution is not enabled in this chat.")
-                            }
-                        } else if (response.assistantMessage.text.isBlank()) {
-                            activeConversationId?.let { id ->
-                                repository?.updateMessageState(
-                                    id,
-                                    userMessageId,
-                                    StoredAssistantMessageState.FAILED,
-                                    System.currentTimeMillis()
-                                )
-                            }
-                            updateLastMessageState(StoredAssistantMessageState.FAILED)
-                            _uiState.update {
-                                it.copy(error = "The provider returned no text response. You can try again.")
+                                it.copy(error = "The assistant did not return a complete text response. You can try again.")
                             }
                         } else {
                             activeConversationId?.let { id ->
@@ -238,21 +231,14 @@ class AssistantChatViewModel(
                                     StoredAssistantMessage(
                                         id = UUID.randomUUID().toString(),
                                         role = StoredAssistantMessageRole.ASSISTANT,
-                                        text = response.assistantMessage.text,
+                                        text = finalAssistantMessage.text,
                                         createdAtEpochMillis = System.currentTimeMillis(),
                                         state = StoredAssistantMessageState.COMPLETE
                                     )
                                 )
                             }
                             updateLastMessageState(StoredAssistantMessageState.COMPLETE)
-                            _uiState.update {
-                                it.copy(
-                                    messages = it.messages + response.assistantMessage,
-                                    messageStates = it.messageStates + if (repository != null) {
-                                        StoredAssistantMessageState.COMPLETE
-                                    } else null
-                                )
-                            }
+                            appendConversationMessages(result.messages)
                         }
                     }
                 }
@@ -279,6 +265,16 @@ class AssistantChatViewModel(
                 _uiState.update { it.copy(isSending = false) }
                 refreshConversations()
             }
+        }
+    }
+
+    private fun appendConversationMessages(messages: List<AssistantConversationMessage>) {
+        if (messages.isEmpty()) return
+        _uiState.update { current ->
+            current.copy(
+                messages = current.messages + messages,
+                messageStates = current.messageStates + List(messages.size) { null }
+            )
         }
     }
 

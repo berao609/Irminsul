@@ -3,11 +3,7 @@ package com.irminsul.codex.presentation.viewmodel
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.assistant.AssistantConversationService
-import com.irminsul.codex.domain.assistant.AssistantTransportFailure
-import com.irminsul.codex.domain.assistant.AssistantTransportFailureKind
-import com.irminsul.codex.domain.assistant.AssistantTransportFinishReason
-import com.irminsul.codex.domain.assistant.AssistantTransportResponse
-import com.irminsul.codex.domain.assistant.AssistantTransportResult
+import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.StoredAssistantConversation
 import com.irminsul.codex.domain.assistant.StoredAssistantConversationDetail
 import com.irminsul.codex.domain.assistant.StoredAssistantMessage
@@ -44,11 +40,8 @@ class AssistantChatPersistenceViewModelTest {
     fun successfulTurnPersistsUserAndAssistantMessages() = runTest(dispatcher) {
         val repository = FakeRepository()
         val service = FakeService(
-            AssistantTransportResult.Success(
-                AssistantTransportResponse(
-                    AssistantConversationMessage.Assistant("A saved response."),
-                    AssistantTransportFinishReason.COMPLETED
-                )
+            AssistantConversationResult.Success(
+                listOf(AssistantConversationMessage.Assistant("A saved response."))
             )
         )
         val viewModel = AssistantChatViewModel(service, repository)
@@ -70,14 +63,7 @@ class AssistantChatPersistenceViewModelTest {
     @Test
     fun providerFailurePersistsUserMessageAsFailed() = runTest(dispatcher) {
         val repository = FakeRepository()
-        val service = FakeService(
-            AssistantTransportResult.Failure(
-                AssistantTransportFailure(
-                    AssistantTransportFailureKind.NETWORK,
-                    "Provider unavailable."
-                )
-            )
-        )
+        val service = FakeService(AssistantConversationResult.Failure("Provider unavailable."))
         val viewModel = AssistantChatViewModel(service, repository)
         viewModel.updateDraft("Keep this failed question")
         viewModel.send()
@@ -105,11 +91,7 @@ class AssistantChatPersistenceViewModelTest {
             )
         )
         val viewModel = AssistantChatViewModel(
-            FakeService(
-                AssistantTransportResult.Failure(
-                    AssistantTransportFailure(AssistantTransportFailureKind.NETWORK, "Unused.")
-                )
-            ),
+            FakeService(AssistantConversationResult.Failure("Unused.")),
             repository
         )
 
@@ -126,7 +108,7 @@ class AssistantChatPersistenceViewModelTest {
     }
 
     private class FakeService(
-        private val result: AssistantTransportResult
+        private val result: AssistantConversationResult
     ) : AssistantConversationService {
         override suspend fun send(
             messages: List<AssistantConversationMessage>,

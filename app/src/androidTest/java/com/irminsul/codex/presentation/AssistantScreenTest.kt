@@ -8,9 +8,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationService
-import com.irminsul.codex.domain.assistant.AssistantTransportFinishReason
-import com.irminsul.codex.domain.assistant.AssistantTransportResponse
-import com.irminsul.codex.domain.assistant.AssistantTransportResult
+import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -62,13 +60,10 @@ class AssistantScreenTest {
         override suspend fun send(
             messages: List<AssistantConversationMessage>,
             includeRelevantLocalMemory: Boolean
-        ): AssistantTransportResult {
+        ): AssistantConversationResult {
             this.includeRelevantLocalMemory = includeRelevantLocalMemory
-            return AssistantTransportResult.Success(
-                AssistantTransportResponse(
-                    AssistantConversationMessage.Assistant("A grounded answer."),
-                    AssistantTransportFinishReason.COMPLETED
-                )
+            return AssistantConversationResult.Success(
+                listOf(AssistantConversationMessage.Assistant("A grounded answer."))
             )
         }
     }
