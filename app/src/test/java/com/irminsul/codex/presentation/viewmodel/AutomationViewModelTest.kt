@@ -1,0 +1,128 @@
+package com.irminsul.codex.presentation.viewmodel
+
+import com.irminsul.codex.domain.agent.AgentProfile
+import com.irminsul.codex.domain.automation.AutomationConnection
+import com.irminsul.codex.domain.automation.AutomationRepository
+import com.irminsul.codex.domain.automation.RemoteAutomation
+import com.irminsul.codex.domain.automation.RemoteAutomationRun
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AutomationViewModelTest {
+    @get:Rule val mainDispatcherRule = AutomationMainDispatcherRule()
+
+    @Test fun pairingAndScheduleCreationCopyCompleteAgentInstructions() = runTest {
+        val repository = FakeAutomationRepository()
+        val viewModel = AutomationViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.pair("https://automation.example.test", "pairing-secret")
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.connection.paired)
+
+        viewModel.create(agent(), "Morning review", "Summarize open tasks.", 60)
+        advanceUntilIdle()
+
+        val schedule = repository.automations.single()
+        assertEquals("agent-1", schedule.agentId)
+        assertTrue(schedule.prompt.contains("Role: Planner"))
+        assertTrue(schedule.prompt.contains("Use concise evidence-based summaries."))
+        assertTrue(schedule.prompt.contains("Summarize open tasks."))
+        assertEquals(60, schedule.intervalMinutes)
+    }
+
+    @Test fun rejectsCombinedPromptThatExceedsBackendLimitBeforeNetworkRequest() = runTest {
+        val repository = FakeAutomationRepository()
+        val viewModel = AutomationViewModel(repository)
+        advanceUntilIdle()
+        viewModel.pair("https://automation.example.test", "pairing-secret")
+        advanceUntilIdle()
+
+        viewModel.create(agent(instructions = "x".repeat(7_900)), "Too large", "y".repeat(500), 15)
+        advanceUntilIdle()
+
+        assertTrue(repository.automations.isEmpty())
+        assertTrue(viewModel.uiState.value.error.orEmpty().contains("8,000-character"))
+    }
+
+    @Test fun approvalUsesTheDigestReturnedByTheServer() = runTest {
+        val repository = FakeAutomationRepository()
+        val viewModel = AutomationViewModel(repository)
+        advanceUntilIdle()
+        viewModel.pair("https://automation.example.test", "pairing-secret")
+        advanceUntilIdle()
+        val digest = "b".repeat(64)
+        val pending = RemoteAutomationRun(
+            id = "run-1", automationId = "schedule-1", agentId = "agent-1",
+            prompt = "Task", triggerType = "schedule", status = "AWAITING_APPROVAL",
+            attempt = 1, maxAttempts = 3, result = null, error = null,
+            createdAtEpochSeconds = 1, finishedAtEpochSeconds = null,
+            approvalSummary = "Delete a record", approvalDigest = digest
+        )
+
+        viewModel.decideApproval(pending, true)
+        advanceUntilIdle()
+
+        assertEquals(digest, repository.approvedDigest)
+        assertEquals(true, repository.approved)
+    }
+
+    private fun agent(instructions: String = "Use concise evidence-based summaries.") = AgentProfile(
+        id = "agent-1", name = "Planner", role = "Planner", instructions = instructions,
+        createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+    )
+
+    private class FakeAutomationRepository : AutomationRepository {
+        private var paired = false
+        val automations = mutableListOf<RemoteAutomation>()
+        var approvedDigest: String? = null
+        var approved: Boolean? = null
+
+        override suspend fun connection() = AutomationConnection("https://automation.example.test", paired)
+        override suspend fun pair(baseUrl: String, pairingToken: String) { paired = true }
+        override suspend fun disconnect() { paired = false; automations.clear() }
+        override suspend fun listAutomations() = automations.toList()
+        override suspend fun createAutomation(name: String, agentId: String, prompt: String, intervalMinutes: Int, enabled: Boolean): RemoteAutomation {
+            return RemoteAutomation("schedule-1", name, agentId, prompt, intervalMinutes, enabled, 100, 1).also(automations::add)
+        }
+        override suspend fun updateAutomation(item: RemoteAutomation): RemoteAutomation {
+            val index = automations.indexOfFirst { it.id == item.id }
+            if (index >= 0) automations[index] = item
+            return item
+        }
+        override suspend fun deleteAutomation(id: String) { automations.removeAll { it.id == id } }
+        override suspend fun runAutomation(id: String) = sampleRun()
+        override suspend fun listRuns(limit: Int) = emptyList<RemoteAutomationRun>()
+        override suspend fun cancelRun(id: String) = sampleRun()
+        override suspend fun decideApproval(id: String, digest: String, approved: Boolean): RemoteAutomationRun {
+            approvedDigest = digest
+            this.approved = approved
+            return sampleRun()
+        }
+        private fun sampleRun() = RemoteAutomationRun(
+            "run-1", "schedule-1", "agent-1", "Task", "manual", "PENDING",
+            0, 3, null, null, 1, null
+        )
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AutomationMainDispatcherRule(
+    private val dispatcher: kotlinx.coroutines.test.TestDispatcher = StandardTestDispatcher()
+) : TestWatcher() {
+    override fun starting(description: Description) { Dispatchers.setMain(dispatcher) }
+    override fun finished(description: Description) { Dispatchers.resetMain() }
+}
