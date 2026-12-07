@@ -100,3 +100,11 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **PR #40 — provenance-aware graph contracts:** Adds stable-ID entities and typed, directed relationships. Assertions preserve source type, source ID, capture time, and optional confidence. User-confirmed assertions remain distinct from AI inferences. Relationships separate recorded time from real-world validity time and support active, disputed, superseded, and archived states. Domain validation rejects invalid identities, confidence values, self-links, invalid chronology, and inverted validity intervals. Focused unit tests cover these invariants. Build, lint, instrumentation, and CodeQL checks are pending. Physical-device acceptance is not applicable to this domain-only slice.
 
 **Next slices:** relational Room persistence with non-destructive migration and transactional relationship integrity; repository tests for entity/relationship lifecycle and temporal queries; then a focused Knowledge section UI for browsing/searching entities and their relationships. Do not add a graph database or visual graph before interaction and query needs justify it.
+
+### Knowledge layer — persistence foundation
+
+**Status:** In progress in PR #41. This slice adds Room entities and indexed directed-edge queries, enforces both relationship endpoints with cascading foreign keys, and makes multi-record graph insertion transactional. Database migration 2→3 is additive and leaves existing memory and assistant-conversation rows untouched. Instrumentation tests cover endpoint integrity, cascade deletion, transaction rollback, directed adjacency ordering, and migration preservation.
+
+**Security boundary:** The Room schema stores opaque IDs, endpoint IDs, timestamps, and a ciphertext payload column. This PR does not yet provide or invoke the knowledge-graph encryption adapter; that is the next slice. Do not write plaintext domain objects directly into these payload columns.
+
+**Next:** implement the Android Keystore-backed graph cipher and repository mapping, then verify encrypted round trips, tamper rejection, and repository lifecycle behavior.
