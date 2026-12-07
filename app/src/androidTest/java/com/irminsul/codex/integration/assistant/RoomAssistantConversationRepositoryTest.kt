@@ -112,6 +112,50 @@ class RoomAssistantConversationRepositoryTest {
     }
 
     @Test
+    fun finishTurnAtomicallyPersistsToolActivityAndAssistantReply() = runBlocking {
+        val conversation = repository.create("Tool activity", 100L)
+        val user = StoredAssistantMessage(
+            id = UUID.randomUUID().toString(),
+            role = StoredAssistantMessageRole.USER,
+            text = "Find my decision",
+            createdAtEpochMillis = 110L,
+            state = StoredAssistantMessageState.PENDING
+        )
+        repository.append(conversation.id, user)
+
+        val finished = repository.finishTurn(
+            conversationId = conversation.id,
+            userMessageId = user.id,
+            terminalMessages = listOf(
+                StoredAssistantMessage(
+                    id = UUID.randomUUID().toString(),
+                    role = StoredAssistantMessageRole.TOOL_ACTIVITY,
+                    text = "memory.search · success: Found 2 matching records.",
+                    createdAtEpochMillis = 120L,
+                    state = StoredAssistantMessageState.COMPLETE
+                ),
+                StoredAssistantMessage(
+                    id = UUID.randomUUID().toString(),
+                    role = StoredAssistantMessageRole.ASSISTANT,
+                    text = "The decision was to keep the local-first design.",
+                    createdAtEpochMillis = 120L,
+                    state = StoredAssistantMessageState.COMPLETE
+                )
+            ),
+            userMessageState = StoredAssistantMessageState.COMPLETE,
+            finishedAtEpochMillis = 120L
+        )
+
+        assertEquals(3, finished.messages.size)
+        assertEquals(StoredAssistantMessageState.COMPLETE, finished.messages[0].state)
+        assertEquals(StoredAssistantMessageRole.TOOL_ACTIVITY, finished.messages[1].role)
+        assertEquals("memory.search · success: Found 2 matching records.", finished.messages[1].text)
+        assertEquals(StoredAssistantMessageRole.ASSISTANT, finished.messages[2].role)
+        val rawMessages = database.assistantConversationDao().getMessages(conversation.id)
+        assertFalse(rawMessages.any { it.encryptedPayload.contains("Found 2 matching records") })
+    }
+
+    @Test
     fun deletingConversationCascadesOnlyItsMessages() = runBlocking {
         val first = repository.create("First conversation", 100L)
         val second = repository.create("Second conversation", 200L)
