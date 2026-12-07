@@ -1,6 +1,7 @@
 package com.irminsul.codex.integration.assistant
 
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
+import com.irminsul.codex.domain.assistant.AssistantToolDispatchStatus
 import com.irminsul.codex.domain.assistant.AssistantExecutionAuthorization
 import com.irminsul.codex.domain.assistant.AssistantProviderConfiguration
 import com.irminsul.codex.domain.assistant.AssistantProviderCredentialRepository
@@ -16,6 +17,7 @@ import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.domain.memory.MemoryRepository
 import com.irminsul.codex.domain.memory.MemoryRevision
 import com.irminsul.codex.domain.memory.MemorySourceType
+import com.irminsul.codex.domain.model.StructuredData
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,6 +38,8 @@ class AssistantConversationServiceImplTest {
         val context = requireNotNull(captured).context
         assertEquals(1, context?.sections?.size)
         assertEquals("ACTIVE_WORKING_STATE", context?.sections?.single()?.section?.name)
+        assertTrue(captured?.tools.isNullOrEmpty())
+        assertEquals(0, captured?.maxToolCalls)
     }
 
     @Test
@@ -53,8 +57,10 @@ class AssistantConversationServiceImplTest {
         assertEquals("AVAILABLE", memory.state.name)
         val records = memory.payload!!.fields["records"] as com.irminsul.codex.domain.model.StructuredData.ArrayValue
         val record = records.items.single() as com.irminsul.codex.domain.model.StructuredData.ObjectValue
-        assertEquals("USER_PROVIDED", (record.fields["source_type"] as com.irminsul.codex.domain.model.StructuredData.StringValue).value)
-        assertEquals("What I decided", (record.fields["content"] as com.irminsul.codex.domain.model.StructuredData.StringValue).value)
+        assertEquals("USER_PROVIDED", (record.fields["source_type"] as StructuredData.StringValue).value)
+        assertEquals("What I decided", (record.fields["content"] as StructuredData.StringValue).value)
+        assertEquals("memory.search", captured?.tools?.single()?.id)
+        assertEquals(3, captured?.maxToolCalls)
     }
 
     @Test
@@ -134,7 +140,7 @@ class AssistantConversationServiceImplTest {
 
         override suspend fun create(record: MemoryRecord) = Unit
         override suspend fun get(id: String): MemoryRecord? = null
-        override suspend fun recent(limit: Int): List<MemoryRecord> = emptyList()
+        override suspend fun recent(limit: Int): List<MemoryRecord> = listOf(record).take(limit)
         override suspend fun search(query: String, limit: Int): List<MemoryRecord> {
             check(!failSearch) { "simulated local search failure" }
             return listOf(record).take(limit)
