@@ -140,6 +140,19 @@ class AutomationServiceRepositoryTest {
         }
     }
 
+    @Test fun deletesRemoteScheduleWithAuthenticatedRequest() = runBlocking {
+        credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
+        credentials.tokenValue = "stored-device-token"
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        repository.deleteAutomation("schedule-1")
+        val request = server.takeRequest()
+
+        assertEquals("DELETE", request.method)
+        assertEquals("/v1/automations/schedule-1", request.path)
+        assertEquals("Bearer stored-device-token", request.getHeader("Authorization"))
+    }
+
     @Test fun updatesSchedulePromptAndCadence() = runBlocking {
         credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
         credentials.tokenValue = "stored-device-token"
