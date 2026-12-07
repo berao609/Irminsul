@@ -164,7 +164,7 @@ fun AssistantScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text("Allow knowledge graph access for this turn", style = MaterialTheme.typography.labelLarge)
                 Text(
-                    "Shares up to five relevant local knowledge entries and their active relationships with your selected provider for this turn only. This is separate from local memory access.",
+                    "Shares up to five matching local knowledge entries and related relationships, with provenance and status labels, with your selected provider for this turn only. This is separate from local memory access.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
