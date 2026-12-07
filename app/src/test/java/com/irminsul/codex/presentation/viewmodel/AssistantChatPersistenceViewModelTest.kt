@@ -4,6 +4,11 @@ import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.assistant.AssistantConversationService
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
+import com.irminsul.codex.domain.assistant.AssistantToolCall
+import com.irminsul.codex.domain.assistant.AssistantToolDispatchResult
+import com.irminsul.codex.domain.assistant.AssistantToolDispatchStatus
+import com.irminsul.codex.domain.assistant.AssistantToolExecutionTrace
+import com.irminsul.codex.domain.model.StructuredData
 import com.irminsul.codex.domain.assistant.StoredAssistantConversation
 import com.irminsul.codex.domain.assistant.StoredAssistantConversationDetail
 import com.irminsul.codex.domain.assistant.StoredAssistantMessage
@@ -21,6 +26,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
+import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AssistantChatPersistenceViewModelTest {
@@ -58,6 +64,55 @@ class AssistantChatPersistenceViewModelTest {
         assertEquals("A saved response.", saved.messages[1].text)
         assertEquals(StoredAssistantMessageState.COMPLETE, saved.messages[1].state)
         assertEquals(2, saved.conversation.messageCount)
+    }
+
+    @Test
+    fun successfulToolTurnPersistsEncryptedActivitySummariesAndAssistantReply() = runTest(dispatcher) {
+        val repository = FakeRepository()
+        val call = AssistantToolCall(
+            callId = "memory-call",
+            toolId = "memory.search",
+            arguments = StructuredData.ObjectValue(
+                mapOf("query" to StructuredData.StringValue("project decision"))
+            )
+        )
+        val result = AssistantConversationResult.Success(
+            listOf(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                AssistantConversationMessage.ToolResult(
+                    callId = call.callId,
+                    toolId = call.toolId,
+                    outcome = AssistantToolDispatchResult(
+                        status = AssistantToolDispatchStatus.SUCCESS,
+                        message = "Found 2 matching records.",
+                        trace = AssistantToolExecutionTrace(
+                            callId = call.callId,
+                            toolId = call.toolId,
+                            status = AssistantToolDispatchStatus.SUCCESS,
+                            completedAt = Instant.parse("2026-12-07T00:00:00Z")
+                        )
+                    )
+                ),
+                AssistantConversationMessage.Assistant("The decision was to keep the local-first design.")
+            )
+        )
+        val viewModel = AssistantChatViewModel(FakeService(result), repository)
+        viewModel.updateDraft("Find my project decision")
+        viewModel.setIncludeRelevantLocalMemory(true)
+        viewModel.send()
+        advanceUntilIdle()
+
+        val saved = repository.get(viewModel.uiState.value.conversationId!!)!!
+        assertEquals(4, saved.messages.size)
+        assertEquals(StoredAssistantMessageRole.USER, saved.messages[0].role)
+        assertEquals(StoredAssistantMessageRole.TOOL_ACTIVITY, saved.messages[1].role)
+        assertEquals("Requested tool: memory.search", saved.messages[1].text)
+        assertEquals(StoredAssistantMessageRole.TOOL_ACTIVITY, saved.messages[2].role)
+        assertEquals("memory.search · success: Found 2 matching records.", saved.messages[2].text)
+        assertEquals(StoredAssistantMessageRole.ASSISTANT, saved.messages[3].role)
+        assertEquals("The decision was to keep the local-first design.", saved.messages[3].text)
+        assertEquals(StoredAssistantMessageRole.TOOL_ACTIVITY, viewModel.uiState.value.messageRoles[1])
+        assertEquals(StoredAssistantMessageRole.TOOL_ACTIVITY, viewModel.uiState.value.messageRoles[2])
     }
 
     @Test
@@ -160,21 +215,20 @@ class AssistantChatPersistenceViewModelTest {
         }
 
 
-        override suspend fun completeTurn(
+        override suspend fun finishTurn(
             conversationId: String,
             userMessageId: String,
-            assistantMessage: StoredAssistantMessage
+            terminalMessages: List<StoredAssistantMessage>,
+            userMessageState: StoredAssistantMessageState,
+            finishedAtEpochMillis: Long
         ): StoredAssistantConversationDetail {
             val current = requireNotNull(conversations[conversationId])
             val messages = current.messages.map {
-                if (it.id == userMessageId) it.copy(state = StoredAssistantMessageState.COMPLETE) else it
-            } + assistantMessage
+                if (it.id == userMessageId) it.copy(state = userMessageState) else it
+            } + terminalMessages
             val updated = current.copy(
                 conversation = current.conversation.copy(
-                    updatedAtEpochMillis = maxOf(
-                        current.conversation.updatedAtEpochMillis,
-                        assistantMessage.createdAtEpochMillis
-                    ),
+                    updatedAtEpochMillis = maxOf(current.conversation.updatedAtEpochMillis, finishedAtEpochMillis),
                     messageCount = messages.size
                 ),
                 messages = messages
