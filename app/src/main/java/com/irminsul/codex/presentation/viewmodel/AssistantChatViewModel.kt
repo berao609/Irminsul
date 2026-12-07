@@ -23,7 +23,6 @@ import java.util.UUID
 data class AssistantChatUiState(
     val messages: List<AssistantConversationMessage> = emptyList(),
     val messageStates: List<StoredAssistantMessageState?> = emptyList(),
-    val messageRoles: List<StoredAssistantMessageRole?> = emptyList(),
     val draft: String = "",
     val includeRelevantLocalMemory: Boolean = false,
     val isSending: Boolean = false,
@@ -78,7 +77,6 @@ class AssistantChatViewModel(
             it.copy(
                 messages = emptyList(),
                 messageStates = emptyList(),
-                messageRoles = emptyList(),
                 draft = "",
                 includeRelevantLocalMemory = false,
                 error = null,
@@ -112,12 +110,11 @@ class AssistantChatViewModel(
                         messages = detail.messages.map { message ->
                             when (message.role) {
                                 StoredAssistantMessageRole.USER -> AssistantConversationMessage.User(message.text)
-                                StoredAssistantMessageRole.ASSISTANT,
-                                StoredAssistantMessageRole.TOOL_ACTIVITY -> AssistantConversationMessage.Assistant(message.text)
+                                StoredAssistantMessageRole.ASSISTANT -> AssistantConversationMessage.Assistant(message.text)
+                                StoredAssistantMessageRole.TOOL_ACTIVITY -> AssistantConversationMessage.ToolActivity(message.text)
                             }
                         },
                         messageStates = detail.messages.map { it.state },
-                        messageRoles = detail.messages.map { it.role },
                         includeRelevantLocalMemory = false,
                         draft = "",
                         error = null
@@ -164,8 +161,6 @@ class AssistantChatViewModel(
                 messageStates = it.messageStates.takeLast(AssistantTransportRequest.MAX_MESSAGES - 1) + if (conversationRepository != null) {
                     StoredAssistantMessageState.PENDING
                 } else null,
-                messageRoles = it.messageRoles.takeLast(AssistantTransportRequest.MAX_MESSAGES - 1) +
-                    if (conversationRepository != null) StoredAssistantMessageRole.USER else null,
                 draft = "",
                 includeRelevantLocalMemory = false,
                 isSending = true,
@@ -278,7 +273,6 @@ class AssistantChatViewModel(
             current.copy(
                 messages = current.messages + messages,
                 messageStates = current.messageStates + List(messages.size) { null },
-                messageRoles = current.messageRoles + messages.map(::roleForMessage)
             )
         }
     }
@@ -332,15 +326,6 @@ class AssistantChatViewModel(
             }
         }
     }
-
-    private fun roleForMessage(message: AssistantConversationMessage): StoredAssistantMessageRole =
-        when (message) {
-            is AssistantConversationMessage.User -> StoredAssistantMessageRole.USER
-            is AssistantConversationMessage.Assistant ->
-                if (message.toolCalls.isEmpty()) StoredAssistantMessageRole.ASSISTANT
-                else StoredAssistantMessageRole.TOOL_ACTIVITY
-            is AssistantConversationMessage.ToolResult -> StoredAssistantMessageRole.TOOL_ACTIVITY
-        }
 
     private fun updateLastMessageState(state: StoredAssistantMessageState) {
         _uiState.update { current ->
