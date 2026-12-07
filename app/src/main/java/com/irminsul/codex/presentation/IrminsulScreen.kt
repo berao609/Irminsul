@@ -3,21 +3,22 @@ package com.irminsul.codex.presentation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,11 +37,9 @@ private enum class IrminsulDestination(val label: String, val glyph: String) {
     ASSISTANT("Assistant", "✦"),
     MEMORY("Memory", "◈"),
     KNOWLEDGE("Knowledge", "◎"),
-    PROJECTS("Projects", "▤"),
-    AGENTS("Agents", "◇")
+    WORKSPACE("Workspace", "▤")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IrminsulScreen(
     assistantProviderSettingsViewModel: AssistantProviderSettingsViewModel,
@@ -52,33 +51,14 @@ fun IrminsulScreen(
     val destination = IrminsulDestination.valueOf(selectedDestination)
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                        Text(if (settingsOpen) "Settings" else "Irminsul")
-                        if (!settingsOpen) {
-                            Text(
-                                "Personal AI system",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    TextButton(
-                        onClick = { settingsOpen = !settingsOpen },
-                        enabled = true
-                    ) {
-                        Text(if (settingsOpen) "Close" else "Settings")
-                    }
-                }
-            )
-        },
         bottomBar = {
             if (!settingsOpen) {
-                NavigationBar {
+                NavigationBar(
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .height(64.dp),
+                    windowInsets = WindowInsets(0.dp)
+                ) {
                     IrminsulDestination.entries.forEach { item ->
                         NavigationBarItem(
                             selected = destination == item,
@@ -100,6 +80,7 @@ fun IrminsulScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                TextButton(onClick = { settingsOpen = false }) { Text("Back") }
                 Text(
                     "AI provider configuration",
                     style = MaterialTheme.typography.titleMedium,
@@ -169,7 +150,7 @@ private fun DestinationContent(
                     title = "What is being built",
                     body = "Durable memory, connected knowledge, project management, AI assistance, agents, and automations."
                 )
-                TextButton(onClick = onOpenSettings) { Text("Configure AI provider") }
+                TextButton(onClick = onOpenSettings) { Text("AI provider settings") }
             }
             IrminsulDestination.ASSISTANT -> Unit
             IrminsulDestination.MEMORY -> Unit
@@ -177,13 +158,10 @@ private fun DestinationContent(
                 DestinationHeading("Knowledge", "Connect people, concepts, projects, files, decisions, and experiences.")
                 StatusCard("Knowledge graph", "Not implemented yet. Verified facts and AI-inferred relationships will remain distinct.")
             }
-            IrminsulDestination.PROJECTS -> {
-                DestinationHeading("Projects", "Organize goals, tasks, plans, documents, and progress.")
-                StatusCard("Project workspace", "Not implemented yet.")
-            }
-            IrminsulDestination.AGENTS -> {
-                DestinationHeading("Agents", "Delegate scoped work and manage automations with visible execution history.")
-                StatusCard("Agent workspace", "Not implemented yet. Consequential actions will require explicit approval or a narrow standing authorization.")
+            IrminsulDestination.WORKSPACE -> {
+                DestinationHeading("Workspace", "Manage projects and delegated work from one place.")
+                StatusCard("Projects", "Organize goals, tasks, plans, documents, and progress. The project workspace is not implemented yet.")
+                StatusCard("Agents and automations", "Delegate scoped work and manage automations with visible execution history. Consequential actions will require explicit approval or a narrow standing authorization. This workspace is not implemented yet.")
             }
         }
     }
