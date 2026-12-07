@@ -93,7 +93,8 @@ class MainActivity : ComponentActivity() {
                                 AssistantConversationServiceImpl(
                                     providerRepository,
                                     providerRepository,
-                                    appContainer.memoryRepository
+                                    appContainer.memoryRepository,
+                                    knowledgeGraphRepository = appContainer.knowledgeGraphRepository
                                 ),
                                 appContainer.assistantConversationRepository
                             )
