@@ -111,6 +111,23 @@ class AutomationServiceRepositoryTest {
         }
     }
 
+    @Test fun updatesSchedulePromptAndCadence() = runBlocking {
+        credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
+        credentials.tokenValue = "stored-device-token"
+        server.enqueue(MockResponse().setBody(
+            """{"id":"schedule-1","name":"Updated review","agent_id":"agent-1","prompt":"Updated instructions","interval_minutes":120,"enabled":false,"next_run_at":5000,"updated_at":2000}"""
+        ))
+        val item = RemoteAutomation("schedule-1", "Updated review", "agent-1", "Updated instructions", 120, false, 5000, 2000)
+
+        val updated = repository.updateAutomation(item)
+        val request = server.takeRequest()
+        assertEquals("PUT", request.method)
+        assertEquals("/v1/automations/schedule-1", request.path)
+        assertTrue(request.body.readUtf8().contains("Updated instructions"))
+        assertEquals(120, updated.intervalMinutes)
+        assertFalse(updated.enabled)
+    }
+
     @Test fun approvalDecisionSendsExactDigestAndReturnsPendingSummary() = runBlocking {
         credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
         credentials.tokenValue = "stored-device-token"
