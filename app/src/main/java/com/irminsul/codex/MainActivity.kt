@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
+import com.irminsul.codex.integration.assistant.AssistantConversationServiceImpl
 import com.irminsul.codex.integration.assistant.AssistantProviderSettingsRepositoryImpl
 import com.irminsul.codex.integration.assistant.AssistantProviderSettingsStore
 import com.irminsul.codex.integration.migration.LegacyAccountDataCleanup
@@ -19,6 +20,7 @@ import com.irminsul.codex.integration.security.AssistantProviderCredentialStore
 import com.irminsul.codex.presentation.IrminsulTheme
 import com.irminsul.codex.presentation.IrminsulScreen
 import com.irminsul.codex.presentation.IrminsulStartupScreen
+import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
 import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
 import kotlinx.coroutines.CancellationException
@@ -42,6 +44,9 @@ class MainActivity : ComponentActivity() {
             IrminsulTheme(window = window, view = view) {
                 var settingsViewModel by remember {
                     mutableStateOf<AssistantProviderSettingsViewModel?>(null)
+                }
+                var assistantChatViewModel by remember {
+                    mutableStateOf<AssistantChatViewModel?>(null)
                 }
                 var memoryViewModel by remember {
                     mutableStateOf<MemoryViewModel?>(null)
@@ -74,6 +79,16 @@ class MainActivity : ComponentActivity() {
                                 appContainer.memoryArchiveFileStore
                             )
                         )[MemoryViewModel::class.java]
+                        assistantChatViewModel = ViewModelProvider(
+                            this@MainActivity,
+                            AssistantChatViewModel.Factory(
+                                AssistantConversationServiceImpl(
+                                    providerRepository,
+                                    providerRepository,
+                                    appContainer.memoryRepository
+                                )
+                            )
+                        )[AssistantChatViewModel::class.java]
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
@@ -83,12 +98,14 @@ class MainActivity : ComponentActivity() {
 
                 val currentSettingsViewModel = settingsViewModel
                 val currentMemoryViewModel = memoryViewModel
-                if (currentSettingsViewModel == null || currentMemoryViewModel == null) {
+                val currentAssistantChatViewModel = assistantChatViewModel
+                if (currentSettingsViewModel == null || currentMemoryViewModel == null || currentAssistantChatViewModel == null) {
                     IrminsulStartupScreen(error = startupError)
                 } else {
                     IrminsulScreen(
                         assistantProviderSettingsViewModel = currentSettingsViewModel,
-                        memoryViewModel = currentMemoryViewModel
+                        memoryViewModel = currentMemoryViewModel,
+                        assistantChatViewModel = currentAssistantChatViewModel
                     )
                 }
             }

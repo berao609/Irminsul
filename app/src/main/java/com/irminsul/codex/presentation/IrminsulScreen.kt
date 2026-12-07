@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
 import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
 
@@ -43,7 +44,8 @@ private enum class IrminsulDestination(val label: String, val glyph: String) {
 @Composable
 fun IrminsulScreen(
     assistantProviderSettingsViewModel: AssistantProviderSettingsViewModel,
-    memoryViewModel: MemoryViewModel
+    memoryViewModel: MemoryViewModel,
+    assistantChatViewModel: AssistantChatViewModel
 ) {
     var selectedDestination by rememberSaveable { mutableStateOf(IrminsulDestination.HOME.name) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -110,7 +112,8 @@ fun IrminsulScreen(
                 destination = destination,
                 padding = padding,
                 onOpenSettings = { settingsOpen = true },
-                memoryViewModel = memoryViewModel
+                memoryViewModel = memoryViewModel,
+                assistantChatViewModel = assistantChatViewModel
             )
         }
     }
@@ -121,8 +124,17 @@ private fun DestinationContent(
     destination: IrminsulDestination,
     padding: PaddingValues,
     onOpenSettings: () -> Unit,
-    memoryViewModel: MemoryViewModel
+    memoryViewModel: MemoryViewModel,
+    assistantChatViewModel: AssistantChatViewModel
 ) {
+    if (destination == IrminsulDestination.ASSISTANT) {
+        AssistantScreen(
+            viewModel = assistantChatViewModel,
+            modifier = Modifier.fillMaxSize().padding(padding)
+        )
+        return
+    }
+
     if (destination == IrminsulDestination.MEMORY) {
         MemoryScreen(
             viewModel = memoryViewModel,
@@ -159,13 +171,7 @@ private fun DestinationContent(
                 )
                 TextButton(onClick = onOpenSettings) { Text("Configure AI provider") }
             }
-            IrminsulDestination.ASSISTANT -> {
-                DestinationHeading("Assistant", "A grounded assistant that can retrieve context and carry out authorized work.")
-                StatusCard(
-                    title = "Conversation interface",
-                    body = "The assistant experience is being rebuilt. Provider configuration is available in Settings; chat execution is not yet connected to this screen."
-                )
-            }
+            IrminsulDestination.ASSISTANT -> Unit
             IrminsulDestination.MEMORY -> Unit
             IrminsulDestination.KNOWLEDGE -> {
                 DestinationHeading("Knowledge", "Connect people, concepts, projects, files, decisions, and experiences.")
