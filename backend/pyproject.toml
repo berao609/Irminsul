@@ -21,3 +21,7 @@ test = ["pytest==8.3.5", "httpx==0.28.1"]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-q"
+
+[tool.setuptools.packages.find]
+include = ["irminsul_backend*"]
+exclude = ["tests*"]
