@@ -19,10 +19,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 
@@ -95,12 +96,27 @@ fun AssistantProviderSettingsSection(viewModel: AssistantProviderSettingsViewMod
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = consentAccepted, onCheckedChange = { consentAccepted = it }, enabled = !state.isSaving)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = consentAccepted,
+                        enabled = !state.isSaving,
+                        role = Role.Checkbox,
+                        onValueChange = { consentAccepted = it }
+                    )
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(
+                    checked = consentAccepted,
+                    onCheckedChange = null,
+                    enabled = !state.isSaving
+                )
                 Text(
                     "I understand and consent to sending the relevant assistant context to this provider when I invoke AI.",
-                    modifier = Modifier.weight(1f),
-                    fontSize = 12.sp
+                    modifier = Modifier.weight(1f).padding(start = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium
                 )
             }
             Button(

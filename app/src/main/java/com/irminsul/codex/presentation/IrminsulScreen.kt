@@ -3,23 +3,26 @@ package com.irminsul.codex.presentation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -49,14 +53,27 @@ fun IrminsulScreen(
     Scaffold(
         bottomBar = {
             if (!settingsOpen) {
-                NavigationBar {
-                    IrminsulDestination.entries.forEach { item ->
-                        NavigationBarItem(
-                            selected = destination == item,
-                            onClick = { selectedDestination = item.name },
-                            icon = { Icon(painter = painterResource(item.iconRes), contentDescription = null) },
-                            label = { Text(item.label, maxLines = 1) }
-                        )
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .height(64.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IrminsulDestination.entries.forEach { item ->
+                            NavigationBarItem(
+                                selected = destination == item,
+                                onClick = { selectedDestination = item.name },
+                                icon = {
+                                    androidx.compose.material3.Icon(
+                                        painter = painterResource(item.iconRes),
+                                        contentDescription = null
+                                    )
+                                },
+                                label = { Text(item.label, maxLines = 1) }
+                            )
+                        }
                     }
                 }
             }
@@ -68,13 +85,13 @@ fun IrminsulScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(padding)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = IrminsulSpacing.md, vertical = IrminsulSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)
             ) {
                 TextButton(onClick = { settingsOpen = false }) { Text("Back") }
                 Text(
                     "AI provider configuration",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold
                 )
                 AssistantProviderSettingsSection(assistantProviderSettingsViewModel)
@@ -85,6 +102,7 @@ fun IrminsulScreen(
                     destination = destination,
                     padding = padding,
                     onOpenSettings = { settingsOpen = true },
+                    onOpenAssistant = { selectedDestination = IrminsulDestination.ASSISTANT.name },
                     memoryViewModel = memoryViewModel,
                     assistantChatViewModel = assistantChatViewModel
                 )
@@ -98,6 +116,7 @@ private fun DestinationContent(
     destination: IrminsulDestination,
     padding: PaddingValues,
     onOpenSettings: () -> Unit,
+    onOpenAssistant: () -> Unit,
     memoryViewModel: MemoryViewModel,
     assistantChatViewModel: AssistantChatViewModel
 ) {
@@ -117,40 +136,86 @@ private fun DestinationContent(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(padding)
-                .padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = IrminsulSpacing.lg, vertical = IrminsulSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.lg)
         ) {
             when (destination) {
                 IrminsulDestination.HOME -> {
-                    Text(
-                        "Irminsul",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        "Your personal knowledge and work, connected.",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    StatusCard(
-                        title = "Foundation reset",
-                        body = "Irminsul is transitioning to a personal AI system. The previous product has been retired; the new system is being built."
-                    )
-                    StatusCard(
-                        title = "What is being built",
-                        body = "Durable memory, connected knowledge, project management, AI assistance, agents, and automations."
-                    )
-                    TextButton(onClick = onOpenSettings) { Text("Configure AI provider") }
+                    Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                        Text(
+                            "Irminsul",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "Your personal workspace, connected.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.lg),
+                            verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
+                        ) {
+                            Text(
+                                "Start with a thought",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                "Ask a question, explore an idea, or work through something with context you choose to share.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Button(onClick = onOpenAssistant) {
+                                Text("Open assistant")
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                        Text(
+                            "Your workspace",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "Memory and knowledge are available in Library. Project and agent workspaces are being built next.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    TextButton(onClick = onOpenSettings) {
+                        Text("Configure AI provider")
+                    }
                 }
 
                 IrminsulDestination.PROJECTS -> {
-                    DestinationHeading("Projects", "Organize goals, tasks, plans, documents, and progress.")
-                    StatusCard("Project workspace", "Not implemented yet.")
+                    DestinationHeading(
+                        "Projects",
+                        "Goals, tasks, plans, documents, and progress will live here."
+                    )
+                    StatusCard("Project workspace", "This area is not available yet.")
                 }
 
                 IrminsulDestination.AGENTS -> {
-                    DestinationHeading("Agents", "Delegate scoped work and manage automations with visible execution history.")
-                    StatusCard("Agent workspace", "Not implemented yet. Consequential actions will require explicit approval or a narrow standing authorization.")
+                    DestinationHeading(
+                        "Agents",
+                        "Delegate scoped work and review its progress and activity."
+                    )
+                    StatusCard(
+                        "Agent workspace",
+                        "This area is not available yet. Consequential actions will require explicit approval or a narrow standing authorization."
+                    )
                 }
 
                 IrminsulDestination.ASSISTANT,
@@ -188,15 +253,15 @@ private fun LibraryScreen(
                     viewModel = memoryViewModel,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 18.dp, vertical = 16.dp)
+                        .padding(horizontal = IrminsulSpacing.lg, vertical = IrminsulSpacing.md)
                 )
 
                 LibrarySection.KNOWLEDGE -> Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                        .padding(IrminsulSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)
                 ) {
                     DestinationHeading(
                         "Knowledge",
@@ -204,7 +269,7 @@ private fun LibraryScreen(
                     )
                     StatusCard(
                         "Knowledge graph",
-                        "Not implemented yet. Verified facts and AI-inferred relationships will remain distinct."
+                        "This area is not available yet. Verified facts and AI-inferred relationships will remain distinct."
                     )
                 }
             }
@@ -214,19 +279,21 @@ private fun LibraryScreen(
 
 @Composable
 private fun DestinationHeading(title: String, description: String) {
-    Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-    Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
 private fun StatusCard(title: String, body: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -239,14 +306,14 @@ fun IrminsulStartupScreen(error: String?) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 32.dp),
+            .padding(horizontal = IrminsulSpacing.xl, vertical = IrminsulSpacing.xl),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
     ) {
         Text("Irminsul", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
         Text(
             error ?: "Preparing your personal AI workspace…",
-            modifier = Modifier.padding(top = 12.dp),
+            modifier = Modifier.padding(top = IrminsulSpacing.sm),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
