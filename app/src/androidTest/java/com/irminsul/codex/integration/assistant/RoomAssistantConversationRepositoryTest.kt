@@ -80,6 +80,37 @@ class RoomAssistantConversationRepositoryTest {
         assertEquals(conversation.id, repository.list().single().id)
     }
 
+
+    @Test
+    fun completingTurnAtomicallyUpdatesUserAndAppendsAssistantResponse() = runBlocking {
+        val conversation = repository.create("Atomic turn", 100L)
+        val user = StoredAssistantMessage(
+            id = UUID.randomUUID().toString(),
+            role = StoredAssistantMessageRole.USER,
+            text = "A pending request",
+            createdAtEpochMillis = 110L,
+            state = StoredAssistantMessageState.PENDING
+        )
+        repository.append(conversation.id, user)
+
+        val completed = repository.completeTurn(
+            conversation.id,
+            user.id,
+            StoredAssistantMessage(
+                id = UUID.randomUUID().toString(),
+                role = StoredAssistantMessageRole.ASSISTANT,
+                text = "A persisted response",
+                createdAtEpochMillis = 120L,
+                state = StoredAssistantMessageState.COMPLETE
+            )
+        )
+
+        assertEquals(2, completed.messages.size)
+        assertEquals(StoredAssistantMessageState.COMPLETE, completed.messages[0].state)
+        assertEquals("A persisted response", completed.messages[1].text)
+        assertEquals(2, completed.conversation.messageCount)
+    }
+
     @Test
     fun deletingConversationCascadesOnlyItsMessages() = runBlocking {
         val first = repository.create("First conversation", 100L)
