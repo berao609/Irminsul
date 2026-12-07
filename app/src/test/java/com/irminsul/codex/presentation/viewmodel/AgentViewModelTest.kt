@@ -123,6 +123,24 @@ class AgentViewModelTest {
         assertTrue(viewModel.uiState.value.runs.isEmpty())
     }
 
+
+    @Test
+    fun interruptedRunIsMarkedFailedWhenWorkspaceReopens() = runTest {
+        val repository = FakeAgentRepository()
+        val agent = AgentProfile("agent-recovery", "Recovery", "Operator", "Recover work.",
+            createdAtEpochMillis = 100, updatedAtEpochMillis = 100)
+        repository.createAgent(agent)
+        repository.createRun(AgentRun("run-recovery", agent.id, "Resume this task.",
+            AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201))
+
+        val viewModel = AgentViewModel(repository, successfulService())
+        advanceUntilIdle()
+
+        val recovered = viewModel.uiState.value.runs.single()
+        assertEquals(AgentRunStatus.FAILED, recovered.status)
+        assertTrue(recovered.result!!.contains("interrupted"))
+    }
+
     private fun successfulService() = AssistantConversationService { _, _ ->
         AssistantConversationResult.Success(listOf(AssistantConversationMessage.Assistant("Done.")))
     }
