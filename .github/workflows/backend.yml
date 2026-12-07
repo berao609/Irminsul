@@ -39,3 +39,13 @@ jobs:
       - name: Compile backend source
         working-directory: backend
         run: python -m compileall -q irminsul_backend
+      - name: Build backend container image
+        working-directory: backend
+        run: docker build --tag irminsul-automation-service:test .
+      - name: Validate Compose configuration
+        working-directory: backend
+        env:
+          IRMINSUL_PAIRING_SECRET: ci-pairing-secret
+          IRMINSUL_WORKER_TOKEN: ci-worker-secret
+          IRMINSUL_ENCRYPTION_KEY: YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=
+        run: docker compose config --quiet
