@@ -110,7 +110,7 @@ def initialize(path: str) -> None:
                 agent_id TEXT NOT NULL, prompt TEXT NOT NULL, trigger_type TEXT NOT NULL,
                 scheduled_for INTEGER, status TEXT NOT NULL, attempt INTEGER NOT NULL DEFAULT 0,
                 max_attempts INTEGER NOT NULL DEFAULT 3, available_at INTEGER NOT NULL,
-                lease_token TEXT, lease_expires_at INTEGER, approval_summary TEXT,
+                lease_token_hash TEXT, lease_expires_at INTEGER, approval_summary TEXT,
                 approval_digest TEXT, approved_digest TEXT, result TEXT, error TEXT,
                 created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, finished_at INTEGER
             );
@@ -125,7 +125,9 @@ def automation_view(row: sqlite3.Row) -> dict[str, Any]:
 
 
 def run_view(row: sqlite3.Row) -> dict[str, Any]:
-    return dict(row)
+    result = dict(row)
+    result.pop("lease_token_hash", None)
+    return result
 
 
 def enqueue_due(path: str, current: int | None = None) -> int:
@@ -365,7 +367,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if item["attempt"] < item["max_attempts"]:
                     delay = min(3600, 30 * (2 ** max(0, item["attempt"] - 1)))
                     db.execute("""
-                        UPDATE runs SET status='RETRY_WAIT',available_at=?,lease_token=NULL,
+                        UPDATE runs SET status='RETRY_WAIT',available_at=?,lease_token_hash=NULL,
                             lease_expires_at=NULL,updated_at=?,error='Worker lease expired.' WHERE id=?
                     """, (now + delay, now, item["id"]))
                 else:
@@ -384,9 +386,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             lease = secrets.token_urlsafe(36)
             expiry = now + 120
             db.execute("""
-                UPDATE runs SET status='RUNNING',attempt=attempt+1,lease_token=?,
+                UPDATE runs SET status='RUNNING',attempt=attempt+1,lease_token_hash=?,
                     lease_expires_at=?,updated_at=? WHERE id=?
-            """, (lease, expiry, now, row["id"]))
+            """, (digest_token(lease), expiry, now, row["id"]))
             claimed = db.execute("SELECT * FROM runs WHERE id=?", (row["id"],)).fetchone()
             db.commit()
         result = run_view(claimed)
@@ -401,8 +403,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with database(config.database_path) as db:
             cursor = db.execute("""
                 UPDATE runs SET lease_expires_at=?,updated_at=?
-                WHERE id=? AND status='RUNNING' AND lease_token=? AND lease_expires_at>?
-            """, (expiry, now, run_id, payload.lease_token, now))
+                WHERE id=? AND status='RUNNING' AND lease_token_hash=? AND lease_expires_at>?
+            """, (expiry, now, run_id, digest_token(payload.lease_token), now))
             if cursor.rowcount != 1:
                 raise HTTPException(409, "Worker lease is invalid or expired.")
         return {"lease_expires_at": expiry}
@@ -426,8 +428,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with database(config.database_path) as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
-            if (row is None or row["status"] != "RUNNING" or not row["lease_token"]
-                    or not secrets.compare_digest(row["lease_token"], payload.lease_token)
+            if (row is None or row["status"] != "RUNNING" or not row["lease_token_hash"]
+                    or not secrets.compare_digest(row["lease_token_hash"], digest_token(payload.lease_token))
                     or row["lease_expires_at"] <= now):
                 raise HTTPException(409, "Worker lease is invalid or expired.")
             if payload.succeeded:
