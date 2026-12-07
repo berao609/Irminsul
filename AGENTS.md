@@ -223,6 +223,11 @@ Do not use documentation as a substitute for an available deterministic guard.
 - Preserve signing certificates and versioning continuity. Do not rotate keys or reuse published version codes casually.
 - Do not publish a release unless explicitly requested and all release prerequisites pass.
 - Verify CI run IDs, commit SHAs, test groups, and artifacts before reporting them.
+- Backend code under `backend/` uses its own Python project configuration. Run its pytest suite and compile checks when backend files or dependencies change.
+- Keep CodeQL coverage for both Java/Kotlin and Python source, in addition to GitHub Actions workflows.
+- Treat the current SQLite backend as single-instance only. Do not claim safe horizontal scaling or PostgreSQL compatibility without implementing and testing the required transaction, locking, and migration behavior.
+- Keep backend payload encryption keys outside the database and repository. Never log pairing secrets, device bearer tokens, worker credentials, lease tokens, or decrypted user payloads.
+- A worker must authenticate each claim, maintain its lease, stop after lease loss, and verify the exact approved-action digest before executing a consequential action.
 
 ## 14. Documentation and licensing
 
