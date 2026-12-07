@@ -3,7 +3,10 @@ package com.irminsul.codex.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.irminsul.codex.domain.memory.MemoryArchiveFileStore
+import com.irminsul.codex.domain.memory.MemoryArchiveService
 import com.irminsul.codex.domain.memory.MemoryCategory
+import com.irminsul.codex.domain.memory.MemoryImportConflictException
 import com.irminsul.codex.domain.memory.MemoryProvenance
 import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.domain.memory.MemoryRepository
@@ -26,13 +29,17 @@ data class MemoryUiState(
     val searchFailed: Boolean = false,
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
+    val isExportingArchive: Boolean = false,
+    val isRestoringArchive: Boolean = false,
     val error: String? = null,
     val message: String? = null
 )
 
-/** Coordinates local memory capture, browsing, and revision review. */
+/** Coordinates local memory capture, browsing, revision review, and portable backup. */
 class MemoryViewModel(
-    private val repository: MemoryRepository
+    private val repository: MemoryRepository,
+    private val archiveService: MemoryArchiveService,
+    private val archiveFileStore: MemoryArchiveFileStore
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(MemoryUiState())
     private var searchJob: Job? = null
@@ -189,15 +196,131 @@ class MemoryViewModel(
         }
     }
 
+    fun exportArchive(destination: String, recoveryKey: CharArray) {
+        val current = _uiState.value
+        if (current.isExportingArchive || current.isRestoringArchive) {
+            recoveryKey.fill('\u0000')
+            return
+        }
+        _uiState.update {
+            it.copy(isExportingArchive = true, error = null, message = null)
+        }
+        viewModelScope.launch {
+            var archive: ByteArray? = null
+            try {
+                val encryptedArchive = archiveService.createArchive(recoveryKey, System.currentTimeMillis())
+                archive = encryptedArchive
+                archiveFileStore.write(destination, encryptedArchive)
+                _uiState.update {
+                    it.copy(
+                        isExportingArchive = false,
+                        message = "Encrypted memory backup saved. Keep your recovery key separate from this file."
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isExportingArchive = false,
+                        error = "Could not create or save the encrypted backup. Your saved memories were not changed."
+                    )
+                }
+            } finally {
+                recoveryKey.fill('\u0000')
+                archive?.fill(0)
+            }
+        }
+    }
+
+    fun cancelArchiveExport() {
+        _uiState.update {
+            it.copy(
+                isExportingArchive = false,
+                message = "Backup export cancelled. Your saved memories were not changed."
+            )
+        }
+    }
+
+    fun failArchiveExport() {
+        _uiState.update {
+            it.copy(
+                isExportingArchive = false,
+                error = "Could not open the backup file location. Your saved memories were not changed."
+            )
+        }
+    }
+
+    fun failArchiveRestore() {
+        _uiState.update {
+            it.copy(
+                isRestoringArchive = false,
+                error = "Could not read the selected backup file. Your saved memories were not changed."
+            )
+        }
+    }
+
+    fun restoreArchive(source: String, recoveryKey: CharArray) {
+        val current = _uiState.value
+        if (current.isExportingArchive || current.isRestoringArchive) {
+            recoveryKey.fill('\u0000')
+            return
+        }
+        _uiState.update {
+            it.copy(isRestoringArchive = true, error = null, message = null)
+        }
+        viewModelScope.launch {
+            var archive: ByteArray? = null
+            try {
+                val selectedArchive = archiveFileStore.read(source)
+                archive = selectedArchive
+                val restoredCount = archiveService.restoreArchive(selectedArchive, recoveryKey)
+                _uiState.update {
+                    it.copy(
+                        isRestoringArchive = false,
+                        message = if (restoredCount == 0) {
+                            "The backup is valid but contains no memories. Nothing was added."
+                        } else {
+                            "Restored " + restoredCount + " memories. Existing records were not overwritten."
+                        }
+                    )
+                }
+                refresh()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (conflict: MemoryImportConflictException) {
+                _uiState.update {
+                    it.copy(
+                        isRestoringArchive = false,
+                        error = "Restore stopped because " + conflict.conflictingIds.size +
+                            " memory ID(s) already exist. No records were imported or overwritten."
+                    )
+                }
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isRestoringArchive = false,
+                        error = "Could not restore this backup. Check the recovery key and file, then try again. Existing memories were not overwritten."
+                    )
+                }
+            } finally {
+                recoveryKey.fill('\u0000')
+                archive?.fill(0)
+            }
+        }
+    }
+
     class Factory(
-        private val repository: MemoryRepository
+        private val repository: MemoryRepository,
+        private val archiveService: MemoryArchiveService,
+        private val archiveFileStore: MemoryArchiveFileStore
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(MemoryViewModel::class.java)) {
-                "Unknown ViewModel class: ${modelClass.name}"
+                "Unknown ViewModel class: " + modelClass.name
             }
-            return MemoryViewModel(repository) as T
+            return MemoryViewModel(repository, archiveService, archiveFileStore) as T
         }
     }
 }

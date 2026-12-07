@@ -1,5 +1,8 @@
 package com.irminsul.codex.presentation
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -23,10 +27,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.irminsul.codex.domain.memory.MemoryCategory
 import com.irminsul.codex.domain.memory.MemoryRecord
@@ -41,12 +48,47 @@ fun MemoryScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var draft by rememberSaveable { mutableStateOf("") }
+    var recoveryKey by remember { mutableStateOf("") }
+    var pendingExportKey by remember { mutableStateOf<CharArray?>(null) }
+    var pendingRestoreKey by remember { mutableStateOf<CharArray?>(null) }
+    var isChoosingExportLocation by remember { mutableStateOf(false) }
+    var isChoosingRestoreFile by remember { mutableStateOf(false) }
+
+    val createBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri: Uri? ->
+        val key = pendingExportKey
+        pendingExportKey = null
+        isChoosingExportLocation = false
+        if (uri == null || key == null) {
+            key?.fill('\u0000')
+            viewModel.cancelArchiveExport()
+        } else {
+            viewModel.exportArchive(uri.toString(), key)
+        }
+    }
+
+    val openBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        val key = pendingRestoreKey
+        pendingRestoreKey = null
+        isChoosingRestoreFile = false
+        if (uri == null || key == null) {
+            key?.fill('\u0000')
+        } else {
+            viewModel.restoreArchive(uri.toString(), key)
+        }
+    }
+
     LaunchedEffect(state.message) {
         if (state.message == "Memory saved on this device.") draft = ""
     }
     var categoryName by rememberSaveable { mutableStateOf(MemoryCategory.PROFILE.name) }
     var categoryMenuExpanded by rememberSaveable { mutableStateOf(false) }
     val category = MemoryCategory.valueOf(categoryName)
+    val backupBusy = state.isExportingArchive || state.isRestoringArchive ||
+        isChoosingExportLocation || isChoosingRestoreFile
 
     Column(
         modifier = modifier
@@ -71,7 +113,7 @@ fun MemoryScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column {
                 TextButton(onClick = { categoryMenuExpanded = true }) {
-                    Text("Category: ${category.name.lowercase().replace('_', ' ')}")
+                    Text("Category: " + category.name.lowercase().replace('_', ' '))
                 }
                 DropdownMenu(
                     expanded = categoryMenuExpanded,
@@ -97,6 +139,42 @@ fun MemoryScreen(
                 Text(if (state.isSaving) "Saving…" else "Save memory")
             }
         }
+
+        BackupSection(
+            recoveryKey = recoveryKey,
+            onRecoveryKeyChange = { recoveryKey = it.take(256) },
+            isBusy = backupBusy,
+            onExport = {
+                val key = recoveryKey.toCharArray()
+                recoveryKey = ""
+                pendingExportKey?.fill('\u0000')
+                pendingExportKey = key
+                isChoosingExportLocation = true
+                try {
+                    createBackupLauncher.launch("irminsul-memory-backup.irmem")
+                } catch (_: Exception) {
+                    pendingExportKey?.fill('\u0000')
+                    pendingExportKey = null
+                    isChoosingExportLocation = false
+                    viewModel.failArchiveExport()
+                }
+            },
+            onImport = {
+                val key = recoveryKey.toCharArray()
+                recoveryKey = ""
+                pendingRestoreKey?.fill('\u0000')
+                pendingRestoreKey = key
+                isChoosingRestoreFile = true
+                try {
+                    openBackupLauncher.launch(arrayOf("application/octet-stream", "application/json"))
+                } catch (_: Exception) {
+                    pendingRestoreKey?.fill('\u0000')
+                    pendingRestoreKey = null
+                    isChoosingRestoreFile = false
+                    viewModel.failArchiveRestore()
+                }
+            }
+        )
 
         state.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -142,6 +220,61 @@ fun MemoryScreen(
 }
 
 @Composable
+private fun BackupSection(
+    recoveryKey: String,
+    onRecoveryKeyChange: (String) -> Unit,
+    isBusy: Boolean,
+    onExport: () -> Unit,
+    onImport: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Encrypted backup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Export all saved memories, sources, and revision history to an encrypted file. The recovery key is not saved by Irminsul.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = recoveryKey,
+                onValueChange = onRecoveryKeyChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Backup recovery key") },
+                supportingText = { Text("Use 12–256 characters. Keep this key separate from the backup file.") },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                singleLine = true
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onExport,
+                    enabled = recoveryKey.length in 12..256 && !isBusy
+                ) {
+                    Text(if (isBusy) "Working…" else "Export backup")
+                }
+                TextButton(
+                    onClick = onImport,
+                    enabled = recoveryKey.length in 12..256 && !isBusy
+                ) {
+                    Text("Restore backup")
+                }
+            }
+            Text(
+                "Restore only adds records. If any memory ID already exists, the entire restore is rejected; nothing is overwritten.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
 private fun MemoryRecordCard(record: MemoryRecord, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
@@ -165,7 +298,7 @@ private fun MemoryRecordCard(record: MemoryRecord, onClick: () -> Unit) {
             }
             Text(record.content, style = MaterialTheme.typography.bodyLarge, maxLines = 3)
             Text(
-                "${record.revisions.size} revision(s) · Updated ${formatTimestamp(record.updatedAtEpochMillis)}",
+                record.revisions.size.toString() + " revision(s) · Updated " + formatTimestamp(record.updatedAtEpochMillis),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -199,7 +332,7 @@ private fun MemoryReviewCard(
                 TextButton(onClick = onClose) { Text("Close") }
             }
             Text(
-                "Source: ${record.provenance.sourceType} · Captured ${formatTimestamp(record.provenance.capturedAtEpochMillis)}",
+                "Source: " + record.provenance.sourceType + " · Captured " + formatTimestamp(record.provenance.capturedAtEpochMillis),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -207,7 +340,7 @@ private fun MemoryReviewCard(
             record.revisions.asReversed().forEach { revision ->
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        "Revision ${revision.revision} · ${formatTimestamp(revision.recordedAtEpochMillis)}",
+                        "Revision " + revision.revision + " · " + formatTimestamp(revision.recordedAtEpochMillis),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
