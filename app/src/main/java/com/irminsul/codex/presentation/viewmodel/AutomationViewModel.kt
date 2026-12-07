@@ -57,7 +57,15 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
 
     fun disconnect() {
         mutate("Automation service disconnected from this device.") {
-            repository.disconnect()
+            try {
+                repository.disconnect()
+            } catch (error: Exception) {
+                runCatching {
+                    val connection = repository.connection()
+                    _uiState.update { it.copy(connection = connection) }
+                }
+                throw error
+            }
             reload()
         }
     }
