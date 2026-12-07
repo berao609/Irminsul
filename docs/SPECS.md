@@ -139,18 +139,28 @@ A backend is responsible for work that should not depend on the phone remaining 
 
 The backend must not become the only copy of canonical user memory.
 
-### 6.2 Candidate technology
+### 6.2 Initial automation control plane
 
-Proposed initial stack:
-- Python and FastAPI for service APIs and orchestration.
-- PostgreSQL for hosted structured storage.
-- SQLite for local development or lightweight self-hosted deployments.
+**Implemented source baseline:** `backend/` contains a self-hostable FastAPI service using Python 3.12 and SQLite for a single-instance deployment. The service owns interval schedule definitions, durable run queueing, worker leases, retry state, run cancellation, and approval hand-offs. Schedules have a minimum 15-minute interval. The scheduler enqueues at most one catch-up run per due schedule, rather than replaying a burst of missed intervals.
+
+Device enrollment requires a deployment pairing secret. Each enrolled device receives a random bearer token once; the service stores only its SHA-256 hash and supports device-token revocation. Workers authenticate separately. Worker claims receive a short-lived lease; heartbeats extend it, expired leases enter bounded exponential retry, and each run has a maximum of three attempts. Run history distinguishes pending, running, retry-wait, awaiting-approval, succeeded, failed, and cancelled states.
+
+Sensitive prompts, results, errors, and approval summaries are encrypted with AES-256-GCM. The service requires a separately managed 32-byte encryption key, binds ciphertext to its record and payload purpose, and stores device and worker lease tokens only as hashes. Approval decisions are bound to the SHA-256 digest of the exact action payload supplied by the worker. Deployments must protect the API with TLS before exposing it beyond loopback, and must back up the encryption key separately from the database.
+
+**Explicit limitations:** This is a durable scheduling and queue control plane, not a completed autonomous agent runtime. It does not call an AI provider, execute arbitrary code, or connect external integrations. A separately authenticated worker must implement the provider/tool adapter and enforce its own capability allow-list. The Android pairing and automation UI, event-based triggers, PostgreSQL/multi-instance operation, and deployment hosting choice are not implemented. SQLite is supported only as a single-instance service.
+
+### 6.3 Candidate technology
+
+Proposed future stack:
+- Python and FastAPI for service APIs and orchestration (FastAPI is used by the initial service).
+- PostgreSQL for hosted or multi-instance structured storage.
+- SQLite for local development or lightweight single-instance self-hosted deployments (used by the initial service).
 - Object storage for encrypted backup artifacts where required.
 - Provider adapters for hosted LLMs, with local-model adapters added later.
 
-This is a candidate stack, not a final lock. Validate deployment simplicity, cost, security, backup/restore, portability, and maintenance before implementation.
+Validate deployment simplicity, cost, security, backup/restore, portability, and maintenance before adopting additional infrastructure.
 
-### 6.3 Self-hosting transition
+### 6.4 Self-hosting transition
 
 The system should move toward self-hosting in stages:
 1. Keep data formats, APIs, and provider adapters portable.
@@ -247,7 +257,13 @@ Agents must not claim a task succeeded until the tool or system confirms success
 
 Record the actor, action, target, time, permission basis, result, and relevant source references.
 
-### 9.4 Current agent workspace boundary\n\nThe Android agent workspace stores profile instructions and run history locally with Android Keystore-backed AES-GCM encryption. A manual run is one provider turn. It does not execute app tools, mutate projects or memory, schedule itself, or continue after Android process termination. Interrupted runs are recorded as failed and can be retried by the user. Long-running delegation, integrations, durable background execution, schedules, triggers, and remote orchestration remain backend capabilities for the later hybrid-operations phase.\n\n## 10. Integrations and AI providers
+### 9.4 Current agent and automation boundaries
+
+The Android agent workspace stores profile instructions and run history locally with Android Keystore-backed AES-GCM encryption. A manual run is one provider turn. It does not execute app tools, mutate projects or memory, schedule itself, or continue after Android process termination. Interrupted runs are recorded as failed and can be retried by the user.
+
+The initial backend service now stores interval automation definitions and durable run queue state, and exposes authenticated worker leases, retries, cancellation, and approval hand-offs. It does not yet execute provider calls or tools. Until a trusted worker adapter and Android pairing/control UI are implemented, do not describe schedules as end-to-end active automations or claim autonomous delegation. Event-based triggers and external integrations remain future work.
+
+## 10. Integrations and AI providers
 
 - Use adapters for each provider and integration.
 - Prefer MCP where it is supported and appropriate.
