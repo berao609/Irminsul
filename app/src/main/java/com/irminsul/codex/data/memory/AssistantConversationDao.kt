@@ -92,7 +92,7 @@ interface AssistantConversationDao {
         check(updateMessage(completedUserMessage) == 1) {
             "Pending user message no longer exists."
         }
-        terminalMessages.forEach(::insertMessage)
+        terminalMessages.forEach { message -> insertMessage(message) }
         check(updateConversation(conversation) == 1) {
             "Conversation disappeared while completing the turn."
         }
