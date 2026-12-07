@@ -192,6 +192,15 @@ class AssistantConversationServiceImpl(
                         emptyList()
                     }
                 } else emptyList()
+                val recentKnowledgeRelationships = if (includeRelevantKnowledge && recentKnowledge.isNotEmpty()) {
+                    try {
+                        knowledgeGraphRepository?.recentRelationships(KNOWLEDGE_SCAN_LIMIT).orEmpty()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                } else emptyList()
                 if (recentRecords.isEmpty() && recentKnowledge.isEmpty()) {
                     sendWithoutTools(transport, providerHistory, latestMessage, context)
                 } else {
@@ -203,6 +212,7 @@ class AssistantConversationServiceImpl(
                         context = context,
                         records = recentRecords,
                         knowledgeEntities = recentKnowledge,
+                        knowledgeRelationships = recentKnowledgeRelationships,
                         confirmationProvider = confirmationProvider
                     )
                 }
@@ -257,6 +267,7 @@ class AssistantConversationServiceImpl(
         context: AssistantContextEnvelope,
         records: List<MemoryRecord>,
         knowledgeEntities: List<KnowledgeEntity>,
+        knowledgeRelationships: List<KnowledgeRelationship>,
         confirmationProvider: suspend (
             call: AssistantToolCall,
             preview: AssistantToolDispatchResult
@@ -337,7 +348,7 @@ class AssistantConversationServiceImpl(
                         }.take(KNOWLEDGE_RESULT_LIMIT)
                         val matchIds = matches.mapTo(linkedSetOf()) { it.id }
                         val edges = if (matchIds.isEmpty()) emptyList() else {
-                            knowledgeGraphRepository?.recentRelationships(KNOWLEDGE_SCAN_LIMIT).orEmpty()
+                            knowledgeRelationships
                                 .filter { it.fromEntityId in matchIds || it.toEntityId in matchIds }
                                 .take(KNOWLEDGE_RELATIONSHIP_LIMIT)
                         }
