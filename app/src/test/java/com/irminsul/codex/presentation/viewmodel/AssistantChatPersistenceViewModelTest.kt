@@ -89,6 +89,42 @@ class AssistantChatPersistenceViewModelTest {
         assertEquals(StoredAssistantMessageState.FAILED, saved.messages.single().state)
     }
 
+
+    @Test
+    fun interruptedPendingTurnIsMarkedFailedWhenConversationReopens() = runTest(dispatcher) {
+        val repository = FakeRepository()
+        val conversation = repository.create("Interrupted turn", 100L)
+        repository.append(
+            conversation.id,
+            StoredAssistantMessage(
+                id = "pending-message",
+                role = StoredAssistantMessageRole.USER,
+                text = "This request was interrupted.",
+                createdAtEpochMillis = 110L,
+                state = StoredAssistantMessageState.PENDING
+            )
+        )
+        val viewModel = AssistantChatViewModel(
+            FakeService(
+                AssistantTransportResult.Failure(
+                    AssistantTransportFailure(AssistantTransportFailureKind.NETWORK, "Unused.")
+                )
+            ),
+            repository
+        )
+
+        viewModel.openConversation(conversation.id)
+        advanceUntilIdle()
+
+        val restored = repository.get(conversation.id)!!
+        assertEquals(StoredAssistantMessageState.FAILED, restored.messages.single().state)
+        assertEquals(StoredAssistantMessageState.FAILED, viewModel.uiState.value.messageStates.single())
+        assertEquals(
+            "This request was interrupted.",
+            (viewModel.uiState.value.messages.single() as AssistantConversationMessage.User).text
+        )
+    }
+
     private class FakeService(
         private val result: AssistantTransportResult
     ) : AssistantConversationService {
