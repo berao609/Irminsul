@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import base64
 import hashlib
+import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
 
 from irminsul_backend.app import Settings, create_app, enqueue_due
+
+TEST_KEY = base64.urlsafe_b64encode(b"k" * 32).decode("ascii")
 
 
 @pytest.fixture()
@@ -14,6 +18,7 @@ def client(tmp_path):
         database_path=str(tmp_path / "irminsul.db"),
         pairing_secret="test-pairing-secret",
         worker_token="test-worker-secret",
+        encryption_key=TEST_KEY,
         scheduler_interval_seconds=3600,
     )
     with TestClient(create_app(config)) as client:
@@ -47,6 +52,7 @@ def test_enrollment_fails_closed_without_correct_pairing_secret(tmp_path):
         database_path=str(tmp_path / "enroll.db"),
         pairing_secret="expected",
         worker_token="worker",
+        encryption_key=TEST_KEY,
     )))
     response = client.post("/v1/devices/enroll", headers={"X-Pairing-Token": "wrong"})
     assert response.status_code == 401
@@ -66,8 +72,8 @@ def test_due_schedule_is_enqueued_once(client):
     created = make_automation(client, interval_minutes=15)
     assert created.status_code == 201
     schedule = created.json()
-    assert enqueue_due(client.app.state.settings.database_path, schedule["next_run_at"] + 1) == 1
-    assert enqueue_due(client.app.state.settings.database_path, schedule["next_run_at"] + 1) == 0
+    assert enqueue_due(client.app.state.settings.database_path, client.app.state.cipher, schedule["next_run_at"] + 1) == 1
+    assert enqueue_due(client.app.state.settings.database_path, client.app.state.cipher, schedule["next_run_at"] + 1) == 0
     runs = client.get("/v1/runs").json()
     assert len(runs) == 1
     assert runs[0]["trigger_type"] == "schedule"
@@ -91,6 +97,7 @@ def test_worker_claim_requires_auth_and_completion_requires_lease(client):
     )
     assert completed.status_code == 200
     assert completed.json()["status"] == "SUCCEEDED"
+    assert "lease_token_hash" not in completed.json()
 
 
 def test_expired_or_wrong_lease_cannot_complete_run(client):
@@ -157,3 +164,13 @@ def test_deleting_automation_cancels_queued_runs_but_preserves_history(client):
     history = client.get("/v1/runs").json()
     assert history[0]["id"] == run["id"]
     assert history[0]["status"] == "CANCELLED"
+
+
+def test_sensitive_prompts_are_encrypted_in_database(client):
+    created = make_automation(client)
+    assert created.status_code == 201
+    db_path = client.app.state.settings.database_path
+    with sqlite3.connect(db_path) as db:
+        stored = db.execute("SELECT prompt_ciphertext FROM automations").fetchone()[0]
+    assert "Summarize project activity." not in stored
+    assert created.json()["prompt"] == "Summarize project activity."
