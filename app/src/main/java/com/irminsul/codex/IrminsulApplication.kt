@@ -4,6 +4,7 @@ import android.app.Application
 import com.irminsul.codex.data.memory.IrminsulDatabase
 import com.irminsul.codex.domain.memory.MemoryArchiveService
 import com.irminsul.codex.domain.memory.MemoryRepository
+import com.irminsul.codex.integration.memory.AndroidMemoryArchiveFileStore
 import com.irminsul.codex.integration.memory.EncryptedMemoryArchiveService
 import com.irminsul.codex.integration.memory.MemoryArchiveCodec
 import com.irminsul.codex.integration.memory.RoomMemoryRepository
@@ -21,5 +22,9 @@ class IrminsulApplication : Application() {
 
     val memoryArchiveService: MemoryArchiveService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         EncryptedMemoryArchiveService(memoryRepository, MemoryArchiveCodec())
+    }
+
+    val memoryArchiveFileStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        AndroidMemoryArchiveFileStore(contentResolver)
     }
 }
