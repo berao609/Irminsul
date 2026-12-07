@@ -245,6 +245,15 @@ class MemoryViewModel(
         }
     }
 
+    fun failArchiveRestore() {
+        _uiState.update {
+            it.copy(
+                isRestoringArchive = false,
+                error = "Could not read the selected backup file. Your saved memories were not changed."
+            )
+        }
+    }
+
     fun restoreArchive(archive: ByteArray, recoveryKey: CharArray) {
         val current = _uiState.value
         if (current.isExportingArchive || current.isRestoringArchive) {
