@@ -51,6 +51,7 @@ fun AutomationWorkspaceSection(
     var agentMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<RemoteAutomation?>(null) }
     var editing by rememberSaveable { mutableStateOf<RemoteAutomation?>(null) }
+    var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.connection.paired) {
         if (state.connection.paired) pairingToken = ""
@@ -64,6 +65,7 @@ fun AutomationWorkspaceSection(
             }
             "Schedule updated on the automation service." -> editing = null
             "Schedule deleted." -> deleting = null
+            "Automation service disconnected from this device." -> confirmDisconnect = false
         }
     }
 
@@ -109,7 +111,7 @@ fun AutomationWorkspaceSection(
                 Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
                     Text("Connected", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     Text(state.connection.baseUrl.orEmpty(), style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = viewModel::disconnect, enabled = !state.isSaving) { Text("Disconnect this device") }
+                    OutlinedButton(onClick = { confirmDisconnect = true }, enabled = !state.isSaving) { Text("Disconnect this device") }
                 }
             }
 
@@ -202,6 +204,20 @@ fun AutomationWorkspaceSection(
             enabled = !state.isSaving,
             onDismiss = { editing = null },
             onSave = { updated -> viewModel.update(updated) }
+        )
+    }
+
+    if (confirmDisconnect) {
+        AlertDialog(
+            onDismissRequest = { confirmDisconnect = false },
+            title = { Text("Disconnect this device?") },
+            text = { Text("This revokes this device's server access and removes its stored credential. Remote schedules and run history remain on the server.") },
+            confirmButton = {
+                TextButton(onClick = viewModel::disconnect, enabled = !state.isSaving) {
+                    Text("Revoke and disconnect", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("Keep connected") } }
         )
     }
 
