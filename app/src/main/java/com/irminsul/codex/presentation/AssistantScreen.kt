@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.StoredAssistantConversation
+import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
 import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
 
 @Composable
@@ -156,17 +157,24 @@ fun AssistantScreen(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                itemsIndexed(state.messages) { _, message ->
+                itemsIndexed(state.messages) { index, message ->
+                    val status = when (state.messageStates.getOrNull(index)) {
+                        StoredAssistantMessageState.PENDING -> "Sending"
+                        StoredAssistantMessageState.FAILED -> "Not sent"
+                        else -> null
+                    }
                     when (message) {
                         is AssistantConversationMessage.User -> MessageCard(
                             label = "You",
                             content = message.text,
-                            isUser = true
+                            isUser = true,
+                            statusLabel = status
                         )
                         is AssistantConversationMessage.Assistant -> MessageCard(
                             label = "Irminsul",
                             content = message.text.ifBlank { "The provider returned an action proposal that this chat cannot execute." },
-                            isUser = false
+                            isUser = false,
+                            statusLabel = status
                         )
                         is AssistantConversationMessage.ToolResult -> MessageCard(
                             label = "Tool result",
@@ -237,7 +245,12 @@ fun AssistantScreen(
 }
 
 @Composable
-private fun MessageCard(label: String, content: String, isUser: Boolean) {
+private fun MessageCard(
+    label: String,
+    content: String,
+    isUser: Boolean,
+    statusLabel: String? = null
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -251,6 +264,13 @@ private fun MessageCard(label: String, content: String, isUser: Boolean) {
         ) {
             Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             Text(content, style = MaterialTheme.typography.bodyMedium)
+            statusLabel?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         }
     }
 }
