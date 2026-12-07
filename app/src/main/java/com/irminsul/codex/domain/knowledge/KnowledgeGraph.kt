@@ -1,0 +1,140 @@
+package com.irminsul.codex.domain.knowledge
+
+/**
+ * The origin and trust level of a knowledge assertion.
+ *
+ * AI_INFERENCE is deliberately distinct from USER_CONFIRMED: an inferred link
+ * must never be presented as a user-verified fact without an explicit review.
+ */
+enum class KnowledgeSourceType {
+    USER_CONFIRMED,
+    IMPORTED,
+    EXTERNAL_REFERENCE,
+    DETERMINISTIC_RESULT,
+    AI_INFERENCE
+}
+
+data class KnowledgeProvenance(
+    val sourceType: KnowledgeSourceType,
+    val sourceId: String? = null,
+    val capturedAtEpochMillis: Long,
+    val confidence: Float? = null
+) {
+    init {
+        require(sourceId == null || sourceId.isNotBlank()) {
+            "Knowledge source ID must not be blank."
+        }
+        require(capturedAtEpochMillis >= 0) {
+            "Knowledge capture time must be a non-negative epoch timestamp."
+        }
+        require(confidence == null || confidence in 0f..1f) {
+            "Knowledge confidence must be between 0 and 1."
+        }
+    }
+}
+
+enum class KnowledgeEntityType {
+    PERSON,
+    CONCEPT,
+    ORGANIZATION,
+    PROJECT,
+    FILE,
+    EVENT,
+    DECISION,
+    OTHER
+}
+
+/**
+ * A canonical node in the personal knowledge layer.
+ *
+ * Entity identity is represented by a stable ID, not by its display name.
+ * Renames therefore do not require relationship rewrites.
+ */
+data class KnowledgeEntity(
+    val id: String,
+    val type: KnowledgeEntityType,
+    val name: String,
+    val description: String? = null,
+    val createdAtEpochMillis: Long,
+    val updatedAtEpochMillis: Long,
+    val provenance: KnowledgeProvenance
+) {
+    init {
+        require(id.isNotBlank()) { "Knowledge entity ID must not be blank." }
+        require(name.isNotBlank()) { "Knowledge entity name must not be blank." }
+        require(description == null || description.isNotBlank()) {
+            "Knowledge entity description must be null or non-blank."
+        }
+        require(createdAtEpochMillis >= 0) {
+            "Knowledge entity creation time must be a non-negative epoch timestamp."
+        }
+        require(updatedAtEpochMillis >= createdAtEpochMillis) {
+            "Knowledge entity update time must not precede creation time."
+        }
+    }
+}
+
+enum class KnowledgeRelationshipType {
+    RELATED_TO,
+    IS_A,
+    PART_OF,
+    CREATED_BY,
+    WORKS_ON,
+    OWNS,
+    LOCATED_IN,
+    PARTICIPATED_IN,
+    DEPENDS_ON,
+    DECIDED_BY,
+    REFERENCES
+}
+
+enum class KnowledgeRelationshipStatus {
+    ACTIVE,
+    DISPUTED,
+    SUPERSEDED,
+    ARCHIVED
+}
+
+/**
+ * A typed, directed assertion between two knowledge entities.
+ *
+ * validFrom/validUntil describe when the relationship is true in the world;
+ * recordedAt describes when Irminsul learned or recorded the assertion.
+ * These times are intentionally separate to preserve historical context.
+ */
+data class KnowledgeRelationship(
+    val id: String,
+    val fromEntityId: String,
+    val toEntityId: String,
+    val type: KnowledgeRelationshipType,
+    val status: KnowledgeRelationshipStatus,
+    val provenance: KnowledgeProvenance,
+    val recordedAtEpochMillis: Long,
+    val validFromEpochMillis: Long,
+    val validUntilEpochMillis: Long? = null,
+    val supersedesRelationshipId: String? = null
+) {
+    init {
+        require(id.isNotBlank()) { "Knowledge relationship ID must not be blank." }
+        require(fromEntityId.isNotBlank()) { "Source entity ID must not be blank." }
+        require(toEntityId.isNotBlank()) { "Target entity ID must not be blank." }
+        require(fromEntityId != toEntityId) {
+            "A knowledge relationship cannot connect an entity to itself."
+        }
+        require(recordedAtEpochMillis >= 0) {
+            "Relationship record time must be a non-negative epoch timestamp."
+        }
+        require(validFromEpochMillis >= 0) {
+            "Relationship start time must be a non-negative epoch timestamp."
+        }
+        require(validUntilEpochMillis == null || validUntilEpochMillis >= validFromEpochMillis) {
+            "Relationship end time must not precede its start time."
+        }
+        require(supersedesRelationshipId == null || supersedesRelationshipId.isNotBlank()) {
+            "Superseded relationship ID must not be blank."
+        }
+        require(supersedesRelationshipId != id) {
+            "A knowledge relationship cannot supersede itself."
+        }
+    }
+}
