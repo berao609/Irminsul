@@ -42,7 +42,7 @@ class KnowledgeGraphRepositoryTest {
     }
 
     @Test
-    fun entityAndRelationshipRoundTripKeepsSensitivePayloadEncrypted() = runBlocking {
+    fun entityAndRelationshipRoundTripKeepsSensitivePayloadEncrypted(): Unit = runBlocking {
         val source = entity("source", "Private project")
         val target = entity("target", "Internal organization")
         repository.createEntity(source)
@@ -65,7 +65,7 @@ class KnowledgeGraphRepositoryTest {
     }
 
     @Test
-    fun entityUpdateReencryptsAndPreservesStableIdentity() = runBlocking {
+    fun entityUpdateReencryptsAndPreservesStableIdentity(): Unit = runBlocking {
         val original = entity("stable-id", "Original name")
         repository.createEntity(original)
         val updated = original.copy(
@@ -81,7 +81,7 @@ class KnowledgeGraphRepositoryTest {
     }
 
     @Test
-    fun relationshipRequiresExistingEndpoints() = runBlocking {
+    fun relationshipRequiresExistingEndpoints(): Unit = runBlocking {
         repository.createEntity(entity("source", "Source"))
 
         assertThrows(SQLiteConstraintException::class.java) {
@@ -90,7 +90,7 @@ class KnowledgeGraphRepositoryTest {
     }
 
     @Test
-    fun tamperedCiphertextIsRejected() = runBlocking {
+    fun tamperedCiphertextIsRejected(): Unit = runBlocking {
         val original = entity("tamper-target", "Authenticated name")
         repository.createEntity(original)
         val record = database.knowledgeGraphDao().getEntity(original.id)!!
@@ -107,7 +107,7 @@ class KnowledgeGraphRepositoryTest {
     }
 
     @Test
-    fun encryptedPayloadCannotBeMovedToAnotherEntityId() = runBlocking {
+    fun encryptedPayloadCannotBeMovedToAnotherEntityId(): Unit = runBlocking {
         val original = entity("bound-id", "Bound name")
         repository.createEntity(original)
         val record = database.knowledgeGraphDao().getEntity(original.id)!!
@@ -119,7 +119,7 @@ class KnowledgeGraphRepositoryTest {
     }
 
     @Test
-    fun indexedTimestampCannotBeChangedWithoutDetection() = runBlocking {
+    fun indexedTimestampCannotBeChangedWithoutDetection(): Unit = runBlocking {
         val original = entity("timestamp-bound", "Timestamp name")
         repository.createEntity(original)
         val record = database.knowledgeGraphDao().getEntity(original.id)!!
@@ -131,7 +131,7 @@ class KnowledgeGraphRepositoryTest {
     }
 
     @Test
-    fun deletingEntityCascadesRelationshipAndRepositoryReadsEmptyResult() = runBlocking {
+    fun deletingEntityCascadesRelationshipAndRepositoryReadsEmptyResult(): Unit = runBlocking {
         repository.createEntity(entity("source", "Source"))
         repository.createEntity(entity("target", "Target"))
         repository.createRelationship(relationship("edge", "source", "target"))
@@ -144,7 +144,7 @@ class KnowledgeGraphRepositoryTest {
 
 
     @Test
-    fun relationshipCiphertextCannotBeMovedToDifferentEndpoints() = runBlocking {
+    fun relationshipCiphertextCannotBeMovedToDifferentEndpoints(): Unit = runBlocking {
         repository.createEntity(entity("source", "Source"))
         repository.createEntity(entity("target", "Target"))
         val edge = relationship("bound-edge", "source", "target")
