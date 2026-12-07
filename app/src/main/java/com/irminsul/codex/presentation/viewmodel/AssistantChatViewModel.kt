@@ -4,30 +4,47 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
+import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.assistant.AssistantConversationService
 import com.irminsul.codex.domain.assistant.AssistantTransportRequest
 import com.irminsul.codex.domain.assistant.AssistantTransportResult
+import com.irminsul.codex.domain.assistant.StoredAssistantConversation
+import com.irminsul.codex.domain.assistant.StoredAssistantMessage
+import com.irminsul.codex.domain.assistant.StoredAssistantMessageRole
+import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 data class AssistantChatUiState(
     val messages: List<AssistantConversationMessage> = emptyList(),
     val draft: String = "",
     val includeRelevantLocalMemory: Boolean = false,
     val isSending: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val conversationId: String? = null,
+    val conversations: List<StoredAssistantConversation> = emptyList(),
+    val isLoadingHistory: Boolean = false,
+    val isHistoryEnabled: Boolean = false
 )
 
-/** Owns transient conversation state and prevents concurrent or unbounded provider requests. */
+/** Owns conversation state, persists turns, and prevents concurrent or unbounded provider requests. */
 class AssistantChatViewModel(
-    private val conversationService: AssistantConversationService
+    private val conversationService: AssistantConversationService,
+    private val conversationRepository: AssistantConversationRepository? = null
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(AssistantChatUiState())
+    private val _uiState = MutableStateFlow(
+        AssistantChatUiState(isHistoryEnabled = conversationRepository != null)
+    )
     val uiState: StateFlow<AssistantChatUiState> = _uiState.asStateFlow()
+
+    init {
+        refreshConversations()
+    }
 
     fun updateDraft(value: String) {
         _uiState.update { it.copy(draft = value.take(MAX_MESSAGE_CHARS), error = null) }
@@ -37,64 +54,228 @@ class AssistantChatViewModel(
         _uiState.update { it.copy(includeRelevantLocalMemory = enabled) }
     }
 
+    fun refreshConversations() {
+        val repository = conversationRepository ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingHistory = true) }
+            try {
+                val conversations = repository.list()
+                _uiState.update { it.copy(conversations = conversations) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(error = "Saved conversations could not be loaded.") }
+            } finally {
+                _uiState.update { it.copy(isLoadingHistory = false) }
+            }
+        }
+    }
+
+    fun startNewConversation() {
+        _uiState.update {
+            it.copy(
+                messages = emptyList(),
+                draft = "",
+                includeRelevantLocalMemory = false,
+                error = null,
+                conversationId = null
+            )
+        }
+    }
+
+    fun openConversation(conversationId: String) {
+        val repository = conversationRepository ?: return
+        if (_uiState.value.isSending) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingHistory = true, error = null) }
+            try {
+                var detail = repository.get(conversationId)
+                    ?: throw IllegalArgumentException("Saved conversation no longer exists.")
+                // A pending user message means the process ended before a provider result
+                // was committed. Keep it visible, but do not pretend it was delivered.
+                detail.messages.filter { it.state == StoredAssistantMessageState.PENDING }
+                    .forEach { pending ->
+                        detail = repository.updateMessageState(
+                            conversationId,
+                            pending.id,
+                            StoredAssistantMessageState.FAILED,
+                            System.currentTimeMillis()
+                        )
+                    }
+                _uiState.update {
+                    it.copy(
+                        conversationId = conversationId,
+                        messages = detail.messages.mapNotNull { message ->
+                            when (message.role) {
+                                StoredAssistantMessageRole.USER -> AssistantConversationMessage.User(message.text)
+                                StoredAssistantMessageRole.ASSISTANT -> AssistantConversationMessage.Assistant(message.text)
+                            }
+                        },
+                        includeRelevantLocalMemory = false,
+                        draft = "",
+                        error = null
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(error = "Saved conversation could not be opened.") }
+            } finally {
+                refreshConversations()
+                _uiState.update { it.copy(isLoadingHistory = false) }
+            }
+        }
+    }
+
+    fun deleteConversation(conversationId: String) {
+        val repository = conversationRepository ?: return
+        if (_uiState.value.isSending) return
+        viewModelScope.launch {
+            try {
+                repository.delete(conversationId)
+                if (_uiState.value.conversationId == conversationId) startNewConversation()
+                refreshConversations()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(error = "Saved conversation could not be deleted.") }
+            }
+        }
+    }
+
     fun send() {
         val current = _uiState.value
         val text = current.draft.trim()
-        if (current.isSending || text.isBlank() || text.length > MAX_MESSAGE_CHARS) return
+        if (current.isSending || current.isLoadingHistory || text.isBlank() || text.length > MAX_MESSAGE_CHARS) return
 
         val messages = (current.messages.takeLast(AssistantTransportRequest.MAX_MESSAGES - 1) +
             AssistantConversationMessage.User(text))
+        val userMessageId = UUID.randomUUID().toString()
         _uiState.update {
             it.copy(messages = messages, draft = "", includeRelevantLocalMemory = false, isSending = true, error = null)
         }
         viewModelScope.launch {
+            var conversationId = current.conversationId
             try {
+                conversationRepository?.let { repository ->
+                    val now = System.currentTimeMillis()
+                    if (conversationId == null) {
+                        conversationId = repository.create(text.take(MAX_TITLE_CHARS), now).id
+                        _uiState.update { it.copy(conversationId = conversationId) }
+                    }
+                    repository.append(
+                        conversationId,
+                        StoredAssistantMessage(
+                            id = userMessageId,
+                            role = StoredAssistantMessageRole.USER,
+                            text = text,
+                            createdAtEpochMillis = now,
+                            state = StoredAssistantMessageState.PENDING
+                        )
+                    )
+                }
+
                 when (val result = conversationService.send(messages, current.includeRelevantLocalMemory)) {
-                    is AssistantTransportResult.Failure -> _uiState.update {
-                        it.copy(error = result.failure.message)
+                    is AssistantTransportResult.Failure -> {
+                        if (conversationId != null) {
+                            conversationRepository?.updateMessageState(
+                                conversationId,
+                                userMessageId,
+                                StoredAssistantMessageState.FAILED,
+                                System.currentTimeMillis()
+                            )
+                        }
+                        _uiState.update { it.copy(error = result.failure.message) }
                     }
                     is AssistantTransportResult.Success -> {
                         val response = result.response
                         if (response.assistantMessage.toolCalls.isNotEmpty()) {
+                            if (conversationId != null) {
+                                conversationRepository?.updateMessageState(
+                                    conversationId,
+                                    userMessageId,
+                                    StoredAssistantMessageState.FAILED,
+                                    System.currentTimeMillis()
+                                )
+                            }
                             _uiState.update {
                                 it.copy(error = "The provider proposed an action, but tool execution is not enabled in this chat.")
                             }
                         } else if (response.assistantMessage.text.isBlank()) {
+                            if (conversationId != null) {
+                                conversationRepository?.updateMessageState(
+                                    conversationId,
+                                    userMessageId,
+                                    StoredAssistantMessageState.FAILED,
+                                    System.currentTimeMillis()
+                                )
+                            }
                             _uiState.update {
                                 it.copy(error = "The provider returned no text response. You can try again.")
                             }
                         } else {
-                            _uiState.update {
-                                it.copy(messages = it.messages + response.assistantMessage)
+                            if (conversationId != null) {
+                                conversationRepository?.updateMessageState(
+                                    conversationId,
+                                    userMessageId,
+                                    StoredAssistantMessageState.COMPLETE,
+                                    System.currentTimeMillis()
+                                )
+                                conversationRepository?.append(
+                                    conversationId,
+                                    StoredAssistantMessage(
+                                        id = UUID.randomUUID().toString(),
+                                        role = StoredAssistantMessageRole.ASSISTANT,
+                                        text = response.assistantMessage.text,
+                                        createdAtEpochMillis = System.currentTimeMillis(),
+                                        state = StoredAssistantMessageState.COMPLETE
+                                    )
+                                )
                             }
+                            _uiState.update { it.copy(messages = it.messages + response.assistantMessage) }
                         }
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
+                if (conversationId != null) {
+                    try {
+                        conversationRepository?.updateMessageState(
+                            conversationId,
+                            userMessageId,
+                            StoredAssistantMessageState.FAILED,
+                            System.currentTimeMillis()
+                        )
+                    } catch (_: Exception) {
+                        // The original persistence/provider failure remains the user-visible error.
+                    }
+                }
                 _uiState.update {
-                    it.copy(error = "The assistant request failed unexpectedly. Your message remains in this conversation.")
+                    it.copy(error = "The assistant request failed. Your message remains in this conversation when local storage is available.")
                 }
             } finally {
                 _uiState.update { it.copy(isSending = false) }
+                refreshConversations()
             }
         }
     }
 
     class Factory(
-        private val conversationService: AssistantConversationService
+        private val conversationService: AssistantConversationService,
+        private val conversationRepository: AssistantConversationRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(AssistantChatViewModel::class.java)) {
                 "Unknown ViewModel class: ${modelClass.name}"
             }
-            return AssistantChatViewModel(conversationService) as T
+            return AssistantChatViewModel(conversationService, conversationRepository) as T
         }
     }
 
     companion object {
         const val MAX_MESSAGE_CHARS = 8_000
+        const val MAX_TITLE_CHARS = 80
     }
 }
