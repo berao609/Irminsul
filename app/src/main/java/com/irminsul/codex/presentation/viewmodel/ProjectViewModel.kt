@@ -108,7 +108,7 @@ class ProjectViewModel(private val repository: ProjectRepository) : ViewModel() 
         }
     }
 
-    fun createTask(title: String, description: String, priority: ProjectTaskPriority) {
+    fun createTask(title: String, description: String, priority: ProjectTaskPriority, dueAtEpochMillis: Long? = null, parentTaskId: String? = null) {
         val project = _uiState.value.selectedProject ?: return
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty() || !beginSaving()) return
@@ -121,12 +121,32 @@ class ProjectViewModel(private val repository: ProjectRepository) : ViewModel() 
                     title = cleanTitle,
                     description = description.trim().ifEmpty { null },
                     priority = priority,
+                    dueAtEpochMillis = dueAtEpochMillis,
+                    parentTaskId = parentTaskId,
                     createdAtEpochMillis = now,
                     updatedAtEpochMillis = now
                 )
             )
             _uiState.update { it.copy(message = "Task added.") }
             reloadProjectData(project.id)
+        }
+    }
+
+    fun updateTaskDetails(task: ProjectTask, title: String, description: String, priority: ProjectTaskPriority, dueAtEpochMillis: Long?) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty() || !beginSaving()) return
+        save {
+            repository.updateTask(
+                task.copy(
+                    title = cleanTitle,
+                    description = description.trim().ifEmpty { null },
+                    priority = priority,
+                    dueAtEpochMillis = dueAtEpochMillis,
+                    updatedAtEpochMillis = System.currentTimeMillis()
+                )
+            )
+            _uiState.update { it.copy(message = "Task updated.") }
+            reloadProjectData(task.projectId)
         }
     }
 
