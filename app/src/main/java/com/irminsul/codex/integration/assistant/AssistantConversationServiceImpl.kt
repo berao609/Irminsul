@@ -131,7 +131,8 @@ class AssistantConversationServiceImpl(
                     when (message) {
                         is AssistantConversationMessage.User -> true
                         is AssistantConversationMessage.Assistant -> message.toolCalls.isEmpty() && message.text.isNotBlank()
-                        is AssistantConversationMessage.ToolResult -> false
+                        is AssistantConversationMessage.ToolResult,
+                        is AssistantConversationMessage.ToolActivity -> false
                     }
                 }
                 .takeLast(AssistantTransportRequest.MAX_MESSAGES - 1)
