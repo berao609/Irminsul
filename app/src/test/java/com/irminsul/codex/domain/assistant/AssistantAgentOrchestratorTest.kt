@@ -248,6 +248,29 @@ class AssistantAgentOrchestratorTest {
     }
 
     @Test
+    fun preservesPriorConversationMessagesWhenRunningTools() = runTest {
+        val history = listOf(
+            AssistantConversationMessage.User("Earlier question"),
+            AssistantConversationMessage.Assistant("Earlier answer")
+        )
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(text = "Current answer."),
+                AssistantTransportFinishReason.COMPLETED
+            )
+        )
+
+        val result = orchestrator(transport).run(
+            AssistantAgentRequest(
+                userMessage = "Follow-up question",
+                history = history
+            )
+        )
+
+        assertTrue(result is AssistantAgentOutcome.Completed)
+        assertEquals(history + AssistantConversationMessage.User("Follow-up question"), transport.requests.single().messages)
+    }
+    @Test
     fun requestRejectsInvalidToolCallLimit() {
         expectIllegalArgument {
             AssistantAgentRequest("Hello", maxToolCalls = 0)
