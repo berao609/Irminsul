@@ -48,9 +48,9 @@ fun AgentScreen(viewModel: AgentViewModel, modifier: Modifier = Modifier) {
         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
                 Text("Create an agent", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
-                OutlinedTextField(role, { role = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Role") }, singleLine = true)
-                OutlinedTextField(instructions, { instructions = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Operating instructions") }, minLines = 3)
+                OutlinedTextField(name, { name = it.take(AgentProfile.MAX_NAME_CHARS) }, modifier = Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
+                OutlinedTextField(role, { role = it.take(AgentProfile.MAX_ROLE_CHARS) }, modifier = Modifier.fillMaxWidth(), label = { Text("Role") }, singleLine = true)
+                OutlinedTextField(instructions, { instructions = it.take(AgentProfile.MAX_INSTRUCTION_CHARS) }, modifier = Modifier.fillMaxWidth(), label = { Text("Operating instructions") }, minLines = 3)
                 Button(onClick = {
                     viewModel.createAgent(name, role, instructions)
                     name = ""; role = ""; instructions = ""
@@ -205,7 +205,7 @@ private fun AgentRunDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
                 Text("This run sends your task and the agent instructions to the configured AI provider. Local memory is not attached. No app actions or external tools are enabled.")
-                OutlinedTextField(prompt, { prompt = it }, label = { Text("Task") }, minLines = 3)
+                OutlinedTextField(prompt, { prompt = it.take(AgentRun.MAX_PROMPT_CHARS) }, label = { Text("Task") }, minLines = 3)
             }
         },
         confirmButton = {
