@@ -4,7 +4,7 @@ import com.irminsul.codex.domain.automation.AutomationConnection
 import com.irminsul.codex.domain.automation.AutomationRepository
 import com.irminsul.codex.domain.automation.RemoteAutomation
 import com.irminsul.codex.domain.automation.RemoteAutomationRun
-import com.irminsul.codex.integration.security.AutomationConnectionStore
+import com.irminsul.codex.integration.security.AutomationConnectionCredentials
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -18,7 +18,7 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 class AutomationServiceRepository(
-    private val store: AutomationConnectionStore,
+    private val store: AutomationConnectionCredentials,
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -146,7 +146,9 @@ class AutomationServiceRepository(
         result = json.optString("result").takeUnless { it == "null" || it.isBlank() },
         error = json.optString("error").takeUnless { it == "null" || it.isBlank() },
         createdAtEpochSeconds = json.getLong("created_at"),
-        finishedAtEpochSeconds = if (json.isNull("finished_at")) null else json.optLong("finished_at")
+        finishedAtEpochSeconds = if (json.isNull("finished_at")) null else json.optLong("finished_at"),
+        approvalSummary = json.optString("approval_summary").takeUnless { it == "null" || it.isBlank() },
+        approvalDigest = json.optString("approval_digest").takeUnless { it == "null" || it.isBlank() }
     )
 
     internal fun validateBaseUrl(value: String): String {
