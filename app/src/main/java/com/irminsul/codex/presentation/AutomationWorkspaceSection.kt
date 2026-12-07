@@ -56,10 +56,14 @@ fun AutomationWorkspaceSection(
         if (state.connection.paired) pairingToken = ""
     }
     LaunchedEffect(state.message) {
-        if (state.message == "Schedule created on the automation service.") {
-            scheduleName = ""
-            task = ""
-            scheduleConsent = false
+        when (state.message) {
+            "Schedule created on the automation service." -> {
+                scheduleName = ""
+                task = ""
+                scheduleConsent = false
+            }
+            "Schedule updated on the automation service." -> editing = null
+            "Schedule deleted." -> deleting = null
         }
     }
 
@@ -197,10 +201,7 @@ fun AutomationWorkspaceSection(
             item = item,
             enabled = !state.isSaving,
             onDismiss = { editing = null },
-            onSave = { updated ->
-                viewModel.update(updated)
-                editing = null
-            }
+            onSave = { updated -> viewModel.update(updated) }
         )
     }
 
@@ -210,7 +211,7 @@ fun AutomationWorkspaceSection(
             title = { Text("Delete schedule?") },
             text = { Text("Delete “${item.name}”? Pending runs for this schedule will be cancelled.") },
             confirmButton = {
-                TextButton(onClick = { viewModel.delete(item); deleting = null }, enabled = !state.isSaving) {
+                TextButton(onClick = { viewModel.delete(item) }, enabled = !state.isSaving) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             },
