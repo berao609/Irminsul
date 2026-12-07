@@ -124,8 +124,8 @@ class AssistantChatViewModel(
             } catch (_: Exception) {
                 _uiState.update { it.copy(error = "Saved conversation could not be opened.") }
             } finally {
-                refreshConversations()
                 _uiState.update { it.copy(isLoadingHistory = false) }
+                refreshConversations()
             }
         }
     }
