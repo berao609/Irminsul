@@ -50,6 +50,7 @@ fun AutomationWorkspaceSection(
     var selectedAgentId by rememberSaveable { mutableStateOf("") }
     var agentMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<RemoteAutomation?>(null) }
+    var editing by rememberSaveable { mutableStateOf<RemoteAutomation?>(null) }
 
     LaunchedEffect(state.connection.paired) {
         if (state.connection.paired) pairingToken = ""
@@ -164,6 +165,7 @@ fun AutomationWorkspaceSection(
                         enabled = !state.isSaving,
                         onToggle = { viewModel.setEnabled(item, !item.enabled) },
                         onRun = { viewModel.runNow(item) },
+                        onEdit = { editing = item },
                         onDelete = { deleting = item }
                     )
                 }
@@ -190,6 +192,18 @@ fun AutomationWorkspaceSection(
         state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
     }
 
+    editing?.let { item ->
+        AutomationEditDialog(
+            item = item,
+            enabled = !state.isSaving,
+            onDismiss = { editing = null },
+            onSave = { updated ->
+                viewModel.update(updated)
+                editing = null
+            }
+        )
+    }
+
     deleting?.let { item ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -211,6 +225,7 @@ private fun AutomationCard(
     enabled: Boolean,
     onToggle: () -> Unit,
     onRun: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -223,11 +238,46 @@ private fun AutomationCard(
             Text(item.prompt, style = MaterialTheme.typography.bodySmall, maxLines = 3)
             Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
                 Button(onClick = onRun, enabled = enabled && item.enabled) { Text("Run now") }
+                TextButton(onClick = onEdit, enabled = enabled) { Text("Edit") }
                 TextButton(onClick = onToggle, enabled = enabled) { Text(if (item.enabled) "Pause" else "Resume") }
                 TextButton(onClick = onDelete, enabled = enabled) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             }
         }
     }
+}
+
+@Composable
+private fun AutomationEditDialog(
+    item: RemoteAutomation,
+    enabled: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (RemoteAutomation) -> Unit
+) {
+    var name by rememberSaveable(item.id) { mutableStateOf(item.name) }
+    var prompt by rememberSaveable(item.id) { mutableStateOf(item.prompt) }
+    var interval by rememberSaveable(item.id) { mutableStateOf(item.intervalMinutes.toString()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit remote schedule") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                OutlinedTextField(name, { name = it.take(80) }, label = { Text("Schedule name") }, singleLine = true)
+                OutlinedTextField(prompt, { prompt = it.take(8_000) }, label = { Text("Complete remote prompt") }, minLines = 5)
+                OutlinedTextField(interval, { interval = it.filter(Char::isDigit).take(5) }, label = { Text("Every (minutes)") }, singleLine = true)
+                Text("This edits the remote prompt snapshot only. It does not update the local agent profile.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onSave(item.copy(name = name.trim(), prompt = prompt.trim(), intervalMinutes = interval.toInt()))
+                },
+                enabled = enabled && name.isNotBlank() && prompt.isNotBlank() &&
+                    prompt.length <= 8_000 && (interval.toIntOrNull() ?: 0) in 15..10080
+            ) { Text("Save changes") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable
