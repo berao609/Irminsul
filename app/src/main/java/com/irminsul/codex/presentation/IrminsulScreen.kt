@@ -123,6 +123,11 @@ private fun DestinationContent(
             when (destination) {
                 IrminsulDestination.HOME -> {
                     Text(
+                        "Irminsul",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
                         "Your personal knowledge and work, connected.",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.SemiBold
