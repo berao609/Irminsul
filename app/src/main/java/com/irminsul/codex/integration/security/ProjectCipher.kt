@@ -19,7 +19,7 @@ class ProjectCipher(context: Context) {
     private val appContext = context.applicationContext
 
     fun encryptProject(project: Project): String = synchronized(LOCK) {
-        encrypt(aad("project", project.id), JSONObject().apply {
+        encrypt(aad("project", project.id, project.createdAtEpochMillis.toString(), project.updatedAtEpochMillis.toString()), JSONObject().apply {
             put("version", VERSION)
             put("name", project.name)
             put("description", project.description ?: JSONObject.NULL)
@@ -28,7 +28,7 @@ class ProjectCipher(context: Context) {
     }
 
     fun decryptProject(row: com.irminsul.codex.data.project.ProjectRecord): Project = synchronized(LOCK) {
-        val p = JSONObject(decrypt(aad("project", row.id), row.encryptedPayload))
+        val p = JSONObject(decrypt(aad("project", row.id, row.createdAtEpochMillis.toString(), row.updatedAtEpochMillis.toString()), row.encryptedPayload))
         checkVersion(p)
         Project(row.id, p.getString("name"), p.nullableString("description"),
             enumValueOf<ProjectStatus>(p.getString("status")),
@@ -36,7 +36,7 @@ class ProjectCipher(context: Context) {
     }
 
     fun encryptTask(task: ProjectTask): String = synchronized(LOCK) {
-        encrypt(aad("task", task.id, task.projectId, task.parentTaskId.orEmpty()), JSONObject().apply {
+        encrypt(aad("task", task.id, task.projectId, task.parentTaskId.orEmpty(), task.createdAtEpochMillis.toString(), task.updatedAtEpochMillis.toString(), task.dueAtEpochMillis?.toString().orEmpty()), JSONObject().apply {
             put("version", VERSION)
             put("title", task.title)
             put("description", task.description ?: JSONObject.NULL)
@@ -49,7 +49,7 @@ class ProjectCipher(context: Context) {
     fun decryptTask(row: com.irminsul.codex.data.project.ProjectTaskRecord): ProjectTask =
         synchronized(LOCK) {
             val p = JSONObject(decrypt(
-                aad("task", row.id, row.projectId, row.parentTaskId.orEmpty()), row.encryptedPayload
+                aad("task", row.id, row.projectId, row.parentTaskId.orEmpty(), row.createdAtEpochMillis.toString(), row.updatedAtEpochMillis.toString(), row.dueAtEpochMillis?.toString().orEmpty()), row.encryptedPayload
             ))
             checkVersion(p)
             ProjectTask(row.id, row.projectId, row.parentTaskId, p.getString("title"),
