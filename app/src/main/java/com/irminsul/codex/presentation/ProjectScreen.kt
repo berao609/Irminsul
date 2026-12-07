@@ -54,6 +54,7 @@ fun ProjectScreen(viewModel: ProjectViewModel, modifier: Modifier = Modifier) {
     var parentTaskId by rememberSaveable { mutableStateOf("") }
     var dateError by rememberSaveable { mutableStateOf<String?>(null) }
     var editingTask by remember { mutableStateOf<ProjectTask?>(null) }
+    var deletingTask by remember { mutableStateOf<ProjectTask?>(null) }
     val selectedProject = state.selectedProject
 
     LazyColumn(
@@ -154,7 +155,7 @@ fun ProjectScreen(viewModel: ProjectViewModel, modifier: Modifier = Modifier) {
                         task = task,
                         onAdvance = { viewModel.cycleTaskStatus(task) },
                         onEdit = { editingTask = task },
-                        onDelete = { viewModel.deleteTask(task) },
+                        onDelete = { deletingTask = task },
                         enabled = !state.isSaving
                     )
                 }
@@ -163,15 +164,31 @@ fun ProjectScreen(viewModel: ProjectViewModel, modifier: Modifier = Modifier) {
     }
 
     editingTask?.let { task ->
-        EditTaskDialog(task = task, enabled = !state.isSaving, onDismiss = { editingTask = null }) { title, description, priority, dueDate ->
-            val dueAt = parseDueDate(dueDate)
-            if (dueDate.isNotBlank() && dueAt == null) {
-                dateError = "Enter a valid date in YYYY-MM-DD format."
-            } else {
-                viewModel.updateTaskDetails(task, title, description, priority, dueAt)
-                editingTask = null
-            }
+        EditTaskDialog(task = task, enabled = !state.isSaving, onDismiss = { editingTask = null }) { title, description, priority, dueAt ->
+            viewModel.updateTaskDetails(task, title, description, priority, dueAt)
+            editingTask = null
         }
+    }
+
+    deletingTask?.let { task ->
+        AlertDialog(
+            onDismissRequest = { deletingTask = null },
+            title = { Text("Delete task?") },
+            text = {
+                Text("Delete “${task.title}”? This cannot be undone. Any subtasks under this task will also be deleted.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteTask(task)
+                    deletingTask = null
+                }, enabled = !state.isSaving) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingTask = null }) { Text("Cancel") }
+            }
+        )
     }
 }
 
@@ -180,7 +197,7 @@ private fun EditTaskDialog(
     task: ProjectTask,
     enabled: Boolean,
     onDismiss: () -> Unit,
-    onSave: (String, String, ProjectTaskPriority, String) -> Unit
+    onSave: (String, String, ProjectTaskPriority, Long?) -> Unit
 ) {
     var title by rememberSaveable(task.id) { mutableStateOf(task.title) }
     var description by rememberSaveable(task.id) { mutableStateOf(task.description.orEmpty()) }
@@ -191,6 +208,7 @@ private fun EditTaskDialog(
         }.orEmpty())
     }
     var menuExpanded by remember { mutableStateOf(false) }
+    var dateError by rememberSaveable(task.id) { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit task") },
@@ -198,7 +216,14 @@ private fun EditTaskDialog(
             Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true)
                 OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Details") }, minLines = 2)
-                OutlinedTextField(value = dueDate, onValueChange = { dueDate = it }, label = { Text("Due date (YYYY-MM-DD)") }, singleLine = true)
+                OutlinedTextField(
+                    value = dueDate,
+                    onValueChange = { dueDate = it; dateError = null },
+                    label = { Text("Due date (YYYY-MM-DD, optional)") },
+                    singleLine = true,
+                    isError = dateError != null,
+                    supportingText = { dateError?.let { Text(it) } }
+                )
                 TextButton(onClick = { menuExpanded = true }) { Text("Priority: " + priority.name.lowercase()) }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     ProjectTaskPriority.entries.forEach { option ->
@@ -207,7 +232,19 @@ private fun EditTaskDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(title, description, priority, dueDate) }, enabled = enabled && title.isNotBlank()) { Text("Save") } },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val dueAt = parseDueDate(dueDate)
+                    if (dueDate.isNotBlank() && dueAt == null) {
+                        dateError = "Enter a valid date in YYYY-MM-DD format."
+                    } else {
+                        onSave(title, description, priority, dueAt)
+                    }
+                },
+                enabled = enabled && title.isNotBlank()
+            ) { Text("Save") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
