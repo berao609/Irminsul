@@ -69,6 +69,7 @@ class AssistantChatViewModelTest {
         advanceUntilIdle()
 
         assertTrue(service.lastIncludeMemory)
+        assertFalse(viewModel.uiState.value.includeRelevantLocalMemory)
         assertEquals("What did I decide?", (service.lastMessages.single() as AssistantConversationMessage.User).text)
     }
 
