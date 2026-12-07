@@ -9,11 +9,18 @@ import androidx.compose.ui.test.performTextInput
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationService
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
+import com.irminsul.codex.domain.assistant.AssistantToolCall
+import com.irminsul.codex.domain.assistant.AssistantToolConfirmation
+import com.irminsul.codex.domain.assistant.AssistantToolDispatchResult
+import com.irminsul.codex.domain.assistant.AssistantToolDispatchStatus
+import com.irminsul.codex.domain.assistant.AssistantToolExecutionTrace
+import com.irminsul.codex.domain.model.StructuredData
 import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.time.Instant
 
 class AssistantScreenTest {
     @get:Rule
@@ -84,6 +91,79 @@ class AssistantScreenTest {
         composeRule.onNodeWithText("Tool activity").fetchSemanticsNode()
         composeRule.onNodeWithText("memory.search · success: Found 2 matching records.").fetchSemanticsNode()
         composeRule.onNodeWithText("The decision was to keep local-first storage.").fetchSemanticsNode()
+    }
+
+    @Test
+    fun consequentialActionRequiresVisibleApprovalAndCanBeDenied() {
+        val call = AssistantToolCall(
+            callId = "delete-1",
+            toolId = "memory.delete",
+            arguments = StructuredData.ObjectValue(
+                mapOf("recordId" to StructuredData.StringValue("record-1"))
+            )
+        )
+        var capturedConfirmation: AssistantToolConfirmation? = null
+        val service = object : AssistantConversationService {
+            override suspend fun send(
+                messages: List<AssistantConversationMessage>,
+                includeRelevantLocalMemory: Boolean
+            ) = AssistantConversationResult.Success(
+                listOf(AssistantConversationMessage.Assistant("Unexpected fallback."))
+            )
+
+            override suspend fun sendWithConfirmation(
+                messages: List<AssistantConversationMessage>,
+                includeRelevantLocalMemory: Boolean,
+                confirmationProvider: suspend (
+                    call: AssistantToolCall,
+                    preview: AssistantToolDispatchResult
+                ) -> AssistantToolConfirmation
+            ): AssistantConversationResult {
+                capturedConfirmation = confirmationProvider(
+                    call,
+                    AssistantToolDispatchResult(
+                        status = AssistantToolDispatchStatus.CONFIRMATION_REQUIRED,
+                        message = "Review and confirm this action before it can run.",
+                        trace = AssistantToolExecutionTrace(
+                            callId = call.callId,
+                            toolId = call.toolId,
+                            status = AssistantToolDispatchStatus.CONFIRMATION_REQUIRED,
+                            completedAt = Instant.parse("2026-12-07T00:00:00Z")
+                        ),
+                        confirmationSummary = "Permanently delete the selected memory record."
+                    )
+                )
+                return AssistantConversationResult.Success(
+                    listOf(AssistantConversationMessage.Assistant("The action was not approved."))
+                )
+            }
+        }
+        val viewModel = AssistantChatViewModel(service)
+
+        composeRule.setContent {
+            MaterialTheme {
+                AssistantScreen(viewModel)
+            }
+        }
+
+        composeRule.onNode(hasSetTextAction()).performTextInput("Delete this note")
+        composeRule.onNodeWithText("Send").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            viewModel.uiState.value.pendingToolConfirmation != null
+        }
+
+        composeRule.onNodeWithText("Approve assistant action?").fetchSemanticsNode()
+        composeRule.onNodeWithText("Permanently delete the selected memory record.").fetchSemanticsNode()
+        composeRule.onNodeWithText("Deny").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            !viewModel.uiState.value.isSending && capturedConfirmation != null
+        }
+        assertEquals(
+            AssistantToolConfirmation.Denied(call.callId, call.arguments),
+            capturedConfirmation
+        )
+        composeRule.onNodeWithText("The action was not approved.").fetchSemanticsNode()
     }
 
     private class FakeConversationService : AssistantConversationService {

@@ -230,6 +230,109 @@ class AssistantAgentOrchestratorTest {
     }
 
     @Test
+    fun missingConfirmationProviderFailsClosedWithoutExecutingConsequentialTool() = runTest {
+        val call = toolCall("call-no-approval")
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                AssistantTransportFinishReason.TOOL_CALLS
+            ),
+            success(
+                AssistantConversationMessage.Assistant(text = "The action was not approved."),
+                AssistantTransportFinishReason.COMPLETED
+            )
+        )
+        var executions = 0
+        val dispatcher = AssistantToolDispatcher(
+            AssistantToolRegistry(
+                listOf(
+                    AssistantToolRegistration(
+                        toolDefinition(AssistantToolRisk.DESTRUCTIVE),
+                        object : AssistantToolHandler {
+                            override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                                AssistantToolStateValidation.Valid
+                            override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
+                                "Delete the selected record."
+                            override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                                executions++
+                                return AssistantToolExecutionOutcome.Success("deleted")
+                            }
+                        }
+                    )
+                )
+            )
+        )
+
+        val result = AssistantAgentOrchestrator(transport, dispatcher, allowedAuthorizer())
+            .run(
+                AssistantAgentRequest(
+                    userMessage = "Delete the record.",
+                    actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true)
+                )
+            )
+
+        assertTrue(result is AssistantAgentOutcome.Completed)
+        assertEquals(0, executions)
+        val toolResult = transport.requests[1].messages.last() as AssistantConversationMessage.ToolResult
+        assertEquals(AssistantToolDispatchStatus.CONFIRMATION_REQUIRED, toolResult.outcome.status)
+    }
+
+    @Test
+    fun authorizationIsRecheckedAfterApprovalAndCanStillBlockExecution() = runTest {
+        val call = toolCall("call-revoked")
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                AssistantTransportFinishReason.TOOL_CALLS
+            )
+        )
+        var authorizationChecks = 0
+        var executions = 0
+        val authorizer = AssistantExecutionAuthorizer {
+            authorizationChecks++
+            if (authorizationChecks <= 2) {
+                AssistantExecutionAuthorization.Allowed
+            } else {
+                AssistantExecutionAuthorization.Blocked(AssistantExecutionBlockReason.CONSENT_REQUIRED)
+            }
+        }
+        val dispatcher = AssistantToolDispatcher(
+            AssistantToolRegistry(
+                listOf(
+                    AssistantToolRegistration(
+                        toolDefinition(AssistantToolRisk.CONSEQUENTIAL),
+                        object : AssistantToolHandler {
+                            override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                                AssistantToolStateValidation.Valid
+                            override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
+                                "Publish the selected update."
+                            override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                                executions++
+                                return AssistantToolExecutionOutcome.Success("published")
+                            }
+                        }
+                    )
+                )
+            )
+        )
+
+        val result = AssistantAgentOrchestrator(transport, dispatcher, authorizer).run(
+            AssistantAgentRequest(
+                userMessage = "Publish the update.",
+                actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true)
+            )
+        ) { approvedCall, preview ->
+            assertEquals(AssistantToolDispatchStatus.CONFIRMATION_REQUIRED, preview.status)
+            AssistantToolConfirmation.Approved(approvedCall.callId, approvedCall.arguments)
+        }
+
+        assertTrue(result is AssistantAgentOutcome.Blocked)
+        assertEquals(AssistantExecutionBlockReason.CONSENT_REQUIRED, (result as AssistantAgentOutcome.Blocked).reason)
+        assertEquals(3, authorizationChecks)
+        assertEquals(0, executions)
+    }
+
+    @Test
     fun transportCancellationPropagates() = runTest {
         val transport = object : AssistantTransport {
             override suspend fun send(request: AssistantTransportRequest): AssistantTransportResult {

@@ -4,6 +4,10 @@ import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationService
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.AssistantToolCall
+import com.irminsul.codex.domain.assistant.AssistantToolConfirmation
+import com.irminsul.codex.domain.assistant.AssistantToolDispatchResult
+import com.irminsul.codex.domain.assistant.AssistantToolDispatchStatus
+import com.irminsul.codex.domain.assistant.AssistantToolExecutionTrace
 import com.irminsul.codex.domain.assistant.AssistantTransportRequest
 import com.irminsul.codex.domain.model.StructuredData
 import kotlinx.coroutines.Dispatchers
@@ -11,6 +15,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -20,6 +25,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AssistantChatViewModelTest {
@@ -109,6 +115,79 @@ class AssistantChatViewModelTest {
     }
 
     @Test
+    fun consequentialToolWaitsForExactUserApprovalBeforeContinuing() = runTest(dispatcher) {
+        val call = AssistantToolCall(
+            callId = "delete-note-1",
+            toolId = "memory.delete",
+            arguments = StructuredData.ObjectValue(
+                mapOf("recordId" to StructuredData.StringValue("record-7"))
+            )
+        )
+        service.confirmationCall = call
+        service.confirmationPreview = AssistantToolDispatchResult(
+            status = AssistantToolDispatchStatus.CONFIRMATION_REQUIRED,
+            message = "Review and confirm this action before it can run.",
+            trace = AssistantToolExecutionTrace(
+                callId = call.callId,
+                toolId = call.toolId,
+                status = AssistantToolDispatchStatus.CONFIRMATION_REQUIRED,
+                completedAt = Instant.parse("2026-12-07T00:00:00Z")
+            ),
+            confirmationSummary = "Permanently delete the selected memory record."
+        )
+
+        viewModel.updateDraft("Delete that note")
+        viewModel.send()
+        runCurrent()
+
+        assertTrue(viewModel.uiState.value.isSending)
+        assertEquals("memory.delete", viewModel.uiState.value.pendingToolConfirmation?.toolId)
+        assertEquals(
+            "Permanently delete the selected memory record.",
+            viewModel.uiState.value.pendingToolConfirmation?.summary
+        )
+        assertEquals(null, service.lastConfirmation)
+
+        viewModel.respondToToolConfirmation(approved = true)
+        advanceUntilIdle()
+
+        assertEquals(AssistantToolConfirmation.Approved(call.callId, call.arguments), service.lastConfirmation)
+        assertEquals(null, viewModel.uiState.value.pendingToolConfirmation)
+        assertFalse(viewModel.uiState.value.isSending)
+    }
+
+    @Test
+    fun denyingConsequentialToolPassesExactDenialAndDoesNotApproveIt() = runTest(dispatcher) {
+        val call = AssistantToolCall(
+            callId = "publish-1",
+            toolId = "project.publish",
+            arguments = StructuredData.ObjectValue(emptyMap())
+        )
+        service.confirmationCall = call
+        service.confirmationPreview = AssistantToolDispatchResult(
+            status = AssistantToolDispatchStatus.CONFIRMATION_REQUIRED,
+            message = "Review and confirm this action before it can run.",
+            trace = AssistantToolExecutionTrace(
+                callId = call.callId,
+                toolId = call.toolId,
+                status = AssistantToolDispatchStatus.CONFIRMATION_REQUIRED,
+                completedAt = Instant.parse("2026-12-07T00:00:00Z")
+            ),
+            confirmationSummary = "Publish the project update."
+        )
+
+        viewModel.updateDraft("Publish it")
+        viewModel.send()
+        runCurrent()
+        viewModel.respondToToolConfirmation(approved = false)
+        advanceUntilIdle()
+
+        assertEquals(AssistantToolConfirmation.Denied(call.callId, call.arguments), service.lastConfirmation)
+        assertEquals(null, viewModel.uiState.value.pendingToolConfirmation)
+        assertFalse(viewModel.uiState.value.isSending)
+    }
+
+    @Test
     fun messageHistoryIsBoundedToTransportLimit() = runTest(dispatcher) {
         repeat(AssistantTransportRequest.MAX_MESSAGES + 3) { index ->
             viewModel.updateDraft("Message $index")
@@ -126,6 +205,26 @@ class AssistantChatViewModelTest {
         var result: AssistantConversationResult = AssistantConversationResult.Success(
             listOf(AssistantConversationMessage.Assistant("Hello. How can I help?"))
         )
+        var confirmationCall: AssistantToolCall? = null
+        var confirmationPreview: AssistantToolDispatchResult? = null
+        var lastConfirmation: AssistantToolConfirmation? = null
+
+        override suspend fun sendWithConfirmation(
+            messages: List<AssistantConversationMessage>,
+            includeRelevantLocalMemory: Boolean,
+            confirmationProvider: suspend (
+                call: AssistantToolCall,
+                preview: AssistantToolDispatchResult
+            ) -> AssistantToolConfirmation
+        ): AssistantConversationResult {
+            lastMessages = messages
+            lastIncludeMemory = includeRelevantLocalMemory
+            val call = confirmationCall
+            if (call != null) {
+                lastConfirmation = confirmationProvider(call, requireNotNull(confirmationPreview))
+            }
+            return result
+        }
 
         override suspend fun send(
             messages: List<AssistantConversationMessage>,

@@ -15,6 +15,9 @@ import com.irminsul.codex.domain.assistant.AssistantContextSourceKind
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.AssistantConversationService
+import com.irminsul.codex.domain.assistant.AssistantToolCall
+import com.irminsul.codex.domain.assistant.AssistantToolConfirmation
+import com.irminsul.codex.domain.assistant.AssistantToolDispatchResult
 import com.irminsul.codex.domain.assistant.AssistantExecutionAuthorization
 import com.irminsul.codex.domain.assistant.AssistantExecutionAuthorizer
 import com.irminsul.codex.domain.assistant.AssistantExecutionBlockReason
@@ -84,6 +87,18 @@ class AssistantConversationServiceImpl(
     override suspend fun send(
         messages: List<AssistantConversationMessage>,
         includeRelevantLocalMemory: Boolean
+    ): AssistantConversationResult = sendWithConfirmation(
+        messages,
+        includeRelevantLocalMemory
+    ) { _, _ -> AssistantToolConfirmation.NotProvided }
+
+    override suspend fun sendWithConfirmation(
+        messages: List<AssistantConversationMessage>,
+        includeRelevantLocalMemory: Boolean,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
     ): AssistantConversationResult {
         val latestMessage = messages.lastOrNull()
         if (messages.isEmpty() || messages.size > AssistantTransportRequest.MAX_MESSAGES ||
@@ -156,7 +171,8 @@ class AssistantConversationServiceImpl(
                         history = providerHistory,
                         latestMessage = latestMessage,
                         context = context,
-                        records = recentRecords
+                        records = recentRecords,
+                        confirmationProvider = confirmationProvider
                     )
                 }
             }
@@ -208,7 +224,11 @@ class AssistantConversationServiceImpl(
         history: List<AssistantConversationMessage>,
         latestMessage: AssistantConversationMessage.User,
         context: AssistantContextEnvelope,
-        records: List<MemoryRecord>
+        records: List<MemoryRecord>,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
     ): AssistantConversationResult {
         val definition = AssistantToolDefinition(
             id = MEMORY_SEARCH_TOOL_ID,
@@ -275,7 +295,8 @@ class AssistantConversationServiceImpl(
                     context = context,
                     actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
                     maxToolCalls = MAX_TOOL_CALLS
-                )
+                ),
+                confirmationProvider = confirmationProvider
             )
         ) {
             is AssistantAgentOutcome.Completed ->

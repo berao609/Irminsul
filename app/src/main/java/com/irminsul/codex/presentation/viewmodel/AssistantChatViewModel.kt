@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.assistant.AssistantConversationService
+import com.irminsul.codex.domain.assistant.AssistantToolCall
+import com.irminsul.codex.domain.assistant.AssistantToolConfirmation
+import com.irminsul.codex.domain.assistant.AssistantToolDispatchResult
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.AssistantTransportRequest
 import com.irminsul.codex.domain.assistant.StoredAssistantConversation
@@ -13,6 +16,7 @@ import com.irminsul.codex.domain.assistant.StoredAssistantMessage
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageRole
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,7 +34,13 @@ data class AssistantChatUiState(
     val conversationId: String? = null,
     val conversations: List<StoredAssistantConversation> = emptyList(),
     val isLoadingHistory: Boolean = false,
-    val isHistoryEnabled: Boolean = false
+    val isHistoryEnabled: Boolean = false,
+    val pendingToolConfirmation: AssistantToolConfirmationPrompt? = null
+)
+
+data class AssistantToolConfirmationPrompt(
+    val toolId: String,
+    val summary: String
 )
 
 /** Owns conversation state, persists turns, and prevents concurrent or unbounded provider requests. */
@@ -42,6 +52,13 @@ class AssistantChatViewModel(
         AssistantChatUiState(isHistoryEnabled = conversationRepository != null)
     )
     val uiState: StateFlow<AssistantChatUiState> = _uiState.asStateFlow()
+
+    private data class PendingToolConfirmation(
+        val call: AssistantToolCall,
+        val result: CompletableDeferred<AssistantToolConfirmation>
+    )
+
+    private var pendingToolConfirmation: PendingToolConfirmation? = null
 
     init {
         refreshConversations()
@@ -190,7 +207,11 @@ class AssistantChatViewModel(
                     )
                 }
 
-                when (val result = conversationService.send(messages, current.includeRelevantLocalMemory)) {
+                when (val result = conversationService.sendWithConfirmation(
+                    messages,
+                    current.includeRelevantLocalMemory,
+                    ::awaitToolConfirmation
+                )) {
                     is AssistantConversationResult.Failure -> {
                         activeConversationId?.let { id ->
                             repository?.finishTurn(
@@ -261,10 +282,51 @@ class AssistantChatViewModel(
                     it.copy(error = "The assistant request could not be completed. Your message remains visible here, but its saved status may be uncertain.")
                 }
             } finally {
-                _uiState.update { it.copy(isSending = false) }
+                pendingToolConfirmation?.result?.cancel()
+                pendingToolConfirmation = null
+                _uiState.update { it.copy(isSending = false, pendingToolConfirmation = null) }
                 refreshConversations()
             }
         }
+    }
+
+    private suspend fun awaitToolConfirmation(
+        call: AssistantToolCall,
+        preview: AssistantToolDispatchResult
+    ): AssistantToolConfirmation {
+        val summary = preview.confirmationSummary
+            ?.takeIf(String::isNotBlank)
+            ?: return AssistantToolConfirmation.NotProvided
+        val deferred = CompletableDeferred<AssistantToolConfirmation>()
+        val pending = PendingToolConfirmation(call, deferred)
+        pendingToolConfirmation = pending
+        _uiState.update {
+            it.copy(
+                pendingToolConfirmation = AssistantToolConfirmationPrompt(
+                    toolId = call.toolId,
+                    summary = summary
+                )
+            )
+        }
+        return try {
+            deferred.await()
+        } finally {
+            if (pendingToolConfirmation === pending) {
+                pendingToolConfirmation = null
+                _uiState.update { it.copy(pendingToolConfirmation = null) }
+            }
+        }
+    }
+
+    /** Resolves only the exact tool call currently displayed for approval. */
+    fun respondToToolConfirmation(approved: Boolean) {
+        val pending = pendingToolConfirmation ?: return
+        val confirmation = if (approved) {
+            AssistantToolConfirmation.Approved(pending.call.callId, pending.call.arguments)
+        } else {
+            AssistantToolConfirmation.Denied(pending.call.callId, pending.call.arguments)
+        }
+        pending.result.complete(confirmation)
     }
 
     private fun appendConversationMessages(messages: List<AssistantConversationMessage>) {
