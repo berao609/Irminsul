@@ -37,9 +37,11 @@ data class AgentRun(
     init {
         require(id.isNotBlank() && agentId.isNotBlank())
         require(prompt.isNotBlank() && prompt.length <= MAX_PROMPT_CHARS)
-        require(result == null || result.isNotBlank())
+        require(result == null || (result.isNotBlank() && result.length <= MAX_RESULT_CHARS))
         require(createdAtEpochMillis >= 0)
         require(startedAtEpochMillis == null || startedAtEpochMillis >= createdAtEpochMillis)
+        require(status != AgentRunStatus.RUNNING || startedAtEpochMillis != null)
+        require(status != AgentRunStatus.QUEUED || startedAtEpochMillis == null)
         require(finishedAtEpochMillis == null || finishedAtEpochMillis >= (startedAtEpochMillis ?: createdAtEpochMillis))
         require((status == AgentRunStatus.COMPLETED || status == AgentRunStatus.FAILED) == (finishedAtEpochMillis != null))
     }
