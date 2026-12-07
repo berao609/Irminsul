@@ -45,7 +45,6 @@ import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
 import com.irminsul.codex.domain.knowledge.KnowledgeEntity
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationship
-import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipStatus
 import com.irminsul.codex.domain.model.StructuredData
 import kotlinx.coroutines.CancellationException
 import java.time.Clock
@@ -485,9 +484,14 @@ class AssistantConversationServiceImpl(
             val selectedIds = matches.mapTo(linkedSetOf()) { it.id }
             val recentEdges = repository.recentRelationships(KNOWLEDGE_SCAN_LIMIT)
             relationships = recentEdges.filter { edge ->
-                edge.fromEntityId in selectedIds && edge.toEntityId in selectedIds
+                edge.fromEntityId in selectedIds || edge.toEntityId in selectedIds
             }.take(KNOWLEDGE_RELATIONSHIP_LIMIT)
-            entities = matches
+            val relatedIds = relationships.flatMapTo(linkedSetOf()) { edge ->
+                listOf(edge.fromEntityId, edge.toEntityId)
+            }
+            val relatedEntities = recent.filter { it.id in relatedIds && it.id !in selectedIds }
+                .take((KNOWLEDGE_RESULT_LIMIT * 2) - matches.size)
+            entities = matches + relatedEntities
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -523,7 +527,7 @@ class AssistantConversationServiceImpl(
             "name" to StructuredData.StringValue(entity.name.take(MAX_RECORD_CHARS)),
             "description" to (entity.description?.take(MAX_RECORD_CHARS)?.let { StructuredData.StringValue(it) } ?: StructuredData.NullValue),
             "source_type" to StructuredData.StringValue(entity.provenance.sourceType.name),
-            "source_id" to (entity.provenance.sourceId?.let(StructuredData::StringValue) ?: StructuredData.NullValue),
+            "source_id" to (entity.provenance.sourceId?.let { StructuredData.StringValue(it) } ?: StructuredData.NullValue),
             "captured_at_epoch_ms" to StructuredData.NumberValue(entity.provenance.capturedAtEpochMillis.toString()),
             "confidence" to (entity.provenance.confidence?.let { StructuredData.NumberValue(it.toString()) } ?: StructuredData.NullValue)
         )
@@ -537,7 +541,7 @@ class AssistantConversationServiceImpl(
             "type" to StructuredData.StringValue(edge.type.name),
             "status" to StructuredData.StringValue(edge.status.name),
             "source_type" to StructuredData.StringValue(edge.provenance.sourceType.name),
-            "source_id" to (edge.provenance.sourceId?.let(StructuredData::StringValue) ?: StructuredData.NullValue),
+            "source_id" to (edge.provenance.sourceId?.let { StructuredData.StringValue(it) } ?: StructuredData.NullValue),
             "recorded_at_epoch_ms" to StructuredData.NumberValue(edge.recordedAtEpochMillis.toString()),
             "valid_from_epoch_ms" to StructuredData.NumberValue(edge.validFromEpochMillis.toString()),
             "valid_until_epoch_ms" to (edge.validUntilEpochMillis?.let { StructuredData.NumberValue(it.toString()) } ?: StructuredData.NullValue)
