@@ -74,6 +74,7 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
                 Work read-only. Do not claim to have changed external state or performed actions.
                 State uncertainty and any limitations clearly.
             """.trimIndent()
+            require(completePrompt.length <= MAX_REMOTE_PROMPT_CHARS) { "Combined agent instructions and task exceed the 8,000-character service limit." }
             repository.createAutomation(cleanName, agent.id, completePrompt, intervalMinutes, true)
             reload()
         }
@@ -110,9 +111,11 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
     }
 
     private fun mutate(successMessage: String, block: suspend () -> Unit) {
-        val current = _uiState.value
-        if (current.isSaving) return
-        _uiState.value = current.copy(isSaving = true, error = null, message = null)
+        while (true) {
+            val current = _uiState.value
+            if (current.isSaving) return
+            if (_uiState.compareAndSet(current, current.copy(isSaving = true, error = null, message = null))) break
+        }
         viewModelScope.launch {
             try {
                 block()
@@ -133,6 +136,8 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
         val runs = if (connection.paired) repository.listRuns() else emptyList()
         _uiState.update { it.copy(connection = connection, automations = automations, runs = runs) }
     }
+
+    private companion object { const val MAX_REMOTE_PROMPT_CHARS = 8_000 }
 
     class Factory(private val repository: AutomationRepository) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
