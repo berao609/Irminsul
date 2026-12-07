@@ -278,7 +278,7 @@ class AssistantChatViewModel(
                 }
                 updateLastMessageState(StoredAssistantMessageState.FAILED)
                 _uiState.update {
-                    it.copy(error = "The assistant request failed. Your message remains in this conversation when local storage is available.")
+                    it.copy(error = "The assistant request could not be completed. Your message remains visible here, but its saved status may be uncertain.")
                 }
             } finally {
                 _uiState.update { it.copy(isSending = false) }
