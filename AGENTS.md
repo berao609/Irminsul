@@ -104,6 +104,8 @@ AGENTS.md defines engineering rules. docs/SPECS.md defines product and architect
 
 ## 9. Android UI and accessibility
 
+- Before every UI implementation or review, consult UI/UX Pro Max and its relevant UX and stack-specific references. Cross-check native Android Material Design 3 and Jetpack Compose guidance, plus relevant product references. Apply the guidance to the current product and screen; user decisions and this specification remain authoritative. Do not rely on memory or generic visual taste as a substitute for reference review.
+
 - Compose screens render observable state and emit user actions. Keep business rules, persistence, network calls, and AI orchestration outside Composables.
 - Use semantic controls, meaningful content descriptions, adequate touch targets (normally at least 48dp), and clear focus behavior.
 - Provide loading, empty, stale, offline, and failure states where relevant.
