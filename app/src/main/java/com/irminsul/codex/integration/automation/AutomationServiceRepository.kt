@@ -95,6 +95,12 @@ class AutomationServiceRepository(
         run(execute(authenticated("/v1/runs/" + path(id) + "/cancel", method = "POST")))
     }
 
+    override suspend fun decideApproval(id: String, digest: String, approved: Boolean) = withContext(Dispatchers.IO) {
+        run(execute(authenticated("/v1/runs/" + path(id) + "/approval", jsonObject(
+            "action_digest" to digest, "approved" to approved
+        ), "POST")))
+    }
+
     private fun authenticated(path: String, payload: JSONObject? = null, method: String = "GET"): Request {
         val base = store.baseUrl() ?: throw IllegalStateException("Pair this device with an automation service first.")
         val token = store.accessToken() ?: throw IllegalStateException("This device is not paired.")
