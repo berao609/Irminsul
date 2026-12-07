@@ -43,6 +43,24 @@ class AutomationServiceRepositoryTest {
         assertFalse(credentials.tokenValue!!.contains("one-time-pairing-secret"))
     }
 
+    @Test fun pairingFailureDoesNotExposeServerResponseBody() {
+        server.enqueue(MockResponse().setResponseCode(401).setBody("private pairing configuration"))
+        val error = assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.pair(server.url("/").toString(), "incorrect-token") }
+        }
+        assertFalse(error.message.orEmpty().contains("private pairing configuration"))
+    }
+
+    @Test fun rejectsOversizedChunkedResponses() {
+        credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
+        credentials.tokenValue = "stored-device-token"
+        server.enqueue(MockResponse().setChunkedBody("x".repeat(1_048_577), 8192))
+        val error = assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.listRuns() }
+        }
+        assertTrue(error.message.orEmpty().contains("too large"))
+    }
+
     @Test fun listsSchedulesWithDeviceBearerAuthentication() = runBlocking {
         credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
         credentials.tokenValue = "stored-device-token"
