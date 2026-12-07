@@ -6,9 +6,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -17,15 +21,22 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
+import com.irminsul.codex.domain.assistant.StoredAssistantConversation
+import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
 import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
 
 @Composable
@@ -35,6 +46,7 @@ fun AssistantScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    var conversationPendingDeletion by remember { mutableStateOf<StoredAssistantConversation?>(null) }
 
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.lastIndex)
@@ -52,6 +64,62 @@ fun AssistantScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (state.isHistoryEnabled) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Conversations", style = MaterialTheme.typography.labelLarge)
+                TextButton(
+                    onClick = viewModel::startNewConversation,
+                    enabled = !state.isSending && !state.isLoadingHistory
+                ) { Text("New chat") }
+            }
+            if (state.conversations.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(state.conversations, key = { it.id }) { conversation ->
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (conversation.id == state.conversationId) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else MaterialTheme.colorScheme.surfaceContainer
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                TextButton(
+                                    onClick = { viewModel.openConversation(conversation.id) },
+                                    modifier = Modifier.widthIn(max = 180.dp),
+                                    enabled = !state.isSending && !state.isLoadingHistory
+                                ) {
+                                    Text(
+                                        conversation.title,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.End) {
+                                    TextButton(
+                                        onClick = { conversationPendingDeletion = conversation },
+                                        enabled = !state.isSending && !state.isLoadingHistory
+                                    ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    if (state.isLoadingHistory) "Loading saved conversations…" else "No saved conversations yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(
                 checked = state.includeRelevantLocalMemory,
@@ -80,7 +148,11 @@ fun AssistantScreen(
                 ) {
                     Text("Start a conversation", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Your messages stay in this screen's memory for now. Conversation history is not yet saved.",
+                        if (state.isHistoryEnabled) {
+                            "Conversations are encrypted and saved on this device. You can delete them at any time."
+                        } else {
+                            "Your messages stay in this screen's memory for now. Conversation history is not yet saved."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -92,17 +164,24 @@ fun AssistantScreen(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                itemsIndexed(state.messages) { _, message ->
+                itemsIndexed(state.messages) { index, message ->
+                    val status = when (state.messageStates.getOrNull(index)) {
+                        StoredAssistantMessageState.PENDING -> "Sending"
+                        StoredAssistantMessageState.FAILED -> "Turn failed"
+                        else -> null
+                    }
                     when (message) {
                         is AssistantConversationMessage.User -> MessageCard(
                             label = "You",
                             content = message.text,
-                            isUser = true
+                            isUser = true,
+                            statusLabel = status
                         )
                         is AssistantConversationMessage.Assistant -> MessageCard(
                             label = "Irminsul",
                             content = message.text.ifBlank { "The provider returned an action proposal that this chat cannot execute." },
-                            isUser = false
+                            isUser = false,
+                            statusLabel = status
                         )
                         is AssistantConversationMessage.ToolResult -> MessageCard(
                             label = "Tool result",
@@ -135,7 +214,7 @@ fun AssistantScreen(
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Message") },
             placeholder = { Text("Ask Irminsul…") },
-            enabled = !state.isSending,
+            enabled = !state.isSending && !state.isLoadingHistory,
             minLines = 1,
             maxLines = 5
         )
@@ -145,16 +224,40 @@ fun AssistantScreen(
         ) {
             Button(
                 onClick = viewModel::send,
-                enabled = !state.isSending && state.draft.isNotBlank()
+                enabled = !state.isSending && !state.isLoadingHistory && state.draft.isNotBlank()
             ) {
                 Text(if (state.isSending) "Sending…" else "Send")
             }
         }
     }
+
+    conversationPendingDeletion?.let { conversation ->
+        AlertDialog(
+            onDismissRequest = { conversationPendingDeletion = null },
+            title = { Text("Delete conversation?") },
+            text = { Text("This removes the conversation and its messages from Irminsul on this device. This cannot be undone from the app.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteConversation(conversation.id)
+                        conversationPendingDeletion = null
+                    }
+                ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { conversationPendingDeletion = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @Composable
-private fun MessageCard(label: String, content: String, isUser: Boolean) {
+private fun MessageCard(
+    label: String,
+    content: String,
+    isUser: Boolean,
+    statusLabel: String? = null
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -168,6 +271,13 @@ private fun MessageCard(label: String, content: String, isUser: Boolean) {
         ) {
             Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             Text(content, style = MaterialTheme.typography.bodyMedium)
+            statusLabel?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         }
     }
 }
