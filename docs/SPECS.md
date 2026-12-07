@@ -123,6 +123,8 @@ Settings remains a secondary destination for providers, integrations, privacy, b
 
 All substantial UI work follows [docs/UI_UX_REFERENCE_GUIDE.md](UI_UX_REFERENCE_GUIDE.md). Use official Material Design 3, Android, and Jetpack Compose guidance as the platform authority; use Google's Now in Android and official Compose samples for source-level implementation patterns; and consult UI/UX Pro Max for design-system, visual, UX, accessibility, and Compose-specific recommendations. Compare relevant references before redesigning a screen, adapt rather than copy, and verify the rendered result in addition to automated tests. Keep Irminsul's explicit constraints: native Compose, focused layouts, no unnecessary persistent chrome, and no oversized or redundant navigation bars.
 
+The first baseline review and applied changes are recorded in [docs/UI_UX_AUDIT.md](UI_UX_AUDIT.md). The audit records findings, implementation scope, contrast checks, and remaining device-level acceptance.
+
 ## 6. Backend and deployment
 
 ### 6.1 Hybrid backend
