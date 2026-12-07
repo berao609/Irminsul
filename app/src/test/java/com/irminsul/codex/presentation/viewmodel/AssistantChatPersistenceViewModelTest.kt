@@ -177,6 +177,30 @@ class AssistantChatPersistenceViewModelTest {
             return updated
         }
 
+
+        override suspend fun completeTurn(
+            conversationId: String,
+            userMessageId: String,
+            assistantMessage: StoredAssistantMessage
+        ): StoredAssistantConversationDetail {
+            val current = requireNotNull(conversations[conversationId])
+            val messages = current.messages.map {
+                if (it.id == userMessageId) it.copy(state = StoredAssistantMessageState.COMPLETE) else it
+            } + assistantMessage
+            val updated = current.copy(
+                conversation = current.conversation.copy(
+                    updatedAtEpochMillis = maxOf(
+                        current.conversation.updatedAtEpochMillis,
+                        assistantMessage.createdAtEpochMillis
+                    ),
+                    messageCount = messages.size
+                ),
+                messages = messages
+            )
+            conversations[conversationId] = updated
+            return updated
+        }
+
         override suspend fun list() = conversations.values.map { it.conversation }
 
         override suspend fun get(conversationId: String) = conversations[conversationId]
