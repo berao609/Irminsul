@@ -144,6 +144,33 @@ fun AssistantScreen(
             }
         }
 
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = state.includeRelevantKnowledge,
+                    enabled = !state.isSending,
+                    role = Role.Checkbox,
+                    onValueChange = viewModel::setIncludeRelevantKnowledge
+                )
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(
+                checked = state.includeRelevantKnowledge,
+                onCheckedChange = null,
+                enabled = !state.isSending
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Allow knowledge graph access for this turn", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Shares up to five matching local knowledge entries and related relationships, with provenance and status labels, with your selected provider for this turn only. This is separate from local memory access.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
         if (state.messages.isEmpty()) {
             Card(
                 modifier = Modifier.weight(1f).fillMaxWidth(),

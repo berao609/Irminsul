@@ -28,6 +28,7 @@ enum class AssistantContextDataState {
 enum class AssistantContextSourceKind {
     APP_STATE,
     LOCAL_MEMORY,
+    KNOWLEDGE_GRAPH,
     PROJECT_STORE,
     EXTERNAL_INTEGRATION,
     NONE

@@ -30,4 +30,19 @@ fun interface AssistantConversationService {
             preview: AssistantToolDispatchResult
         ) -> AssistantToolConfirmation
     ): AssistantConversationResult = send(messages, includeRelevantLocalMemory)
+
+    /** Knowledge-graph access is a separate, explicit per-turn consent from memory access. */
+    suspend fun sendWithConfirmation(
+        messages: List<AssistantConversationMessage>,
+        includeRelevantLocalMemory: Boolean,
+        includeRelevantKnowledge: Boolean,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
+    ): AssistantConversationResult = sendWithConfirmation(
+        messages,
+        includeRelevantLocalMemory,
+        confirmationProvider
+    )
 }

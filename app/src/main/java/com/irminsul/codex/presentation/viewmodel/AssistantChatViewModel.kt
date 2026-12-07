@@ -29,6 +29,7 @@ data class AssistantChatUiState(
     val messageStates: List<StoredAssistantMessageState?> = emptyList(),
     val draft: String = "",
     val includeRelevantLocalMemory: Boolean = false,
+    val includeRelevantKnowledge: Boolean = false,
     val isSending: Boolean = false,
     val error: String? = null,
     val conversationId: String? = null,
@@ -72,6 +73,10 @@ class AssistantChatViewModel(
         _uiState.update { it.copy(includeRelevantLocalMemory = enabled) }
     }
 
+    fun setIncludeRelevantKnowledge(enabled: Boolean) {
+        _uiState.update { it.copy(includeRelevantKnowledge = enabled) }
+    }
+
     fun refreshConversations() {
         val repository = conversationRepository ?: return
         viewModelScope.launch {
@@ -96,6 +101,7 @@ class AssistantChatViewModel(
                 messageStates = emptyList(),
                 draft = "",
                 includeRelevantLocalMemory = false,
+                includeRelevantKnowledge = false,
                 error = null,
                 conversationId = null
             )
@@ -133,6 +139,7 @@ class AssistantChatViewModel(
                         },
                         messageStates = detail.messages.map { it.state },
                         includeRelevantLocalMemory = false,
+                        includeRelevantKnowledge = false,
                         draft = "",
                         error = null
                     )
@@ -180,6 +187,7 @@ class AssistantChatViewModel(
                 } else null,
                 draft = "",
                 includeRelevantLocalMemory = false,
+                includeRelevantKnowledge = false,
                 isSending = true,
                 error = null
             )
@@ -210,6 +218,7 @@ class AssistantChatViewModel(
                 when (val result = conversationService.sendWithConfirmation(
                     messages,
                     current.includeRelevantLocalMemory,
+                    current.includeRelevantKnowledge,
                     ::awaitToolConfirmation
                 )) {
                     is AssistantConversationResult.Failure -> {

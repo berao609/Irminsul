@@ -17,6 +17,11 @@ import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.domain.memory.MemoryRepository
 import com.irminsul.codex.domain.memory.MemoryRevision
 import com.irminsul.codex.domain.memory.MemorySourceType
+import com.irminsul.codex.domain.knowledge.KnowledgeEntity
+import com.irminsul.codex.domain.knowledge.KnowledgeEntityType
+import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
+import com.irminsul.codex.domain.knowledge.KnowledgeProvenance
+import com.irminsul.codex.domain.knowledge.KnowledgeSourceType
 import com.irminsul.codex.domain.model.StructuredData
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -180,8 +185,72 @@ class AssistantConversationServiceImplTest {
         assertTrue(activity.any { it is AssistantConversationMessage.ToolResult })
         assertEquals("Grounded answer", (activity.last() as AssistantConversationMessage.Assistant).text)
     }
+    @Test
+    fun knowledgeGraphIsIncludedOnlyWithSeparatePerTurnConsent() = runTest {
+        var captured: AssistantTransportRequest? = null
+        var repositoryReads = 0
+        val knowledge = object : KnowledgeGraphRepository {
+            private val entity = KnowledgeEntity(
+                id = "project-irminsul",
+                type = KnowledgeEntityType.PROJECT,
+                name = "Irminsul project",
+                description = "Personal assistant development",
+                createdAtEpochMillis = 100,
+                updatedAtEpochMillis = 100,
+                provenance = KnowledgeProvenance(
+                    sourceType = KnowledgeSourceType.USER_CONFIRMED,
+                    sourceId = "user-capture",
+                    capturedAtEpochMillis = 100
+                )
+            )
+            override suspend fun createEntity(entity: KnowledgeEntity) = Unit
+            override suspend fun updateEntity(entity: KnowledgeEntity) = Unit
+            override suspend fun getEntity(id: String): KnowledgeEntity? = null
+            override suspend fun recentEntities(limit: Int): List<KnowledgeEntity> {
+                repositoryReads++
+                return listOf(entity).take(limit)
+            }
+            override suspend fun deleteEntity(id: String) = Unit
+            override suspend fun createRelationship(relationship: com.irminsul.codex.domain.knowledge.KnowledgeRelationship) = Unit
+            override suspend fun updateRelationship(relationship: com.irminsul.codex.domain.knowledge.KnowledgeRelationship) = Unit
+            override suspend fun getRelationship(id: String): com.irminsul.codex.domain.knowledge.KnowledgeRelationship? = null
+            override suspend fun relationshipsForEntity(entityId: String) = emptyList<com.irminsul.codex.domain.knowledge.KnowledgeRelationship>()
+            override suspend fun relationshipsBetween(fromEntityId: String, toEntityId: String) = emptyList<com.irminsul.codex.domain.knowledge.KnowledgeRelationship>()
+            override suspend fun recentRelationships(limit: Int) = emptyList<com.irminsul.codex.domain.knowledge.KnowledgeRelationship>()
+            override suspend fun deleteRelationship(id: String) = Unit
+        }
+        val service = createService(knowledgeGraphRepository = knowledge) { request ->
+            captured = request
+            success()
+        }
+
+        service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Tell me about Irminsul")),
+            includeRelevantLocalMemory = true,
+            includeRelevantKnowledge = false
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+        assertEquals(0, repositoryReads)
+        assertTrue(requireNotNull(captured).context!!.sections.any { it.section.name == "MEMORY" })
+        assertTrue(requireNotNull(captured).context!!.sections.none { it.section.name == "KNOWLEDGE" })
+
+        service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Tell me about Irminsul")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = true
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        val section = requireNotNull(captured).context!!.sections.single { it.section.name == "KNOWLEDGE" }
+        assertEquals("AVAILABLE", section.state.name)
+        val entries = section.payload!!.fields["entries"] as StructuredData.ArrayValue
+        val entry = entries.items.single() as StructuredData.ObjectValue
+        assertEquals("USER_CONFIRMED", (entry.fields["source_type"] as StructuredData.StringValue).value)
+        assertEquals(1, repositoryReads)
+        assertTrue(requireNotNull(captured).tools.isEmpty())
+    }
+
     private fun createService(
         memoryRepository: MemoryRepository = FakeMemoryRepository(),
+        knowledgeGraphRepository: KnowledgeGraphRepository? = null,
         transport: (AssistantTransportRequest) -> AssistantTransportResult
     ): AssistantConversationServiceImpl {
         val settings = FakeProviderSettings()
@@ -192,7 +261,7 @@ class AssistantConversationServiceImplTest {
                 transport(it)
             }
         }
-        return AssistantConversationServiceImpl(settings, credentials, memoryRepository, factory)
+        return AssistantConversationServiceImpl(settings, credentials, memoryRepository, factory, knowledgeGraphRepository = knowledgeGraphRepository)
     }
 
     private fun success() = AssistantTransportResult.Success(

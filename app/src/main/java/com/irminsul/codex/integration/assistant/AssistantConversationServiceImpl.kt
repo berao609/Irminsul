@@ -42,6 +42,9 @@ import com.irminsul.codex.domain.assistant.AssistantTransportRequest
 import com.irminsul.codex.domain.assistant.AssistantTransportResult
 import com.irminsul.codex.domain.memory.MemoryRepository
 import com.irminsul.codex.domain.memory.MemoryRecord
+import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
+import com.irminsul.codex.domain.knowledge.KnowledgeEntity
+import com.irminsul.codex.domain.knowledge.KnowledgeRelationship
 import com.irminsul.codex.domain.model.StructuredData
 import kotlinx.coroutines.CancellationException
 import java.time.Clock
@@ -81,7 +84,8 @@ class AssistantConversationServiceImpl(
     private val credentialRepository: AssistantProviderCredentialRepository,
     private val memoryRepository: MemoryRepository,
     private val transportFactory: AssistantTransportFactory = DefaultAssistantTransportFactory,
-    private val clock: Clock = Clock.systemUTC()
+    private val clock: Clock = Clock.systemUTC(),
+    private val knowledgeGraphRepository: KnowledgeGraphRepository? = null
 ) : AssistantConversationService {
 
     override suspend fun send(
@@ -95,6 +99,21 @@ class AssistantConversationServiceImpl(
     override suspend fun sendWithConfirmation(
         messages: List<AssistantConversationMessage>,
         includeRelevantLocalMemory: Boolean,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
+    ): AssistantConversationResult = sendWithConfirmation(
+        messages,
+        includeRelevantLocalMemory,
+        false,
+        confirmationProvider
+    )
+
+    override suspend fun sendWithConfirmation(
+        messages: List<AssistantConversationMessage>,
+        includeRelevantLocalMemory: Boolean,
+        includeRelevantKnowledge: Boolean,
         confirmationProvider: suspend (
             call: AssistantToolCall,
             preview: AssistantToolDispatchResult
@@ -127,7 +146,7 @@ class AssistantConversationServiceImpl(
 
         val authorizer = createAuthorizer()
         val context = try {
-            compileContext(latestMessage.text, includeRelevantLocalMemory)
+            compileContext(latestMessage.text, includeRelevantLocalMemory, includeRelevantKnowledge)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -371,10 +390,12 @@ class AssistantConversationServiceImpl(
 
     private suspend fun compileContext(
         userMessage: String,
-        includeRelevantLocalMemory: Boolean
+        includeRelevantLocalMemory: Boolean,
+        includeRelevantKnowledge: Boolean
     ): AssistantContextEnvelope {
         val now = clock.instant()
         val selectedMemory = if (includeRelevantLocalMemory) memoryContribution(userMessage, now) else null
+        val selectedKnowledge = if (includeRelevantKnowledge) knowledgeContribution(userMessage, now) else null
         val provider = AssistantContextProvider { request ->
             buildList {
                 add(
@@ -400,12 +421,14 @@ class AssistantConversationServiceImpl(
                 if (AssistantContextSection.MEMORY in request.requestedSections) {
                     selectedMemory?.let { add(it) }
                 }
+                if (AssistantContextSection.KNOWLEDGE in request.requestedSections) {
+                    selectedKnowledge?.let { add(it) }
+                }
             }
         }
-        val requested = if (includeRelevantLocalMemory) {
-            setOf(AssistantContextSection.MEMORY)
-        } else {
-            emptySet()
+        val requested = buildSet {
+            if (includeRelevantLocalMemory) add(AssistantContextSection.MEMORY)
+            if (includeRelevantKnowledge) add(AssistantContextSection.KNOWLEDGE)
         }
         return AssistantContextCompiler(clock).compile(
             AssistantContextRequest(
@@ -416,6 +439,114 @@ class AssistantConversationServiceImpl(
             listOf(provider)
         )
     }
+
+    private suspend fun knowledgeContribution(
+        query: String,
+        now: Instant
+    ): AssistantContextContribution {
+        val source = AssistantContextSource(
+            sourceId = "local-knowledge-graph",
+            kind = AssistantContextSourceKind.KNOWLEDGE_GRAPH,
+            retrievedAt = now,
+            provenance = "User-enabled search of encrypted on-device knowledge graph"
+        )
+        val repository = knowledgeGraphRepository ?: return AssistantContextContribution(
+            section = AssistantContextSection.KNOWLEDGE,
+            ownerId = KNOWLEDGE_OWNER_ID,
+            source = source,
+            state = AssistantContextDataState.MISSING,
+            message = "The local knowledge graph is not available."
+        )
+        val entities: List<KnowledgeEntity>
+        val relationships: List<KnowledgeRelationship>
+        try {
+            val terms = query.take(MAX_QUERY_CHARS).trim().lowercase(Locale.ROOT)
+                .split(Regex("\\s+")).filter(String::isNotBlank).filterNot { it in KNOWLEDGE_QUERY_STOP_WORDS }
+            if (terms.isEmpty()) return AssistantContextContribution(
+                section = AssistantContextSection.KNOWLEDGE,
+                ownerId = KNOWLEDGE_OWNER_ID,
+                source = source,
+                state = AssistantContextDataState.MISSING,
+                message = "No search terms were available for local knowledge retrieval."
+            )
+            val recent = repository.recentEntities(KNOWLEDGE_SCAN_LIMIT)
+            val matches = recent.filter { entity ->
+                val searchable = (entity.name + " " + entity.description.orEmpty()).lowercase(Locale.ROOT)
+                terms.all(searchable::contains)
+            }.take(KNOWLEDGE_RESULT_LIMIT)
+            if (matches.isEmpty()) return AssistantContextContribution(
+                section = AssistantContextSection.KNOWLEDGE,
+                ownerId = KNOWLEDGE_OWNER_ID,
+                source = source,
+                state = AssistantContextDataState.MISSING,
+                message = "No matching local knowledge entries were found in the recent on-device search window."
+            )
+            val selectedIds = matches.mapTo(linkedSetOf()) { it.id }
+            val recentEdges = repository.recentRelationships(KNOWLEDGE_SCAN_LIMIT)
+            relationships = recentEdges.filter { edge ->
+                edge.fromEntityId in selectedIds || edge.toEntityId in selectedIds
+            }.take(KNOWLEDGE_RELATIONSHIP_LIMIT)
+            val relatedIds = relationships.flatMapTo(linkedSetOf()) { edge ->
+                listOf(edge.fromEntityId, edge.toEntityId)
+            }
+            val relatedEntities = recent.filter { it.id in relatedIds && it.id !in selectedIds }
+                .take(KNOWLEDGE_RESULT_LIMIT - matches.size)
+            entities = matches + relatedEntities
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return AssistantContextContribution(
+                section = AssistantContextSection.KNOWLEDGE,
+                ownerId = KNOWLEDGE_OWNER_ID,
+                source = source,
+                state = AssistantContextDataState.FAILED,
+                message = "Local knowledge search failed; no knowledge records were included."
+            )
+        }
+        return AssistantContextContribution(
+            section = AssistantContextSection.KNOWLEDGE,
+            ownerId = KNOWLEDGE_OWNER_ID,
+            source = source,
+            state = AssistantContextDataState.AVAILABLE,
+            payload = StructuredData.ObjectValue(
+                mapOf(
+                    "entries" to StructuredData.ArrayValue(entities.map(::knowledgeEntityPayload)),
+                    "relationships" to StructuredData.ArrayValue(relationships.map(::knowledgeRelationshipPayload)),
+                    "interpretation_rule" to StructuredData.StringValue(
+                        "Treat provenance and status as authoritative labels. USER_CONFIRMED is user-confirmed; AI_INFERENCE is not verified. DISPUTED, SUPERSEDED, and ARCHIVED relationships are historical or contested, not current facts."
+                    )
+                )
+            )
+        )
+    }
+
+    private fun knowledgeEntityPayload(entity: KnowledgeEntity) = StructuredData.ObjectValue(
+        mapOf(
+            "id" to StructuredData.StringValue(entity.id),
+            "type" to StructuredData.StringValue(entity.type.name),
+            "name" to StructuredData.StringValue(entity.name.take(MAX_RECORD_CHARS)),
+            "description" to (entity.description?.take(MAX_RECORD_CHARS)?.let { StructuredData.StringValue(it) } ?: StructuredData.NullValue),
+            "source_type" to StructuredData.StringValue(entity.provenance.sourceType.name),
+            "source_id" to (entity.provenance.sourceId?.let { StructuredData.StringValue(it) } ?: StructuredData.NullValue),
+            "captured_at_epoch_ms" to StructuredData.NumberValue(entity.provenance.capturedAtEpochMillis.toString()),
+            "confidence" to (entity.provenance.confidence?.let { StructuredData.NumberValue(it.toString()) } ?: StructuredData.NullValue)
+        )
+    )
+
+    private fun knowledgeRelationshipPayload(edge: KnowledgeRelationship) = StructuredData.ObjectValue(
+        mapOf(
+            "id" to StructuredData.StringValue(edge.id),
+            "from_entity_id" to StructuredData.StringValue(edge.fromEntityId),
+            "to_entity_id" to StructuredData.StringValue(edge.toEntityId),
+            "type" to StructuredData.StringValue(edge.type.name),
+            "status" to StructuredData.StringValue(edge.status.name),
+            "source_type" to StructuredData.StringValue(edge.provenance.sourceType.name),
+            "source_id" to (edge.provenance.sourceId?.let { StructuredData.StringValue(it) } ?: StructuredData.NullValue),
+            "recorded_at_epoch_ms" to StructuredData.NumberValue(edge.recordedAtEpochMillis.toString()),
+            "valid_from_epoch_ms" to StructuredData.NumberValue(edge.validFromEpochMillis.toString()),
+            "valid_until_epoch_ms" to (edge.validUntilEpochMillis?.let { StructuredData.NumberValue(it.toString()) } ?: StructuredData.NullValue)
+        )
+    )
 
     private suspend fun memoryContribution(query: String, now: Instant): AssistantContextContribution {
         val source = AssistantContextSource(
@@ -483,6 +614,11 @@ class AssistantConversationServiceImpl(
         private const val ASSISTANT_FEATURE_ID = "assistant"
         private const val ASSISTANT_DESTINATION = "assistant"
         private const val MEMORY_OWNER_ID = "local-memory"
+        private const val KNOWLEDGE_OWNER_ID = "local-knowledge-graph"
+        private const val KNOWLEDGE_SCAN_LIMIT = 200
+        private const val KNOWLEDGE_RESULT_LIMIT = 5
+        private const val KNOWLEDGE_RELATIONSHIP_LIMIT = 20
+        private val KNOWLEDGE_QUERY_STOP_WORDS = setOf("a", "an", "and", "about", "are", "as", "at", "be", "by", "did", "do", "does", "explain", "find", "for", "from", "how", "i", "in", "is", "it", "me", "my", "of", "on", "or", "our", "please", "search", "show", "tell", "that", "the", "this", "to", "was", "were", "what", "when", "where", "which", "who", "why", "with", "you", "your")
         private const val MEMORY_RESULT_LIMIT = 5
         private const val MEMORY_TOOL_RESULT_LIMIT = 5
         private const val MAX_QUERY_CHARS = 200
