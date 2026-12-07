@@ -44,7 +44,22 @@ class AgentViewModel(
             try {
                 val agents = repository.listAgents()
                 val runs = repository.listRuns()
-                _uiState.update { it.copy(agents = agents, runs = runs, isLoading = false) }
+                val now = System.currentTimeMillis()
+                runs.filter { it.status == AgentRunStatus.QUEUED || it.status == AgentRunStatus.RUNNING }
+                    .forEach { interrupted ->
+                        repository.updateRun(
+                            interrupted.copy(
+                                status = AgentRunStatus.FAILED,
+                                result = "This run was interrupted before completion. Retry the task.",
+                                startedAtEpochMillis = interrupted.startedAtEpochMillis ?: interrupted.createdAtEpochMillis,
+                                finishedAtEpochMillis = maxOf(now, interrupted.startedAtEpochMillis ?: interrupted.createdAtEpochMillis)
+                            )
+                        )
+                    }
+                val recoveredRuns = if (runs.any { it.status == AgentRunStatus.QUEUED || it.status == AgentRunStatus.RUNNING }) {
+                    repository.listRuns()
+                } else runs
+                _uiState.update { it.copy(agents = agents, runs = recoveredRuns, isLoading = false) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
