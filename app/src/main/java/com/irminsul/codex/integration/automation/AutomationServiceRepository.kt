@@ -134,7 +134,12 @@ class AutomationServiceRepository(
 
     private fun execute(request: Request): JSONObject {
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IllegalStateException(errorMessage(response.code))
+            if (!response.isSuccessful) {
+                if (response.code == 401 && request.header("Authorization") != null) {
+                    runCatching { store.clear() }
+                }
+                throw IllegalStateException(errorMessage(response.code))
+            }
             if (response.code == 204) return JSONObject()
             val body = response.body ?: throw IllegalStateException("The automation service returned an empty response.")
             if (body.contentLength() > MAX_RESPONSE_BYTES) throw IllegalStateException("The automation service response was too large.")
@@ -147,7 +152,12 @@ class AutomationServiceRepository(
 
     private fun executeArray(request: Request): JSONArray {
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IllegalStateException(errorMessage(response.code))
+            if (!response.isSuccessful) {
+                if (response.code == 401 && request.header("Authorization") != null) {
+                    runCatching { store.clear() }
+                }
+                throw IllegalStateException(errorMessage(response.code))
+            }
             val body = response.body ?: throw IllegalStateException("The automation service returned an empty response.")
             if (body.contentLength() > MAX_RESPONSE_BYTES) throw IllegalStateException("The automation service response was too large.")
             val payload = readBounded(body)
