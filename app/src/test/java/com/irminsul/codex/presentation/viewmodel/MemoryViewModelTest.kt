@@ -1,5 +1,6 @@
 package com.irminsul.codex.presentation.viewmodel
 
+import com.irminsul.codex.domain.memory.MemoryArchiveFileStore
 import com.irminsul.codex.domain.memory.MemoryArchiveService
 import com.irminsul.codex.domain.memory.MemoryCategory
 import com.irminsul.codex.domain.memory.MemoryImportConflictException
@@ -28,6 +29,7 @@ class MemoryViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private lateinit var repository: FakeMemoryRepository
     private lateinit var archiveService: FakeMemoryArchiveService
+    private lateinit var archiveFileStore: FakeMemoryArchiveFileStore
     private lateinit var viewModel: MemoryViewModel
 
     @Before
@@ -35,7 +37,8 @@ class MemoryViewModelTest {
         Dispatchers.setMain(dispatcher)
         repository = FakeMemoryRepository()
         archiveService = FakeMemoryArchiveService(repository)
-        viewModel = MemoryViewModel(repository, archiveService)
+        archiveFileStore = FakeMemoryArchiveFileStore()
+        viewModel = MemoryViewModel(repository, archiveService, archiveFileStore)
     }
 
     @After
@@ -136,19 +139,15 @@ class MemoryViewModelTest {
     }
 
     @Test
-    fun exportPreparesEncryptedBytesAndReportsSaveCompletion() = runTest(dispatcher) {
+    fun exportWritesEncryptedBytesAndReportsSaveCompletion() = runTest(dispatcher) {
         advanceUntilIdle()
         val recoveryKey = "user-owned recovery phrase".toCharArray()
-        var exported: ByteArray? = null
 
-        viewModel.exportArchive(recoveryKey) { exported = it }
+        viewModel.exportArchive("content://backup/export", recoveryKey)
         advanceUntilIdle()
 
-        assertEquals(listOf<Byte>(1, 2, 3), exported?.toList())
+        assertEquals(listOf(listOf<Byte>(1, 2, 3)), archiveFileStore.writtenArchives.map { it.toList() })
         assertTrue(recoveryKey.all { it == '\u0000' })
-        assertEquals(true, viewModel.uiState.value.isExportingArchive)
-
-        viewModel.completeArchiveExport(saved = true)
         assertEquals(false, viewModel.uiState.value.isExportingArchive)
         assertEquals(
             "Encrypted memory backup saved. Keep your recovery key separate from this file.",
@@ -162,7 +161,7 @@ class MemoryViewModelTest {
         val restored = sampleRecord()
         archiveService.recordsToRestore = listOf(restored)
 
-        viewModel.restoreArchive(byteArrayOf(9, 8, 7), "user-owned recovery phrase".toCharArray())
+        viewModel.restoreArchive("content://backup/import", "user-owned recovery phrase".toCharArray())
         advanceUntilIdle()
 
         assertEquals(restored, repository.get(restored.id))
@@ -182,7 +181,7 @@ class MemoryViewModelTest {
         )
         advanceUntilIdle()
 
-        viewModel.restoreArchive(byteArrayOf(1), "user-owned recovery phrase".toCharArray())
+        viewModel.restoreArchive("content://backup/import", "user-owned recovery phrase".toCharArray())
         advanceUntilIdle()
 
         assertEquals("Original preference", repository.get(existing.id)?.content)
@@ -209,6 +208,17 @@ class MemoryViewModelTest {
         sourceId = "test-source",
         capturedAtEpochMillis = time
     )
+
+    private class FakeMemoryArchiveFileStore : MemoryArchiveFileStore {
+        var archiveToRead: ByteArray = byteArrayOf(9, 8, 7)
+        val writtenArchives = mutableListOf<ByteArray>()
+
+        override suspend fun write(destination: String, archive: ByteArray) {
+            writtenArchives += archive.copyOf()
+        }
+
+        override suspend fun read(source: String): ByteArray = archiveToRead.copyOf()
+    }
 
     private class FakeMemoryArchiveService(
         private val repository: FakeMemoryRepository
