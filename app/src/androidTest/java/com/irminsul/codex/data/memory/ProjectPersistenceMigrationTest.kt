@@ -19,7 +19,7 @@ class ProjectPersistenceMigrationTest {
         createVersionThreeDatabase(file)
 
         val database = Room.databaseBuilder(context, IrminsulDatabase::class.java, name)
-            .addMigrations(IrminsulDatabase.MIGRATION_3_4)
+            .addMigrations(IrminsulDatabase.MIGRATION_3_4, IrminsulDatabase.MIGRATION_4_5)
             .build()
         try {
             val migrated = database.openHelper.writableDatabase
@@ -38,6 +38,8 @@ class ProjectPersistenceMigrationTest {
             assertEquals(0, migrated.query("SELECT COUNT(*) FROM project_tasks").use {
                 it.moveToFirst(); it.getInt(0)
             })
+            assertEquals(0, migrated.query("SELECT COUNT(*) FROM agent_profiles").use { it.moveToFirst(); it.getInt(0) })
+            assertEquals(0, migrated.query("SELECT COUNT(*) FROM agent_runs").use { it.moveToFirst(); it.getInt(0) })
             assertTrue(migrated.query("PRAGMA foreign_key_check").use { !it.moveToFirst() })
         } finally {
             database.close()
