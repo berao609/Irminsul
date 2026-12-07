@@ -40,6 +40,7 @@ import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
 import com.irminsul.codex.presentation.viewmodel.KnowledgeViewModel
 import com.irminsul.codex.presentation.viewmodel.ProjectViewModel
 import com.irminsul.codex.presentation.viewmodel.AgentViewModel
+import com.irminsul.codex.presentation.viewmodel.AutomationViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,7 +50,8 @@ fun IrminsulScreen(
     assistantChatViewModel: AssistantChatViewModel,
     knowledgeViewModel: KnowledgeViewModel,
     projectViewModel: ProjectViewModel,
-    agentViewModel: AgentViewModel
+    agentViewModel: AgentViewModel,
+    automationViewModel: AutomationViewModel
 ) {
     var selectedDestination by rememberSaveable { mutableStateOf(IrminsulDestination.HOME.name) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -113,7 +115,8 @@ fun IrminsulScreen(
                     assistantChatViewModel = assistantChatViewModel,
                     knowledgeViewModel = knowledgeViewModel,
                     projectViewModel = projectViewModel,
-                    agentViewModel = agentViewModel
+                    agentViewModel = agentViewModel,
+                    automationViewModel = automationViewModel
                 )
             }
         }
@@ -130,7 +133,8 @@ private fun DestinationContent(
     assistantChatViewModel: AssistantChatViewModel,
     knowledgeViewModel: KnowledgeViewModel,
     projectViewModel: ProjectViewModel,
-    agentViewModel: AgentViewModel
+    agentViewModel: AgentViewModel,
+    automationViewModel: AutomationViewModel
 ) {
     when (destination) {
         IrminsulDestination.ASSISTANT -> AssistantScreen(
@@ -216,6 +220,7 @@ private fun DestinationContent(
 
                 IrminsulDestination.AGENTS -> AgentScreen(
                     viewModel = agentViewModel,
+                    automationViewModel = automationViewModel,
                     modifier = Modifier.fillMaxWidth()
                 )
 
