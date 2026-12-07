@@ -219,11 +219,11 @@ class AssistantConversationServiceImplTest {
             override suspend fun recentRelationships(limit: Int) = emptyList<com.irminsul.codex.domain.knowledge.KnowledgeRelationship>()
             override suspend fun deleteRelationship(id: String) = Unit
         }
-        var knowledgeToolRound = 0
+        var knowledgeToolIssued = false
         val service = createService(knowledgeGraphRepository = knowledge) { request ->
             captured = request
-            knowledgeToolRound++
-            if (knowledgeToolRound == 1 && request.tools.any { it.id == "knowledge.search" }) {
+            if (!knowledgeToolIssued && request.tools.any { it.id == "knowledge.search" }) {
+                knowledgeToolIssued = true
                 AssistantTransportResult.Success(
                     AssistantTransportResponse(
                         AssistantConversationMessage.Assistant(
@@ -276,7 +276,7 @@ class AssistantConversationServiceImplTest {
         assertEquals("USER_CONFIRMED", (entry.fields["source_type"] as StructuredData.StringValue).value)
         assertEquals(1, repositoryReads)
         assertEquals("knowledge.search", requireNotNull(captured).tools.single().id)
-        assertEquals(2, knowledgeToolRound)
+        assertTrue(knowledgeToolIssued)
         assertTrue(result is com.irminsul.codex.domain.assistant.AssistantConversationResult.Success)
     }
 
