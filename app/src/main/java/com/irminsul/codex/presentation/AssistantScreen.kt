@@ -178,7 +178,7 @@ fun AssistantScreen(
                             statusLabel = status
                         )
                         is AssistantConversationMessage.Assistant -> MessageCard(
-                            label = "Irminsul",
+                            label = if (message.toolCalls.isNotEmpty()) "Tool activity" else "Irminsul",
                             content = message.text.ifBlank {
                                 if (message.toolCalls.isNotEmpty()) {
                                     "Requested tool: ${message.toolCalls.joinToString { it.toolId }}"
@@ -192,6 +192,11 @@ fun AssistantScreen(
                         is AssistantConversationMessage.ToolResult -> MessageCard(
                             label = "Tool result",
                             content = message.outcome.message,
+                            isUser = false
+                        )
+                        is AssistantConversationMessage.ToolActivity -> MessageCard(
+                            label = "Tool activity",
+                            content = message.text,
                             isUser = false
                         )
                     }

@@ -17,7 +17,7 @@ data class StoredAssistantConversation(
     }
 }
 
-enum class StoredAssistantMessageRole { USER, ASSISTANT }
+enum class StoredAssistantMessageRole { USER, ASSISTANT, TOOL_ACTIVITY }
 
 enum class StoredAssistantMessageState { PENDING, COMPLETE, FAILED }
 
@@ -57,11 +57,25 @@ interface AssistantConversationRepository {
         state: StoredAssistantMessageState,
         updatedAtEpochMillis: Long
     ): StoredAssistantConversationDetail
+    suspend fun finishTurn(
+        conversationId: String,
+        userMessageId: String,
+        terminalMessages: List<StoredAssistantMessage>,
+        userMessageState: StoredAssistantMessageState,
+        finishedAtEpochMillis: Long
+    ): StoredAssistantConversationDetail
+
     suspend fun completeTurn(
         conversationId: String,
         userMessageId: String,
         assistantMessage: StoredAssistantMessage
-    ): StoredAssistantConversationDetail
+    ): StoredAssistantConversationDetail = finishTurn(
+        conversationId = conversationId,
+        userMessageId = userMessageId,
+        terminalMessages = listOf(assistantMessage),
+        userMessageState = StoredAssistantMessageState.COMPLETE,
+        finishedAtEpochMillis = assistantMessage.createdAtEpochMillis
+    )
     suspend fun list(): List<StoredAssistantConversation>
     suspend fun get(conversationId: String): StoredAssistantConversationDetail?
     suspend fun delete(conversationId: String)

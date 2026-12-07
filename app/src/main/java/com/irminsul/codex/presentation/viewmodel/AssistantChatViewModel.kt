@@ -107,10 +107,11 @@ class AssistantChatViewModel(
                 _uiState.update {
                     it.copy(
                         conversationId = conversationId,
-                        messages = detail.messages.mapNotNull { message ->
+                        messages = detail.messages.map { message ->
                             when (message.role) {
                                 StoredAssistantMessageRole.USER -> AssistantConversationMessage.User(message.text)
                                 StoredAssistantMessageRole.ASSISTANT -> AssistantConversationMessage.Assistant(message.text)
+                                StoredAssistantMessageRole.TOOL_ACTIVITY -> AssistantConversationMessage.ToolActivity(message.text)
                             }
                         },
                         messageStates = detail.messages.map { it.state },
@@ -192,11 +193,12 @@ class AssistantChatViewModel(
                 when (val result = conversationService.send(messages, current.includeRelevantLocalMemory)) {
                     is AssistantConversationResult.Failure -> {
                         activeConversationId?.let { id ->
-                            repository?.updateMessageState(
-                                id,
-                                userMessageId,
-                                StoredAssistantMessageState.FAILED,
-                                System.currentTimeMillis()
+                            repository?.finishTurn(
+                                conversationId = id,
+                                userMessageId = userMessageId,
+                                terminalMessages = toStoredMessages(result.messages, System.currentTimeMillis()),
+                                userMessageState = StoredAssistantMessageState.FAILED,
+                                finishedAtEpochMillis = System.currentTimeMillis()
                             )
                         }
                         updateLastMessageState(StoredAssistantMessageState.FAILED)
@@ -211,11 +213,12 @@ class AssistantChatViewModel(
                             finalAssistantMessage.text.isBlank()
                         ) {
                             activeConversationId?.let { id ->
-                                repository?.updateMessageState(
-                                    id,
-                                    userMessageId,
-                                    StoredAssistantMessageState.FAILED,
-                                    System.currentTimeMillis()
+                                repository?.finishTurn(
+                                    conversationId = id,
+                                    userMessageId = userMessageId,
+                                    terminalMessages = toStoredMessages(result.messages, System.currentTimeMillis()),
+                                    userMessageState = StoredAssistantMessageState.FAILED,
+                                    finishedAtEpochMillis = System.currentTimeMillis()
                                 )
                             }
                             updateLastMessageState(StoredAssistantMessageState.FAILED)
@@ -225,16 +228,12 @@ class AssistantChatViewModel(
                             }
                         } else {
                             activeConversationId?.let { id ->
-                                repository?.completeTurn(
-                                    id,
-                                    userMessageId,
-                                    StoredAssistantMessage(
-                                        id = UUID.randomUUID().toString(),
-                                        role = StoredAssistantMessageRole.ASSISTANT,
-                                        text = finalAssistantMessage.text,
-                                        createdAtEpochMillis = System.currentTimeMillis(),
-                                        state = StoredAssistantMessageState.COMPLETE
-                                    )
+                                repository?.finishTurn(
+                                    conversationId = id,
+                                    userMessageId = userMessageId,
+                                    terminalMessages = toStoredMessages(result.messages, System.currentTimeMillis()),
+                                    userMessageState = StoredAssistantMessageState.COMPLETE,
+                                    finishedAtEpochMillis = System.currentTimeMillis()
                                 )
                             }
                             updateLastMessageState(StoredAssistantMessageState.COMPLETE)
@@ -273,8 +272,69 @@ class AssistantChatViewModel(
         _uiState.update { current ->
             current.copy(
                 messages = current.messages + messages,
-                messageStates = current.messageStates + List(messages.size) { null }
+                messageStates = current.messageStates + List(messages.size) { null },
             )
+        }
+    }
+
+
+    private fun toStoredMessages(
+        messages: List<AssistantConversationMessage>,
+        createdAtEpochMillis: Long
+    ): List<StoredAssistantMessage> = buildList {
+        messages.forEach { message ->
+            when (message) {
+                is AssistantConversationMessage.User -> Unit
+                is AssistantConversationMessage.Assistant -> {
+                    if (message.toolCalls.isNotEmpty()) {
+                        message.toolCalls.forEach { call ->
+                            add(
+                                StoredAssistantMessage(
+                                    id = UUID.randomUUID().toString(),
+                                    role = StoredAssistantMessageRole.TOOL_ACTIVITY,
+                                    text = "Requested tool: ${call.toolId}",
+                                    createdAtEpochMillis = createdAtEpochMillis,
+                                    state = StoredAssistantMessageState.COMPLETE
+                                )
+                            )
+                        }
+                    } else if (message.text.isNotBlank()) {
+                        add(
+                            StoredAssistantMessage(
+                                id = UUID.randomUUID().toString(),
+                                role = StoredAssistantMessageRole.ASSISTANT,
+                                text = message.text,
+                                createdAtEpochMillis = createdAtEpochMillis,
+                                state = StoredAssistantMessageState.COMPLETE
+                            )
+                        )
+                    }
+                }
+                is AssistantConversationMessage.ToolResult -> {
+                    val status = message.outcome.status.name.lowercase()
+                    val summary = "${message.toolId} · ${status}: ${message.outcome.message}".take(MAX_ACTIVITY_CHARS)
+                    add(
+                        StoredAssistantMessage(
+                            id = UUID.randomUUID().toString(),
+                            role = StoredAssistantMessageRole.TOOL_ACTIVITY,
+                            text = summary,
+                            createdAtEpochMillis = createdAtEpochMillis,
+                            state = StoredAssistantMessageState.COMPLETE
+                        )
+                    )
+                }
+                is AssistantConversationMessage.ToolActivity -> {
+                    add(
+                        StoredAssistantMessage(
+                            id = UUID.randomUUID().toString(),
+                            role = StoredAssistantMessageRole.TOOL_ACTIVITY,
+                            text = message.text.take(MAX_ACTIVITY_CHARS),
+                            createdAtEpochMillis = createdAtEpochMillis,
+                            state = StoredAssistantMessageState.COMPLETE
+                        )
+                    )
+                }
+            }
         }
     }
 
@@ -305,5 +365,6 @@ class AssistantChatViewModel(
     companion object {
         const val MAX_MESSAGE_CHARS = 8_000
         const val MAX_TITLE_CHARS = 80
+        const val MAX_ACTIVITY_CHARS = 500
     }
 }

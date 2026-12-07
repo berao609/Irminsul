@@ -84,13 +84,23 @@ class RoomAssistantConversationRepository(
     }
 
 
-    override suspend fun completeTurn(
+    override suspend fun finishTurn(
         conversationId: String,
         userMessageId: String,
-        assistantMessage: StoredAssistantMessage
+        terminalMessages: List<StoredAssistantMessage>,
+        userMessageState: StoredAssistantMessageState,
+        finishedAtEpochMillis: Long
     ): StoredAssistantConversationDetail = withContext(ioDispatcher) {
-        require(assistantMessage.role == com.irminsul.codex.domain.assistant.StoredAssistantMessageRole.ASSISTANT)
-        require(assistantMessage.state == StoredAssistantMessageState.COMPLETE)
+        require(userMessageState == StoredAssistantMessageState.COMPLETE ||
+            userMessageState == StoredAssistantMessageState.FAILED)
+        require(finishedAtEpochMillis > 0)
+        require(terminalMessages.all {
+            it.role != com.irminsul.codex.domain.assistant.StoredAssistantMessageRole.USER &&
+                it.state == StoredAssistantMessageState.COMPLETE
+        })
+        require(terminalMessages.map { it.id }.distinct().size == terminalMessages.size)
+        require(terminalMessages.none { it.id == userMessageId })
+
         val conversation = dao.getConversation(conversationId)
             ?: throw IllegalArgumentException("Conversation does not exist.")
         val userEntity = dao.getMessages(conversationId).firstOrNull { it.id == userMessageId }
@@ -103,27 +113,35 @@ class RoomAssistantConversationRepository(
         )
         require(userMessage.role == com.irminsul.codex.domain.assistant.StoredAssistantMessageRole.USER)
         require(userMessage.state == StoredAssistantMessageState.PENDING) {
-            "Only a pending user message can be completed."
+            "Only a pending user message can be finished."
         }
-        require(assistantMessage.id != userMessageId)
-        val assistantSequence = (dao.latestSequence(conversationId) ?: 0) + 1
-        val updatedAt = maxOf(conversation.updatedAtEpochMillis, assistantMessage.createdAtEpochMillis)
-        dao.completeTurn(
+
+        val firstSequence = (dao.latestSequence(conversationId) ?: 0) + 1
+        val terminalEntities = terminalMessages.mapIndexed { index, message ->
+            val sequence = firstSequence + index
+            AssistantMessageEntity(
+                id = message.id,
+                conversationId = conversationId,
+                sequence = sequence,
+                createdAtEpochMillis = message.createdAtEpochMillis,
+                encryptedPayload = cipher.encryptMessage(conversationId, sequence, message)
+            )
+        }
+        val updatedAt = maxOf(
+            conversation.updatedAtEpochMillis,
+            finishedAtEpochMillis,
+            terminalMessages.maxOfOrNull { it.createdAtEpochMillis } ?: finishedAtEpochMillis
+        )
+        dao.finishTurn(
             conversation = conversation.copy(updatedAtEpochMillis = updatedAt),
             completedUserMessage = userEntity.copy(
                 encryptedPayload = cipher.encryptMessage(
                     conversationId,
                     userEntity.sequence,
-                    userMessage.copy(state = StoredAssistantMessageState.COMPLETE)
+                    userMessage.copy(state = userMessageState)
                 )
             ),
-            assistantMessage = AssistantMessageEntity(
-                id = assistantMessage.id,
-                conversationId = conversationId,
-                sequence = assistantSequence,
-                createdAtEpochMillis = assistantMessage.createdAtEpochMillis,
-                encryptedPayload = cipher.encryptMessage(conversationId, assistantSequence, assistantMessage)
-            )
+            terminalMessages = terminalEntities
         )
         requireNotNull(getDetail(conversationId))
     }

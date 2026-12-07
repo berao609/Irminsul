@@ -249,6 +249,8 @@ class OpenAiCompatibleAssistantTransport(
                     .put("role", "tool")
                     .put("tool_call_id", message.callId)
                     .put("content", toolResultToJson(message).toString()))
+                is AssistantConversationMessage.ToolActivity ->
+                    throw IllegalArgumentException("Local-only tool activity cannot be sent to a provider.")
             }
         }
         val result = JSONObject()

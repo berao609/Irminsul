@@ -74,24 +74,27 @@ interface AssistantConversationDao {
     }
 
     @Transaction
-    suspend fun completeTurn(
+    suspend fun finishTurn(
         conversation: AssistantConversationEntity,
         completedUserMessage: AssistantMessageEntity,
-        assistantMessage: AssistantMessageEntity
+        terminalMessages: List<AssistantMessageEntity>
     ) {
         require(conversation.id == completedUserMessage.conversationId)
-        require(conversation.id == assistantMessage.conversationId)
-        require(completedUserMessage.id != assistantMessage.id)
-        val expectedSequence = (latestSequence(conversation.id) ?: 0) + 1
-        require(assistantMessage.sequence == expectedSequence) {
-            "Conversation message sequence changed before turn completion."
+        require(terminalMessages.all { it.conversationId == conversation.id })
+        require(terminalMessages.none { it.id == completedUserMessage.id })
+        require(terminalMessages.map { it.id }.distinct().size == terminalMessages.size)
+        val firstSequence = (latestSequence(conversation.id) ?: 0) + 1
+        terminalMessages.forEachIndexed { index, message ->
+            require(message.sequence == firstSequence + index) {
+                "Conversation message sequence changed before turn completion."
+            }
         }
         check(updateMessage(completedUserMessage) == 1) {
             "Pending user message no longer exists."
         }
-        insertMessage(assistantMessage)
+        terminalMessages.forEach { message -> insertMessage(message) }
         check(updateConversation(conversation) == 1) {
-            "Conversation disappeared while completing a turn."
+            "Conversation disappeared while completing the turn."
         }
     }
 

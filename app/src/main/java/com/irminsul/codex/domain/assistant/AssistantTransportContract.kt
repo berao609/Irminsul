@@ -35,6 +35,11 @@ sealed interface AssistantConversationMessage {
             }
         }
     }
+
+    /** Local-only, non-executable history item. It must never be forwarded to a provider. */
+    data class ToolActivity(val text: String) : AssistantConversationMessage {
+        init { require(text.isNotBlank()) { "Tool activity must not be blank." } }
+    }
 }
 
 /** Immutable input captured for one provider round. */
@@ -54,6 +59,9 @@ data class AssistantTransportRequest(
         }
         require(!containsToolCalls || tools.isNotEmpty()) {
             "Tool-call history requires the registered tool definitions."
+        }
+        require(messages.none { it is AssistantConversationMessage.ToolActivity }) {
+            "Local-only tool activity must not be sent to a provider."
         }
         require(messages.last() is AssistantConversationMessage.User ||
             messages.last() is AssistantConversationMessage.ToolResult) {

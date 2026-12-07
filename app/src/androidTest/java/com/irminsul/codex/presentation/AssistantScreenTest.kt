@@ -54,6 +54,38 @@ class AssistantScreenTest {
         assertEquals(false, viewModel.uiState.value.includeRelevantLocalMemory)
     }
 
+    @Test
+    fun toolActivityHasDistinctPresentationInTheActiveConversation() {
+        val service = object : AssistantConversationService {
+            override suspend fun send(
+                messages: List<AssistantConversationMessage>,
+                includeRelevantLocalMemory: Boolean
+            ) = AssistantConversationResult.Success(
+                listOf(
+                    AssistantConversationMessage.ToolActivity("memory.search · success: Found 2 matching records."),
+                    AssistantConversationMessage.Assistant("The decision was to keep local-first storage.")
+                )
+            )
+        }
+        val viewModel = AssistantChatViewModel(service)
+
+        composeRule.setContent {
+            MaterialTheme {
+                AssistantScreen(viewModel)
+            }
+        }
+
+        composeRule.onNode(hasSetTextAction()).performTextInput("Find my decision")
+        composeRule.onNodeWithText("Send").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            viewModel.uiState.value.messages.size == 3 && !viewModel.uiState.value.isSending
+        }
+
+        composeRule.onNodeWithText("Tool activity").fetchSemanticsNode()
+        composeRule.onNodeWithText("memory.search · success: Found 2 matching records.").fetchSemanticsNode()
+        composeRule.onNodeWithText("The decision was to keep local-first storage.").fetchSemanticsNode()
+    }
+
     private class FakeConversationService : AssistantConversationService {
         var includeRelevantLocalMemory = false
 
