@@ -12,4 +12,4 @@ RUN useradd --create-home --uid 10001 irminsul && mkdir -p /data && chown -R irm
 USER irminsul
 
 EXPOSE 8000
-CMD ["uvicorn", "irminsul_backend.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "irminsul_backend.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
