@@ -38,8 +38,9 @@ class RoomKnowledgeGraphRepository(
         knowledgeDao.getRecentEntities(limit).map { it.toDomain(knowledgeCipher) }
     }
 
-    override suspend fun deleteEntity(id: String) = withContext(ioDispatcher) {
+    override suspend fun deleteEntity(id: String): Unit = withContext(ioDispatcher) {
         knowledgeDao.deleteEntity(id)
+        Unit
     }
 
     override suspend fun createRelationship(relationship: KnowledgeRelationship) =
@@ -80,8 +81,9 @@ class RoomKnowledgeGraphRepository(
             knowledgeDao.getRecentRelationships(limit).map { it.toDomain(knowledgeCipher) }
         }
 
-    override suspend fun deleteRelationship(id: String) = withContext(ioDispatcher) {
+    override suspend fun deleteRelationship(id: String): Unit = withContext(ioDispatcher) {
         knowledgeDao.deleteRelationship(id)
+        Unit
     }
 }
 
