@@ -159,7 +159,7 @@ fun AssistantScreen(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
             ) {
-                itemsIndexed(state.messages) { index, message ->
+                itemsIndexed(state.messages, key = { index, _ -> index }) { index, message ->
                     val status = when (state.messageStates.getOrNull(index)) {
                         StoredAssistantMessageState.PENDING -> "Sending"
                         StoredAssistantMessageState.FAILED -> "Turn failed"
