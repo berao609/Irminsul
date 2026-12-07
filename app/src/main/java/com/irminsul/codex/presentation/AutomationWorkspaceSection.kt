@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,6 +51,10 @@ fun AutomationWorkspaceSection(
     var agentMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<RemoteAutomation?>(null) }
 
+    LaunchedEffect(state.connection.paired) {
+        if (state.connection.paired) pairingToken = ""
+    }
+
     val selectedAgent = agents.firstOrNull { it.id == selectedAgentId && it.enabled } ?: agents.firstOrNull { it.enabled }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)) {
         Text("Automation service", style = MaterialTheme.typography.titleLarge)
@@ -77,7 +82,6 @@ fun AutomationWorkspaceSection(
                     Button(
                         onClick = {
                             viewModel.pair(baseUrl, pairingToken)
-                            pairingToken = ""
                         },
                         enabled = !state.isSaving && baseUrl.isNotBlank() && pairingToken.isNotBlank()
                     ) { Text(if (state.isSaving) "Pairing…" else "Pair device") }
