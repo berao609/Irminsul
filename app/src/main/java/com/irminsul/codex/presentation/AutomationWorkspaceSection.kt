@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -49,8 +50,8 @@ fun AutomationWorkspaceSection(
     var scheduleConsent by rememberSaveable { mutableStateOf(false) }
     var selectedAgentId by rememberSaveable { mutableStateOf("") }
     var agentMenuExpanded by rememberSaveable { mutableStateOf(false) }
-    var deleting by rememberSaveable { mutableStateOf<RemoteAutomation?>(null) }
-    var editing by rememberSaveable { mutableStateOf<RemoteAutomation?>(null) }
+    var deleting by remember { mutableStateOf<RemoteAutomation?>(null) }
+    var editing by remember { mutableStateOf<RemoteAutomation?>(null) }
     var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.connection.paired) {
