@@ -76,8 +76,8 @@ object DefaultAssistantTransportFactory : AssistantTransportFactory {
 
 /**
  * Builds minimal provenance-aware context and routes turns through replaceable provider
- * adapters. Local-memory search is exposed as a bounded, read-only tool only when the
- * user explicitly enables local-memory access for the current turn.
+ * adapters. Local-memory and knowledge-graph search are separate bounded, read-only tools;
+ * each is registered only when the user explicitly enables its own per-turn consent.
  */
 class AssistantConversationServiceImpl(
     private val settingsRepository: AssistantProviderSettingsRepository,
