@@ -6,6 +6,9 @@ import com.irminsul.codex.data.knowledge.KnowledgeEntityRecord
 import com.irminsul.codex.data.knowledge.KnowledgeRelationshipRecord
 import com.irminsul.codex.data.project.ProjectRecord
 import com.irminsul.codex.data.project.ProjectTaskRecord
+import com.irminsul.codex.data.agent.AgentDao
+import com.irminsul.codex.data.agent.AgentProfileRecord
+import com.irminsul.codex.data.agent.AgentRunRecord
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -21,9 +24,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         KnowledgeEntityRecord::class,
         KnowledgeRelationshipRecord::class,
         ProjectRecord::class,
-        ProjectTaskRecord::class
+        ProjectTaskRecord::class,
+        AgentProfileRecord::class,
+        AgentRunRecord::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class IrminsulDatabase : RoomDatabase() {
@@ -31,6 +36,7 @@ abstract class IrminsulDatabase : RoomDatabase() {
     abstract fun assistantConversationDao(): AssistantConversationDao
     abstract fun knowledgeGraphDao(): KnowledgeGraphDao
     abstract fun projectDao(): com.irminsul.codex.data.project.ProjectDao
+    abstract fun agentDao(): AgentDao
 
     companion object {
         const val DATABASE_NAME = "irminsul_memory.db"
@@ -148,13 +154,22 @@ abstract class IrminsulDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds encrypted agent profiles and run history without changing existing user data. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS agent_profiles (id TEXT NOT NULL, createdAtEpochMillis INTEGER NOT NULL, updatedAtEpochMillis INTEGER NOT NULL, encryptedPayload TEXT NOT NULL, PRIMARY KEY(id))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS agent_runs (id TEXT NOT NULL, agentId TEXT NOT NULL, status TEXT NOT NULL, createdAtEpochMillis INTEGER NOT NULL, finishedAtEpochMillis INTEGER, encryptedPayload TEXT NOT NULL, PRIMARY KEY(id), FOREIGN KEY(agentId) REFERENCES agent_profiles(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_runs_agentId_createdAtEpochMillis ON agent_runs(agentId, createdAtEpochMillis)")
+            }
+        }
+
         fun create(context: Context): IrminsulDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 IrminsulDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }
