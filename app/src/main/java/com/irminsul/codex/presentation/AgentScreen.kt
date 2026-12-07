@@ -84,7 +84,7 @@ fun AgentScreen(viewModel: AgentViewModel, modifier: Modifier = Modifier) {
         if (state.runs.isEmpty()) {
             Text("Agent run history will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            state.runs.forEach { run -> AgentRunCard(run) }
+            state.runs.forEach { run -> AgentRunCard(run, state.agents.firstOrNull { it.id == run.agentId }?.name ?: "Agent") }
         }
     }
 
@@ -144,9 +144,10 @@ private fun AgentCard(
 }
 
 @Composable
-private fun AgentRunCard(run: AgentRun) {
+private fun AgentRunCard(run: AgentRun, agentName: String) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+            Text(agentName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Text(run.prompt, style = MaterialTheme.typography.titleSmall, maxLines = 2)
             Text(run.status.name.lowercase().replace('_', ' '), style = MaterialTheme.typography.labelMedium, color = when (run.status) {
                 AgentRunStatus.COMPLETED -> MaterialTheme.colorScheme.primary
