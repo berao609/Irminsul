@@ -1,0 +1,458 @@
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import logging
+import os
+import secrets
+import sqlite3
+import uuid
+from contextlib import asynccontextmanager, contextmanager
+from pathlib import Path
+from typing import Annotated, Any
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from pydantic import BaseModel, Field, field_validator
+
+logger = logging.getLogger("irminsul.automation")
+
+
+def now_epoch() -> int:
+    import time
+    return int(time.time())
+
+
+def digest_token(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+class Settings:
+    def __init__(self, database_path: str | None = None, pairing_secret: str | None = None,
+                 worker_token: str | None = None, scheduler_interval_seconds: int = 15):
+        self.database_path = database_path or os.getenv("IRMINSUL_DATABASE_PATH", "data/irminsul.db")
+        self.pairing_secret = pairing_secret if pairing_secret is not None else os.getenv("IRMINSUL_PAIRING_SECRET", "")
+        self.worker_token = worker_token if worker_token is not None else os.getenv("IRMINSUL_WORKER_TOKEN", "")
+        self.scheduler_interval_seconds = scheduler_interval_seconds
+
+
+class AutomationInput(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    agent_id: str = Field(min_length=1, max_length=128)
+    prompt: str = Field(min_length=1, max_length=8000)
+    interval_minutes: int = Field(ge=15, le=10080)
+    enabled: bool = True
+
+    @field_validator("name", "agent_id", "prompt")
+    @classmethod
+    def required_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Value must not be blank.")
+        return value
+
+
+class ApprovalDecision(BaseModel):
+    action_digest: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+    approved: bool
+
+
+class ApprovalRequest(BaseModel):
+    lease_token: str = Field(min_length=32, max_length=128)
+    summary: str = Field(min_length=1, max_length=1000)
+    action_digest: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+
+
+class WorkerHeartbeat(BaseModel):
+    lease_token: str = Field(min_length=32, max_length=128)
+
+
+class WorkerCompletion(BaseModel):
+    lease_token: str = Field(min_length=32, max_length=128)
+    succeeded: bool
+    result: str | None = Field(default=None, max_length=20000)
+    error: str | None = Field(default=None, max_length=2000)
+
+
+def open_connection(path: str) -> sqlite3.Connection:
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path, timeout=10, isolation_level=None)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys=ON")
+    db.execute("PRAGMA busy_timeout=10000")
+    return db
+
+
+@contextmanager
+def database(path: str):
+    db = open_connection(path)
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def initialize(path: str) -> None:
+    with database(path) as db:
+        db.executescript("""
+            CREATE TABLE IF NOT EXISTS devices (
+                id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE,
+                created_at INTEGER NOT NULL, revoked_at INTEGER
+            );
+            CREATE TABLE IF NOT EXISTS automations (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, agent_id TEXT NOT NULL,
+                prompt TEXT NOT NULL, interval_minutes INTEGER NOT NULL CHECK(interval_minutes >= 15),
+                enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), next_run_at INTEGER NOT NULL,
+                created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS runs (
+                id TEXT PRIMARY KEY, dedupe_key TEXT UNIQUE,
+                automation_id TEXT REFERENCES automations(id) ON DELETE SET NULL,
+                agent_id TEXT NOT NULL, prompt TEXT NOT NULL, trigger_type TEXT NOT NULL,
+                scheduled_for INTEGER, status TEXT NOT NULL, attempt INTEGER NOT NULL DEFAULT 0,
+                max_attempts INTEGER NOT NULL DEFAULT 3, available_at INTEGER NOT NULL,
+                lease_token TEXT, lease_expires_at INTEGER, approval_summary TEXT,
+                approval_digest TEXT, approved_digest TEXT, result TEXT, error TEXT,
+                created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, finished_at INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS index_automations_due ON automations(enabled,next_run_at);
+            CREATE INDEX IF NOT EXISTS index_runs_queue ON runs(status,available_at,created_at);
+            CREATE INDEX IF NOT EXISTS index_runs_automation ON runs(automation_id,created_at);
+        """)
+
+
+def automation_view(row: sqlite3.Row) -> dict[str, Any]:
+    return {**dict(row), "enabled": bool(row["enabled"])}
+
+
+def run_view(row: sqlite3.Row) -> dict[str, Any]:
+    return dict(row)
+
+
+def enqueue_due(path: str, current: int | None = None) -> int:
+    now = now_epoch() if current is None else current
+    created = 0
+    with database(path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        due = db.execute(
+            "SELECT * FROM automations WHERE enabled=1 AND next_run_at<=? ORDER BY next_run_at,id",
+            (now,),
+        ).fetchall()
+        for item in due:
+            scheduled_for = item["next_run_at"]
+            cursor = db.execute("""
+                INSERT OR IGNORE INTO runs(
+                    id,dedupe_key,automation_id,agent_id,prompt,trigger_type,scheduled_for,
+                    status,attempt,max_attempts,available_at,created_at,updated_at
+                ) VALUES(?,?,?,?,?, 'schedule', ?, 'PENDING', 0, 3, ?, ?, ?)
+            """, (
+                str(uuid.uuid4()), f'{item["id"]}:{scheduled_for}', item["id"],
+                item["agent_id"], item["prompt"], scheduled_for, now, now, now,
+            ))
+            created += cursor.rowcount
+            db.execute(
+                "UPDATE automations SET next_run_at=?,updated_at=? WHERE id=?",
+                (now + item["interval_minutes"] * 60, now, item["id"]),
+            )
+        db.commit()
+    return created
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    config = settings or Settings()
+    initialize(config.database_path)
+
+    async def scheduler_loop():
+        while True:
+            try:
+                await asyncio.to_thread(enqueue_due, config.database_path)
+            except Exception:
+                logger.exception("Automation scheduler pass failed.")
+            await asyncio.sleep(max(5, config.scheduler_interval_seconds))
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        task = asyncio.create_task(scheduler_loop())
+        try:
+            yield
+        finally:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+    app = FastAPI(
+        title="Irminsul Automation Service", version="0.1.0",
+        description="Self-hostable durable scheduling and agent-run control plane.",
+        lifespan=lifespan,
+    )
+    app.state.settings = config
+
+    def authenticate_device(authorization: Annotated[str | None, Header()] = None) -> str:
+        if not authorization or not authorization.startswith("Bearer "):
+            raise HTTPException(401, "Device bearer token required.")
+        with database(config.database_path) as db:
+            row = db.execute(
+                "SELECT id FROM devices WHERE token_hash=? AND revoked_at IS NULL",
+                (digest_token(authorization[7:].strip()),),
+            ).fetchone()
+        if row is None:
+            raise HTTPException(401, "Device token is invalid or revoked.")
+        return str(row["id"])
+
+    def authenticate_worker(x_worker_token: Annotated[str | None, Header()] = None) -> None:
+        if not config.worker_token or not x_worker_token or not secrets.compare_digest(
+            config.worker_token, x_worker_token
+        ):
+            raise HTTPException(401, "Worker authentication failed.")
+
+    Device = Annotated[str, Depends(authenticate_device)]
+    Worker = Annotated[None, Depends(authenticate_worker)]
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok", "service": "irminsul-automation"}
+
+    @app.post("/v1/devices/enroll", status_code=201)
+    def enroll(x_pairing_token: Annotated[str | None, Header()] = None):
+        if not config.pairing_secret or not x_pairing_token or not secrets.compare_digest(
+            config.pairing_secret, x_pairing_token
+        ):
+            raise HTTPException(401, "Pairing authorization failed.")
+        raw = secrets.token_urlsafe(48)
+        device = str(uuid.uuid4())
+        now = now_epoch()
+        with database(config.database_path) as db:
+            db.execute(
+                "INSERT INTO devices(id,token_hash,created_at) VALUES(?,?,?)",
+                (device, digest_token(raw), now),
+            )
+        return {"device_id": device, "access_token": raw, "created_at": now}
+
+    @app.delete("/v1/devices/me", status_code=204)
+    def revoke_device(device_id: Device):
+        with database(config.database_path) as db:
+            db.execute("UPDATE devices SET revoked_at=? WHERE id=?", (now_epoch(), device_id))
+        return Response(status_code=204)
+
+    @app.get("/v1/automations")
+    def list_automations(_: Device):
+        with database(config.database_path) as db:
+            rows = db.execute("SELECT * FROM automations ORDER BY updated_at DESC,id").fetchall()
+        return [automation_view(row) for row in rows]
+
+    @app.post("/v1/automations", status_code=201)
+    def create_automation(payload: AutomationInput, _: Device):
+        now = now_epoch()
+        identifier = str(uuid.uuid4())
+        with database(config.database_path) as db:
+            db.execute("""
+                INSERT INTO automations(id,name,agent_id,prompt,interval_minutes,enabled,
+                    next_run_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)
+            """, (
+                identifier, payload.name, payload.agent_id, payload.prompt,
+                payload.interval_minutes, int(payload.enabled),
+                now + payload.interval_minutes * 60, now, now,
+            ))
+            row = db.execute("SELECT * FROM automations WHERE id=?", (identifier,)).fetchone()
+        return automation_view(row)
+
+    @app.put("/v1/automations/{automation_id}")
+    def update_automation(automation_id: str, payload: AutomationInput, _: Device):
+        now = now_epoch()
+        with database(config.database_path) as db:
+            old = db.execute("SELECT * FROM automations WHERE id=?", (automation_id,)).fetchone()
+            if old is None:
+                raise HTTPException(404, "Automation not found.")
+            next_run = old["next_run_at"]
+            if old["interval_minutes"] != payload.interval_minutes:
+                next_run = now + payload.interval_minutes * 60
+            db.execute("""
+                UPDATE automations SET name=?,agent_id=?,prompt=?,interval_minutes=?,
+                    enabled=?,next_run_at=?,updated_at=? WHERE id=?
+            """, (
+                payload.name, payload.agent_id, payload.prompt, payload.interval_minutes,
+                int(payload.enabled), next_run, now, automation_id,
+            ))
+            row = db.execute("SELECT * FROM automations WHERE id=?", (automation_id,)).fetchone()
+        return automation_view(row)
+
+    @app.delete("/v1/automations/{automation_id}", status_code=204)
+    def delete_automation(automation_id: str, _: Device):
+        now = now_epoch()
+        with database(config.database_path) as db:
+            db.execute("BEGIN IMMEDIATE")
+            exists = db.execute("SELECT id FROM automations WHERE id=?", (automation_id,)).fetchone()
+            if exists is None:
+                raise HTTPException(404, "Automation not found.")
+            db.execute("""
+                UPDATE runs SET status='CANCELLED',updated_at=?,finished_at=?
+                WHERE automation_id=? AND status IN ('PENDING','RETRY_WAIT','AWAITING_APPROVAL')
+            """, (now, now, automation_id))
+            db.execute("DELETE FROM automations WHERE id=?", (automation_id,))
+            db.commit()
+        return Response(status_code=204)
+
+    @app.post("/v1/automations/{automation_id}/run", status_code=202)
+    def run_automation(automation_id: str, _: Device):
+        now = now_epoch()
+        identifier = str(uuid.uuid4())
+        with database(config.database_path) as db:
+            item = db.execute("SELECT * FROM automations WHERE id=?", (automation_id,)).fetchone()
+            if item is None:
+                raise HTTPException(404, "Automation not found.")
+            db.execute("""
+                INSERT INTO runs(id,automation_id,agent_id,prompt,trigger_type,status,
+                    attempt,max_attempts,available_at,created_at,updated_at)
+                VALUES(?,?,?,?,'manual','PENDING',0,3,?,?,?)
+            """, (identifier, automation_id, item["agent_id"], item["prompt"], now, now, now))
+            row = db.execute("SELECT * FROM runs WHERE id=?", (identifier,)).fetchone()
+        return run_view(row)
+
+    @app.get("/v1/runs")
+    def list_runs(_: Device, limit: int = 50):
+        if not 1 <= limit <= 200:
+            raise HTTPException(422, "Limit must be between 1 and 200.")
+        with database(config.database_path) as db:
+            rows = db.execute("SELECT * FROM runs ORDER BY created_at DESC,id LIMIT ?", (limit,)).fetchall()
+        return [run_view(row) for row in rows]
+
+    @app.post("/v1/runs/{run_id}/cancel")
+    def cancel_run(run_id: str, _: Device):
+        now = now_epoch()
+        with database(config.database_path) as db:
+            cursor = db.execute("""
+                UPDATE runs SET status='CANCELLED',updated_at=?,finished_at=?
+                WHERE id=? AND status IN ('PENDING','RETRY_WAIT','AWAITING_APPROVAL')
+            """, (now, now, run_id))
+            if cursor.rowcount != 1:
+                raise HTTPException(409, "Run is missing or no longer cancellable.")
+            row = db.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+        return run_view(row)
+
+    @app.post("/v1/runs/{run_id}/approval")
+    def decide_approval(run_id: str, payload: ApprovalDecision, _: Device):
+        now = now_epoch()
+        with database(config.database_path) as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+            if row is None:
+                raise HTTPException(404, "Run not found.")
+            if row["status"] != "AWAITING_APPROVAL" or not row["approval_digest"]:
+                raise HTTPException(409, "Run is not awaiting approval.")
+            if not secrets.compare_digest(row["approval_digest"], payload.action_digest):
+                raise HTTPException(409, "Approval does not match the pending action.")
+            state = "PENDING" if payload.approved else "CANCELLED"
+            db.execute("""
+                UPDATE runs SET status=?,approved_digest=?,available_at=?,updated_at=?,finished_at=?
+                WHERE id=?
+            """, (state, payload.action_digest if payload.approved else None,
+                  now, now, None if payload.approved else now, run_id))
+            updated = db.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+            db.commit()
+        return run_view(updated)
+
+    @app.post("/internal/worker/claim")
+    def claim_run(_: Worker):
+        now = now_epoch()
+        with database(config.database_path) as db:
+            db.execute("BEGIN IMMEDIATE")
+            expired = db.execute(
+                "SELECT id,attempt,max_attempts FROM runs WHERE status='RUNNING' AND lease_expires_at<=?",
+                (now,),
+            ).fetchall()
+            for item in expired:
+                if item["attempt"] < item["max_attempts"]:
+                    delay = min(3600, 30 * (2 ** max(0, item["attempt"] - 1)))
+                    db.execute("""
+                        UPDATE runs SET status='RETRY_WAIT',available_at=?,lease_token=NULL,
+                            lease_expires_at=NULL,updated_at=?,error='Worker lease expired.' WHERE id=?
+                    """, (now + delay, now, item["id"]))
+                else:
+                    db.execute("""
+                        UPDATE runs SET status='FAILED',lease_token=NULL,lease_expires_at=NULL,
+                            updated_at=?,finished_at=?,error='Worker lease expired; retry limit reached.'
+                        WHERE id=?
+                    """, (now, now, item["id"]))
+            row = db.execute("""
+                SELECT * FROM runs WHERE status IN ('PENDING','RETRY_WAIT') AND available_at<=?
+                ORDER BY available_at,created_at,id LIMIT 1
+            """, (now,)).fetchone()
+            if row is None:
+                db.commit()
+                return None
+            lease = secrets.token_urlsafe(36)
+            expiry = now + 120
+            db.execute("""
+                UPDATE runs SET status='RUNNING',attempt=attempt+1,lease_token=?,
+                    lease_expires_at=?,updated_at=? WHERE id=?
+            """, (lease, expiry, now, row["id"]))
+            claimed = db.execute("SELECT * FROM runs WHERE id=?", (row["id"],)).fetchone()
+            db.commit()
+        result = run_view(claimed)
+        result["lease_token"] = lease
+        result["lease_expires_at"] = expiry
+        return result
+
+    @app.post("/internal/worker/heartbeat/{run_id}")
+    def heartbeat(run_id: str, payload: WorkerHeartbeat, _: Worker):
+        now = now_epoch()
+        expiry = now + 120
+        with database(config.database_path) as db:
+            cursor = db.execute("""
+                UPDATE runs SET lease_expires_at=?,updated_at=?
+                WHERE id=? AND status='RUNNING' AND lease_token=? AND lease_expires_at>?
+            """, (expiry, now, run_id, payload.lease_token, now))
+            if cursor.rowcount != 1:
+                raise HTTPException(409, "Worker lease is invalid or expired.")
+        return {"lease_expires_at": expiry}
+
+    @app.post("/internal/worker/approval/{run_id}")
+    def request_approval(run_id: str, payload: ApprovalRequest, _: Worker):
+        now = now_epoch()
+        with database(config.database_path) as db:
+            cursor = db.execute("""
+                UPDATE runs SET status='AWAITING_APPROVAL',approval_summary=?,approval_digest=?,
+                    lease_token=NULL,lease_expires_at=NULL,updated_at=?
+                WHERE id=? AND status='RUNNING' AND lease_token=? AND lease_expires_at>?
+            """, (payload.summary, payload.action_digest, now, run_id, payload.lease_token, now))
+            if cursor.rowcount != 1:
+                raise HTTPException(409, "Worker lease is invalid or expired.")
+        return {"status": "AWAITING_APPROVAL"}
+
+    @app.post("/internal/worker/complete/{run_id}")
+    def complete_run(run_id: str, payload: WorkerCompletion, _: Worker):
+        now = now_epoch()
+        with database(config.database_path) as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+            if (row is None or row["status"] != "RUNNING" or not row["lease_token"]
+                    or not secrets.compare_digest(row["lease_token"], payload.lease_token)
+                    or row["lease_expires_at"] <= now):
+                raise HTTPException(409, "Worker lease is invalid or expired.")
+            if payload.succeeded:
+                if payload.result is None or not payload.result.strip():
+                    raise HTTPException(422, "Successful runs require a non-empty result.")
+                db.execute("""
+                    UPDATE runs SET status='SUCCEEDED',result=?,error=NULL,lease_token=NULL,
+                        lease_expires_at=NULL,updated_at=?,finished_at=? WHERE id=?
+                """, (payload.result, now, now, run_id))
+            elif row["attempt"] < row["max_attempts"]:
+                delay = min(3600, 30 * (2 ** max(0, row["attempt"] - 1)))
+                db.execute("""
+                    UPDATE runs SET status='RETRY_WAIT',error=?,available_at=?,lease_token=NULL,
+                        lease_expires_at=NULL,updated_at=? WHERE id=?
+                """, ((payload.error or "Worker execution failed.")[:2000], now + delay, now, run_id))
+            else:
+                db.execute("""
+                    UPDATE runs SET status='FAILED',error=?,lease_token=NULL,lease_expires_at=NULL,
+                        updated_at=?,finished_at=? WHERE id=?
+                """, ((payload.error or "Worker execution failed.")[:2000], now, now, run_id))
+            updated = db.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+            db.commit()
+        return run_view(updated)
+
+    return app
+
+
+app = create_app()
