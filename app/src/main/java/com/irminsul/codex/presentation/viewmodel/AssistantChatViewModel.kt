@@ -232,14 +232,9 @@ class AssistantChatViewModel(
                             }
                         } else {
                             activeConversationId?.let { id ->
-                                repository?.updateMessageState(
+                                repository?.completeTurn(
                                     id,
                                     userMessageId,
-                                    StoredAssistantMessageState.COMPLETE,
-                                    System.currentTimeMillis()
-                                )
-                                repository?.append(
-                                    id,
                                     StoredAssistantMessage(
                                         id = UUID.randomUUID().toString(),
                                         role = StoredAssistantMessageRole.ASSISTANT,
