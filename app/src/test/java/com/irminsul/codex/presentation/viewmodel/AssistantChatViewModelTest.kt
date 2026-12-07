@@ -102,7 +102,8 @@ class AssistantChatViewModelTest {
         viewModel.send()
         advanceUntilIdle()
 
-        assertEquals(1, viewModel.uiState.value.messages.size)
+        assertEquals(2, viewModel.uiState.value.messages.size)
+        assertTrue(viewModel.uiState.value.messages.last() is AssistantConversationMessage.Assistant)
         assertNotNull(viewModel.uiState.value.error)
         assertTrue(viewModel.uiState.value.error!!.contains("no tools are available"))
     }
