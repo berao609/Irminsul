@@ -189,6 +189,10 @@ class AssistantConversationServiceImpl(
                     AssistantConversationResult.Failure(
                         "The provider proposed a tool call, but no tools are available for this turn."
                     )
+                } else if (response.finishReason == com.irminsul.codex.domain.assistant.AssistantTransportFinishReason.TOOL_CALLS) {
+                    AssistantConversationResult.Failure(
+                        "The provider reported a tool call but returned no tool-call payload."
+                    )
                 } else {
                     AssistantConversationResult.Success(listOf(response.assistantMessage))
                 }
