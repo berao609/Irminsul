@@ -97,7 +97,7 @@ Keep a clean API boundary between Android and backend services. Cloud-hosted and
 
 ### 5.1 Technology baseline
 
-**Current implementation:** Kotlin, Jetpack Compose, MVVM, StateFlow, Android Keystore-backed provider credentials, and an encrypted Room-backed memory store. The former product database and schema were removed. The new Room database stores AES-GCM ciphertext for typed memory records and their revision/provenance history. Capture/review UI is implemented. Local search is implemented as a bounded decrypted scan; export/restore and production database lifecycle hardening remain outstanding.
+**Current implementation:** Kotlin, Jetpack Compose, MVVM, StateFlow, Android Keystore-backed provider credentials, and an encrypted Room-backed memory store. The former product database and schema were removed. The new Room database stores AES-GCM ciphertext for typed memory records and their revision/provenance history. Capture/review UI and bounded decrypted local search are implemented. Portable export/restore use a versioned authenticated archive, PBKDF2-HMAC-SHA256 key derivation, AES-256-GCM encryption, a user-controlled recovery key, Android document-provider file access, and transactional no-overwrite import. Provider-neutral OpenAI-compatible and Anthropic transports, consent/credential checks, context compilation, and the initial text conversation screen are implemented. The chat screen's transcript is transient; persistent conversation history and tool execution remain outstanding. Production database lifecycle hardening remains outstanding.
 
 **Proposed supporting components:**
 - SQLite FTS5 for local full-text search.
