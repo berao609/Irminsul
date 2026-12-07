@@ -76,8 +76,8 @@ object DefaultAssistantTransportFactory : AssistantTransportFactory {
 
 /**
  * Builds minimal provenance-aware context and routes turns through replaceable provider
- * adapters. Local-memory search is exposed as a bounded, read-only tool only when the
- * user explicitly enables local-memory access for the current turn.
+ * adapters. Local-memory and knowledge-graph search are separate bounded, read-only tools;
+ * each is registered only when the user explicitly enables its own per-turn consent.
  */
 class AssistantConversationServiceImpl(
     private val settingsRepository: AssistantProviderSettingsRepository,
@@ -171,26 +171,48 @@ class AssistantConversationServiceImpl(
                 }
                 .takeLast(AssistantTransportRequest.MAX_MESSAGES - 1)
 
-            if (!includeRelevantLocalMemory) {
+            if (!includeRelevantLocalMemory && !includeRelevantKnowledge) {
                 sendWithoutTools(transport, providerHistory, latestMessage, context)
             } else {
-                val recentRecords = try {
-                    memoryRepository.recent(MemoryRepository.MAX_PAGE_SIZE)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    emptyList()
-                }
-                if (recentRecords.isEmpty()) {
+                val recentRecords = if (includeRelevantLocalMemory) {
+                    try {
+                        memoryRepository.recent(MemoryRepository.MAX_PAGE_SIZE)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                } else emptyList()
+                val recentKnowledge = if (includeRelevantKnowledge) {
+                    try {
+                        knowledgeGraphRepository?.recentEntities(KNOWLEDGE_SCAN_LIMIT).orEmpty()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                } else emptyList()
+                val recentKnowledgeRelationships = if (includeRelevantKnowledge && recentKnowledge.isNotEmpty()) {
+                    try {
+                        knowledgeGraphRepository?.recentRelationships(KNOWLEDGE_SCAN_LIMIT).orEmpty()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                } else emptyList()
+                if (recentRecords.isEmpty() && recentKnowledge.isEmpty()) {
                     sendWithoutTools(transport, providerHistory, latestMessage, context)
                 } else {
-                    runWithMemorySearchTool(
+                    runWithReadOnlySearchTools(
                         transport = transport,
                         authorizer = authorizer,
                         history = providerHistory,
                         latestMessage = latestMessage,
                         context = context,
                         records = recentRecords,
+                        knowledgeEntities = recentKnowledge,
+                        knowledgeRelationships = recentKnowledgeRelationships,
                         confirmationProvider = confirmationProvider
                     )
                 }
@@ -237,71 +259,123 @@ class AssistantConversationServiceImpl(
         }
     }
 
-    private suspend fun runWithMemorySearchTool(
+    private suspend fun runWithReadOnlySearchTools(
         transport: AssistantTransport,
         authorizer: AssistantExecutionAuthorizer,
         history: List<AssistantConversationMessage>,
         latestMessage: AssistantConversationMessage.User,
         context: AssistantContextEnvelope,
         records: List<MemoryRecord>,
+        knowledgeEntities: List<KnowledgeEntity>,
+        knowledgeRelationships: List<KnowledgeRelationship>,
         confirmationProvider: suspend (
             call: AssistantToolCall,
             preview: AssistantToolDispatchResult
         ) -> AssistantToolConfirmation
     ): AssistantConversationResult {
-        val definition = AssistantToolDefinition(
-            id = MEMORY_SEARCH_TOOL_ID,
-            description = "Search the most recent 100 encrypted local memories. Returns up to five records matching every query term, including provenance. Use only for information the user has allowed for this turn.",
-            parameters = listOf(
-                AssistantToolParameter(
-                    name = "query",
-                    type = AssistantToolValueType.STRING,
-                    maxLength = MAX_QUERY_CHARS
+        val registrations = buildList {
+            if (records.isNotEmpty()) {
+                val definition = AssistantToolDefinition(
+                    id = MEMORY_SEARCH_TOOL_ID,
+                    description = "Search the most recent 100 encrypted local memories. Returns up to five records matching every query term, including provenance. Use only for information the user has allowed for this turn.",
+                    parameters = listOf(
+                        AssistantToolParameter(
+                            name = "query",
+                            type = AssistantToolValueType.STRING,
+                            maxLength = MAX_QUERY_CHARS
+                        )
+                    ),
+                    risk = AssistantToolRisk.REVERSIBLE
                 )
-            ),
-            risk = AssistantToolRisk.REVERSIBLE
-        )
-        val handler = object : AssistantToolHandler {
-            override fun validateCurrentState(
-                arguments: StructuredData.ObjectValue
-            ): AssistantToolStateValidation {
-                val query = (arguments.fields["query"] as? StructuredData.StringValue)?.value
-                return if (query.isNullOrBlank()) {
-                    AssistantToolStateValidation.Invalid("A non-empty search query is required.")
-                } else {
-                    AssistantToolStateValidation.Valid
-                }
-            }
-
-            override fun execute(
-                arguments: StructuredData.ObjectValue
-            ): AssistantToolExecutionOutcome {
-                val query = (arguments.fields["query"] as StructuredData.StringValue).value
-                val terms = query.trim().lowercase(Locale.ROOT)
-                    .split(Regex("\\s+"))
-                    .filter(String::isNotBlank)
-                val matches = records.asSequence()
-                    .filter { record ->
-                        val content = record.content.lowercase(Locale.ROOT)
-                        terms.all { term -> content.contains(term) }
+                val handler = object : AssistantToolHandler {
+                    override fun validateCurrentState(arguments: StructuredData.ObjectValue): AssistantToolStateValidation {
+                        val query = (arguments.fields["query"] as? StructuredData.StringValue)?.value
+                        return if (query.isNullOrBlank()) AssistantToolStateValidation.Invalid("A non-empty search query is required.")
+                        else AssistantToolStateValidation.Valid
                     }
-                    .take(MEMORY_TOOL_RESULT_LIMIT)
-                    .toList()
-                val payload = StructuredData.ObjectValue(
-                    mapOf("records" to StructuredData.ArrayValue(matches.map(::memoryRecordPayload)))
+
+                    override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                        val query = (arguments.fields["query"] as StructuredData.StringValue).value
+                        val terms = query.trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter(String::isNotBlank)
+                        val matches = records.asSequence().filter { record ->
+                            val content = record.content.lowercase(Locale.ROOT)
+                            terms.all(content::contains)
+                        }.take(MEMORY_TOOL_RESULT_LIMIT).toList()
+                        val payload = StructuredData.ObjectValue(
+                            mapOf("records" to StructuredData.ArrayValue(matches.map(::memoryRecordPayload)))
+                        )
+                        return AssistantToolExecutionOutcome.Success(
+                            message = if (matches.isEmpty()) "No matching local memories were found in the recent on-device search window."
+                            else "Found ${matches.size} matching local memories. The results are shared with the selected provider for this turn.",
+                            data = payload
+                        )
+                    }
+                }
+                add(AssistantToolRegistration(definition, handler))
+            }
+            if (knowledgeEntities.isNotEmpty()) {
+                val definition = AssistantToolDefinition(
+                    id = KNOWLEDGE_SEARCH_TOOL_ID,
+                    description = "Search up to 200 recent encrypted local knowledge entities. Returns up to five matching entities and up to twenty relationships touching those entities, preserving provenance and relationship status. Use only when the user enabled knowledge access for this turn.",
+                    parameters = listOf(
+                        AssistantToolParameter(
+                            name = "query",
+                            type = AssistantToolValueType.STRING,
+                            maxLength = MAX_QUERY_CHARS
+                        )
+                    ),
+                    risk = AssistantToolRisk.REVERSIBLE
                 )
-                return AssistantToolExecutionOutcome.Success(
-                    message = if (matches.isEmpty()) {
-                        "No matching local memories were found in the recent on-device search window."
-                    } else {
-                        "Found ${matches.size} matching local memories. The results are shared with the selected provider for this turn."
-                    },
-                    data = payload
-                )
+                val handler = object : AssistantToolHandler {
+                    override fun validateCurrentState(arguments: StructuredData.ObjectValue): AssistantToolStateValidation {
+                        val query = (arguments.fields["query"] as? StructuredData.StringValue)?.value
+                        return if (query.isNullOrBlank()) AssistantToolStateValidation.Invalid("A non-empty search query is required.")
+                        else AssistantToolStateValidation.Valid
+                    }
+
+                    override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                        val query = (arguments.fields["query"] as StructuredData.StringValue).value
+                        val terms = query.trim().lowercase(Locale.ROOT)
+                            .split(Regex("\\s+"))
+                            .filter(String::isNotBlank)
+                            .filterNot { it in KNOWLEDGE_QUERY_STOP_WORDS }
+                        if (terms.isEmpty()) return AssistantToolExecutionOutcome.Success(
+                            "No meaningful search terms were supplied for local knowledge search."
+                        )
+                        val matches = knowledgeEntities.filter { entity ->
+                            val content = (entity.name + " " + entity.description.orEmpty()).lowercase(Locale.ROOT)
+                            terms.all(content::contains)
+                        }.take(KNOWLEDGE_RESULT_LIMIT)
+                        val matchIds = matches.mapTo(linkedSetOf()) { it.id }
+                        val edges = if (matchIds.isEmpty()) emptyList() else {
+                            knowledgeRelationships
+                                .filter { it.fromEntityId in matchIds || it.toEntityId in matchIds }
+                                .take(KNOWLEDGE_RELATIONSHIP_LIMIT)
+                        }
+                        val relatedIds = edges.flatMapTo(linkedSetOf()) { listOf(it.fromEntityId, it.toEntityId) }
+                        val related = knowledgeEntities.filter { it.id in relatedIds && it.id !in matchIds }
+                            .take(KNOWLEDGE_RESULT_LIMIT - matches.size)
+                        val payload = StructuredData.ObjectValue(
+                            mapOf(
+                                "entries" to StructuredData.ArrayValue((matches + related).map(::knowledgeEntityPayload)),
+                                "relationships" to StructuredData.ArrayValue(edges.map(::knowledgeRelationshipPayload)),
+                                "interpretation_rule" to StructuredData.StringValue(
+                                    "USER_CONFIRMED is user-confirmed; AI_INFERENCE is not verified. Preserve DISPUTED, SUPERSEDED, and ARCHIVED statuses rather than presenting them as current facts."
+                                )
+                            )
+                        )
+                        return AssistantToolExecutionOutcome.Success(
+                            message = if (matches.isEmpty()) "No matching local knowledge entities were found in the recent on-device search window."
+                            else "Found ${matches.size} matching knowledge entities and ${edges.size} related relationships. Results are shared with the selected provider for this turn.",
+                            data = payload
+                        )
+                    }
+                }
+                add(AssistantToolRegistration(definition, handler))
             }
         }
         val dispatcher = AssistantToolDispatcher(
-            AssistantToolRegistry(listOf(AssistantToolRegistration(definition, handler))),
+            AssistantToolRegistry(registrations),
             clock
         )
         val orchestrator = AssistantAgentOrchestrator(transport, dispatcher, authorizer)
@@ -625,5 +699,6 @@ class AssistantConversationServiceImpl(
         private const val MAX_RECORD_CHARS = 1200
         private const val MAX_TOOL_CALLS = 3
         private const val MEMORY_SEARCH_TOOL_ID = "memory.search"
+        private const val KNOWLEDGE_SEARCH_TOOL_ID = "knowledge.search"
     }
 }

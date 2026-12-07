@@ -203,12 +203,28 @@ class AssistantConversationServiceImplTest {
                     capturedAtEpochMillis = 100
                 )
             )
+            private val relatedEntity = entity.copy(
+                id = "concept-assistant",
+                type = KnowledgeEntityType.CONCEPT,
+                name = "Personal assistant",
+                description = "A related concept",
+            )
+            private val relationship = com.irminsul.codex.domain.knowledge.KnowledgeRelationship(
+                id = "edge-irminsul-assistant",
+                fromEntityId = entity.id,
+                toEntityId = relatedEntity.id,
+                type = com.irminsul.codex.domain.knowledge.KnowledgeRelationshipType.RELATED_TO,
+                status = com.irminsul.codex.domain.knowledge.KnowledgeRelationshipStatus.DISPUTED,
+                provenance = entity.provenance,
+                recordedAtEpochMillis = 100,
+                validFromEpochMillis = 100
+            )
             override suspend fun createEntity(entity: KnowledgeEntity) = Unit
             override suspend fun updateEntity(entity: KnowledgeEntity) = Unit
             override suspend fun getEntity(id: String): KnowledgeEntity? = null
             override suspend fun recentEntities(limit: Int): List<KnowledgeEntity> {
                 repositoryReads++
-                return listOf(entity).take(limit)
+                return listOf(entity, relatedEntity).take(limit)
             }
             override suspend fun deleteEntity(id: String) = Unit
             override suspend fun createRelationship(relationship: com.irminsul.codex.domain.knowledge.KnowledgeRelationship) = Unit
@@ -216,12 +232,46 @@ class AssistantConversationServiceImplTest {
             override suspend fun getRelationship(id: String): com.irminsul.codex.domain.knowledge.KnowledgeRelationship? = null
             override suspend fun relationshipsForEntity(entityId: String) = emptyList<com.irminsul.codex.domain.knowledge.KnowledgeRelationship>()
             override suspend fun relationshipsBetween(fromEntityId: String, toEntityId: String) = emptyList<com.irminsul.codex.domain.knowledge.KnowledgeRelationship>()
-            override suspend fun recentRelationships(limit: Int) = emptyList<com.irminsul.codex.domain.knowledge.KnowledgeRelationship>()
+            override suspend fun recentRelationships(limit: Int) = listOf(relationship).take(limit)
             override suspend fun deleteRelationship(id: String) = Unit
         }
+        var knowledgeToolIssued = false
         val service = createService(knowledgeGraphRepository = knowledge) { request ->
             captured = request
-            success()
+            if (!knowledgeToolIssued && request.tools.any { it.id == "knowledge.search" }) {
+                knowledgeToolIssued = true
+                AssistantTransportResult.Success(
+                    AssistantTransportResponse(
+                        AssistantConversationMessage.Assistant(
+                            toolCalls = listOf(
+                                com.irminsul.codex.domain.assistant.AssistantToolCall(
+                                    callId = "knowledge-search-1",
+                                    toolId = "knowledge.search",
+                                    arguments = StructuredData.ObjectValue(
+                                        mapOf("query" to StructuredData.StringValue("Irminsul"))
+                                    )
+                                )
+                            )
+                        ),
+                        AssistantTransportFinishReason.TOOL_CALLS
+                    )
+                )
+            } else {
+                val toolResult = request.messages.lastOrNull() as? AssistantConversationMessage.ToolResult
+                if (toolResult != null) {
+                    assertEquals("knowledge.search", toolResult.toolId)
+                    assertEquals(AssistantToolDispatchStatus.SUCCESS, toolResult.outcome.status)
+                    val entries = toolResult.outcome.output!!.fields["entries"] as StructuredData.ArrayValue
+                    assertEquals(2, entries.items.size)
+                    val entry = entries.items.first() as StructuredData.ObjectValue
+                    assertEquals("project-irminsul", (entry.fields["id"] as StructuredData.StringValue).value)
+                    val relationships = toolResult.outcome.output!!.fields["relationships"] as StructuredData.ArrayValue
+                    assertEquals(1, relationships.items.size)
+                    val edge = relationships.items.single() as StructuredData.ObjectValue
+                    assertEquals("DISPUTED", (edge.fields["status"] as StructuredData.StringValue).value)
+                }
+                success()
+            }
         }
 
         service.sendWithConfirmation(
@@ -232,20 +282,27 @@ class AssistantConversationServiceImplTest {
         assertEquals(0, repositoryReads)
         assertTrue(requireNotNull(captured).context!!.sections.any { it.section.name == "MEMORY" })
         assertTrue(requireNotNull(captured).context!!.sections.none { it.section.name == "KNOWLEDGE" })
+        assertEquals(listOf("memory.search"), requireNotNull(captured).tools.map { it.id })
 
-        service.sendWithConfirmation(
+        captured = null
+        val result = service.sendWithConfirmation(
             listOf(AssistantConversationMessage.User("Tell me about Irminsul")),
             includeRelevantLocalMemory = false,
             includeRelevantKnowledge = true
         ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
 
-        val section = requireNotNull(captured).context!!.sections.single { it.section.name == "KNOWLEDGE" }
+        val finalRequest = requireNotNull(captured)
+        val section = finalRequest.context!!.sections.single { it.section.name == "KNOWLEDGE" }
         assertEquals("AVAILABLE", section.state.name)
         val entries = section.payload!!.fields["entries"] as StructuredData.ArrayValue
-        val entry = entries.items.single() as StructuredData.ObjectValue
+        assertEquals(2, entries.items.size)
+        val entry = entries.items.first() as StructuredData.ObjectValue
         assertEquals("USER_CONFIRMED", (entry.fields["source_type"] as StructuredData.StringValue).value)
-        assertEquals(1, repositoryReads)
-        assertTrue(requireNotNull(captured).tools.isEmpty())
+        // Context compilation and the separately invoked search tool each read the bounded entity window.
+        assertEquals(2, repositoryReads)
+        assertEquals(listOf("knowledge.search"), finalRequest.tools.map { it.id })
+        assertTrue(knowledgeToolIssued)
+        assertTrue(result is com.irminsul.codex.domain.assistant.AssistantConversationResult.Success)
     }
 
     private fun createService(
