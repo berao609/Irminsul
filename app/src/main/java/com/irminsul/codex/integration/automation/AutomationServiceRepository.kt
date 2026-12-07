@@ -46,7 +46,7 @@ class AutomationServiceRepository(
     }
 
     override suspend fun disconnect() = withContext(Dispatchers.IO) {
-        val token = store.accessToken()
+        val token = runCatching { store.accessToken() }.getOrNull()
         val url = store.baseUrl()
         if (!token.isNullOrBlank() && !url.isNullOrBlank()) {
             runCatching {
@@ -119,7 +119,7 @@ class AutomationServiceRepository(
             if (response.code == 204) return JSONObject()
             val body = response.body ?: throw IllegalStateException("The automation service returned an empty response.")
             if (body.contentLength() > MAX_RESPONSE_BYTES) throw IllegalStateException("The automation service response was too large.")
-            return try { JSONObject(body.string()) } catch (_: Exception) {
+            return try { JSONObject(String(body.source().readByteArray(MAX_RESPONSE_BYTES + 1).also { if (it.size > MAX_RESPONSE_BYTES) throw IllegalStateException("The automation service response was too large.") }, Charsets.UTF_8)) } catch (_: Exception) {
                 throw IllegalStateException("The automation service returned an invalid response.")
             }
         }
@@ -130,7 +130,7 @@ class AutomationServiceRepository(
             if (!response.isSuccessful) throw IllegalStateException(errorMessage(response.code))
             val body = response.body ?: throw IllegalStateException("The automation service returned an empty response.")
             if (body.contentLength() > MAX_RESPONSE_BYTES) throw IllegalStateException("The automation service response was too large.")
-            return try { JSONArray(body.string()) } catch (_: Exception) {
+            return try { JSONArray(String(body.source().readByteArray(MAX_RESPONSE_BYTES + 1).also { if (it.size > MAX_RESPONSE_BYTES) throw IllegalStateException("The automation service response was too large.") }, Charsets.UTF_8)) } catch (_: Exception) {
                 throw IllegalStateException("The automation service returned an invalid response.")
             }
         }
@@ -181,7 +181,7 @@ class AutomationServiceRepository(
         values.forEach { (key, value) -> put(key, value) }
     }
     private fun errorMessage(code: Int) = when (code) {
-        401 -> "The service rejected this device credential. Pair this device again."
+        401 -> "The service rejected authorization. Check the pairing token or pair this device again."
         404 -> "The requested automation was not found."
         409 -> "The run changed state on the server. Refresh and try again."
         422 -> "The service rejected the request. Check the schedule details."
