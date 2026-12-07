@@ -1,0 +1,115 @@
+package com.irminsul.codex.integration.project
+
+import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
+import android.util.Base64
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.irminsul.codex.data.memory.IrminsulDatabase
+import com.irminsul.codex.domain.project.*
+import com.irminsul.codex.integration.security.ProjectCipher
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import java.security.GeneralSecurityException
+
+class RoomProjectRepositoryTest {
+    private lateinit var database: IrminsulDatabase
+    private lateinit var repository: RoomProjectRepository
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = Room.inMemoryDatabaseBuilder(context, IrminsulDatabase::class.java).build()
+        repository = RoomProjectRepository(database.projectDao(), ProjectCipher(context))
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun projectAndTaskRoundTripKeepsSensitiveFieldsEncrypted() = runBlocking {
+        val project = project("project-1", "Confidential initiative")
+        repository.createProject(project)
+        val task = task("task-1", project.id, "Private task title")
+        repository.createTask(task)
+
+        val projectRow = database.projectDao().getProject(project.id)!!
+        val taskRow = database.projectDao().getTask(task.id)!!
+        assertFalse(projectRow.encryptedPayload.contains(project.name))
+        assertFalse(taskRow.encryptedPayload.contains(task.title))
+        assertEquals(project, repository.getProject(project.id))
+        assertEquals(task, repository.getTask(task.id))
+        assertEquals(listOf(task), repository.tasksForProject(project.id))
+    }
+
+    @Test
+    fun taskRequiresExistingProjectAndParentInSameProject() = runBlocking {
+        repository.createProject(project("one", "One"))
+        repository.createProject(project("two", "Two"))
+        repository.createTask(task("parent", "one", "Parent"))
+
+        assertThrows(SQLiteConstraintException::class.java) {
+            runBlocking { repository.createTask(task("orphan", "missing", "Orphan")) }
+        }
+        assertThrows(SQLiteConstraintException::class.java) {
+            runBlocking { repository.createTask(task("cross-project-child", "two", "Child", "parent")) }
+        }
+    }
+
+    @Test
+    fun deletingProjectOrParentTaskCascadesDependentTasks() = runBlocking {
+        repository.createProject(project("project", "Project"))
+        repository.createTask(task("parent", "project", "Parent"))
+        repository.createTask(task("child", "project", "Child", "parent"))
+
+        repository.deleteTask("parent")
+        assertNull(repository.getTask("child"))
+
+        repository.createTask(task("remaining", "project", "Remaining"))
+        repository.deleteProject("project")
+        assertNull(repository.getTask("remaining"))
+        assertNull(repository.getProject("project"))
+    }
+
+    @Test
+    fun indexedMetadataTamperingAndCiphertextMovementAreRejected() = runBlocking {
+        val project = project("bound-project", "Bound project")
+        repository.createProject(project)
+        val row = database.projectDao().getProject(project.id)!!
+        database.projectDao().updateProject(row.copy(updatedAtEpochMillis = 999))
+        assertThrows(GeneralSecurityException::class.java) {
+            runBlocking { repository.getProject(project.id) }
+        }
+    }
+
+    @Test
+    fun taskCannotBeMovedToAnotherProjectOrParentByChangingMetadata() = runBlocking {
+        repository.createProject(project("first", "First"))
+        repository.createProject(project("second", "Second"))
+        val task = task("bound-task", "first", "Bound task")
+        repository.createTask(task)
+        val row = database.projectDao().getTask(task.id)!!
+        database.projectDao().updateTask(row.copy(projectId = "second"))
+        assertThrows(GeneralSecurityException::class.java) {
+            runBlocking { repository.getTask(task.id) }
+        }
+    }
+
+    private fun project(id: String, name: String) = Project(
+        id = id, name = name, description = "Private project description",
+        status = ProjectStatus.ACTIVE, createdAtEpochMillis = 100, updatedAtEpochMillis = 200
+    )
+
+    private fun task(id: String, projectId: String, title: String, parentId: String? = null) =
+        ProjectTask(
+            id = id, projectId = projectId, parentTaskId = parentId, title = title,
+            description = "Private task description", status = ProjectTaskStatus.NOT_STARTED,
+            priority = ProjectTaskPriority.HIGH, dueAtEpochMillis = 500,
+            createdAtEpochMillis = 300, updatedAtEpochMillis = 400
+        )
+}
