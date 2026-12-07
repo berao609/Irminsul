@@ -111,17 +111,17 @@ class AssistantChatPersistenceViewModelTest {
         assertEquals("memory.search · success: Found 2 matching records.", saved.messages[2].text)
         assertEquals(StoredAssistantMessageRole.ASSISTANT, saved.messages[3].role)
         assertEquals("The decision was to keep the local-first design.", saved.messages[3].text)
-        assertEquals(StoredAssistantMessageRole.TOOL_ACTIVITY, viewModel.uiState.value.messageRoles[1])
-        assertEquals(StoredAssistantMessageRole.TOOL_ACTIVITY, viewModel.uiState.value.messageRoles[2])
+        assertTrue(viewModel.uiState.value.messages[1] is AssistantConversationMessage.Assistant)
+        assertTrue(viewModel.uiState.value.messages[2] is AssistantConversationMessage.ToolResult)
 
         viewModel.startNewConversation()
         viewModel.openConversation(saved.conversation.id)
         advanceUntilIdle()
         assertEquals(4, viewModel.uiState.value.messages.size)
-        assertEquals(StoredAssistantMessageRole.TOOL_ACTIVITY, viewModel.uiState.value.messageRoles[1])
+        assertTrue(viewModel.uiState.value.messages[1] is AssistantConversationMessage.ToolActivity)
         assertEquals(
             "memory.search · success: Found 2 matching records.",
-            (viewModel.uiState.value.messages[2] as AssistantConversationMessage.Assistant).text
+            (viewModel.uiState.value.messages[2] as AssistantConversationMessage.ToolActivity).text
         )
     }
 
