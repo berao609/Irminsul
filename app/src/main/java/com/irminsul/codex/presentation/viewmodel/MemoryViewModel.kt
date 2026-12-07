@@ -10,7 +10,6 @@ import com.irminsul.codex.domain.memory.MemoryProvenance
 import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.domain.memory.MemoryRepository
 import com.irminsul.codex.domain.memory.MemorySourceType
-import com.irminsul.codex.integration.memory.MemoryArchiveException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -214,10 +213,11 @@ class MemoryViewModel(
                 _uiState.update {
                     it.copy(
                         isExportingArchive = false,
-                        error = (error as? MemoryArchiveException)?.message
-                            ?: "Could not create the encrypted backup. Your saved memories were not changed."
+                        error = "Could not create the encrypted backup. Check the recovery key and try again. Your saved memories were not changed."
                     )
                 }
+            } finally {
+                recoveryKey.fill('\u0000')
             }
         }
     }
@@ -283,11 +283,11 @@ class MemoryViewModel(
                 _uiState.update {
                     it.copy(
                         isRestoringArchive = false,
-                        error = (error as? MemoryArchiveException)?.message
-                            ?: "Could not restore this backup. Existing memories were not overwritten."
+                        error = "Could not restore this backup. Check the recovery key and file, then try again. Existing memories were not overwritten."
                     )
                 }
             } finally {
+                recoveryKey.fill('\u0000')
                 archive.fill(0)
             }
         }
