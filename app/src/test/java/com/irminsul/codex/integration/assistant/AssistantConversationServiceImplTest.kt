@@ -282,20 +282,23 @@ class AssistantConversationServiceImplTest {
         assertEquals(0, repositoryReads)
         assertTrue(requireNotNull(captured).context!!.sections.any { it.section.name == "MEMORY" })
         assertTrue(requireNotNull(captured).context!!.sections.none { it.section.name == "KNOWLEDGE" })
+        assertEquals(listOf("memory.search"), requireNotNull(captured).tools.map { it.id })
 
+        captured = null
         val result = service.sendWithConfirmation(
             listOf(AssistantConversationMessage.User("Tell me about Irminsul")),
             includeRelevantLocalMemory = false,
             includeRelevantKnowledge = true
         ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
 
-        val section = requireNotNull(captured).context!!.sections.single { it.section.name == "KNOWLEDGE" }
+        val finalRequest = requireNotNull(captured)
+        val section = finalRequest.context!!.sections.single { it.section.name == "KNOWLEDGE" }
         assertEquals("AVAILABLE", section.state.name)
         val entries = section.payload!!.fields["entries"] as StructuredData.ArrayValue
         val entry = entries.items.single() as StructuredData.ObjectValue
         assertEquals("USER_CONFIRMED", (entry.fields["source_type"] as StructuredData.StringValue).value)
         assertEquals(1, repositoryReads)
-        assertEquals("knowledge.search", requireNotNull(captured).tools.single().id)
+        assertEquals(listOf("knowledge.search"), finalRequest.tools.map { it.id })
         assertTrue(knowledgeToolIssued)
         assertTrue(result is com.irminsul.codex.domain.assistant.AssistantConversationResult.Success)
     }
