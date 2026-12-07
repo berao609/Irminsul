@@ -43,6 +43,34 @@ class AssistantConversationServiceImplTest {
     }
 
     @Test
+    fun restoredLocalToolActivityIsNotForwardedAsAssistantHistory() = runTest {
+        var captured: AssistantTransportRequest? = null
+        val service = createService { request ->
+            captured = request
+            success()
+        }
+
+        service.send(
+            listOf(
+                AssistantConversationMessage.User("Find my decision"),
+                AssistantConversationMessage.ToolActivity("memory.search · success: Found 2 matching records."),
+                AssistantConversationMessage.Assistant("The earlier answer."),
+                AssistantConversationMessage.User("What did you find?")
+            ),
+            includeRelevantLocalMemory = false
+        )
+
+        val sentMessages = requireNotNull(captured).messages
+        assertTrue(sentMessages.none { it is AssistantConversationMessage.ToolActivity })
+        assertTrue(sentMessages.none {
+            it is AssistantConversationMessage.Assistant &&
+                it.text.contains("Found 2 matching records")
+        })
+        assertEquals("Find my decision", (sentMessages.first() as AssistantConversationMessage.User).text)
+        assertEquals("What did you find?", (sentMessages.last() as AssistantConversationMessage.User).text)
+    }
+
+    @Test
     fun providerToolProposalIsRejectedWhenLocalMemoryIsNotOptedIn() = runTest {
         var captured: AssistantTransportRequest? = null
         val service = createService { request ->
