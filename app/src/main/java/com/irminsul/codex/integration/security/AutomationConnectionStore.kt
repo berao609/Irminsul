@@ -13,11 +13,11 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 interface AutomationConnectionCredentials {
-    override fun baseUrl(): String?
-    override fun accessToken(): String?
-    override fun saveBaseUrl(value: String)
-    override fun saveAccessToken(value: String)
-    override fun clear()
+    fun baseUrl(): String?
+    fun accessToken(): String?
+    fun saveBaseUrl(value: String)
+    fun saveAccessToken(value: String)
+    fun clear()
 }
 
 /** Stores the backend URL as non-secret settings and the device bearer token as Keystore ciphertext. */
@@ -25,20 +25,20 @@ class AutomationConnectionStore(context: Context) : AutomationConnectionCredenti
     private val appContext = context.applicationContext
     private val preferences = appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
-    fun baseUrl(): String? = preferences.getString(KEY_BASE_URL, null)
+    override fun baseUrl(): String? = preferences.getString(KEY_BASE_URL, null)
 
-    fun accessToken(): String? = synchronized(LOCK) {
+    override fun accessToken(): String? = synchronized(LOCK) {
         val stored = preferences.getString(KEY_TOKEN, null) ?: return@synchronized null
         decrypt(stored)
     }
 
-    fun saveBaseUrl(value: String) {
+    override fun saveBaseUrl(value: String) {
         check(preferences.edit().putString(KEY_BASE_URL, value.trim().trimEnd('/')).commit()) {
             "Could not save automation service address."
         }
     }
 
-    fun saveAccessToken(value: String) = synchronized(LOCK) {
+    override fun saveAccessToken(value: String) = synchronized(LOCK) {
         require(value.isNotBlank()) { "Device access token must not be blank." }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
@@ -50,7 +50,7 @@ class AutomationConnectionStore(context: Context) : AutomationConnectionCredenti
         }
     }
 
-    fun clear() = synchronized(LOCK) {
+    override fun clear() = synchronized(LOCK) {
         check(preferences.edit().remove(KEY_TOKEN).remove(KEY_BASE_URL).commit()) {
             "Could not clear the automation connection."
         }
