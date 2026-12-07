@@ -142,6 +142,27 @@ def test_approval_requires_exact_action_digest(client):
     assert approved.json()["status"] == "PENDING"
     assert approved.json()["approved_digest"] == digest
 
+    resumed = client.post("/internal/worker/claim", headers=worker_headers()).json()
+    assert resumed["approved_digest"] == digest
+    missing_digest = client.post(
+        f"/internal/worker/complete/{run['id']}",
+        headers=worker_headers(),
+        json={"lease_token": resumed["lease_token"], "succeeded": True, "result": "Must not execute."},
+    )
+    assert missing_digest.status_code == 409
+    completed = client.post(
+        f"/internal/worker/complete/{run['id']}",
+        headers=worker_headers(),
+        json={
+            "lease_token": resumed["lease_token"],
+            "succeeded": True,
+            "result": "Approved action completed.",
+            "executed_action_digest": digest,
+        },
+    )
+    assert completed.status_code == 200
+    assert completed.json()["status"] == "SUCCEEDED"
+
 
 def test_failed_run_enters_bounded_retry_state(client):
     automation = make_automation(client).json()
@@ -174,3 +195,23 @@ def test_sensitive_prompts_are_encrypted_in_database(client):
         stored = db.execute("SELECT prompt_ciphertext FROM automations").fetchone()[0]
     assert "Summarize project activity." not in stored
     assert created.json()["prompt"] == "Summarize project activity."
+
+
+def test_reenabling_schedule_resets_next_run_instead_of_catching_up(client):
+    automation = make_automation(client, enabled=False).json()
+    db_path = client.app.state.settings.database_path
+    with sqlite3.connect(db_path) as db:
+        db.execute("UPDATE automations SET next_run_at=1 WHERE id=?", (automation["id"],))
+        db.commit()
+    updated = client.put(
+        f"/v1/automations/{automation['id']}",
+        json={
+            "name": automation["name"],
+            "agent_id": automation["agent_id"],
+            "prompt": automation["prompt"],
+            "interval_minutes": automation["interval_minutes"],
+            "enabled": True,
+        },
+    )
+    assert updated.status_code == 200
+    assert updated.json()["next_run_at"] > 1
