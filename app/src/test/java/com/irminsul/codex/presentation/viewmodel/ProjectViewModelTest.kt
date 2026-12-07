@@ -1,9 +1,7 @@
 package com.irminsul.codex.presentation.viewmodel
 
-import androidx.lifecycle.ViewModel
 import com.irminsul.codex.domain.project.Project
 import com.irminsul.codex.domain.project.ProjectRepository
-import com.irminsul.codex.domain.project.ProjectStatus
 import com.irminsul.codex.domain.project.ProjectTask
 import com.irminsul.codex.domain.project.ProjectTaskPriority
 import com.irminsul.codex.domain.project.ProjectTaskStatus
