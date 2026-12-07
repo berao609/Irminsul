@@ -62,6 +62,15 @@ class AutomationServiceRepositoryTest {
         assertTrue(error.message.orEmpty().contains("too large"))
     }
 
+    @Test fun emptyScheduleResponseMapsToAnEmptyList() = runBlocking {
+        credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
+        credentials.tokenValue = "stored-device-token"
+        server.enqueue(MockResponse().setBody("[]"))
+
+        assertTrue(repository.listAutomations().isEmpty())
+        assertEquals("/v1/automations", server.takeRequest().path)
+    }
+
     @Test fun listsSchedulesWithDeviceBearerAuthentication() = runBlocking {
         credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
         credentials.tokenValue = "stored-device-token"
