@@ -203,12 +203,28 @@ class AssistantConversationServiceImplTest {
                     capturedAtEpochMillis = 100
                 )
             )
+            private val relatedEntity = entity.copy(
+                id = "concept-assistant",
+                type = KnowledgeEntityType.CONCEPT,
+                name = "Personal assistant",
+                description = "A related concept",
+            )
+            private val relationship = com.irminsul.codex.domain.knowledge.KnowledgeRelationship(
+                id = "edge-irminsul-assistant",
+                fromEntityId = entity.id,
+                toEntityId = relatedEntity.id,
+                type = com.irminsul.codex.domain.knowledge.KnowledgeRelationshipType.RELATED_TO,
+                status = com.irminsul.codex.domain.knowledge.KnowledgeRelationshipStatus.DISPUTED,
+                provenance = entity.provenance,
+                recordedAtEpochMillis = 100,
+                validFromEpochMillis = 100
+            )
             override suspend fun createEntity(entity: KnowledgeEntity) = Unit
             override suspend fun updateEntity(entity: KnowledgeEntity) = Unit
             override suspend fun getEntity(id: String): KnowledgeEntity? = null
             override suspend fun recentEntities(limit: Int): List<KnowledgeEntity> {
                 repositoryReads++
-                return listOf(entity).take(limit)
+                return listOf(entity, relatedEntity).take(limit)
             }
             override suspend fun deleteEntity(id: String) = Unit
             override suspend fun createRelationship(relationship: com.irminsul.codex.domain.knowledge.KnowledgeRelationship) = Unit
@@ -216,7 +232,7 @@ class AssistantConversationServiceImplTest {
             override suspend fun getRelationship(id: String): com.irminsul.codex.domain.knowledge.KnowledgeRelationship? = null
             override suspend fun relationshipsForEntity(entityId: String) = emptyList<com.irminsul.codex.domain.knowledge.KnowledgeRelationship>()
             override suspend fun relationshipsBetween(fromEntityId: String, toEntityId: String) = emptyList<com.irminsul.codex.domain.knowledge.KnowledgeRelationship>()
-            override suspend fun recentRelationships(limit: Int) = emptyList<com.irminsul.codex.domain.knowledge.KnowledgeRelationship>()
+            override suspend fun recentRelationships(limit: Int) = listOf(relationship).take(limit)
             override suspend fun deleteRelationship(id: String) = Unit
         }
         var knowledgeToolIssued = false
@@ -246,9 +262,13 @@ class AssistantConversationServiceImplTest {
                     assertEquals("knowledge.search", toolResult.toolId)
                     assertEquals(AssistantToolDispatchStatus.SUCCESS, toolResult.outcome.status)
                     val entries = toolResult.outcome.output!!.fields["entries"] as StructuredData.ArrayValue
-                    assertEquals(1, entries.items.size)
-                    val entry = entries.items.single() as StructuredData.ObjectValue
+                    assertEquals(2, entries.items.size)
+                    val entry = entries.items.first() as StructuredData.ObjectValue
                     assertEquals("project-irminsul", (entry.fields["id"] as StructuredData.StringValue).value)
+                    val relationships = toolResult.outcome.output!!.fields["relationships"] as StructuredData.ArrayValue
+                    assertEquals(1, relationships.items.size)
+                    val edge = relationships.items.single() as StructuredData.ObjectValue
+                    assertEquals("DISPUTED", (edge.fields["status"] as StructuredData.StringValue).value)
                 }
                 success()
             }
