@@ -372,7 +372,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     """, (now + delay, now, item["id"]))
                 else:
                     db.execute("""
-                        UPDATE runs SET status='FAILED',lease_token=NULL,lease_expires_at=NULL,
+                        UPDATE runs SET status='FAILED',lease_token_hash=NULL,lease_expires_at=NULL,
                             updated_at=?,finished_at=?,error='Worker lease expired; retry limit reached.'
                         WHERE id=?
                     """, (now, now, item["id"]))
@@ -414,10 +414,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         now = now_epoch()
         with database(config.database_path) as db:
             cursor = db.execute("""
-                UPDATE runs SET status='AWAITING_APPROVAL',approval_summary=?,approval_digest=?,
-                    lease_token=NULL,lease_expires_at=NULL,updated_at=?
-                WHERE id=? AND status='RUNNING' AND lease_token=? AND lease_expires_at>?
-            """, (payload.summary, payload.action_digest, now, run_id, payload.lease_token, now))
+                UPDATE runs SET status='AWAITING_APPROVAL',approval_summary=?,approval_digest=?,approved_digest=NULL,
+                    lease_token_hash=NULL,lease_expires_at=NULL,updated_at=?
+                WHERE id=? AND status='RUNNING' AND lease_token_hash=? AND lease_expires_at>?
+            """, (payload.summary, payload.action_digest, now, run_id, digest_token(payload.lease_token), now))
             if cursor.rowcount != 1:
                 raise HTTPException(409, "Worker lease is invalid or expired.")
         return {"status": "AWAITING_APPROVAL"}
@@ -436,18 +436,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if payload.result is None or not payload.result.strip():
                     raise HTTPException(422, "Successful runs require a non-empty result.")
                 db.execute("""
-                    UPDATE runs SET status='SUCCEEDED',result=?,error=NULL,lease_token=NULL,
+                    UPDATE runs SET status='SUCCEEDED',result=?,error=NULL,lease_token_hash=NULL,
                         lease_expires_at=NULL,updated_at=?,finished_at=? WHERE id=?
                 """, (payload.result, now, now, run_id))
             elif row["attempt"] < row["max_attempts"]:
                 delay = min(3600, 30 * (2 ** max(0, row["attempt"] - 1)))
                 db.execute("""
-                    UPDATE runs SET status='RETRY_WAIT',error=?,available_at=?,lease_token=NULL,
+                    UPDATE runs SET status='RETRY_WAIT',error=?,available_at=?,lease_token_hash=NULL,
                         lease_expires_at=NULL,updated_at=? WHERE id=?
                 """, ((payload.error or "Worker execution failed.")[:2000], now + delay, now, run_id))
             else:
                 db.execute("""
-                    UPDATE runs SET status='FAILED',error=?,lease_token=NULL,lease_expires_at=NULL,
+                    UPDATE runs SET status='FAILED',error=?,lease_token_hash=NULL,lease_expires_at=NULL,
                         updated_at=?,finished_at=? WHERE id=?
                 """, ((payload.error or "Worker execution failed.")[:2000], now, now, run_id))
             updated = db.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
