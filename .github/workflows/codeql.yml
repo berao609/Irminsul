@@ -1,8 +1,12 @@
 name: "CodeQL Advanced"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
-    branches: [ "main", "ui-revamp/**", "engineering/**" ]
+    branches: [ "main", "ui-revamp/**", "engineering/**", "feature/**", "fix/**" ]
   pull_request:
     branches: [ "main" ]
   schedule:
@@ -25,6 +29,8 @@ jobs:
             build-mode: none
           - language: java-kotlin
             build-mode: manual
+          - language: python
+            build-mode: none
 
     steps:
       - name: Checkout repository

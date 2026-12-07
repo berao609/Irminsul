@@ -1,0 +1,238 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+import sqlite3
+
+import pytest
+from fastapi.testclient import TestClient
+
+from irminsul_backend.app import Settings, create_app, enqueue_due
+
+TEST_KEY = base64.urlsafe_b64encode(b"k" * 32).decode("ascii")
+
+
+@pytest.fixture()
+def client(tmp_path):
+    config = Settings(
+        database_path=str(tmp_path / "irminsul.db"),
+        pairing_secret="test-pairing-secret",
+        worker_token="test-worker-secret",
+        encryption_key=TEST_KEY,
+        scheduler_interval_seconds=3600,
+    )
+    with TestClient(create_app(config)) as client:
+        enrolled = client.post(
+            "/v1/devices/enroll",
+            headers={"X-Pairing-Token": "test-pairing-secret"},
+        )
+        assert enrolled.status_code == 201
+        client.headers.update({"Authorization": f"Bearer {enrolled.json()['access_token']}"})
+        yield client
+
+
+def make_automation(client, **changes):
+    body = {
+        "name": "Daily briefing",
+        "agent_id": "research-agent",
+        "prompt": "Summarize project activity.",
+        "interval_minutes": 60,
+        "enabled": True,
+    }
+    body.update(changes)
+    return client.post("/v1/automations", json=body)
+
+
+def worker_headers():
+    return {"X-Worker-Token": "test-worker-secret"}
+
+
+def test_enrollment_fails_closed_without_correct_pairing_secret(tmp_path):
+    client = TestClient(create_app(Settings(
+        database_path=str(tmp_path / "enroll.db"),
+        pairing_secret="expected",
+        worker_token="worker",
+        encryption_key=TEST_KEY,
+    )))
+    response = client.post("/v1/devices/enroll", headers={"X-Pairing-Token": "wrong"})
+    assert response.status_code == 401
+
+
+def test_device_authentication_and_revocation(client):
+    assert client.get("/v1/automations").status_code == 200
+    assert client.delete("/v1/devices/me").status_code == 204
+    assert client.get("/v1/automations").status_code == 401
+
+
+def test_schedule_interval_must_be_at_least_fifteen_minutes(client):
+    assert make_automation(client, interval_minutes=5).status_code == 422
+
+
+def test_due_schedule_is_enqueued_once(client):
+    created = make_automation(client, interval_minutes=15)
+    assert created.status_code == 201
+    schedule = created.json()
+    assert enqueue_due(client.app.state.settings.database_path, client.app.state.cipher, schedule["next_run_at"] + 1) == 1
+    assert enqueue_due(client.app.state.settings.database_path, client.app.state.cipher, schedule["next_run_at"] + 1) == 0
+    runs = client.get("/v1/runs").json()
+    assert len(runs) == 1
+    assert runs[0]["trigger_type"] == "schedule"
+    assert runs[0]["status"] == "PENDING"
+
+
+def test_worker_claim_requires_auth_and_completion_requires_lease(client):
+    automation = make_automation(client).json()
+    run = client.post(f"/v1/automations/{automation['id']}/run").json()
+    assert client.post("/internal/worker/claim").status_code == 401
+
+    claimed = client.post("/internal/worker/claim", headers=worker_headers()).json()
+    assert claimed["id"] == run["id"]
+    assert claimed["status"] == "RUNNING"
+    assert claimed["attempt"] == 1
+
+    completed = client.post(
+        f"/internal/worker/complete/{run['id']}",
+        headers=worker_headers(),
+        json={"lease_token": claimed["lease_token"], "succeeded": True, "result": "Briefing ready."},
+    )
+    assert completed.status_code == 200
+    assert completed.json()["status"] == "SUCCEEDED"
+    assert "lease_token_hash" not in completed.json()
+    assert "lease_token" not in client.get("/v1/runs").json()[0]
+
+
+def test_expired_or_wrong_lease_cannot_complete_run(client):
+    automation = make_automation(client).json()
+    run = client.post(f"/v1/automations/{automation['id']}/run").json()
+    claimed = client.post("/internal/worker/claim", headers=worker_headers()).json()
+    rejected = client.post(
+        f"/internal/worker/complete/{run['id']}",
+        headers=worker_headers(),
+        json={"lease_token": "x" * 40, "succeeded": True, "result": "Not accepted."},
+    )
+    assert rejected.status_code == 409
+    assert claimed["status"] == "RUNNING"
+
+
+def test_approval_requires_exact_action_digest(client):
+    automation = make_automation(client).json()
+    run = client.post(f"/v1/automations/{automation['id']}/run").json()
+    claimed = client.post("/internal/worker/claim", headers=worker_headers()).json()
+    digest = hashlib.sha256(b"canonical-action-payload").hexdigest()
+    pending = client.post(
+        f"/internal/worker/approval/{run['id']}",
+        headers=worker_headers(),
+        json={
+            "lease_token": claimed["lease_token"],
+            "summary": "Publish the prepared update.",
+            "action_digest": digest,
+        },
+    )
+    assert pending.status_code == 200
+
+    mismatch = client.post(
+        f"/v1/runs/{run['id']}/approval",
+        json={"action_digest": "0" * 64, "approved": True},
+    )
+    assert mismatch.status_code == 409
+    approved = client.post(
+        f"/v1/runs/{run['id']}/approval",
+        json={"action_digest": digest, "approved": True},
+    )
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "PENDING"
+    assert approved.json()["approved_digest"] == digest
+
+    read_only_claim = client.post("/internal/worker/claim", headers=worker_headers())
+    assert read_only_claim.json() is None
+    resumed = client.post(
+        "/internal/worker/claim?supports_approved_actions=true", headers=worker_headers()
+    ).json()
+    assert resumed["approved_digest"] == digest
+    missing_digest = client.post(
+        f"/internal/worker/complete/{run['id']}",
+        headers=worker_headers(),
+        json={"lease_token": resumed["lease_token"], "succeeded": True, "result": "Must not execute."},
+    )
+    assert missing_digest.status_code == 409
+    completed = client.post(
+        f"/internal/worker/complete/{run['id']}",
+        headers=worker_headers(),
+        json={
+            "lease_token": resumed["lease_token"],
+            "succeeded": True,
+            "result": "Approved action completed.",
+            "executed_action_digest": digest,
+        },
+    )
+    assert completed.status_code == 200
+    assert completed.json()["status"] == "SUCCEEDED"
+
+
+def test_failed_run_enters_bounded_retry_state(client):
+    automation = make_automation(client).json()
+    run = client.post(f"/v1/automations/{automation['id']}/run").json()
+    claimed = client.post("/internal/worker/claim", headers=worker_headers()).json()
+    failed = client.post(
+        f"/internal/worker/complete/{run['id']}",
+        headers=worker_headers(),
+        json={"lease_token": claimed["lease_token"], "succeeded": False, "error": "Temporary provider outage."},
+    )
+    assert failed.status_code == 200
+    assert failed.json()["status"] == "RETRY_WAIT"
+    assert failed.json()["attempt"] == 1
+
+
+def test_deleting_automation_cancels_queued_runs_but_preserves_history(client):
+    automation = make_automation(client).json()
+    run = client.post(f"/v1/automations/{automation['id']}/run").json()
+    assert client.delete(f"/v1/automations/{automation['id']}").status_code == 204
+    history = client.get("/v1/runs").json()
+    assert history[0]["id"] == run["id"]
+    assert history[0]["status"] == "CANCELLED"
+
+
+def test_sensitive_prompts_are_encrypted_in_database(client):
+    created = make_automation(client)
+    assert created.status_code == 201
+    db_path = client.app.state.settings.database_path
+    with sqlite3.connect(db_path) as db:
+        stored = db.execute("SELECT prompt_ciphertext FROM automations").fetchone()[0]
+    assert "Summarize project activity." not in stored
+    assert created.json()["prompt"] == "Summarize project activity."
+
+
+def test_reenabling_schedule_resets_next_run_instead_of_catching_up(client):
+    automation = make_automation(client, enabled=False).json()
+    db_path = client.app.state.settings.database_path
+    with sqlite3.connect(db_path) as db:
+        db.execute("UPDATE automations SET next_run_at=1 WHERE id=?", (automation["id"],))
+        db.commit()
+    updated = client.put(
+        f"/v1/automations/{automation['id']}",
+        json={
+            "name": automation["name"],
+            "agent_id": automation["agent_id"],
+            "prompt": automation["prompt"],
+            "interval_minutes": automation["interval_minutes"],
+            "enabled": True,
+        },
+    )
+    assert updated.status_code == 200
+    assert updated.json()["next_run_at"] > 1
+
+
+def test_payload_cipher_rejects_wrong_associated_context(client):
+    cipher = client.app.state.cipher
+    sealed = cipher.encrypt("private prompt", "automation/example/prompt")
+    assert cipher.decrypt(sealed, "automation/example/prompt") == "private prompt"
+    with pytest.raises(ValueError):
+        cipher.decrypt(sealed, "run/example/prompt")
+
+
+def test_device_bearer_token_is_not_stored_in_plaintext(client):
+    raw_token = client.headers["Authorization"].removeprefix("Bearer ")
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        stored_hash = db.execute("SELECT token_hash FROM devices").fetchone()[0]
+    assert raw_token != stored_hash
+    assert hashlib.sha256(raw_token.encode("utf-8")).hexdigest() == stored_hash

@@ -117,8 +117,18 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 5 — Agent workspace foundation
 
-**Status:** In progress in PR #51; CI and device verification pending.
+**Status:** CI-verified; physical-device acceptance remains outstanding.
 
 **Batch scope:** Replace the Agents placeholder with a native workspace for creating, editing, disabling, and deleting agent profiles; manually launching focused, read-only provider tasks; and reviewing encrypted run history. Agent profile instructions, task prompts, and results are stored in Room as AES-GCM ciphertext protected by Android Keystore. Database migration 4→5 adds agent profile/run tables without rewriting existing data. Run status and timestamps are authenticated as associated metadata. Foreign-key deletion cascades run history with its profile. Runs do not attach local memory or enable app tools. Interrupted queued/running records are marked failed on the next workspace load rather than presented as successful.
 
-**Explicit boundary:** This is a manually invoked, single-turn agent capability. It does not claim autonomous delegation, durable background execution, scheduled or condition-based automation, external integrations, or backend orchestration. Those remain in the hybrid backend phase. Automated tests cover profile lifecycle, successful and failed runs, disabled-agent enforcement, interruption recovery, ciphertext-at-rest, metadata tampering, deletion cascades, and migration preservation. CI must pass before merge; physical-device verification remains outstanding.
+**Explicit boundary:** This is a manually invoked, single-turn agent capability. It does not claim autonomous delegation, durable background execution, scheduled or condition-based automation, external integrations, or backend orchestration. Those remain in the hybrid backend phase. Automated tests cover profile lifecycle, successful and failed runs, disabled-agent enforcement, interruption recovery, ciphertext-at-rest, metadata tampering, deletion cascades, and migration preservation. PR #51 merged to main as `e2591989865e97a807512ca89e040c9391dfd083` after the required Android build and CodeQL checks passed. Physical-device verification remains outstanding.
+
+## Milestone 6 — Hybrid automation control plane
+
+**Status:** In progress on `feature/hybrid-automation-orchestration`; backend CI and review pending. The read-only provider worker is included; Android pairing and automation UI remain unimplemented.
+
+**Batch scope:** Add a self-hostable FastAPI service under `backend/`, Python 3.12 packaging, Dockerfile/Compose deployment, and a dedicated backend test workflow. The service supports pairing-secret device enrollment, hashed/revocable device bearer tokens, interval automation CRUD, manual run queueing, durable scheduled run creation, worker authentication, expiring leases and heartbeats, bounded exponential retry, run cancellation, and approval hand-offs bound to the SHA-256 digest of the exact proposed action payload.
+
+**Security:** Schedule prompts, run prompts, results, errors, and approval summaries use AES-256-GCM authenticated encryption with record/purpose associated data. The service stores only hashes of device and worker lease tokens. A separately managed 32-byte encryption key is mandatory; it must be backed up separately from the database. Compose binds to loopback by default; public deployment requires TLS termination.
+
+**Explicit boundary:** This is the durable scheduling and queue control plane, not an autonomous agent runtime. The included worker calls one configured OpenAI-compatible provider but cannot execute tools, arbitrary code, or integrations. Approved-action jobs are withheld from this read-only worker; future tool-capable workers must opt in and verify the approved digest. Android pairing and automation controls, event-based triggers, PostgreSQL/multi-instance support, and hosting selection remain future work. SQLite is supported only for a single service instance. Backend unit/integration tests and CI verification are pending.
