@@ -12,6 +12,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import okhttp3.ResponseBody
 import okio.Buffer
@@ -132,7 +133,8 @@ class AutomationServiceRepository(
             if (response.code == 204) return JSONObject()
             val body = response.body ?: throw IllegalStateException("The automation service returned an empty response.")
             if (body.contentLength() > MAX_RESPONSE_BYTES) throw IllegalStateException("The automation service response was too large.")
-            return try { JSONObject(readBounded(body)) } catch (_: Exception) {
+            val payload = readBounded(body)
+            return try { JSONObject(payload) } catch (_: JSONException) {
                 throw IllegalStateException("The automation service returned an invalid response.")
             }
         }
