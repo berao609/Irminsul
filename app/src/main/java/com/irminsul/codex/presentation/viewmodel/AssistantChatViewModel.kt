@@ -23,6 +23,7 @@ import java.util.UUID
 data class AssistantChatUiState(
     val messages: List<AssistantConversationMessage> = emptyList(),
     val messageStates: List<StoredAssistantMessageState?> = emptyList(),
+    val messageRoles: List<StoredAssistantMessageRole?> = emptyList(),
     val draft: String = "",
     val includeRelevantLocalMemory: Boolean = false,
     val isSending: Boolean = false,
@@ -77,6 +78,7 @@ class AssistantChatViewModel(
             it.copy(
                 messages = emptyList(),
                 messageStates = emptyList(),
+                messageRoles = emptyList(),
                 draft = "",
                 includeRelevantLocalMemory = false,
                 error = null,
@@ -107,13 +109,15 @@ class AssistantChatViewModel(
                 _uiState.update {
                     it.copy(
                         conversationId = conversationId,
-                        messages = detail.messages.mapNotNull { message ->
+                        messages = detail.messages.map { message ->
                             when (message.role) {
                                 StoredAssistantMessageRole.USER -> AssistantConversationMessage.User(message.text)
-                                StoredAssistantMessageRole.ASSISTANT -> AssistantConversationMessage.Assistant(message.text)
+                                StoredAssistantMessageRole.ASSISTANT,
+                                StoredAssistantMessageRole.TOOL_ACTIVITY -> AssistantConversationMessage.Assistant(message.text)
                             }
                         },
                         messageStates = detail.messages.map { it.state },
+                        messageRoles = detail.messages.map { it.role },
                         includeRelevantLocalMemory = false,
                         draft = "",
                         error = null
@@ -160,6 +164,8 @@ class AssistantChatViewModel(
                 messageStates = it.messageStates.takeLast(AssistantTransportRequest.MAX_MESSAGES - 1) + if (conversationRepository != null) {
                     StoredAssistantMessageState.PENDING
                 } else null,
+                messageRoles = it.messageRoles.takeLast(AssistantTransportRequest.MAX_MESSAGES - 1) +
+                    if (conversationRepository != null) StoredAssistantMessageRole.USER else null,
                 draft = "",
                 includeRelevantLocalMemory = false,
                 isSending = true,
@@ -192,11 +198,12 @@ class AssistantChatViewModel(
                 when (val result = conversationService.send(messages, current.includeRelevantLocalMemory)) {
                     is AssistantConversationResult.Failure -> {
                         activeConversationId?.let { id ->
-                            repository?.updateMessageState(
-                                id,
-                                userMessageId,
-                                StoredAssistantMessageState.FAILED,
-                                System.currentTimeMillis()
+                            repository?.finishTurn(
+                                conversationId = id,
+                                userMessageId = userMessageId,
+                                terminalMessages = toStoredMessages(result.messages, System.currentTimeMillis()),
+                                userMessageState = StoredAssistantMessageState.FAILED,
+                                finishedAtEpochMillis = System.currentTimeMillis()
                             )
                         }
                         updateLastMessageState(StoredAssistantMessageState.FAILED)
@@ -211,11 +218,12 @@ class AssistantChatViewModel(
                             finalAssistantMessage.text.isBlank()
                         ) {
                             activeConversationId?.let { id ->
-                                repository?.updateMessageState(
-                                    id,
-                                    userMessageId,
-                                    StoredAssistantMessageState.FAILED,
-                                    System.currentTimeMillis()
+                                repository?.finishTurn(
+                                    conversationId = id,
+                                    userMessageId = userMessageId,
+                                    terminalMessages = toStoredMessages(result.messages, System.currentTimeMillis()),
+                                    userMessageState = StoredAssistantMessageState.FAILED,
+                                    finishedAtEpochMillis = System.currentTimeMillis()
                                 )
                             }
                             updateLastMessageState(StoredAssistantMessageState.FAILED)
@@ -225,16 +233,12 @@ class AssistantChatViewModel(
                             }
                         } else {
                             activeConversationId?.let { id ->
-                                repository?.completeTurn(
-                                    id,
-                                    userMessageId,
-                                    StoredAssistantMessage(
-                                        id = UUID.randomUUID().toString(),
-                                        role = StoredAssistantMessageRole.ASSISTANT,
-                                        text = finalAssistantMessage.text,
-                                        createdAtEpochMillis = System.currentTimeMillis(),
-                                        state = StoredAssistantMessageState.COMPLETE
-                                    )
+                                repository?.finishTurn(
+                                    conversationId = id,
+                                    userMessageId = userMessageId,
+                                    terminalMessages = toStoredMessages(result.messages, System.currentTimeMillis()),
+                                    userMessageState = StoredAssistantMessageState.COMPLETE,
+                                    finishedAtEpochMillis = System.currentTimeMillis()
                                 )
                             }
                             updateLastMessageState(StoredAssistantMessageState.COMPLETE)
@@ -273,10 +277,70 @@ class AssistantChatViewModel(
         _uiState.update { current ->
             current.copy(
                 messages = current.messages + messages,
-                messageStates = current.messageStates + List(messages.size) { null }
+                messageStates = current.messageStates + List(messages.size) { null },
+                messageRoles = current.messageRoles + messages.map(::roleForMessage)
             )
         }
     }
+
+
+    private fun toStoredMessages(
+        messages: List<AssistantConversationMessage>,
+        createdAtEpochMillis: Long
+    ): List<StoredAssistantMessage> = buildList {
+        messages.forEach { message ->
+            when (message) {
+                is AssistantConversationMessage.User -> Unit
+                is AssistantConversationMessage.Assistant -> {
+                    if (message.toolCalls.isNotEmpty()) {
+                        message.toolCalls.forEach { call ->
+                            add(
+                                StoredAssistantMessage(
+                                    id = UUID.randomUUID().toString(),
+                                    role = StoredAssistantMessageRole.TOOL_ACTIVITY,
+                                    text = "Requested tool: ${call.toolId}",
+                                    createdAtEpochMillis = createdAtEpochMillis,
+                                    state = StoredAssistantMessageState.COMPLETE
+                                )
+                            )
+                        }
+                    } else if (message.text.isNotBlank()) {
+                        add(
+                            StoredAssistantMessage(
+                                id = UUID.randomUUID().toString(),
+                                role = StoredAssistantMessageRole.ASSISTANT,
+                                text = message.text,
+                                createdAtEpochMillis = createdAtEpochMillis,
+                                state = StoredAssistantMessageState.COMPLETE
+                            )
+                        )
+                    }
+                }
+                is AssistantConversationMessage.ToolResult -> {
+                    val status = message.outcome.status.name.lowercase()
+                    val summary = "${message.toolId} · ${status}: ${message.outcome.message}".take(MAX_ACTIVITY_CHARS)
+                    add(
+                        StoredAssistantMessage(
+                            id = UUID.randomUUID().toString(),
+                            role = StoredAssistantMessageRole.TOOL_ACTIVITY,
+                            text = summary,
+                            createdAtEpochMillis = createdAtEpochMillis,
+                            state = StoredAssistantMessageState.COMPLETE
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private fun roleForMessage(message: AssistantConversationMessage): StoredAssistantMessageRole =
+        when (message) {
+            is AssistantConversationMessage.User -> StoredAssistantMessageRole.USER
+            is AssistantConversationMessage.Assistant ->
+                if (message.toolCalls.isEmpty()) StoredAssistantMessageRole.ASSISTANT
+                else StoredAssistantMessageRole.TOOL_ACTIVITY
+            is AssistantConversationMessage.ToolResult -> StoredAssistantMessageRole.TOOL_ACTIVITY
+        }
 
     private fun updateLastMessageState(state: StoredAssistantMessageState) {
         _uiState.update { current ->
@@ -305,5 +369,6 @@ class AssistantChatViewModel(
     companion object {
         const val MAX_MESSAGE_CHARS = 8_000
         const val MAX_TITLE_CHARS = 80
+        const val MAX_ACTIVITY_CHARS = 500
     }
 }
