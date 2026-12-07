@@ -242,6 +242,34 @@ fun AssistantScreen(
         }
     }
 
+    state.pendingToolConfirmation?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { viewModel.respondToToolConfirmation(approved = false) },
+            title = { Text("Approve assistant action?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(pending.toolId, style = MaterialTheme.typography.labelLarge)
+                    Text(pending.summary, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "This approval applies only to this exact action. Irminsul will revalidate the current state before execution.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.respondToToolConfirmation(approved = true) }) {
+                    Text("Approve once")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.respondToToolConfirmation(approved = false) }) {
+                    Text("Deny")
+                }
+            }
+        )
+    }
+
     conversationPendingDeletion?.let { conversation ->
         AlertDialog(
             onDismissRequest = { conversationPendingDeletion = null },
