@@ -22,7 +22,7 @@ class AutomationServiceRepositoryTest {
         server = MockWebServer()
         server.start()
         credentials = FakeCredentials()
-        repository = AutomationServiceRepository(credentials, OkHttpClient())
+        repository = AutomationServiceRepository(credentials, OkHttpClient(), allowLocalHttpForTests = true)
     }
 
     @After fun tearDown() {
@@ -99,6 +99,9 @@ class AutomationServiceRepositoryTest {
     @Test fun rejectsRemoteCleartextAndUrlCredentialInjection() {
         assertThrows(IllegalArgumentException::class.java) {
             repository.validateBaseUrl("http://automation.example.com")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomationServiceRepository(credentials).validateBaseUrl("http://localhost")
         }
         assertThrows(IllegalArgumentException::class.java) {
             repository.validateBaseUrl("https://user:password@automation.example.com")
