@@ -57,6 +57,11 @@ interface AssistantConversationRepository {
         state: StoredAssistantMessageState,
         updatedAtEpochMillis: Long
     ): StoredAssistantConversationDetail
+    suspend fun completeTurn(
+        conversationId: String,
+        userMessageId: String,
+        assistantMessage: StoredAssistantMessage
+    ): StoredAssistantConversationDetail
     suspend fun list(): List<StoredAssistantConversation>
     suspend fun get(conversationId: String): StoredAssistantConversationDetail?
     suspend fun delete(conversationId: String)
