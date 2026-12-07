@@ -66,9 +66,11 @@
 
 **PR #37 — five-destination navigation and header removal:** Merged as `3ef1783923ccf045eaf6cb3c87609dc2b79d7bdf`. Home, Assistant, Library, Projects, and Agents are the five primary destinations; Memory and Knowledge are Library sections; Settings remains secondary. Destination state is preserved. The persistent top app bar is removed, with the Irminsul title shown only on Home. PR-head Android build, lint, unit and instrumentation tests, and both CodeQL analyses passed. Post-merge verification is running. PR #34 was closed as superseded.
 
-**UI design standard:** Added `docs/UI_UX_REFERENCE_GUIDE.md`. Substantial UI work must compare official Material/Android guidance, Google's Now in Android and Compose sample implementations, and UI/UX Pro Max; adapt patterns to Irminsul and verify rendered screens, accessibility, and interaction states.
+**PR #38 — reference-driven UI standard:** Merged as `c2587430a498eee628eace983b738d3c0554a6d4`. `docs/UI_UX_REFERENCE_GUIDE.md` now requires Material/Android platform guidance, Google Compose reference implementations, and UI/UX Pro Max to inform substantial UI work. PR-head Build Debug APK and CodeQL passed.
 
-**Acceptance still outstanding:** Post-merge PR #37 CI; physical-device provider, memory-search, conversation lifecycle, confirmation-dialog, and navigation verification.
+**Current UI audit — PR #39:** Audited the existing Compose shell, Home, Assistant, Library/Memory, provider settings, design tokens, navigation, and system insets against the reference guide. Implemented a compact 64dp bottom destination row with navigation inset handling, a task-led Home screen, aligned/constrained chat bubbles, shorter per-turn memory disclosure, accessible full-row consent toggles, lazy keyed memory records, and secondary/collapsed backup controls. Removed unused duplicate typography roles and recorded contrast checks plus remaining device acceptance in `docs/UI_UX_AUDIT.md`. CI pending.
+
+**Acceptance still outstanding:** PR #37 post-merge verification; PR #39 CI and rendered-screen/device verification; physical-device provider, memory-search, conversation lifecycle, confirmation-dialog, navigation, keyboard, and large-font checks.
 
 ## Verification rules
 
