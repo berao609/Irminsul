@@ -521,7 +521,7 @@ class AssistantConversationServiceImpl(
             "id" to StructuredData.StringValue(entity.id),
             "type" to StructuredData.StringValue(entity.type.name),
             "name" to StructuredData.StringValue(entity.name.take(MAX_RECORD_CHARS)),
-            "description" to (entity.description?.take(MAX_RECORD_CHARS)?.let(StructuredData::StringValue) ?: StructuredData.NullValue),
+            "description" to (entity.description?.take(MAX_RECORD_CHARS)?.let { StructuredData.StringValue(it) } ?: StructuredData.NullValue),
             "source_type" to StructuredData.StringValue(entity.provenance.sourceType.name),
             "source_id" to (entity.provenance.sourceId?.let(StructuredData::StringValue) ?: StructuredData.NullValue),
             "captured_at_epoch_ms" to StructuredData.NumberValue(entity.provenance.capturedAtEpochMillis.toString()),
