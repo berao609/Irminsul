@@ -26,8 +26,17 @@ source .venv/bin/activate
 pip install -e '.[test]'
 export IRMINSUL_ENCRYPTION_KEY="$(python -c 'import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())')"
 export IRMINSUL_PAIRING_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-export IRMINSUL_AI_API_KEY='your-provider-key'\nexport IRMINSUL_AI_MODEL='your-openai-compatible-model'\nexport IRMINSUL_AI_BASE_URL='https://api.openai.com/v1'\nexport IRMINSUL_WORKER_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export IRMINSUL_AI_API_KEY='your-provider-key'
+export IRMINSUL_AI_MODEL='your-openai-compatible-model'
+export IRMINSUL_AI_BASE_URL='https://api.openai.com/v1'
+export IRMINSUL_WORKER_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 uvicorn irminsul_backend.app:create_app --factory --host 127.0.0.1 --port 8000
+~~~
+
+In a second shell, export the same worker token and provider settings, then start the worker:
+
+~~~bash
+python -m irminsul_backend.worker
 ~~~
 
 Enroll a device with the pairing secret:
