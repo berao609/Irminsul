@@ -73,6 +73,28 @@ interface AssistantConversationDao {
         check(updateConversation(conversation) == 1) { "Conversation no longer exists." }
     }
 
+    @Transaction
+    suspend fun completeTurn(
+        conversation: AssistantConversationEntity,
+        completedUserMessage: AssistantMessageEntity,
+        assistantMessage: AssistantMessageEntity
+    ) {
+        require(conversation.id == completedUserMessage.conversationId)
+        require(conversation.id == assistantMessage.conversationId)
+        require(completedUserMessage.id != assistantMessage.id)
+        val expectedSequence = (latestSequence(conversation.id) ?: 0) + 1
+        require(assistantMessage.sequence == expectedSequence) {
+            "Conversation message sequence changed before turn completion."
+        }
+        check(updateMessage(completedUserMessage) == 1) {
+            "Pending user message no longer exists."
+        }
+        insertMessage(assistantMessage)
+        check(updateConversation(conversation) == 1) {
+            "Conversation disappeared while completing a turn."
+        }
+    }
+
     @Query("DELETE FROM assistant_conversations WHERE id = :id")
     suspend fun deleteConversation(id: String): Int
 }
