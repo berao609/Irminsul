@@ -23,6 +23,7 @@ import com.irminsul.codex.presentation.IrminsulStartupScreen
 import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
 import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
+import com.irminsul.codex.presentation.viewmodel.KnowledgeViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,6 +51,9 @@ class MainActivity : ComponentActivity() {
                 }
                 var memoryViewModel by remember {
                     mutableStateOf<MemoryViewModel?>(null)
+                }
+                var knowledgeViewModel by remember {
+                    mutableStateOf<KnowledgeViewModel?>(null)
                 }
                 var startupError by remember { mutableStateOf<String?>(null) }
 
@@ -79,6 +83,10 @@ class MainActivity : ComponentActivity() {
                                 appContainer.memoryArchiveFileStore
                             )
                         )[MemoryViewModel::class.java]
+                        knowledgeViewModel = ViewModelProvider(
+                            this@MainActivity,
+                            KnowledgeViewModel.Factory(appContainer.knowledgeGraphRepository)
+                        )[KnowledgeViewModel::class.java]
                         assistantChatViewModel = ViewModelProvider(
                             this@MainActivity,
                             AssistantChatViewModel.Factory(
@@ -100,13 +108,15 @@ class MainActivity : ComponentActivity() {
                 val currentSettingsViewModel = settingsViewModel
                 val currentMemoryViewModel = memoryViewModel
                 val currentAssistantChatViewModel = assistantChatViewModel
-                if (currentSettingsViewModel == null || currentMemoryViewModel == null || currentAssistantChatViewModel == null) {
+                val currentKnowledgeViewModel = knowledgeViewModel
+                if (currentSettingsViewModel == null || currentMemoryViewModel == null || currentAssistantChatViewModel == null || currentKnowledgeViewModel == null) {
                     IrminsulStartupScreen(error = startupError)
                 } else {
                     IrminsulScreen(
                         assistantProviderSettingsViewModel = currentSettingsViewModel,
                         memoryViewModel = currentMemoryViewModel,
-                        assistantChatViewModel = currentAssistantChatViewModel
+                        assistantChatViewModel = currentAssistantChatViewModel,
+                        knowledgeViewModel = currentKnowledgeViewModel
                     )
                 }
             }
