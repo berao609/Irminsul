@@ -1,5 +1,6 @@
 package com.irminsul.codex.integration.automation
 
+import com.irminsul.codex.domain.automation.RemoteAutomation
 import com.irminsul.codex.integration.security.AutomationConnectionCredentials
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
