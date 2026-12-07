@@ -87,6 +87,13 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
         }
     }
 
+    fun update(item: RemoteAutomation) = mutate("Schedule updated on the automation service.") {
+        require(item.name.isNotBlank() && item.prompt.isNotBlank() && item.intervalMinutes in 15..10080)
+        require(item.prompt.length <= MAX_REMOTE_PROMPT_CHARS) { "The remote prompt exceeds the 8,000-character service limit." }
+        repository.updateAutomation(item)
+        reload()
+    }
+
     fun setEnabled(item: RemoteAutomation, enabled: Boolean) = mutate(
         if (enabled) "Schedule resumed." else "Schedule paused."
     ) {
