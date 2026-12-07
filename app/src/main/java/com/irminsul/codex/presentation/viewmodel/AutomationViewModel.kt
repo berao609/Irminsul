@@ -47,14 +47,18 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
         }
     }
 
-    fun pair(baseUrl: String, pairingToken: String) = mutate("Device paired with the automation service.") {
-        repository.pair(baseUrl, pairingToken)
-        reload()
+    fun pair(baseUrl: String, pairingToken: String) {
+        mutate("Device paired with the automation service.") {
+            repository.pair(baseUrl, pairingToken)
+            reload()
+        }
     }
 
-    fun disconnect() = mutate("Automation service disconnected from this device.") {
-        repository.disconnect()
-        reload()
+    fun disconnect() {
+        mutate("Automation service disconnected from this device.") {
+            repository.disconnect()
+            reload()
+        }
     }
 
     fun create(agent: AgentProfile, name: String, task: String, intervalMinutes: Int): Boolean {
