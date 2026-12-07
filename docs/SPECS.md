@@ -263,7 +263,7 @@ Record the actor, action, target, time, permission basis, result, and relevant s
 
 The Android agent workspace stores profile instructions and run history locally with Android Keystore-backed AES-GCM encryption. A manual run is one provider turn. It does not execute app tools, mutate projects or memory, schedule itself, or continue after Android process termination. Interrupted runs are recorded as failed and can be retried by the user.
 
-The initial backend service now stores interval automation definitions and durable run queue state, and exposes authenticated worker leases, retries, cancellation, and approval hand-offs. Its included worker performs one bounded, read-only provider turn and has no tools, app-memory context, or integration access. The Android pairing/control UI, event-based triggers, and multi-step autonomous delegation remain future work. Do not describe the current worker as an autonomous agent.
+The backend service stores interval automation definitions and durable run queue state, and exposes authenticated worker leases, retries, cancellation, and digest-bound approval hand-offs. Its included worker performs one bounded, read-only provider turn and has no tools, app-memory context, or integration access. The Android client integration is being added as a separate batch: device enrollment, Android Keystore-backed bearer-token storage, remote schedule controls, run history, and approval decisions. Local agent instructions are copied into the schedule prompt at creation; the backend treats the agent ID as an opaque label. Do not describe the current worker as an autonomous agent. Event-based triggers and multi-step autonomous delegation remain future work.
 
 ## 10. Integrations and AI providers
 
