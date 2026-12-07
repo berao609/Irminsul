@@ -80,6 +80,16 @@ class AutomationServiceRepositoryTest {
         assertTrue(items.single().enabled)
     }
 
+    @Test fun serverRevocationResponseClearsInvalidDeviceCredential() = runBlocking {
+        credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
+        credentials.tokenValue = "revoked-device-token"
+        server.enqueue(MockResponse().setResponseCode(401).setBody("invalid token"))
+
+        assertThrows(IllegalStateException::class.java) { runBlocking { repository.listAutomations() } }
+        assertEquals(null, credentials.tokenValue)
+        assertEquals(null, credentials.baseUrlValue)
+    }
+
     @Test fun createScheduleSendsCompletePromptAndInterval() = runBlocking {
         credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
         credentials.tokenValue = "stored-device-token"
