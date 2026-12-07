@@ -52,13 +52,13 @@
 
 ## Milestone 2 — Assistant foundation
 
-**Status:** In progress; text conversation, provider routing, opt-in local-memory context, and encrypted local conversation persistence are implemented on the feature branch. CI verification for the persistence batch is pending. Tool execution remains disabled.
+**Status:** In progress; text conversation, provider routing, opt-in local-memory context, and encrypted local conversation persistence are merged and CI-verified. Physical-device verification and scoped tool integration remain outstanding.
 
 **PR #31:** Connects the existing provider registry, OpenAI-compatible and Anthropic transports, secure credential repository, consent checks, and context compiler to a native Assistant screen. Each turn can include up to five matching local memory records only when the user explicitly enables the per-turn option. Memory context carries category, status, source type, source ID, capture/effective timestamps, confidence, and revision count. Missing or failed local search is represented as a distinct context state; no records are fabricated. Provider action proposals are rejected and never executed. Android Lint, unit tests, Android 17 API 37.2 instrumentation, Debug APK packaging/signature verification, and both CodeQL analyses passed on PR #31 head `b5523dfad208d6181a5f1917794181ba6d187842`. PR #31 was squash-merged as `b387188a213f424b677c8819709e14b56a06c277`.
 
-**Current batch — PR #32:** Adds a dedicated Android Keystore AES-GCM key for conversation titles and message bodies, Room conversation/message tables, a non-destructive version 1-to-2 migration, transactional ordered appends and atomic user/assistant turn completion, complete conversation listing, reopen/delete controls, and recovery of interrupted pending turns as failed. Unit and instrumentation tests cover successful/failed turns, ciphertext-at-rest, ordered restoration, deletion isolation, file-backed reopen, and preservation of existing encrypted memory rows during migration. PR #32 CI is running; no result is claimed yet.
+**PR #32 — encrypted conversation history:** Adds a dedicated Android Keystore AES-GCM key for conversation titles and message bodies, Room conversation/message tables, a non-destructive version 1-to-2 migration, transactional ordered appends and atomic user/assistant turn completion, complete conversation listing, reopen/delete controls, and recovery of interrupted pending turns as failed. Unit and instrumentation tests cover successful/failed turns, ciphertext-at-rest, ordered restoration, deletion isolation, file-backed reopen, and preservation of existing encrypted memory rows during migration. Build Debug APK #2066 and CodeQL Java/Kotlin plus Actions analyses passed on PR #32 head `38d5aec64482714469d9e23ccda0ed129b4ac80f`. PR #32 was squash-merged as `19465b2b9cfd2f2523511abc060738ee926d0540`. Main-branch post-merge CI is being verified separately.
 
-**Acceptance still outstanding:** PR #32 required CI checks; physical-device provider and conversation lifecycle verification; explicit tool-permission and confirmation UX.
+**Acceptance still outstanding:** physical-device provider and conversation lifecycle verification; scoped tool-permission and confirmation UX.
 
 ## Verification rules
 
