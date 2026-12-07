@@ -3,43 +3,38 @@ package com.irminsul.codex.presentation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
 import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
 
-private enum class IrminsulDestination(val label: String, val glyph: String) {
-    HOME("Home", "⌂"),
-    ASSISTANT("Assistant", "✦"),
-    MEMORY("Memory", "◈"),
-    KNOWLEDGE("Knowledge", "◎"),
-    WORKSPACE("Workspace", "▤")
-}
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IrminsulScreen(
     assistantProviderSettingsViewModel: AssistantProviderSettingsViewModel,
@@ -49,22 +44,18 @@ fun IrminsulScreen(
     var selectedDestination by rememberSaveable { mutableStateOf(IrminsulDestination.HOME.name) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val destination = IrminsulDestination.valueOf(selectedDestination)
+    val destinationStateHolder = rememberSaveableStateHolder()
 
     Scaffold(
         bottomBar = {
             if (!settingsOpen) {
-                NavigationBar(
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .height(64.dp),
-                    windowInsets = WindowInsets(0.dp)
-                ) {
+                NavigationBar {
                     IrminsulDestination.entries.forEach { item ->
                         NavigationBarItem(
                             selected = destination == item,
                             onClick = { selectedDestination = item.name },
-                            icon = { Text(item.glyph, fontSize = 18.sp) },
-                            label = { Text(item.label, fontSize = 10.sp, maxLines = 1) }
+                            icon = { Icon(painter = painterResource(item.iconRes), contentDescription = null) },
+                            label = { Text(item.label, maxLines = 1) }
                         )
                     }
                 }
@@ -89,13 +80,15 @@ fun IrminsulScreen(
                 AssistantProviderSettingsSection(assistantProviderSettingsViewModel)
             }
         } else {
-            DestinationContent(
-                destination = destination,
-                padding = padding,
-                onOpenSettings = { settingsOpen = true },
-                memoryViewModel = memoryViewModel,
-                assistantChatViewModel = assistantChatViewModel
-            )
+            destinationStateHolder.SaveableStateProvider(destination.name) {
+                DestinationContent(
+                    destination = destination,
+                    padding = padding,
+                    onOpenSettings = { settingsOpen = true },
+                    memoryViewModel = memoryViewModel,
+                    assistantChatViewModel = assistantChatViewModel
+                )
+            }
         }
     }
 }
@@ -108,60 +101,107 @@ private fun DestinationContent(
     memoryViewModel: MemoryViewModel,
     assistantChatViewModel: AssistantChatViewModel
 ) {
-    if (destination == IrminsulDestination.ASSISTANT) {
-        AssistantScreen(
+    when (destination) {
+        IrminsulDestination.ASSISTANT -> AssistantScreen(
             viewModel = assistantChatViewModel,
             modifier = Modifier.fillMaxSize().padding(padding)
         )
-        return
-    }
 
-    if (destination == IrminsulDestination.MEMORY) {
-        MemoryScreen(
-            viewModel = memoryViewModel,
+        IrminsulDestination.LIBRARY -> LibraryScreen(
+            memoryViewModel = memoryViewModel,
+            modifier = Modifier.fillMaxSize().padding(padding)
+        )
+
+        else -> Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(padding)
-                .padding(horizontal = 18.dp, vertical = 16.dp)
-        )
-        return
-    }
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            when (destination) {
+                IrminsulDestination.HOME -> {
+                    Text(
+                        "Your personal knowledge and work, connected.",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    StatusCard(
+                        title = "Foundation reset",
+                        body = "Irminsul is transitioning to a personal AI system. The previous product has been retired; the new system is being built."
+                    )
+                    StatusCard(
+                        title = "What is being built",
+                        body = "Durable memory, connected knowledge, project management, AI assistance, agents, and automations."
+                    )
+                    TextButton(onClick = onOpenSettings) { Text("Configure AI provider") }
+                }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(padding)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        when (destination) {
-            IrminsulDestination.HOME -> {
-                Text(
-                    "Your personal knowledge and work, connected.",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                StatusCard(
-                    title = "Foundation reset",
-                    body = "Irminsul is transitioning to a personal AI system. The previous product has been retired; the new system is being built."
-                )
-                StatusCard(
-                    title = "What is being built",
-                    body = "Durable memory, connected knowledge, project management, AI assistance, agents, and automations."
-                )
-                TextButton(onClick = onOpenSettings) { Text("AI provider settings") }
+                IrminsulDestination.PROJECTS -> {
+                    DestinationHeading("Projects", "Organize goals, tasks, plans, documents, and progress.")
+                    StatusCard("Project workspace", "Not implemented yet.")
+                }
+
+                IrminsulDestination.AGENTS -> {
+                    DestinationHeading("Agents", "Delegate scoped work and manage automations with visible execution history.")
+                    StatusCard("Agent workspace", "Not implemented yet. Consequential actions will require explicit approval or a narrow standing authorization.")
+                }
+
+                IrminsulDestination.ASSISTANT,
+                IrminsulDestination.LIBRARY -> Unit
             }
-            IrminsulDestination.ASSISTANT -> Unit
-            IrminsulDestination.MEMORY -> Unit
-            IrminsulDestination.KNOWLEDGE -> {
-                DestinationHeading("Knowledge", "Connect people, concepts, projects, files, decisions, and experiences.")
-                StatusCard("Knowledge graph", "Not implemented yet. Verified facts and AI-inferred relationships will remain distinct.")
+        }
+    }
+}
+
+@Composable
+private fun LibraryScreen(
+    memoryViewModel: MemoryViewModel,
+    modifier: Modifier = Modifier
+) {
+    var selectedSectionName by rememberSaveable {
+        mutableStateOf(LibrarySection.MEMORY.name)
+    }
+    val selectedSection = LibrarySection.valueOf(selectedSectionName)
+    val sectionStateHolder = rememberSaveableStateHolder()
+
+    Column(modifier = modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = selectedSection.ordinal) {
+            LibrarySection.entries.forEach { section ->
+                Tab(
+                    selected = selectedSection == section,
+                    onClick = { selectedSectionName = section.name },
+                    text = { Text(section.label) }
+                )
             }
-            IrminsulDestination.WORKSPACE -> {
-                DestinationHeading("Workspace", "Manage projects and delegated work from one place.")
-                StatusCard("Projects", "Organize goals, tasks, plans, documents, and progress. The project workspace is not implemented yet.")
-                StatusCard("Agents and automations", "Delegate scoped work and manage automations with visible execution history. Consequential actions will require explicit approval or a narrow standing authorization. This workspace is not implemented yet.")
+        }
+
+        sectionStateHolder.SaveableStateProvider(selectedSection.name) {
+            when (selectedSection) {
+                LibrarySection.MEMORY -> MemoryScreen(
+                    viewModel = memoryViewModel,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 18.dp, vertical = 16.dp)
+                )
+
+                LibrarySection.KNOWLEDGE -> Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    DestinationHeading(
+                        "Knowledge",
+                        "Connect people, concepts, projects, files, decisions, and experiences."
+                    )
+                    StatusCard(
+                        "Knowledge graph",
+                        "Not implemented yet. Verified facts and AI-inferred relationships will remain distinct."
+                    )
+                }
             }
         }
     }
