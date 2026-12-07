@@ -113,6 +113,16 @@ class AssistantChatPersistenceViewModelTest {
         assertEquals("The decision was to keep the local-first design.", saved.messages[3].text)
         assertEquals(StoredAssistantMessageRole.TOOL_ACTIVITY, viewModel.uiState.value.messageRoles[1])
         assertEquals(StoredAssistantMessageRole.TOOL_ACTIVITY, viewModel.uiState.value.messageRoles[2])
+
+        viewModel.startNewConversation()
+        viewModel.openConversation(saved.conversation.id)
+        advanceUntilIdle()
+        assertEquals(4, viewModel.uiState.value.messages.size)
+        assertEquals(StoredAssistantMessageRole.TOOL_ACTIVITY, viewModel.uiState.value.messageRoles[1])
+        assertEquals(
+            "memory.search · success: Found 2 matching records.",
+            (viewModel.uiState.value.messages[2] as AssistantConversationMessage.Assistant).text
+        )
     }
 
     @Test
