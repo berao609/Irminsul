@@ -74,6 +74,46 @@ class ProjectViewModelTest {
     }
 
     @Test
+    fun taskEditingPersistsTitleDescriptionPriorityAndDueDate() = runTest {
+        val repository = FakeProjectRepository()
+        repository.createProject(project())
+        repository.createTask(task())
+        val viewModel = ProjectViewModel(repository)
+        advanceUntilIdle()
+        viewModel.selectProject("project-1")
+        advanceUntilIdle()
+
+        val existing = viewModel.uiState.value.tasks.single()
+        viewModel.updateTaskDetails(existing, "Updated task", "More detail", ProjectTaskPriority.URGENT, 900L)
+        advanceUntilIdle()
+
+        val updated = viewModel.uiState.value.tasks.single()
+        assertEquals("Updated task", updated.title)
+        assertEquals("More detail", updated.description)
+        assertEquals(ProjectTaskPriority.URGENT, updated.priority)
+        assertEquals(900L, updated.dueAtEpochMillis)
+        assertFalse(viewModel.uiState.value.isSaving)
+    }
+
+    @Test
+    fun taskCreationPreservesSubtaskParentAndDueDate() = runTest {
+        val repository = FakeProjectRepository()
+        repository.createProject(project())
+        repository.createTask(task())
+        val viewModel = ProjectViewModel(repository)
+        advanceUntilIdle()
+        viewModel.selectProject("project-1")
+        advanceUntilIdle()
+
+        viewModel.createTask("Child task", "", ProjectTaskPriority.HIGH, 700L, "task-1")
+        advanceUntilIdle()
+
+        val child = viewModel.uiState.value.tasks.single { it.title == "Child task" }
+        assertEquals("task-1", child.parentTaskId)
+        assertEquals(700L, child.dueAtEpochMillis)
+    }
+
+    @Test
     fun failedMutationKeepsLastKnownProjectAndTaskState() = runTest {
         val repository = FakeProjectRepository()
         repository.createProject(project())
