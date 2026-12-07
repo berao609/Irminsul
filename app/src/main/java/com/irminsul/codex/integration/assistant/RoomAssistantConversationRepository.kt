@@ -83,6 +83,51 @@ class RoomAssistantConversationRepository(
         requireNotNull(getDetail(conversationId))
     }
 
+
+    override suspend fun completeTurn(
+        conversationId: String,
+        userMessageId: String,
+        assistantMessage: StoredAssistantMessage
+    ): StoredAssistantConversationDetail = withContext(ioDispatcher) {
+        require(assistantMessage.role == com.irminsul.codex.domain.assistant.StoredAssistantMessageRole.ASSISTANT)
+        require(assistantMessage.state == StoredAssistantMessageState.COMPLETE)
+        val conversation = dao.getConversation(conversationId)
+            ?: throw IllegalArgumentException("Conversation does not exist.")
+        val userEntity = dao.getMessages(conversationId).firstOrNull { it.id == userMessageId }
+            ?: throw IllegalArgumentException("Pending user message does not exist.")
+        val userMessage = cipher.decryptMessage(
+            conversationId,
+            userMessageId,
+            userEntity.sequence,
+            userEntity.encryptedPayload
+        )
+        require(userMessage.role == com.irminsul.codex.domain.assistant.StoredAssistantMessageRole.USER)
+        require(userMessage.state == StoredAssistantMessageState.PENDING) {
+            "Only a pending user message can be completed."
+        }
+        require(assistantMessage.id != userMessageId)
+        val assistantSequence = (dao.latestSequence(conversationId) ?: 0) + 1
+        val updatedAt = maxOf(conversation.updatedAtEpochMillis, assistantMessage.createdAtEpochMillis)
+        dao.completeTurn(
+            conversation = conversation.copy(updatedAtEpochMillis = updatedAt),
+            completedUserMessage = userEntity.copy(
+                encryptedPayload = cipher.encryptMessage(
+                    conversationId,
+                    userEntity.sequence,
+                    userMessage.copy(state = StoredAssistantMessageState.COMPLETE)
+                )
+            ),
+            assistantMessage = AssistantMessageEntity(
+                id = assistantMessage.id,
+                conversationId = conversationId,
+                sequence = assistantSequence,
+                createdAtEpochMillis = assistantMessage.createdAtEpochMillis,
+                encryptedPayload = cipher.encryptMessage(conversationId, assistantSequence, assistantMessage)
+            )
+        )
+        requireNotNull(getDetail(conversationId))
+    }
+
     override suspend fun list(): List<StoredAssistantConversation> = withContext(ioDispatcher) {
         dao.getConversations().map { entity ->
             val metadata = cipher.decryptConversation(entity.id, entity.encryptedMetadata)
