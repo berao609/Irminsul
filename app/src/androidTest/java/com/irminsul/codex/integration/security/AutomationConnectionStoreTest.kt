@@ -24,6 +24,7 @@ class AutomationConnectionStoreTest {
         val stored = preferences.getString("device_token", null)
         assertNotEquals(token, stored)
         assertEquals(token, store.accessToken())
+        assertEquals(token, AutomationConnectionStore(context).accessToken())
         assertEquals("https://automation.example.test", store.baseUrl())
 
         store.clear()
