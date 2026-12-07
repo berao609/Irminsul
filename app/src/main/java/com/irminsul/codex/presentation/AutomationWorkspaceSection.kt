@@ -186,7 +186,7 @@ fun AutomationWorkspaceSection(
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Delete schedule?") },
-            text = { Text("Delete “\${item.name}”? Pending runs for this schedule will be cancelled.") },
+            text = { Text("Delete “${item.name}”? Pending runs for this schedule will be cancelled.") },
             confirmButton = {
                 TextButton(onClick = { viewModel.delete(item); deleting = null }, enabled = !state.isSaving) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
@@ -211,7 +211,7 @@ private fun AutomationCard(
                 Text(item.name, style = MaterialTheme.typography.titleMedium)
                 Text(if (item.enabled) "Active" else "Paused", color = if (item.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("Every \${item.intervalMinutes} minutes · next run \${formatEpoch(item.nextRunAtEpochSeconds)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Every ${item.intervalMinutes} minutes · next run ${formatEpoch(item.nextRunAtEpochSeconds)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(item.prompt, style = MaterialTheme.typography.bodySmall, maxLines = 3)
             Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
                 Button(onClick = onRun, enabled = enabled && item.enabled) { Text("Run now") }
@@ -233,7 +233,7 @@ private fun RemoteRunCard(
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
             Text(run.prompt, style = MaterialTheme.typography.titleSmall, maxLines = 2)
-            Text("\${run.triggerType} · \${run.status.lowercase().replace('_', ' ')} · attempt \${run.attempt}/\${run.maxAttempts}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${run.triggerType} · ${run.status.lowercase().replace('_', ' ')} · attempt ${run.attempt}/${run.maxAttempts}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             run.result?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             run.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             if (run.status == "AWAITING_APPROVAL") run.approvalSummary?.let { summary ->
@@ -247,7 +247,7 @@ private fun RemoteRunCard(
             if (run.status in setOf("PENDING", "RETRY_WAIT", "AWAITING_APPROVAL")) {
                 TextButton(onClick = onCancel, enabled = enabled) { Text("Cancel run", color = MaterialTheme.colorScheme.error) }
             }
-            Text("Created \${formatEpoch(run.createdAtEpochSeconds)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Created ${formatEpoch(run.createdAtEpochSeconds)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
