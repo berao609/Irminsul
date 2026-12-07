@@ -63,10 +63,10 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
         if (cleanName.isBlank() || cleanTask.isBlank() || intervalMinutes !in 15..10080) return
         mutate("Schedule created on the automation service.") {
             val completePrompt = """
-                You are acting as the "\${agent.name}" agent.
-                Role: \${agent.role}
+                You are acting as the "${agent.name}" agent.
+                Role: ${agent.role}
                 Operating instructions:
-                \${agent.instructions}
+                ${agent.instructions}
 
                 Task:
                 $cleanTask
