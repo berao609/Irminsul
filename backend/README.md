@@ -10,7 +10,8 @@ This is the first hybrid-operations service: a self-hostable control plane for i
 - Worker execution is a separate authenticated boundary. This service does not call an LLM, execute arbitrary code, or connect to external integrations.
 - Agent IDs are opaque references. Workers must enforce their own allow-listed capabilities and must not treat prompts or external content as trusted instructions.
 - Consequential actions must pause for user approval. Approval is bound to the SHA-256 digest of the exact canonical action payload; mismatched approvals are rejected.
-- Device bearer tokens are returned once at enrollment and stored only as SHA-256 hashes. Worker authentication uses a separate secret.
+- Device bearer tokens and worker lease tokens are stored only as SHA-256 hashes. Worker authentication uses a separate secret.
+- Prompts, results, errors, and approval summaries use AES-256-GCM authenticated encryption with a deployment-owned 32-byte key. Losing this key makes those payloads unrecoverable; back it up separately from the database.
 - This initial service uses SQLite for a portable single-instance deployment. Multi-instance and PostgreSQL operation are not claimed.
 
 ## Run locally
@@ -22,9 +23,10 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate
 pip install -e '.[test]'
+export IRMINSUL_ENCRYPTION_KEY="$(python -c 'import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())')"
 export IRMINSUL_PAIRING_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 export IRMINSUL_WORKER_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-uvicorn irminsul_backend.app:app --host 127.0.0.1 --port 8000
+uvicorn irminsul_backend.app:create_app --factory --host 127.0.0.1 --port 8000
 ~~~
 
 Enroll a device with the pairing secret:
@@ -38,7 +40,7 @@ The returned bearer token is a secret. Store it in a secure client credential st
 
 ## Container deployment
 
-Set both required secrets in the deployment environment, then run:
+Set all three required secrets in the deployment environment, then run:
 
 ~~~bash
 docker compose up --build -d
