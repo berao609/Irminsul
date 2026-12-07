@@ -125,10 +125,21 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 6 — Hybrid automation control plane
 
-**Status:** In progress on `feature/hybrid-automation-orchestration`; backend CI and review pending. The read-only provider worker is included; Android pairing and automation UI remain unimplemented.
+**Status:** Complete. PR #52 merged to `main` as `76a34a3391f70cd4c011bf88b03670f7ac4a916e` after backend tests, container/Compose validation, Android build, and Java/Kotlin, Python, and Actions CodeQL checks passed. Physical-device deployment acceptance remains outstanding.
 
 **Batch scope:** Add a self-hostable FastAPI service under `backend/`, Python 3.12 packaging, Dockerfile/Compose deployment, and a dedicated backend test workflow. The service supports pairing-secret device enrollment, hashed/revocable device bearer tokens, interval automation CRUD, manual run queueing, durable scheduled run creation, worker authentication, expiring leases and heartbeats, bounded exponential retry, run cancellation, and approval hand-offs bound to the SHA-256 digest of the exact proposed action payload.
 
 **Security:** Schedule prompts, run prompts, results, errors, and approval summaries use AES-256-GCM authenticated encryption with record/purpose associated data. The service stores only hashes of device and worker lease tokens. A separately managed 32-byte encryption key is mandatory; it must be backed up separately from the database. Compose binds to loopback by default; public deployment requires TLS termination.
 
-**Explicit boundary:** This is the durable scheduling and queue control plane, not an autonomous agent runtime. The included worker calls one configured OpenAI-compatible provider but cannot execute tools, arbitrary code, or integrations. Approved-action jobs are withheld from this read-only worker; future tool-capable workers must opt in and verify the approved digest. Android pairing and automation controls, event-based triggers, PostgreSQL/multi-instance support, and hosting selection remain future work. SQLite is supported only for a single service instance. Backend unit/integration tests and CI verification are pending.
+**Explicit boundary:** This is the durable scheduling and queue control plane, not an autonomous agent runtime. The included worker calls one configured OpenAI-compatible provider but cannot execute tools, arbitrary code, or integrations. Approved-action jobs are withheld from this read-only worker; future tool-capable workers must opt in and verify the approved digest. Android pairing and automation controls, event-based triggers, PostgreSQL/multi-instance support, and hosting selection remain future work. SQLite is supported only for a single service instance. Backend unit/integration tests and CI verification passed. No hosted deployment or physical-device acceptance is claimed.
+
+
+## Milestone 7 — Android automation pairing and workspace
+
+**Status:** In progress on `feature/android-automation-pairing-workspace`; Android CI and review pending.
+
+**Batch scope:** Connect the native Agents workspace to the hybrid automation service. Add device enrollment, secure bearer-token storage with Android Keystore AES-GCM, HTTPS-only remote transport, schedule creation from local agent instructions, pause/resume/delete/manual-run controls, remote run history, cancellation, and digest-bound approval decisions.
+
+**Security and boundaries:** The pairing secret is used only for enrollment and is not persisted. The returned device token is encrypted at rest and can be revoked remotely. Remote cleartext HTTP is rejected except localhost development. Schedule prompts include a snapshot of the selected local agent's role and instructions; later edits to the local profile do not silently change an existing server schedule. The remote worker remains read-only and has no tools, local memory, or external integration access.
+
+**Acceptance:** Unit tests cover pairing, authenticated requests, schedule serialization, URL restrictions, approval digest handling, and ViewModel orchestration. Android instrumentation verifies device-token encryption and key removal. Required Android build, unit tests, instrumentation, and CodeQL must pass before merge. Physical-device pairing with a deployed service remains a separate acceptance step.
