@@ -1,5 +1,8 @@
 package com.irminsul.codex.presentation
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -23,16 +27,29 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.irminsul.codex.domain.memory.MemoryCategory
 import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.text.DateFormat
 import java.util.Date
+
+private const val MAX_BACKUP_FILE_BYTES = 32 * 1024 * 1024
 
 @Composable
 fun MemoryScreen(
@@ -40,13 +57,84 @@ fun MemoryScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var draft by rememberSaveable { mutableStateOf("") }
+    var recoveryKey by remember { mutableStateOf("") }
+    var pendingArchive by remember { mutableStateOf<ByteArray?>(null) }
+    var pendingRestoreKey by remember { mutableStateOf<CharArray?>(null) }
+    var isWritingBackup by remember { mutableStateOf(false) }
+
+    val createBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri: Uri? ->
+        val archive = pendingArchive
+        pendingArchive = null
+        if (uri == null || archive == null) {
+            archive?.fill(0)
+            viewModel.completeArchiveExport(saved = false)
+        } else {
+            isWritingBackup = true
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        val output = context.contentResolver.openOutputStream(uri, "w")
+                            ?: throw IllegalStateException("The selected location did not provide an output stream.")
+                        output.use { it.write(archive) }
+                    }
+                    viewModel.completeArchiveExport(saved = true)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    viewModel.failArchiveExport()
+                } finally {
+                    archive.fill(0)
+                    isWritingBackup = false
+                }
+            }
+        }
+    }
+
+    val openBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        val key = pendingRestoreKey
+        pendingRestoreKey = null
+        if (uri == null || key == null) {
+            key?.fill('\u0000')
+        } else {
+            scope.launch {
+                var archive: ByteArray? = null
+                var transferredToViewModel = false
+                try {
+                    archive = withContext(Dispatchers.IO) {
+                        val input = context.contentResolver.openInputStream(uri)
+                            ?: throw IllegalStateException("The selected backup could not be opened.")
+                        input.use { it.readBounded(MAX_BACKUP_FILE_BYTES) }
+                    }
+                    viewModel.restoreArchive(archive, key)
+                    transferredToViewModel = true
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    viewModel.failArchiveRestore()
+                } finally {
+                    if (!transferredToViewModel) {
+                        key.fill('\u0000')
+                        archive?.fill(0)
+                    }
+                }
+            }
+        }
+    }
+
     LaunchedEffect(state.message) {
         if (state.message == "Memory saved on this device.") draft = ""
     }
     var categoryName by rememberSaveable { mutableStateOf(MemoryCategory.PROFILE.name) }
     var categoryMenuExpanded by rememberSaveable { mutableStateOf(false) }
     val category = MemoryCategory.valueOf(categoryName)
+    val backupBusy = state.isExportingArchive || state.isRestoringArchive || isWritingBackup
 
     Column(
         modifier = modifier
@@ -71,7 +159,7 @@ fun MemoryScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column {
                 TextButton(onClick = { categoryMenuExpanded = true }) {
-                    Text("Category: ${category.name.lowercase().replace('_', ' ')}")
+                    Text("Category: " + category.name.lowercase().replace('_', ' '))
                 }
                 DropdownMenu(
                     expanded = categoryMenuExpanded,
@@ -97,6 +185,39 @@ fun MemoryScreen(
                 Text(if (state.isSaving) "Saving…" else "Save memory")
             }
         }
+
+        BackupSection(
+            recoveryKey = recoveryKey,
+            onRecoveryKeyChange = { recoveryKey = it.take(256) },
+            isBusy = backupBusy,
+            onExport = {
+                val key = recoveryKey.toCharArray()
+                recoveryKey = ""
+                viewModel.exportArchive(key) { archive ->
+                    pendingArchive?.fill(0)
+                    pendingArchive = archive
+                    try {
+                        createBackupLauncher.launch("irminsul-memory-backup.irmem")
+                    } catch (_: Exception) {
+                        pendingArchive?.fill(0)
+                        pendingArchive = null
+                        viewModel.failArchiveExport()
+                    }
+                }
+            },
+            onImport = {
+                val key = recoveryKey.toCharArray()
+                recoveryKey = ""
+                pendingRestoreKey = key
+                try {
+                    openBackupLauncher.launch(arrayOf("application/octet-stream", "application/json"))
+                } catch (_: Exception) {
+                    pendingRestoreKey?.fill('\u0000')
+                    pendingRestoreKey = null
+                    viewModel.failArchiveRestore()
+                }
+            }
+        )
 
         state.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -142,6 +263,61 @@ fun MemoryScreen(
 }
 
 @Composable
+private fun BackupSection(
+    recoveryKey: String,
+    onRecoveryKeyChange: (String) -> Unit,
+    isBusy: Boolean,
+    onExport: () -> Unit,
+    onImport: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Encrypted backup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Export all saved memories, sources, and revision history to an encrypted file. The recovery key is never stored by Irminsul.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = recoveryKey,
+                onValueChange = onRecoveryKeyChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Backup recovery key") },
+                supportingText = { Text("Use 12–256 characters. Keep this key separate from the backup file.") },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                singleLine = true
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onExport,
+                    enabled = recoveryKey.length in 12..256 && !isBusy
+                ) {
+                    Text(if (isBusy) "Working…" else "Export backup")
+                }
+                TextButton(
+                    onClick = onImport,
+                    enabled = recoveryKey.length in 12..256 && !isBusy
+                ) {
+                    Text("Restore backup")
+                }
+            }
+            Text(
+                "Restore only adds records. If any memory ID already exists, the entire restore is rejected; nothing is overwritten.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
 private fun MemoryRecordCard(record: MemoryRecord, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
@@ -165,7 +341,7 @@ private fun MemoryRecordCard(record: MemoryRecord, onClick: () -> Unit) {
             }
             Text(record.content, style = MaterialTheme.typography.bodyLarge, maxLines = 3)
             Text(
-                "${record.revisions.size} revision(s) · Updated ${formatTimestamp(record.updatedAtEpochMillis)}",
+                record.revisions.size.toString() + " revision(s) · Updated " + formatTimestamp(record.updatedAtEpochMillis),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -199,7 +375,7 @@ private fun MemoryReviewCard(
                 TextButton(onClick = onClose) { Text("Close") }
             }
             Text(
-                "Source: ${record.provenance.sourceType} · Captured ${formatTimestamp(record.provenance.capturedAtEpochMillis)}",
+                "Source: " + record.provenance.sourceType + " · Captured " + formatTimestamp(record.provenance.capturedAtEpochMillis),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -207,7 +383,7 @@ private fun MemoryReviewCard(
             record.revisions.asReversed().forEach { revision ->
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        "Revision ${revision.revision} · ${formatTimestamp(revision.recordedAtEpochMillis)}",
+                        "Revision " + revision.revision + " · " + formatTimestamp(revision.recordedAtEpochMillis),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -230,6 +406,22 @@ private fun MemoryReviewCard(
             }
         }
     }
+}
+
+private fun InputStream.readBounded(maxBytes: Int): ByteArray {
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(8 * 1024)
+    var totalBytes = 0
+    while (true) {
+        val count = read(buffer)
+        if (count < 0) break
+        if (count > maxBytes - totalBytes) {
+            throw IllegalArgumentException("The selected backup exceeds the supported file size.")
+        }
+        output.write(buffer, 0, count)
+        totalBytes += count
+    }
+    return output.toByteArray()
 }
 
 private fun formatTimestamp(epochMillis: Long): String =
