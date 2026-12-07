@@ -13,6 +13,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import okhttp3.ResponseBody
+import okio.Buffer
 import java.net.URI
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -119,7 +121,7 @@ class AutomationServiceRepository(
             if (response.code == 204) return JSONObject()
             val body = response.body ?: throw IllegalStateException("The automation service returned an empty response.")
             if (body.contentLength() > MAX_RESPONSE_BYTES) throw IllegalStateException("The automation service response was too large.")
-            return try { JSONObject(String(body.source().readByteArray(MAX_RESPONSE_BYTES + 1).also { if (it.size > MAX_RESPONSE_BYTES) throw IllegalStateException("The automation service response was too large.") }, Charsets.UTF_8)) } catch (_: Exception) {
+            return try { JSONObject(readBounded(body)) } catch (_: Exception) {
                 throw IllegalStateException("The automation service returned an invalid response.")
             }
         }
@@ -134,6 +136,20 @@ class AutomationServiceRepository(
                 throw IllegalStateException("The automation service returned an invalid response.")
             }
         }
+    }
+
+    private fun readBounded(body: ResponseBody): String {
+        val buffer = Buffer()
+        val source = body.source()
+        while (buffer.size <= MAX_RESPONSE_BYTES) {
+            val remaining = MAX_RESPONSE_BYTES + 1 - buffer.size
+            val read = source.read(buffer, minOf(8192L, remaining))
+            if (read == -1L) break
+        }
+        if (buffer.size > MAX_RESPONSE_BYTES) {
+            throw IllegalStateException("The automation service response was too large.")
+        }
+        return buffer.readUtf8()
     }
 
     private fun automation(json: JSONObject) = RemoteAutomation(
