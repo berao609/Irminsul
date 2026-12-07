@@ -28,9 +28,10 @@ import com.irminsul.codex.domain.agent.AgentProfile
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
 import com.irminsul.codex.presentation.viewmodel.AgentViewModel
+import com.irminsul.codex.presentation.viewmodel.AutomationViewModel
 
 @Composable
-fun AgentScreen(viewModel: AgentViewModel, modifier: Modifier = Modifier) {
+fun AgentScreen(viewModel: AgentViewModel, automationViewModel: AutomationViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var name by rememberSaveable { mutableStateOf("") }
     var role by rememberSaveable { mutableStateOf("") }
@@ -85,6 +86,7 @@ fun AgentScreen(viewModel: AgentViewModel, modifier: Modifier = Modifier) {
         } else {
             state.runs.forEach { run -> AgentRunCard(run, state.agents.firstOrNull { it.id == run.agentId }?.name ?: "Agent") }
         }
+        AutomationWorkspaceSection(viewModel = automationViewModel, agents = state.agents)
     }
 
     editingAgent?.let { agent ->
