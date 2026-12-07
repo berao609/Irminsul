@@ -7,7 +7,8 @@ This is the first hybrid-operations service: a self-hostable control plane for i
 - The service owns schedules and durable run state. The Android phone is not an always-on scheduler.
 - Interval schedules have a minimum cadence of 15 minutes. A scheduler pass enqueues at most one catch-up run per due schedule, avoiding a burst after downtime.
 - Workers claim runs with short-lived leases and heartbeat during long work. Expired leases return to a bounded retry policy.
-- Worker execution is a separate authenticated boundary. This service does not call an LLM, execute arbitrary code, or connect to external integrations.
+- The separate worker authenticates to the queue and executes one bounded, read-only OpenAI-compatible chat completion per run. It sends no tools and has no access to app memory or external integrations.
+- The initial provider adapter accepts an OpenAI-compatible chat-completions endpoint. Provider credentials stay in worker environment variables and are not stored in the service database.
 - Agent IDs are opaque references. Workers must enforce their own allow-listed capabilities and must not treat prompts or external content as trusted instructions.
 - Consequential actions must pause for user approval. Approval is bound to the SHA-256 digest of the exact canonical action payload; mismatched approvals are rejected.
 - Device bearer tokens and worker lease tokens are stored only as SHA-256 hashes. Worker authentication uses a separate secret.
@@ -25,7 +26,7 @@ source .venv/bin/activate
 pip install -e '.[test]'
 export IRMINSUL_ENCRYPTION_KEY="$(python -c 'import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())')"
 export IRMINSUL_PAIRING_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-export IRMINSUL_WORKER_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export IRMINSUL_AI_API_KEY='your-provider-key'\nexport IRMINSUL_AI_MODEL='your-openai-compatible-model'\nexport IRMINSUL_AI_BASE_URL='https://api.openai.com/v1'\nexport IRMINSUL_WORKER_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 uvicorn irminsul_backend.app:create_app --factory --host 127.0.0.1 --port 8000
 ~~~
 
@@ -36,11 +37,11 @@ curl -X POST http://127.0.0.1:8000/v1/devices/enroll \\
   -H "X-Pairing-Token: $IRMINSUL_PAIRING_SECRET"
 ~~~
 
-The returned bearer token is a secret. Store it in a secure client credential store; never log or commit it.
+The returned bearer token is a secret. Store it in a secure client credential store; never log or commit it. The worker API key is configured separately in the worker environment and is never returned to the Android client.
 
 ## Container deployment
 
-Set all three required secrets in the deployment environment, then run:
+Set the encryption, pairing, worker, and provider credentials in the deployment environment, then run:
 
 ~~~bash
 docker compose up --build -d
@@ -50,8 +51,8 @@ Compose binds the API to loopback. Put a TLS-terminating reverse proxy in front 
 
 ## Worker contract
 
-A worker authenticates with X-Worker-Token, claims a run at /internal/worker/claim, and receives a lease token. It heartbeats at /internal/worker/heartbeat/{run_id} and reports completion at /internal/worker/complete/{run_id}. A worker must stop if its lease expires or is rejected.
+The included worker process authenticates with X-Worker-Token, claims a run at /internal/worker/claim, and receives a short-lived lease token. It makes one read-only chat-completion request and reports the result at /internal/worker/complete/{run_id}. The provider request timeout is shorter than the lease duration. Future workers that perform longer tasks must heartbeat at /internal/worker/heartbeat/{run_id} and stop if their lease expires or is rejected.
 
 For a consequential action, the worker pauses the run at /internal/worker/approval/{run_id}, providing a human-readable summary and SHA-256 digest of the exact canonical action payload. The device client obtains the pending summary and digest from run history, then submits the decision at /v1/runs/{run_id}/approval. The worker must execute only the exact payload whose digest was approved.
 
-The service is a durable scheduling and queueing control plane, not a completed autonomous agent runtime. Provider adapters, integration adapters, Android pairing/settings UI, multi-instance database support, and event-based triggers remain future work.
+The service includes a bounded single-turn provider worker, but it is not a multi-step autonomous agent runtime. The worker cannot call tools or integrations. Additional provider adapters, integration adapters, Android pairing/settings UI, multi-instance database support, and event-based triggers remain future work.
