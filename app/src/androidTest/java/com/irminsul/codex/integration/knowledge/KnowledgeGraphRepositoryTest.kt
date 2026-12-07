@@ -1,0 +1,173 @@
+package com.irminsul.codex.integration.knowledge
+
+import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
+import android.util.Base64
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.irminsul.codex.data.memory.IrminsulDatabase
+import com.irminsul.codex.domain.knowledge.KnowledgeEntity
+import com.irminsul.codex.domain.knowledge.KnowledgeEntityType
+import com.irminsul.codex.domain.knowledge.KnowledgeProvenance
+import com.irminsul.codex.domain.knowledge.KnowledgeRelationship
+import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipStatus
+import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipType
+import com.irminsul.codex.domain.knowledge.KnowledgeSourceType
+import com.irminsul.codex.integration.security.KnowledgeGraphCipher
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Before
+import org.junit.Test
+import java.security.GeneralSecurityException
+
+class KnowledgeGraphRepositoryTest {
+    private lateinit var database: IrminsulDatabase
+    private lateinit var cipher: KnowledgeGraphCipher
+    private lateinit var repository: RoomKnowledgeGraphRepository
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = Room.inMemoryDatabaseBuilder(context, IrminsulDatabase::class.java).build()
+        cipher = KnowledgeGraphCipher(context)
+        repository = RoomKnowledgeGraphRepository(database.knowledgeGraphDao(), cipher)
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun entityAndRelationshipRoundTripKeepsSensitivePayloadEncrypted() = runBlocking {
+        val source = entity("source", "Private project")
+        val target = entity("target", "Internal organization")
+        repository.createEntity(source)
+        repository.createEntity(target)
+
+        val edge = relationship("edge", "source", "target")
+        repository.createRelationship(edge)
+
+        val storedEntity = database.knowledgeGraphDao().getEntity(source.id)!!
+        val storedEdge = database.knowledgeGraphDao().getRelationship(edge.id)!!
+        assertFalse(storedEntity.encryptedPayload.contains(source.name))
+        assertFalse(storedEntity.encryptedPayload.contains(source.description.orEmpty()))
+        assertFalse(storedEdge.encryptedPayload.contains(edge.type.name))
+        assertFalse(storedEdge.encryptedPayload.contains(edge.provenance.sourceId.orEmpty()))
+
+        assertEquals(source, repository.getEntity(source.id))
+        assertEquals(edge, repository.getRelationship(edge.id))
+        assertEquals(listOf(edge), repository.relationshipsBetween("source", "target"))
+        assertEquals(emptyList<KnowledgeRelationship>(), repository.relationshipsBetween("target", "source"))
+    }
+
+    @Test
+    fun entityUpdateReencryptsAndPreservesStableIdentity() = runBlocking {
+        val original = entity("stable-id", "Original name")
+        repository.createEntity(original)
+        val updated = original.copy(
+            name = "Updated name",
+            updatedAtEpochMillis = 300,
+            description = "Revised description"
+        )
+
+        repository.updateEntity(updated)
+
+        assertEquals(updated, repository.getEntity("stable-id"))
+        assertEquals(null, repository.getEntity("renamed-id"))
+    }
+
+    @Test
+    fun relationshipRequiresExistingEndpoints() = runBlocking {
+        repository.createEntity(entity("source", "Source"))
+
+        assertThrows(SQLiteConstraintException::class.java) {
+            runBlocking { repository.createRelationship(relationship("orphan", "source", "missing")) }
+        }
+    }
+
+    @Test
+    fun tamperedCiphertextIsRejected() = runBlocking {
+        val original = entity("tamper-target", "Authenticated name")
+        repository.createEntity(original)
+        val record = database.knowledgeGraphDao().getEntity(original.id)!!
+        val bytes = Base64.decode(record.encryptedPayload.removePrefix("v1:"), Base64.NO_WRAP)
+        bytes[bytes.lastIndex] = (bytes.last().toInt() xor 1).toByte()
+        val tampered = record.copy(
+            encryptedPayload = "v1:" + Base64.encodeToString(bytes, Base64.NO_WRAP)
+        )
+        database.knowledgeGraphDao().updateEntity(tampered)
+
+        assertThrows(GeneralSecurityException::class.java) {
+            runBlocking { repository.getEntity(original.id) }
+        }
+    }
+
+    @Test
+    fun encryptedPayloadCannotBeMovedToAnotherEntityId() = runBlocking {
+        val original = entity("bound-id", "Bound name")
+        repository.createEntity(original)
+        val record = database.knowledgeGraphDao().getEntity(original.id)!!
+        database.knowledgeGraphDao().insertEntity(record.copy(id = "different-id"))
+
+        assertThrows(GeneralSecurityException::class.java) {
+            runBlocking { repository.getEntity("different-id") }
+        }
+    }
+
+    @Test
+    fun indexedTimestampCannotBeChangedWithoutDetection() = runBlocking {
+        val original = entity("timestamp-bound", "Timestamp name")
+        repository.createEntity(original)
+        val record = database.knowledgeGraphDao().getEntity(original.id)!!
+        database.knowledgeGraphDao().updateEntity(record.copy(updatedAtEpochMillis = 999))
+
+        assertThrows(GeneralSecurityException::class.java) {
+            runBlocking { repository.getEntity(original.id) }
+        }
+    }
+
+    @Test
+    fun deletingEntityCascadesRelationshipAndRepositoryReadsEmptyResult() = runBlocking {
+        repository.createEntity(entity("source", "Source"))
+        repository.createEntity(entity("target", "Target"))
+        repository.createRelationship(relationship("edge", "source", "target"))
+
+        repository.deleteEntity("source")
+
+        assertEquals(null, repository.getRelationship("edge"))
+        assertEquals(emptyList<KnowledgeRelationship>(), repository.relationshipsForEntity("target"))
+    }
+
+    private fun provenance(sourceId: String = "conversation-1") = KnowledgeProvenance(
+        sourceType = KnowledgeSourceType.USER_CONFIRMED,
+        sourceId = sourceId,
+        capturedAtEpochMillis = 100,
+        confidence = 1f
+    )
+
+    private fun entity(id: String, name: String) = KnowledgeEntity(
+        id = id,
+        type = KnowledgeEntityType.PROJECT,
+        name = name,
+        description = "Confidential description for " + id,
+        createdAtEpochMillis = 50,
+        updatedAtEpochMillis = 100,
+        provenance = provenance()
+    )
+
+    private fun relationship(id: String, from: String, to: String) = KnowledgeRelationship(
+        id = id,
+        fromEntityId = from,
+        toEntityId = to,
+        type = KnowledgeRelationshipType.WORKS_ON,
+        status = KnowledgeRelationshipStatus.ACTIVE,
+        provenance = provenance("private-source-reference"),
+        recordedAtEpochMillis = 200,
+        validFromEpochMillis = 150,
+        validUntilEpochMillis = 300
+    )
+}
