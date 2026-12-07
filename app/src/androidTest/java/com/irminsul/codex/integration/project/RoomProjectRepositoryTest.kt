@@ -2,7 +2,6 @@ package com.irminsul.codex.integration.project
 
 import android.content.Context
 import android.database.sqlite.SQLiteConstraintException
-import android.util.Base64
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.irminsul.codex.data.memory.IrminsulDatabase
@@ -48,7 +47,7 @@ class RoomProjectRepositoryTest {
     }
 
     @Test
-    fun taskRequiresExistingProjectAndParentInSameProject() = runBlocking {
+    fun taskRequiresExistingProjectAndParentInSameProject() {\n        runBlocking {
         repository.createProject(project("one", "One"))
         repository.createProject(project("two", "Two"))
         repository.createTask(task("parent", "one", "Parent"))
@@ -77,7 +76,7 @@ class RoomProjectRepositoryTest {
     }
 
     @Test
-    fun indexedMetadataTamperingAndCiphertextMovementAreRejected() = runBlocking {
+    fun indexedMetadataTamperingAndCiphertextMovementAreRejected() {\n        runBlocking {
         val project = project("bound-project", "Bound project")
         repository.createProject(project)
         val row = database.projectDao().getProject(project.id)!!
@@ -88,7 +87,7 @@ class RoomProjectRepositoryTest {
     }
 
     @Test
-    fun taskCannotBeMovedToAnotherProjectOrParentByChangingMetadata() = runBlocking {
+    fun taskCannotBeMovedToAnotherProjectOrParentByChangingMetadata() {\n        runBlocking {
         repository.createProject(project("first", "First"))
         repository.createProject(project("second", "Second"))
         val task = task("bound-task", "first", "Bound task")
@@ -112,4 +111,4 @@ class RoomProjectRepositoryTest {
             priority = ProjectTaskPriority.HIGH, dueAtEpochMillis = 500,
             createdAtEpochMillis = 300, updatedAtEpochMillis = 400
         )
-}
+}\n        }\n        }\n        }
