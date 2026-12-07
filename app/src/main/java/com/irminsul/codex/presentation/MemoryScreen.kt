@@ -86,6 +86,7 @@ fun MemoryScreen(
     }
     var categoryName by rememberSaveable { mutableStateOf(MemoryCategory.PROFILE.name) }
     var categoryMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    var backupExpanded by rememberSaveable { mutableStateOf(false) }
     val category = MemoryCategory.valueOf(categoryName)
     val backupBusy = state.isExportingArchive || state.isRestoringArchive ||
         isChoosingExportLocation || isChoosingRestoreFile
@@ -94,7 +95,7 @@ fun MemoryScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
     ) {
         Text("Capture a memory", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Text(
@@ -140,42 +141,6 @@ fun MemoryScreen(
             }
         }
 
-        BackupSection(
-            recoveryKey = recoveryKey,
-            onRecoveryKeyChange = { recoveryKey = it.take(256) },
-            isBusy = backupBusy,
-            onExport = {
-                val key = recoveryKey.toCharArray()
-                recoveryKey = ""
-                pendingExportKey?.fill('\u0000')
-                pendingExportKey = key
-                isChoosingExportLocation = true
-                try {
-                    createBackupLauncher.launch("irminsul-memory-backup.irmem")
-                } catch (_: Exception) {
-                    pendingExportKey?.fill('\u0000')
-                    pendingExportKey = null
-                    isChoosingExportLocation = false
-                    viewModel.failArchiveExport()
-                }
-            },
-            onImport = {
-                val key = recoveryKey.toCharArray()
-                recoveryKey = ""
-                pendingRestoreKey?.fill('\u0000')
-                pendingRestoreKey = key
-                isChoosingRestoreFile = true
-                try {
-                    openBackupLauncher.launch(arrayOf("application/octet-stream", "application/json"))
-                } catch (_: Exception) {
-                    pendingRestoreKey?.fill('\u0000')
-                    pendingRestoreKey = null
-                    isChoosingRestoreFile = false
-                    viewModel.failArchiveRestore()
-                }
-            }
-        )
-
         state.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
@@ -216,6 +181,47 @@ fun MemoryScreen(
                 onRevise = viewModel::reviseSelected
             )
         }
+
+        TextButton(onClick = { backupExpanded = !backupExpanded }) {
+            Text(if (backupExpanded) "Hide backup tools" else "Backup and restore")
+        }
+        if (backupExpanded) {
+        BackupSection(
+            recoveryKey = recoveryKey,
+            onRecoveryKeyChange = { recoveryKey = it.take(256) },
+            isBusy = backupBusy,
+            onExport = {
+                val key = recoveryKey.toCharArray()
+                recoveryKey = ""
+                pendingExportKey?.fill('\u0000')
+                pendingExportKey = key
+                isChoosingExportLocation = true
+                try {
+                    createBackupLauncher.launch("irminsul-memory-backup.irmem")
+                } catch (_: Exception) {
+                    pendingExportKey?.fill('\u0000')
+                    pendingExportKey = null
+                    isChoosingExportLocation = false
+                    viewModel.failArchiveExport()
+                }
+            },
+            onImport = {
+                val key = recoveryKey.toCharArray()
+                recoveryKey = ""
+                pendingRestoreKey?.fill('\u0000')
+                pendingRestoreKey = key
+                isChoosingRestoreFile = true
+                try {
+                    openBackupLauncher.launch(arrayOf("application/octet-stream", "application/json"))
+                } catch (_: Exception) {
+                    pendingRestoreKey?.fill('\u0000')
+                    pendingRestoreKey = null
+                    isChoosingRestoreFile = false
+                    viewModel.failArchiveRestore()
+                }
+            }
+        )
+        }
     }
 }
 
@@ -232,7 +238,7 @@ private fun BackupSection(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.md),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text("Encrypted backup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
