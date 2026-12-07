@@ -42,13 +42,13 @@
 
 ## Milestone 1 — Durable memory foundation
 
-**Status:** In progress; encrypted persistence and app capture/review are merged and CI-verified. Local search is the active implementation batch; portable export/restore remains outstanding.
+**Status:** In progress; encrypted persistence, capture/review, local search, and the versioned encrypted archive codec plus atomic bulk repository operations are merged and CI-verified. User-facing archive export/import and restoration verification remain outstanding.
 
 **Implemented:** Typed memory categories, lifecycle status, provenance source types, timestamp/confidence validation, schema versioning, supersession metadata, and mandatory chronological revision history. Room stores AES-GCM-encrypted record and revision payloads. Android Keystore protects the app-scoped encryption key. The repository supports insert-only creation, retrieval, bounded recent listing, and append-only revision updates. App-scoped repository wiring and capture/review UI are merged. Revision writes use an expected-revision check inside a transaction to reject stale updates. User-provided, imported, external, deterministic, and AI-inferred origins remain distinct.
 
 **Verification:** Encrypted persistence passed required CI checks in PR #24. App wiring and capture/review passed Build Debug APK and CodeQL in PR #25. Local search passed Build Debug APK #2022 and CodeQL #552 on PR #26 head `28578ebac71ac9ca1f847e018790aaa118bc1ed7`. The build job ran Android Lint, unit tests, Android instrumentation tests on Android 17 API 37.2, Debug APK packaging, and signature verification. The CodeQL Java/Kotlin analysis and actions analysis passed. No physical-device verification is claimed.
 
-**Next:** Implement a versioned portable export/restore format with a user-controlled recovery key. Validate the archive before import, preserve provenance and complete revision history, prevent cross-device identity/key assumptions, and test restoration and failure recovery. Physical-device verification of the new app shell also remains outstanding.
+**Latest:** PR #27 added a versioned AES-256-GCM archive using PBKDF2-HMAC-SHA256 and a user-controlled recovery key, plus complete record export and transactional no-overwrite bulk import. Provenance and revision history are serialized inside the authenticated payload. Build Debug APK #2030 and CodeQL #560 passed on main commit `4be46f99905e2f6f8053b600e4f1c20ed5d77734`. A follow-up review found that encoding did not enforce the decoder revision-count limit; the next correction adds that guard and a regression test. User-facing file export/import, restore failure recovery, and physical-device verification remain outstanding.
 
 ## Verification rules
 
