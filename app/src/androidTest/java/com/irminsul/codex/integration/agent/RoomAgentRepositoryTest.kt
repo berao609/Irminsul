@@ -1,7 +1,6 @@
 package com.irminsul.codex.integration.agent
 
 import android.content.Context
-import android.security.keystore.KeyPermanentlyInvalidatedException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.irminsul.codex.data.memory.IrminsulDatabase
