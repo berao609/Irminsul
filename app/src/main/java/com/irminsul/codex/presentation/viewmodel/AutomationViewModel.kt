@@ -82,13 +82,13 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
         val cleanTask = task.trim()
         if (cleanName.isBlank() || cleanTask.isBlank() || intervalMinutes !in 15..10080) return false
         val completePrompt = """
-            You are acting as the "${agent.name}" agent.
+            Task:
+            $cleanTask
+
+            Agent: ${agent.name}
             Role: ${agent.role}
             Operating instructions:
             ${agent.instructions}
-
-            Task:
-            $cleanTask
 
             Work read-only. Do not claim to have changed external state or performed actions.
             State uncertainty and any limitations clearly.
