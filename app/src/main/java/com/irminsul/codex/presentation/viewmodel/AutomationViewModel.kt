@@ -33,7 +33,7 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
 
     fun refresh() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
+            _uiState.update { it.copy(isLoading = true, error = null, message = null) }
             try {
                 val connection = repository.connection()
                 _uiState.update { it.copy(connection = connection) }
