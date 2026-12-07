@@ -3,6 +3,7 @@ package com.irminsul.codex.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.irminsul.codex.domain.memory.MemoryArchiveFileStore
 import com.irminsul.codex.domain.memory.MemoryArchiveService
 import com.irminsul.codex.domain.memory.MemoryCategory
 import com.irminsul.codex.domain.memory.MemoryImportConflictException
@@ -37,7 +38,8 @@ data class MemoryUiState(
 /** Coordinates local memory capture, browsing, revision review, and portable backup. */
 class MemoryViewModel(
     private val repository: MemoryRepository,
-    private val archiveService: MemoryArchiveService
+    private val archiveService: MemoryArchiveService,
+    private val archiveFileStore: MemoryArchiveFileStore
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(MemoryUiState())
     private var searchJob: Job? = null
@@ -194,7 +196,7 @@ class MemoryViewModel(
         }
     }
 
-    fun exportArchive(recoveryKey: CharArray, onArchiveReady: (ByteArray) -> Unit) {
+    fun exportArchive(destination: String, recoveryKey: CharArray) {
         val current = _uiState.value
         if (current.isExportingArchive || current.isRestoringArchive) {
             recoveryKey.fill('\u0000')
@@ -204,34 +206,38 @@ class MemoryViewModel(
             it.copy(isExportingArchive = true, error = null, message = null)
         }
         viewModelScope.launch {
+            var archive: ByteArray? = null
             try {
-                val archive = archiveService.createArchive(recoveryKey, System.currentTimeMillis())
-                onArchiveReady(archive)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
+                val encryptedArchive = archiveService.createArchive(recoveryKey, System.currentTimeMillis())
+                archive = encryptedArchive
+                archiveFileStore.write(destination, encryptedArchive)
                 _uiState.update {
                     it.copy(
                         isExportingArchive = false,
-                        error = "Could not create the encrypted backup. Check the recovery key and try again. Your saved memories were not changed."
+                        message = "Encrypted memory backup saved. Keep your recovery key separate from this file."
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isExportingArchive = false,
+                        error = "Could not create or save the encrypted backup. Your saved memories were not changed."
                     )
                 }
             } finally {
                 recoveryKey.fill('\u0000')
+                archive?.fill(0)
             }
         }
     }
 
-    fun completeArchiveExport(saved: Boolean) {
+    fun cancelArchiveExport() {
         _uiState.update {
             it.copy(
                 isExportingArchive = false,
-                error = null,
-                message = if (saved) {
-                    "Encrypted memory backup saved. Keep your recovery key separate from this file."
-                } else {
-                    "Backup export cancelled. Your saved memories were not changed."
-                }
+                message = "Backup export cancelled. Your saved memories were not changed."
             )
         }
     }
@@ -240,7 +246,7 @@ class MemoryViewModel(
         _uiState.update {
             it.copy(
                 isExportingArchive = false,
-                error = "Could not write the encrypted backup file. Your saved memories were not changed."
+                error = "Could not open the backup file location. Your saved memories were not changed."
             )
         }
     }
@@ -254,19 +260,21 @@ class MemoryViewModel(
         }
     }
 
-    fun restoreArchive(archive: ByteArray, recoveryKey: CharArray) {
+    fun restoreArchive(source: String, recoveryKey: CharArray) {
         val current = _uiState.value
         if (current.isExportingArchive || current.isRestoringArchive) {
             recoveryKey.fill('\u0000')
-            archive.fill(0)
             return
         }
         _uiState.update {
             it.copy(isRestoringArchive = true, error = null, message = null)
         }
         viewModelScope.launch {
+            var archive: ByteArray? = null
             try {
-                val restoredCount = archiveService.restoreArchive(archive, recoveryKey)
+                val selectedArchive = archiveFileStore.read(source)
+                archive = selectedArchive
+                val restoredCount = archiveService.restoreArchive(selectedArchive, recoveryKey)
                 _uiState.update {
                     it.copy(
                         isRestoringArchive = false,
@@ -288,7 +296,7 @@ class MemoryViewModel(
                             " memory ID(s) already exist. No records were imported or overwritten."
                     )
                 }
-            } catch (error: Exception) {
+            } catch (_: Exception) {
                 _uiState.update {
                     it.copy(
                         isRestoringArchive = false,
@@ -297,21 +305,22 @@ class MemoryViewModel(
                 }
             } finally {
                 recoveryKey.fill('\u0000')
-                archive.fill(0)
+                archive?.fill(0)
             }
         }
     }
 
     class Factory(
         private val repository: MemoryRepository,
-        private val archiveService: MemoryArchiveService
+        private val archiveService: MemoryArchiveService,
+        private val archiveFileStore: MemoryArchiveFileStore
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(MemoryViewModel::class.java)) {
                 "Unknown ViewModel class: " + modelClass.name
             }
-            return MemoryViewModel(repository, archiveService) as T
+            return MemoryViewModel(repository, archiveService, archiveFileStore) as T
         }
     }
 }
