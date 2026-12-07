@@ -44,7 +44,7 @@ The current application ID and signing configuration are retained during the ini
 | Area | Current or candidate direction |
 |---|---|
 | Android | Kotlin, Jetpack Compose, MVVM, StateFlow |
-| Local persistence | Room-backed encrypted memory records and revision history |
+| Local persistence | Room-backed AES-GCM encrypted memory, knowledge, project/task, and agent/run records |
 | Local search | Bounded decrypted scan of the newest 100 records; no plaintext index |
 | Secure credentials | Android Keystore |
 | Background Android work | WorkManager for bounded jobs and synchronization |
