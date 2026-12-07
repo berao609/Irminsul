@@ -157,7 +157,7 @@ class AssistantChatViewModel(
         _uiState.update {
             it.copy(
                 messages = messages,
-                messageStates = it.messageStates + if (conversationRepository != null) {
+                messageStates = it.messageStates.takeLast(AssistantTransportRequest.MAX_MESSAGES - 1) + if (conversationRepository != null) {
                     StoredAssistantMessageState.PENDING
                 } else null,
                 draft = "",
