@@ -25,7 +25,7 @@
 - Removed legacy Android screens, account/network/domain features, progression calculators, bundled datasets, old Room schema snapshots, and their tests.
 - Retained the Android build/signing/CI foundation, AI provider configuration, Android Keystore credential storage, provider transports, generic context compiler, tool runtime, and agent orchestrator. Replaced the legacy reference palettes and dense UI tokens with a neutral Irminsul Material 3 theme.
 - Replaced product-specific assistant context categories with profile, memory, knowledge, projects, tasks, decisions, external sources, and deterministic results.
-- Navigation is being consolidated to five primary destinations: Home, Assistant, Library (Memory and Knowledge sections), Projects, and Agents. Settings stays secondary; the persistent top app bar is removed.
+- Primary navigation is Home, Assistant, Library (Memory and Knowledge sections), Projects, and Agents. Settings stays secondary; the persistent top app bar is removed.
 - Added a one-time on-device cleanup for the old database, account preferences, legacy service credentials, and its Keystore alias. Assistant provider settings and credentials are explicitly preserved.
 - Kept the current Android application ID and signing configuration to preserve installation continuity.
 
@@ -62,11 +62,13 @@
 
 **PR #35 — encrypted tool activity history:** Merged as `a1629c687b3168b5680b92d309b807f6159db266`. Tool-call and tool-result summaries are encrypted with conversation history and committed atomically with the user turn and assistant response. Raw arguments and returned memory-record payloads are not copied into history. Restored activity remains local-only and is excluded from provider context. PR-head and post-merge Build Debug APK and CodeQL checks passed.
 
-**PR #36 — scoped assistant action confirmation:** Merged as `bb5e762ca9ef3c44b0662919446c0b488dada747`. The assistant can pause for a native per-action approval dialog. Approval is bound to the exact tool call and arguments; state and provider authorization are revalidated after the wait. Denial, dismissal, and cancellation fail closed. No persistent, destructive, or external action tool is registered; memory search remains read-only. PR-head Build Debug APK (including unit and instrumentation tests) and both CodeQL analyses passed. Post-merge verification is running.
+**PR #36 — scoped assistant action confirmation:** Merged as `bb5e762ca9ef3c44b0662919446c0b488dada747`. The assistant can pause for a native per-action approval dialog. Approval is bound to the exact tool call and arguments; state and provider authorization are revalidated after the wait. Denial, dismissal, and cancellation fail closed. No persistent, destructive, or external action tool is registered; memory search remains read-only. PR-head Build Debug APK (including unit and instrumentation tests) and both CodeQL analyses passed. Post-merge Build Debug APK and CodeQL checks passed.
 
-**Current batch — PR #37, in progress:** Rebase the five-destination navigation design onto current `main`, retain Memory and Knowledge as Library sections, preserve destination state, keep Settings secondary, and remove the persistent top app bar. This supersedes the stale PR #34 branch, which diverged from the current baseline and reintroduced the header the user asked to remove.
+**PR #37 — five-destination navigation and header removal:** Merged as `3ef1783923ccf045eaf6cb3c87609dc2b79d7bdf`. Home, Assistant, Library, Projects, and Agents are the five primary destinations; Memory and Knowledge are Library sections; Settings remains secondary. Destination state is preserved. The persistent top app bar is removed, with the Irminsul title shown only on Home. PR-head Android build, lint, unit and instrumentation tests, and both CodeQL analyses passed. Post-merge verification is running. PR #34 was closed as superseded.
 
-**Acceptance still outstanding:** PR #37 CI and post-merge verification; physical-device provider, memory-search, conversation lifecycle, and confirmation-dialog verification.
+**UI design standard:** Added `docs/UI_UX_REFERENCE_GUIDE.md`. Substantial UI work must compare official Material/Android guidance, Google's Now in Android and Compose sample implementations, and UI/UX Pro Max; adapt patterns to Irminsul and verify rendered screens, accessibility, and interaction states.
+
+**Acceptance still outstanding:** Post-merge PR #37 CI; physical-device provider, memory-search, conversation lifecycle, confirmation-dialog, and navigation verification.
 
 ## Verification rules
 
