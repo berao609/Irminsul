@@ -28,11 +28,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -40,16 +38,8 @@ import androidx.compose.ui.unit.dp
 import com.irminsul.codex.domain.memory.MemoryCategory
 import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
-import java.io.InputStream
 import java.text.DateFormat
 import java.util.Date
-
-private const val MAX_BACKUP_FILE_BYTES = 32 * 1024 * 1024
 
 @Composable
 fun MemoryScreen(
@@ -57,41 +47,24 @@ fun MemoryScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var draft by rememberSaveable { mutableStateOf("") }
     var recoveryKey by remember { mutableStateOf("") }
-    var pendingArchive by remember { mutableStateOf<ByteArray?>(null) }
+    var pendingExportKey by remember { mutableStateOf<CharArray?>(null) }
     var pendingRestoreKey by remember { mutableStateOf<CharArray?>(null) }
-    var isWritingBackup by remember { mutableStateOf(false) }
+    var isChoosingExportLocation by remember { mutableStateOf(false) }
+    var isChoosingRestoreFile by remember { mutableStateOf(false) }
 
     val createBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri: Uri? ->
-        val archive = pendingArchive
-        pendingArchive = null
-        if (uri == null || archive == null) {
-            archive?.fill(0)
-            viewModel.completeArchiveExport(saved = false)
+        val key = pendingExportKey
+        pendingExportKey = null
+        isChoosingExportLocation = false
+        if (uri == null || key == null) {
+            key?.fill('\u0000')
+            viewModel.cancelArchiveExport()
         } else {
-            isWritingBackup = true
-            scope.launch {
-                try {
-                    withContext(Dispatchers.IO) {
-                        val output = context.contentResolver.openOutputStream(uri, "w")
-                            ?: throw IllegalStateException("The selected location did not provide an output stream.")
-                        output.use { it.write(archive) }
-                    }
-                    viewModel.completeArchiveExport(saved = true)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    viewModel.failArchiveExport()
-                } finally {
-                    archive.fill(0)
-                    isWritingBackup = false
-                }
-            }
+            viewModel.exportArchive(uri.toString(), key)
         }
     }
 
@@ -100,32 +73,11 @@ fun MemoryScreen(
     ) { uri: Uri? ->
         val key = pendingRestoreKey
         pendingRestoreKey = null
+        isChoosingRestoreFile = false
         if (uri == null || key == null) {
             key?.fill('\u0000')
         } else {
-            scope.launch {
-                var archive: ByteArray? = null
-                var transferredToViewModel = false
-                try {
-                    val selectedArchive = withContext(Dispatchers.IO) {
-                        val input = context.contentResolver.openInputStream(uri)
-                            ?: throw IllegalStateException("The selected backup could not be opened.")
-                        input.use { it.readBounded(MAX_BACKUP_FILE_BYTES) }
-                    }
-                    archive = selectedArchive
-                    viewModel.restoreArchive(selectedArchive, key)
-                    transferredToViewModel = true
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    viewModel.failArchiveRestore()
-                } finally {
-                    if (!transferredToViewModel) {
-                        key.fill('\u0000')
-                        archive?.fill(0)
-                    }
-                }
-            }
+            viewModel.restoreArchive(uri.toString(), key)
         }
     }
 
@@ -135,7 +87,8 @@ fun MemoryScreen(
     var categoryName by rememberSaveable { mutableStateOf(MemoryCategory.PROFILE.name) }
     var categoryMenuExpanded by rememberSaveable { mutableStateOf(false) }
     val category = MemoryCategory.valueOf(categoryName)
-    val backupBusy = state.isExportingArchive || state.isRestoringArchive || isWritingBackup
+    val backupBusy = state.isExportingArchive || state.isRestoringArchive ||
+        isChoosingExportLocation || isChoosingRestoreFile
 
     Column(
         modifier = modifier
@@ -194,27 +147,30 @@ fun MemoryScreen(
             onExport = {
                 val key = recoveryKey.toCharArray()
                 recoveryKey = ""
-                viewModel.exportArchive(key) { archive ->
-                    pendingArchive?.fill(0)
-                    pendingArchive = archive
-                    try {
-                        createBackupLauncher.launch("irminsul-memory-backup.irmem")
-                    } catch (_: Exception) {
-                        pendingArchive?.fill(0)
-                        pendingArchive = null
-                        viewModel.failArchiveExport()
-                    }
+                pendingExportKey?.fill('\u0000')
+                pendingExportKey = key
+                isChoosingExportLocation = true
+                try {
+                    createBackupLauncher.launch("irminsul-memory-backup.irmem")
+                } catch (_: Exception) {
+                    pendingExportKey?.fill('\u0000')
+                    pendingExportKey = null
+                    isChoosingExportLocation = false
+                    viewModel.failArchiveExport()
                 }
             },
             onImport = {
                 val key = recoveryKey.toCharArray()
                 recoveryKey = ""
+                pendingRestoreKey?.fill('\u0000')
                 pendingRestoreKey = key
+                isChoosingRestoreFile = true
                 try {
                     openBackupLauncher.launch(arrayOf("application/octet-stream", "application/json"))
                 } catch (_: Exception) {
                     pendingRestoreKey?.fill('\u0000')
                     pendingRestoreKey = null
+                    isChoosingRestoreFile = false
                     viewModel.failArchiveRestore()
                 }
             }
@@ -281,7 +237,7 @@ private fun BackupSection(
         ) {
             Text("Encrypted backup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                "Export all saved memories, sources, and revision history to an encrypted file. The recovery key is never stored by Irminsul.",
+                "Export all saved memories, sources, and revision history to an encrypted file. The recovery key is not saved by Irminsul.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -407,22 +363,6 @@ private fun MemoryReviewCard(
             }
         }
     }
-}
-
-private fun InputStream.readBounded(maxBytes: Int): ByteArray {
-    val output = ByteArrayOutputStream()
-    val buffer = ByteArray(8 * 1024)
-    var totalBytes = 0
-    while (true) {
-        val count = read(buffer)
-        if (count < 0) break
-        if (count > maxBytes - totalBytes) {
-            throw IllegalArgumentException("The selected backup exceeds the supported file size.")
-        }
-        output.write(buffer, 0, count)
-        totalBytes += count
-    }
-    return output.toByteArray()
 }
 
 private fun formatTimestamp(epochMillis: Long): String =
