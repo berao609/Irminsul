@@ -72,8 +72,9 @@ class AssistantConversationServiceImpl(
         messages: List<AssistantConversationMessage>,
         includeRelevantLocalMemory: Boolean
     ): AssistantTransportResult {
+        val latestMessage = messages.lastOrNull()
         if (messages.isEmpty() || messages.size > AssistantTransportRequest.MAX_MESSAGES ||
-            messages.last() !is AssistantConversationMessage.User
+            latestMessage !is AssistantConversationMessage.User
         ) {
             return failure("The conversation is invalid or exceeds the supported history limit.")
         }
@@ -123,24 +124,26 @@ class AssistantConversationServiceImpl(
         }
     }
 
-    private fun createAuthorizer() = AssistantExecutionAuthorizer {
-        try {
+    private fun createAuthorizer() = AssistantExecutionAuthorizer { authorizeProvider() }
+
+    private suspend fun authorizeProvider(): AssistantExecutionAuthorization {
+        return try {
             val configuration = settingsRepository.loadConfiguration()
-                ?: return@AssistantExecutionAuthorizer AssistantExecutionAuthorization.Blocked(
+                ?: return AssistantExecutionAuthorization.Blocked(
                     AssistantExecutionBlockReason.PROVIDER_NOT_CONFIGURED
                 )
             if (configuration.validationError() != null) {
-                return@AssistantExecutionAuthorizer AssistantExecutionAuthorization.Blocked(
+                return AssistantExecutionAuthorization.Blocked(
                     AssistantExecutionBlockReason.INVALID_PROVIDER_CONFIGURATION
                 )
             }
             if (!settingsRepository.hasCurrentConsent(configuration)) {
-                return@AssistantExecutionAuthorizer AssistantExecutionAuthorization.Blocked(
+                return AssistantExecutionAuthorization.Blocked(
                     AssistantExecutionBlockReason.CONSENT_REQUIRED
                 )
             }
             if (credentialRepository.getApiKey(configuration.providerId).isNullOrBlank()) {
-                return@AssistantExecutionAuthorizer AssistantExecutionAuthorization.Blocked(
+                return AssistantExecutionAuthorization.Blocked(
                     AssistantExecutionBlockReason.API_KEY_MISSING
                 )
             }
@@ -157,6 +160,7 @@ class AssistantConversationServiceImpl(
         includeRelevantLocalMemory: Boolean
     ): AssistantContextEnvelope {
         val now = clock.instant()
+        val selectedMemory = if (includeRelevantLocalMemory) memoryContribution(userMessage, now) else null
         val provider = AssistantContextProvider { request ->
             buildList {
                 add(
@@ -180,7 +184,7 @@ class AssistantConversationServiceImpl(
                     )
                 )
                 if (AssistantContextSection.MEMORY in request.requestedSections) {
-                    add(memoryContribution(userMessage, now))
+                    selectedMemory?.let(::add)
                 }
             }
         }
@@ -249,7 +253,7 @@ class AssistantConversationServiceImpl(
                 "created_at_epoch_ms" to StructuredData.NumberValue(record.createdAtEpochMillis.toString()),
                 "updated_at_epoch_ms" to StructuredData.NumberValue(record.updatedAtEpochMillis.toString()),
                 "source_type" to StructuredData.StringValue(record.provenance.sourceType.name),
-                "source_id" to (record.provenance.sourceId?.let(StructuredData::StringValue) ?: StructuredData.NullValue),
+                "source_id" to (record.provenance.sourceId?.let { StructuredData.StringValue(it) } ?: StructuredData.NullValue),
                 "captured_at_epoch_ms" to StructuredData.NumberValue(record.provenance.capturedAtEpochMillis.toString()),
                 "effective_at_epoch_ms" to (record.provenance.effectiveAtEpochMillis?.let {
                     StructuredData.NumberValue(it.toString())
