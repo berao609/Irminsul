@@ -68,7 +68,10 @@ class MainActivity : ComponentActivity() {
                         val appContainer = application as IrminsulApplication
                         memoryViewModel = ViewModelProvider(
                             this@MainActivity,
-                            MemoryViewModel.Factory(appContainer.memoryRepository)
+                            MemoryViewModel.Factory(
+                                appContainer.memoryRepository,
+                                appContainer.memoryArchiveService
+                            )
                         )[MemoryViewModel::class.java]
                     } catch (cancelled: CancellationException) {
                         throw cancelled
