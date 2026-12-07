@@ -42,7 +42,7 @@
 
 ## Milestone 1 — Durable memory foundation
 
-**Status:** In progress; encrypted persistence, capture/review, local search, and the versioned encrypted archive codec plus atomic bulk repository operations are merged and CI-verified. User-facing archive export/import and restoration verification remain outstanding.
+**Status:** CI-verified; encrypted persistence, capture/review, local search, encrypted portable archive, user-facing export/restore, and atomic no-overwrite restoration are merged. Physical-device verification remains outstanding.
 
 **Implemented:** Typed memory categories, lifecycle status, provenance source types, timestamp/confidence validation, schema versioning, supersession metadata, and mandatory chronological revision history. Room stores AES-GCM-encrypted record and revision payloads. Android Keystore protects the app-scoped encryption key. The repository supports insert-only creation, retrieval, bounded recent listing, and append-only revision updates. App-scoped repository wiring and capture/review UI are merged. Revision writes use an expected-revision check inside a transaction to reject stale updates. User-provided, imported, external, deterministic, and AI-inferred origins remain distinct.
 
