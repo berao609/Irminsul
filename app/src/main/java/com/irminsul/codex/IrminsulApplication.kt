@@ -8,6 +8,9 @@ import com.irminsul.codex.domain.memory.MemoryRepository
 import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
 import com.irminsul.codex.domain.project.ProjectRepository
 import com.irminsul.codex.domain.agent.AgentRepository
+import com.irminsul.codex.domain.automation.AutomationRepository
+import com.irminsul.codex.integration.automation.AutomationServiceRepository
+import com.irminsul.codex.integration.security.AutomationConnectionStore
 import com.irminsul.codex.integration.assistant.RoomAssistantConversationRepository
 import com.irminsul.codex.integration.memory.AndroidMemoryArchiveFileStore
 import com.irminsul.codex.integration.memory.EncryptedMemoryArchiveService
@@ -45,6 +48,10 @@ class IrminsulApplication : Application() {
 
     val agentRepository: AgentRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         RoomAgentRepository(database.agentDao(), AgentCipher(this))
+    }
+
+    val automationRepository: AutomationRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        AutomationServiceRepository(AutomationConnectionStore(this))
     }
 
     val assistantConversationRepository: AssistantConversationRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
