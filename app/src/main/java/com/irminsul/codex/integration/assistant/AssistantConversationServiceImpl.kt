@@ -446,7 +446,7 @@ class AssistantConversationServiceImpl(
     ): AssistantContextContribution {
         val source = AssistantContextSource(
             sourceId = "local-knowledge-graph",
-            kind = AssistantContextSourceKind.LOCAL_MEMORY,
+            kind = AssistantContextSourceKind.KNOWLEDGE_GRAPH,
             retrievedAt = now,
             provenance = "User-enabled search of encrypted on-device knowledge graph"
         )
@@ -461,7 +461,7 @@ class AssistantConversationServiceImpl(
         val relationships: List<KnowledgeRelationship>
         try {
             val terms = query.take(MAX_QUERY_CHARS).trim().lowercase(Locale.ROOT)
-                .split(Regex("\\s+")).filter(String::isNotBlank)
+                .split(Regex("\\s+")).filter(String::isNotBlank).filterNot { it in KNOWLEDGE_QUERY_STOP_WORDS }
             if (terms.isEmpty()) return AssistantContextContribution(
                 section = AssistantContextSection.KNOWLEDGE,
                 ownerId = KNOWLEDGE_OWNER_ID,
@@ -490,7 +490,7 @@ class AssistantConversationServiceImpl(
                 listOf(edge.fromEntityId, edge.toEntityId)
             }
             val relatedEntities = recent.filter { it.id in relatedIds && it.id !in selectedIds }
-                .take((KNOWLEDGE_RESULT_LIMIT * 2) - matches.size)
+                .take(KNOWLEDGE_RESULT_LIMIT - matches.size)
             entities = matches + relatedEntities
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -618,6 +618,7 @@ class AssistantConversationServiceImpl(
         private const val KNOWLEDGE_SCAN_LIMIT = 200
         private const val KNOWLEDGE_RESULT_LIMIT = 5
         private const val KNOWLEDGE_RELATIONSHIP_LIMIT = 20
+        private val KNOWLEDGE_QUERY_STOP_WORDS = setOf("a", "an", "and", "about", "are", "as", "at", "be", "by", "did", "do", "does", "explain", "find", "for", "from", "how", "i", "in", "is", "it", "me", "my", "of", "on", "or", "our", "please", "search", "show", "tell", "that", "the", "this", "to", "was", "were", "what", "when", "where", "which", "who", "why", "with", "you", "your")
         private const val MEMORY_RESULT_LIMIT = 5
         private const val MEMORY_TOOL_RESULT_LIMIT = 5
         private const val MAX_QUERY_CHARS = 200
