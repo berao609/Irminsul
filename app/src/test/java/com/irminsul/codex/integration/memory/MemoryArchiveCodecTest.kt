@@ -30,6 +30,17 @@ class MemoryArchiveCodecTest {
     }
 
     @Test
+    fun encodeRejectsRevisionHistoryThatDecodeCannotRestore() {
+        val oversized = record().copy(
+            revisions = List(10_001) { record().revisions.first() }
+        )
+
+        assertThrows(MemoryArchiveException::class.java) {
+            codec.encode(listOf(oversized), RECOVERY_KEY, 500)
+        }
+    }
+
+    @Test
     fun archiveDoesNotExposeMemoryContentOrProvenance() {
         val archive = codec.encode(listOf(record()), RECOVERY_KEY, 500)
         val text = String(archive, StandardCharsets.UTF_8)
