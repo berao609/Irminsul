@@ -143,7 +143,11 @@ def test_approval_requires_exact_action_digest(client):
     assert approved.json()["status"] == "PENDING"
     assert approved.json()["approved_digest"] == digest
 
-    resumed = client.post("/internal/worker/claim", headers=worker_headers()).json()
+    read_only_claim = client.post("/internal/worker/claim", headers=worker_headers())
+    assert read_only_claim.json() is None
+    resumed = client.post(
+        "/internal/worker/claim?supports_approved_actions=true", headers=worker_headers()
+    ).json()
     assert resumed["approved_digest"] == digest
     missing_digest = client.post(
         f"/internal/worker/complete/{run['id']}",
