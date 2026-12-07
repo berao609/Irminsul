@@ -61,7 +61,11 @@ class AutomationServiceRepository(
     override suspend fun disconnect() = withContext(Dispatchers.IO) {
         val tokenResult = runCatching { store.accessToken() }
         val token = tokenResult.getOrNull()
-        if (tokenResult.isFailure || token.isNullOrBlank()) {
+        if (tokenResult.isFailure) {
+            store.clear()
+            throw IllegalStateException("The device credential could not be decrypted. It was removed locally, but server-side revocation could not be confirmed; revoke this device in server administration.")
+        }
+        if (token.isNullOrBlank()) {
             store.clear()
             return@withContext
         }
