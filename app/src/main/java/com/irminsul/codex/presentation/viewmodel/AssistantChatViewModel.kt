@@ -323,6 +323,17 @@ class AssistantChatViewModel(
                         )
                     )
                 }
+                is AssistantConversationMessage.ToolActivity -> {
+                    add(
+                        StoredAssistantMessage(
+                            id = UUID.randomUUID().toString(),
+                            role = StoredAssistantMessageRole.TOOL_ACTIVITY,
+                            text = message.text.take(MAX_ACTIVITY_CHARS),
+                            createdAtEpochMillis = createdAtEpochMillis,
+                            state = StoredAssistantMessageState.COMPLETE
+                        )
+                    )
+                }
             }
         }
     }
