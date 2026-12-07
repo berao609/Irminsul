@@ -227,7 +227,8 @@ Do not use documentation as a substitute for an available deterministic guard.
 - Keep CodeQL coverage for both Java/Kotlin and Python source, in addition to GitHub Actions workflows.
 - Treat the current SQLite backend as single-instance only. Do not claim safe horizontal scaling or PostgreSQL compatibility without implementing and testing the required transaction, locking, and migration behavior.
 - Keep backend payload encryption keys outside the database and repository. Never log pairing secrets, device bearer tokens, worker credentials, lease tokens, or decrypted user payloads.
-- A worker must authenticate each claim, maintain its lease, stop after lease loss, and verify the exact approved-action digest before executing a consequential action.
+- The included provider worker is read-only. It must not receive app-memory context, tools, or integration credentials, and it must not claim approved-action runs.
+- A future tool-capable worker must authenticate each claim, maintain its lease, stop after lease loss, enforce a capability allow-list, and verify the exact approved-action digest before executing a consequential action.
 
 ## 14. Documentation and licensing
 
