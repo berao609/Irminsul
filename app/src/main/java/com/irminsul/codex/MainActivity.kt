@@ -70,7 +70,8 @@ class MainActivity : ComponentActivity() {
                             this@MainActivity,
                             MemoryViewModel.Factory(
                                 appContainer.memoryRepository,
-                                appContainer.memoryArchiveService
+                                appContainer.memoryArchiveService,
+                                appContainer.memoryArchiveFileStore
                             )
                         )[MemoryViewModel::class.java]
                     } catch (cancelled: CancellationException) {
