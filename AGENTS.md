@@ -136,6 +136,7 @@ Agents are independent engineering partners, not passive executors.
 - Approval for a defined task authorizes work within that scope. It does not authorize unrelated follow-on changes or external actions.
 - Do not silently expand scope into unrelated products or repositories.
 - For substantial work, define observable acceptance criteria and complete coherent slices.
+- Group related domain, persistence, UI, wiring, tests, and documentation into one substantial pull request when they form a coherent feature. Do not create micro-PRs for individual implementation layers or small follow-up corrections. Split work only at independently useful boundaries or when risk, reviewability, or verification requires it.
 - Do not stop at a plausible fix when important acceptance criteria remain unmet. Investigate failures and correct root causes.
 - Report implementation, tests, CI, emulator, and physical-device verification separately.
 

@@ -39,6 +39,7 @@ import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewMo
 import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
 import com.irminsul.codex.presentation.viewmodel.KnowledgeViewModel
 import com.irminsul.codex.presentation.viewmodel.ProjectViewModel
+import com.irminsul.codex.presentation.viewmodel.AgentViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,7 +48,8 @@ fun IrminsulScreen(
     memoryViewModel: MemoryViewModel,
     assistantChatViewModel: AssistantChatViewModel,
     knowledgeViewModel: KnowledgeViewModel,
-    projectViewModel: ProjectViewModel
+    projectViewModel: ProjectViewModel,
+    agentViewModel: AgentViewModel
 ) {
     var selectedDestination by rememberSaveable { mutableStateOf(IrminsulDestination.HOME.name) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -110,7 +112,8 @@ fun IrminsulScreen(
                     memoryViewModel = memoryViewModel,
                     assistantChatViewModel = assistantChatViewModel,
                     knowledgeViewModel = knowledgeViewModel,
-                    projectViewModel = projectViewModel
+                    projectViewModel = projectViewModel,
+                    agentViewModel = agentViewModel
                 )
             }
         }
@@ -126,7 +129,8 @@ private fun DestinationContent(
     memoryViewModel: MemoryViewModel,
     assistantChatViewModel: AssistantChatViewModel,
     knowledgeViewModel: KnowledgeViewModel,
-    projectViewModel: ProjectViewModel
+    projectViewModel: ProjectViewModel,
+    agentViewModel: AgentViewModel
 ) {
     when (destination) {
         IrminsulDestination.ASSISTANT -> AssistantScreen(
@@ -197,7 +201,7 @@ private fun DestinationContent(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            "Memory and knowledge are available in Library. Project and agent workspaces are being built next.",
+                            "Memory, knowledge, projects, and focused agent runs are available in your workspace.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -210,16 +214,10 @@ private fun DestinationContent(
 
                 IrminsulDestination.PROJECTS -> ProjectScreen(projectViewModel, Modifier.fillMaxSize())
 
-                IrminsulDestination.AGENTS -> {
-                    DestinationHeading(
-                        "Agents",
-                        "Delegate scoped work and review its progress and activity."
-                    )
-                    StatusCard(
-                        "Agent workspace",
-                        "This area is not available yet. Consequential actions will require explicit approval or a narrow standing authorization."
-                    )
-                }
+                IrminsulDestination.AGENTS -> AgentScreen(
+                    viewModel = agentViewModel,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 IrminsulDestination.ASSISTANT,
                 IrminsulDestination.LIBRARY -> Unit

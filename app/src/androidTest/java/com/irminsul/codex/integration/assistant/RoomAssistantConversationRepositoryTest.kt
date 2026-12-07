@@ -245,7 +245,12 @@ class RoomAssistantConversationRepositoryTest {
         }
 
         val migrated = Room.databaseBuilder(context, IrminsulDatabase::class.java, name)
-            .addMigrations(IrminsulDatabase.MIGRATION_1_2, IrminsulDatabase.MIGRATION_2_3, IrminsulDatabase.MIGRATION_3_4)
+            .addMigrations(
+                IrminsulDatabase.MIGRATION_1_2,
+                IrminsulDatabase.MIGRATION_2_3,
+                IrminsulDatabase.MIGRATION_3_4,
+                IrminsulDatabase.MIGRATION_4_5
+            )
             .build()
         try {
             val db = migrated.openHelper.writableDatabase

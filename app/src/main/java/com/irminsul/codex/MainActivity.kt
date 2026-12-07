@@ -25,6 +25,7 @@ import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewMo
 import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
 import com.irminsul.codex.presentation.viewmodel.KnowledgeViewModel
 import com.irminsul.codex.presentation.viewmodel.ProjectViewModel
+import com.irminsul.codex.presentation.viewmodel.AgentViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -54,6 +55,7 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf<MemoryViewModel?>(null)
                 }
                 var projectViewModel by remember { mutableStateOf<ProjectViewModel?>(null) }
+                var agentViewModel by remember { mutableStateOf<AgentViewModel?>(null) }
                 var knowledgeViewModel by remember {
                     mutableStateOf<KnowledgeViewModel?>(null)
                 }
@@ -93,18 +95,23 @@ class MainActivity : ComponentActivity() {
                             this@MainActivity,
                             ProjectViewModel.Factory(appContainer.projectRepository)
                         )[ProjectViewModel::class.java]
+                        val conversationService = AssistantConversationServiceImpl(
+                            providerRepository,
+                            providerRepository,
+                            appContainer.memoryRepository,
+                            knowledgeGraphRepository = appContainer.knowledgeGraphRepository
+                        )
                         assistantChatViewModel = ViewModelProvider(
                             this@MainActivity,
                             AssistantChatViewModel.Factory(
-                                AssistantConversationServiceImpl(
-                                    providerRepository,
-                                    providerRepository,
-                                    appContainer.memoryRepository,
-                                    knowledgeGraphRepository = appContainer.knowledgeGraphRepository
-                                ),
+                                conversationService,
                                 appContainer.assistantConversationRepository
                             )
                         )[AssistantChatViewModel::class.java]
+                        agentViewModel = ViewModelProvider(
+                            this@MainActivity,
+                            AgentViewModel.Factory(appContainer.agentRepository, conversationService)
+                        )[AgentViewModel::class.java]
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
@@ -117,7 +124,8 @@ class MainActivity : ComponentActivity() {
                 val currentAssistantChatViewModel = assistantChatViewModel
                 val currentKnowledgeViewModel = knowledgeViewModel
                 val currentProjectViewModel = projectViewModel
-                if (currentSettingsViewModel == null || currentMemoryViewModel == null || currentAssistantChatViewModel == null || currentKnowledgeViewModel == null || currentProjectViewModel == null) {
+                val currentAgentViewModel = agentViewModel
+                if (currentSettingsViewModel == null || currentMemoryViewModel == null || currentAssistantChatViewModel == null || currentKnowledgeViewModel == null || currentProjectViewModel == null || currentAgentViewModel == null) {
                     IrminsulStartupScreen(error = startupError)
                 } else {
                     IrminsulScreen(
@@ -125,7 +133,8 @@ class MainActivity : ComponentActivity() {
                         memoryViewModel = currentMemoryViewModel,
                         assistantChatViewModel = currentAssistantChatViewModel,
                         knowledgeViewModel = currentKnowledgeViewModel,
-                        projectViewModel = currentProjectViewModel
+                        projectViewModel = currentProjectViewModel,
+                        agentViewModel = currentAgentViewModel
                     )
                 }
             }

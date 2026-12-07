@@ -1,0 +1,216 @@
+package com.irminsul.codex.presentation.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.irminsul.codex.domain.agent.AgentProfile
+import com.irminsul.codex.domain.agent.AgentRepository
+import com.irminsul.codex.domain.agent.AgentRun
+import com.irminsul.codex.domain.agent.AgentRunStatus
+import com.irminsul.codex.domain.assistant.AssistantConversationMessage
+import com.irminsul.codex.domain.assistant.AssistantConversationResult
+import com.irminsul.codex.domain.assistant.AssistantConversationService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+data class AgentUiState(
+    val agents: List<AgentProfile> = emptyList(),
+    val runs: List<AgentRun> = emptyList(),
+    val isLoading: Boolean = false,
+    val isSaving: Boolean = false,
+    val runningAgentId: String? = null,
+    val error: String? = null,
+    val message: String? = null
+)
+
+class AgentViewModel(
+    private val repository: AgentRepository,
+    private val conversationService: AssistantConversationService
+) : ViewModel() {
+    private val _uiState = MutableStateFlow(AgentUiState(isLoading = true))
+    val uiState: StateFlow<AgentUiState> = _uiState.asStateFlow()
+
+    init { refresh() }
+
+    fun refresh() {
+        if (_uiState.value.isSaving) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            try {
+                val agents = repository.listAgents()
+                val runs = repository.listRuns()
+                val now = System.currentTimeMillis()
+                runs.filter { it.status == AgentRunStatus.QUEUED || it.status == AgentRunStatus.RUNNING }
+                    .forEach { interrupted ->
+                        repository.updateRun(
+                            interrupted.copy(
+                                status = AgentRunStatus.FAILED,
+                                result = "This run was interrupted before completion. Retry the task.",
+                                startedAtEpochMillis = interrupted.startedAtEpochMillis ?: interrupted.createdAtEpochMillis,
+                                finishedAtEpochMillis = maxOf(now, interrupted.startedAtEpochMillis ?: interrupted.createdAtEpochMillis)
+                            )
+                        )
+                    }
+                val recoveredRuns = if (runs.any { it.status == AgentRunStatus.QUEUED || it.status == AgentRunStatus.RUNNING }) {
+                    repository.listRuns()
+                } else runs
+                _uiState.update { it.copy(agents = agents, runs = recoveredRuns, isLoading = false) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isLoading = false, error = "Agent workspace could not be loaded.") }
+            }
+        }
+    }
+
+    fun createAgent(name: String, role: String, instructions: String) {
+        val cleanName = name.trim()
+        val cleanRole = role.trim()
+        val cleanInstructions = instructions.trim()
+        if (cleanName.isBlank() || cleanRole.isBlank() || cleanInstructions.isBlank() || !beginSaving()) return
+        mutate {
+            val now = System.currentTimeMillis()
+            repository.createAgent(AgentProfile(UUID.randomUUID().toString(), cleanName, cleanRole,
+                cleanInstructions, createdAtEpochMillis = now, updatedAtEpochMillis = now))
+            reload()
+            _uiState.update { it.copy(message = "Agent created and stored on this device.") }
+        }
+    }
+
+    fun updateAgent(agent: AgentProfile, name: String, role: String, instructions: String, enabled: Boolean) {
+        val cleanName = name.trim()
+        val cleanRole = role.trim()
+        val cleanInstructions = instructions.trim()
+        if (cleanName.isBlank() || cleanRole.isBlank() || cleanInstructions.isBlank() || !beginSaving()) return
+        mutate {
+            repository.updateAgent(agent.copy(name = cleanName, role = cleanRole,
+                instructions = cleanInstructions, enabled = enabled,
+                updatedAtEpochMillis = System.currentTimeMillis()))
+            reload()
+            _uiState.update { it.copy(message = "Agent updated.") }
+        }
+    }
+
+    fun deleteAgent(agent: AgentProfile) {
+        if (!beginSaving()) return
+        mutate {
+            repository.deleteAgent(agent.id)
+            reload()
+            _uiState.update { it.copy(message = "Agent and its local run history deleted.") }
+        }
+    }
+
+    fun runAgent(agent: AgentProfile, prompt: String) {
+        val cleanPrompt = prompt.trim()
+        if (!agent.enabled || cleanPrompt.isBlank() || cleanPrompt.length > AgentRun.MAX_PROMPT_CHARS ||
+            _uiState.value.runningAgentId != null || !beginSaving()) return
+        val now = System.currentTimeMillis()
+        val run = AgentRun(UUID.randomUUID().toString(), agent.id, cleanPrompt,
+            AgentRunStatus.QUEUED, createdAtEpochMillis = now)
+        _uiState.update { it.copy(runningAgentId = agent.id, message = null) }
+        viewModelScope.launch {
+            try {
+                repository.createRun(run)
+                val startedAt = System.currentTimeMillis()
+                val running = run.copy(status = AgentRunStatus.RUNNING, startedAtEpochMillis = startedAt)
+                repository.updateRun(running)
+                reload()
+                val request = """
+                    You are acting as the "${agent.name}" agent.
+                    Role: ${agent.role}
+                    Operating instructions:
+                    ${agent.instructions}
+
+                    Complete this user task. Be explicit about uncertainty and do not claim actions you cannot perform.
+                    User task:
+                    $cleanPrompt
+                """.trimIndent()
+                val result = conversationService.send(
+                    listOf(AssistantConversationMessage.User(request)),
+                    includeRelevantLocalMemory = false
+                )
+                val finishedAt = System.currentTimeMillis()
+                val terminal = when (result) {
+                    is AssistantConversationResult.Success -> {
+                        val answer = result.messages.filterIsInstance<AssistantConversationMessage.Assistant>()
+                            .lastOrNull()?.text?.take(AgentRun.MAX_RESULT_CHARS)
+                        if (answer.isNullOrBlank()) {
+                            running.copy(status = AgentRunStatus.FAILED,
+                                result = "The provider returned no complete text response.",
+                                finishedAtEpochMillis = finishedAt)
+                        } else running.copy(status = AgentRunStatus.COMPLETED,
+                            result = answer, finishedAtEpochMillis = finishedAt)
+                    }
+                    is AssistantConversationResult.Failure -> running.copy(
+                        status = AgentRunStatus.FAILED,
+                        result = result.message.take(AgentRun.MAX_RESULT_CHARS),
+                        finishedAtEpochMillis = finishedAt
+                    )
+                }
+                repository.updateRun(terminal)
+                _uiState.update {
+                    it.copy(message = if (terminal.status == AgentRunStatus.COMPLETED) "Agent run completed." else "Agent run failed.")
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                try {
+                    val latest = repository.listRuns(agent.id, 1).firstOrNull { it.id == run.id }
+                    if (latest != null && latest.status != AgentRunStatus.COMPLETED && latest.status != AgentRunStatus.FAILED) {
+                        val finishedAt = System.currentTimeMillis()
+                        repository.updateRun(latest.copy(status = AgentRunStatus.FAILED,
+                            result = "The run could not be saved or completed. Retry the task.",
+                            startedAtEpochMillis = latest.startedAtEpochMillis ?: finishedAt,
+                            finishedAtEpochMillis = finishedAt))
+                    }
+                } catch (_: Exception) { }
+                _uiState.update { it.copy(error = "Agent run could not be completed or saved.") }
+            } finally {
+                _uiState.update { it.copy(runningAgentId = null, isSaving = false) }
+                refresh()
+            }
+        }
+    }
+
+    private suspend fun reload() {
+        _uiState.update { it.copy(agents = repository.listAgents(), runs = repository.listRuns()) }
+    }
+
+    private fun beginSaving(): Boolean {
+        while (true) {
+            val current = _uiState.value
+            if (current.isSaving) return false
+            if (_uiState.compareAndSet(current, current.copy(isSaving = true, error = null, message = null))) return true
+        }
+    }
+
+    private fun mutate(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(error = "The agent change could not be saved. Existing data was preserved.") }
+            } finally {
+                _uiState.update { it.copy(isSaving = false) }
+            }
+        }
+    }
+
+    class Factory(
+        private val repository: AgentRepository,
+        private val conversationService: AssistantConversationService
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            require(modelClass.isAssignableFrom(AgentViewModel::class.java))
+            return AgentViewModel(repository, conversationService) as T
+        }
+    }
+}

@@ -7,6 +7,7 @@ import com.irminsul.codex.domain.memory.MemoryArchiveService
 import com.irminsul.codex.domain.memory.MemoryRepository
 import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
 import com.irminsul.codex.domain.project.ProjectRepository
+import com.irminsul.codex.domain.agent.AgentRepository
 import com.irminsul.codex.integration.assistant.RoomAssistantConversationRepository
 import com.irminsul.codex.integration.memory.AndroidMemoryArchiveFileStore
 import com.irminsul.codex.integration.memory.EncryptedMemoryArchiveService
@@ -14,10 +15,12 @@ import com.irminsul.codex.integration.memory.MemoryArchiveCodec
 import com.irminsul.codex.integration.memory.RoomMemoryRepository
 import com.irminsul.codex.integration.knowledge.RoomKnowledgeGraphRepository
 import com.irminsul.codex.integration.project.RoomProjectRepository
+import com.irminsul.codex.integration.agent.RoomAgentRepository
 import com.irminsul.codex.integration.security.AssistantConversationCipher
 import com.irminsul.codex.integration.security.MemoryRecordCipher
 import com.irminsul.codex.integration.security.KnowledgeGraphCipher
 import com.irminsul.codex.integration.security.ProjectCipher
+import com.irminsul.codex.integration.security.AgentCipher
 
 /**
  * Owns process-scoped dependencies. The database is created lazily and is not
@@ -38,6 +41,10 @@ class IrminsulApplication : Application() {
 
     val projectRepository: ProjectRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         RoomProjectRepository(database.projectDao(), ProjectCipher(this))
+    }
+
+    val agentRepository: AgentRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        RoomAgentRepository(database.agentDao(), AgentCipher(this))
     }
 
     val assistantConversationRepository: AssistantConversationRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
