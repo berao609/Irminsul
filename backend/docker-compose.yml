@@ -12,5 +12,18 @@ services:
     volumes:
       - irminsul-automation-data:/data
 
+  worker:
+    build: .
+    command: ["python", "-m", "irminsul_backend.worker"]
+    restart: unless-stopped
+    depends_on:
+      - automation
+    environment:
+      IRMINSUL_API_URL: http://automation:8000
+      IRMINSUL_WORKER_TOKEN: ${IRMINSUL_WORKER_TOKEN:?Set IRMINSUL_WORKER_TOKEN in the environment}
+      IRMINSUL_AI_BASE_URL: ${IRMINSUL_AI_BASE_URL:-https://api.openai.com/v1}
+      IRMINSUL_AI_API_KEY: ${IRMINSUL_AI_API_KEY:?Set IRMINSUL_AI_API_KEY in the environment}
+      IRMINSUL_AI_MODEL: ${IRMINSUL_AI_MODEL:?Set IRMINSUL_AI_MODEL in the environment}
+
 volumes:
   irminsul-automation-data:
