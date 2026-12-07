@@ -99,6 +99,7 @@ class WorkerCompletion(BaseModel):
     succeeded: bool
     result: str | None = Field(default=None, max_length=20000)
     error: str | None = Field(default=None, max_length=2000)
+    executed_action_digest: str | None = Field(default=None, pattern=r"^[a-fA-F0-9]{64}$")
 
 
 def open_connection(path: str) -> sqlite3.Connection:
@@ -304,7 +305,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if old is None:
                 raise HTTPException(404, "Automation not found.")
             next_run = old["next_run_at"]
-            if old["interval_minutes"] != payload.interval_minutes:
+            if (old["interval_minutes"] != payload.interval_minutes
+                    or (not old["enabled"] and payload.enabled)):
                 next_run = now + payload.interval_minutes * 60
             db.execute("""
                 UPDATE automations SET name=?,agent_id=?,prompt_ciphertext=?,interval_minutes=?,
@@ -469,6 +471,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     or row["lease_expires_at"] <= now):
                 raise HTTPException(409, "Worker lease is invalid or expired.")
             if payload.succeeded:
+                if row["approved_digest"] is not None and (
+                    payload.executed_action_digest is None
+                    or not secrets.compare_digest(row["approved_digest"], payload.executed_action_digest)
+                ):
+                    raise HTTPException(409, "Worker completion does not match the approved action digest.")
                 if payload.result is None or not payload.result.strip():
                     raise HTTPException(422, "Successful runs require a non-empty result.")
                 db.execute("""
