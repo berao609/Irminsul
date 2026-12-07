@@ -36,6 +36,7 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val connection = repository.connection()
+                _uiState.update { it.copy(connection = connection) }
                 val automations = if (connection.paired) repository.listAutomations() else emptyList()
                 val runs = if (connection.paired) repository.listRuns() else emptyList()
                 _uiState.update { it.copy(connection = connection, automations = automations, runs = runs, isLoading = false) }
@@ -147,6 +148,7 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
 
     private suspend fun reload() {
         val connection = repository.connection()
+        _uiState.update { it.copy(connection = connection) }
         val automations = if (connection.paired) repository.listAutomations() else emptyList()
         val runs = if (connection.paired) repository.listRuns() else emptyList()
         _uiState.update { it.copy(connection = connection, automations = automations, runs = runs) }
