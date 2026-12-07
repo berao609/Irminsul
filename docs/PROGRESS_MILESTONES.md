@@ -25,7 +25,7 @@
 - Removed legacy Android screens, account/network/domain features, progression calculators, bundled datasets, old Room schema snapshots, and their tests.
 - Retained the Android build/signing/CI foundation, AI provider configuration, Android Keystore credential storage, provider transports, generic context compiler, tool runtime, and agent orchestrator. Replaced the legacy reference palettes and dense UI tokens with a neutral Irminsul Material 3 theme.
 - Replaced product-specific assistant context categories with profile, memory, knowledge, projects, tasks, decisions, external sources, and deterministic results.
-- Added a new Irminsul navigation shell for Home, Assistant, Memory, Knowledge, Projects, and Agents.
+- Navigation is being consolidated to five primary destinations: Home, Assistant, Library (Memory and Knowledge sections), Projects, and Agents. Settings stays secondary; the persistent top app bar is removed.
 - Added a one-time on-device cleanup for the old database, account preferences, legacy service credentials, and its Keystore alias. Assistant provider settings and credentials are explicitly preserved.
 - Kept the current Android application ID and signing configuration to preserve installation continuity.
 
@@ -60,11 +60,13 @@
 
 **PR #33 — opt-in read-only local-memory search:** Connects the provider-neutral dispatcher and orchestrator to chat. The per-turn memory opt-in exposes only `memory.search` over the 100 most recent encrypted records, with up to five matches per call and a three-call limit. The dispatcher validates tool arguments; no write, destructive, or external action is registered. Build Debug APK run `47757250345` and CodeQL run `47757250215` passed on head `e1c0a7990d14443b75247fe82d0ff97d0e2a1897`. PR #33 was squash-merged as `0b6627918d2d8f4d9f39d7c0a0761c513d8f4e67`. Post-merge Build Debug APK run `47764975626` and CodeQL run `47764975636` were still running at the start of PR #34.
 
-**PR #35 — encrypted tool activity history:** Merged as `a1629c687b3168b5680b92d309b807f6159db266`. Tool-call and tool-result summaries are encrypted with conversation history and committed atomically with the user turn and assistant response. Raw arguments and returned memory-record payloads are not copied into history. Restored activity remains local-only and is excluded from provider context. PR-head Build Debug APK and CodeQL checks passed; post-merge verification is tracked separately.
+**PR #35 — encrypted tool activity history:** Merged as `a1629c687b3168b5680b92d309b807f6159db266`. Tool-call and tool-result summaries are encrypted with conversation history and committed atomically with the user turn and assistant response. Raw arguments and returned memory-record payloads are not copied into history. Restored activity remains local-only and is excluded from provider context. PR-head and post-merge Build Debug APK and CodeQL checks passed.
 
-**Current batch — PR #36, in progress:** Adds a per-action approval path from the assistant service through the ViewModel to a native confirmation dialog. Approval is bound to the exact tool call and arguments. The dispatcher revalidates current state and provider authorization after the approval wait. Denial and dismissal fail closed. No persistent, destructive, or external action tool is registered; the existing memory search remains read-only. Unit and Compose tests cover approval, denial, and authorization revocation.
+**PR #36 — scoped assistant action confirmation:** Merged as `bb5e762ca9ef3c44b0662919446c0b488dada747`. The assistant can pause for a native per-action approval dialog. Approval is bound to the exact tool call and arguments; state and provider authorization are revalidated after the wait. Denial, dismissal, and cancellation fail closed. No persistent, destructive, or external action tool is registered; memory search remains read-only. PR-head Build Debug APK (including unit and instrumentation tests) and both CodeQL analyses passed. Post-merge verification is running.
 
-**Acceptance still outstanding:** PR #34 navigation change; post-merge verification for PR #35; physical-device provider, memory-search, and conversation lifecycle verification; physical-device confirmation-dialog verification.
+**Current batch — PR #37, in progress:** Rebase the five-destination navigation design onto current `main`, retain Memory and Knowledge as Library sections, preserve destination state, keep Settings secondary, and remove the persistent top app bar. This supersedes the stale PR #34 branch, which diverged from the current baseline and reintroduced the header the user asked to remove.
+
+**Acceptance still outstanding:** PR #37 CI and post-merge verification; physical-device provider, memory-search, conversation lifecycle, and confirmation-dialog verification.
 
 ## Verification rules
 
