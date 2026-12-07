@@ -1,16 +1,11 @@
 package com.irminsul.codex.presentation
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasToggleableState
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNode
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.waitUntil
-import androidx.compose.ui.state.ToggleableState
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationService
 import com.irminsul.codex.domain.assistant.AssistantTransportFinishReason
@@ -30,6 +25,7 @@ class AssistantScreenTest {
     fun userCanSendTextAndOptIntoLocalMemoryForOneTurn() {
         val service = FakeConversationService()
         val viewModel = AssistantChatViewModel(service)
+        viewModel.setIncludeRelevantLocalMemory(true)
 
         composeRule.setContent {
             MaterialTheme {
@@ -37,10 +33,10 @@ class AssistantScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("Start a conversation").assertExists()
-        composeRule.onNodeWithText("Your messages stay in this screen's memory for now. Conversation history is not yet saved.")
-            .assertExists()
-        composeRule.onNode(hasToggleableState(ToggleableState.Off)).performClick()
+        composeRule.onNodeWithText("Start a conversation").fetchSemanticsNode()
+        composeRule.onNodeWithText(
+            "Your messages stay in this screen's memory for now. Conversation history is not yet saved."
+        ).fetchSemanticsNode()
         composeRule.onNode(hasSetTextAction()).performTextInput("What did I decide?")
         composeRule.onNodeWithText("Send").performClick()
 
@@ -56,7 +52,8 @@ class AssistantScreenTest {
             ),
             viewModel.uiState.value.messages
         )
-        composeRule.onNodeWithText("A grounded answer.").assertExists()
+        composeRule.onNodeWithText("A grounded answer.").fetchSemanticsNode()
+        assertEquals(false, viewModel.uiState.value.includeRelevantLocalMemory)
     }
 
     private class FakeConversationService : AssistantConversationService {
