@@ -1,0 +1,191 @@
+package com.irminsul.codex.integration.assistant
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.irminsul.codex.data.memory.IrminsulDatabase
+import com.irminsul.codex.domain.assistant.StoredAssistantMessage
+import com.irminsul.codex.domain.assistant.StoredAssistantMessageRole
+import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
+import com.irminsul.codex.integration.security.AssistantConversationCipher
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Before
+import org.junit.Test
+import java.util.UUID
+
+class RoomAssistantConversationRepositoryTest {
+    private lateinit var database: IrminsulDatabase
+    private lateinit var repository: RoomAssistantConversationRepository
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = Room.inMemoryDatabaseBuilder(context, IrminsulDatabase::class.java).build()
+        repository = RoomAssistantConversationRepository(
+            database.assistantConversationDao(),
+            AssistantConversationCipher(context)
+        )
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun conversationAndMessagesAreEncryptedAndPreserveOrderAndState() = runBlocking {
+        val conversation = repository.create("A private conversation title", 100L)
+        val userMessage = StoredAssistantMessage(
+            id = UUID.randomUUID().toString(),
+            role = StoredAssistantMessageRole.USER,
+            text = "A private user message",
+            createdAtEpochMillis = 110L,
+            state = StoredAssistantMessageState.PENDING
+        )
+        repository.append(conversation.id, userMessage)
+        repository.updateMessageState(
+            conversation.id,
+            userMessage.id,
+            StoredAssistantMessageState.COMPLETE,
+            120L
+        )
+        repository.append(
+            conversation.id,
+            StoredAssistantMessage(
+                id = UUID.randomUUID().toString(),
+                role = StoredAssistantMessageRole.ASSISTANT,
+                text = "A private assistant response",
+                createdAtEpochMillis = 130L,
+                state = StoredAssistantMessageState.COMPLETE
+            )
+        )
+
+        val rawConversation = database.assistantConversationDao().getConversation(conversation.id)
+        val rawMessages = database.assistantConversationDao().getMessages(conversation.id)
+        assertFalse(rawConversation!!.encryptedMetadata.contains("A private conversation title"))
+        assertFalse(rawMessages.any { it.encryptedPayload.contains("A private") })
+
+        val restored = repository.get(conversation.id)
+        assertNotNull(restored)
+        assertEquals("A private conversation title", restored!!.conversation.title)
+        assertEquals(2, restored.conversation.messageCount)
+        assertEquals("A private user message", restored.messages[0].text)
+        assertEquals(StoredAssistantMessageState.COMPLETE, restored.messages[0].state)
+        assertEquals(StoredAssistantMessageRole.ASSISTANT, restored.messages[1].role)
+        assertEquals("A private assistant response", restored.messages[1].text)
+        assertEquals(conversation.id, repository.list().single().id)
+    }
+
+    @Test
+    fun deletingConversationCascadesOnlyItsMessages() = runBlocking {
+        val first = repository.create("First conversation", 100L)
+        val second = repository.create("Second conversation", 200L)
+        repository.append(
+            first.id,
+            StoredAssistantMessage(
+                UUID.randomUUID().toString(),
+                StoredAssistantMessageRole.USER,
+                "First private message",
+                110L,
+                StoredAssistantMessageState.COMPLETE
+            )
+        )
+        repository.append(
+            second.id,
+            StoredAssistantMessage(
+                UUID.randomUUID().toString(),
+                StoredAssistantMessageRole.USER,
+                "Second private message",
+                210L,
+                StoredAssistantMessageState.COMPLETE
+            )
+        )
+
+        repository.delete(first.id)
+
+        assertEquals(null, repository.get(first.id))
+        assertEquals("Second private message", repository.get(second.id)!!.messages.single().text)
+        assertEquals(listOf(second.id), repository.list().map { it.id })
+    }
+
+
+    @Test
+    fun schemaMigrationPreservesExistingEncryptedMemoryRows() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "assistant-migration-${UUID.randomUUID()}.db"
+        context.deleteDatabase(name)
+        val legacy = context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null)
+        try {
+            legacy.execSQL(
+                "CREATE TABLE IF NOT EXISTS memory_records (id TEXT NOT NULL, updatedAtEpochMillis INTEGER NOT NULL, encryptedPayload TEXT NOT NULL, PRIMARY KEY(id))"
+            )
+            legacy.execSQL(
+                "CREATE TABLE IF NOT EXISTS memory_revisions (recordId TEXT NOT NULL, revision INTEGER NOT NULL, encryptedPayload TEXT NOT NULL, PRIMARY KEY(recordId, revision), FOREIGN KEY(recordId) REFERENCES memory_records(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+            )
+            legacy.execSQL("CREATE INDEX IF NOT EXISTS index_memory_revisions_recordId ON memory_revisions(recordId)")
+            legacy.execSQL(
+                "INSERT INTO memory_records (id, updatedAtEpochMillis, encryptedPayload) VALUES ('preserved', 100, 'opaque-encrypted-payload')"
+            )
+            legacy.version = 1
+        } finally {
+            legacy.close()
+        }
+
+        val migrated = Room.databaseBuilder(context, IrminsulDatabase::class.java, name)
+            .addMigrations(IrminsulDatabase.MIGRATION_1_2)
+            .build()
+        try {
+            val db = migrated.openHelper.writableDatabase
+            db.query("SELECT encryptedPayload FROM memory_records WHERE id = 'preserved'").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals("opaque-encrypted-payload", cursor.getString(0))
+            }
+            db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'assistant_messages'").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+            }
+        } finally {
+            migrated.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun fileBackedConversationSurvivesDatabaseReopen() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "assistant-conversation-${UUID.randomUUID()}.db"
+        var fileDatabase = Room.databaseBuilder(context, IrminsulDatabase::class.java, name).build()
+        try {
+            val fileRepository = RoomAssistantConversationRepository(
+                fileDatabase.assistantConversationDao(),
+                AssistantConversationCipher(context)
+            )
+            val created = fileRepository.create("Persisted title", 100L)
+            fileRepository.append(
+                created.id,
+                StoredAssistantMessage(
+                    UUID.randomUUID().toString(),
+                    StoredAssistantMessageRole.USER,
+                    "Persisted body",
+                    110L,
+                    StoredAssistantMessageState.COMPLETE
+                )
+            )
+            fileDatabase.close()
+
+            fileDatabase = Room.databaseBuilder(context, IrminsulDatabase::class.java, name).build()
+            val reopened = RoomAssistantConversationRepository(
+                fileDatabase.assistantConversationDao(),
+                AssistantConversationCipher(context)
+            )
+            assertEquals("Persisted body", reopened.get(created.id)!!.messages.single().text)
+        } finally {
+            fileDatabase.close()
+            context.deleteDatabase(name)
+        }
+    }
+}
