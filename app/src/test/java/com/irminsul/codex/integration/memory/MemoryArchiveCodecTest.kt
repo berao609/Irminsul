@@ -31,8 +31,13 @@ class MemoryArchiveCodecTest {
 
     @Test
     fun encodeRejectsRevisionHistoryThatDecodeCannotRestore() {
-        val oversized = record().copy(
-            revisions = List(10_001) { record().revisions.first() }
+        val original = record()
+        val oversized = original.copy(
+            revisions = original.revisions.mapIndexed { index, revision ->
+                revision.copy(revision = index + 1)
+            } + List(10_000) { index ->
+                original.revisions.first().copy(revision = index + 2)
+            }
         )
 
         assertThrows(MemoryArchiveException::class.java) {
