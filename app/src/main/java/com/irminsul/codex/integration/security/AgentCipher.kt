@@ -1,0 +1,123 @@
+package com.irminsul.codex.integration.security
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import com.irminsul.codex.data.agent.AgentProfileRecord
+import com.irminsul.codex.data.agent.AgentRunRecord
+import com.irminsul.codex.domain.agent.AgentProfile
+import com.irminsul.codex.domain.agent.AgentRun
+import com.irminsul.codex.domain.agent.AgentRunStatus
+import org.json.JSONObject
+import java.nio.charset.StandardCharsets
+import java.security.GeneralSecurityException
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+class AgentCipher(context: Context) {
+    private val appContext = context.applicationContext
+
+    fun encryptAgent(agent: AgentProfile): String = synchronized(LOCK) {
+        encrypt(aad("agent", agent.id, agent.createdAtEpochMillis.toString(), agent.updatedAtEpochMillis.toString()),
+            JSONObject().apply {
+                put("version", VERSION)
+                put("name", agent.name)
+                put("role", agent.role)
+                put("instructions", agent.instructions)
+                put("enabled", agent.enabled)
+            }.toString())
+    }
+
+    fun decryptAgent(row: AgentProfileRecord): AgentProfile = synchronized(LOCK) {
+        val payload = JSONObject(decrypt(
+            aad("agent", row.id, row.createdAtEpochMillis.toString(), row.updatedAtEpochMillis.toString()),
+            row.encryptedPayload
+        ))
+        checkVersion(payload)
+        AgentProfile(row.id, payload.getString("name"), payload.getString("role"),
+            payload.getString("instructions"), payload.getBoolean("enabled"),
+            row.createdAtEpochMillis, row.updatedAtEpochMillis)
+    }
+
+    fun encryptRun(run: AgentRun): String = synchronized(LOCK) {
+        encrypt(aad("run", run.id, run.agentId, run.status.name,
+            run.createdAtEpochMillis.toString(), run.finishedAtEpochMillis?.toString().orEmpty()),
+            JSONObject().apply {
+                put("version", VERSION)
+                put("prompt", run.prompt)
+                put("result", run.result ?: JSONObject.NULL)
+                put("startedAtEpochMillis", run.startedAtEpochMillis ?: JSONObject.NULL)
+            }.toString())
+    }
+
+    fun decryptRun(row: AgentRunRecord): AgentRun = synchronized(LOCK) {
+        val payload = JSONObject(decrypt(
+            aad("run", row.id, row.agentId, row.status, row.createdAtEpochMillis.toString(),
+                row.finishedAtEpochMillis?.toString().orEmpty()),
+            row.encryptedPayload
+        ))
+        checkVersion(payload)
+        AgentRun(row.id, row.agentId, payload.getString("prompt"),
+            enumValueOf<AgentRunStatus>(row.status), payload.nullableString("result"),
+            row.createdAtEpochMillis, payload.nullableLong("startedAtEpochMillis"),
+            row.finishedAtEpochMillis)
+    }
+
+    private fun encrypt(aad: ByteArray, value: String): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        cipher.updateAAD(aad)
+        return PREFIX + Base64.encodeToString(cipher.iv + cipher.doFinal(value.toByteArray(StandardCharsets.UTF_8)), Base64.NO_WRAP)
+    }
+
+    private fun decrypt(aad: ByteArray, value: String): String {
+        if (!value.startsWith(PREFIX)) throw GeneralSecurityException("Unsupported agent encryption format.")
+        val bytes = try { Base64.decode(value.removePrefix(PREFIX), Base64.NO_WRAP) }
+        catch (_: IllegalArgumentException) { throw GeneralSecurityException("Malformed agent ciphertext.") }
+        if (bytes.size <= IV_BYTES + TAG_BYTES) throw GeneralSecurityException("Incomplete agent ciphertext.")
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, existingKey(), GCMParameterSpec(TAG_BITS, bytes.copyOfRange(0, IV_BYTES)))
+        cipher.updateAAD(aad)
+        return String(cipher.doFinal(bytes.copyOfRange(IV_BYTES, bytes.size)), StandardCharsets.UTF_8)
+    }
+
+    private fun aad(vararg parts: String) =
+        (listOf(appContext.packageName) + parts).joinToString("\u0000").toByteArray(StandardCharsets.UTF_8)
+
+    private fun existingKey(): SecretKey = keyStore().getKey(KEY_ALIAS, null) as? SecretKey
+        ?: throw GeneralSecurityException("Irminsul agent encryption key is unavailable.")
+
+    private fun getOrCreateKey(): SecretKey {
+        val store = keyStore()
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        if (store.containsAlias(KEY_ALIAS)) throw GeneralSecurityException("Irminsul agent encryption key is invalid.")
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+            init(KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setKeySize(256).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true).build())
+        }.generateKey()
+    }
+
+    private fun keyStore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    private fun checkVersion(payload: JSONObject) {
+        if (payload.optInt("version") != VERSION) throw GeneralSecurityException("Unsupported agent payload version.")
+    }
+    private fun JSONObject.nullableString(key: String) = if (isNull(key)) null else getString(key)
+    private fun JSONObject.nullableLong(key: String) = if (isNull(key)) null else getLong(key)
+
+    companion object {
+        const val KEY_ALIAS = "irminsul_agents_aes_gcm_v1"
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val PREFIX = "v1:"
+        private const val VERSION = 1
+        private const val IV_BYTES = 12
+        private const val TAG_BITS = 128
+        private const val TAG_BYTES = TAG_BITS / 8
+        private val LOCK = Any()
+    }
+}
