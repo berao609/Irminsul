@@ -119,6 +119,10 @@ The primary navigation has five destinations:
 
 Settings remains a secondary destination for providers, integrations, privacy, backups, and system configuration. Do not add it to primary navigation. Preserve screen state when switching destinations. Do not add a persistent top app bar or redundant navigation controls.
 
+### 5.3 UI design references and quality
+
+All substantial UI work follows [docs/UI_UX_REFERENCE_GUIDE.md](UI_UX_REFERENCE_GUIDE.md). Use official Material Design 3, Android, and Jetpack Compose guidance as the platform authority; use Google's Now in Android and official Compose samples for source-level implementation patterns; and consult UI/UX Pro Max for design-system, visual, UX, accessibility, and Compose-specific recommendations. Compare relevant references before redesigning a screen, adapt rather than copy, and verify the rendered result in addition to automated tests. Keep Irminsul's explicit constraints: native Compose, focused layouts, no unnecessary persistent chrome, and no oversized or redundant navigation bars.
+
 ## 6. Backend and deployment
 
 ### 6.1 Hybrid backend
