@@ -147,7 +147,9 @@ Device enrollment requires a deployment pairing secret. Each enrolled device rec
 
 Sensitive prompts, results, errors, and approval summaries are encrypted with AES-256-GCM. The service requires a separately managed 32-byte encryption key, binds ciphertext to its record and payload purpose, and stores device and worker lease tokens only as hashes. Approval decisions are bound to the SHA-256 digest of the exact action payload supplied by the worker. Deployments must protect the API with TLS before exposing it beyond loopback, and must back up the encryption key separately from the database.
 
-**Explicit limitations:** This is a durable scheduling and queue control plane, not a completed autonomous agent runtime. It does not call an AI provider, execute arbitrary code, or connect external integrations. A separately authenticated worker must implement the provider/tool adapter and enforce its own capability allow-list. The Android pairing and automation UI, event-based triggers, PostgreSQL/multi-instance operation, and deployment hosting choice are not implemented. SQLite is supported only as a single-instance service.
+The included worker executes one bounded, read-only OpenAI-compatible chat-completion turn for each claimed run. Its provider endpoint, model, and API key are configured on the worker host; provider credentials are not stored in the service database or sent to Android. The worker sends no tools and has no app-memory or integration access. Approved-action queue entries are withheld from this read-only worker. A future tool-capable worker must explicitly opt in and report the exact approved action digest when it completes.
+
+**Explicit limitations:** This is a durable scheduling service with a bounded single-turn read-only provider worker, not a multi-step autonomous agent runtime. It cannot execute tools, arbitrary code, or external integrations. The Android pairing and automation UI, event-based triggers, additional provider adapters, PostgreSQL/multi-instance operation, and deployment hosting choice are not implemented. SQLite is supported only as a single-instance service.
 
 ### 6.3 Candidate technology
 
@@ -261,7 +263,7 @@ Record the actor, action, target, time, permission basis, result, and relevant s
 
 The Android agent workspace stores profile instructions and run history locally with Android Keystore-backed AES-GCM encryption. A manual run is one provider turn. It does not execute app tools, mutate projects or memory, schedule itself, or continue after Android process termination. Interrupted runs are recorded as failed and can be retried by the user.
 
-The initial backend service now stores interval automation definitions and durable run queue state, and exposes authenticated worker leases, retries, cancellation, and approval hand-offs. It does not yet execute provider calls or tools. Until a trusted worker adapter and Android pairing/control UI are implemented, do not describe schedules as end-to-end active automations or claim autonomous delegation. Event-based triggers and external integrations remain future work.
+The initial backend service now stores interval automation definitions and durable run queue state, and exposes authenticated worker leases, retries, cancellation, and approval hand-offs. Its included worker performs one bounded, read-only provider turn and has no tools, app-memory context, or integration access. The Android pairing/control UI, event-based triggers, and multi-step autonomous delegation remain future work. Do not describe the current worker as an autonomous agent.
 
 ## 10. Integrations and AI providers
 
