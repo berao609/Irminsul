@@ -109,16 +109,14 @@ Do not add a dependency or replace an existing component without a measured bene
 
 ### 5.2 Main destinations
 
-Proposed primary destinations:
+The primary navigation has no more than five destinations:
 - **Home:** briefing, priorities, reminders, recent activity, and quick capture.
 - **Assistant:** text/voice conversation, grounded answers, and tool execution.
-- **Memory:** personal records, source evidence, revisions, and review controls.
-- **Knowledge:** connected entities and relationships.
+- **Library:** secondary sections for **Memory** (personal records, source evidence, revisions, and review controls) and **Knowledge** (connected entities and relationships).
 - **Projects:** goals, tasks, plans, documents, and progress.
 - **Agents:** delegated work, schedules, permissions, and execution history.
-- **Settings:** providers, integrations, privacy, backups, and system configuration.
 
-Keep navigation focused. The Assistant is the central interaction surface. Avoid redundant controls or obstructive navigation elements.
+Settings remains a secondary destination for providers, integrations, privacy, backups, and system configuration. Do not add it to the primary navigation. Keep navigation focused, preserve state when switching destinations, and avoid redundant or obstructive navigation elements.
 
 ## 6. Backend and deployment
 
