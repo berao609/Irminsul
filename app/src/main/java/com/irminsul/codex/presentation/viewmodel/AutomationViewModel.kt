@@ -153,7 +153,13 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _uiState.update { it.copy(error = error.message ?: "The automation request failed.") }
+                val latestConnection = runCatching { repository.connection() }.getOrNull()
+                _uiState.update {
+                    it.copy(
+                        connection = latestConnection ?: it.connection,
+                        error = error.message ?: "The automation request failed."
+                    )
+                }
             } finally {
                 _uiState.update { it.copy(isSaving = false) }
             }
