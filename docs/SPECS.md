@@ -304,7 +304,7 @@ The active milestone record owns current status. The initial roadmap is:
 6. **Agents and automations:** delegated tasks, schedules, triggers, logs, and recovery.
 7. **Hybrid operations and self-hosting:** deployable backend, portability, local models, and hosted fallback.
 
-Roadmap entries are goals, not implementation claims. Work proceeds in small, verified slices.
+Roadmap entries are goals, not implementation claims. Work is grouped into substantial, coherent feature batches with observable acceptance criteria and CI-gated integration. Implementation may be staged internally where risk or verification requires it, but related work should not be fragmented into unnecessary micro-releases.
 
 ## 14. Open decisions
 
