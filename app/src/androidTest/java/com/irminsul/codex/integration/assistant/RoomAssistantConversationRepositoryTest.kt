@@ -1,7 +1,6 @@
 package com.irminsul.codex.integration.assistant
 
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.irminsul.codex.data.memory.IrminsulDatabase
