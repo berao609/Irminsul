@@ -55,6 +55,13 @@ fun AutomationWorkspaceSection(
     LaunchedEffect(state.connection.paired) {
         if (state.connection.paired) pairingToken = ""
     }
+    LaunchedEffect(state.message) {
+        if (state.message == "Schedule created on the automation service.") {
+            scheduleName = ""
+            task = ""
+            scheduleConsent = false
+        }
+    }
 
     val selectedAgent = agents.firstOrNull { it.id == selectedAgentId && it.enabled } ?: agents.firstOrNull { it.enabled }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)) {
@@ -137,14 +144,7 @@ fun AutomationWorkspaceSection(
                     }
                     Button(
                         onClick = {
-                            val created = selectedAgent?.let {
-                                viewModel.create(it, scheduleName, task, interval.toInt())
-                            } ?: false
-                            if (created) {
-                                scheduleName = ""
-                                task = ""
-                                scheduleConsent = false
-                            }
+                            selectedAgent?.let { viewModel.create(it, scheduleName, task, interval.toInt()) }
                         },
                         enabled = !state.isSaving && selectedAgent != null && scheduleName.isNotBlank() &&
                             task.isNotBlank() && scheduleConsent && (interval.toIntOrNull() ?: 0) in 15..10080
