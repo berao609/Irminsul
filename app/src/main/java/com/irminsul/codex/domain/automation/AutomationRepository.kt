@@ -10,7 +10,9 @@ data class RemoteAutomationRun(
     val id: String, val automationId: String?, val agentId: String, val prompt: String,
     val triggerType: String, val status: String, val attempt: Int, val maxAttempts: Int,
     val result: String?, val error: String?, val createdAtEpochSeconds: Long,
-    val finishedAtEpochSeconds: Long?
+    val finishedAtEpochSeconds: Long?,
+    val approvalSummary: String? = null,
+    val approvalDigest: String? = null
 )
 
 data class AutomationConnection(val baseUrl: String?, val paired: Boolean)
@@ -26,4 +28,5 @@ interface AutomationRepository {
     suspend fun runAutomation(id: String): RemoteAutomationRun
     suspend fun listRuns(limit: Int = 50): List<RemoteAutomationRun>
     suspend fun cancelRun(id: String): RemoteAutomationRun
+    suspend fun decideApproval(id: String, digest: String, approved: Boolean): RemoteAutomationRun
 }
