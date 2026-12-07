@@ -107,12 +107,13 @@ fun MemoryScreen(
                 var archive: ByteArray? = null
                 var transferredToViewModel = false
                 try {
-                    archive = withContext(Dispatchers.IO) {
+                    val selectedArchive = withContext(Dispatchers.IO) {
                         val input = context.contentResolver.openInputStream(uri)
                             ?: throw IllegalStateException("The selected backup could not be opened.")
                         input.use { it.readBounded(MAX_BACKUP_FILE_BYTES) }
                     }
-                    viewModel.restoreArchive(archive, key)
+                    archive = selectedArchive
+                    viewModel.restoreArchive(selectedArchive, key)
                     transferredToViewModel = true
                 } catch (cancelled: CancellationException) {
                     throw cancelled
