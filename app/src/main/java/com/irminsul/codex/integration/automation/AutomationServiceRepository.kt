@@ -43,19 +43,30 @@ class AutomationServiceRepository(
         )
         val token = response.getString("access_token")
         require(token.isNotBlank()) { "The service returned an invalid device credential." }
-        store.saveBaseUrl(endpoint)
-        store.saveAccessToken(token)
+        try {
+            store.saveBaseUrl(endpoint)
+            store.saveAccessToken(token)
+        } catch (error: Exception) {
+            runCatching {
+                execute(Request.Builder().url(endpoint + "/v1/devices/me")
+                    .header("Authorization", "Bearer " + token).delete().build())
+            }
+            runCatching { store.clear() }
+            throw error
+        }
     }
 
     override suspend fun disconnect() = withContext(Dispatchers.IO) {
-        val token = runCatching { store.accessToken() }.getOrNull()
-        val url = store.baseUrl()
-        if (!token.isNullOrBlank() && !url.isNullOrBlank()) {
-            runCatching {
-                execute(Request.Builder().url(validateBaseUrl(url) + "/v1/devices/me")
-                    .header("Authorization", "Bearer " + token).delete().build())
-            }
+        val tokenResult = runCatching { store.accessToken() }
+        val token = tokenResult.getOrNull()
+        if (tokenResult.isFailure || token.isNullOrBlank()) {
+            store.clear()
+            return@withContext
         }
+        val url = store.baseUrl()
+            ?: throw IllegalStateException("The service URL is missing. Reconnect before revoking this device.")
+        execute(Request.Builder().url(validateBaseUrl(url) + "/v1/devices/me")
+            .header("Authorization", "Bearer " + token).delete().build())
         store.clear()
     }
 
