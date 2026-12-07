@@ -12,8 +12,16 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+interface AutomationConnectionCredentials {
+    override fun baseUrl(): String?
+    override fun accessToken(): String?
+    override fun saveBaseUrl(value: String)
+    override fun saveAccessToken(value: String)
+    override fun clear()
+}
+
 /** Stores the backend URL as non-secret settings and the device bearer token as Keystore ciphertext. */
-class AutomationConnectionStore(context: Context) {
+class AutomationConnectionStore(context: Context) : AutomationConnectionCredentials {
     private val appContext = context.applicationContext
     private val preferences = appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
