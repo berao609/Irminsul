@@ -38,7 +38,7 @@ class AutomationServiceRepositoryTest {
         val request = server.takeRequest()
         assertEquals("/v1/devices/enroll", request.path)
         assertEquals("one-time-pairing-secret", request.getHeader("X-Pairing-Token"))
-        assertEquals("https://unused", credentials.baseUrlValue)
+        assertEquals(server.url("/").toString().removeSuffix("/"), credentials.baseUrlValue)
         assertEquals("device-bearer-secret", credentials.tokenValue)
         assertFalse(credentials.tokenValue!!.contains("one-time-pairing-secret"))
     }
