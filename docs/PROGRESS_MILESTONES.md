@@ -101,10 +101,10 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 **Next slices:** relational Room persistence with non-destructive migration and transactional relationship integrity; repository tests for entity/relationship lifecycle and temporal queries; then a focused Knowledge section UI for browsing/searching entities and their relationships. Do not add a graph database or visual graph before interaction and query needs justify it.
 
-### Knowledge layer — persistence foundation
+### Knowledge layer — encrypted persistence foundation
 
-**Status:** In progress in PR #41. This slice adds Room entities and indexed directed-edge queries, enforces both relationship endpoints with cascading foreign keys, and makes multi-record graph insertion transactional. Database migration 2→3 is additive and leaves existing memory and assistant-conversation rows untouched. Instrumentation tests cover endpoint integrity, cascade deletion, transaction rollback, directed adjacency ordering, and migration preservation.
+**Status:** In progress in PR #41. Room entities and indexed directed-edge queries enforce both relationship endpoints with cascading foreign keys. Multi-record graph insertion is transactional. Database migration 2→3 is additive and preserves existing memory and assistant-conversation rows.
 
-**Security boundary:** The Room schema stores opaque IDs, endpoint IDs, timestamps, and a ciphertext payload column. This PR does not yet provide or invoke the knowledge-graph encryption adapter; that is the next slice. Do not write plaintext domain objects directly into these payload columns.
+**Encryption and repository:** Added an Android Keystore AES-GCM cipher with separate payload domains for entities and relationships. Names, descriptions, types, relationship semantics, and provenance are encrypted. Opaque IDs, edge endpoints, and indexed timestamps remain as relational metadata. Ciphertext is authenticated against package, payload type, and record ID; decrypted timestamps are checked against indexed metadata. The Room repository provides entity and relationship create/update/read/delete operations, adjacency queries, and bounded recent queries.
 
-**Next:** implement the Android Keystore-backed graph cipher and repository mapping, then verify encrypted round trips, tamper rejection, and repository lifecycle behavior.
+**Verification coverage:** Instrumentation tests cover foreign-key enforcement, cascade deletion, transaction rollback, directed adjacency, migration preservation, encrypted round trips, plaintext absence, ciphertext tampering, record-ID swapping, and timestamp tampering. CI is required to validate the implementation; physical-device acceptance is not claimed.
