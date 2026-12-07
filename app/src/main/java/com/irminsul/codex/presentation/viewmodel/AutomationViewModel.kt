@@ -43,7 +43,14 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _uiState.update { it.copy(isLoading = false, error = error.message ?: "Automation service could not be reached.") }
+                val latestConnection = runCatching { repository.connection() }.getOrNull()
+                _uiState.update {
+                    it.copy(
+                        connection = latestConnection ?: it.connection,
+                        isLoading = false,
+                        error = error.message ?: "Automation service could not be reached."
+                    )
+                }
             }
         }
     }
