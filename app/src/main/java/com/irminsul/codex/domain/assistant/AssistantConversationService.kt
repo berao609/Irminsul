@@ -60,8 +60,6 @@ fun interface AssistantConversationService {
         messages,
         includeRelevantLocalMemory,
         includeRelevantKnowledge,
-        includeRelevantProjects,
-        false,
         confirmationProvider
     )
 
