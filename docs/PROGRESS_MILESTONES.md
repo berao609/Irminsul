@@ -256,7 +256,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 18 — Read-only Markdown knowledge model
 
-**Status:** Implementation submitted in \`feature/vault-markdown-knowledge-model\`; Android build, tests, and CodeQL pending.
+**Status:** Implementation submitted in `feature/vault-markdown-knowledge-model`; Android build, tests, and CodeQL pending.
 
 **Batch scope:** Add a conservative parser for common YAML frontmatter scalars/lists, title fallback, aliases, tags, headings, wikilinks, embeds, and local Markdown links. Display derived metadata when a note opens. The original source remains canonical and is edited as raw Markdown.
 
