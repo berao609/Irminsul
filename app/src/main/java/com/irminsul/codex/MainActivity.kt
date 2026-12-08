@@ -102,7 +102,8 @@ class MainActivity : ComponentActivity() {
                             providerRepository,
                             appContainer.memoryRepository,
                             knowledgeGraphRepository = appContainer.knowledgeGraphRepository,
-                            retrievalService = appContainer.retrievalService
+                            retrievalService = appContainer.retrievalService,
+                            conversationRepository = appContainer.assistantConversationRepository
                         )
                         assistantChatViewModel = ViewModelProvider(
                             this@MainActivity,
