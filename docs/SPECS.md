@@ -260,7 +260,7 @@ Embeddings and derived indexes must be versioned by model and preprocessing conf
 
 1. **Unified retrieval contracts:** define source adapters, query/result types, authorization filters, provenance, temporal metadata, and bounded context assembly across existing stores. Keep current local search working.
 2. **Graph-aware retrieval:** implement bounded entity/relationship expansion and one-hop neighbor evidence over the existing relational knowledge store. Preserve relationship direction, source trust, recorded time, and real-world validity intervals; filter interval evidence by overlap rather than treating its start as a point timestamp. Never expand through inferred, disputed, or superseded edges without explicit unverified-evidence opt-in.
-3. **Document ingestion:** add authorized file acquisition, extraction, passage segmentation, metadata, source references, and deletion propagation.
+3. **Document ingestion:** add authorized file acquisition, bounded extraction, passage segmentation, encrypted metadata/content, source references, deletion propagation, and independent per-turn Assistant consent. The first Android implementation supports UTF-8 plain-text and Markdown only; PDF, office documents, OCR, web pages, and automatic cloud ingestion require separate format-specific extraction and verification.
 4. **Semantic retrieval:** evaluate embedding models and local/hosted execution against a representative query set; add versioned embeddings and a replaceable vector index only when measured relevance justifies it.
 5. **Hybrid ranking:** combine lexical, structured, graph, semantic, and temporal candidates; add deduplication, reranking, conflict handling, and evidence-grounded context budgets.
 6. **Assistant and agent integration:** progressively use the shared retriever for relevant tasks while preserving explicit consent, read-only defaults, and existing action-approval boundaries.
@@ -356,6 +356,7 @@ Core acceptance expectations:
 - Memory can be captured, retrieved, revised, exported, and restored with provenance.
 - Conflicting or outdated records remain visible and correctly versioned.
 - Search returns relevant results with sources.
+- Imported documents are copied into encrypted local storage, retain source attribution, and are excluded from Assistant sharing unless the user separately opts in for that turn.
 - AI responses distinguish evidence from inference.
 - Agents enforce permission boundaries and produce auditable results.
 - Automations expose schedule, status, history, failure, and cancellation.
