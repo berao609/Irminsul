@@ -35,7 +35,7 @@ class RoomDocumentRepositoryTest {
     @Test
     fun importedDocumentIsEncryptedAndCanBeRetrieved() = runBlocking {
         val document = sampleDocument()
-        repository.import(document)
+        repository.save(document)
 
         val stored = database.documentDao().get(document.id)!!
         assertFalse(stored.encryptedPayload.contains(document.title))
@@ -46,8 +46,8 @@ class RoomDocumentRepositoryTest {
 
     @Test
     fun searchReturnsRelevantPassagesWithBoundedResults() = runBlocking {
-        repository.import(sampleDocument())
-        repository.import(
+        repository.save(sampleDocument())
+        repository.save(
             sampleDocument(
                 id = "document-2",
                 title = "other.txt",
@@ -65,7 +65,7 @@ class RoomDocumentRepositoryTest {
     @Test
     fun deletingDocumentRemovesItFromSubsequentRetrieval() = runBlocking {
         val document = sampleDocument()
-        repository.import(document)
+        repository.save(document)
 
         repository.delete(document.id)
 
