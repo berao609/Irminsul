@@ -267,18 +267,20 @@ class AutomationServiceRepositoryTest {
         credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
         credentials.tokenValue = "stored-device-token"
         server.enqueue(MockResponse().setResponseCode(201).setBody(
-            """{"id":"source-1","name":"Issue tracker","created_at":1000,"revoked_at":null,"access_token":"one-time-source-secret"}"""
+            """{"id":"source-1","name":"Issue tracker","event_types":["project.completed"],"created_at":1000,"revoked_at":null,"access_token":"one-time-source-secret"}"""
         ))
-        val created = repository.createEventSource("Issue tracker")
+        val created = repository.createEventSource("Issue tracker", listOf("project.completed"))
         val createRequest = server.takeRequest()
         assertEquals("POST", createRequest.method)
         assertEquals("/v1/event-sources", createRequest.path)
         assertEquals("Bearer stored-device-token", createRequest.getHeader("Authorization"))
         assertEquals("Issue tracker", created.source.name)
+        assertEquals(listOf("project.completed"), created.source.eventTypes)
         assertEquals("one-time-source-secret", created.accessToken)
+        assertTrue(createRequest.body.readUtf8().contains("\"event_types\":[\"project.completed\"]"))
 
         server.enqueue(MockResponse().setBody(
-            """[{"id":"source-1","name":"Issue tracker","created_at":1000,"revoked_at":null}]"""
+            """[{"id":"source-1","name":"Issue tracker","event_types":["project.completed"],"created_at":1000,"revoked_at":null}]"""
         ))
         val listed = repository.listEventSources()
         assertEquals(1, listed.size)
