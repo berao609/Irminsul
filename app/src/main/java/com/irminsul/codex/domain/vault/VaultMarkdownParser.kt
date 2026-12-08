@@ -46,7 +46,7 @@ object VaultMarkdownParser {
                     label = targetAndLabel.getOrNull(1)?.trim()?.takeIf(String::isNotEmpty),
                     isEmbed = match.groupValues[1] == "!"
                 )
-                if (link.isEmbed || isAttachment(link.target)) attachments += link else links += link
+                if (isAttachment(link.target) || (link.isEmbed && !isMarkdownTarget(link.target))) attachments += link else links += link
             }
         }
 
@@ -171,6 +171,9 @@ object VaultMarkdownParser {
 
     private fun isAttachment(target: String): Boolean =
         target.substringBefore("?").substringBefore("#").substringAfterLast('.', "").lowercase() in attachmentExtensions
+
+    private fun isMarkdownTarget(target: String): Boolean =
+        target.substringBefore("?").substringBefore("#").substringAfterLast('.', "").lowercase() in setOf("md", "markdown")
 
     private fun hasUriScheme(value: String): Boolean = Regex("^[A-Za-z][A-Za-z0-9+.-]*:").containsMatchIn(value)
 }
