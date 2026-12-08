@@ -11,7 +11,7 @@ class DocumentImportService(
     private val clock: () -> Long = System::currentTimeMillis,
     private val idFactory: () -> String = { UUID.randomUUID().toString() }
 ) {
-    suspend fun import(uri: String): DocumentRecord {
+    suspend fun ingest(uri: String): DocumentRecord {
         val selected = fileStore.read(uri)
         try {
             require(selected.bytes.size in 1..DocumentRecord.MAX_FILE_BYTES) {
@@ -45,7 +45,7 @@ class DocumentImportService(
                 originalByteCount = selected.bytes.size,
                 passages = segment(text)
             )
-            repository.import(document)
+            repository.save(document)
             return document
         } finally {
             selected.bytes.fill(0)
