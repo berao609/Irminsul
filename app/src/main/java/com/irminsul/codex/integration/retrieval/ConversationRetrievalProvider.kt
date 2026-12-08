@@ -9,8 +9,8 @@ import com.irminsul.codex.domain.retrieval.RetrievalMethod
 import com.irminsul.codex.domain.retrieval.RetrievalProvider
 import com.irminsul.codex.domain.retrieval.RetrievalQuery
 import com.irminsul.codex.domain.retrieval.RetrievalSource
+import com.irminsul.codex.domain.retrieval.RetrievalTextMatcher
 import java.time.Instant
-import java.util.Locale
 
 /**
  * Searches a bounded page of completed, encrypted conversation messages.
@@ -23,21 +23,18 @@ class ConversationRetrievalProvider(
     override val source = RetrievalSource.CONVERSATIONS
 
     override suspend fun retrieve(query: RetrievalQuery): List<RetrievalEvidence> {
-        val terms = query.text.lowercase(Locale.ROOT)
-            .split(Regex("[^\\p{L}\\p{N}]+"))
-            .filter { it.length > 1 }
-            .filterNot { it in STOP_WORDS }
-            .distinct()
-            .take(MAX_QUERY_TERMS)
+        val terms = RetrievalTextMatcher.terms(
+            query.text,
+            limit = MAX_QUERY_TERMS,
+            excluded = STOP_WORDS
+        )
         if (terms.isEmpty()) return emptyList()
 
         val candidates = repository.recentMessages(MAX_SCAN_LIMIT)
             .mapNotNull { candidate ->
                 val message = candidate.message
-                val normalized = message.text.lowercase(Locale.ROOT)
-                val matched = terms.count(normalized::contains)
-                if (matched == 0) return@mapNotNull null
-                val score = (matched.toFloat() / terms.size).coerceIn(0.1f, 1f)
+                val score = RetrievalTextMatcher.score(message.text, terms)
+                if (score == 0f) return@mapNotNull null
                 val isUser = message.role == StoredAssistantMessageRole.USER
                 RetrievalEvidence(
                     id = "conversation:${candidate.conversationId}:message:${message.id}",

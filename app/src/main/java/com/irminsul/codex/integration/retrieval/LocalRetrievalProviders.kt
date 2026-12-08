@@ -22,8 +22,8 @@ import com.irminsul.codex.domain.retrieval.RetrievalMethod
 import com.irminsul.codex.domain.retrieval.RetrievalProvider
 import com.irminsul.codex.domain.retrieval.RetrievalQuery
 import com.irminsul.codex.domain.retrieval.RetrievalSource
+import com.irminsul.codex.domain.retrieval.RetrievalTextMatcher
 import java.time.Instant
-import java.util.Locale
 
 /**
  * Read-only adapters over the existing encrypted repositories.
@@ -304,7 +304,7 @@ class ProjectRetrievalProvider(
 
         val projects = repository.recentProjects(PROJECT_SCAN_LIMIT)
         val matchedProjects = projects.filter { project ->
-            terms.any("${project.name} ${project.description.orEmpty()}".lowercase(Locale.ROOT)::contains)
+            relevance("${project.name} ${project.description.orEmpty()}", terms) > 0f
         }.sortedByDescending { relevance("${it.name} ${it.description.orEmpty()}", terms) }
             .take(MAX_PROJECTS_PER_QUERY)
 
@@ -313,8 +313,7 @@ class ProjectRetrievalProvider(
             projects.take(MAX_PROJECTS_PER_QUERY).forEach { project ->
                 repository.tasksForProject(project.id, TASK_SCAN_LIMIT)
                     .filter { task ->
-                        val searchable = "${task.title} ${task.description.orEmpty()}".lowercase(Locale.ROOT)
-                        terms.any(searchable::contains)
+                        relevance("${task.title} ${task.description.orEmpty()}", terms) > 0f
                     }
                     .forEach { task -> add(task.toEvidence(project, terms)) }
             }
@@ -375,20 +374,10 @@ class ProjectRetrievalProvider(
 }
 
 private fun RetrievalQuery.terms(): List<String> =
-    text.take(RetrievalQuery.MAX_QUERY_LENGTH)
-        .lowercase(Locale.ROOT)
-        .split(Regex("[^\\p{L}\\p{N}]+"))
-        .filter { it.length > 1 }
-        .distinct()
-        .take(MAX_QUERY_TERMS)
+    RetrievalTextMatcher.terms(text.take(RetrievalQuery.MAX_QUERY_LENGTH), limit = MAX_QUERY_TERMS)
 
-private fun relevance(text: String, terms: List<String>): Float {
-    if (terms.isEmpty()) return 0f
-    val normalized = text.lowercase(Locale.ROOT)
-    val matched = terms.count(normalized::contains)
-    if (matched == 0) return 0f
-    return (matched.toFloat() / terms.size).coerceIn(0.1f, 1f)
-}
+private fun relevance(text: String, terms: List<String>): Float =
+    RetrievalTextMatcher.score(text, terms)
 
 private fun Long.toInstantOrNull(): Instant? =
     if (this >= 0L) Instant.ofEpochMilli(this) else null

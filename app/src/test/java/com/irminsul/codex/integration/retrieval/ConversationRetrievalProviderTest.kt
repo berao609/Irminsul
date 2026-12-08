@@ -58,6 +58,16 @@ class ConversationRetrievalProviderTest {
     }
 
     @Test
+    fun substringOnlyTermsDoNotMatchConversationEvidence() = runBlocking {
+        val repository = FakeConversationRepository(
+            listOf(candidate("conversation-a", "Architecture", "user-1",
+                StoredAssistantMessageRole.USER, "Retrieval quality uses whole tokens.", 100))
+        )
+        val results = ConversationRetrievalProvider(repository).retrieve(query(text = "trieve"))
+        assertTrue(results.isEmpty())
+    }
+
+    @Test
     fun returnsNoResultsForQueriesWithoutSearchableTerms() = runBlocking {
         val repository = FakeConversationRepository(emptyList())
         val results = ConversationRetrievalProvider(repository).retrieve(query(text = "I a"))

@@ -152,6 +152,14 @@ class RoomMemoryRepositoryTest {
     }
 
     @Test
+    fun searchUsesWholeTokensRatherThanSubstringMatches() = runBlocking {
+        repository.create(sampleRecord(content = "Retrieval quality uses whole tokens."))
+
+        assertEquals(emptyList<MemoryRecord>(), repository.search("trieve"))
+        assertEquals(listOf("memory-1"), repository.search("retrieval").map { it.id })
+    }
+
+    @Test
     fun searchScansOnlyTheNewestMaximumPage() = runBlocking {
         repository.create(sampleRecord(id = "oldest", createdAt = 1L))
         for (index in 1..MemoryRepository.MAX_PAGE_SIZE) {
