@@ -41,7 +41,7 @@ class AndroidDocumentFileStore(
             throw DocumentImportException("Only plain-text and Markdown files are supported in this import batch.")
         }
         val declaredSize = metadata?.second
-        if (declaredSize != null && declaredSize !in 1..DocumentRecord.MAX_FILE_BYTES.toLong()) {
+        if (declaredSize != null && (declaredSize == 0L || declaredSize > DocumentRecord.MAX_FILE_BYTES.toLong())) {
             throw DocumentImportException("The selected document is empty or exceeds the 5 MiB import limit.")
         }
         val input = contentResolver.openInputStream(parsed)
