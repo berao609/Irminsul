@@ -2,6 +2,9 @@ package com.irminsul.codex.presentation
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -88,8 +91,14 @@ class AssistantScreenTest {
             viewModel.uiState.value.messages.size == 3 && !viewModel.uiState.value.isSending
         }
 
+        composeRule.onNodeWithTag("assistant-message-list")
+            .performScrollToNode(hasText("Tool activity"))
         composeRule.onNodeWithText("Tool activity").fetchSemanticsNode()
+        composeRule.onNodeWithTag("assistant-message-list")
+            .performScrollToNode(hasText("memory.search · success: Found 2 matching records."))
         composeRule.onNodeWithText("memory.search · success: Found 2 matching records.").fetchSemanticsNode()
+        composeRule.onNodeWithTag("assistant-message-list")
+            .performScrollToNode(hasText("The decision was to keep local-first storage."))
         composeRule.onNodeWithText("The decision was to keep local-first storage.").fetchSemanticsNode()
     }
 
