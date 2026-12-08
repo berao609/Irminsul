@@ -52,8 +52,8 @@ The current application ID and signing configuration are retained during the ini
 | Android | Kotlin, Jetpack Compose, MVVM, StateFlow |
 | Local persistence | Room-backed AES-GCM encrypted memory, knowledge, project/task, and agent/run records |
 | Local search | Bounded decrypted scan of the newest 100 records; no plaintext index |
-| Vault | Folder-backed Markdown and attachment vault is the agreed product direction; full vault management is not yet implemented |
-| External storage | Android SAF first for user-selected folders; USB, cloud providers, and NAS require staged provider-specific verification |
+| Vault | Initial Android SAF folder vault: browse up to 500 Markdown files (depth 8), read notes up to 2 MiB, and create new root-level notes when the provider grants write/create access; editing existing notes, attachments, indexing, and full Obsidian compatibility remain future work |
+| External storage | User-selected SAF document trees can be used when the provider exposes them; USB, cloud-provider, and NAS behavior still requires device/provider-specific verification |
 | Secure credentials | Android Keystore |
 | Background Android work | WorkManager for bounded jobs and synchronization |
 | Backend | Python 3.12, FastAPI, SQLite single-instance control plane; PostgreSQL remains a future multi-instance candidate |
