@@ -244,7 +244,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 17 — Revision-aware Markdown note editing
 
-**Status:** Implementation submitted in `feature/vault-safe-note-editing`; Android build, tests, and CodeQL pending.
+**Status:** Complete. PR #68 squash-merged to `main` as `e27988ab4f677faeedef81b347b808858f445645`. Android build and all CodeQL analyses passed on the exact PR head.
 
 **Batch scope:** Add editing of existing Markdown notes directly in the selected vault. The editor preserves the full source text, including frontmatter and unknown Markdown syntax. Saving is bounded to 2 MiB UTF-8 and requires a writable provider and writable document.
 
