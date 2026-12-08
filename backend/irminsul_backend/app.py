@@ -500,7 +500,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def ingest_event(payload: EventInput, _: Device):
         now = now_epoch()
         event_hash = digest_token(payload.event_id)
-        event_json = json.dumps(payload.data, separators=(",", ":"), ensure_ascii=False, sort_keys=True)
         created = 0
         with database(config.database_path) as db:
             db.execute("BEGIN IMMEDIATE")
