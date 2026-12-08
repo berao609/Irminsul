@@ -6,7 +6,7 @@ interface VaultRepository {
     suspend fun selectVault(treeUri: String)
     suspend fun clearVault()
     suspend fun listMarkdownFiles(): List<VaultFile>
-    suspend fun readMarkdown(documentId: String): VaultNote
+    suspend fun readMarkdown(file: VaultFile): VaultNote
     suspend fun createMarkdown(name: String, content: String = ""): VaultFile
 }
 
