@@ -16,7 +16,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.security.GeneralSecurityException
-import java.util.Locale
+import com.irminsul.codex.domain.retrieval.RetrievalTextMatcher
 
 class RoomMemoryRepository(
     private val memoryDao: MemoryDao,
@@ -46,14 +46,13 @@ class RoomMemoryRepository(
         require(limit in 1..MemoryRepository.MAX_PAGE_SIZE) {
             "Page size must be between 1 and ${MemoryRepository.MAX_PAGE_SIZE}."
         }
-        val terms = query.trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter(String::isNotBlank)
+        val terms = RetrievalTextMatcher.terms(query, limit = MemoryRepository.MAX_QUERY_TERMS)
         if (terms.isEmpty()) return@withContext emptyList()
         memoryDao.getRecentRecordsWithRevisions(MemoryRepository.MAX_PAGE_SIZE)
             .asSequence()
             .map { it.toDomain(memoryCipher) }
             .filter { record ->
-                val content = record.content.lowercase(Locale.ROOT)
-                terms.all { term -> content.contains(term) }
+                RetrievalTextMatcher.matchesAll(record.content, terms)
             }
             .take(limit)
             .toList()
