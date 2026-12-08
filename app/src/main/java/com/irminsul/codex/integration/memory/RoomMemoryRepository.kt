@@ -46,7 +46,7 @@ class RoomMemoryRepository(
         require(limit in 1..MemoryRepository.MAX_PAGE_SIZE) {
             "Page size must be between 1 and ${MemoryRepository.MAX_PAGE_SIZE}."
         }
-        val terms = RetrievalTextMatcher.terms(query, limit = MemoryRepository.MAX_QUERY_TERMS)
+        val terms = RetrievalTextMatcher.terms(query.take(500), limit = 12)
         if (terms.isEmpty()) return@withContext emptyList()
         memoryDao.getRecentRecordsWithRevisions(MemoryRepository.MAX_PAGE_SIZE)
             .asSequence()
