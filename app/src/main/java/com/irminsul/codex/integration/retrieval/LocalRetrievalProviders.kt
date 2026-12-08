@@ -72,68 +72,139 @@ class KnowledgeGraphRetrievalProvider(
         val terms = query.terms()
         if (terms.isEmpty()) return emptyList()
 
+        // All reads are bounded. The canonical Room repository decrypts only these
+        // bounded pages; no plaintext search index or secondary graph is created.
         val entities = repository.recentEntities(KNOWLEDGE_SCAN_LIMIT)
-        val matches = entities.filter { entity ->
-            val searchable = "${entity.name} ${entity.description.orEmpty()}".lowercase(Locale.ROOT)
-            terms.any(searchable::contains)
-        }.sortedByDescending { entity ->
-            relevance("${entity.name} ${entity.description.orEmpty()}", terms)
-        }.take(query.limit)
+        val entitiesById = entities.associateBy { it.id }
+        val matchedEntities = entities.mapNotNull { entity ->
+            val score = relevance("${entity.name} ${entity.description.orEmpty()}", terms)
+            if (score <= 0f) null else entity to score
+        }.sortedWith(
+            compareByDescending<Pair<KnowledgeEntity, Float>> { it.second }
+                .thenByDescending { it.first.updatedAtEpochMillis }
+                .thenBy { it.first.id }
+        ).take(minOf(query.limit, MAX_MATCHED_ENTITIES))
 
-        val selectedIds = matches.mapTo(linkedSetOf()) { it.id }
-        val relationships = if (selectedIds.isEmpty()) emptyList() else {
-            repository.recentRelationships(KNOWLEDGE_SCAN_LIMIT)
-                .filter { it.fromEntityId in selectedIds || it.toEntityId in selectedIds }
-                .take(query.limit)
-        }
-        val names = entities.associate { it.id to it.name }
-        return buildList {
-            matches.forEach { entity -> add(entity.toEvidence(terms)) }
-            relationships.forEach { edge ->
-                add(edge.toEvidence(names[edge.fromEntityId], names[edge.toEntityId]))
+        if (matchedEntities.isEmpty()) return emptyList()
+
+        val matchedIds = matchedEntities.mapTo(linkedSetOf()) { it.first.id }
+        val matchedScores = matchedEntities.associate { it.first.id to it.second }
+        val relationships = repository.recentRelationships(KNOWLEDGE_SCAN_LIMIT)
+            .asSequence()
+            .filter { it.fromEntityId in matchedIds || it.toEntityId in matchedIds }
+            .filter { it.isValidFor(query.timeRange) }
+            .filter { query.includeUnverified || it.toEvidenceState() in TRUSTED_EXPANSION_STATES }
+            .mapNotNull { relationship ->
+                val from = entitiesById[relationship.fromEntityId]
+                val to = entitiesById[relationship.toEntityId]
+                // A relationship with a missing endpoint is not useful graph evidence.
+                if (from == null || to == null) return@mapNotNull null
+                val endpointScore = maxOf(
+                    matchedScores[relationship.fromEntityId] ?: 0f,
+                    matchedScores[relationship.toEntityId] ?: 0f
+                )
+                val edgeText = "${from.name} ${relationship.type.name} ${to.name}"
+                val score = maxOf(relevance(edgeText, terms), endpointScore * 0.9f)
+                    .coerceIn(0.1f, 1f)
+                Triple(relationship, from, to) to score
             }
-        }.take(query.limit)
+            .sortedWith(
+                compareByDescending<Pair<Triple<KnowledgeRelationship, KnowledgeEntity, KnowledgeEntity>, Float>> { it.second }
+                    .thenByDescending { it.first.first.recordedAtEpochMillis }
+                    .thenBy { it.first.first.id }
+            )
+            .take(minOf(query.limit, MAX_GRAPH_EXPANSION_EDGES))
+            .toList()
+
+        val expandedEntityScores = mutableMapOf<String, Float>()
+        relationships.forEach { (triple, edgeScore) ->
+            val (edge, from, to) = triple
+            if (from.id !in matchedIds) {
+                expandedEntityScores[from.id] = maxOf(
+                    expandedEntityScores[from.id] ?: 0f,
+                    edgeScore * GRAPH_NEIGHBOR_SCORE_FACTOR
+                )
+            }
+            if (to.id !in matchedIds) {
+                expandedEntityScores[to.id] = maxOf(
+                    expandedEntityScores[to.id] ?: 0f,
+                    edgeScore * GRAPH_NEIGHBOR_SCORE_FACTOR
+                )
+            }
+        }
+
+        val candidates = buildList {
+            matchedEntities.forEach { (entity, score) ->
+                add(entity.toEvidence(terms, score))
+            }
+            relationships.forEach { (triple, score) ->
+                val (edge, from, to) = triple
+                add(edge.toEvidence(from.name, to.name, score))
+            }
+            expandedEntityScores.forEach { (entityId, score) ->
+                entitiesById[entityId]?.let { entity ->
+                    add(entity.toEvidence(terms, score, expanded = true))
+                }
+            }
+        }
+
+        // Rank the combined node/edge/neighbor candidates together. Do not truncate
+        // entity matches before relationship expansion has a chance to contribute.
+        return candidates.distinctBy { it.id }
+            .sortedWith(
+                compareByDescending<RetrievalEvidence> { it.score }
+                    .thenByDescending { it.updatedAt ?: it.capturedAt }
+                    .thenBy { it.id }
+            )
+            .take(query.limit)
     }
 
-    private fun KnowledgeEntity.toEvidence(terms: List<String>) = RetrievalEvidence(
+    private fun KnowledgeEntity.toEvidence(
+        terms: List<String>,
+        score: Float = relevance("$name ${description.orEmpty()}", terms),
+        expanded: Boolean = false
+    ) = RetrievalEvidence(
         id = "knowledge:entity:$id",
         source = source,
         sourceRecordId = id,
         title = name.take(MAX_TITLE_LENGTH),
         excerpt = (description ?: name).take(MAX_EXCERPT_LENGTH),
         method = RetrievalMethod.GRAPH,
-        score = relevance("$name ${description.orEmpty()}", terms),
+        score = score.coerceIn(0.1f, 1f),
         state = provenance.sourceType.toEvidenceState(),
         capturedAt = provenance.capturedAtEpochMillis.toInstantOrNull(),
-        effectiveAt = createdAtEpochMillis.toInstantOrNull(),
+        effectiveAt = null,
         updatedAt = updatedAtEpochMillis.toInstantOrNull(),
-        provenance = "Encrypted local knowledge graph; ${provenance.sourceType.name}",
+        provenance = if (expanded) {
+            "Encrypted local knowledge graph; one-hop relationship expansion; ${provenance.sourceType.name}"
+        } else {
+            "Encrypted local knowledge graph; ${provenance.sourceType.name}"
+        },
         payload = StructuredData.ObjectValue(
             mapOf(
                 "entity_id" to StructuredData.StringValue(id),
                 "entity_type" to StructuredData.StringValue(type.name),
-                "name" to StructuredData.StringValue(name.take(MAX_TITLE_LENGTH))
+                "name" to StructuredData.StringValue(name.take(MAX_TITLE_LENGTH)),
+                "retrieval_path" to StructuredData.StringValue(
+                    if (expanded) "one_hop_relationship_expansion" else "direct_entity_match"
+                )
             )
         )
     )
 
     private fun KnowledgeRelationship.toEvidence(
-        fromName: String?,
-        toName: String?
+        fromName: String,
+        toName: String,
+        score: Float
     ) = RetrievalEvidence(
         id = "knowledge:relationship:$id",
         source = source,
         sourceRecordId = id,
         title = "${type.name.lowercase().replace('_', ' ')} relationship",
-        excerpt = "${fromName ?: fromEntityId} ${type.name.lowercase().replace('_', ' ')} ${toName ?: toEntityId}",
+        excerpt = "$fromName ${type.name.lowercase().replace('_', ' ')} $toName",
         method = RetrievalMethod.GRAPH,
-        score = 0.7f,
-        state = when (status) {
-            KnowledgeRelationshipStatus.ACTIVE -> provenance.sourceType.toEvidenceState()
-            KnowledgeRelationshipStatus.DISPUTED -> RetrievalEvidenceState.DISPUTED
-            KnowledgeRelationshipStatus.SUPERSEDED -> RetrievalEvidenceState.SUPERSEDED
-            KnowledgeRelationshipStatus.ARCHIVED -> RetrievalEvidenceState.HISTORICAL
-        },
+        score = score,
+        state = toEvidenceState(),
         capturedAt = provenance.capturedAtEpochMillis.toInstantOrNull(),
         effectiveAt = validFromEpochMillis.toInstantOrNull(),
         updatedAt = recordedAtEpochMillis.toInstantOrNull(),
@@ -144,6 +215,10 @@ class KnowledgeGraphRetrievalProvider(
                 "from_entity_id" to StructuredData.StringValue(fromEntityId),
                 "to_entity_id" to StructuredData.StringValue(toEntityId),
                 "relationship_type" to StructuredData.StringValue(type.name),
+                "relationship_status" to StructuredData.StringValue(status.name),
+                "source_type" to StructuredData.StringValue(provenance.sourceType.name),
+                "recorded_at_epoch_ms" to StructuredData.NumberValue(recordedAtEpochMillis.toString()),
+                "valid_from_epoch_ms" to StructuredData.NumberValue(validFromEpochMillis.toString()),
                 "valid_until_epoch_ms" to (validUntilEpochMillis?.let {
                     StructuredData.NumberValue(it.toString())
                 } ?: StructuredData.NullValue)
@@ -151,12 +226,36 @@ class KnowledgeGraphRetrievalProvider(
         )
     )
 
+    private fun KnowledgeRelationship.toEvidenceState() = when (status) {
+        KnowledgeRelationshipStatus.ACTIVE -> provenance.sourceType.toEvidenceState()
+        KnowledgeRelationshipStatus.DISPUTED -> RetrievalEvidenceState.DISPUTED
+        KnowledgeRelationshipStatus.SUPERSEDED -> RetrievalEvidenceState.SUPERSEDED
+        KnowledgeRelationshipStatus.ARCHIVED -> RetrievalEvidenceState.HISTORICAL
+    }
+
+    private fun KnowledgeRelationship.isValidFor(range: com.irminsul.codex.domain.retrieval.RetrievalTimeRange): Boolean {
+        if (range.fromInclusive == null && range.untilExclusive == null) return true
+        val validFrom = validFromEpochMillis.toInstantOrNull() ?: return false
+        val validUntil = validUntilEpochMillis?.toInstantOrNull()
+        return (range.untilExclusive == null || validFrom.isBefore(range.untilExclusive)) &&
+            (validUntil == null || range.fromInclusive == null || validUntil.isAfter(range.fromInclusive))
+    }
+
     private fun KnowledgeSourceType.toEvidenceState() = when (this) {
         KnowledgeSourceType.USER_CONFIRMED -> RetrievalEvidenceState.USER_CONFIRMED
         KnowledgeSourceType.AI_INFERENCE -> RetrievalEvidenceState.INFERRED
         KnowledgeSourceType.IMPORTED,
         KnowledgeSourceType.EXTERNAL_REFERENCE -> RetrievalEvidenceState.IMPORTED
         KnowledgeSourceType.DETERMINISTIC_RESULT -> RetrievalEvidenceState.ACCEPTED
+    }
+
+    companion object {
+        private val TRUSTED_EXPANSION_STATES = setOf(
+            RetrievalEvidenceState.USER_CONFIRMED,
+            RetrievalEvidenceState.ACCEPTED,
+            RetrievalEvidenceState.IMPORTED,
+            RetrievalEvidenceState.HISTORICAL
+        )
     }
 }
 
