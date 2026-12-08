@@ -5,7 +5,6 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
-import android.provider.OpenableColumns
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFileName
 import com.irminsul.codex.domain.vault.VaultLocation
@@ -31,12 +30,13 @@ class AndroidVaultRepository(
         val raw = preferences.getString(KEY_TREE_URI, null) ?: return@withContext null
         val uri = Uri.parse(raw)
         val read = hasPersistedPermission(uri, write = false)
+        if (!read) return@withContext VaultLocation(raw, "Selected vault", false, false)
         val write = hasPersistedPermission(uri, write = true)
         val rootId = DocumentsContract.getTreeDocumentId(uri)
         val rootUri = DocumentsContract.buildDocumentUriUsingTree(uri, rootId)
         val name = queryDisplayName(rootUri) ?: "Selected vault"
-        val canCreate = queryMetadata(rootUri)?.canCreate == true
-        VaultLocation(raw, name, read, write && canCreate)
+        val canCreate = runCatching { queryMetadata(rootUri)?.canCreate == true }.getOrDefault(false)
+        VaultLocation(raw, name, true, write && canCreate)
     }
 
     override suspend fun selectVault(treeUri: String) = withContext(ioDispatcher) {
