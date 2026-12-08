@@ -232,14 +232,24 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 16 — Initial folder-backed Markdown vault
 
-**Status:** Implementation submitted in PR #67; CI and review pending.
+**Status:** Complete. PR #67 squash-merged to `main` as `53194e49037cc8aef52f76f2d8a68f0c00ed60aa`. Android build and all CodeQL analyses passed on exact head `fe88c7ef9c9dc5b0c95420b084d42dea3c806bfc`.
 
-**Implemented foundation:** Added a domain-level vault repository contract and an Android Storage Access Framework adapter. Users can select a folder, persist read and write permissions independently, and reconnect when grants are revoked. The adapter treats provider URIs/document IDs as opaque and does not assume filesystem paths or atomic rename behavior.
+**Implemented foundation:** Added a domain-level vault repository contract and Android Storage Access Framework adapter. Users can select a folder, persist read and write permissions independently, and reconnect when grants are revoked. Provider URIs and document IDs remain opaque; no filesystem paths or atomic-rename behavior are assumed.
 
-**Vault experience:** Added a Vault section inside Library. It discovers Markdown files recursively (maximum 500 files and eight directory levels), shows relative paths and provider metadata, opens bounded UTF-8 read-only previews (maximum 2 MiB), and creates new root-level Markdown notes only when both persisted write access and provider directory-create capability are present. Existing files are checked for duplicate names and are never opened for overwrite. Failed writes attempt to remove incomplete files where the provider supports deletion.
+**Vault experience:** Added a Vault section inside Library. It discovers Markdown files recursively with bounds of 500 Markdown files, 5,000 visited documents, and eight directory levels. It opens bounded UTF-8 previews (maximum 2 MiB) and creates new root-level Markdown notes only when persisted write access and provider directory-create capability are available. Existing files are checked for duplicate names and are never opened for overwrite.
 
 **Safety and preservation:** Filename validation rejects path separators, control characters, blank names, and overlong names. Reads preserve original Markdown text, including frontmatter and unknown syntax, without normalization or rewriting. File content stays in the selected provider; the vault is not copied into encrypted document-import storage.
 
-**Explicitly not included:** Editing existing notes, rename/delete, attachment browsing, metadata/frontmatter parsing, link/backlink indexing, vault retrieval/RAG integration, multi-device sync, backup, dedicated cloud/NAS adapters, and physical-device verification.
+**Explicitly not included:** Existing-note editing, rename/delete, attachment browsing, metadata/frontmatter parsing, link/backlink indexing, vault retrieval/RAG integration, multi-device sync, backup, dedicated cloud/NAS adapters, and physical-device verification.
 
-**Acceptance:** Verify Android build, lint, unit tests, instrumentation tests where configured, and CodeQL on the exact PR head. Follow with physical-device tests using internal storage and USB OTG, then provider-specific cloud folders. No external storage compatibility should be claimed from emulator CI alone.
+## Milestone 17 — Revision-aware Markdown note editing
+
+**Status:** Implementation submitted in `feature/vault-safe-note-editing`; Android build, tests, and CodeQL pending.
+
+**Batch scope:** Add editing of existing Markdown notes directly in the selected vault. The editor preserves the full source text, including frontmatter and unknown Markdown syntax. Saving is bounded to 2 MiB UTF-8 and requires a writable provider and writable document.
+
+**Conflict protection:** Each read captures a SHA-256 revision of the exact source bytes. Before saving, the repository rereads the file and rejects the save if its revision differs; it checks again immediately before opening the output stream and verifies the resulting bytes after writing. The editor offers an explicit reload path after a detected external change. It never silently merges or discards external edits.
+
+**Provider limitation:** SAF does not provide a universal transactional compare-and-swap contract. A provider can still change a file in the narrow interval between the final revision check and the write. Post-write verification detects many provider anomalies but cannot make arbitrary provider writes atomic. The UI and architecture documentation disclose this limitation; provider-specific transactional guarantees require separate adapters.
+
+**Acceptance:** Verify deterministic SHA-256 revisions, external-change rejection, writable capability checks, bounded UTF-8 editing, preservation of source text, save verification, error recovery, Android Lint, unit/instrumentation tests, Debug APK packaging, and CodeQL. Physical-device testing must include editing through at least one local SAF provider and one cloud-backed provider before compatibility is claimed.
