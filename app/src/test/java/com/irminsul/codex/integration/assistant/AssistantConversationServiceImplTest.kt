@@ -147,7 +147,7 @@ class AssistantConversationServiceImplTest {
             success()
         }
 
-        service.sendWithConfirmation(
+        val result = service.sendWithConfirmation(
             listOf(AssistantConversationMessage.User("Find the architecture decision")),
             includeRelevantLocalMemory = false,
             includeRelevantKnowledge = false,
@@ -155,14 +155,20 @@ class AssistantConversationServiceImplTest {
             includeRelevantConversations = true
         ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
 
+        assertTrue("Expected a successful assistant response, got $result", result is AssistantConversationResult.Success)
         assertEquals(1, conversations.reads)
-        val section = requireNotNull(captured).context!!.sections.single { it.section.name == "CONVERSATIONS" }
+        val request = requireNotNull(captured) { "The assistant transport was not invoked." }
+        val envelope = requireNotNull(request.context) { "The compiled context envelope was not attached to the transport request." }
+        val section = envelope.sections.single { it.section.name == "CONVERSATIONS" }
         assertEquals("AVAILABLE", section.state.name)
         assertEquals("CONVERSATION_STORE", section.source.kind.name)
         assertTrue(section.source.provenance!!.contains("encrypted on-device conversation"))
-        val evidence = section.payload!!.fields["evidence"] as StructuredData.ArrayValue
-        assertEquals(1, evidence.items.size)
-        val item = evidence.items.single() as StructuredData.ObjectValue
+        val payload = requireNotNull(section.payload) { "Conversation retrieval returned no payload: " + section.state + ", " + section.message }
+        val evidence = payload.fields["evidence"] as? StructuredData.ArrayValue
+        assertTrue("Conversation evidence array was missing: " + payload.fields.keys, evidence != null)
+        val evidenceItems = requireNotNull(evidence).items
+        assertEquals(1, evidenceItems.size)
+        val item = evidenceItems.single() as StructuredData.ObjectValue
         assertEquals("USER", (item.fields["role"] as StructuredData.StringValue).value)
         assertEquals("USER_CONFIRMED", (item.fields["evidence_state"] as StructuredData.StringValue).value)
         assertTrue((item.fields["provenance"] as StructuredData.StringValue).value.contains("Encrypted on-device conversation"))
