@@ -8,6 +8,11 @@ import com.irminsul.codex.domain.memory.MemoryRepository
 import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
 import com.irminsul.codex.domain.project.ProjectRepository
 import com.irminsul.codex.domain.agent.AgentRepository
+import com.irminsul.codex.domain.document.DocumentRepository
+import com.irminsul.codex.domain.document.DocumentImportService
+import com.irminsul.codex.integration.document.AndroidDocumentFileStore
+import com.irminsul.codex.integration.document.RoomDocumentRepository
+import com.irminsul.codex.integration.security.DocumentCipher
 import com.irminsul.codex.domain.retrieval.RetrievalService
 import com.irminsul.codex.domain.retrieval.DefaultRetrievalService
 import com.irminsul.codex.domain.automation.AutomationRepository
@@ -29,6 +34,7 @@ import com.irminsul.codex.integration.security.AgentCipher
 import com.irminsul.codex.integration.retrieval.MemoryRetrievalProvider
 import com.irminsul.codex.integration.retrieval.KnowledgeGraphRetrievalProvider
 import com.irminsul.codex.integration.retrieval.ProjectRetrievalProvider
+import com.irminsul.codex.integration.retrieval.DocumentRetrievalProvider
 
 /**
  * Owns process-scoped dependencies. The database is created lazily and is not
@@ -51,13 +57,26 @@ class IrminsulApplication : Application() {
         RoomProjectRepository(database.projectDao(), ProjectCipher(this))
     }
 
+    val documentRepository: DocumentRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        RoomDocumentRepository(database.documentDao(), DocumentCipher(this))
+    }
+
+    val documentFileStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        AndroidDocumentFileStore(contentResolver)
+    }
+
+    val documentImportService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        DocumentImportService(documentFileStore, documentRepository)
+    }
+
     /** Shared retrieval is built from the canonical encrypted repositories, never a plaintext mirror. */
     val retrievalService: RetrievalService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         DefaultRetrievalService(
             listOf(
                 MemoryRetrievalProvider(memoryRepository),
                 KnowledgeGraphRetrievalProvider(knowledgeGraphRepository),
-                ProjectRetrievalProvider(projectRepository)
+                ProjectRetrievalProvider(projectRepository),
+                DocumentRetrievalProvider(documentRepository)
             )
         )
     }
