@@ -56,14 +56,66 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
 
     val note = state.selectedNote
     if (note != null) {
+        var isEditing by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
+        var draft by remember(note.file.documentId, note.revision) { mutableStateOf(note.content) }
         Column(
             modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(IrminsulSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
         ) {
-            TextButton(onClick = viewModel::closeNote) { Text("Back to vault") }
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                TextButton(onClick = viewModel::closeNote) { Text("Back to vault") }
+                if (note.file.isWritable && state.vault?.isWritable == true) {
+                    TextButton(onClick = { isEditing = !isEditing; draft = note.content }) {
+                        Text(if (isEditing) "Cancel editing" else "Edit note")
+                    }
+                }
+            }
             Text(note.file.relativePath, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text("Read-only preview · Original Markdown is preserved", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(note.content, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                if (isEditing) "Editing the original Markdown file · Changes are checked against the version you opened"
+                else if (note.file.isWritable && state.vault?.isWritable == true) "Original Markdown · Select Edit note to make changes"
+                else "Read-only preview · Original Markdown is preserved",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (isEditing) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Markdown") },
+                    minLines = 12,
+                    maxLines = 30,
+                    enabled = !state.isSaving
+                )
+                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                    Button(
+                        enabled = !state.isSaving && draft != note.content,
+                        onClick = { viewModel.saveNote(draft) }
+                    ) { Text(if (state.isSaving) "Saving…" else "Save changes") }
+                    TextButton(
+                        enabled = !state.isSaving,
+                        onClick = { isEditing = false; draft = note.content }
+                    ) { Text("Discard") }
+                }
+                Text(
+                    "If the file changes in another app before saving, Irminsul refuses the save and asks you to reload it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(note.content, style = MaterialTheme.typography.bodyMedium)
+            }
+            state.error?.let { error ->
+                Text(error, color = MaterialTheme.colorScheme.error)
+                if (error.contains("changed outside Irminsul", ignoreCase = true)) {
+                    TextButton(onClick = viewModel::reloadSelectedNote) { Text("Reload latest version") }
+                }
+            }
+            state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         }
         return
     }
