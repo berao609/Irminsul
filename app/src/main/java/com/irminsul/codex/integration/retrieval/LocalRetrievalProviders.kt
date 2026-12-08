@@ -133,30 +133,35 @@ class KnowledgeGraphRetrievalProvider(
             }
         }
 
-        val candidates = buildList {
-            matchedEntities.forEach { (entity, score) ->
-                add(entity.toEvidence(terms, score))
-            }
-            relationships.forEach { (triple, score) ->
-                val (edge, from, to) = triple
-                add(edge.toEvidence(from.name, to.name, score))
-            }
-            expandedEntityScores.forEach { (entityId, score) ->
-                entitiesById[entityId]?.let { entity ->
-                    add(entity.toEvidence(terms, score, expanded = true))
-                }
-            }
+        val directEvidence = matchedEntities.map { (entity, score) ->
+            entity.toEvidence(terms, score)
+        }
+        val relationshipEvidence = relationships.map { (triple, score) ->
+            val (edge, from, to) = triple
+            edge.toEvidence(from.name, to.name, score)
+        }
+        val neighborEvidence = expandedEntityScores.mapNotNull { (entityId, score) ->
+            entitiesById[entityId]?.toEvidence(terms, score, expanded = true)
         }
 
-        // Rank the combined node/edge/neighbor candidates together. Do not truncate
-        // entity matches before relationship expansion has a chance to contribute.
-        return candidates.distinctBy { it.id }
+        val ranked = (directEvidence + relationshipEvidence + neighborEvidence)
+            .distinctBy { it.id }
             .sortedWith(
                 compareByDescending<RetrievalEvidence> { it.score }
                     .thenByDescending { it.updatedAt ?: it.capturedAt }
                     .thenBy { it.id }
             )
-            .take(query.limit)
+
+        // Keep the result graph-shaped when the caller has room for more than one
+        // item: reserve a seed node and its strongest eligible edge before filling
+        // the remaining slots by global relevance. This prevents a full page of
+        // lexical entity hits from suppressing every relationship.
+        val reserved = if (query.limit > 1 && relationshipEvidence.isNotEmpty()) {
+            listOfNotNull(directEvidence.maxByOrNull { it.score }, relationshipEvidence.maxByOrNull { it.score })
+        } else {
+            emptyList()
+        }
+        return (reserved + ranked).distinctBy { it.id }.take(query.limit)
     }
 
     private fun KnowledgeEntity.toEvidence(
