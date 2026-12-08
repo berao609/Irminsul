@@ -7,7 +7,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from irminsul_backend.app import Settings, create_app, enqueue_due
+from irminsul_backend.app import Settings, create_app, enqueue_due, initialize
 
 TEST_KEY = base64.urlsafe_b64encode(b"k" * 32).decode("ascii")
 
@@ -341,3 +341,43 @@ def test_event_trigger_prompts_and_match_fields_are_encrypted(client):
         ).fetchone()
     assert "Summarize the completed project." not in stored_prompt
     assert "visibility" not in stored_match
+
+
+
+def test_initialize_adds_event_trigger_reference_without_losing_existing_runs(tmp_path):
+    path = tmp_path / "legacy.db"
+    with sqlite3.connect(path) as db:
+        db.executescript("""
+            CREATE TABLE devices (
+                id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE,
+                created_at INTEGER NOT NULL, revoked_at INTEGER
+            );
+            CREATE TABLE automations (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, agent_id TEXT NOT NULL,
+                prompt_ciphertext TEXT NOT NULL, interval_minutes INTEGER NOT NULL,
+                enabled INTEGER NOT NULL, next_run_at INTEGER NOT NULL,
+                created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE runs (
+                id TEXT PRIMARY KEY, dedupe_key TEXT UNIQUE,
+                automation_id TEXT REFERENCES automations(id) ON DELETE SET NULL,
+                agent_id TEXT NOT NULL, prompt_ciphertext TEXT NOT NULL, trigger_type TEXT NOT NULL,
+                scheduled_for INTEGER, status TEXT NOT NULL, attempt INTEGER NOT NULL DEFAULT 0,
+                max_attempts INTEGER NOT NULL DEFAULT 3, available_at INTEGER NOT NULL,
+                lease_token_hash TEXT, lease_expires_at INTEGER, approval_summary_ciphertext TEXT,
+                approval_digest TEXT, approved_digest TEXT, result_ciphertext TEXT, error_ciphertext TEXT,
+                created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, finished_at INTEGER
+            );
+            INSERT INTO runs(id,agent_id,prompt_ciphertext,trigger_type,status,available_at,created_at,updated_at)
+            VALUES('legacy-run','agent','ciphertext','manual','SUCCEEDED',1,1,1);
+        """)
+    initialize(str(path))
+    with sqlite3.connect(path) as db:
+        columns = {row[1] for row in db.execute("PRAGMA table_info(runs)")}
+        preserved = db.execute("SELECT id,status FROM runs WHERE id='legacy-run'").fetchone()
+        trigger_table = db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='event_triggers'"
+        ).fetchone()
+    assert "event_trigger_id" in columns
+    assert preserved == ("legacy-run", "SUCCEEDED")
+    assert trigger_table == ("event_triggers",)
