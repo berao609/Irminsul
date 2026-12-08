@@ -25,7 +25,7 @@ data class VaultUiState(
 )
 
 class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
-    private val _uiState = MutableStateFlow(VaultUiState(isLoading = true))
+    private val _uiState = MutableStateFlow(VaultUiState())
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
 
     init { refresh() }
