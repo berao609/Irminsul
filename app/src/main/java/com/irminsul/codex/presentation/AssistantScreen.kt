@@ -225,6 +225,33 @@ fun AssistantScreen(
             }
         }
 
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = state.includeRelevantConversations,
+                    enabled = !state.isSending,
+                    role = Role.Checkbox,
+                    onValueChange = viewModel::setIncludeRelevantConversations
+                )
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(
+                checked = state.includeRelevantConversations,
+                onCheckedChange = null,
+                enabled = !state.isSending
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Allow conversation history access for this turn", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Searches a bounded page of up to 200 newest stored messages. Only completed user messages are eligible by default; assistant-generated replies remain inferred, while tool activity and pending or failed turns are excluded. Shared with your selected provider for this turn only.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
         if (state.messages.isEmpty()) {
             Card(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
