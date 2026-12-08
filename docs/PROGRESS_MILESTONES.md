@@ -244,16 +244,11 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 **Batch scope:**
 - Add a self-hostable FastAPI service under `backend/`, Python 3.12 packaging, Dockerfile/Compose deployment, and a dedicated backend test workflow.
-- The service supports pairing-secret device enrollment
-- hashed/revocable device bearer tokens
-- interval automation CRUD
-- manual run queueing
-- durable scheduled run creation
-- worker authentication
-- expiring leases and heartbeats
-- bounded exponential retry
-- run cancellation
-- and approval hand-offs bound to the SHA-256 digest of the exact proposed action payload.
+- Support pairing-secret device enrollment and hashed, revocable device bearer tokens.
+- Provide interval automation CRUD, manual run queueing, and durable scheduled run creation.
+- Authenticate workers with expiring leases and heartbeats.
+- Apply bounded exponential retry and support run cancellation.
+- Bind approval hand-offs to the SHA-256 digest of the exact proposed action payload.
 
 **Security:**
 - Schedule prompts, run prompts, results, errors, and approval summaries use AES-256-GCM authenticated encryption with record/purpose associated data.
@@ -420,20 +415,12 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Format boundary:** This batch supports UTF-8 plain-text and Markdown only. PDF, office documents, images/OCR, web pages, background folder watching, and automatic cloud ingestion are not included. No vector database or plaintext search index is added.
 
 **Acceptance:**
-- Verify strict decoding and size limits
-- passage segmentation/overlap
-- temporary byte-buffer clearing
-- AES-GCM confidentiality and tamper detection
-- encrypted Room persistence
-- search ranking/limits
-- deletion propagation
-- non-destructive 5-to-6 migration
-- Library navigation
-- Assistant consent isolation
-- Android Lint
-- unit/instrumentation tests
-- Debug APK packaging/signature verification
-- and CodeQL.
+- Verify strict decoding, source-size limits, and passage segmentation/overlap.
+- Confirm temporary byte-buffer clearing and AES-GCM confidentiality/tamper detection.
+- Verify encrypted Room persistence, search ranking/limits, and deletion propagation.
+- Test non-destructive migration from schema 5 to 6 and Library navigation.
+- Verify Assistant consent isolation.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL.
 - Physical-device acceptance remains separate.
 
 
@@ -455,15 +442,10 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Retrieved context is bounded and retains evidence state and provenance.
 
 **Acceptance:**
-- Verify both controls independently
-- ensure no repository reads without consent
-- preserve user/assistant trust-state separation
-- verify default exclusion of inferred assistant responses
-- confirm bounded encrypted-store reads and tool/incomplete-message exclusion
-- and pass Android Lint
-- unit/instrumentation tests
-- Debug APK packaging/signature verification
-- and CodeQL.
+- Verify both controls independently and ensure no repository reads without consent.
+- Preserve user/assistant trust-state separation and exclude inferred assistant responses by default.
+- Confirm bounded encrypted-store reads and exclude tool activity, pending turns, and failed messages.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL.
 - Physical-device acceptance remains separate.
 
 
