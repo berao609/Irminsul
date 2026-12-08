@@ -50,12 +50,12 @@ class DocumentViewModel(
         }
     }
 
-    fun import(uri: String) {
+    fun importDocument(uri: String) {
         if (_uiState.value.isImporting) return
         _uiState.update { it.copy(isImporting = true, error = null, message = null) }
         viewModelScope.launch {
             try {
-                val imported = importService.import(uri)
+                val imported = importService.ingest(uri)
                 _uiState.update {
                     it.copy(
                         isImporting = false,
