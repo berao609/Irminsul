@@ -198,3 +198,14 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Format boundary:** This batch supports UTF-8 plain-text and Markdown only. PDF, office documents, images/OCR, web pages, background folder watching, and automatic cloud ingestion are not included. No vector database or plaintext search index is added.
 
 **Acceptance:** Verify strict decoding and size limits, passage segmentation/overlap, temporary byte-buffer clearing, AES-GCM confidentiality and tamper detection, encrypted Room persistence, search ranking/limits, deletion propagation, non-destructive 5-to-6 migration, Library navigation, Assistant consent isolation, Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL. Physical-device acceptance remains separate.
+
+
+## Milestone 13 — Consent-gated conversation retrieval
+
+**Status:** Integrated with Milestone 12 on `feature/encrypted-document-ingestion`; CI verification pending.
+
+**Batch scope:** Restore bounded lexical retrieval over the canonical encrypted conversation store alongside document retrieval. The adapter scans at most 200 newest eligible messages and retains conversation/message identity, role, timestamps, and provenance. Tool activity, pending turns, and failed turns are excluded. User-authored messages are user-confirmed evidence; assistant-generated responses remain inferred and are excluded by the shared retrieval coordinator by default.
+
+**Consent and privacy:** Conversation history and imported documents each have independent per-turn Assistant sharing controls. Neither control enables the other. Both reset after sending and when starting or opening another conversation. No conversation read occurs without its own consent. Retrieved context is bounded and retains evidence state and provenance.
+
+**Acceptance:** Verify both controls independently, ensure no repository reads without consent, preserve user/assistant trust-state separation, verify default exclusion of inferred assistant responses, confirm bounded encrypted-store reads and tool/incomplete-message exclusion, and pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL. Physical-device acceptance remains separate.
