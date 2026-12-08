@@ -3,6 +3,7 @@ package com.irminsul.codex.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultLocation
 import com.irminsul.codex.domain.vault.VaultLinkIndex
@@ -20,6 +21,7 @@ import kotlinx.coroutines.launch
 data class VaultUiState(
     val vault: VaultLocation? = null,
     val files: List<VaultFile> = emptyList(),
+    val attachments: List<VaultAttachment> = emptyList(),
     val selectedNote: com.irminsul.codex.domain.vault.VaultNote? = null,
     val selectedDocument: VaultMarkdownDocument? = null,
     val linkIndex: VaultLinkIndex? = null,
@@ -42,7 +44,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
             try {
                 val vault = repository.currentVault()
                 val files = if (vault?.isAvailable == true) repository.listMarkdownFiles() else emptyList()
-                _uiState.update { it.copy(vault = vault, files = files, isLoading = false) }
+                val attachments = if (vault?.isAvailable == true) repository.listAttachments() else emptyList()
+                _uiState.update { it.copy(vault = vault, files = files, attachments = attachments, isLoading = false) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 _uiState.update { it.copy(isLoading = false, error = error.message ?: "Could not read the selected vault.") }
@@ -57,7 +60,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 repository.selectVault(treeUri)
                 val vault = repository.currentVault()
                 val files = repository.listMarkdownFiles()
-                _uiState.update { it.copy(vault = vault, files = files, isLoading = false,
+                val attachments = repository.listAttachments()
+                _uiState.update { it.copy(vault = vault, files = files, attachments = attachments, isLoading = false,
                     message = "Vault connected. Original files remain in their selected folder.") }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
@@ -111,7 +115,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
             try {
                 val updated = repository.updateMarkdown(note.file, note.revision, content)
                 val files = repository.listMarkdownFiles()
-                _uiState.update { it.copy(selectedNote = updated,
+                val attachments = repository.listAttachments()
+                _uiState.update { it.copy(attachments = attachments, selectedNote = updated,
                     selectedDocument = VaultMarkdownParser.parse(updated.content, updated.file.displayName),
                     linkIndex = null, files = files, isSaving = false,
                     message = "Saved " + updated.file.displayName + ".") }
@@ -132,7 +137,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
             try {
                 val file = repository.createMarkdown(name)
                 val files = repository.listMarkdownFiles()
-                _uiState.update { it.copy(files = files, isCreating = false, selectedNote = null,
+                val attachments = repository.listAttachments()
+                _uiState.update { it.copy(files = files, attachments = attachments, isCreating = false, selectedNote = null,
                     selectedDocument = null, linkIndex = null, message = "Created " + file.displayName + " in the selected vault.") }
                 openNote(file)
             } catch (cancelled: CancellationException) { throw cancelled }
