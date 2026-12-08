@@ -179,22 +179,28 @@ object VaultMarkdownParser {
 object VaultMarkdownIndex {
     fun build(entries: List<VaultIndexEntry>): VaultIndex {
         val lookup = linkedMapOf<String, MutableSet<String>>()
+        val paths = linkedMapOf<String, MutableSet<String>>()
         entries.forEach { entry ->
-            val keys = buildList {
-                add(entry.relativePath)
-                add(entry.relativePath.substringAfterLast('/').substringBeforeLast('.', entry.relativePath.substringAfterLast('/')))
-                entry.title?.let(::add)
-                addAll(entry.aliases)
-            }
-            keys.map(::normalize).filter(String::isNotEmpty).forEach { key ->
-                lookup.getOrPut(key) { linkedSetOf() } += entry.documentId
-            }
+            paths.getOrPut(normalizePath(entry.relativePath)) { linkedSetOf() } += entry.documentId
+            val basename = entry.relativePath.substringAfterLast('/').removeMarkdownExtension()
+            (listOfNotNull(entry.title) + basename + entry.aliases)
+                .map(::normalize).filter(String::isNotEmpty).forEach { key ->
+                    lookup.getOrPut(key) { linkedSetOf() } += entry.documentId
+                }
         }
         val backlinks = entries.associate { it.documentId to linkedSetOf<String>() }.toMutableMap()
         val resolutions = entries.associate { entry ->
             entry.documentId to entry.links.map { link ->
-                val key = normalize(link.target.removeSuffix(".md"))
-                val candidates = lookup[key].orEmpty().toList()
+                val rawTarget = link.target.trim().removeMarkdownExtension()
+                val relativeTarget = normalizePath(
+                    if (rawTarget.startsWith("/")) rawTarget.removePrefix("/")
+                    else entry.relativePath.substringBeforeLast('/', "").let { parent ->
+                        if (parent.isEmpty()) rawTarget else "$parent/$rawTarget"
+                    }
+                )
+                val pathCandidates = paths[relativeTarget].orEmpty()
+                val candidates = if (pathCandidates.isNotEmpty()) pathCandidates.toList()
+                    else lookup[normalize(rawTarget.substringAfterLast('/'))].orEmpty().toList()
                 val resolved = candidates.singleOrNull()
                 if (resolved != null) backlinks[resolved]?.add(entry.documentId)
                 VaultResolvedLink(link, resolved, if (candidates.size > 1) candidates else emptyList())
@@ -208,6 +214,22 @@ object VaultMarkdownIndex {
 
     private fun normalize(value: String): String =
         value.trim().replace('\\', '/').removePrefix("./").lowercase()
+
+    private fun String.removeMarkdownExtension(): String =
+        replace(Regex("(?i)\\\\.(md|markdown)$"), "")
+
+    private fun normalizePath(value: String): String {
+        val segments = mutableListOf<String>()
+        value.replace('\\', '/').split('/').forEach { segment ->
+            when (segment) {
+                "", "." -> Unit
+                ".." -> if (segments.isNotEmpty()) segments.removeAt(segments.lastIndex)
+                    else segments += ".."
+                else -> segments += segment
+            }
+        }
+        return segments.joinToString("/").lowercase()
+    }
 }
 
 data class VaultIndexEntry(
