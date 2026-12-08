@@ -43,6 +43,23 @@ class KnowledgeGraphRetrievalProviderTest {
     }
 
     @Test
+    fun reservesRelationshipEvidenceWhenDirectEntityMatchesFillTheLimit() = runBlocking {
+        val entities = (1..5).map { entity("e$it", "Irminsul concept $it") }
+        val repository = FakeKnowledgeGraphRepository(
+            entities = entities,
+            relationships = listOf(relationship("edge-1", "e1", "e2"))
+        )
+
+        val results = KnowledgeGraphRetrievalProvider(repository).retrieve(
+            query("Irminsul", limit = 5)
+        )
+
+        assertTrue(results.any { it.id == "knowledge:relationship:edge-1" })
+        assertTrue(results.any { it.id == "knowledge:entity:e1" })
+        assertTrue(results.size <= 5)
+    }
+
+    @Test
     fun filtersRelationshipsByValidityIntervalOverlap() = runBlocking {
         val repository = FakeKnowledgeGraphRepository(
             entities = listOf(entity("a", "Irminsul"), entity("b", "Graph RAG")),
