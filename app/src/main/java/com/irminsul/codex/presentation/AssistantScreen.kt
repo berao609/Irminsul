@@ -218,7 +218,7 @@ fun AssistantScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text("Allow imported document access for this turn", style = MaterialTheme.typography.labelLarge)
                 Text(
-                    "Shares up to five relevant passages from your encrypted Library documents with your selected provider for this turn only. This is separate from memory, knowledge, and project access.",
+                    "Shares up to five relevant passages from your encrypted Library documents with your selected provider for this turn only. This is separate from memory, knowledge, project, and conversation-history access.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
