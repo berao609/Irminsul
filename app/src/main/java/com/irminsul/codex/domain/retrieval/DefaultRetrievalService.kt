@@ -37,7 +37,7 @@ class DefaultRetrievalService(
                     "Retrieval provider returned evidence for a different source."
                 }
                 evidence += results.filter { item ->
-                    (if (item.validUntil != null) {
+                    (if (item.hasValidityInterval) {
                         query.timeRange.overlaps(item.effectiveAt ?: item.capturedAt, item.validUntil)
                     } else {
                         query.timeRange.contains(item.effectiveAt ?: item.capturedAt)
