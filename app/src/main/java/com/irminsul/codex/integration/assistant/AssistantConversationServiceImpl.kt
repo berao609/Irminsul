@@ -158,6 +158,27 @@ class AssistantConversationServiceImpl(
             call: AssistantToolCall,
             preview: AssistantToolDispatchResult
         ) -> AssistantToolConfirmation
+    ): AssistantConversationResult = sendWithConfirmation(
+        messages,
+        includeRelevantLocalMemory,
+        includeRelevantKnowledge,
+        includeRelevantProjects,
+        includeRelevantDocuments,
+        false,
+        confirmationProvider
+    )
+
+    override suspend fun sendWithConfirmation(
+        messages: List<AssistantConversationMessage>,
+        includeRelevantLocalMemory: Boolean,
+        includeRelevantKnowledge: Boolean,
+        includeRelevantProjects: Boolean,
+        includeRelevantDocuments: Boolean,
+        includeRelevantConversations: Boolean,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
     ): AssistantConversationResult {
         val latestMessage = messages.lastOrNull()
         if (messages.isEmpty() || messages.size > AssistantTransportRequest.MAX_MESSAGES ||
@@ -186,7 +207,7 @@ class AssistantConversationServiceImpl(
 
         val authorizer = createAuthorizer()
         val context = try {
-            compileContext(latestMessage.text, includeRelevantLocalMemory, includeRelevantKnowledge, includeRelevantProjects, includeRelevantDocuments)
+            compileContext(latestMessage.text, includeRelevantLocalMemory, includeRelevantKnowledge, includeRelevantProjects, includeRelevantDocuments, includeRelevantConversations)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -507,7 +528,8 @@ class AssistantConversationServiceImpl(
         includeRelevantLocalMemory: Boolean,
         includeRelevantKnowledge: Boolean,
         includeRelevantProjects: Boolean,
-        includeRelevantDocuments: Boolean
+        includeRelevantDocuments: Boolean,
+        includeRelevantConversations: Boolean
     ): AssistantContextEnvelope {
         val now = clock.instant()
         val selectedMemory = if (includeRelevantLocalMemory) memoryContribution(userMessage, now) else null
@@ -548,6 +570,9 @@ class AssistantConversationServiceImpl(
                 if (AssistantContextSection.DOCUMENTS in request.requestedSections) {
                     selectedDocuments?.let { add(it) }
                 }
+                if (AssistantContextSection.CONVERSATIONS in request.requestedSections) {
+                    selectedConversations?.let { add(it) }
+                }
             }
         }
         val requested = buildSet {
@@ -555,6 +580,7 @@ class AssistantConversationServiceImpl(
             if (includeRelevantKnowledge) add(AssistantContextSection.KNOWLEDGE)
             if (includeRelevantProjects) add(AssistantContextSection.PROJECTS)
             if (includeRelevantDocuments) add(AssistantContextSection.DOCUMENTS)
+            if (includeRelevantConversations) add(AssistantContextSection.CONVERSATIONS)
         }
         return AssistantContextCompiler(clock).compile(
             AssistantContextRequest(
@@ -566,6 +592,33 @@ class AssistantConversationServiceImpl(
         )
     }
 
+
+    private suspend fun conversationContribution(
+        query: String,
+        now: Instant
+    ): AssistantContextContribution {
+        val source = AssistantContextSource(
+            sourceId = "local-conversation-history",
+            kind = AssistantContextSourceKind.CONVERSATION_STORE,
+            retrievedAt = now,
+            provenance = "User-enabled search of encrypted on-device conversation history"
+        )
+        val service = retrievalService ?: return AssistantContextContribution(
+            section = AssistantContextSection.CONVERSATIONS,
+            ownerId = CONVERSATIONS_OWNER_ID,
+            source = source,
+            state = AssistantContextDataState.UNAVAILABLE,
+            message = "The shared local retrieval service is not available."
+        )
+        return retrieveContextContribution(
+            service,
+            query,
+            RetrievalSource.CONVERSATIONS,
+            AssistantContextSection.CONVERSATIONS,
+            CONVERSATIONS_OWNER_ID,
+            source
+        )
+    }
 
     private suspend fun documentContribution(
         query: String,
@@ -886,6 +939,7 @@ class AssistantConversationServiceImpl(
         private const val MEMORY_OWNER_ID = "local-memory"
         private const val KNOWLEDGE_OWNER_ID = "local-knowledge-graph"
         private const val DOCUMENTS_OWNER_ID = "local-documents"
+        private const val CONVERSATIONS_OWNER_ID = "local-conversations"
         private const val PROJECTS_OWNER_ID = "local-projects"
         private const val KNOWLEDGE_SCAN_LIMIT = 200
         private const val KNOWLEDGE_RESULT_LIMIT = 5
