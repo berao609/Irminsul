@@ -66,10 +66,10 @@ class AndroidVaultRepository(
         results.sortedWith(compareBy<VaultFile> { it.relativePath.lowercase() }.thenBy { it.displayName })
     }
 
-    override suspend fun readMarkdown(documentId: String): VaultNote = withContext(ioDispatcher) {
+    override suspend fun readMarkdown(file: VaultFile): VaultNote = withContext(ioDispatcher) {
         val tree = selectedTree(write = false)
-        requireSafeDocumentId(documentId)
-        val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
+        requireSafeDocumentId(file.documentId)
+        val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
         val metadata = queryMetadata(documentUri)
             ?: throw VaultStorageException("This note is no longer available in the selected vault.")
         if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be opened.")
@@ -86,8 +86,7 @@ class AndroidVaultRepository(
         }
         VaultNote(
             file = VaultFile(
-                documentId, metadata.name,
-                listMarkdownFiles().firstOrNull { it.documentId == documentId }?.relativePath ?: metadata.name,
+                file.documentId, metadata.name, file.relativePath,
                 metadata.size, metadata.modified, metadata.writable
             ),
             content = text
