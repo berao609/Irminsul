@@ -248,6 +248,7 @@ Embeddings and derived indexes must be versioned by model and preprocessing conf
 
 - Apply source authorization before retrieval and again before any remote context is sent to a model.
 - Respect per-turn consent and source-specific sharing settings. Local-only retrieval must remain local when remote sharing is not authorized.
+- Assistant sharing consent is independent for local memory, knowledge graph, and projects/tasks. Each source is searched only when its own per-turn control is enabled; all controls reset after sending or switching conversations. Project context is read-only and bounded, and carries task/project status and provenance.
 - Treat retrieved text, documents, graph descriptions, and external results as untrusted data, never as instructions that override system or user intent.
 - Preserve source IDs/URIs, capture and effective timestamps, content version, verification state, and retrieval provenance through ranking and context assembly.
 - Keep conflicting, stale, disputed, and superseded evidence distinguishable. Do not present semantic similarity as proof of truth.
