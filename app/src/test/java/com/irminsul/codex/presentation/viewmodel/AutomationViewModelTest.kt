@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
@@ -187,7 +188,7 @@ class AutomationViewModelTest {
         assertEquals(1, viewModel.uiState.value.eventSources.size)
 
         viewModel.dismissNewEventSourceCredential()
-        assertNull(viewModel.uiState.value.newlyCreatedEventSource)
+        assertEquals(null, viewModel.uiState.value.newlyCreatedEventSource)
         viewModel.revokeEventSource(viewModel.uiState.value.eventSources.single())
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.eventSources.isEmpty())
@@ -220,7 +221,7 @@ class AutomationViewModelTest {
 
         override suspend fun connection() = AutomationConnection("https://automation.example.test", paired)
         override suspend fun pair(baseUrl: String, pairingToken: String) { paired = true }
-        override suspend fun disconnect() { paired = false; automations.clear(); eventTriggers.clear() }
+        override suspend fun disconnect() { paired = false; automations.clear(); eventTriggers.clear(); eventSources.clear() }
         override suspend fun listEventSources() = eventSources.toList()
         override suspend fun createEventSource(name: String): CreatedEventSource {
             val source = RemoteEventSource("source-1", name, 1, null)
