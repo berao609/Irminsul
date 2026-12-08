@@ -8,6 +8,7 @@ import com.irminsul.codex.domain.document.DocumentRepository
 import com.irminsul.codex.domain.document.DocumentSearchResult
 import com.irminsul.codex.integration.security.DocumentCipher
 import com.irminsul.codex.domain.retrieval.RetrievalTextMatcher
+import com.irminsul.codex.domain.retrieval.RetrievalQuery
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -37,7 +38,7 @@ class RoomDocumentRepository(
     override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> =
         withContext(ioDispatcher) {
             require(limit in 1..DocumentRepository.MAX_RESULT_LIMIT)
-            val terms = RetrievalTextMatcher.terms(query, limit = DocumentRepository.MAX_QUERY_LENGTH)
+            val terms = RetrievalTextMatcher.terms(query.take(RetrievalQuery.MAX_QUERY_LENGTH), limit = 12)
             if (terms.isEmpty()) return@withContext emptyList()
 
             // Search a larger, explicit recent window than the UI page size. The
