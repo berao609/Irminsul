@@ -32,8 +32,11 @@ class AndroidVaultRepository(
         val uri = Uri.parse(raw)
         val read = hasPersistedPermission(uri, write = false)
         val write = hasPersistedPermission(uri, write = true)
-        val name = queryDisplayName(uri) ?: "Selected vault"
-        VaultLocation(raw, name, read, write)
+        val rootId = DocumentsContract.getTreeDocumentId(uri)
+        val rootUri = DocumentsContract.buildDocumentUriUsingTree(uri, rootId)
+        val name = queryDisplayName(rootUri) ?: "Selected vault"
+        val canCreate = queryMetadata(rootUri)?.canCreate == true
+        VaultLocation(raw, name, read, write && canCreate)
     }
 
     override suspend fun selectVault(treeUri: String) = withContext(ioDispatcher) {
@@ -41,7 +44,8 @@ class AndroidVaultRepository(
         if (!hasPersistedPermission(uri, write = false)) {
             throw VaultStorageException("Folder access is not available. Select the vault folder again.")
         }
-        val name = queryDisplayName(uri)
+        val rootUri = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
+        val name = queryDisplayName(rootUri)
             ?: throw VaultStorageException("The selected folder is unavailable.")
         if (!preferences.edit().putString(KEY_TREE_URI, uri.toString()).commit()) {
             throw VaultStorageException("The selected vault could not be saved.")
@@ -81,7 +85,11 @@ class AndroidVaultRepository(
             throw VaultStorageException("This note is not valid UTF-8. Its original file was not changed.")
         }
         VaultNote(
-            file = VaultFile(documentId, metadata.name, metadata.name, metadata.size, metadata.modified, metadata.writable),
+            file = VaultFile(
+                documentId, metadata.name,
+                listMarkdownFiles().firstOrNull { it.documentId == documentId }?.relativePath ?: metadata.name,
+                metadata.size, metadata.modified, metadata.writable
+            ),
             content = text
         )
     }
@@ -170,7 +178,8 @@ class AndroidVaultRepository(
                             id, name, mime == Document.MIME_TYPE_DIR,
                             if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else null,
                             if (modifiedIndex >= 0 && !cursor.isNull(modifiedIndex)) cursor.getLong(modifiedIndex) else null,
-                            flags and Document.FLAG_SUPPORTS_WRITE != 0
+                            flags and Document.FLAG_SUPPORTS_WRITE != 0,
+                            flags and Document.FLAG_DIR_SUPPORTS_CREATE != 0
                         )
                     )
                 }
@@ -196,7 +205,8 @@ class AndroidVaultRepository(
                 id, name, mime == Document.MIME_TYPE_DIR,
                 if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else null,
                 if (modifiedIndex >= 0 && !cursor.isNull(modifiedIndex)) cursor.getLong(modifiedIndex) else null,
-                flags and Document.FLAG_SUPPORTS_WRITE != 0
+                flags and Document.FLAG_SUPPORTS_WRITE != 0,
+                flags and Document.FLAG_DIR_SUPPORTS_CREATE != 0
             )
         }
     }
@@ -245,7 +255,7 @@ class AndroidVaultRepository(
 
     private data class Child(
         val id: String, val name: String, val directory: Boolean,
-        val size: Long?, val modified: Long?, val writable: Boolean
+        val size: Long?, val modified: Long?, val writable: Boolean, val canCreate: Boolean = false
     )
 
     companion object {
