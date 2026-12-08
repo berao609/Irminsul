@@ -50,7 +50,7 @@ fun DocumentScreen(
                     android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
-            viewModel.import(uri.toString())
+            viewModel.importDocument(uri.toString())
         }
     }
 
