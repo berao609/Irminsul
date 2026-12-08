@@ -108,7 +108,7 @@ class DocumentImportServiceTest {
 
     private class FakeDocumentRepository : DocumentRepository {
         val imported = mutableListOf<DocumentRecord>()
-        override suspend fun import(document: DocumentRecord) { imported += document }
+        override suspend fun save(document: DocumentRecord) { imported += document }
         override suspend fun get(id: String): DocumentRecord? = imported.firstOrNull { it.id == id }
         override suspend fun recent(limit: Int): List<DocumentRecord> = imported.take(limit)
         override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> = emptyList()
