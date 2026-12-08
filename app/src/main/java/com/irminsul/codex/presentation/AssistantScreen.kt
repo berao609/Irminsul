@@ -1,6 +1,5 @@
 package com.irminsul.codex.presentation
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -202,9 +201,12 @@ fun AssistantScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(enabled = !state.isSending) {
-                    viewModel.setIncludeRelevantConversations(!state.includeRelevantConversations)
-                }
+                .toggleable(
+                    value = state.includeRelevantConversations,
+                    enabled = !state.isSending,
+                    role = Role.Checkbox,
+                    onValueChange = viewModel::setIncludeRelevantConversations
+                )
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
