@@ -103,4 +103,27 @@ fun interface AssistantConversationService {
         confirmationProvider
     )
 
+    /** Folder-backed vault sharing is independent from imported-document sharing. */
+    suspend fun sendWithConfirmation(
+        messages: List<AssistantConversationMessage>,
+        includeRelevantLocalMemory: Boolean,
+        includeRelevantKnowledge: Boolean,
+        includeRelevantProjects: Boolean,
+        includeRelevantDocuments: Boolean,
+        includeRelevantConversations: Boolean,
+        includeRelevantVault: Boolean,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
+    ): AssistantConversationResult = sendWithConfirmation(
+        messages,
+        includeRelevantLocalMemory,
+        includeRelevantKnowledge,
+        includeRelevantProjects,
+        includeRelevantDocuments,
+        includeRelevantConversations,
+        confirmationProvider
+    )
+
 }

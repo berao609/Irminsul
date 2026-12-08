@@ -253,6 +253,26 @@ fun AssistantScreen(
             }
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth().toggleable(
+                value = state.includeRelevantVault,
+                enabled = !state.isSending,
+                role = Role.Checkbox,
+                onValueChange = viewModel::setIncludeRelevantVault
+            ).padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(checked = state.includeRelevantVault, onCheckedChange = null, enabled = !state.isSending)
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Allow selected Markdown vault access for this turn", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Searches up to 100 notes and 8 MiB of source text. Shares matching excerpts, relative paths, and source revisions with your selected provider for this turn only. This is separate from imported documents.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
         if (state.messages.isEmpty()) {
             Card(
                 modifier = Modifier.weight(1f).fillMaxWidth(),

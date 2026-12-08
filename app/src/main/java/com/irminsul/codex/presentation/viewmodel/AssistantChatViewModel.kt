@@ -33,6 +33,7 @@ data class AssistantChatUiState(
     val includeRelevantProjects: Boolean = false,
     val includeRelevantDocuments: Boolean = false,
     val includeRelevantConversations: Boolean = false,
+    val includeRelevantVault: Boolean = false,
     val isSending: Boolean = false,
     val error: String? = null,
     val conversationId: String? = null,
@@ -92,6 +93,10 @@ class AssistantChatViewModel(
         _uiState.update { it.copy(includeRelevantConversations = enabled) }
     }
 
+    fun setIncludeRelevantVault(enabled: Boolean) {
+        _uiState.update { it.copy(includeRelevantVault = enabled) }
+    }
+
     fun refreshConversations() {
         val repository = conversationRepository ?: return
         viewModelScope.launch {
@@ -120,6 +125,7 @@ class AssistantChatViewModel(
                 includeRelevantProjects = false,
                 includeRelevantDocuments = false,
                 includeRelevantConversations = false,
+                includeRelevantVault = false,
                 error = null,
                 conversationId = null
             )
@@ -160,6 +166,8 @@ class AssistantChatViewModel(
                         includeRelevantKnowledge = false,
                         includeRelevantProjects = false,
                         includeRelevantDocuments = false,
+                        includeRelevantConversations = false,
+                        includeRelevantVault = false,
                         draft = "",
                         error = null
                     )
@@ -211,6 +219,7 @@ class AssistantChatViewModel(
                 includeRelevantProjects = false,
                 includeRelevantDocuments = false,
                 includeRelevantConversations = false,
+                includeRelevantVault = false,
                 isSending = true,
                 error = null
             )
@@ -245,6 +254,7 @@ class AssistantChatViewModel(
                     current.includeRelevantProjects,
                     current.includeRelevantDocuments,
                     current.includeRelevantConversations,
+                    current.includeRelevantVault,
                     ::awaitToolConfirmation
                 )) {
                     is AssistantConversationResult.Failure -> {

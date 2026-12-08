@@ -11,6 +11,7 @@ enum class AssistantContextSection {
     KNOWLEDGE,
     PROJECTS,
     DOCUMENTS,
+    VAULT,
     CONVERSATIONS,
     TASKS,
     DECISIONS,
@@ -33,6 +34,7 @@ enum class AssistantContextSourceKind {
     KNOWLEDGE_GRAPH,
     PROJECT_STORE,
     LOCAL_DOCUMENTS,
+    LOCAL_VAULT,
     CONVERSATION_STORE,
     EXTERNAL_INTEGRATION,
     NONE
