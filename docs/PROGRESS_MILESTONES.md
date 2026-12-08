@@ -165,3 +165,14 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Security and behavior:** Device credentials continue to use the existing Keystore-backed store and HTTPS-only transport. Trigger prompts are bounded by the backend's 8,000-character limit. Event payloads are untrusted context and must not be interpreted as instructions. Deleting a trigger confirms the action and informs the user that queued runs will be cancelled while history remains. No Android background event polling or automatic project/task data sharing is introduced.
 
 **Acceptance:** Repository tests cover authenticated trigger create/list/update/delete serialization and parsing. ViewModel tests cover consent, instruction snapshotting, invalid event types/JSON, and trigger lifecycle. Android Lint, unit tests, instrumentation where required, Debug APK packaging/signature verification, and CodeQL must pass. Physical-device UI acceptance remains separate.
+
+
+## Milestone 10 — Scoped event-source credentials
+
+**Status:** Implementation in progress on `feature/scoped-event-source-credentials`; backend tests, Android build, and CodeQL pending.
+
+**Batch scope:** Add separately provisioned credentials for external event publishers. A paired device can create, list, and revoke up to 25 active named sources. Each source receives a cryptographically random token shown only once; only its SHA-256 hash is stored. Each source is restricted to an explicit allowlist of 1–20 unique event types. The token authenticates exclusively to event ingestion and cannot access device APIs, triggers, schedules, or run history. Source credentials are bound to their parent device and are automatically revoked when that device disconnects. Event IDs are deduplicated within the source identity, preventing unrelated publishers from colliding on identical IDs.
+
+**Android:** Native Agents workspace supports source creation with explicit event-type allowlists, status listing, revocation, and a one-time copy dialog. The raw token is transient in ViewModel state and is not persisted. External publishers must use the `X-Event-Source-Token` header. Existing paired-device event ingestion remains compatible for app-owned publishers.
+
+**Acceptance:** Backend tests cover token hashing, source isolation, per-source idempotency, ownership checks, active-source limits, and cascading device revocation. Android repository/ViewModel tests cover API parsing, one-time token handling, and revocation. Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL must pass. No vendor-specific integration or physical-device acceptance is claimed.

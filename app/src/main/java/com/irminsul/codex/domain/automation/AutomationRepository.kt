@@ -21,12 +21,21 @@ data class RemoteEventTrigger(
     val updatedAtEpochSeconds: Long
 )
 
+data class RemoteEventSource(
+    val id: String, val name: String, val eventTypes: List<String>,
+    val createdAtEpochSeconds: Long, val revokedAtEpochSeconds: Long?
+)
+data class CreatedEventSource(val source: RemoteEventSource, val accessToken: String)
+
 data class AutomationConnection(val baseUrl: String?, val paired: Boolean)
 
 interface AutomationRepository {
     suspend fun connection(): AutomationConnection
     suspend fun pair(baseUrl: String, pairingToken: String)
     suspend fun disconnect()
+    suspend fun listEventSources(): List<RemoteEventSource>
+    suspend fun createEventSource(name: String, eventTypes: List<String>): CreatedEventSource
+    suspend fun revokeEventSource(id: String)
     suspend fun listEventTriggers(): List<RemoteEventTrigger>
     suspend fun createEventTrigger(
         name: String, agentId: String, prompt: String, eventType: String,

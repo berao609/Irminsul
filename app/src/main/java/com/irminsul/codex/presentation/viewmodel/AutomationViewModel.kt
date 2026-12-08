@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.agent.AgentProfile
 import com.irminsul.codex.domain.automation.AutomationConnection
 import com.irminsul.codex.domain.automation.AutomationRepository
+import com.irminsul.codex.domain.automation.RemoteEventSource
+import com.irminsul.codex.domain.automation.CreatedEventSource
 import com.irminsul.codex.domain.automation.RemoteAutomation
 import com.irminsul.codex.domain.automation.RemoteAutomationRun
 import com.irminsul.codex.domain.automation.RemoteEventTrigger
@@ -21,6 +23,8 @@ data class AutomationUiState(
     val connection: AutomationConnection = AutomationConnection(null, false),
     val automations: List<RemoteAutomation> = emptyList(),
     val eventTriggers: List<RemoteEventTrigger> = emptyList(),
+    val eventSources: List<RemoteEventSource> = emptyList(),
+    val newlyCreatedEventSource: CreatedEventSource? = null,
     val runs: List<RemoteAutomationRun> = emptyList(),
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
@@ -42,8 +46,9 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
                 _uiState.update { it.copy(connection = connection) }
                 val automations = if (connection.paired) repository.listAutomations() else emptyList()
                 val eventTriggers = if (connection.paired) repository.listEventTriggers() else emptyList()
+                val eventSources = if (connection.paired) repository.listEventSources() else emptyList()
                 val runs = if (connection.paired) repository.listRuns() else emptyList()
-                _uiState.update { it.copy(connection = connection, automations = automations, eventTriggers = eventTriggers, runs = runs, isLoading = false) }
+                _uiState.update { it.copy(connection = connection, automations = automations, eventTriggers = eventTriggers, eventSources = eventSources, runs = runs, isLoading = false) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -157,6 +162,35 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
         }
     }
 
+    fun createEventSource(name: String, eventTypesText: String): Boolean {
+        val cleanName = name.trim()
+        val eventTypes = eventTypesText.split(",").map(String::trim).filter(String::isNotEmpty)
+        if (cleanName.isBlank() || cleanName.length > 80 || eventTypes.isEmpty() ||
+            eventTypes.size > 20 || eventTypes.distinct().size != eventTypes.size ||
+            eventTypes.any { !it.matches(Regex("[a-z][a-z0-9_.-]{0,79}")) }) {
+            _uiState.update { it.copy(error = "Enter 1–20 unique lowercase event types, separated by commas.", message = null) }
+            return false
+        }
+        return mutate("Event source credential created. Copy it now; it cannot be shown again.") {
+            val created = repository.createEventSource(cleanName, eventTypes)
+            _uiState.update {
+                it.copy(
+                    eventSources = listOf(created.source) + it.eventSources,
+                    newlyCreatedEventSource = created
+                )
+            }
+        }
+    }
+
+    fun dismissNewEventSourceCredential() {
+        _uiState.update { it.copy(newlyCreatedEventSource = null) }
+    }
+
+    fun revokeEventSource(item: RemoteEventSource) = mutate("Event source revoked.") {
+        repository.revokeEventSource(item.id)
+        reload()
+    }
+
     fun updateEventTrigger(item: RemoteEventTrigger) = mutate("Event trigger updated on the automation service.") {
         require(item.name.isNotBlank() && item.prompt.isNotBlank() &&
             item.eventType.matches(Regex("[a-z][a-z0-9_.-]{0,79}")))
@@ -248,8 +282,15 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
         _uiState.update { it.copy(connection = connection) }
         val automations = if (connection.paired) repository.listAutomations() else emptyList()
         val eventTriggers = if (connection.paired) repository.listEventTriggers() else emptyList()
+        val eventSources = if (connection.paired) repository.listEventSources() else emptyList()
         val runs = if (connection.paired) repository.listRuns() else emptyList()
-        _uiState.update { it.copy(connection = connection, automations = automations, eventTriggers = eventTriggers, runs = runs) }
+        _uiState.update {
+            it.copy(
+                connection = connection, automations = automations,
+                eventTriggers = eventTriggers, eventSources = eventSources, runs = runs,
+                newlyCreatedEventSource = if (connection.paired) it.newlyCreatedEventSource else null
+            )
+        }
     }
 
     private companion object { const val MAX_REMOTE_PROMPT_CHARS = 8_000 }

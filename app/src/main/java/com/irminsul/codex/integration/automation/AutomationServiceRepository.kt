@@ -2,6 +2,8 @@ package com.irminsul.codex.integration.automation
 
 import com.irminsul.codex.domain.automation.AutomationConnection
 import com.irminsul.codex.domain.automation.AutomationRepository
+import com.irminsul.codex.domain.automation.RemoteEventSource
+import com.irminsul.codex.domain.automation.CreatedEventSource
 import com.irminsul.codex.domain.automation.RemoteAutomation
 import com.irminsul.codex.domain.automation.RemoteAutomationRun
 import com.irminsul.codex.domain.automation.RemoteEventTrigger
@@ -76,6 +78,27 @@ class AutomationServiceRepository(
         execute(Request.Builder().url(validateBaseUrl(url) + "/v1/devices/me")
             .header("Authorization", "Bearer " + token).delete().build())
         store.clear()
+    }
+
+    override suspend fun listEventSources() = withContext(Dispatchers.IO) {
+        executeArray(authenticated("/v1/event-sources")).toEventSources()
+    }
+
+    override suspend fun createEventSource(name: String, eventTypes: List<String>) = withContext(Dispatchers.IO) {
+        require(name.trim().isNotEmpty() && name.trim().length <= 80)
+        require(eventTypes.isNotEmpty() && eventTypes.size <= 20)
+        val response = execute(authenticated("/v1/event-sources", jsonObject(
+            "name" to name.trim(), "event_types" to JSONArray(eventTypes)
+        ), "POST"))
+        val source = eventSource(response)
+        val token = response.getString("access_token")
+        require(token.isNotBlank()) { "The service returned an invalid event-source credential." }
+        CreatedEventSource(source, token)
+    }
+
+    override suspend fun revokeEventSource(id: String) = withContext(Dispatchers.IO) {
+        execute(authenticated("/v1/event-sources/" + path(id), method = "DELETE"))
+        Unit
     }
 
     override suspend fun listEventTriggers() = withContext(Dispatchers.IO) {
@@ -216,6 +239,19 @@ class AutomationServiceRepository(
 
     private fun JSONArray.toRuns(): List<RemoteAutomationRun> =
         (0 until length()).map { index -> run(getJSONObject(index)) }
+
+    private fun JSONArray.toEventSources(): List<RemoteEventSource> =
+        (0 until length()).map { index -> eventSource(getJSONObject(index)) }
+
+    private fun eventSource(json: JSONObject) = RemoteEventSource(
+        id = json.getString("id"),
+        name = json.getString("name"),
+        eventTypes = json.getJSONArray("event_types").let { values ->
+            (0 until values.length()).map(values::getString)
+        },
+        createdAtEpochSeconds = json.getLong("created_at"),
+        revokedAtEpochSeconds = if (json.isNull("revoked_at")) null else json.getLong("revoked_at")
+    )
 
     private fun JSONArray.toEventTriggers(): List<RemoteEventTrigger> =
         (0 until length()).map { index -> eventTrigger(getJSONObject(index)) }
