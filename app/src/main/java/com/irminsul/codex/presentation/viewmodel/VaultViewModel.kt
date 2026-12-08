@@ -5,9 +5,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultLocation
+import com.irminsul.codex.domain.vault.VaultLinkIndex
+import com.irminsul.codex.domain.vault.VaultLinkResolver
 import com.irminsul.codex.domain.vault.VaultMarkdownDocument
 import com.irminsul.codex.domain.vault.VaultMarkdownParser
-import com.irminsul.codex.domain.vault.VaultNote
 import com.irminsul.codex.domain.vault.VaultRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,8 +20,9 @@ import kotlinx.coroutines.launch
 data class VaultUiState(
     val vault: VaultLocation? = null,
     val files: List<VaultFile> = emptyList(),
-    val selectedNote: VaultNote? = null,
+    val selectedNote: com.irminsul.codex.domain.vault.VaultNote? = null,
     val selectedDocument: VaultMarkdownDocument? = null,
+    val linkIndex: VaultLinkIndex? = null,
     val isLoading: Boolean = false,
     val isCreating: Boolean = false,
     val isSaving: Boolean = false,
@@ -49,7 +51,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     }
 
     fun selectVault(treeUri: String) {
-        _uiState.update { it.copy(isLoading = true, error = null, message = null, selectedNote = null, selectedDocument = null) }
+        _uiState.update { it.copy(isLoading = true, error = null, message = null, selectedNote = null, selectedDocument = null, linkIndex = null) }
         viewModelScope.launch {
             try {
                 repository.selectVault(treeUri)
@@ -69,7 +71,27 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
             try {
                 val note = repository.readMarkdown(file)
                 val document = VaultMarkdownParser.parse(note.content, note.file.displayName)
-                _uiState.update { it.copy(selectedNote = note, selectedDocument = document, error = null, message = null) }
+                val documents = linkedMapOf(file.documentId to document)
+                var budget = note.content.toByteArray(Charsets.UTF_8).size
+                var indexed = 1
+                // Bound backlink discovery to 100 notes and 8 MiB of source text.
+                for (candidate in _uiState.value.files) {
+                    if (candidate.documentId == file.documentId || indexed >= MAX_INDEXED_NOTES) continue
+                    val size = candidate.sizeBytes ?: continue
+                    if (size < 0 || size > MAX_INDEXED_NOTE_BYTES || budget + size > MAX_INDEX_BYTES) continue
+                    try {
+                        val related = repository.readMarkdown(candidate)
+                        val actualSize = related.content.toByteArray(Charsets.UTF_8).size
+                        if (budget + actualSize > MAX_INDEX_BYTES) continue
+                        documents[candidate.documentId] = VaultMarkdownParser.parse(related.content, related.file.displayName)
+                        budget += actualSize
+                        indexed++
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { /* An unavailable note does not block opening the selected note. */ }
+                }
+                val index = VaultLinkResolver.build(_uiState.value.files, documents, file)
+                _uiState.update { it.copy(selectedNote = note, selectedDocument = document,
+                    linkIndex = index, error = null, message = null) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 _uiState.update { it.copy(error = error.message ?: "Could not open this note.") }
@@ -78,7 +100,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     }
 
     fun closeNote() {
-        _uiState.update { it.copy(selectedNote = null, selectedDocument = null, error = null, message = null) }
+        _uiState.update { it.copy(selectedNote = null, selectedDocument = null, linkIndex = null, error = null, message = null) }
     }
 
     fun saveNote(content: String) {
@@ -91,8 +113,9 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 val files = repository.listMarkdownFiles()
                 _uiState.update { it.copy(selectedNote = updated,
                     selectedDocument = VaultMarkdownParser.parse(updated.content, updated.file.displayName),
-                    files = files, isSaving = false,
-                    message = "Saved " + updated.file.displayName + " to the selected vault.") }
+                    linkIndex = null, files = files, isSaving = false,
+                    message = "Saved " + updated.file.displayName + ".") }
+                openNote(updated.file)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 _uiState.update { it.copy(isSaving = false, error = error.message ?: "Could not save this note.") }
@@ -100,9 +123,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         }
     }
 
-    fun reloadSelectedNote() {
-        _uiState.value.selectedNote?.file?.let(::openNote)
-    }
+    fun reloadSelectedNote() { _uiState.value.selectedNote?.file?.let(::openNote) }
 
     fun createNote(name: String) {
         if (_uiState.value.isCreating) return
@@ -112,7 +133,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 val file = repository.createMarkdown(name)
                 val files = repository.listMarkdownFiles()
                 _uiState.update { it.copy(files = files, isCreating = false, selectedNote = null,
-                    selectedDocument = null, message = "Created " + file.displayName + " in the selected vault.") }
+                    selectedDocument = null, linkIndex = null, message = "Created " + file.displayName + " in the selected vault.") }
                 openNote(file)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
@@ -127,5 +148,11 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
             require(modelClass.isAssignableFrom(VaultViewModel::class.java))
             return VaultViewModel(repository) as T
         }
+    }
+
+    private companion object {
+        const val MAX_INDEXED_NOTES = 100
+        const val MAX_INDEXED_NOTE_BYTES = 256 * 1024L
+        const val MAX_INDEX_BYTES = 8 * 1024 * 1024
     }
 }
