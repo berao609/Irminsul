@@ -80,11 +80,6 @@ class RoomDocumentRepository(
         Unit
     }
 
-    private fun tokenize(value: String): List<String> =
-        value.lowercase(Locale.ROOT)
-            .split(Regex("[^\\p{L}\\p{N}]+"))
-            .filter { it.length > 1 }
-    
     private companion object {
         const val TITLE_MATCH_BOOST = 0.15f
     }
