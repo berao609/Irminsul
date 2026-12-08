@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.irminsul.codex.domain.vault.VaultMarkdownParser
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 
 @Composable
@@ -58,6 +59,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
     if (note != null) {
         var isEditing by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
         var draft by remember(note.file.documentId, note.revision) { mutableStateOf(note.content) }
+        val metadata = remember(note.file.documentId, note.revision) { VaultMarkdownParser.parse(note.content) }
         Column(
             modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(IrminsulSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
@@ -74,6 +76,21 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                 }
             }
             Text(note.file.relativePath, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            metadata.frontmatter["title"]?.takeIf { it.isNotBlank() }?.let { title ->
+                Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            }
+            if (metadata.aliases.isNotEmpty()) {
+                Text("Aliases: ${metadata.aliases.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
+            }
+            if (metadata.tags.isNotEmpty()) {
+                Text("Tags: ${metadata.tags.joinToString(" · ") { "#$it" }}", style = MaterialTheme.typography.bodySmall)
+            }
+            if (metadata.links.isNotEmpty()) {
+                Text("Linked notes: ${metadata.links.joinToString(", ") { it.target }}", style = MaterialTheme.typography.bodySmall)
+            }
+            if (metadata.attachments.isNotEmpty()) {
+                Text("Attachments: ${metadata.attachments.joinToString(", ") { it.target }}", style = MaterialTheme.typography.bodySmall)
+            }
             Text(
                 if (isEditing) "Editing the original Markdown file · Changes are checked against the version you opened"
                 else if (note.file.isWritable && state.vault?.isWritable == true) "Original Markdown · Select Edit note to make changes"
