@@ -1,0 +1,24 @@
+package com.irminsul.codex.domain.vault
+
+/** A bounded, provider-backed attachment entry. The URI is opaque and valid only under the vault grant. */
+data class VaultAttachment(
+    val documentId: String,
+    val displayName: String,
+    val relativePath: String,
+    val sizeBytes: Long?,
+    val mimeType: String,
+    val contentUri: String
+)
+
+object VaultAttachmentPolicy {
+    private val mimeTypes = mapOf(
+        "png" to "image/png", "jpg" to "image/jpeg", "jpeg" to "image/jpeg",
+        "gif" to "image/gif", "webp" to "image/webp", "svg" to "image/svg+xml",
+        "pdf" to "application/pdf", "mp3" to "audio/mpeg", "m4a" to "audio/mp4",
+        "wav" to "audio/wav", "ogg" to "audio/ogg", "mp4" to "video/mp4",
+        "mov" to "video/quicktime", "webm" to "video/webm", "csv" to "text/csv",
+        "json" to "application/json"
+    )
+    fun mimeType(name: String): String? = mimeTypes[name.substringAfterLast('.', "").lowercase()]
+    fun isPreviewable(name: String): Boolean = mimeType(name) != null
+}
