@@ -829,6 +829,7 @@ class AssistantConversationServiceImpl(
         private const val ASSISTANT_DESTINATION = "assistant"
         private const val MEMORY_OWNER_ID = "local-memory"
         private const val KNOWLEDGE_OWNER_ID = "local-knowledge-graph"
+        private const val PROJECTS_OWNER_ID = "local-projects"
         private const val KNOWLEDGE_SCAN_LIMIT = 200
         private const val KNOWLEDGE_RESULT_LIMIT = 5
         private const val KNOWLEDGE_RELATIONSHIP_LIMIT = 20
