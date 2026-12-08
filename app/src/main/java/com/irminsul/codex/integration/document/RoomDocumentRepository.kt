@@ -17,7 +17,7 @@ class RoomDocumentRepository(
     private val cipher: DocumentCipher,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : DocumentRepository {
-    override suspend fun import(document: DocumentRecord) = withContext(ioDispatcher) {
+    override suspend fun save(document: DocumentRecord) = withContext(ioDispatcher) {
         dao.insert(DocumentEntity(
             id = document.id,
             importedAtEpochMillis = document.importedAtEpochMillis,
