@@ -6,6 +6,8 @@ import com.irminsul.codex.data.memory.AssistantMessageEntity
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.assistant.StoredAssistantConversation
 import com.irminsul.codex.domain.assistant.StoredAssistantConversationDetail
+import com.irminsul.codex.domain.assistant.StoredAssistantConversationMessage
+import com.irminsul.codex.domain.assistant.StoredAssistantMessageRole
 import com.irminsul.codex.domain.assistant.StoredAssistantMessage
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
 import com.irminsul.codex.integration.security.AssistantConversationCipher
@@ -162,6 +164,38 @@ class RoomAssistantConversationRepository(
         }
     }
 
+
+    override suspend fun recentMessages(limit: Int): List<StoredAssistantConversationMessage> =
+        withContext(ioDispatcher) {
+            require(limit in 1..MAX_RETRIEVAL_SCAN_LIMIT)
+            val rows = dao.getRecentMessages(limit)
+            val titles = mutableMapOf<String, String>()
+            rows.mapNotNull { row ->
+                val title = titles[row.conversationId] ?: run {
+                    val conversation = dao.getConversation(row.conversationId)
+                        ?: throw SecurityException("Conversation disappeared during retrieval.")
+                    val metadata = cipher.decryptConversation(
+                        conversation.id,
+                        conversation.encryptedMetadata
+                    )
+                    if (metadata.createdAtEpochMillis != conversation.createdAtEpochMillis) {
+                        throw SecurityException("Conversation metadata failed integrity validation.")
+                    }
+                    metadata.title.also { titles[row.conversationId] = it }
+                }
+                val message = cipher.decryptMessage(
+                    row.conversationId, row.id, row.sequence, row.encryptedPayload
+                )
+                if (message.createdAtEpochMillis != row.createdAtEpochMillis) {
+                    throw SecurityException("Conversation message metadata failed integrity validation.")
+                }
+                if (message.state != StoredAssistantMessageState.COMPLETE ||
+                    message.role == StoredAssistantMessageRole.TOOL_ACTIVITY
+                ) return@mapNotNull null
+                StoredAssistantConversationMessage(row.conversationId, title, message)
+            }
+        }
+
     override suspend fun get(conversationId: String): StoredAssistantConversationDetail? =
         withContext(ioDispatcher) { getDetail(conversationId) }
 
@@ -197,5 +231,6 @@ class RoomAssistantConversationRepository(
 
     companion object {
         const val MAX_TITLE_CHARS = 80
+        const val MAX_RETRIEVAL_SCAN_LIMIT = 200
     }
 }
