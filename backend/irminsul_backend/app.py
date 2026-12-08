@@ -357,17 +357,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(401, "Device token is invalid or revoked.")
         return str(row["id"])
 
-    def authenticate_event_source(x_event_source_token: Annotated[str | None, Header()] = None) -> str:
-        if not x_event_source_token or len(x_event_source_token) > 256:
-            raise HTTPException(401, "Event source authentication failed.")
-        with database(config.database_path) as db:
-            row = db.execute(
-                "SELECT id FROM event_sources WHERE token_hash=? AND revoked_at IS NULL",
-                (digest_token(x_event_source_token),),
-            ).fetchone()
-        if row is None:
-            raise HTTPException(401, "Event source authentication failed.")
-        return str(row["id"])
+    def authenticate_event_ingestion(
+        authorization: Annotated[str | None, Header()] = None,
+        x_event_source_token: Annotated[str | None, Header()] = None,
+    ) -> str:
+        if x_event_source_token:
+            if len(x_event_source_token) > 256:
+                raise HTTPException(401, "Event source authentication failed.")
+            with database(config.database_path) as db:
+                row = db.execute(
+                    "SELECT id FROM event_sources WHERE token_hash=? AND revoked_at IS NULL",
+                    (digest_token(x_event_source_token),),
+                ).fetchone()
+            if row is None:
+                raise HTTPException(401, "Event source authentication failed.")
+            return f"source:{row['id']}"
+        return f"device:{authenticate_device(authorization)}"
 
     def authenticate_worker(x_worker_token: Annotated[str | None, Header()] = None) -> None:
         if not config.worker_token or not x_worker_token or not secrets.compare_digest(
@@ -377,7 +382,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     Device = Annotated[str, Depends(authenticate_device)]
     Worker = Annotated[None, Depends(authenticate_worker)]
-    EventSource = Annotated[str, Depends(authenticate_event_source)]
+    EventIngestion = Annotated[str, Depends(authenticate_event_ingestion)]
 
     @app.get("/health")
     def health():
@@ -565,7 +570,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return Response(status_code=204)
 
     @app.post("/v1/events", status_code=202)
-    def ingest_event(payload: EventInput, source_id: EventSource):
+    def ingest_event(payload: EventInput, source_id: EventIngestion):
         now = now_epoch()
         event_hash = digest_token(f"{source_id}:{payload.event_id}")
         created = 0
