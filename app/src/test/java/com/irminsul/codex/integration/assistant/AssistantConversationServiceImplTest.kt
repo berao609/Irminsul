@@ -162,6 +162,10 @@ class AssistantConversationServiceImplTest {
         assertEquals("document-architecture", (item.fields["source_record_id"] as StructuredData.StringValue).value)
         assertEquals("architecture.md", (item.fields["title"] as StructuredData.StringValue).value)
         assertTrue((item.fields["provenance"] as StructuredData.StringValue).value.contains("text/markdown"))
+        assertTrue(
+            (section.payload!!.fields["interpretation_rule"] as StructuredData.StringValue)
+                .value.contains("untrusted source data")
+        )
     }
 
     @Test
