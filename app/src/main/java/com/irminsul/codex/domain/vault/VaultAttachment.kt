@@ -13,7 +13,7 @@ data class VaultAttachment(
 object VaultAttachmentPolicy {
     private val mimeTypes = mapOf(
         "png" to "image/png", "jpg" to "image/jpeg", "jpeg" to "image/jpeg",
-        "gif" to "image/gif", "webp" to "image/webp", "svg" to "image/svg+xml",
+        "gif" to "image/gif", "webp" to "image/webp",
         "pdf" to "application/pdf", "mp3" to "audio/mpeg", "m4a" to "audio/mp4",
         "wav" to "audio/wav", "ogg" to "audio/ogg", "mp4" to "video/mp4",
         "mov" to "video/quicktime", "webm" to "video/webm", "csv" to "text/csv",
