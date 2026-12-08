@@ -31,7 +31,7 @@ class VaultRetrievalProvider(
         candidates.forEach { file ->
             val size = file.sizeBytes ?: return@forEach
             if (size < 0L || size > MAX_NOTE_BYTES || scannedBytes + size > MAX_TOTAL_BYTES) return@forEach
-            val note = repository.readMarkdown(file)
+            val note = repository.readMarkdown(file, MAX_NOTE_BYTES)
             val actualBytes = note.content.toByteArray(Charsets.UTF_8).size.toLong()
             if (actualBytes > MAX_NOTE_BYTES || scannedBytes + actualBytes > MAX_TOTAL_BYTES) return@forEach
             scannedBytes += actualBytes
