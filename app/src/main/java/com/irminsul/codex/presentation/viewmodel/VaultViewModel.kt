@@ -67,7 +67,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     fun openNote(file: VaultFile) {
         viewModelScope.launch {
             try {
-                val note = repository.readMarkdown(file.documentId)
+                val note = repository.readMarkdown(file)
                 _uiState.update { it.copy(selectedNote = note, error = null) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
