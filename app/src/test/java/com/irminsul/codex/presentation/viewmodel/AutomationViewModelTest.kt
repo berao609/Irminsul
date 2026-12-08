@@ -132,7 +132,11 @@ class AutomationViewModelTest {
         advanceUntilIdle()
 
         assertFalse(viewModel.createEventTrigger(
-            agent(), "Invalid", "Project Completed", """{"metadata":{"x":1}}""",
+            agent(), "Invalid fields", "project.completed", """{"metadata":{"x":1}}""",
+            "Do work.", true
+        ))
+        assertFalse(viewModel.createEventTrigger(
+            agent(), "Invalid type", "Project Completed", "{}",
             "Do work.", true
         ))
         advanceUntilIdle()
