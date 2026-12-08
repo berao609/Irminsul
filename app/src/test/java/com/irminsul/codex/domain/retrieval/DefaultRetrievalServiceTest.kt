@@ -140,6 +140,7 @@ class DefaultRetrievalServiceTest {
             listOf(provider(RetrievalSource.MEMORY) { throw CancellationException("cancel") }),
             clock
         ).retrieve(query(setOf(RetrievalSource.MEMORY)))
+        Unit
     }
 
     @Test
