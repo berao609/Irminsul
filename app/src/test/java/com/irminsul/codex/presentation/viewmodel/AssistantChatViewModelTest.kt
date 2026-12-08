@@ -89,16 +89,32 @@ class AssistantChatViewModelTest {
     }
 
     @Test
+    fun documentConsentIsPassedSeparatelyAndResetAfterTheTurn() = runTest(dispatcher) {
+        viewModel.setIncludeRelevantDocuments(true)
+        viewModel.updateDraft("Find the project notes in my documents")
+        viewModel.send()
+        advanceUntilIdle()
+
+        assertTrue(service.lastIncludeDocuments)
+        assertFalse(service.lastIncludeMemory)
+        assertFalse(service.lastIncludeKnowledge)
+        assertFalse(service.lastIncludeProjects)
+        assertFalse(viewModel.uiState.value.includeRelevantDocuments)
+    }
+
+    @Test
     fun startingANewConversationClearsAllSourceConsents() = runTest(dispatcher) {
         viewModel.setIncludeRelevantLocalMemory(true)
         viewModel.setIncludeRelevantKnowledge(true)
         viewModel.setIncludeRelevantProjects(true)
+        viewModel.setIncludeRelevantDocuments(true)
 
         viewModel.startNewConversation()
 
         assertFalse(viewModel.uiState.value.includeRelevantLocalMemory)
         assertFalse(viewModel.uiState.value.includeRelevantKnowledge)
         assertFalse(viewModel.uiState.value.includeRelevantProjects)
+        assertFalse(viewModel.uiState.value.includeRelevantDocuments)
     }
 
     @Test
@@ -230,12 +246,36 @@ class AssistantChatViewModelTest {
         var lastIncludeMemory: Boolean = false
         var lastIncludeKnowledge: Boolean = false
         var lastIncludeProjects: Boolean = false
+        var lastIncludeDocuments: Boolean = false
         var result: AssistantConversationResult = AssistantConversationResult.Success(
             listOf(AssistantConversationMessage.Assistant("Hello. How can I help?"))
         )
         var confirmationCall: AssistantToolCall? = null
         var confirmationPreview: AssistantToolDispatchResult? = null
         var lastConfirmation: AssistantToolConfirmation? = null
+
+        override suspend fun sendWithConfirmation(
+            messages: List<AssistantConversationMessage>,
+            includeRelevantLocalMemory: Boolean,
+            includeRelevantKnowledge: Boolean,
+            includeRelevantProjects: Boolean,
+            includeRelevantDocuments: Boolean,
+            confirmationProvider: suspend (
+                call: AssistantToolCall,
+                preview: AssistantToolDispatchResult
+            ) -> AssistantToolConfirmation
+        ): AssistantConversationResult {
+            lastMessages = messages
+            lastIncludeMemory = includeRelevantLocalMemory
+            lastIncludeKnowledge = includeRelevantKnowledge
+            lastIncludeProjects = includeRelevantProjects
+            lastIncludeDocuments = includeRelevantDocuments
+            val call = confirmationCall
+            if (call != null) {
+                lastConfirmation = confirmationProvider(call, requireNotNull(confirmationPreview))
+            }
+            return result
+        }
 
         override suspend fun sendWithConfirmation(
             messages: List<AssistantConversationMessage>,
