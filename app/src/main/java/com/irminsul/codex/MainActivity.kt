@@ -28,6 +28,7 @@ import com.irminsul.codex.presentation.viewmodel.KnowledgeViewModel
 import com.irminsul.codex.presentation.viewmodel.ProjectViewModel
 import com.irminsul.codex.presentation.viewmodel.AgentViewModel
 import com.irminsul.codex.presentation.viewmodel.AutomationViewModel
+import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -60,6 +61,7 @@ class MainActivity : ComponentActivity() {
                 var agentViewModel by remember { mutableStateOf<AgentViewModel?>(null) }
                 var automationViewModel by remember { mutableStateOf<AutomationViewModel?>(null) }
                 var documentViewModel by remember { mutableStateOf<DocumentViewModel?>(null) }
+                var vaultViewModel by remember { mutableStateOf<VaultViewModel?>(null) }
                 var knowledgeViewModel by remember {
                     mutableStateOf<KnowledgeViewModel?>(null)
                 }
@@ -99,6 +101,10 @@ class MainActivity : ComponentActivity() {
                                 appContainer.documentFileStore
                             )
                         )[DocumentViewModel::class.java]
+                        vaultViewModel = ViewModelProvider(
+                            this@MainActivity,
+                            VaultViewModel.Factory(appContainer.vaultRepository)
+                        )[VaultViewModel::class.java]
                         knowledgeViewModel = ViewModelProvider(
                             this@MainActivity,
                             KnowledgeViewModel.Factory(appContainer.knowledgeGraphRepository)
@@ -141,10 +147,11 @@ class MainActivity : ComponentActivity() {
                 val currentAssistantChatViewModel = assistantChatViewModel
                 val currentKnowledgeViewModel = knowledgeViewModel
                 val currentDocumentViewModel = documentViewModel
+                val currentVaultViewModel = vaultViewModel
                 val currentProjectViewModel = projectViewModel
                 val currentAgentViewModel = agentViewModel
                 val currentAutomationViewModel = automationViewModel
-                if (currentSettingsViewModel == null || currentMemoryViewModel == null || currentAssistantChatViewModel == null || currentKnowledgeViewModel == null || currentDocumentViewModel == null || currentProjectViewModel == null || currentAgentViewModel == null || currentAutomationViewModel == null) {
+                if (currentSettingsViewModel == null || currentMemoryViewModel == null || currentAssistantChatViewModel == null || currentKnowledgeViewModel == null || currentDocumentViewModel == null || currentVaultViewModel == null || currentProjectViewModel == null || currentAgentViewModel == null || currentAutomationViewModel == null) {
                     IrminsulStartupScreen(error = startupError)
                 } else {
                     IrminsulScreen(
@@ -153,6 +160,7 @@ class MainActivity : ComponentActivity() {
                         assistantChatViewModel = currentAssistantChatViewModel,
                         knowledgeViewModel = currentKnowledgeViewModel,
                         documentViewModel = currentDocumentViewModel,
+                        vaultViewModel = currentVaultViewModel,
                         projectViewModel = currentProjectViewModel,
                         agentViewModel = currentAgentViewModel,
                         automationViewModel = currentAutomationViewModel
