@@ -58,7 +58,7 @@ object VaultMarkdownParser {
                     label = match.groupValues[1].trim().takeIf(String::isNotEmpty),
                     isEmbed = match.value.startsWith("!")
                 )
-                if (link.isEmbed || isAttachment(link.target)) attachments += link else links += link
+                if (isAttachment(link.target) || (link.isEmbed && !isMarkdownTarget(link.target))) attachments += link else links += link
             }
         }
 
