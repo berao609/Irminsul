@@ -1,5 +1,7 @@
 package com.irminsul.codex.domain.vault
 
+import com.irminsul.codex.domain.retrieval.RetrievalTextMatcher
+
 /** A live result tied to the exact provider-backed source revision that was read. */
 data class VaultSearchResult(
     val file: VaultFile,
@@ -14,12 +16,10 @@ data class VaultSearchCoverage(val indexedNotes: Int, val skippedNotes: Int, val
 
 /** Deterministic lexical search. It does not persist a plaintext index or send content remotely. */
 object VaultSearchEngine {
-    private val tokenPattern = Regex("[\\p{L}\\p{N}_-]+")
-
     fun search(query: String, files: List<VaultFile>, documents: Map<String, VaultMarkdownDocument>,
         notes: Map<String, VaultNote>, limit: Int = 50): List<VaultSearchResult> {
         require(limit in 1..100) { "Search result limit must be between 1 and 100." }
-        val terms = tokenPattern.findAll(query.lowercase(java.util.Locale.ROOT)).map { it.value }.distinct().take(8).toList()
+        val terms = RetrievalTextMatcher.terms(query, limit = 8)
         if (terms.isEmpty()) return emptyList()
         return files.mapNotNull { file ->
             val document = documents[file.documentId] ?: return@mapNotNull null
@@ -33,13 +33,13 @@ object VaultSearchEngine {
             val matched = linkedSetOf<String>()
             terms.forEach { term ->
                 val field = when {
-                    fields.getValue("title").contains(term, true) -> "title"
-                    fields.getValue("filename").contains(term, true) -> "filename"
-                    fields.getValue("aliases").contains(term, true) -> "aliases"
-                    fields.getValue("tags").contains(term, true) -> "tags"
-                    fields.getValue("headings").contains(term, true) -> "headings"
-                    fields.getValue("path").contains(term, true) -> "path"
-                    fields.getValue("content").contains(term, true) -> "content"
+                    RetrievalTextMatcher.matchesAll(fields.getValue("title"), listOf(term)) -> "title"
+                    RetrievalTextMatcher.matchesAll(fields.getValue("filename"), listOf(term)) -> "filename"
+                    RetrievalTextMatcher.matchesAll(fields.getValue("aliases"), listOf(term)) -> "aliases"
+                    RetrievalTextMatcher.matchesAll(fields.getValue("tags"), listOf(term)) -> "tags"
+                    RetrievalTextMatcher.matchesAll(fields.getValue("headings"), listOf(term)) -> "headings"
+                    RetrievalTextMatcher.matchesAll(fields.getValue("path"), listOf(term)) -> "path"
+                    RetrievalTextMatcher.matchesAll(fields.getValue("content"), listOf(term)) -> "content"
                     else -> null
                 }
                 if (field != null) {
@@ -57,10 +57,10 @@ object VaultSearchEngine {
             }
             if (score == 0) return@mapNotNull null
             val contentLine = note.content.lineSequence().firstOrNull { line ->
-                terms.any { it in line.lowercase(java.util.Locale.ROOT) }
+                terms.any { RetrievalTextMatcher.matchesAll(line, listOf(it)) }
             }
             val snippet = (contentLine ?: document.headings.firstOrNull { heading ->
-                terms.any { it in heading.lowercase(java.util.Locale.ROOT) }
+                terms.any { RetrievalTextMatcher.matchesAll(heading, listOf(it)) }
             } ?: document.title).trim().take(240)
             VaultSearchResult(file, document.title, snippet, matched.toList(), score, note.revision)
         }.sortedWith(compareByDescending<VaultSearchResult> { it.score }.thenBy { it.file.relativePath.lowercase() }).take(limit)
