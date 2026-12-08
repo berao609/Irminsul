@@ -253,7 +253,7 @@ class AndroidVaultRepository(
                 val uri = DocumentsContract.buildDocumentUriUsingTree(tree, child.id)
                 output += VaultAttachment(
                     child.id, child.name, path, child.size,
-                    resolver.getType(uri)?.takeIf { it in ALLOWED_ATTACHMENT_MIME_TYPES } ?: mime,
+                    runCatching { resolver.getType(uri) }.getOrNull()?.takeIf { it in ALLOWED_ATTACHMENT_MIME_TYPES } ?: mime,
                     uri.toString()
                 )
             }
@@ -389,7 +389,7 @@ class AndroidVaultRepository(
         private const val MAX_FILES = 500
         private const val MAX_ATTACHMENTS = 500
         private val ALLOWED_ATTACHMENT_MIME_TYPES = setOf(
-            "image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml",
+            "image/png", "image/jpeg", "image/gif", "image/webp",
             "application/pdf", "audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg",
             "video/mp4", "video/quicktime", "video/webm", "text/csv", "application/json"
         )
