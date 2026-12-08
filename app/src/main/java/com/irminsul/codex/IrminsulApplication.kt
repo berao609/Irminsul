@@ -29,6 +29,7 @@ import com.irminsul.codex.integration.security.AgentCipher
 import com.irminsul.codex.integration.retrieval.MemoryRetrievalProvider
 import com.irminsul.codex.integration.retrieval.KnowledgeGraphRetrievalProvider
 import com.irminsul.codex.integration.retrieval.ProjectRetrievalProvider
+import com.irminsul.codex.integration.retrieval.ConversationRetrievalProvider
 
 /**
  * Owns process-scoped dependencies. The database is created lazily and is not
@@ -57,7 +58,8 @@ class IrminsulApplication : Application() {
             listOf(
                 MemoryRetrievalProvider(memoryRepository),
                 KnowledgeGraphRetrievalProvider(knowledgeGraphRepository),
-                ProjectRetrievalProvider(projectRepository)
+                ProjectRetrievalProvider(projectRepository),
+                ConversationRetrievalProvider(assistantConversationRepository)
             )
         )
     }
