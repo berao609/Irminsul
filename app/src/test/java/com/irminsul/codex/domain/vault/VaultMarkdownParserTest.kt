@@ -56,6 +56,13 @@ Body"""
         assertTrue(links[1].isEmbed)
     }
 
+    @Test fun classifiesReferencedMediaAndDocumentsAsAttachments() {
+        val source = "![Map](Assets/map.webp)\\n[Guide](Docs/guide.pdf)\\n[[Notes/next]]\\n[Website](https://example.com)"
+        val parsed = VaultMarkdownParser.parse(source, "source.md")
+        assertEquals(listOf("Assets/map.webp", "Docs/guide.pdf"), parsed.attachments.map { it.target })
+        assertEquals(listOf("Notes/next"), parsed.links.filterNot { it in parsed.attachments }.map { it.target })
+    }
+
     @Test fun usesFirstHeadingThenFilenameAsTitleFallback() {
         assertEquals("Heading title", VaultMarkdownParser.parse("## Heading title", "note.md").title)
         assertEquals("plain-note", VaultMarkdownParser.parse("Body only", "plain-note.md").title)

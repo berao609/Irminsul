@@ -9,7 +9,11 @@ data class VaultMarkdownDocument(
     val headings: List<String>,
     val links: List<VaultMarkdownLink>,
     val hasFrontmatter: Boolean
-)
+) {
+    /** File references are derived from links; source Markdown is never rewritten. */
+    val attachments: List<VaultMarkdownLink>
+        get() = links.filter { VaultAttachmentPolicy.isPreviewable(it.target.substringBefore('?').substringBefore('#')) }
+}
 data class VaultMarkdownLink(
     val target: String, val heading: String? = null, val label: String? = null,
     val isEmbed: Boolean = false, val isWikiLink: Boolean = false

@@ -267,7 +267,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 19 — Bounded vault link resolution and backlinks
 
-**Status:** Implementation submitted in `feature/vault-link-resolution-backlinks`; Android build, tests, and CodeQL pending.
+**Status:** Complete. PR #71 squash-merged to `main` as `f618bfa0b45ccd74ea537ea6150911e51ff236a3`. All Android build and CodeQL checks passed on exact head `a4fdbbca99a6af5914442e8a83ca7a0575d0332f`.
 
 **Batch scope:** Resolve Markdown note links using exact normalized relative paths first, then unique filenames, parsed titles, and aliases. Distinguish resolved, missing, and ambiguous links. Calculate backlinks from notes in a bounded snapshot and show the results in the note view.
 
@@ -276,3 +276,16 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Preservation and safety:** Link resolution is derived from original Markdown and file metadata. It does not rewrite links, rename files, or modify frontmatter. Exact relative paths take precedence over ambiguous basename matches. External links remain excluded by the Markdown parser.
 
 **Acceptance:** Unit tests cover relative paths, parent-directory normalization, extensionless links, aliases, ambiguous filenames, and backlinks. Android lint, unit/instrumentation tests, Debug APK packaging, and CodeQL must pass on the exact PR head. Provider-specific link and attachment behavior remains subject to physical-device testing.
+
+
+## Milestone 20 — Bounded vault attachment discovery
+
+**Status:** Implementation submitted in `feature/vault-attachment-discovery`; Android build, lint, tests, and CodeQL pending.
+
+**Batch scope:** Extend the SAF vault adapter to discover a bounded inventory of common media and document attachments. Preserve provider document IDs, relative paths, MIME types, sizes, and opaque content URIs. Add a conservative Markdown attachment-reference classification and show the discovered inventory in the vault screen.
+
+**Opening boundary:** Eligible files may be handed to an installed external viewer with a read-only content URI grant. Irminsul does not copy, execute, or parse attachment contents in this batch. The allowlist includes common raster images, PDF, audio/video, CSV, and JSON; SVG, HTML, scripts, executables, archives, and unknown formats are excluded. Opening is disabled when size is unknown or exceeds 25 MiB. This is not an in-app preview renderer.
+
+**Resource limits:** Attachment discovery is bounded by the existing eight-level directory depth and 5,000 visited-document limit, with at most 500 attachments returned. The selected provider remains the source of truth; unavailable providers or revoked grants are surfaced through the existing vault error handling.
+
+**Acceptance:** Unit tests cover the attachment type allowlist and Markdown reference classification. Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL must pass on the exact PR head. External viewer availability and SAF content-URI behavior require physical-device testing and are not claimed from CI.
