@@ -210,6 +210,7 @@ class AssistantChatViewModel(
                 includeRelevantKnowledge = false,
                 includeRelevantProjects = false,
                 includeRelevantDocuments = false,
+                includeRelevantConversations = false,
                 isSending = true,
                 error = null
             )
