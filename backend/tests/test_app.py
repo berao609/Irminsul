@@ -474,3 +474,17 @@ def test_device_cannot_create_more_than_twenty_five_active_event_sources(client)
     assert client.delete(f"/v1/event-sources/{source['id']}").status_code == 204
     assert client.post("/v1/event-sources", json={"name": "Replacement", "event_types": ["project.completed"]}).status_code == 201
 
+
+
+def test_event_source_requires_unique_valid_event_type_allowlist(client):
+    empty = client.post("/v1/event-sources", json={"name": "Empty", "event_types": []})
+    duplicate = client.post("/v1/event-sources", json={
+        "name": "Duplicate", "event_types": ["project.completed", "project.completed"]
+    })
+    invalid = client.post("/v1/event-sources", json={
+        "name": "Invalid", "event_types": ["Project.Completed"]
+    })
+    oversized = client.post("/v1/event-sources", json={
+        "name": "Too many", "event_types": [f"event.type{index}" for index in range(21)]
+    })
+    assert [empty.status_code, duplicate.status_code, invalid.status_code, oversized.status_code] == [422, 422, 422, 422]
