@@ -121,6 +121,18 @@ class EventTriggerInput(BaseModel):
         return value
 
 
+class EventSourceInput(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+    @field_validator("name")
+    @classmethod
+    def required_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Event source name must not be blank.")
+        return value
+
+
 class EventInput(BaseModel):
     event_id: str = Field(min_length=1, max_length=128)
     event_type: str = Field(min_length=1, max_length=80)
@@ -201,6 +213,12 @@ def initialize(path: str) -> None:
                 id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE,
                 created_at INTEGER NOT NULL, revoked_at INTEGER
             );
+            CREATE TABLE IF NOT EXISTS event_sources (
+                id TEXT PRIMARY KEY, device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+                name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+                created_at INTEGER NOT NULL, revoked_at INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS index_event_sources_device ON event_sources(device_id,created_at);
             CREATE TABLE IF NOT EXISTS automations (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, agent_id TEXT NOT NULL,
                 prompt_ciphertext TEXT NOT NULL, interval_minutes INTEGER NOT NULL CHECK(interval_minutes >= 15),
@@ -339,6 +357,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(401, "Device token is invalid or revoked.")
         return str(row["id"])
 
+    def authenticate_event_source(x_event_source_token: Annotated[str | None, Header()] = None) -> str:
+        if not x_event_source_token or len(x_event_source_token) > 256:
+            raise HTTPException(401, "Event source authentication failed.")
+        with database(config.database_path) as db:
+            row = db.execute(
+                "SELECT id FROM event_sources WHERE token_hash=? AND revoked_at IS NULL",
+                (digest_token(x_event_source_token),),
+            ).fetchone()
+        if row is None:
+            raise HTTPException(401, "Event source authentication failed.")
+        return str(row["id"])
+
     def authenticate_worker(x_worker_token: Annotated[str | None, Header()] = None) -> None:
         if not config.worker_token or not x_worker_token or not secrets.compare_digest(
             config.worker_token, x_worker_token
@@ -347,6 +377,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     Device = Annotated[str, Depends(authenticate_device)]
     Worker = Annotated[None, Depends(authenticate_worker)]
+    EventSource = Annotated[str, Depends(authenticate_event_source)]
 
     @app.get("/health")
     def health():
@@ -496,10 +527,47 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             db.commit()
         return Response(status_code=204)
 
-    @app.post("/v1/events", status_code=202)
-    def ingest_event(payload: EventInput, _: Device):
+    @app.get("/v1/event-sources")
+    def list_event_sources(device_id: Device):
+        with database(config.database_path) as db:
+            rows = db.execute(
+                "SELECT id,name,created_at,revoked_at FROM event_sources WHERE device_id=? ORDER BY created_at DESC,id",
+                (device_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    @app.post("/v1/event-sources", status_code=201)
+    def create_event_source(payload: EventSourceInput, device_id: Device):
+        identifier = str(uuid.uuid4())
+        token = secrets.token_urlsafe(48)
         now = now_epoch()
-        event_hash = digest_token(payload.event_id)
+        with database(config.database_path) as db:
+            db.execute(
+                "INSERT INTO event_sources(id,device_id,name,token_hash,created_at) VALUES(?,?,?,?,?)",
+                (identifier, device_id, payload.name, digest_token(token), now),
+            )
+            row = db.execute(
+                "SELECT id,name,created_at,revoked_at FROM event_sources WHERE id=?",
+                (identifier,),
+            ).fetchone()
+        # The raw source credential is returned exactly once and is never retrievable.
+        return {**dict(row), "access_token": token}
+
+    @app.delete("/v1/event-sources/{source_id}", status_code=204)
+    def revoke_event_source(source_id: str, device_id: Device):
+        with database(config.database_path) as db:
+            cursor = db.execute(
+                "UPDATE event_sources SET revoked_at=? WHERE id=? AND device_id=? AND revoked_at IS NULL",
+                (now_epoch(), source_id, device_id),
+            )
+            if cursor.rowcount != 1:
+                raise HTTPException(404, "Event source not found.")
+        return Response(status_code=204)
+
+    @app.post("/v1/events", status_code=202)
+    def ingest_event(payload: EventInput, source_id: EventSource):
+        now = now_epoch()
+        event_hash = digest_token(f"{source_id}:{payload.event_id}")
         created = 0
         with database(config.database_path) as db:
             db.execute("BEGIN IMMEDIATE")
