@@ -24,7 +24,7 @@ class VaultRetrievalProvider(
     override val source = RetrievalSource.VAULT
 
     override suspend fun retrieve(query: RetrievalQuery): List<RetrievalEvidence> = withContext(Dispatchers.Default) {
-        val location = repository.currentVault() ?: return emptyList()
+        val location = repository.currentVault() ?: return@withContext emptyList()
         require(location.isAvailable) { "The selected vault is not available." }
         val candidates = repository.listMarkdownFiles().take(MAX_CANDIDATE_NOTES)
         val notes = linkedMapOf<String, VaultNote>()
@@ -42,18 +42,19 @@ class VaultRetrievalProvider(
             documents[file.documentId] = VaultMarkdownParser.parse(note.content, file.displayName)
         }
 
-        return VaultSearchEngine.search(
+        VaultSearchEngine.search(
             query = query.text,
             files = candidates.filter { it.documentId in notes },
             documents = documents,
             notes = notes,
             limit = minOf(query.limit, MAX_RESULTS)
         ).map { result ->
+            val sourceRecordId = VaultContentRevision.from(result.file.documentId.toByteArray(Charsets.UTF_8))
             val modified = result.file.lastModifiedMillis?.takeIf { it >= 0L }?.let(Instant::ofEpochMilli)
             RetrievalEvidence(
-                id = "vault:${result.file.documentId}",
+                id = "vault:$sourceRecordId",
                 source = source,
-                sourceRecordId = result.file.documentId,
+                sourceRecordId = sourceRecordId,
                 title = result.title,
                 excerpt = result.snippet,
                 method = RetrievalMethod.LEXICAL,
