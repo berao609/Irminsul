@@ -179,10 +179,11 @@ class AutomationViewModelTest {
         viewModel.pair("https://automation.example.test", "pairing-secret")
         advanceUntilIdle()
 
-        assertTrue(viewModel.createEventSource("Issue tracker"))
+        assertTrue(viewModel.createEventSource("Issue tracker", "project.completed, project.archived"))
         advanceUntilIdle()
         val created = viewModel.uiState.value.newlyCreatedEventSource!!
         assertEquals("Issue tracker", created.source.name)
+        assertEquals(listOf("project.completed", "project.archived"), created.source.eventTypes)
         assertEquals("one-time-secret", created.accessToken)
         assertEquals(1, viewModel.uiState.value.eventSources.size)
 
@@ -198,8 +199,10 @@ class AutomationViewModelTest {
         val repository = FakeAutomationRepository()
         val viewModel = AutomationViewModel(repository)
         advanceUntilIdle()
-        assertFalse(viewModel.createEventSource("   "))
-        assertFalse(viewModel.createEventSource("x".repeat(81)))
+        assertFalse(viewModel.createEventSource("   ", "project.completed"))
+        assertFalse(viewModel.createEventSource("x".repeat(81), "project.completed"))
+        assertFalse(viewModel.createEventSource("Valid name", "Project.Completed"))
+        assertFalse(viewModel.createEventSource("Valid name", "project.completed, project.completed"))
         assertTrue(repository.eventSources.isEmpty())
     }
 
@@ -222,8 +225,8 @@ class AutomationViewModelTest {
         override suspend fun pair(baseUrl: String, pairingToken: String) { paired = true }
         override suspend fun disconnect() { paired = false; automations.clear(); eventTriggers.clear(); eventSources.clear() }
         override suspend fun listEventSources() = eventSources.toList()
-        override suspend fun createEventSource(name: String): CreatedEventSource {
-            val source = RemoteEventSource("source-1", name, 1, null)
+        override suspend fun createEventSource(name: String, eventTypes: List<String>): CreatedEventSource {
+            val source = RemoteEventSource("source-1", name, eventTypes, 1, null)
             eventSources.add(source)
             return CreatedEventSource(source, "one-time-secret")
         }
