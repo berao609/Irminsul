@@ -244,12 +244,22 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 17 — Revision-aware Markdown note editing
 
-**Status:** Implementation submitted in `feature/vault-safe-note-editing`; Android build, tests, and CodeQL pending.
+**Status:** Complete. PR #68 squash-merged to `main` as `e27988ab4f677faeedef81b347b808858f445645`. Android build and all CodeQL analyses passed on exact PR head `80b471c44c0f888c3016ffdc8592144aaa4cd624`.
 
-**Batch scope:** Add editing of existing Markdown notes directly in the selected vault. The editor preserves the full source text, including frontmatter and unknown Markdown syntax. Saving is bounded to 2 MiB UTF-8 and requires a writable provider and writable document.
+**Outcome:** Added direct editing of existing Markdown notes in the selected vault. The editor preserves the complete source text, including frontmatter and unknown Markdown syntax. Saving is bounded to 2 MiB UTF-8 and requires a writable provider and document.
 
-**Conflict protection:** Each read captures a SHA-256 revision of the exact source bytes. Before saving, the repository rereads the file and rejects the save if its revision differs; it checks again immediately before opening the output stream and verifies the resulting bytes after writing. The editor offers an explicit reload path after a detected external change. It never silently merges or discards external edits.
+**Conflict protection:** Each read captures a SHA-256 revision of exact source bytes. Saving rereads and compares the source, performs a second check immediately before writing, verifies the resulting bytes, and provides an explicit reload path after detected external changes. Failed writes attempt bounded restoration and verification.
 
-**Provider limitation:** SAF does not provide a universal transactional compare-and-swap contract. A provider can still change a file in the narrow interval between the final revision check and the write. Post-write verification detects many provider anomalies but cannot make arbitrary provider writes atomic. The UI and architecture documentation disclose this limitation; provider-specific transactional guarantees require separate adapters.
+**Provider limitation:** SAF does not provide a universal transactional compare-and-swap contract. A provider can still change a file in the narrow interval between the final revision check and the write. Post-write verification detects many provider anomalies but cannot make arbitrary provider writes atomic. Physical-device testing with local and cloud-backed providers remains outstanding.
 
-**Acceptance:** Verify deterministic SHA-256 revisions, external-change rejection, writable capability checks, bounded UTF-8 editing, preservation of source text, save verification, error recovery, Android Lint, unit/instrumentation tests, Debug APK packaging, and CodeQL. Physical-device testing must include editing through at least one local SAF provider and one cloud-backed provider before compatibility is claimed.
+## Milestone 18 — Markdown metadata and link intelligence
+
+**Status:** Implementation submitted in `feature/vault-markdown-knowledge-layer`; Android build, tests, and CodeQL pending.
+
+**Batch scope:** Add conservative, read-only frontmatter extraction for scalar fields, aliases, and tags; parse Obsidian-style wikilinks/embeds and standard relative Markdown links/images; identify common attachment references; resolve notes by path, basename, title, and aliases; derive backlinks only for unique matches; and display extracted metadata and references in the note preview.
+
+**Preservation and correctness:** The parser retains the raw frontmatter block and never serializes parsed values back into source files. Unsupported or malformed YAML remains ordinary source text. Fenced code blocks are excluded from extraction. Ambiguous targets remain unresolved and expose their candidates rather than being guessed. External URI links are not treated as local files. Index structures are derived and rebuildable, not canonical storage.
+
+**Scope boundary:** This is not full YAML or Obsidian Markdown compatibility. Attachment references are identified but provider-specific preview, extraction, and editing are not claimed. Persistent indexing, vault RAG integration, and physical-device provider verification remain future work.
+
+**Acceptance:** Verify frontmatter subset parsing and raw-source preservation, malformed frontmatter fallback, alias/tag extraction, fenced-code exclusion, wikilink/embed and Markdown attachment parsing, external-link exclusion, unique/ambiguous resolution, backlink correctness, Android Lint, unit/instrumentation tests, Debug APK packaging, and CodeQL.
