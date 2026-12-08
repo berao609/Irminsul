@@ -1,6 +1,13 @@
 package com.irminsul.codex.integration.assistant
 
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
+import com.irminsul.codex.domain.assistant.AssistantConversationRepository
+import com.irminsul.codex.domain.assistant.StoredAssistantConversation
+import com.irminsul.codex.domain.assistant.StoredAssistantConversationDetail
+import com.irminsul.codex.domain.assistant.StoredAssistantConversationMessage
+import com.irminsul.codex.domain.assistant.StoredAssistantMessage
+import com.irminsul.codex.domain.assistant.StoredAssistantMessageRole
+import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
 import com.irminsul.codex.domain.assistant.AssistantToolDispatchStatus
 import com.irminsul.codex.domain.assistant.AssistantExecutionAuthorization
 import com.irminsul.codex.domain.assistant.AssistantProviderConfiguration
@@ -31,6 +38,7 @@ import com.irminsul.codex.domain.project.ProjectTaskStatus
 import com.irminsul.codex.domain.retrieval.DefaultRetrievalService
 import com.irminsul.codex.domain.retrieval.RetrievalService
 import com.irminsul.codex.integration.retrieval.ProjectRetrievalProvider
+import com.irminsul.codex.integration.retrieval.ConversationRetrievalProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -105,6 +113,59 @@ class AssistantConversationServiceImplTest {
         assertEquals("project-task:task-graph-index", (item.fields["id"] as StructuredData.StringValue).value)
         assertTrue((item.fields["provenance"] as StructuredData.StringValue).value.contains("encrypted local project task"))
         assertEquals("USER_CONFIRMED", (item.fields["evidence_state"] as StructuredData.StringValue).value)
+    }
+
+    @Test
+    fun conversationHistoryIsNotReadWithoutItsOwnConsent() = runTest {
+        var captured: AssistantTransportRequest? = null
+        val conversations = FakeConversationRepository()
+        val retrieval = DefaultRetrievalService(listOf(ConversationRetrievalProvider(conversations)))
+        val service = createService(retrievalService = retrieval) { request ->
+            captured = request
+            success()
+        }
+
+        service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Find the architecture decision")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = false,
+            includeRelevantConversations = false
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertEquals(0, conversations.reads)
+        assertTrue(requireNotNull(captured).context!!.sections.none { it.section.name == "CONVERSATIONS" })
+    }
+
+    @Test
+    fun optedInConversationHistoryUsesSharedRetrievalAndPreservesRoleAndProvenance() = runTest {
+        var captured: AssistantTransportRequest? = null
+        val conversations = FakeConversationRepository()
+        val retrieval = DefaultRetrievalService(listOf(ConversationRetrievalProvider(conversations)))
+        val service = createService(retrievalService = retrieval) { request ->
+            captured = request
+            success()
+        }
+
+        service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Find the architecture decision")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = false,
+            includeRelevantConversations = true
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertEquals(1, conversations.reads)
+        val section = requireNotNull(captured).context!!.sections.single { it.section.name == "CONVERSATIONS" }
+        assertEquals("AVAILABLE", section.state.name)
+        assertEquals("CONVERSATION_STORE", section.source.kind.name)
+        assertTrue(section.source.provenance!!.contains("encrypted on-device conversation"))
+        val evidence = section.payload!!.fields["evidence"] as StructuredData.ArrayValue
+        assertEquals(1, evidence.items.size)
+        val item = evidence.items.single() as StructuredData.ObjectValue
+        assertEquals("USER", (item.fields["role"] as StructuredData.StringValue).value)
+        assertEquals("USER_CONFIRMED", (item.fields["evidence_state"] as StructuredData.StringValue).value)
+        assertTrue((item.fields["provenance"] as StructuredData.StringValue).value.contains("Encrypted on-device conversation"))
     }
 
     @Test
@@ -408,6 +469,44 @@ class AssistantConversationServiceImplTest {
         override suspend fun clearApiKey(providerId: String) = Unit
     }
 
+
+    private class FakeConversationRepository : AssistantConversationRepository {
+        var reads = 0
+        override suspend fun recentMessages(limit: Int): List<StoredAssistantConversationMessage> {
+            reads++
+            return listOf(
+                StoredAssistantConversationMessage(
+                    conversationId = "conversation-1",
+                    conversationTitle = "Architecture decisions",
+                    message = StoredAssistantMessage(
+                        id = "user-decision",
+                        role = StoredAssistantMessageRole.USER,
+                        text = "We selected encrypted architecture decision records.",
+                        createdAtEpochMillis = 100,
+                        state = StoredAssistantMessageState.COMPLETE
+                    )
+                ),
+                StoredAssistantConversationMessage(
+                    conversationId = "conversation-1",
+                    conversationTitle = "Architecture decisions",
+                    message = StoredAssistantMessage(
+                        id = "assistant-response",
+                        role = StoredAssistantMessageRole.ASSISTANT,
+                        text = "The architecture decision uses a bounded retrieval provider.",
+                        createdAtEpochMillis = 200,
+                        state = StoredAssistantMessageState.COMPLETE
+                    )
+                )
+            ).take(limit)
+        }
+        override suspend fun create(title: String, createdAtEpochMillis: Long): StoredAssistantConversation = error("Not used")
+        override suspend fun append(conversationId: String, message: StoredAssistantMessage): StoredAssistantConversationDetail = error("Not used")
+        override suspend fun updateMessageState(conversationId: String, messageId: String, state: StoredAssistantMessageState, updatedAtEpochMillis: Long): StoredAssistantConversationDetail = error("Not used")
+        override suspend fun finishTurn(conversationId: String, userMessageId: String, terminalMessages: List<StoredAssistantMessage>, userMessageState: StoredAssistantMessageState, finishedAtEpochMillis: Long): StoredAssistantConversationDetail = error("Not used")
+        override suspend fun list(): List<StoredAssistantConversation> = error("Not used")
+        override suspend fun get(conversationId: String): StoredAssistantConversationDetail? = error("Not used")
+        override suspend fun delete(conversationId: String) = error("Not used")
+    }
 
     private class FakeProjectRepository : ProjectRepository {
         var projectReads = 0
