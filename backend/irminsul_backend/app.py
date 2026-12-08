@@ -123,6 +123,17 @@ class EventTriggerInput(BaseModel):
 
 class EventSourceInput(BaseModel):
     name: str = Field(min_length=1, max_length=80)
+    event_types: list[str] = Field(min_length=1, max_length=20)
+
+    @field_validator("event_types")
+    @classmethod
+    def valid_event_types(cls, values: list[str]) -> list[str]:
+        normalized = [value.strip() for value in values]
+        if len(set(normalized)) != len(normalized) or any(
+            not re.fullmatch(r"[a-z][a-z0-9_.-]{0,79}", value) for value in normalized
+        ):
+            raise ValueError("Event types must be unique lowercase dotted identifiers.")
+        return normalized
 
     @field_validator("name")
     @classmethod
@@ -215,8 +226,8 @@ def initialize(path: str) -> None:
             );
             CREATE TABLE IF NOT EXISTS event_sources (
                 id TEXT PRIMARY KEY, device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
-                name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
-                created_at INTEGER NOT NULL, revoked_at INTEGER
+                name TEXT NOT NULL, event_types_json TEXT NOT NULL DEFAULT '[]',
+                token_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, revoked_at INTEGER
             );
             CREATE INDEX IF NOT EXISTS index_event_sources_device ON event_sources(device_id,created_at);
             CREATE TABLE IF NOT EXISTS automations (
@@ -250,6 +261,9 @@ def initialize(path: str) -> None:
             CREATE INDEX IF NOT EXISTS index_runs_queue ON runs(status,available_at,created_at);
             CREATE INDEX IF NOT EXISTS index_runs_automation ON runs(automation_id,created_at);
         """)
+        source_columns = {row["name"] for row in db.execute("PRAGMA table_info(event_sources)").fetchall()}
+        if "event_types_json" not in source_columns:
+            db.execute("ALTER TABLE event_sources ADD COLUMN event_types_json TEXT NOT NULL DEFAULT '[]'")
         columns = {row["name"] for row in db.execute("PRAGMA table_info(runs)").fetchall()}
         if "event_trigger_id" not in columns:
             db.execute("ALTER TABLE runs ADD COLUMN event_trigger_id TEXT REFERENCES event_triggers(id) ON DELETE SET NULL")
@@ -546,10 +560,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def list_event_sources(device_id: Device):
         with database(config.database_path) as db:
             rows = db.execute(
-                "SELECT id,name,created_at,revoked_at FROM event_sources WHERE device_id=? ORDER BY created_at DESC,id",
+                "SELECT id,name,event_types_json,created_at,revoked_at FROM event_sources WHERE device_id=? ORDER BY created_at DESC,id",
                 (device_id,),
             ).fetchall()
-        return [dict(row) for row in rows]
+        return [{**dict(row), "event_types": json.loads(row["event_types_json"])} for row in rows]
 
     @app.post("/v1/event-sources", status_code=201)
     def create_event_source(payload: EventSourceInput, device_id: Device):
@@ -565,16 +579,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if active_count >= 25:
                 raise HTTPException(409, "This device already has the maximum of 25 active event sources.")
             db.execute(
-                "INSERT INTO event_sources(id,device_id,name,token_hash,created_at) VALUES(?,?,?,?,?)",
-                (identifier, device_id, payload.name, digest_token(token), now),
+                "INSERT INTO event_sources(id,device_id,name,event_types_json,token_hash,created_at) VALUES(?,?,?,?,?,?)",
+                (identifier, device_id, payload.name, json.dumps(payload.event_types), digest_token(token), now),
             )
             row = db.execute(
-                "SELECT id,name,created_at,revoked_at FROM event_sources WHERE id=?",
+                "SELECT id,name,event_types_json,created_at,revoked_at FROM event_sources WHERE id=?",
                 (identifier,),
             ).fetchone()
             db.commit()
         # The raw source credential is returned exactly once and is never retrievable.
-        return {**dict(row), "access_token": token}
+        return {**dict(row), "event_types": json.loads(row["event_types_json"]), "access_token": token}
 
     @app.delete("/v1/event-sources/{source_id}", status_code=204)
     def revoke_event_source(source_id: str, device_id: Device):
@@ -590,6 +604,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/v1/events", status_code=202)
     def ingest_event(payload: EventInput, source_id: EventIngestion):
         now = now_epoch()
+        if source_id.startswith("source:"):
+            with database(config.database_path) as db:
+                source = db.execute(
+                    "SELECT event_types_json FROM event_sources WHERE id=? AND revoked_at IS NULL",
+                    (source_id.removeprefix("source:"),),
+                ).fetchone()
+            if source is None or payload.event_type not in json.loads(source["event_types_json"]):
+                raise HTTPException(403, "This event source is not authorized for the submitted event type.")
         event_hash = digest_token(f"{source_id}:{payload.event_id}")
         created = 0
         with database(config.database_path) as db:
