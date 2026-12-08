@@ -1,5 +1,6 @@
 package com.irminsul.codex.integration.retrieval
 
+import com.irminsul.codex.domain.document.DocumentRepository
 import com.irminsul.codex.domain.knowledge.KnowledgeEntity
 import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationship
@@ -259,6 +260,37 @@ class KnowledgeGraphRetrievalProvider(
         KnowledgeSourceType.DETERMINISTIC_RESULT -> RetrievalEvidenceState.ACCEPTED
     }
 
+}
+
+class DocumentRetrievalProvider(
+    private val repository: DocumentRepository
+) : RetrievalProvider {
+    override val source = RetrievalSource.DOCUMENTS
+
+    override suspend fun retrieve(query: RetrievalQuery): List<RetrievalEvidence> =
+        repository.search(query.text, query.limit).map { result ->
+            RetrievalEvidence(
+                id = "document:${result.document.id}:passage:${result.passage.ordinal}",
+                source = source,
+                sourceRecordId = result.document.id,
+                title = result.document.title,
+                excerpt = result.passage.text.take(MAX_EXCERPT_LENGTH),
+                method = RetrievalMethod.LEXICAL,
+                score = result.score,
+                state = RetrievalEvidenceState.IMPORTED,
+                capturedAt = result.document.importedAtEpochMillis.toInstantOrNull(),
+                updatedAt = result.document.importedAtEpochMillis.toInstantOrNull(),
+                provenance = "Encrypted on-device document import; ${result.document.mediaType}",
+                payload = StructuredData.ObjectValue(
+                    mapOf(
+                        "document_id" to StructuredData.StringValue(result.document.id),
+                        "passage_ordinal" to StructuredData.NumberValue(result.passage.ordinal.toString()),
+                        "media_type" to StructuredData.StringValue(result.document.mediaType),
+                        "source_reference" to StructuredData.StringValue(result.document.title)
+                    )
+                )
+            )
+        }
 }
 
 class ProjectRetrievalProvider(
