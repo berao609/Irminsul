@@ -114,7 +114,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 _uiState.update { it.copy(selectedNote = updated,
                     selectedDocument = VaultMarkdownParser.parse(updated.content, updated.file.displayName),
                     linkIndex = null, files = files, isSaving = false,
-                    message = "Saved " + updated.file.displayName + ". Reopen the note to refresh its links.") }
+                    message = "Saved " + updated.file.displayName + ".") }
+                openNote(updated.file)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 _uiState.update { it.copy(isSaving = false, error = error.message ?: "Could not save this note.") }
