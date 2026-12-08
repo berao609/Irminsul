@@ -93,7 +93,7 @@ class KnowledgeGraphRetrievalProvider(
             .asSequence()
             .filter { it.fromEntityId in matchedIds || it.toEntityId in matchedIds }
             .filter { it.isValidFor(query.timeRange) }
-            .filter { query.includeUnverified || it.toEvidenceState() in TRUSTED_EXPANSION_STATES }
+            .filter { query.includeUnverified || it.isTrustedForExpansion() }
             .mapNotNull { relationship ->
                 val from = entitiesById[relationship.fromEntityId]
                 val to = entitiesById[relationship.toEntityId]
@@ -226,6 +226,10 @@ class KnowledgeGraphRetrievalProvider(
         )
     )
 
+    private fun KnowledgeRelationship.isTrustedForExpansion(): Boolean =
+        status in setOf(KnowledgeRelationshipStatus.ACTIVE, KnowledgeRelationshipStatus.ARCHIVED) &&
+            provenance.sourceType != KnowledgeSourceType.AI_INFERENCE
+
     private fun KnowledgeRelationship.toEvidenceState() = when (status) {
         KnowledgeRelationshipStatus.ACTIVE -> provenance.sourceType.toEvidenceState()
         KnowledgeRelationshipStatus.DISPUTED -> RetrievalEvidenceState.DISPUTED
@@ -352,6 +356,7 @@ private fun relevance(text: String, terms: List<String>): Float {
     if (terms.isEmpty()) return 0f
     val normalized = text.lowercase(Locale.ROOT)
     val matched = terms.count(normalized::contains)
+    if (matched == 0) return 0f
     return (matched.toFloat() / terms.size).coerceIn(0.1f, 1f)
 }
 
@@ -359,6 +364,9 @@ private fun Long.toInstantOrNull(): Instant? =
     if (this >= 0L) Instant.ofEpochMilli(this) else null
 
 private const val KNOWLEDGE_SCAN_LIMIT = 200
+private const val MAX_MATCHED_ENTITIES = 20
+private const val MAX_GRAPH_EXPANSION_EDGES = 20
+private const val GRAPH_NEIGHBOR_SCORE_FACTOR = 0.75f
 private const val PROJECT_SCAN_LIMIT = 100
 private const val TASK_SCAN_LIMIT = 50
 private const val MAX_PROJECTS_PER_QUERY = 10
