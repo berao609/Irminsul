@@ -45,4 +45,22 @@ fun interface AssistantConversationService {
         includeRelevantLocalMemory,
         confirmationProvider
     )
+
+    /** Project/task sharing is independent of memory and knowledge consent. */
+    suspend fun sendWithConfirmation(
+        messages: List<AssistantConversationMessage>,
+        includeRelevantLocalMemory: Boolean,
+        includeRelevantKnowledge: Boolean,
+        includeRelevantProjects: Boolean,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
+    ): AssistantConversationResult = sendWithConfirmation(
+        messages,
+        includeRelevantLocalMemory,
+        includeRelevantKnowledge,
+        confirmationProvider
+    )
+
 }

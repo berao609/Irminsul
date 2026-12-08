@@ -30,6 +30,7 @@ data class AssistantChatUiState(
     val draft: String = "",
     val includeRelevantLocalMemory: Boolean = false,
     val includeRelevantKnowledge: Boolean = false,
+    val includeRelevantProjects: Boolean = false,
     val isSending: Boolean = false,
     val error: String? = null,
     val conversationId: String? = null,
@@ -77,6 +78,10 @@ class AssistantChatViewModel(
         _uiState.update { it.copy(includeRelevantKnowledge = enabled) }
     }
 
+    fun setIncludeRelevantProjects(enabled: Boolean) {
+        _uiState.update { it.copy(includeRelevantProjects = enabled) }
+    }
+
     fun refreshConversations() {
         val repository = conversationRepository ?: return
         viewModelScope.launch {
@@ -102,6 +107,7 @@ class AssistantChatViewModel(
                 draft = "",
                 includeRelevantLocalMemory = false,
                 includeRelevantKnowledge = false,
+                includeRelevantProjects = false,
                 error = null,
                 conversationId = null
             )
@@ -140,6 +146,7 @@ class AssistantChatViewModel(
                         messageStates = detail.messages.map { it.state },
                         includeRelevantLocalMemory = false,
                         includeRelevantKnowledge = false,
+                includeRelevantProjects = false,
                         draft = "",
                         error = null
                     )
@@ -188,6 +195,7 @@ class AssistantChatViewModel(
                 draft = "",
                 includeRelevantLocalMemory = false,
                 includeRelevantKnowledge = false,
+                includeRelevantProjects = false,
                 isSending = true,
                 error = null
             )
@@ -219,6 +227,7 @@ class AssistantChatViewModel(
                     messages,
                     current.includeRelevantLocalMemory,
                     current.includeRelevantKnowledge,
+                    current.includeRelevantProjects,
                     ::awaitToolConfirmation
                 )) {
                     is AssistantConversationResult.Failure -> {

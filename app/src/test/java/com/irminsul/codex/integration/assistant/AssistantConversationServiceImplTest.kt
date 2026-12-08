@@ -23,6 +23,14 @@ import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
 import com.irminsul.codex.domain.knowledge.KnowledgeProvenance
 import com.irminsul.codex.domain.knowledge.KnowledgeSourceType
 import com.irminsul.codex.domain.model.StructuredData
+import com.irminsul.codex.domain.project.Project
+import com.irminsul.codex.domain.project.ProjectRepository
+import com.irminsul.codex.domain.project.ProjectTask
+import com.irminsul.codex.domain.project.ProjectTaskPriority
+import com.irminsul.codex.domain.project.ProjectTaskStatus
+import com.irminsul.codex.domain.retrieval.DefaultRetrievalService
+import com.irminsul.codex.domain.retrieval.RetrievalService
+import com.irminsul.codex.integration.retrieval.ProjectRetrievalProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,6 +53,58 @@ class AssistantConversationServiceImplTest {
         assertEquals("ACTIVE_WORKING_STATE", context?.sections?.single()?.section?.name)
         assertTrue(captured?.tools.isNullOrEmpty())
         assertEquals(0, captured?.maxToolCalls)
+    }
+
+    @Test
+    fun projectDataIsNotRetrievedWithoutItsOwnConsent() = runTest {
+        var captured: AssistantTransportRequest? = null
+        val projects = FakeProjectRepository()
+        val retrieval = DefaultRetrievalService(
+            listOf(ProjectRetrievalProvider(projects))
+        )
+        val service = createService(retrievalService = retrieval) { request ->
+            captured = request
+            success()
+        }
+
+        service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Find the graph index task")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = false
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertEquals(0, projects.projectReads)
+        assertTrue(requireNotNull(captured).context!!.sections.none { it.section.name == "PROJECTS" })
+    }
+
+    @Test
+    fun optedInProjectsAreRetrievedThroughSharedServiceWithProvenance() = runTest {
+        var captured: AssistantTransportRequest? = null
+        val projects = FakeProjectRepository()
+        val retrieval = DefaultRetrievalService(listOf(ProjectRetrievalProvider(projects)))
+        val service = createService(retrievalService = retrieval) { request ->
+            captured = request
+            success()
+        }
+
+        service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Find the graph index task")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = true
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertEquals(1, projects.projectReads)
+        val section = requireNotNull(captured).context!!.sections.single { it.section.name == "PROJECTS" }
+        assertEquals("AVAILABLE", section.state.name)
+        assertEquals("PROJECT_STORE", section.source.kind.name)
+        assertTrue(section.source.provenance!!.contains("encrypted"))
+        val evidence = section.payload!!.fields["evidence"] as StructuredData.ArrayValue
+        val item = evidence.items.single() as StructuredData.ObjectValue
+        assertEquals("project-task:task-graph-index", (item.fields["id"] as StructuredData.StringValue).value)
+        assertTrue((item.fields["provenance"] as StructuredData.StringValue).value.contains("encrypted local project task"))
+        assertEquals("USER_CONFIRMED", (item.fields["evidence_state"] as StructuredData.StringValue).value)
     }
 
     @Test
@@ -308,6 +368,7 @@ class AssistantConversationServiceImplTest {
     private fun createService(
         memoryRepository: MemoryRepository = FakeMemoryRepository(),
         knowledgeGraphRepository: KnowledgeGraphRepository? = null,
+        retrievalService: RetrievalService? = null,
         transport: (AssistantTransportRequest) -> AssistantTransportResult
     ): AssistantConversationServiceImpl {
         val settings = FakeProviderSettings()
@@ -318,7 +379,7 @@ class AssistantConversationServiceImplTest {
                 transport(it)
             }
         }
-        return AssistantConversationServiceImpl(settings, credentials, memoryRepository, factory, knowledgeGraphRepository = knowledgeGraphRepository)
+        return AssistantConversationServiceImpl(settings, credentials, memoryRepository, factory, knowledgeGraphRepository = knowledgeGraphRepository, retrievalService = retrievalService)
     }
 
     private fun success() = AssistantTransportResult.Success(
@@ -345,6 +406,43 @@ class AssistantConversationServiceImplTest {
         override suspend fun hasApiKey(providerId: String) = true
         override suspend fun saveApiKey(providerId: String, apiKey: String) = Unit
         override suspend fun clearApiKey(providerId: String) = Unit
+    }
+
+
+    private class FakeProjectRepository : ProjectRepository {
+        var projectReads = 0
+        private val project = Project(
+            id = "project-workspace",
+            name = "Personal workspace",
+            description = "Weekly planning",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 100
+        )
+        private val task = ProjectTask(
+            id = "task-graph-index",
+            projectId = project.id,
+            title = "Build graph index",
+            description = "Implement the local retrieval index",
+            priority = ProjectTaskPriority.HIGH,
+            status = ProjectTaskStatus.IN_PROGRESS,
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 100
+        )
+
+        override suspend fun createProject(project: Project) = Unit
+        override suspend fun updateProject(project: Project) = Unit
+        override suspend fun getProject(id: String): Project? = project.takeIf { it.id == id }
+        override suspend fun recentProjects(limit: Int): List<Project> {
+            projectReads++
+            return listOf(project).take(limit)
+        }
+        override suspend fun deleteProject(id: String) = Unit
+        override suspend fun createTask(task: ProjectTask) = Unit
+        override suspend fun updateTask(task: ProjectTask) = Unit
+        override suspend fun getTask(id: String): ProjectTask? = task.takeIf { it.id == id }
+        override suspend fun tasksForProject(projectId: String, limit: Int): List<ProjectTask> =
+            listOf(task).filter { it.projectId == projectId }.take(limit)
+        override suspend fun deleteTask(id: String) = Unit
     }
 
     private class FakeMemoryRepository(
