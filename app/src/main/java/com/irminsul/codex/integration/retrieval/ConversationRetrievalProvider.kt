@@ -26,6 +26,7 @@ class ConversationRetrievalProvider(
         val terms = query.text.lowercase(Locale.ROOT)
             .split(Regex("[^\\p{L}\\p{N}]+"))
             .filter { it.length > 1 }
+            .filterNot { it in STOP_WORDS }
             .distinct()
             .take(MAX_QUERY_TERMS)
         if (terms.isEmpty()) return emptyList()
@@ -71,6 +72,13 @@ class ConversationRetrievalProvider(
     companion object {
         const val MAX_SCAN_LIMIT = 200
         private const val MAX_QUERY_TERMS = 12
+        private val STOP_WORDS = setOf(
+            "a", "an", "and", "are", "as", "at", "be", "by", "did", "do", "does",
+            "explain", "find", "for", "from", "how", "i", "in", "is", "it", "me",
+            "my", "of", "on", "or", "our", "please", "search", "show", "tell",
+            "that", "the", "this", "to", "was", "were", "what", "when", "where",
+            "which", "who", "why", "with", "you", "your"
+        )
         private const val MAX_TITLE_CHARS = 160
         private const val MAX_EXCERPT_CHARS = 1_200
     }
