@@ -15,12 +15,25 @@ data class RemoteAutomationRun(
     val approvalDigest: String? = null
 )
 
+data class RemoteEventTrigger(
+    val id: String, val name: String, val agentId: String, val prompt: String,
+    val eventType: String, val matchFields: Map<String, Any?>, val enabled: Boolean,
+    val updatedAtEpochSeconds: Long
+)
+
 data class AutomationConnection(val baseUrl: String?, val paired: Boolean)
 
 interface AutomationRepository {
     suspend fun connection(): AutomationConnection
     suspend fun pair(baseUrl: String, pairingToken: String)
     suspend fun disconnect()
+    suspend fun listEventTriggers(): List<RemoteEventTrigger>
+    suspend fun createEventTrigger(
+        name: String, agentId: String, prompt: String, eventType: String,
+        matchFields: Map<String, Any?>, enabled: Boolean
+    ): RemoteEventTrigger
+    suspend fun updateEventTrigger(item: RemoteEventTrigger): RemoteEventTrigger
+    suspend fun deleteEventTrigger(id: String)
     suspend fun listAutomations(): List<RemoteAutomation>
     suspend fun createAutomation(name: String, agentId: String, prompt: String, intervalMinutes: Int, enabled: Boolean): RemoteAutomation
     suspend fun updateAutomation(item: RemoteAutomation): RemoteAutomation
