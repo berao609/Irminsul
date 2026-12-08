@@ -20,6 +20,12 @@ The long-term system is organized around:
 
 These are product goals. They are not claims that every capability is implemented.
 
+## Vault-first knowledge direction
+
+Irminsul is intended to become a substantially improved replacement for Obsidian, not simply a chatbot with document import. A user-owned folder-based vault is a first-class knowledge source. Markdown and ordinary files remain portable and inspectable outside Irminsul; links, tags, aliases, frontmatter, attachments, and unknown metadata must be preserved. The app's encrypted structured records (memory, graph, projects, tasks, conversations) remain distinct data families that can link to vault files. Search indexes, extracted passages, graph projections, embeddings, summaries, and caches are derived data that can be rebuilt.
+
+The storage direction includes internal device storage, user-selected USB/portable SSD folders, cloud-backed Android document providers, and later NAS/self-hosted adapters. These are product targets, not claims of current integration. Primary vault, offline cache, synchronization, and backup are separate roles. Sync must preserve concurrent edits and deletions safely; it is not a substitute for versioned backup. See [docs/VAULT_STORAGE_ARCHITECTURE.md](docs/VAULT_STORAGE_ARCHITECTURE.md) for the detailed contract and staged delivery plan.
+
 ## Architecture principles
 
 - Native Android application as the primary interface.
@@ -46,6 +52,8 @@ The current application ID and signing configuration are retained during the ini
 | Android | Kotlin, Jetpack Compose, MVVM, StateFlow |
 | Local persistence | Room-backed AES-GCM encrypted memory, knowledge, project/task, and agent/run records |
 | Local search | Bounded decrypted scan of the newest 100 records; no plaintext index |
+| Vault | Folder-backed Markdown and attachment vault is the agreed product direction; full vault management is not yet implemented |
+| External storage | Android SAF first for user-selected folders; USB, cloud providers, and NAS require staged provider-specific verification |
 | Secure credentials | Android Keystore |
 | Background Android work | WorkManager for bounded jobs and synchronization |
 | Backend | Python 3.12, FastAPI, SQLite single-instance control plane; PostgreSQL remains a future multi-instance candidate |
@@ -82,6 +90,7 @@ app/build/outputs/apk/debug/app-debug.apk
 |---|---|
 | [AGENTS.md](AGENTS.md) | Engineering discipline, security, testing, and workflow |
 | [docs/SPECS.md](docs/SPECS.md) | Product vision, architecture, and decisions |
+| [docs/VAULT_STORAGE_ARCHITECTURE.md](docs/VAULT_STORAGE_ARCHITECTURE.md) | Vault-first knowledge model, external storage roles, safety, and delivery sequence |
 | [docs/PROGRESS_MILESTONES.md](docs/PROGRESS_MILESTONES.md) | Active milestones and verified outcomes |
 | [RELEASE_PROCESS.md](RELEASE_PROCESS.md) | Android versioning, signing, and release procedure |
 | [backend/README.md](backend/README.md) | Self-hosted automation service setup, security, and worker contract |

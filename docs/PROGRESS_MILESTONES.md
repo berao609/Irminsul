@@ -209,3 +209,22 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Consent and privacy:** Conversation history and imported documents each have independent per-turn Assistant sharing controls. Neither control enables the other. Both reset after sending and when starting or opening another conversation. No conversation read occurs without its own consent. Retrieved context is bounded and retains evidence state and provenance.
 
 **Acceptance:** Verify both controls independently, ensure no repository reads without consent, preserve user/assistant trust-state separation, verify default exclusion of inferred assistant responses, confirm bounded encrypted-store reads and tool/incomplete-message exclusion, and pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL. Physical-device acceptance remains separate.
+
+
+## Milestone 14 — Unified lexical retrieval across local sources
+
+**Status:** CI-verified and merged. PR #65 squash-merged to `main` as `688840eff81e6441311ed341ee9d1a75563de8ea`.
+
+**Outcome:** Added one shared Unicode-aware lexical matcher for encrypted memory, documents, conversations, knowledge graph, projects, and tasks. Whole-token boundaries prevent substring false positives; query terms are bounded and deduplicated; normalized coverage scoring is shared across source adapters. Memory retains its all-terms requirement, while source-specific ranking, trust, temporal filtering, and bounded-read behavior remain intact.
+
+**Verification:** Exact PR head `43f04d5567fb52fb1c4f58943e4485b80b4b5039`: Android build passed; CodeQL Advanced and Java/Kotlin, Python, and Actions analyses passed; dependency submission passed. No outstanding review threads. No physical-device acceptance is claimed.
+
+## Milestone 15 — Vault-first knowledge and external storage architecture
+
+**Status:** In progress on `architecture/vault-first-storage-foundation`; documentation and architecture-contract review pending CI.
+
+**Batch scope:** Clarify Irminsul's intended role as a substantially improved Obsidian replacement with a user-owned folder-based vault. Define canonical Markdown/files versus derived indexes and structured application records; preserve links, frontmatter, attachments, and unknown metadata; distinguish primary storage, offline cache, synchronization, and versioned backup; establish Android SAF as the initial user-mediated external-folder boundary; and specify future USB/SSD, cloud-provider, and NAS adapters without claiming they already exist.
+
+**Safety requirements:** Provider-specific capabilities must be verified. Handle removable/unavailable storage, revoked permissions, interrupted operations, concurrent edits, and deletion propagation without silent data loss. Sync is not backup. Keep vault content local unless source-specific and per-turn authorization permits remote sharing. Make derived retrieval data rebuildable and traceable to source versions.
+
+**Acceptance:** Product and engineering docs consistently describe the vault-first direction and current limitations; the dedicated architecture document defines canonical/derived data, storage roles, provider constraints, synchronization safety, privacy, and staged delivery; README does not overstate current implementation; all changed documentation links and references resolve. CI and source review remain pending.
