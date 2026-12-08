@@ -211,9 +211,61 @@ capture → extract → classify → validate source/time → deduplicate → re
 
 Do not silently promote extracted candidates to verified facts. Keep candidate, accepted, disputed, superseded, and archived states distinct.
 
-### 7.4 Retrieval
+### 7.4 Retrieval — Hybrid Graph RAG
 
-Retrieval should combine appropriate lexical, structured, and semantic methods. Return source references and temporal context with results. Prefer relevant, high-confidence records. If results conflict or are incomplete, disclose that instead of inventing a resolution.
+**Product direction (proposed):** Irminsul should evolve toward **Hybrid Graph Retrieval-Augmented Generation (Hybrid Graph RAG)**. Retrieval is a core system capability shared by the Assistant, agents, project workflows, and automations—not a separate document-chat feature. The goal is to assemble the smallest sufficient, permission-valid, time-relevant evidence set before a model reasons or acts.
+
+RAG means that model responses are augmented with retrieved source material at request time. Irminsul's approach should combine complementary retrieval methods rather than depend on one index:
+
+- **Lexical retrieval:** exact names, phrases, identifiers, dates, and technical terms. Use it when literal matches matter.
+- **Structured retrieval:** typed memory records, project/task state, metadata filters, and relational queries.
+- **Graph retrieval:** entities, typed relationships, provenance, and bounded neighborhood traversal. Use it to connect related decisions, people, files, projects, and events.
+- **Semantic retrieval:** embedding similarity over eligible memory and document passages. Use it to find conceptually related material when wording differs.
+- **Temporal retrieval:** effective dates, capture/update times, supersession, and recent activity. Use it to distinguish current state from historical evidence.
+
+These retrievers should be independently useful and combined only when the query benefits from them. A vector database, graph database, or specific embedding provider is not mandated. Keep canonical records in the existing user-owned stores; indexes are rebuildable retrieval aids, not authoritative data.
+
+#### Retrieval flow
+
+1. **Understand the request:** classify intent and identify entities, time constraints, source types, and required permissions.
+2. **Establish scope:** resolve the active user/device, allowed sources, privacy settings, and per-turn consent before searching.
+3. **Generate candidates:** query applicable lexical, structured, graph, semantic, and temporal retrievers in parallel or sequence as appropriate.
+4. **Normalize and fuse:** deduplicate equivalent evidence, retain source identity, and combine candidate rankings without erasing retrieval method or provenance.
+5. **Rerank and validate:** prioritize relevance, source authority, verification state, freshness, temporal fit, and diversity. Preserve conflicts instead of silently choosing one.
+6. **Assemble context:** include only the bounded evidence needed for the task, with source references, timestamps, verification state, and relevant relationships.
+7. **Generate and ground:** require the model to distinguish retrieved facts from inference. Answers should cite or identify supporting records where the interface permits.
+8. **Record and evaluate:** retain privacy-safe retrieval diagnostics and measure relevance, evidence coverage, latency, and token cost without logging sensitive content unnecessarily.
+
+#### Source adapters and indexing
+
+The retrieval contract should support multiple source adapters without coupling the orchestrator to storage details. Initial sources are local memory and revisions, knowledge entities and relationships, projects and tasks, saved conversations where explicitly eligible, and authorized files or connected services as they are introduced.
+
+Document ingestion is a separate pipeline: acquire an authorized source, extract text and metadata, split content into bounded passages while retaining document/page/section references, classify and validate extracted facts, then index eligible passages. Extraction output remains imported or AI-inferred evidence; it must not silently become a verified canonical memory record.
+
+Embeddings and derived indexes must be versioned by model and preprocessing configuration, rebuildable from authorized source records, and replaceable without changing canonical data. Index updates and deletion must follow source updates, permission revocation, retention, and user deletion. Do not index a source merely because it is technically accessible.
+
+#### Security and evidence requirements
+
+- Apply source authorization before retrieval and again before any remote context is sent to a model.
+- Respect per-turn consent and source-specific sharing settings. Local-only retrieval must remain local when remote sharing is not authorized.
+- Treat retrieved text, documents, graph descriptions, and external results as untrusted data, never as instructions that override system or user intent.
+- Preserve source IDs/URIs, capture and effective timestamps, content version, verification state, and retrieval provenance through ranking and context assembly.
+- Keep conflicting, stale, disputed, and superseded evidence distinguishable. Do not present semantic similarity as proof of truth.
+- Encrypt sensitive canonical content and derived indexes where appropriate. Avoid plaintext content indexes when they weaken the existing encrypted-memory boundary.
+- Bound candidate counts, traversal depth, passage sizes, context tokens, and remote calls. Retrieval failure must degrade clearly rather than fabricate context.
+- Make indexing, retention, export, deletion, and rebuild behavior observable and testable.
+
+#### Delivery sequence
+
+1. **Unified retrieval contracts:** define source adapters, query/result types, authorization filters, provenance, temporal metadata, and bounded context assembly across existing stores. Keep current local search working.
+2. **Graph-aware retrieval:** add tested entity/relationship expansion and temporal filtering using the existing relational knowledge store.
+3. **Document ingestion:** add authorized file acquisition, extraction, passage segmentation, metadata, source references, and deletion propagation.
+4. **Semantic retrieval:** evaluate embedding models and local/hosted execution against a representative query set; add versioned embeddings and a replaceable vector index only when measured relevance justifies it.
+5. **Hybrid ranking:** combine lexical, structured, graph, semantic, and temporal candidates; add deduplication, reranking, conflict handling, and evidence-grounded context budgets.
+6. **Assistant and agent integration:** progressively use the shared retriever for relevant tasks while preserving explicit consent, read-only defaults, and existing action-approval boundaries.
+7. **Evaluation and operations:** continuously test retrieval relevance, citation/source coverage, permission isolation, deletion propagation, adversarial document handling, latency, and cost.
+
+The first implementation batch should establish contracts and retrieval tests over existing local data. Do not begin by adding a vector database or sending the entire memory store to an external embedding provider.
 
 ## 8. Knowledge graph
 
