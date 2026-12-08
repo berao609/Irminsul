@@ -2,6 +2,8 @@ package com.irminsul.codex.presentation
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -45,6 +47,17 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
             viewModel.selectVault(uri.toString())
         }
+    }
+
+    fun openAttachment(attachment: com.irminsul.codex.domain.vault.VaultAttachment) {
+        val size = attachment.sizeBytes ?: return
+        if (size < 0 || size > MAX_ATTACHMENT_OPEN_BYTES) return
+        val uri = Uri.parse(attachment.contentUri)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, attachment.mimeType)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { context.startActivity(Intent.createChooser(intent, "Open attachment")) }
     }
 
     val note = state.selectedNote
@@ -118,6 +131,32 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
         else if (state.vault?.isAvailable == true && state.files.isEmpty()) item {
             Text("No Markdown notes found yet. You can create your first note.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (state.attachments.isNotEmpty()) {
+            item {
+                Text("Attachments (${state.attachments.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Files stay in the selected storage provider. Opening uses an installed external viewer; Irminsul does not copy or execute them.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            items(state.attachments, key = { "attachment:" + it.documentId }) { attachment ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(attachment.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                        Text(attachment.relativePath + " · " + attachment.mimeType,
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(attachment.sizeBytes?.let { "$it bytes" } ?: "Size unavailable",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(
+                            enabled = attachment.sizeBytes != null && attachment.sizeBytes in 0..MAX_ATTACHMENT_OPEN_BYTES,
+                            onClick = { openAttachment(attachment) }
+                        ) { Text("Open with installed app") }
+                        if (attachment.sizeBytes == null || attachment.sizeBytes > MAX_ATTACHMENT_OPEN_BYTES) {
+                            Text("Opening is disabled because the size is unknown or exceeds 25 MiB.",
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
         items(state.files, key = { it.documentId }) { file ->
             Card(modifier = Modifier.fillMaxWidth().clickable { viewModel.openNote(file) },
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -142,6 +181,8 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
         dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } }
     )
 }
+
+private const val MAX_ATTACHMENT_OPEN_BYTES = 25L * 1024 * 1024
 
 @Composable
 private fun NoteMetadata(document: com.irminsul.codex.domain.vault.VaultMarkdownDocument?, index: VaultLinkIndex?) {
