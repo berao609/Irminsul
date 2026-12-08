@@ -198,6 +198,30 @@ fun AssistantScreen(
             }
         }
 
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = !state.isSending) {
+                    viewModel.setIncludeRelevantConversations(!state.includeRelevantConversations)
+                }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(
+                checked = state.includeRelevantConversations,
+                onCheckedChange = null,
+                enabled = !state.isSending
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Allow conversation history access for this turn", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Searches up to 200 recent completed messages from your encrypted conversations. User messages and assistant replies are labelled separately; tool activity is excluded. Shared with your selected provider for this turn only.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
         if (state.messages.isEmpty()) {
             Card(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
