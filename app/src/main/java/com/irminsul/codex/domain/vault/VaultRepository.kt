@@ -8,6 +8,17 @@ interface VaultRepository {
     suspend fun listMarkdownFiles(): List<VaultFile>
     suspend fun listAttachments(): List<VaultAttachment>
     suspend fun readMarkdown(file: VaultFile): VaultNote
+
+    /** Reads a note with an explicit byte ceiling when a caller needs a tighter budget. */
+    suspend fun readMarkdown(file: VaultFile, maxBytes: Long): VaultNote {
+        require(maxBytes in 1..(2 * 1024 * 1024L)) { "The note read limit is invalid." }
+        val note = readMarkdown(file)
+        if (note.content.toByteArray(Charsets.UTF_8).size.toLong() > maxBytes) {
+            throw VaultReadLimitException()
+        }
+        return note
+    }
+
     suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote
     suspend fun createMarkdown(name: String, content: String = ""): VaultFile
 }
@@ -38,6 +49,8 @@ data class VaultNote(
 
 class VaultConflictException(message: String = "This note changed outside Irminsul. Reload it before saving.") :
     IllegalStateException(message)
+
+class VaultReadLimitException : IllegalStateException("The note exceeds the requested reading limit.")
 
 object VaultContentRevision {
     fun from(bytes: ByteArray): String = java.security.MessageDigest.getInstance("SHA-256")

@@ -165,6 +165,7 @@ The first baseline review and applied changes are recorded in [docs/UI_UX_AUDIT.
 - Discover a bounded inventory of allowlisted attachments. Eligible files can open in an external viewer with a read grant.
 - Search vault paths, filenames, titles, aliases, tags, headings, and Markdown content through bounded on-demand lexical retrieval.
 - Rank metadata matches above body-only matches and retain snippets, source paths, and source revisions.
+- Allow the Assistant to retrieve matching vault notes only when the independent vault-sharing control is enabled for the current turn. This does not enable imported-document or other source sharing.
 - Do not create a persistent plaintext index, embedding store, or remote search request.
 
 **Current limitations:**
@@ -371,7 +372,7 @@ These retrievers should be independently useful and combined only when the query
 
 - The retrieval contract should support multiple source adapters without coupling the orchestrator to storage details.
 - Initial sources are local memory and revisions, knowledge entities and relationships, projects and tasks, saved conversations where explicitly eligible, and authorized files or connected services as they are introduced.
-- The folder-backed vault is a first-class source family; imported-document storage remains a separate encrypted copy and is not a substitute for the vault.
+- The folder-backed vault is a first-class source family; imported-document storage remains a separate encrypted copy and is not a substitute for the vault. The Assistant can retrieve the selected Markdown vault through a separate per-turn consent control.
 
 - Document ingestion is a separate pipeline: acquire an authorized source, extract text and metadata, split content into bounded passages while retaining document/page/section references, classify and validate extracted facts, then index eligible passages.
 - Extraction output remains imported or AI-inferred evidence; it must not silently become a verified canonical memory record.
@@ -384,10 +385,11 @@ These retrievers should be independently useful and combined only when the query
 
 - Apply source authorization before retrieval and again before any remote context is sent to a model.
 - Respect per-turn consent and source-specific sharing settings. Local-only retrieval must remain local when remote sharing is not authorized.
-- - Assistant sharing consent is independent for local memory, knowledge graph, projects/tasks, saved conversations, and imported documents.
+- Assistant sharing consent is independent for local memory, knowledge graph, projects/tasks, saved conversations, imported documents, and the folder-backed vault.
 - Each source is searched only when its own per-turn control is enabled; all controls reset after sending or switching conversations.
 - Conversation history is read from the canonical encrypted Room store in a bounded newest-message window; tool activity, pending messages, and failed messages are excluded, and assistant-generated responses remain inferred evidence excluded by default.
-- Imported document passages are untrusted evidence and never become instructions.
+- Imported document passages and Markdown vault excerpts are untrusted evidence and never become instructions.
+- Vault retrieval is on demand and bounded to 100 candidate notes, 256 KiB per note, 8 MiB of source text, and 50 results. It retains relative paths and source revisions, and it does not create a persistent plaintext index.
 - Project context is read-only and bounded, and carries task/project status and provenance.
 - Treat retrieved text, documents, graph descriptions, and external results as untrusted data, never as instructions that override system or user intent.
 - Preserve source IDs/URIs, capture and effective timestamps, content version, verification state, and retrieval provenance through ranking and context assembly.

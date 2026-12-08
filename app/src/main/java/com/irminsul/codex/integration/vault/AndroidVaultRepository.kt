@@ -14,6 +14,7 @@ import com.irminsul.codex.domain.vault.VaultConflictException
 import com.irminsul.codex.domain.vault.VaultLocation
 import com.irminsul.codex.domain.vault.VaultNote
 import com.irminsul.codex.domain.vault.VaultRepository
+import com.irminsul.codex.domain.vault.VaultReadLimitException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -80,14 +81,21 @@ class AndroidVaultRepository(
         results.sortedBy { it.relativePath.lowercase() }
     }
 
-    override suspend fun readMarkdown(file: VaultFile): VaultNote = withContext(ioDispatcher) {
+    override suspend fun readMarkdown(file: VaultFile): VaultNote =
+        readMarkdown(file, MAX_NOTE_BYTES.toLong())
+
+    override suspend fun readMarkdown(file: VaultFile, maxBytes: Long): VaultNote = withContext(ioDispatcher) {
+        require(maxBytes in 1..MAX_NOTE_BYTES.toLong()) { "The note read limit is invalid." }
         val tree = selectedTree(write = false)
         requireSafeDocumentId(file.documentId)
         val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
         val metadata = queryMetadata(documentUri)
             ?: throw VaultStorageException("This note is no longer available in the selected vault.")
         if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be opened.")
-        val bytes = readDocumentBytes(documentUri)
+        if (metadata.size != null && metadata.size > maxBytes) {
+            throw VaultReadLimitException()
+        }
+        val bytes = readDocumentBytes(documentUri, maxBytes.toInt())
         val text = decodeUtf8(bytes)
         VaultNote(
             file = VaultFile(
@@ -345,10 +353,10 @@ class AndroidVaultRepository(
     private fun isMarkdown(name: String): Boolean =
         name.endsWith(".md", true) || name.endsWith(".markdown", true)
 
-    private fun readDocumentBytes(uri: Uri): ByteArray {
+    private fun readDocumentBytes(uri: Uri, maxBytes: Int = MAX_NOTE_BYTES): ByteArray {
         val input = resolver.openInputStream(uri)
             ?: throw VaultStorageException("The selected note cannot be opened.")
-        return input.use { readBounded(it, MAX_NOTE_BYTES) }
+        return input.use { readBounded(it, maxBytes) }
     }
 
     private fun decodeUtf8(bytes: ByteArray): String {
@@ -370,7 +378,7 @@ class AndroidVaultRepository(
             val count = input.read(buffer)
             if (count < 0) break
             if (count == 0) continue
-            if (count > limit - total) throw VaultStorageException("This note exceeds the 2 MiB reading limit.")
+            if (count > limit - total) throw VaultReadLimitException()
             output.write(buffer, 0, count)
             total += count
         }

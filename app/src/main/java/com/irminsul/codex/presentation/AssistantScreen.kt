@@ -5,9 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -118,6 +121,13 @@ fun AssistantScreen(
             }
         }
 
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 180.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -251,6 +261,28 @@ fun AssistantScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().toggleable(
+                value = state.includeRelevantVault,
+                enabled = !state.isSending,
+                role = Role.Checkbox,
+                onValueChange = viewModel::setIncludeRelevantVault
+            ).padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(checked = state.includeRelevantVault, onCheckedChange = null, enabled = !state.isSending)
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Allow selected Markdown vault access for this turn", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Searches up to 100 notes and 8 MiB of source text. Shares matching excerpts, relative paths, and source revisions with your selected provider for this turn only. This is separate from imported documents.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
         }
 
         if (state.messages.isEmpty()) {

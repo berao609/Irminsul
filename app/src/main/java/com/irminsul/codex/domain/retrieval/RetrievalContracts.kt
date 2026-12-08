@@ -13,6 +13,7 @@ enum class RetrievalSource {
     PROJECTS,
     CONVERSATIONS,
     DOCUMENTS,
+    VAULT,
     EXTERNAL_INTEGRATIONS
 }
 
