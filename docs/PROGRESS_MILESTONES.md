@@ -176,3 +176,13 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Android:** Native Agents workspace supports source creation with explicit event-type allowlists, status listing, revocation, and a one-time copy dialog. The raw token is transient in ViewModel state and is not persisted. External publishers must use the `X-Event-Source-Token` header. Existing paired-device event ingestion remains compatible for app-owned publishers.
 
 **Acceptance:** Backend tests cover token hashing, source isolation, per-source idempotency, ownership checks, active-source limits, and cascading device revocation. Android repository/ViewModel tests cover API parsing, one-time token handling, and revocation. Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL must pass. No vendor-specific integration or physical-device acceptance is claimed.
+
+## Milestone 11 — Graph-aware temporal retrieval
+
+**Status:** In progress in PR #61; CI and automated verification are pending. No device-level acceptance is claimed.
+
+**Batch scope:** Extend the shared retriever from lexical entity matching to bounded one-hop graph retrieval. A matched entity can contribute its directed relationships and neighboring entity evidence. Entity, edge, and neighbor candidates are ranked together before the caller's result limit is applied. Relationship validity uses half-open interval overlap semantics, distinct from recorded time and capture time. Structured assistant context preserves relationship direction, type, status, source type, recorded time, validity start/end, and provenance.
+
+**Trust and privacy:** The existing encrypted relational knowledge repository remains canonical. Graph expansion does not traverse inferred, disputed, or superseded relationships by default; callers must explicitly opt into unverified evidence. Knowledge retrieval remains behind independent per-turn Assistant consent. No plaintext index, embedding provider, vector database, or graph database is introduced.
+
+**Acceptance:** Verify one-hop expansion and directed edge identity; interval overlap and boundary exclusion; inferred-edge opt-in; no-match short-circuiting; bounded entity/relationship scans and result count; shared coordinator filtering of interval evidence; assistant context preservation; Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL. Physical-device acceptance remains separate.

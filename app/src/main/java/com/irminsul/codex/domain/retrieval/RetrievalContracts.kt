@@ -51,6 +51,14 @@ data class RetrievalTimeRange(
         return (fromInclusive == null || !value.isBefore(fromInclusive)) &&
             (untilExclusive == null || value.isBefore(untilExclusive))
     }
+
+    /** True when a half-open evidence interval overlaps this requested interval. */
+    fun overlaps(startInclusive: Instant?, endExclusive: Instant?): Boolean {
+        if (fromInclusive == null && untilExclusive == null) return true
+        if (startInclusive == null) return false
+        return (untilExclusive == null || startInclusive.isBefore(untilExclusive)) &&
+            (endExclusive == null || fromInclusive == null || endExclusive.isAfter(fromInclusive))
+    }
 }
 
 /**
@@ -96,6 +104,8 @@ data class RetrievalEvidence(
     val state: RetrievalEvidenceState,
     val capturedAt: Instant? = null,
     val effectiveAt: Instant? = null,
+    val validUntil: Instant? = null,
+    val hasValidityInterval: Boolean = false,
     val updatedAt: Instant? = null,
     val provenance: String,
     val payload: StructuredData.ObjectValue? = null
@@ -105,6 +115,12 @@ data class RetrievalEvidence(
         require(sourceRecordId.isNotBlank()) { "Source record ID must not be blank." }
         require(title.isNotBlank()) { "Retrieval evidence title must not be blank." }
         require(excerpt.isNotBlank()) { "Retrieval evidence excerpt must not be blank." }
+        require(!hasValidityInterval || effectiveAt != null) {
+            "Interval evidence must include a validity start."
+        }
+        require(validUntil == null || effectiveAt == null || !validUntil.isBefore(effectiveAt)) {
+            "Evidence validity end must not precede its effective start."
+        }
         require(score.isFinite() && score in 0f..1f) {
             "Retrieval score must be finite and between 0 and 1."
         }
