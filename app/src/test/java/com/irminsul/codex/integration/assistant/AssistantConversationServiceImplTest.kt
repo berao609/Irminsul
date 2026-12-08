@@ -1,6 +1,7 @@
 package com.irminsul.codex.integration.assistant
 
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
+import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.assistant.StoredAssistantConversation
 import com.irminsul.codex.domain.assistant.StoredAssistantConversationDetail
