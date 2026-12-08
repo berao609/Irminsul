@@ -49,7 +49,7 @@ class MemoryRetrievalProvider(
         score = 0.85f,
         state = record.status.toEvidenceState(),
         capturedAt = record.provenance.capturedAtEpochMillis.toInstantOrNull(),
-        effectiveAt = record.provenance.effectiveAtEpochMillis.toInstantOrNull(),
+        effectiveAt = record.provenance.effectiveAtEpochMillis?.toInstantOrNull(),
         updatedAt = record.updatedAtEpochMillis.toInstantOrNull(),
         provenance = "Encrypted local memory; ${record.provenance.sourceType.name}"
     )
@@ -226,7 +226,7 @@ class ProjectRetrievalProvider(
             RetrievalEvidenceState.HISTORICAL
         } else RetrievalEvidenceState.USER_CONFIRMED,
         capturedAt = createdAtEpochMillis.toInstantOrNull(),
-        effectiveAt = dueAtEpochMillis.toInstantOrNull() ?: createdAtEpochMillis.toInstantOrNull(),
+        effectiveAt = dueAtEpochMillis?.toInstantOrNull() ?: createdAtEpochMillis.toInstantOrNull(),
         updatedAt = updatedAtEpochMillis.toInstantOrNull(),
         provenance = "User-owned encrypted local project task",
         payload = StructuredData.ObjectValue(
