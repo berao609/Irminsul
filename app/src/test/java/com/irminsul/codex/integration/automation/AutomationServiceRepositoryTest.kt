@@ -219,19 +219,7 @@ class AutomationServiceRepositoryTest {
         assertTrue(credentials.baseUrlValue != null)
     }
 
-    private class FakeCredentials : AutomationConnectionCredentials {
-        var baseUrlValue: String? = null
-        var tokenValue: String? = null
-        override fun baseUrl() = baseUrlValue
-        override fun accessToken() = tokenValue
-        override fun saveBaseUrl(value: String) { baseUrlValue = value }
-        override fun saveAccessToken(value: String) { tokenValue = value }
-        override fun clear() { baseUrlValue = null; tokenValue = null }
-    }
-}
-
-
-    @Test fun eventTriggerCrudUsesAuthenticatedEventTriggerEndpoints() = runBlocking {
+@Test fun eventTriggerCrudUsesAuthenticatedEventTriggerEndpoints() = runBlocking {
         credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
         credentials.tokenValue = "stored-device-token"
         val triggerJson = """{"id":"trigger-1","name":"Project complete","agent_id":"agent-1","prompt":"Read-only summary","event_type":"project.completed","match_fields":{"status":"completed","private":true},"enabled":true,"created_at":1000,"updated_at":1000}"""
@@ -247,8 +235,8 @@ class AutomationServiceRepositoryTest {
         assertEquals("POST", createRequest.method)
         assertEquals("/v1/event-triggers", createRequest.path)
         assertEquals("Bearer stored-device-token", createRequest.getHeader("Authorization"))
-        assertTrue(createBody.contains("\\"event_type\\":\\"project.completed\\""))
-        assertTrue(createBody.contains("\\"match_fields\\":{\\"status\\":\\"completed\\",\\"private\\":true}"))
+        assertTrue(createBody.contains("\"event_type\":\"project.completed\""))
+        assertTrue(createBody.contains("\"match_fields\":{\"status\":\"completed\",\"private\":true}"))
         assertEquals("trigger-1", created.id)
         assertEquals("completed", created.matchFields["status"])
 
@@ -271,3 +259,14 @@ class AutomationServiceRepositoryTest {
         assertEquals("DELETE", deleteRequest.method)
         assertEquals("/v1/event-triggers/trigger-1", deleteRequest.path)
     }
+
+    private class FakeCredentials : AutomationConnectionCredentials {
+        var baseUrlValue: String? = null
+        var tokenValue: String? = null
+        override fun baseUrl() = baseUrlValue
+        override fun accessToken() = tokenValue
+        override fun saveBaseUrl(value: String) { baseUrlValue = value }
+        override fun saveAccessToken(value: String) { tokenValue = value }
+        override fun clear() { baseUrlValue = null; tokenValue = null }
+    }
+}
