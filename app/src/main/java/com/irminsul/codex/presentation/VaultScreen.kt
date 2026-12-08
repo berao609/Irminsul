@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 
@@ -76,7 +75,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                     Text(state.vault?.displayName ?: "No vault connected", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(
                         when {
-                            state.vault?.isAvailable == true -> if (state.vault.isWritable) "Folder access is available. Original files remain in place." else "Folder is readable, but this provider has not granted write access."
+                            state.vault?.isAvailable == true -> if (state.vault?.isWritable == true) "Folder access is available. Original files remain in place." else "Folder is readable, but this provider has not granted write access."
                             state.vault != null -> "Folder access is unavailable. Reconnect the folder to continue."
                             else -> "Choose an existing folder. Irminsul will not move or copy its contents."
                         },
@@ -86,7 +85,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                     androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
                         Button(onClick = { folderPicker.launch(null) }) { Text(if (state.vault == null) "Choose vault folder" else "Change folder") }
                         if (state.vault?.isAvailable == true) {
-                            if (state.vault.isWritable) TextButton(onClick = { showCreate = true }) { Text("New note") }
+                            if (state.vault?.isWritable == true) TextButton(onClick = { showCreate = true }) { Text("New note") }
                             TextButton(onClick = viewModel::refresh) { Text("Refresh") }
                         }
                     }
