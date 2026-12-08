@@ -117,8 +117,19 @@ class AndroidVaultRepository(
                 output.flush()
             } ?: throw VaultStorageException("The storage provider did not open this note for writing.")
         } catch (error: Exception) {
-            if (error is VaultStorageException) throw error
-            throw VaultStorageException("The provider failed while saving this note. Check the file before retrying.")
+            val restored = runCatching {
+                resolver.openOutputStream(documentUri, "wt")?.use { output ->
+                    output.write(originalBytes)
+                    output.flush()
+                } ?: throw VaultStorageException("The provider did not reopen the note for recovery.")
+                VaultContentRevision.from(readDocumentBytes(documentUri)) == expectedRevision
+            }.getOrDefault(false)
+            if (restored) {
+                throw VaultStorageException("The save failed. Irminsul restored and verified the original note content.")
+            }
+            throw VaultStorageException(
+                "The save failed and the original content could not be verified as restored. Inspect this file in your storage provider before retrying."
+            )
         }
 
         val savedBytes = readDocumentBytes(documentUri)
