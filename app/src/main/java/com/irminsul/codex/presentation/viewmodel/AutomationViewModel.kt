@@ -162,11 +162,16 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
         }
     }
 
-    fun createEventSource(name: String): Boolean {
+    fun createEventSource(name: String, eventTypesText: String): Boolean {
         val cleanName = name.trim()
-        if (cleanName.isBlank() || cleanName.length > 80) return false
+        val eventTypes = eventTypesText.split(",").map(String::trim).filter(String::isNotEmpty).distinct()
+        if (cleanName.isBlank() || cleanName.length > 80 || eventTypes.isEmpty() ||
+            eventTypes.size > 20 || eventTypes.any { !it.matches(Regex("[a-z][a-z0-9_.-]{0,79}")) }) {
+            _uiState.update { it.copy(error = "Enter 1–20 unique lowercase event types, separated by commas.", message = null) }
+            return false
+        }
         return mutate("Event source credential created. Copy it now; it cannot be shown again.") {
-            val created = repository.createEventSource(cleanName)
+            val created = repository.createEventSource(cleanName, eventTypes)
             _uiState.update {
                 it.copy(
                     eventSources = listOf(created.source) + it.eventSources,
