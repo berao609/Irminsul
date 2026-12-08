@@ -14,6 +14,7 @@ import com.irminsul.codex.domain.vault.VaultConflictException
 import com.irminsul.codex.domain.vault.VaultLocation
 import com.irminsul.codex.domain.vault.VaultNote
 import com.irminsul.codex.domain.vault.VaultRepository
+import com.irminsul.codex.domain.vault.VaultReadLimitException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -92,7 +93,7 @@ class AndroidVaultRepository(
             ?: throw VaultStorageException("This note is no longer available in the selected vault.")
         if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be opened.")
         if (metadata.size != null && metadata.size > maxBytes) {
-            throw VaultStorageException("This note exceeds the requested reading limit.")
+            throw VaultReadLimitException()
         }
         val bytes = readDocumentBytes(documentUri, maxBytes.toInt())
         val text = decodeUtf8(bytes)
@@ -377,7 +378,7 @@ class AndroidVaultRepository(
             val count = input.read(buffer)
             if (count < 0) break
             if (count == 0) continue
-            if (count > limit - total) throw VaultStorageException("This note exceeds the requested reading limit.")
+            if (count > limit - total) throw VaultReadLimitException()
             output.write(buffer, 0, count)
             total += count
         }

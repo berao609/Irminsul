@@ -8,6 +8,7 @@ import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultLocation
 import com.irminsul.codex.domain.vault.VaultNote
 import com.irminsul.codex.domain.vault.VaultRepository
+import com.irminsul.codex.domain.vault.VaultReadLimitException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -48,6 +49,21 @@ class VaultRetrievalProviderTest {
     }
 
     @Test
+    fun skipsFilesWhoseReportedSizeUnderstatesTheirActualSize() = runTest {
+        val repository = FakeVaultRepository().apply {
+            files = listOf(
+                VaultFile("underreported", "oversized.md", "oversized.md", 20, 1, false),
+                VaultFile("normal", "architecture.md", "architecture.md", 80, 2, false)
+            )
+        }
+        val results = VaultRetrievalProvider(repository).retrieve(
+            RetrievalQuery("architecture", setOf(RetrievalSource.VAULT))
+        )
+        assertEquals(1, results.size)
+        assertEquals(2, repository.reads)
+    }
+
+    @Test
     fun doesNotReadWhenNoVaultIsSelected() = runTest {
         val repository = FakeVaultRepository().apply { location = null }
         assertTrue(
@@ -69,7 +85,12 @@ class VaultRetrievalProviderTest {
         override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
         override suspend fun readMarkdown(file: VaultFile): VaultNote {
             reads++
-            return VaultNote(file, "# Architecture\nThe architecture supports local retrieval.", "revision-1")
+            val content = if (file.documentId == "underreported") {
+                "x".repeat(300_000)
+            } else {
+                "# Architecture\nThe architecture supports local retrieval."
+            }
+            return VaultNote(file, content, "revision-1")
         }
         override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote =
             error("Not used")

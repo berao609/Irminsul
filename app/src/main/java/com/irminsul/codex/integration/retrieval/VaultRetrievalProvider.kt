@@ -10,6 +10,7 @@ import com.irminsul.codex.domain.retrieval.RetrievalSource
 import com.irminsul.codex.domain.vault.VaultContentRevision
 import com.irminsul.codex.domain.vault.VaultMarkdownParser
 import com.irminsul.codex.domain.vault.VaultRepository
+import com.irminsul.codex.domain.vault.VaultReadLimitException
 import com.irminsul.codex.domain.vault.VaultSearchEngine
 import com.irminsul.codex.domain.vault.VaultNote
 import com.irminsul.codex.domain.vault.VaultMarkdownDocument
@@ -34,7 +35,11 @@ class VaultRetrievalProvider(
         candidates.forEach { file ->
             val size = file.sizeBytes ?: return@forEach
             if (size < 0L || size > MAX_NOTE_BYTES || scannedBytes + size > MAX_TOTAL_BYTES) return@forEach
-            val note = repository.readMarkdown(file, MAX_NOTE_BYTES)
+            val note = try {
+                repository.readMarkdown(file, MAX_NOTE_BYTES)
+            } catch (_: VaultReadLimitException) {
+                return@forEach
+            }
             val actualBytes = note.content.toByteArray(Charsets.UTF_8).size.toLong()
             if (actualBytes > MAX_NOTE_BYTES || scannedBytes + actualBytes > MAX_TOTAL_BYTES) return@forEach
             scannedBytes += actualBytes

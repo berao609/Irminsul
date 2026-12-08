@@ -14,7 +14,7 @@ interface VaultRepository {
         require(maxBytes in 1..(2 * 1024 * 1024L)) { "The note read limit is invalid." }
         val note = readMarkdown(file)
         require(note.content.toByteArray(Charsets.UTF_8).size.toLong() <= maxBytes) {
-            "The note exceeds the requested reading limit."
+            throw VaultReadLimitException()
         }
         return note
     }
@@ -49,6 +49,8 @@ data class VaultNote(
 
 class VaultConflictException(message: String = "This note changed outside Irminsul. Reload it before saving.") :
     IllegalStateException(message)
+
+class VaultReadLimitException : IllegalStateException("The note exceeds the requested reading limit.")
 
 object VaultContentRevision {
     fun from(bytes: ByteArray): String = java.security.MessageDigest.getInstance("SHA-256")
