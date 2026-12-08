@@ -45,6 +45,14 @@ class VaultSearchEngineTest {
         } catch (_: IllegalArgumentException) { }
     }
 
+    @Test fun usesWholeTokenBoundariesLikeSharedLocalRetrieval() {
+        val source = file("1", "catalog.md")
+        val note = note(source, "The catalog contains entries.")
+        val docs = mapOf("1" to VaultMarkdownParser.parse(note.content, "catalog.md"))
+        assertTrue(VaultSearchEngine.search("cat", listOf(source), docs, mapOf("1" to note)).isEmpty())
+        assertEquals(1, VaultSearchEngine.search("catalog", listOf(source), docs, mapOf("1" to note)).size)
+    }
+
     @Test fun doesNotReturnUnmatchedNotes() {
         val source = file("1", "unrelated.md")
         val note = note(source, "Completely different text")
