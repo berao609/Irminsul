@@ -147,10 +147,21 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 8 — Event-driven automation foundation
 
-**Status:** Implementation in progress on `feature/event-driven-automations`; backend tests and CI pending.
+**Status:** Complete. PR #55 merged to `main` as `61b9dfea604e3602958353485da2c818b7b06d1b`. Backend tests, source compilation, container image build, Compose validation, Android Debug build, and CodeQL Python/Java-Kotlin/Actions analyses passed. Physical-device and deployed event-source acceptance remain outstanding.
 
 **Batch scope:** Add authenticated event-trigger CRUD and event ingestion to the existing FastAPI control plane. Triggers match exact event types and optional exact typed scalar fields. A matching event creates a durable run using a snapshot of the trigger prompt plus bounded event context. Event receipt hashes provide idempotency so retries do not create duplicate runs. Trigger deletion cancels queued, retry-waiting, and approval-waiting runs while preserving history.
 
 **Security and data integrity:** Event payloads are limited to 8 KiB, 32 flat scalar fields, and bounded key/value lengths. Event IDs are stored only as SHA-256 hashes. Trigger prompts and match criteria use AES-256-GCM with record-specific associated data. Event context is labelled as untrusted data in the generated prompt. A non-destructive SQLite schema extension adds event-trigger ownership to run history and preserves existing runs. Event receipt retention/cleanup is not yet implemented and must be addressed before long-lived high-volume deployment.
 
 **Acceptance:** Verify event type and exact typed-field matching, non-matching events, duplicate event delivery, trigger enable/update/delete lifecycle, queued-run cancellation with retained history, payload validation, ciphertext-at-rest, migration from the previous runs schema, backend test suite, container validation, and Python CodeQL. The included worker remains read-only and single-turn; event triggers do not add tool execution, app-memory access, or external integration permissions. Android trigger management and event-source integrations are not part of this backend foundation batch.
+
+
+## Milestone 9 — Android event-trigger workspace
+
+**Status:** Implementation in progress on `feature/android-event-trigger-workspace`; Android build and CodeQL pending.
+
+**Batch scope:** Extend the native Agents workspace to list, create, edit, pause/resume, and delete remote event triggers. The Android service repository uses the authenticated event-trigger API and parses exact scalar match fields. The ViewModel validates event type and match-field JSON, snapshots the selected agent instructions into the trigger prompt, and requires explicit consent before creating a trigger. The UI explains that event payloads are forwarded to the configured provider and that no event source is automatically connected yet.
+
+**Security and behavior:** Device credentials continue to use the existing Keystore-backed store and HTTPS-only transport. Trigger prompts are bounded by the backend's 8,000-character limit. Event payloads are untrusted context and must not be interpreted as instructions. Deleting a trigger confirms the action and informs the user that queued runs will be cancelled while history remains. No Android background event polling or automatic project/task data sharing is introduced.
+
+**Acceptance:** Repository tests cover authenticated trigger create/list/update/delete serialization and parsing. ViewModel tests cover consent, instruction snapshotting, invalid event types/JSON, and trigger lifecycle. Android Lint, unit tests, instrumentation where required, Debug APK packaging/signature verification, and CodeQL must pass. Physical-device UI acceptance remains separate.
