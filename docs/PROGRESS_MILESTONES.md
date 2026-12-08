@@ -136,10 +136,21 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 7 — Android automation pairing and workspace
 
-**Status:** In progress on `feature/android-automation-pairing-workspace`; Android CI and review pending.
+**Status:** Complete. PR #54 merged to `main` as `0ac78a7fa24bfee77fa344dc2fd16d9b3af96bd8`. The current-head Android build and CodeQL Java/Kotlin, Python, and Actions analyses passed. A duplicate build run was cancelled; the successful build is the acceptance evidence. Physical-device pairing with a deployed service remains outstanding.
 
 **Batch scope:** Connect the native Agents workspace to the hybrid automation service. Add device enrollment, secure bearer-token storage with Android Keystore AES-GCM, HTTPS-only remote transport, schedule creation and editing from local agent instructions, pause/resume/delete/manual-run controls, remote run history, cancellation, and digest-bound approval decisions.
 
 **Security and boundaries:** The pairing secret is used only for enrollment and is not persisted. The returned device token is encrypted at rest and can be revoked remotely. Remote cleartext HTTP is rejected by the Android client, including localhost; HTTP is allowed only inside MockWebServer tests. Schedule creation requires explicit consent because the encrypted prompt is forwarded to the configured provider on each run. Server-confirmed invalid tokens are cleared locally, while network failures preserve credentials for retry. Schedule prompts include a snapshot of the selected local agent's role and instructions; later edits to the local profile do not silently change an existing server schedule. The remote worker remains read-only and has no tools, local memory, or external integration access.
 
-**Acceptance:** Unit tests cover pairing, authenticated requests, schedule serialization, URL restrictions, approval digest handling, and ViewModel orchestration. Android instrumentation verifies device-token encryption and key removal. Required Android build, unit tests, instrumentation, and CodeQL must pass before merge. Physical-device pairing with a deployed service remains a separate acceptance step.
+**Acceptance:** Unit tests cover pairing, authenticated requests, schedule serialization, URL restrictions, approval digest handling, and ViewModel orchestration. Android instrumentation verifies device-token encryption and key removal. Required Android build, unit tests, instrumentation, and CodeQL passed on the merged head. Physical-device pairing with a deployed service remains a separate acceptance step.
+
+
+## Milestone 8 — Event-driven automation foundation
+
+**Status:** Implementation in progress on `feature/event-driven-automations`; backend tests and CI pending.
+
+**Batch scope:** Add authenticated event-trigger CRUD and event ingestion to the existing FastAPI control plane. Triggers match exact event types and optional exact typed scalar fields. A matching event creates a durable run using a snapshot of the trigger prompt plus bounded event context. Event receipt hashes provide idempotency so retries do not create duplicate runs. Trigger deletion cancels queued, retry-waiting, and approval-waiting runs while preserving history.
+
+**Security and data integrity:** Event payloads are limited to 8 KiB, 32 flat scalar fields, and bounded key/value lengths. Event IDs are stored only as SHA-256 hashes. Trigger prompts and match criteria use AES-256-GCM with record-specific associated data. Event context is labelled as untrusted data in the generated prompt. A non-destructive SQLite schema extension adds event-trigger ownership to run history and preserves existing runs. Event receipt retention/cleanup is not yet implemented and must be addressed before long-lived high-volume deployment.
+
+**Acceptance:** Verify event type and exact typed-field matching, non-matching events, duplicate event delivery, trigger enable/update/delete lifecycle, queued-run cancellation with retained history, payload validation, ciphertext-at-rest, migration from the previous runs schema, backend test suite, container validation, and Python CodeQL. The included worker remains read-only and single-turn; event triggers do not add tool execution, app-memory access, or external integration permissions. Android trigger management and event-source integrations are not part of this backend foundation batch.
