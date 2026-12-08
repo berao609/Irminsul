@@ -6,6 +6,8 @@ import com.irminsul.codex.domain.automation.AutomationRepository
 import com.irminsul.codex.domain.automation.RemoteAutomation
 import com.irminsul.codex.domain.automation.RemoteAutomationRun
 import com.irminsul.codex.domain.automation.RemoteEventTrigger
+import com.irminsul.codex.domain.automation.RemoteEventSource
+import com.irminsul.codex.domain.automation.CreatedEventSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -169,6 +171,38 @@ class AutomationViewModelTest {
         assertTrue(repository.eventTriggers.isEmpty())
     }
 
+
+    @Test fun eventSourceSecretIsReturnedOnceAndRevocationRefreshesList() = runTest {
+        val repository = FakeAutomationRepository()
+        val viewModel = AutomationViewModel(repository)
+        advanceUntilIdle()
+        viewModel.pair("https://automation.example.test", "pairing-secret")
+        advanceUntilIdle()
+
+        assertTrue(viewModel.createEventSource("Issue tracker"))
+        advanceUntilIdle()
+        val created = viewModel.uiState.value.newlyCreatedEventSource!!
+        assertEquals("Issue tracker", created.source.name)
+        assertEquals("one-time-secret", created.accessToken)
+        assertEquals(1, viewModel.uiState.value.eventSources.size)
+
+        viewModel.dismissNewEventSourceCredential()
+        assertNull(viewModel.uiState.value.newlyCreatedEventSource)
+        viewModel.revokeEventSource(viewModel.uiState.value.eventSources.single())
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.eventSources.isEmpty())
+        assertEquals(1, repository.revokedSources.size)
+    }
+
+    @Test fun eventSourceNameMustBeNonBlankAndBounded() = runTest {
+        val repository = FakeAutomationRepository()
+        val viewModel = AutomationViewModel(repository)
+        advanceUntilIdle()
+        assertFalse(viewModel.createEventSource("   "))
+        assertFalse(viewModel.createEventSource("x".repeat(81)))
+        assertTrue(repository.eventSources.isEmpty())
+    }
+
     private fun agent(instructions: String = "Use concise evidence-based summaries.") = AgentProfile(
         id = "agent-1", name = "Planner", role = "Planner", instructions = instructions,
         createdAtEpochMillis = 1, updatedAtEpochMillis = 1
@@ -178,6 +212,8 @@ class AutomationViewModelTest {
         private var paired = false
         val automations = mutableListOf<RemoteAutomation>()
         val eventTriggers = mutableListOf<RemoteEventTrigger>()
+        val eventSources = mutableListOf<RemoteEventSource>()
+        val revokedSources = mutableListOf<String>()
         var rejectNextAutomationList = false
         var approvedDigest: String? = null
         var approved: Boolean? = null
@@ -185,6 +221,16 @@ class AutomationViewModelTest {
         override suspend fun connection() = AutomationConnection("https://automation.example.test", paired)
         override suspend fun pair(baseUrl: String, pairingToken: String) { paired = true }
         override suspend fun disconnect() { paired = false; automations.clear(); eventTriggers.clear() }
+        override suspend fun listEventSources() = eventSources.toList()
+        override suspend fun createEventSource(name: String): CreatedEventSource {
+            val source = RemoteEventSource("source-1", name, 1, null)
+            eventSources.add(source)
+            return CreatedEventSource(source, "one-time-secret")
+        }
+        override suspend fun revokeEventSource(id: String) {
+            revokedSources.add(id)
+            eventSources.removeAll { it.id == id }
+        }
         override suspend fun listEventTriggers() = eventTriggers.toList()
         override suspend fun createEventTrigger(
             name: String, agentId: String, prompt: String, eventType: String,
