@@ -277,6 +277,16 @@ def automation_view(row: sqlite3.Row, cipher: PayloadCipher) -> dict[str, Any]:
     return result
 
 
+def event_source_view(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "event_types": json.loads(row["event_types_json"]),
+        "created_at": row["created_at"],
+        "revoked_at": row["revoked_at"],
+    }
+
+
 def event_trigger_view(row: sqlite3.Row, cipher: PayloadCipher) -> dict[str, Any]:
     result = dict(row)
     result["prompt"] = cipher.decrypt(result.pop("prompt_ciphertext"), f'event-trigger/{row["id"]}/prompt')
@@ -563,7 +573,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "SELECT id,name,event_types_json,created_at,revoked_at FROM event_sources WHERE device_id=? ORDER BY created_at DESC,id",
                 (device_id,),
             ).fetchall()
-        return [{**dict(row), "event_types": json.loads(row["event_types_json"])} for row in rows]
+        return [event_source_view(row) for row in rows]
 
     @app.post("/v1/event-sources", status_code=201)
     def create_event_source(payload: EventSourceInput, device_id: Device):
@@ -588,7 +598,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ).fetchone()
             db.commit()
         # The raw source credential is returned exactly once and is never retrievable.
-        return {**dict(row), "event_types": json.loads(row["event_types_json"]), "access_token": token}
+        return {**event_source_view(row), "access_token": token}
 
     @app.delete("/v1/event-sources/{source_id}", status_code=204)
     def revoke_event_source(source_id: str, device_id: Device):
