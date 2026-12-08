@@ -152,7 +152,8 @@ class AssistantChatViewModel(
                         messageStates = detail.messages.map { it.state },
                         includeRelevantLocalMemory = false,
                         includeRelevantKnowledge = false,
-                includeRelevantProjects = false,
+                        includeRelevantProjects = false,
+                        includeRelevantConversations = false,
                         draft = "",
                         error = null
                     )
