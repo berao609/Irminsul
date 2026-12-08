@@ -29,6 +29,14 @@ class ProjectRetrievalProviderTest {
     }
 
     @Test
+    fun substringOnlyTermsDoNotMatchProjectsOrTasks() = runBlocking {
+        val results = ProjectRetrievalProvider(FakeProjectRepository()).retrieve(
+            RetrievalQuery("raph", setOf(RetrievalSource.PROJECTS), limit = 5)
+        )
+        assertTrue(results.isEmpty())
+    }
+
+    @Test
     fun completedProjectAndTasksAreMarkedHistorical() = runBlocking {
         val project = sampleProject().copy(
             status = com.irminsul.codex.domain.project.ProjectStatus.COMPLETED
