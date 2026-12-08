@@ -31,6 +31,10 @@ AGENTS.md defines engineering rules. docs/SPECS.md defines product and architect
 - The primary user interface is a native Android application. Kotlin and Jetpack Compose are the current implementation baseline.
 - Irminsul follows a hybrid-first, gradual self-hosting direction. Keep cloud and local implementations replaceable. Do not assume that a particular hosting provider, model provider, database, or backend framework is permanently selected.
 - The phone is the primary interface. Do not design the Android app as an always-on server. Use Android background execution for bounded work, synchronization, and notifications. Long-running agents and reliable schedules belong in an appropriate backend or self-hosted service.
+- Treat the user-owned, folder-based knowledge vault as a first-class product source. Markdown and ordinary files must remain portable and inspectable without Irminsul. Preserve unknown metadata and unsupported attachments rather than destructively rewriting them.
+- Distinguish canonical vault files from derived indexes, parsed metadata, embeddings, summaries, and local caches; derived data must be rebuildable and never silently become a competing source of truth.
+- Keep primary storage, offline cache, synchronization, and backup as separate concepts with explicit lifecycle and recovery behavior. Never treat sync as backup.
+- External storage access must be user-authorized and provider-aware. Do not assume SAF document providers, USB drives, cloud folders, or NAS protocols provide ordinary filesystem semantics, atomic writes, stable paths, or reliable watching.
 - Preserve useful offline behavior: access cached information, search local records, create notes and tasks, and queue permitted changes where practical.
 - Keep a clear boundary between presentation, domain, persistence, AI orchestration, and external integrations.
 - Keep provider-specific AI protocols behind adapters. Models and providers must be replaceable.
@@ -60,7 +64,7 @@ AGENTS.md defines engineering rules. docs/SPECS.md defines product and architect
 - Keep secrets out of AI prompts, logs, crash reports, analytics, exports, and issue reports.
 - Enforce user and account boundaries in every repository, backend, agent, and integration operation.
 - Do not treat cached authentication as current authorization.
-- Make data export, deletion, retention, and backup behavior explicit. Never silently delete historical records.
+- Make data export, deletion, retention, and backup behavior explicit. Never silently delete historical records. Vault deletion and synchronization tombstones must be version-aware and conflict-safe.
 - Backups must be automatic where configured, encrypted where appropriate, and restorable. Test restoration, not only backup creation.
 - External AI or integrations receive only the minimum task-relevant data and only under the user's configured permissions.
 - Consequential actions—such as sending messages, publishing, spending money, deleting user data, changing security settings, or granting access—require explicit user approval unless the user has specifically configured a narrow, auditable authorization for that exact action class.
