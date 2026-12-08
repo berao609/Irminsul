@@ -536,6 +536,7 @@ class AssistantConversationServiceImpl(
         val selectedKnowledge = if (includeRelevantKnowledge) knowledgeContribution(userMessage, now) else null
         val selectedProjects = if (includeRelevantProjects) projectContribution(userMessage, now) else null
         val selectedDocuments = if (includeRelevantDocuments) documentContribution(userMessage, now) else null
+        val selectedConversations = if (includeRelevantConversations) conversationContribution(userMessage, now) else null
         val provider = AssistantContextProvider { request ->
             buildList {
                 add(
