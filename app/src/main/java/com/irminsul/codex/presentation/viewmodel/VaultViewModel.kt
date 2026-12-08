@@ -62,7 +62,9 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     }
 
     fun selectVault(treeUri: String) {
-        _uiState.update { it.copy(isLoading = true, error = null, message = null, selectedNote = null, selectedDocument = null, linkIndex = null) }
+        searchJob?.cancel()
+        _uiState.update { it.copy(isLoading = true, error = null, message = null, searchQuery = "", searchResults = emptyList(),
+            searchCoverage = null, isSearching = false, searchError = null, selectedNote = null, selectedDocument = null, linkIndex = null) }
         viewModelScope.launch {
             try {
                 repository.selectVault(treeUri)
