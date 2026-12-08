@@ -37,30 +37,39 @@ class RoomDocumentRepository(
     override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> =
         withContext(ioDispatcher) {
             require(limit in 1..DocumentRepository.MAX_RESULT_LIMIT)
-            val terms = query.trim().lowercase(Locale.ROOT)
-                .split(Regex("\\s+"))
-                .filter(String::isNotBlank)
+            val terms = tokenize(query).distinct()
             if (terms.isEmpty()) return@withContext emptyList()
-            dao.recent(DocumentRepository.MAX_PAGE_SIZE)
+
+            // Search a larger, explicit recent window than the UI page size. The
+            // canonical records remain encrypted; token sets exist only in memory.
+            dao.recent(DocumentRepository.MAX_SEARCH_DOCUMENTS)
                 .asSequence()
                 .map { cipher.decrypt(it.id, it.importedAtEpochMillis, it.encryptedPayload) }
                 .flatMap { document ->
+                    val titleTokens = tokenize(document.title).toSet()
+                    val titleCoverage = terms.count(titleTokens::contains).toFloat() / terms.size
                     document.passages.asSequence().mapNotNull { passage ->
-                        val text = passage.text.lowercase(Locale.ROOT)
-                        val matched = terms.count(text::contains)
-                        if (matched == 0) null else {
+                        val passageTokens = tokenize(passage.text).toSet()
+                        val matchedTerms = terms.count(passageTokens::contains)
+                        if (matchedTerms == 0) {
+                            null
+                        } else {
+                            val passageCoverage = matchedTerms.toFloat() / terms.size
+                            val titleBoost = titleCoverage * TITLE_MATCH_BOOST
                             DocumentSearchResult(
                                 document = document,
                                 passage = passage,
-                                score = (matched.toFloat() / terms.size).coerceIn(0.1f, 1f)
+                                score = (passageCoverage + titleBoost).coerceIn(0.1f, 1f)
                             )
                         }
                     }
                 }
-                .sortedWith(compareByDescending<DocumentSearchResult> { it.score }
-                    .thenByDescending { it.document.importedAtEpochMillis }
-                    .thenBy { it.document.id }
-                    .thenBy { it.passage.ordinal })
+                .sortedWith(
+                    compareByDescending<DocumentSearchResult> { it.score }
+                        .thenByDescending { it.document.importedAtEpochMillis }
+                        .thenBy { it.document.id }
+                        .thenBy { it.passage.ordinal }
+                )
                 .take(limit)
                 .toList()
         }
@@ -68,5 +77,14 @@ class RoomDocumentRepository(
     override suspend fun delete(id: String): Unit = withContext(ioDispatcher) {
         dao.delete(id)
         Unit
+    }
+
+    private fun tokenize(value: String): List<String> =
+        value.lowercase(Locale.ROOT)
+            .split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length > 1 }
+    
+    private companion object {
+        const val TITLE_MATCH_BOOST = 0.15f
     }
 }

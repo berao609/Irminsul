@@ -10,6 +10,7 @@ interface DocumentRepository {
     companion object {
         const val DEFAULT_PAGE_SIZE = 20
         const val MAX_PAGE_SIZE = 20
+        const val MAX_SEARCH_DOCUMENTS = 100
         const val DEFAULT_RESULT_LIMIT = 10
         const val MAX_RESULT_LIMIT = 50
     }

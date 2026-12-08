@@ -13,6 +13,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -63,6 +64,69 @@ class RoomDocumentRepositoryTest {
     }
 
     @Test
+    fun searchFindsDocumentsBeyondTheVisibleRecentPage() = runBlocking {
+        repository.save(
+            sampleDocument(
+                id = "older-match",
+                title = "archive.txt",
+                content = "A rareneedle reference in an older document.",
+                importedAt = 1L
+            )
+        )
+        for (index in 1..25) {
+            repository.save(
+                sampleDocument(
+                    id = "newer-$index",
+                    title = "newer-$index.txt",
+                    content = "An unrelated newer note.",
+                    importedAt = index + 1L
+                )
+            )
+        }
+
+        val results = repository.search("rareneedle")
+
+        assertEquals("older-match", results.single().document.id)
+    }
+
+    @Test
+    fun titleMatchesImproveRankingWithoutReplacingPassageMatches() = runBlocking {
+        repository.save(
+            sampleDocument(
+                id = "title-match",
+                title = "archive-notes.txt",
+                content = "This passage discusses a shared topic.",
+                importedAt = 1L
+            )
+        )
+        repository.save(
+            sampleDocument(
+                id = "plain-match",
+                title = "misc.txt",
+                content = "This passage discusses a shared topic.",
+                importedAt = 2L
+            )
+        )
+
+        val results = repository.search("shared topic archive")
+
+        assertEquals("title-match", results.first().document.id)
+        assertTrue(results.first().score > results.last().score)
+    }
+
+    @Test
+    fun searchUsesWholeTokensRatherThanSubstringMatches() = runBlocking {
+        repository.save(
+            sampleDocument(
+                content = "Retrieval is useful for finding relevant notes."
+            )
+        )
+
+        assertTrue(repository.search("trieve").isEmpty())
+        assertEquals(1, repository.search("retrieval").size)
+    }
+
+    @Test
     fun deletingDocumentRemovesItFromSubsequentRetrieval() = runBlocking {
         val document = sampleDocument()
         repository.save(document)
@@ -70,8 +134,7 @@ class RoomDocumentRepositoryTest {
         repository.delete(document.id)
 
         assertNull(repository.get(document.id))
-        assertEquals(emptyList<com.irminsul.codex.domain.document.DocumentSearchResult>(
-        ), repository.search("encrypted retrieval"))
+        assertTrue(repository.search("encrypted retrieval").isEmpty())
     }
 
     @Test
@@ -86,13 +149,14 @@ class RoomDocumentRepositoryTest {
     private fun sampleDocument(
         id: String = "document-1",
         title: String = "research.md",
-        content: String = "Encrypted retrieval keeps imported source passages local."
+        content: String = "Encrypted retrieval keeps imported source passages local.",
+        importedAt: Long = 1_000L
     ) = DocumentRecord(
         id = id,
         title = title,
         mediaType = if (title.endsWith(".md")) "text/markdown" else "text/plain",
         sourceUri = "content://provider/$id",
-        importedAtEpochMillis = 1_000,
+        importedAtEpochMillis = importedAt,
         originalByteCount = 120,
         passages = listOf(DocumentPassage(0, content))
     )
