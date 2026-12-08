@@ -63,4 +63,23 @@ fun interface AssistantConversationService {
         confirmationProvider
     )
 
+    /** Conversation-history sharing is independent and limited to the current turn. */
+    suspend fun sendWithConfirmation(
+        messages: List<AssistantConversationMessage>,
+        includeRelevantLocalMemory: Boolean,
+        includeRelevantKnowledge: Boolean,
+        includeRelevantProjects: Boolean,
+        includeRelevantConversations: Boolean,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
+    ): AssistantConversationResult = sendWithConfirmation(
+        messages,
+        includeRelevantLocalMemory,
+        includeRelevantKnowledge,
+        includeRelevantProjects,
+        confirmationProvider
+    )
+
 }
