@@ -68,6 +68,22 @@ Body #project and [[Other note|Other]].
         assertTrue(index.backlinks["c"].isNullOrEmpty())
     }
 
+    @Test fun resolvesRelativePathsAndCaseInsensitiveMarkdownExtensions() {
+        val index = VaultMarkdownIndex.build(
+            listOf(
+                VaultIndexEntry("source", "notes/Today.md", links = listOf(
+                    VaultMarkdownLink("../reference/Guide.MD"),
+                    VaultMarkdownLink("Local")
+                )),
+                VaultIndexEntry("guide", "reference/Guide.md"),
+                VaultIndexEntry("local", "notes/Local.markdown")
+            )
+        )
+        assertEquals("guide", index.resolutions["source"]!![0].resolvedDocumentId)
+        assertEquals("local", index.resolutions["source"]!![1].resolvedDocumentId)
+        assertEquals(listOf("source"), index.backlinks["guide"])
+    }
+
     @Test fun doesNotTreatExternalLinksAsVaultAttachments() {
         val parsed = VaultMarkdownParser.parse("[site](https://example.com) [mail](mailto:a@example.com)")
         assertTrue(parsed.links.isEmpty())
