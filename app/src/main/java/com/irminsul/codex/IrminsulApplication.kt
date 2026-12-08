@@ -35,6 +35,7 @@ import com.irminsul.codex.integration.retrieval.MemoryRetrievalProvider
 import com.irminsul.codex.integration.retrieval.KnowledgeGraphRetrievalProvider
 import com.irminsul.codex.integration.retrieval.ProjectRetrievalProvider
 import com.irminsul.codex.integration.retrieval.DocumentRetrievalProvider
+import com.irminsul.codex.integration.retrieval.ConversationRetrievalProvider
 
 /**
  * Owns process-scoped dependencies. The database is created lazily and is not
@@ -76,7 +77,8 @@ class IrminsulApplication : Application() {
                 MemoryRetrievalProvider(memoryRepository),
                 KnowledgeGraphRetrievalProvider(knowledgeGraphRepository),
                 ProjectRetrievalProvider(projectRepository),
-                DocumentRetrievalProvider(documentRepository)
+                DocumentRetrievalProvider(documentRepository),
+                ConversationRetrievalProvider(assistantConversationRepository)
             )
         )
     }
