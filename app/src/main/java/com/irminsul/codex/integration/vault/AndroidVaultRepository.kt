@@ -136,7 +136,7 @@ class AndroidVaultRepository(
         if (depth > MAX_DEPTH || output.size >= MAX_FILES) return
         queryChildren(tree, parentId).forEach { child ->
             if (output.size >= MAX_FILES) return
-            val path = if (parentPath.isEmpty()) child.name else "$parentPath/\u0024{child.name}"
+            val path = if (parentPath.isEmpty()) child.name else parentPath + "/" + child.name
             if (child.directory) {
                 walk(tree, child.id, path, depth + 1, output)
             } else if (isMarkdown(child.name)) {
