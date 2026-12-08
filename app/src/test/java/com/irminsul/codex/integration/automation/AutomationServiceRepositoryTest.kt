@@ -235,8 +235,11 @@ class AutomationServiceRepositoryTest {
         assertEquals("POST", createRequest.method)
         assertEquals("/v1/event-triggers", createRequest.path)
         assertEquals("Bearer stored-device-token", createRequest.getHeader("Authorization"))
-        assertTrue(createBody.contains("\"event_type\":\"project.completed\""))
-        assertTrue(createBody.contains("\"match_fields\":{\"status\":\"completed\",\"private\":true}"))
+        val requestJson = org.json.JSONObject(createBody)
+        assertEquals("project.completed", requestJson.getString("event_type"))
+        val matchFields = requestJson.getJSONObject("match_fields")
+        assertEquals("completed", matchFields.getString("status"))
+        assertTrue(matchFields.getBoolean("private"))
         assertEquals("trigger-1", created.id)
         assertEquals("completed", created.matchFields["status"])
 
