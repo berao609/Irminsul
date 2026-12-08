@@ -386,6 +386,11 @@ def test_initialize_adds_event_trigger_reference_without_losing_existing_runs(tm
     assert "event_trigger_id" in columns
     assert preserved == ("legacy-run", "SUCCEEDED")
     assert trigger_table == ("event_triggers",)
+    with sqlite3.connect(path) as db:
+        source_table = db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='event_sources'"
+        ).fetchone()
+    assert source_table == ("event_sources",)
 
 
 def test_event_source_credentials_are_scoped_hashed_and_revocable(client):
