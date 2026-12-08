@@ -168,7 +168,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                     Text(result.file.relativePath, style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(result.snippet, style = MaterialTheme.typography.bodySmall)
-                    Text("Matched: " + result.matchedFields.joinToString() + " · score " + result.score,
+                    Text("Matched: " + result.matchedFields.joinToString() + " · source revision " + result.sourceRevision.take(12),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

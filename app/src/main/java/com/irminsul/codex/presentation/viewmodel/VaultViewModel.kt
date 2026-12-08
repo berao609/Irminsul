@@ -46,6 +46,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
 
     fun refresh() {
         if (_uiState.value.isLoading) return
+        searchJob?.cancel()
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
             try {
@@ -93,6 +94,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
             return
         }
         val files = _uiState.value.files
+        val scanFiles = files.take(MAX_SEARCH_NOTES)
         _uiState.update { it.copy(searchQuery = query, searchResults = emptyList(), searchCoverage = null,
             isSearching = true, searchError = null) }
         searchJob = viewModelScope.launch {
@@ -101,9 +103,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 val documents = linkedMapOf<String, VaultMarkdownDocument>()
                 var bytes = 0
                 var skipped = 0
-                var truncated = files.size > MAX_SEARCH_NOTES
-                for (file in files) {
-                    if (notes.size >= MAX_SEARCH_NOTES) { truncated = true; break }
+                var truncated = files.size > scanFiles.size
+                for (file in scanFiles) {
                     val advertisedSize = file.sizeBytes
                     if (advertisedSize == null || advertisedSize < 0 || advertisedSize > MAX_SEARCH_NOTE_BYTES ||
                         bytes + advertisedSize > MAX_SEARCH_BYTES) {
