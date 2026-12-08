@@ -263,3 +263,16 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Preservation boundary:** This is not a complete YAML implementation. Unknown fields, nested structures, unsupported syntax, and formatting remain untouched because parsed metadata is never serialized back. Fenced and inline code are excluded from tag/link extraction. External URLs are not treated as local references.
 
 **Acceptance:** Unit tests cover frontmatter, malformed delimiters, tags/code exclusions, wiki-link aliases/headings/embeds, local links, external URL exclusion, and title fallback. Android build, lint, tests, and CodeQL must pass on the exact PR head. Link resolution, backlinks, attachment inventory, and vault retrieval remain subsequent work.
+
+
+## Milestone 19 — Bounded vault link resolution and backlinks
+
+**Status:** Implementation submitted in `feature/vault-link-resolution-backlinks`; Android build, tests, and CodeQL pending.
+
+**Batch scope:** Resolve Markdown note links using exact normalized relative paths first, then unique filenames, parsed titles, and aliases. Distinguish resolved, missing, and ambiguous links. Calculate backlinks from notes in a bounded snapshot and show the results in the note view.
+
+**Resource limits:** Each note opening indexes at most 100 notes and 8 MiB of source text. Related notes larger than 256 KiB and notes with unknown sizes are skipped; unavailable files do not prevent opening the selected note. The UI reports the number of notes indexed and omitted. This is an on-demand bounded scan, not a persistent full-vault index.
+
+**Preservation and safety:** Link resolution is derived from original Markdown and file metadata. It does not rewrite links, rename files, or modify frontmatter. Exact relative paths take precedence over ambiguous basename matches. External links remain excluded by the Markdown parser.
+
+**Acceptance:** Unit tests cover relative paths, parent-directory normalization, extensionless links, aliases, ambiguous filenames, and backlinks. Android lint, unit/instrumentation tests, Debug APK packaging, and CodeQL must pass on the exact PR head. Provider-specific link and attachment behavior remains subject to physical-device testing.
