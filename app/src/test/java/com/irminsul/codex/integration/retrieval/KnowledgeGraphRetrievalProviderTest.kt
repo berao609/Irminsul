@@ -8,6 +8,7 @@ import com.irminsul.codex.domain.knowledge.KnowledgeRelationship
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipStatus
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipType
 import com.irminsul.codex.domain.knowledge.KnowledgeSourceType
+import com.irminsul.codex.domain.model.StructuredData
 import com.irminsul.codex.domain.retrieval.RetrievalEvidenceState
 import com.irminsul.codex.domain.retrieval.RetrievalQuery
 import com.irminsul.codex.domain.retrieval.RetrievalSource
@@ -38,7 +39,7 @@ class KnowledgeGraphRetrievalProviderTest {
         assertTrue(results.any { it.id == "knowledge:entity:b" && it.provenance.contains("one-hop") })
         assertTrue(results.any { it.id == "knowledge:entity:c" && it.provenance.contains("one-hop") })
         assertEquals("a", results.first { it.id == "knowledge:relationship:ab" }
-            .payload?.values?.get("from_entity_id")?.let { (it as com.irminsul.codex.domain.model.StructuredData.StringValue).value })
+            .payload?.fields?.get("from_entity_id")?.let { (it as StructuredData.StringValue).value })
     }
 
     @Test
