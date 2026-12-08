@@ -381,3 +381,64 @@ def test_initialize_adds_event_trigger_reference_without_losing_existing_runs(tm
     assert "event_trigger_id" in columns
     assert preserved == ("legacy-run", "SUCCEEDED")
     assert trigger_table == ("event_triggers",)
+
+
+def test_event_source_credentials_are_scoped_hashed_and_revocable(client):
+    created = client.post("/v1/event-sources", json={"name": "Issue tracker"})
+    assert created.status_code == 201
+    source = created.json()
+    token = source["access_token"]
+    assert source["name"] == "Issue tracker"
+    assert token
+    listed = client.get("/v1/event-sources")
+    assert listed.status_code == 200
+    assert listed.json() == [{
+        "id": source["id"], "name": "Issue tracker",
+        "created_at": source["created_at"], "revoked_at": None,
+    }]
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        token_hash = db.execute(
+            "SELECT token_hash FROM event_sources WHERE id=?", (source["id"],)
+        ).fetchone()[0]
+    assert token_hash == hashlib.sha256(token.encode("utf-8")).hexdigest()
+    assert token not in token_hash
+    assert client.post("/v1/events", headers={"X-Event-Source-Token": token}, json={
+        "event_id": "issue-1", "event_type": "project.completed", "data": {}
+    }).status_code == 202
+    assert client.delete(f"/v1/event-sources/{source['id']}").status_code == 204
+    rejected = client.post("/v1/events", headers={"X-Event-Source-Token": token}, json={
+        "event_id": "issue-2", "event_type": "project.completed", "data": {}
+    })
+    assert rejected.status_code == 401
+    assert client.get("/v1/event-sources").json()[0]["revoked_at"] is not None
+
+
+def test_event_source_event_ids_are_scoped_to_each_source(client):
+    first = client.post("/v1/event-sources", json={"name": "Source A"}).json()
+    second = client.post("/v1/event-sources", json={"name": "Source B"}).json()
+    make_event_trigger(client, match_fields={})
+    event = {"event_id": "same-id", "event_type": "project.completed", "data": {}}
+    one = client.post("/v1/events", headers={"X-Event-Source-Token": first["access_token"]}, json=event)
+    duplicate = client.post("/v1/events", headers={"X-Event-Source-Token": first["access_token"]}, json=event)
+    two = client.post("/v1/events", headers={"X-Event-Source-Token": second["access_token"]}, json=event)
+    assert one.json()["runs_created"] == 1
+    assert duplicate.json()["duplicate"] is True
+    assert two.json()["runs_created"] == 1
+    assert len(client.get("/v1/runs").json()) == 2
+
+
+def test_event_source_cannot_revoke_another_devices_source(client):
+    source = client.post("/v1/event-sources", json={"name": "Owned source"}).json()
+    other = client.post(
+        "/v1/devices/enroll", headers={"X-Pairing-Token": "test-pairing-secret"}
+    ).json()
+    response = client.delete(
+        f"/v1/event-sources/{source['id']}",
+        headers={"Authorization": f"Bearer {other['access_token']}"},
+    )
+    assert response.status_code == 404
+    accepted = client.post("/v1/events", headers={"X-Event-Source-Token": source["access_token"]}, json={
+        "event_id": "still-valid", "event_type": "project.completed", "data": {}
+    })
+    assert accepted.status_code == 202
+
