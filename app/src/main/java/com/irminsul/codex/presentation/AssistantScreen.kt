@@ -198,6 +198,33 @@ fun AssistantScreen(
             }
         }
 
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = state.includeRelevantDocuments,
+                    enabled = !state.isSending,
+                    role = Role.Checkbox,
+                    onValueChange = viewModel::setIncludeRelevantDocuments
+                )
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(
+                checked = state.includeRelevantDocuments,
+                onCheckedChange = null,
+                enabled = !state.isSending
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Allow imported document access for this turn", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Shares up to five relevant passages from your encrypted Library documents with your selected provider for this turn only. This is separate from memory, knowledge, and project access.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
         if (state.messages.isEmpty()) {
             Card(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
