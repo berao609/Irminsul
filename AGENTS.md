@@ -247,7 +247,50 @@ Keep one authority for each purpose:
 - README.md: public overview, setup, and limitations.
 - Focused design/technical documents: detailed evidence for their own subject.
 
-Use concise hybrid ASD-STE100 writing: direct language, consistent terms, short sections, and enough technical detail to prevent ambiguity. Avoid duplicate documentation and repetitive handoffs.
+Use the **Hybrid ASD-STE100 writing rules** below for all maintained project documentation. These rules are inspired by ASD-STE100; they do not claim full standard compliance.
+
+### Writing rules
+
+- Write one main idea per paragraph. Use one to three sentences in most paragraphs.
+- Prefer sentences of 20 words or fewer. Split sentences longer than 25 words when this does not damage technical precision.
+- Use active voice, present tense, familiar words, and direct subject-verb-object structure.
+- Define an acronym at first use in each document. Use one term consistently for the same concept.
+- Remove filler, repeated conclusions, vague qualifiers, and statements that do not change a decision.
+- Use bullets for multiple requirements, features, limitations, options, steps, or acceptance criteria.
+- Use numbered lists when order matters. Use tables only for genuine comparisons or structured fields.
+- Use descriptive headings. Keep sections focused and avoid deep heading hierarchies.
+- Keep paragraphs short. Do not hide several independent requirements inside one large paragraph.
+- Keep technical names, identifiers, units, limits, conditions, examples, and exceptions exact.
+- Separate **implemented**, **verified**, **in progress**, **planned**, and **unverified** claims. State the evidence for completion.
+- Do not remove security, privacy, data-integrity, compatibility, failure, or recovery requirements to make text shorter.
+- Link to the detailed authority instead of copying the same specification into multiple documents.
+
+### Required document review
+
+Before submitting a documentation change:
+
+1. Check every paragraph for one main idea and no more than three sentences, where practical.
+2. Split long sentences when meaning and technical accuracy remain clear.
+3. Convert lists of requirements, limits, steps, or acceptance criteria into bullets.
+4. Check heading hierarchy, terminology, acronyms, links, and references.
+5. Compare technical details against source code, tests, CI, or the authoritative specification.
+6. Check that status labels and commit/PR references match verified repository state.
+7. Confirm that no requirement, caveat, limit, or safety boundary was lost during editing.
+
+A sentence may exceed the preferred length when an exact API contract, code identifier, or technical condition requires it. Record the exception through clear structure, not by removing detail.
+
+Create a milestone only for an independently meaningful product, architecture, or verification outcome. Group related work. Do not create one for every commit, CI attempt, or documentation edit. Keep active milestones current and concise.
+
+For implementation milestones, use only the fields that add useful information:
+- **Status:** current state and evidence.
+- **Outcome / scope:** what changed or what the batch intends to deliver.
+- **Safety / limits:** material boundaries and known limitations.
+- **Verification:** exact checks and results.
+- **Remaining work:** open acceptance items.
+
+Do not repeat the same facts under several labels. Keep historical milestones concise, but do not remove evidence needed to understand prior decisions or verification.
+
+Avoid duplicate documentation and repetitive handoffs.
 
 Create a milestone only for an independently meaningful product, architecture, or verification outcome. Group related work. Do not create one for every commit, CI attempt, or documentation edit. Keep active milestones current and concise.
 
@@ -269,6 +312,8 @@ Preserve license and attribution notices. Check source permissions, licenses, te
 - [ ] Relevant regression and boundary tests added or updated.
 - [ ] Focused tests, lint, and required builds passed.
 - [ ] CI status and artifacts checked where applicable.
+- [ ] Documentation follows the Hybrid ASD-STE100 writing rules and preserves technical detail.
+- [ ] Documentation links, terminology, status labels, and milestone evidence are current.
 - [ ] Documentation and milestone status match the implementation.
 - [ ] Diff reviewed for secrets, personal data, generated files, and unrelated changes.
 - [ ] Unverified checks and remaining risks stated clearly.

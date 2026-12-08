@@ -29,7 +29,12 @@
 - Added a one-time on-device cleanup for the old database, account preferences, legacy service credentials, and its Keystore alias. Assistant provider settings and credentials are explicitly preserved.
 - Kept the current Android application ID and signing configuration to preserve installation continuity.
 
-**Current evidence:** Main is at 65592cde. Build run 1987 passed unit tests, Android instrumentation, lint, Debug APK build, and signature verification for the current source implementation. Build run 1989 passed unit tests, lint, Debug APK build, and signature verification on the current main commit. CodeQL run 519 passed on 65592cde. No physical-device verification is claimed.
+**Current evidence:**
+- Main is at 65592cde.
+- Build run 1987 passed unit tests, Android instrumentation, lint, Debug APK build, and signature verification for the current source implementation.
+- Build run 1989 passed unit tests, lint, Debug APK build, and signature verification on the current main commit.
+- CodeQL run 519 passed on 65592cde.
+- No physical-device verification is claimed.
 
 **Exit criteria:**
 - [x] Active product documentation describes Irminsul's new purpose.
@@ -44,31 +49,93 @@
 
 **Status:** CI-verified; encrypted persistence, capture/review, local search, encrypted portable archive, user-facing export/restore, and atomic no-overwrite restoration are merged. Physical-device verification remains outstanding.
 
-**Implemented:** Typed memory categories, lifecycle status, provenance source types, timestamp/confidence validation, schema versioning, supersession metadata, and mandatory chronological revision history. Room stores AES-GCM-encrypted record and revision payloads. Android Keystore protects the app-scoped encryption key. The repository supports insert-only creation, retrieval, bounded recent listing, and append-only revision updates. App-scoped repository wiring and capture/review UI are merged. Revision writes use an expected-revision check inside a transaction to reject stale updates. User-provided, imported, external, deterministic, and AI-inferred origins remain distinct.
+**Implemented:**
+- Typed memory categories, lifecycle status, provenance source types, timestamp/confidence validation, schema versioning, supersession metadata, and mandatory chronological revision history.
+- Room stores AES-GCM-encrypted record and revision payloads.
+- Android Keystore protects the app-scoped encryption key.
+- The repository supports insert-only creation, retrieval, bounded recent listing, and append-only revision updates.
+- App-scoped repository wiring and capture/review UI are merged.
+- Revision writes use an expected-revision check inside a transaction to reject stale updates.
+- User-provided, imported, external, deterministic, and AI-inferred origins remain distinct.
 
-**Verification:** Encrypted persistence passed required CI checks in PR #24. App wiring and capture/review passed Build Debug APK and CodeQL in PR #25. Local search passed Build Debug APK #2022 and CodeQL #552 on PR #26 head `28578ebac71ac9ca1f847e018790aaa118bc1ed7`. The build job ran Android Lint, unit tests, Android instrumentation tests on Android 17 API 37.2, Debug APK packaging, and signature verification. The CodeQL Java/Kotlin analysis and actions analysis passed. No physical-device verification is claimed.
+**Verification:**
+- Encrypted persistence passed required CI checks in PR #24.
+- App wiring and capture/review passed Build Debug APK and CodeQL in PR #25.
+- Local search passed Build Debug APK #2022 and CodeQL #552 on PR #26 head `28578ebac71ac9ca1f847e018790aaa118bc1ed7`.
+- The build job ran Android Lint, unit tests, Android instrumentation tests on Android 17 API 37.2, Debug APK packaging, and signature verification.
+- The CodeQL Java/Kotlin analysis and actions analysis passed.
+- No physical-device verification is claimed.
 
-**Latest:** PR #27 added the versioned AES-256-GCM archive using PBKDF2-HMAC-SHA256 and a user-controlled recovery key, plus complete record export and transactional no-overwrite bulk import. PR #28 added an encoder-side revision-count guard so the app cannot create archives that its decoder would reject. PR #30 added the Android document-provider export/import workflow, bounded 32 MiB file reads, transient recovery-key entry, and UI/service tests. Build Debug APK #2042 and CodeQL #572 passed on PR #30 head `253c158a4da2edd2aefce51411d0a6fe40abd418`. The build ran Android Lint, unit tests, Android instrumentation tests on Android 17 API 37.2, Debug APK packaging, and signature verification. CodeQL Java/Kotlin and Actions analysis passed. PR #30 was squash-merged as `13e577d020bb76b1783aac81f47ff47dffe64b54`. No physical-device verification is claimed.
+**Latest:**
+- PR #27 added the versioned AES-256-GCM archive using PBKDF2-HMAC-SHA256 and a user-controlled recovery key, plus complete record export and transactional no-overwrite bulk import.
+- PR #28 added an encoder-side revision-count guard so the app cannot create archives that its decoder would reject.
+- PR #30 added the Android document-provider export/import workflow, bounded 32 MiB file reads, transient recovery-key entry, and UI/service tests.
+- Build Debug APK #2042 and CodeQL #572 passed on PR #30 head `253c158a4da2edd2aefce51411d0a6fe40abd418`.
+- The build ran Android Lint, unit tests, Android instrumentation tests on Android 17 API 37.2, Debug APK packaging, and signature verification.
+- CodeQL Java/Kotlin and Actions analysis passed.
+- PR #30 was squash-merged as `13e577d020bb76b1783aac81f47ff47dffe64b54`.
+- No physical-device verification is claimed.
 
 ## Milestone 2 — Assistant foundation
 
 **Status:** In progress; text conversation, provider routing, opt-in local-memory context and read-only search, and encrypted local conversation persistence are implemented and merged/CI-verified as separate slices. Physical-device verification and scoped write-action permissions remain outstanding.
 
-**PR #31:** Connects the existing provider registry, OpenAI-compatible and Anthropic transports, secure credential repository, consent checks, and context compiler to a native Assistant screen. Each turn can include up to five matching local memory records only when the user explicitly enables the per-turn option. Memory context carries category, status, source type, source ID, capture/effective timestamps, confidence, and revision count. Missing or failed local search is represented as a distinct context state; no records are fabricated. Unregistered provider action proposals are rejected and never executed. Android Lint, unit tests, Android 17 API 37.2 instrumentation, Debug APK packaging/signature verification, and both CodeQL analyses passed on PR #31 head `b5523dfad208d6181a5f1917794181ba6d187842`. PR #31 was squash-merged as `b387188a213f424b677c8819709e14b56a06c277`.
+**PR #31:**
+- Connects the existing provider registry, OpenAI-compatible and Anthropic transports, secure credential repository, consent checks, and context compiler to a native Assistant screen.
+- Each turn can include up to five matching local memory records only when the user explicitly enables the per-turn option.
+- Memory context carries category, status, source type, source ID, capture/effective timestamps, confidence, and revision count.
+- Missing or failed local search is represented as a distinct context state; no records are fabricated.
+- Unregistered provider action proposals are rejected and never executed.
+- Android Lint, unit tests, Android 17 API 37.2 instrumentation, Debug APK packaging/signature verification, and both CodeQL analyses passed on PR #31 head `b5523dfad208d6181a5f1917794181ba6d187842`.
+- PR #31 was squash-merged as `b387188a213f424b677c8819709e14b56a06c277`.
 
-**PR #32 — encrypted conversation history:** Adds a dedicated Android Keystore AES-GCM key for conversation titles and message bodies, Room conversation/message tables, a non-destructive version 1-to-2 migration, transactional ordered appends and atomic user/assistant turn completion, complete conversation listing, reopen/delete controls, and recovery of interrupted pending turns as failed. Unit and instrumentation tests cover successful/failed turns, ciphertext-at-rest, ordered restoration, deletion isolation, file-backed reopen, and preservation of existing encrypted memory rows during migration. Build Debug APK #2066 and CodeQL Java/Kotlin plus Actions analyses passed on PR #32 head `38d5aec64482714469d9e23ccda0ed129b4ac80f`. PR #32 was squash-merged as `19465b2b9cfd2f2523511abc060738ee926d0540`. Main post-merge Build Debug APK run `47755798807` and CodeQL run `47755798748` also passed.
+**PR #32 — encrypted conversation history:**
+- Adds a dedicated Android Keystore AES-GCM key for conversation titles and message bodies, Room conversation/message tables, a non-destructive version 1-to-2 migration, transactional ordered appends and atomic user/assistant turn completion, complete conversation listing, reopen/delete controls, and recovery of interrupted pending turns as failed.
+- Unit and instrumentation tests cover successful/failed turns, ciphertext-at-rest, ordered restoration, deletion isolation, file-backed reopen, and preservation of existing encrypted memory rows during migration.
+- Build Debug APK #2066 and CodeQL Java/Kotlin plus Actions analyses passed on PR #32 head `38d5aec64482714469d9e23ccda0ed129b4ac80f`.
+- PR #32 was squash-merged as `19465b2b9cfd2f2523511abc060738ee926d0540`.
+- Main post-merge Build Debug APK run `47755798807` and CodeQL run `47755798748` also passed.
 
-**PR #33 — opt-in read-only local-memory search:** Connects the provider-neutral dispatcher and orchestrator to chat. The per-turn memory opt-in exposes only `memory.search` over the 100 most recent encrypted records, with up to five matches per call and a three-call limit. The dispatcher validates tool arguments; no write, destructive, or external action is registered. Build Debug APK run `47757250345` and CodeQL run `47757250215` passed on head `e1c0a7990d14443b75247fe82d0ff97d0e2a1897`. PR #33 was squash-merged as `0b6627918d2d8f4d9f39d7c0a0761c513d8f4e67`. Post-merge Build Debug APK run `47764975626` and CodeQL run `47764975636` were still running at the start of PR #34.
+**PR #33 — opt-in read-only local-memory search:**
+- Connects the provider-neutral dispatcher and orchestrator to chat.
+- The per-turn memory opt-in exposes only `memory.search` over the 100 most recent encrypted records, with up to five matches per call and a three-call limit.
+- The dispatcher validates tool arguments; no write, destructive, or external action is registered.
+- Build Debug APK run `47757250345` and CodeQL run `47757250215` passed on head `e1c0a7990d14443b75247fe82d0ff97d0e2a1897`.
+- PR #33 was squash-merged as `0b6627918d2d8f4d9f39d7c0a0761c513d8f4e67`.
+- Post-merge Build Debug APK run `47764975626` and CodeQL run `47764975636` were still running at the start of PR #34.
 
-**PR #35 — encrypted tool activity history:** Merged as `a1629c687b3168b5680b92d309b807f6159db266`. Tool-call and tool-result summaries are encrypted with conversation history and committed atomically with the user turn and assistant response. Raw arguments and returned memory-record payloads are not copied into history. Restored activity remains local-only and is excluded from provider context. PR-head and post-merge Build Debug APK and CodeQL checks passed.
+**PR #35 — encrypted tool activity history:**
+- Merged as `a1629c687b3168b5680b92d309b807f6159db266`.
+- Tool-call and tool-result summaries are encrypted with conversation history and committed atomically with the user turn and assistant response.
+- Raw arguments and returned memory-record payloads are not copied into history.
+- Restored activity remains local-only and is excluded from provider context.
+- PR-head and post-merge Build Debug APK and CodeQL checks passed.
 
-**PR #36 — scoped assistant action confirmation:** Merged as `bb5e762ca9ef3c44b0662919446c0b488dada747`. The assistant can pause for a native per-action approval dialog. Approval is bound to the exact tool call and arguments; state and provider authorization are revalidated after the wait. Denial, dismissal, and cancellation fail closed. No persistent, destructive, or external action tool is registered; memory search remains read-only. PR-head Build Debug APK (including unit and instrumentation tests) and both CodeQL analyses passed. Post-merge Build Debug APK and CodeQL checks passed.
+**PR #36 — scoped assistant action confirmation:**
+- Merged as `bb5e762ca9ef3c44b0662919446c0b488dada747`.
+- The assistant can pause for a native per-action approval dialog.
+- Approval is bound to the exact tool call and arguments; state and provider authorization are revalidated after the wait.
+- Denial, dismissal, and cancellation fail closed.
+- No persistent, destructive, or external action tool is registered; memory search remains read-only.
+- PR-head Build Debug APK (including unit and instrumentation tests) and both CodeQL analyses passed.
+- Post-merge Build Debug APK and CodeQL checks passed.
 
-**PR #37 — five-destination navigation and header removal:** Merged as `3ef1783923ccf045eaf6cb3c87609dc2b79d7bdf`. Home, Assistant, Library, Projects, and Agents are the five primary destinations; Memory and Knowledge are Library sections; Settings remains secondary. Destination state is preserved. The persistent top app bar is removed, with the Irminsul title shown only on Home. PR-head Android build, lint, unit and instrumentation tests, and both CodeQL analyses passed. Post-merge verification is running. PR #34 was closed as superseded.
+**PR #37 — five-destination navigation and header removal:**
+- Merged as `3ef1783923ccf045eaf6cb3c87609dc2b79d7bdf`.
+- Home, Assistant, Library, Projects, and Agents are the five primary destinations; Memory and Knowledge are Library sections; Settings remains secondary.
+- Destination state is preserved.
+- The persistent top app bar is removed, with the Irminsul title shown only on Home.
+- PR-head Android build, lint, unit and instrumentation tests, and both CodeQL analyses passed.
+- Post-merge verification is running.
+- PR #34 was closed as superseded.
 
 **PR #38 — reference-driven UI standard:** Merged as `c2587430a498eee628eace983b738d3c0554a6d4`. `docs/UI_UX_REFERENCE_GUIDE.md` now requires Material/Android platform guidance, Google Compose reference implementations, and UI/UX Pro Max to inform substantial UI work. PR-head Build Debug APK and CodeQL passed.
 
-**Current UI audit — PR #39:** Audited the existing Compose shell, Home, Assistant, Library/Memory, provider settings, design tokens, navigation, and system insets against the reference guide. Implemented a compact 64dp bottom destination row with navigation inset handling, a task-led Home screen, aligned/constrained chat bubbles, shorter per-turn memory disclosure, accessible full-row consent toggles, lazy keyed memory records, and secondary/collapsed backup controls. Removed unused duplicate typography roles and recorded contrast checks plus remaining device acceptance in `docs/UI_UX_AUDIT.md`. CI pending.
+**Current UI audit — PR #39:**
+- Audited the existing Compose shell, Home, Assistant, Library/Memory, provider settings, design tokens, navigation, and system insets against the reference guide.
+- Implemented a compact 64dp bottom destination row with navigation inset handling, a task-led Home screen, aligned/constrained chat bubbles, shorter per-turn memory disclosure, accessible full-row consent toggles, lazy keyed memory records, and secondary/collapsed backup controls.
+- Removed unused duplicate typography roles and recorded contrast checks plus remaining device acceptance in `docs/UI_UX_AUDIT.md`.
+- CI pending.
 
 **Acceptance still outstanding:** PR #37 post-merge verification; PR #39 CI and rendered-screen/device verification; physical-device provider, memory-search, conversation lifecycle, confirmation-dialog, navigation, keyboard, and large-font checks.
 
@@ -97,125 +164,281 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 **Status:** In progress; the first domain-contract slice is open in PR #40. No persistence, extraction, or graph UI is claimed yet.
 
-**PR #40 — provenance-aware graph contracts:** Adds stable-ID entities and typed, directed relationships. Assertions preserve source type, source ID, capture time, and optional confidence. User-confirmed assertions remain distinct from AI inferences. Relationships separate recorded time from real-world validity time and support active, disputed, superseded, and archived states. Domain validation rejects invalid identities, confidence values, self-links, invalid chronology, and inverted validity intervals. Focused unit tests cover these invariants. Build, lint, instrumentation, and CodeQL checks are pending. Physical-device acceptance is not applicable to this domain-only slice.
+**PR #40 — provenance-aware graph contracts:**
+- Adds stable-ID entities and typed, directed relationships.
+- Assertions preserve source type, source ID, capture time, and optional confidence.
+- User-confirmed assertions remain distinct from AI inferences.
+- Relationships separate recorded time from real-world validity time and support active, disputed, superseded, and archived states.
+- Domain validation rejects invalid identities, confidence values, self-links, invalid chronology, and inverted validity intervals.
+- Focused unit tests cover these invariants.
+- Build, lint, instrumentation, and CodeQL checks are pending.
+- Physical-device acceptance is not applicable to this domain-only slice.
 
-**Next slices:** relational Room persistence with non-destructive migration and transactional relationship integrity; repository tests for entity/relationship lifecycle and temporal queries; then a focused Knowledge section UI for browsing/searching entities and their relationships. Do not add a graph database or visual graph before interaction and query needs justify it.
+**Next slices:**
+- relational Room persistence with non-destructive migration and transactional relationship integrity; repository tests for entity/relationship lifecycle and temporal queries; then a focused Knowledge section UI for browsing/searching entities and their relationships.
+- Do not add a graph database or visual graph before interaction and query needs justify it.
 
 ### Knowledge layer — encrypted persistence foundation
 
 **Status:** In progress in PR #41. Room entities and indexed directed-edge queries enforce both relationship endpoints with cascading foreign keys. Multi-record graph insertion is transactional. Database migration 2→3 is additive and preserves existing memory and assistant-conversation rows.
 
-**Encryption and repository:** Added an Android Keystore AES-GCM cipher with separate payload domains for entities and relationships. Names, descriptions, types, relationship semantics, and provenance are encrypted. Opaque IDs, edge endpoints, and indexed timestamps remain as relational metadata. Ciphertext is authenticated against package, payload type, record ID, and both relationship endpoints; decrypted timestamps are checked against indexed metadata. The Room repository provides entity and relationship create/update/read/delete operations, adjacency queries, and bounded recent queries.
+**Encryption and repository:**
+- Added an Android Keystore AES-GCM cipher with separate payload domains for entities and relationships.
+- Names, descriptions, types, relationship semantics, and provenance are encrypted.
+- Opaque IDs, edge endpoints, and indexed timestamps remain as relational metadata.
+- Ciphertext is authenticated against package, payload type, record ID, and both relationship endpoints; decrypted timestamps are checked against indexed metadata.
+- The Room repository provides entity and relationship create/update/read/delete operations, adjacency queries, and bounded recent queries.
 
-**Verification coverage:** Instrumentation tests cover foreign-key enforcement, cascade deletion, transaction rollback, directed adjacency, migration preservation, encrypted round trips, plaintext absence, ciphertext tampering, record-ID swapping, and timestamp tampering. CI is required to validate the implementation; physical-device acceptance is not claimed.
+**Verification coverage:**
+- Instrumentation tests cover foreign-key enforcement, cascade deletion, transaction rollback, directed adjacency, migration preservation, encrypted round trips, plaintext absence, ciphertext tampering, record-ID swapping, and timestamp tampering.
+- CI is required to validate the implementation; physical-device acceptance is not claimed.
 
 ## Milestone 4 — Project and task workspace
 
 **Status:** CI-verified; physical-device acceptance remains outstanding.
 
-**Delivered across PRs #45–#50:** Project and task domain contracts; encrypted Room persistence using Android Keystore AES-GCM; non-destructive database migration 3→4; relational integrity for project/task ownership and parent-child tasks; native project/task management; state coordination and concurrency protection; task editing, priority, due dates, and subtasks; and explicit confirmation before deleting a task whose removal cascades to its subtasks. Project and task payloads remain encrypted at rest. Migration, cipher integrity, repository, ViewModel, and UI behavior have automated coverage. PR #50 merged as `1ddafd8a81a2cf83b19c801287c22439e823a42c`; required Android build and CodeQL checks passed. No physical-device acceptance is claimed.
+**Delivered across PRs #45–#50:**
+- Project and task domain contracts;
+- encrypted Room persistence using Android Keystore AES-GCM;
+- non-destructive database migration 3→4;
+- relational integrity for project/task ownership and parent-child tasks;
+- native project/task management;
+- state coordination and concurrency protection;
+- task editing, priority, due dates, and subtasks;
+- and explicit confirmation before deleting a task whose removal cascades to its subtasks.
+- Project and task payloads remain encrypted at rest.
+- Migration, cipher integrity, repository, ViewModel, and UI behavior have automated coverage.
+- PR #50 merged as `1ddafd8a81a2cf83b19c801287c22439e823a42c`; required Android build and CodeQL checks passed.
+- No physical-device acceptance is claimed.
 
 ## Milestone 5 — Agent workspace foundation
 
 **Status:** CI-verified; physical-device acceptance remains outstanding.
 
-**Batch scope:** Replace the Agents placeholder with a native workspace for creating, editing, disabling, and deleting agent profiles; manually launching focused, read-only provider tasks; and reviewing encrypted run history. Agent profile instructions, task prompts, and results are stored in Room as AES-GCM ciphertext protected by Android Keystore. Database migration 4→5 adds agent profile/run tables without rewriting existing data. Run status and timestamps are authenticated as associated metadata. Foreign-key deletion cascades run history with its profile. Runs do not attach local memory or enable app tools. Interrupted queued/running records are marked failed on the next workspace load rather than presented as successful.
+**Batch scope:**
+- Replace the Agents placeholder with a native workspace for creating, editing, disabling, and deleting agent profiles; manually launching focused, read-only provider tasks; and reviewing encrypted run history.
+- Agent profile instructions, task prompts, and results are stored in Room as AES-GCM ciphertext protected by Android Keystore.
+- Database migration 4→5 adds agent profile/run tables without rewriting existing data.
+- Run status and timestamps are authenticated as associated metadata.
+- Foreign-key deletion cascades run history with its profile.
+- Runs do not attach local memory or enable app tools.
+- Interrupted queued/running records are marked failed on the next workspace load rather than presented as successful.
 
-**Explicit boundary:** This is a manually invoked, single-turn agent capability. It does not claim autonomous delegation, durable background execution, scheduled or condition-based automation, external integrations, or backend orchestration. Those remain in the hybrid backend phase. Automated tests cover profile lifecycle, successful and failed runs, disabled-agent enforcement, interruption recovery, ciphertext-at-rest, metadata tampering, deletion cascades, and migration preservation. PR #51 merged to main as `e2591989865e97a807512ca89e040c9391dfd083` after the required Android build and CodeQL checks passed. Physical-device verification remains outstanding.
+**Explicit boundary:**
+- This is a manually invoked, single-turn agent capability.
+- It does not claim autonomous delegation, durable background execution, scheduled or condition-based automation, external integrations, or backend orchestration.
+- Those remain in the hybrid backend phase.
+- Automated tests cover profile lifecycle, successful and failed runs, disabled-agent enforcement, interruption recovery, ciphertext-at-rest, metadata tampering, deletion cascades, and migration preservation.
+- PR #51 merged to main as `e2591989865e97a807512ca89e040c9391dfd083` after the required Android build and CodeQL checks passed.
+- Physical-device verification remains outstanding.
 
 ## Milestone 6 — Hybrid automation control plane
 
 **Status:** Complete. PR #52 merged to `main` as `76a34a3391f70cd4c011bf88b03670f7ac4a916e` after backend tests, container/Compose validation, Android build, and Java/Kotlin, Python, and Actions CodeQL checks passed. Physical-device deployment acceptance remains outstanding.
 
-**Batch scope:** Add a self-hostable FastAPI service under `backend/`, Python 3.12 packaging, Dockerfile/Compose deployment, and a dedicated backend test workflow. The service supports pairing-secret device enrollment, hashed/revocable device bearer tokens, interval automation CRUD, manual run queueing, durable scheduled run creation, worker authentication, expiring leases and heartbeats, bounded exponential retry, run cancellation, and approval hand-offs bound to the SHA-256 digest of the exact proposed action payload.
+**Batch scope:**
+- Add a self-hostable FastAPI service under `backend/`, Python 3.12 packaging, Dockerfile/Compose deployment, and a dedicated backend test workflow.
+- The service supports pairing-secret device enrollment, hashed/revocable device bearer tokens, interval automation CRUD, manual run queueing, durable scheduled run creation, worker authentication, expiring leases and heartbeats, bounded exponential retry, run cancellation, and approval hand-offs bound to the SHA-256 digest of the exact proposed action payload.
 
-**Security:** Schedule prompts, run prompts, results, errors, and approval summaries use AES-256-GCM authenticated encryption with record/purpose associated data. The service stores only hashes of device and worker lease tokens. A separately managed 32-byte encryption key is mandatory; it must be backed up separately from the database. Compose binds to loopback by default; public deployment requires TLS termination.
+**Security:**
+- Schedule prompts, run prompts, results, errors, and approval summaries use AES-256-GCM authenticated encryption with record/purpose associated data.
+- The service stores only hashes of device and worker lease tokens.
+- A separately managed 32-byte encryption key is mandatory; it must be backed up separately from the database.
+- Compose binds to loopback by default; public deployment requires TLS termination.
 
-**Explicit boundary:** This is the durable scheduling and queue control plane, not an autonomous agent runtime. The included worker calls one configured OpenAI-compatible provider but cannot execute tools, arbitrary code, or integrations. Approved-action jobs are withheld from this read-only worker; future tool-capable workers must opt in and verify the approved digest. Android pairing and automation controls, event-based triggers, PostgreSQL/multi-instance support, and hosting selection remain future work. SQLite is supported only for a single service instance. Backend unit/integration tests and CI verification passed. No hosted deployment or physical-device acceptance is claimed.
+**Explicit boundary:**
+- This is the durable scheduling and queue control plane, not an autonomous agent runtime.
+- The included worker calls one configured OpenAI-compatible provider but cannot execute tools, arbitrary code, or integrations.
+- Approved-action jobs are withheld from this read-only worker; future tool-capable workers must opt in and verify the approved digest.
+- Android pairing and automation controls, event-based triggers, PostgreSQL/multi-instance support, and hosting selection remain future work.
+- SQLite is supported only for a single service instance.
+- Backend unit/integration tests and CI verification passed.
+- No hosted deployment or physical-device acceptance is claimed.
 
 
 ## Milestone 7 — Android automation pairing and workspace
 
 **Status:** Complete. PR #54 merged to `main` as `0ac78a7fa24bfee77fa344dc2fd16d9b3af96bd8`. The current-head Android build and CodeQL Java/Kotlin, Python, and Actions analyses passed. A duplicate build run was cancelled; the successful build is the acceptance evidence. Physical-device pairing with a deployed service remains outstanding.
 
-**Batch scope:** Connect the native Agents workspace to the hybrid automation service. Add device enrollment, secure bearer-token storage with Android Keystore AES-GCM, HTTPS-only remote transport, schedule creation and editing from local agent instructions, pause/resume/delete/manual-run controls, remote run history, cancellation, and digest-bound approval decisions.
+**Batch scope:**
+- Connect the native Agents workspace to the hybrid automation service.
+- Add device enrollment, secure bearer-token storage with Android Keystore AES-GCM, HTTPS-only remote transport, schedule creation and editing from local agent instructions, pause/resume/delete/manual-run controls, remote run history, cancellation, and digest-bound approval decisions.
 
-**Security and boundaries:** The pairing secret is used only for enrollment and is not persisted. The returned device token is encrypted at rest and can be revoked remotely. Remote cleartext HTTP is rejected by the Android client, including localhost; HTTP is allowed only inside MockWebServer tests. Schedule creation requires explicit consent because the encrypted prompt is forwarded to the configured provider on each run. Server-confirmed invalid tokens are cleared locally, while network failures preserve credentials for retry. Schedule prompts include a snapshot of the selected local agent's role and instructions; later edits to the local profile do not silently change an existing server schedule. The remote worker remains read-only and has no tools, local memory, or external integration access.
+**Security and boundaries:**
+- The pairing secret is used only for enrollment and is not persisted.
+- The returned device token is encrypted at rest and can be revoked remotely.
+- Remote cleartext HTTP is rejected by the Android client, including localhost; HTTP is allowed only inside MockWebServer tests.
+- Schedule creation requires explicit consent because the encrypted prompt is forwarded to the configured provider on each run.
+- Server-confirmed invalid tokens are cleared locally, while network failures preserve credentials for retry.
+- Schedule prompts include a snapshot of the selected local agent's role and instructions; later edits to the local profile do not silently change an existing server schedule.
+- The remote worker remains read-only and has no tools, local memory, or external integration access.
 
-**Acceptance:** Unit tests cover pairing, authenticated requests, schedule serialization, URL restrictions, approval digest handling, and ViewModel orchestration. Android instrumentation verifies device-token encryption and key removal. Required Android build, unit tests, instrumentation, and CodeQL passed on the merged head. Physical-device pairing with a deployed service remains a separate acceptance step.
+**Acceptance:**
+- Unit tests cover pairing, authenticated requests, schedule serialization, URL restrictions, approval digest handling, and ViewModel orchestration.
+- Android instrumentation verifies device-token encryption and key removal.
+- Required Android build, unit tests, instrumentation, and CodeQL passed on the merged head.
+- Physical-device pairing with a deployed service remains a separate acceptance step.
 
 
 ## Milestone 8 — Event-driven automation foundation
 
 **Status:** Complete. PR #55 merged to `main` as `61b9dfea604e3602958353485da2c818b7b06d1b`. Backend tests, source compilation, container image build, Compose validation, Android Debug build, and CodeQL Python/Java-Kotlin/Actions analyses passed. Physical-device and deployed event-source acceptance remain outstanding.
 
-**Batch scope:** Add authenticated event-trigger CRUD and event ingestion to the existing FastAPI control plane. Triggers match exact event types and optional exact typed scalar fields. A matching event creates a durable run using a snapshot of the trigger prompt plus bounded event context. Event receipt hashes provide idempotency so retries do not create duplicate runs. Trigger deletion cancels queued, retry-waiting, and approval-waiting runs while preserving history.
+**Batch scope:**
+- Add authenticated event-trigger CRUD and event ingestion to the existing FastAPI control plane.
+- Triggers match exact event types and optional exact typed scalar fields.
+- A matching event creates a durable run using a snapshot of the trigger prompt plus bounded event context.
+- Event receipt hashes provide idempotency so retries do not create duplicate runs.
+- Trigger deletion cancels queued, retry-waiting, and approval-waiting runs while preserving history.
 
-**Security and data integrity:** Event payloads are limited to 8 KiB, 32 flat scalar fields, and bounded key/value lengths. Event IDs are stored only as SHA-256 hashes. Trigger prompts and match criteria use AES-256-GCM with record-specific associated data. Event context is labelled as untrusted data in the generated prompt. A non-destructive SQLite schema extension adds event-trigger ownership to run history and preserves existing runs. Event receipt retention/cleanup is not yet implemented and must be addressed before long-lived high-volume deployment.
+**Security and data integrity:**
+- Event payloads are limited to 8 KiB, 32 flat scalar fields, and bounded key/value lengths.
+- Event IDs are stored only as SHA-256 hashes.
+- Trigger prompts and match criteria use AES-256-GCM with record-specific associated data.
+- Event context is labelled as untrusted data in the generated prompt.
+- A non-destructive SQLite schema extension adds event-trigger ownership to run history and preserves existing runs.
+- Event receipt retention/cleanup is not yet implemented and must be addressed before long-lived high-volume deployment.
 
-**Acceptance:** Verify event type and exact typed-field matching, non-matching events, duplicate event delivery, trigger enable/update/delete lifecycle, queued-run cancellation with retained history, payload validation, ciphertext-at-rest, migration from the previous runs schema, backend test suite, container validation, and Python CodeQL. The included worker remains read-only and single-turn; event triggers do not add tool execution, app-memory access, or external integration permissions. Android trigger management and event-source integrations are not part of this backend foundation batch.
+**Acceptance:**
+- Verify event type and exact typed-field matching, non-matching events, duplicate event delivery, trigger enable/update/delete lifecycle, queued-run cancellation with retained history, payload validation, ciphertext-at-rest, migration from the previous runs schema, backend test suite, container validation, and Python CodeQL.
+- The included worker remains read-only and single-turn; event triggers do not add tool execution, app-memory access, or external integration permissions.
+- Android trigger management and event-source integrations are not part of this backend foundation batch.
 
 
 ## Milestone 9 — Android event-trigger workspace
 
 **Status:** Implementation in progress on `feature/android-event-trigger-workspace`; Android build and CodeQL pending.
 
-**Batch scope:** Extend the native Agents workspace to list, create, edit, pause/resume, and delete remote event triggers. The Android service repository uses the authenticated event-trigger API and parses exact scalar match fields. The ViewModel validates event type and match-field JSON, snapshots the selected agent instructions into the trigger prompt, and requires explicit consent before creating a trigger. The UI explains that event payloads are forwarded to the configured provider and that no event source is automatically connected yet.
+**Batch scope:**
+- Extend the native Agents workspace to list, create, edit, pause/resume, and delete remote event triggers.
+- The Android service repository uses the authenticated event-trigger API and parses exact scalar match fields.
+- The ViewModel validates event type and match-field JSON, snapshots the selected agent instructions into the trigger prompt, and requires explicit consent before creating a trigger.
+- The UI explains that event payloads are forwarded to the configured provider and that no event source is automatically connected yet.
 
-**Security and behavior:** Device credentials continue to use the existing Keystore-backed store and HTTPS-only transport. Trigger prompts are bounded by the backend's 8,000-character limit. Event payloads are untrusted context and must not be interpreted as instructions. Deleting a trigger confirms the action and informs the user that queued runs will be cancelled while history remains. No Android background event polling or automatic project/task data sharing is introduced.
+**Security and behavior:**
+- Device credentials continue to use the existing Keystore-backed store and HTTPS-only transport.
+- Trigger prompts are bounded by the backend's 8,000-character limit.
+- Event payloads are untrusted context and must not be interpreted as instructions.
+- Deleting a trigger confirms the action and informs the user that queued runs will be cancelled while history remains.
+- No Android background event polling or automatic project/task data sharing is introduced.
 
-**Acceptance:** Repository tests cover authenticated trigger create/list/update/delete serialization and parsing. ViewModel tests cover consent, instruction snapshotting, invalid event types/JSON, and trigger lifecycle. Android Lint, unit tests, instrumentation where required, Debug APK packaging/signature verification, and CodeQL must pass. Physical-device UI acceptance remains separate.
+**Acceptance:**
+- Repository tests cover authenticated trigger create/list/update/delete serialization and parsing.
+- ViewModel tests cover consent, instruction snapshotting, invalid event types/JSON, and trigger lifecycle.
+- Android Lint, unit tests, instrumentation where required, Debug APK packaging/signature verification, and CodeQL must pass.
+- Physical-device UI acceptance remains separate.
 
 
 ## Milestone 10 — Scoped event-source credentials
 
 **Status:** Implementation in progress on `feature/scoped-event-source-credentials`; backend tests, Android build, and CodeQL pending.
 
-**Batch scope:** Add separately provisioned credentials for external event publishers. A paired device can create, list, and revoke up to 25 active named sources. Each source receives a cryptographically random token shown only once; only its SHA-256 hash is stored. Each source is restricted to an explicit allowlist of 1–20 unique event types. The token authenticates exclusively to event ingestion and cannot access device APIs, triggers, schedules, or run history. Source credentials are bound to their parent device and are automatically revoked when that device disconnects. Event IDs are deduplicated within the source identity, preventing unrelated publishers from colliding on identical IDs.
+**Batch scope:**
+- Add separately provisioned credentials for external event publishers.
+- A paired device can create, list, and revoke up to 25 active named sources.
+- Each source receives a cryptographically random token shown only once; only its SHA-256 hash is stored.
+- Each source is restricted to an explicit allowlist of 1–20 unique event types.
+- The token authenticates exclusively to event ingestion and cannot access device APIs, triggers, schedules, or run history.
+- Source credentials are bound to their parent device and are automatically revoked when that device disconnects.
+- Event IDs are deduplicated within the source identity, preventing unrelated publishers from colliding on identical IDs.
 
-**Android:** Native Agents workspace supports source creation with explicit event-type allowlists, status listing, revocation, and a one-time copy dialog. The raw token is transient in ViewModel state and is not persisted. External publishers must use the `X-Event-Source-Token` header. Existing paired-device event ingestion remains compatible for app-owned publishers.
+**Android:**
+- Native Agents workspace supports source creation with explicit event-type allowlists, status listing, revocation, and a one-time copy dialog.
+- The raw token is transient in ViewModel state and is not persisted.
+- External publishers must use the `X-Event-Source-Token` header.
+- Existing paired-device event ingestion remains compatible for app-owned publishers.
 
-**Acceptance:** Backend tests cover token hashing, source isolation, per-source idempotency, ownership checks, active-source limits, and cascading device revocation. Android repository/ViewModel tests cover API parsing, one-time token handling, and revocation. Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL must pass. No vendor-specific integration or physical-device acceptance is claimed.
+**Acceptance:**
+- Backend tests cover token hashing, source isolation, per-source idempotency, ownership checks, active-source limits, and cascading device revocation.
+- Android repository/ViewModel tests cover API parsing, one-time token handling, and revocation.
+- Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL must pass.
+- No vendor-specific integration or physical-device acceptance is claimed.
 
 ## Milestone 11 — Graph-aware temporal retrieval
 
 **Status:** Complete. PR #61 merged to `main` as `78446b1024d9168e5261d643246a209b9b74180f`. Build Debug APK and CodeQL Advanced passed on the exact merged head `0e202a193d2ecb31de5b468e932f9c6da853248c`. No device-level acceptance is claimed.
 
-**Batch scope:** Extend the shared retriever from lexical entity matching to bounded one-hop graph retrieval. A matched entity can contribute its directed relationships and neighboring entity evidence. Entity, edge, and neighbor candidates are ranked together before the caller's result limit is applied. Relationship validity uses half-open interval overlap semantics, distinct from recorded time and capture time. Structured assistant context preserves relationship direction, type, status, source type, recorded time, validity start/end, and provenance.
+**Batch scope:**
+- Extend the shared retriever from lexical entity matching to bounded one-hop graph retrieval.
+- A matched entity can contribute its directed relationships and neighboring entity evidence.
+- Entity, edge, and neighbor candidates are ranked together before the caller's result limit is applied.
+- Relationship validity uses half-open interval overlap semantics, distinct from recorded time and capture time.
+- Structured assistant context preserves relationship direction, type, status, source type, recorded time, validity start/end, and provenance.
 
-**Trust and privacy:** The existing encrypted relational knowledge repository remains canonical. Graph expansion does not traverse inferred, disputed, or superseded relationships by default; callers must explicitly opt into unverified evidence. Knowledge retrieval remains behind independent per-turn Assistant consent. No plaintext index, embedding provider, vector database, or graph database is introduced.
+**Trust and privacy:**
+- The existing encrypted relational knowledge repository remains canonical.
+- Graph expansion does not traverse inferred, disputed, or superseded relationships by default; callers must explicitly opt into unverified evidence.
+- Knowledge retrieval remains behind independent per-turn Assistant consent.
+- No plaintext index, embedding provider, vector database, or graph database is introduced.
 
-**Acceptance:** Verify one-hop expansion and directed edge identity; interval overlap and boundary exclusion; inferred-edge opt-in; no-match short-circuiting; bounded entity/relationship scans and result count; shared coordinator filtering of interval evidence; assistant context preservation; Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL. Physical-device acceptance remains separate.
+**Acceptance:**
+- Verify one-hop expansion and directed edge identity;
+- interval overlap and boundary exclusion;
+- inferred-edge opt-in;
+- no-match short-circuiting;
+- bounded entity/relationship scans and result count;
+- shared coordinator filtering of interval evidence;
+- assistant context preservation;
+- Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL.
+- Physical-device acceptance remains separate.
 
 ## Milestone 12 — Encrypted document ingestion and Library
 
 **Status:** Implementation in progress on `feature/encrypted-document-ingestion`; CI and Android migration/instrumentation verification pending.
 
-**Batch scope:** Add a Documents section to Library. Users can select local plain-text and Markdown files through Android's Storage Access Framework. Imports enforce a 5 MiB source-file limit, strict UTF-8 decoding, a 250,000-character extraction ceiling, at most 250 passages, and 1,200 characters per passage with bounded overlap. Unsupported formats, invalid text, empty content, and oversized files are rejected instead of silently producing incomplete records. The app stores a local encrypted copy and source attribution metadata; it does not modify the original file. Users can list and delete imported documents.
+**Batch scope:**
+- Add a Documents section to Library.
+- Users can select local plain-text and Markdown files through Android's Storage Access Framework.
+- Imports enforce a 5 MiB source-file limit, strict UTF-8 decoding, a 250,000-character extraction ceiling, at most 250 passages, and 1,200 characters per passage with bounded overlap.
+- Unsupported formats, invalid text, empty content, and oversized files are rejected instead of silently producing incomplete records.
+- The app stores a local encrypted copy and source attribution metadata; it does not modify the original file.
+- Users can list and delete imported documents.
 
-**Security and data integrity:** A dedicated Android Keystore AES-GCM key encrypts titles, MIME types, source URIs, and passage text. Room migration 5-to-6 adds an encrypted document table without rewriting prior records. The shared retrieval service exposes document passages as imported evidence with source IDs, titles, MIME types, and provenance. Assistant document sharing has an independent per-turn consent switch, reset after sending and when starting or opening a conversation. No document content is uploaded unless that separate consent is enabled and the selected provider's existing data-sharing authorization is valid. Delete removes the canonical encrypted row, so future retrieval cannot return its passages, and attempts to release the persisted source permission.
+**Security and data integrity:**
+- A dedicated Android Keystore AES-GCM key encrypts titles, MIME types, source URIs, and passage text.
+- Room migration 5-to-6 adds an encrypted document table without rewriting prior records.
+- The shared retrieval service exposes document passages as imported evidence with source IDs, titles, MIME types, and provenance.
+- Assistant document sharing has an independent per-turn consent switch, reset after sending and when starting or opening a conversation.
+- No document content is uploaded unless that separate consent is enabled and the selected provider's existing data-sharing authorization is valid.
+- Delete removes the canonical encrypted row, so future retrieval cannot return its passages, and attempts to release the persisted source permission.
 
 **Format boundary:** This batch supports UTF-8 plain-text and Markdown only. PDF, office documents, images/OCR, web pages, background folder watching, and automatic cloud ingestion are not included. No vector database or plaintext search index is added.
 
-**Acceptance:** Verify strict decoding and size limits, passage segmentation/overlap, temporary byte-buffer clearing, AES-GCM confidentiality and tamper detection, encrypted Room persistence, search ranking/limits, deletion propagation, non-destructive 5-to-6 migration, Library navigation, Assistant consent isolation, Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL. Physical-device acceptance remains separate.
+**Acceptance:**
+- Verify strict decoding and size limits, passage segmentation/overlap, temporary byte-buffer clearing, AES-GCM confidentiality and tamper detection, encrypted Room persistence, search ranking/limits, deletion propagation, non-destructive 5-to-6 migration, Library navigation, Assistant consent isolation, Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL.
+- Physical-device acceptance remains separate.
 
 
 ## Milestone 13 — Consent-gated conversation retrieval
 
 **Status:** Integrated with Milestone 12 on `feature/encrypted-document-ingestion`; CI verification pending.
 
-**Batch scope:** Restore bounded lexical retrieval over the canonical encrypted conversation store alongside document retrieval. The adapter scans at most 200 newest eligible messages and retains conversation/message identity, role, timestamps, and provenance. Tool activity, pending turns, and failed turns are excluded. User-authored messages are user-confirmed evidence; assistant-generated responses remain inferred and are excluded by the shared retrieval coordinator by default.
+**Batch scope:**
+- Restore bounded lexical retrieval over the canonical encrypted conversation store alongside document retrieval.
+- The adapter scans at most 200 newest eligible messages and retains conversation/message identity, role, timestamps, and provenance.
+- Tool activity, pending turns, and failed turns are excluded.
+- User-authored messages are user-confirmed evidence; assistant-generated responses remain inferred and are excluded by the shared retrieval coordinator by default.
 
-**Consent and privacy:** Conversation history and imported documents each have independent per-turn Assistant sharing controls. Neither control enables the other. Both reset after sending and when starting or opening another conversation. No conversation read occurs without its own consent. Retrieved context is bounded and retains evidence state and provenance.
+**Consent and privacy:**
+- Conversation history and imported documents each have independent per-turn Assistant sharing controls.
+- Neither control enables the other.
+- Both reset after sending and when starting or opening another conversation.
+- No conversation read occurs without its own consent.
+- Retrieved context is bounded and retains evidence state and provenance.
 
-**Acceptance:** Verify both controls independently, ensure no repository reads without consent, preserve user/assistant trust-state separation, verify default exclusion of inferred assistant responses, confirm bounded encrypted-store reads and tool/incomplete-message exclusion, and pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL. Physical-device acceptance remains separate.
+**Acceptance:**
+- Verify both controls independently, ensure no repository reads without consent, preserve user/assistant trust-state separation, verify default exclusion of inferred assistant responses, confirm bounded encrypted-store reads and tool/incomplete-message exclusion, and pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL.
+- Physical-device acceptance remains separate.
 
 
 ## Milestone 14 — Unified lexical retrieval across local sources
 
 **Status:** CI-verified and merged. PR #65 squash-merged to `main` as `688840eff81e6441311ed341ee9d1a75563de8ea`.
 
-**Outcome:** Added one shared Unicode-aware lexical matcher for encrypted memory, documents, conversations, knowledge graph, projects, and tasks. Whole-token boundaries prevent substring false positives; query terms are bounded and deduplicated; normalized coverage scoring is shared across source adapters. Memory retains its all-terms requirement, while source-specific ranking, trust, temporal filtering, and bounded-read behavior remain intact.
+**Outcome:**
+- Added one shared Unicode-aware lexical matcher for encrypted memory, documents, conversations, knowledge graph, projects, and tasks.
+- Whole-token boundaries prevent substring false positives; query terms are bounded and deduplicated; normalized coverage scoring is shared across source adapters.
+- Memory retains its all-terms requirement, while source-specific ranking, trust, temporal filtering, and bounded-read behavior remain intact.
 
 **Verification:** Exact PR head `43f04d5567fb52fb1c4f58943e4485b80b4b5039`: Android build passed; CodeQL Advanced and Java/Kotlin, Python, and Actions analyses passed; dependency submission passed. No outstanding review threads. No physical-device acceptance is claimed.
 
@@ -223,11 +446,27 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 **Status:** Completed and merged in PR #66 (`e38a11b6601676d23fd101e1c06b1159347674ba`). All Android build and CodeQL checks passed.
 
-**Batch scope:** Clarify Irminsul's intended role as a substantially improved Obsidian replacement with a user-owned folder-based vault. Define canonical Markdown/files versus derived indexes and structured application records; preserve links, frontmatter, attachments, and unknown metadata; distinguish primary storage, offline cache, synchronization, and versioned backup; establish Android SAF as the initial user-mediated external-folder boundary; and specify future USB/SSD, cloud-provider, and NAS adapters without claiming they already exist.
+**Batch scope:**
+- Clarify Irminsul's intended role as a substantially improved Obsidian replacement with a user-owned folder-based vault.
+- Define canonical Markdown/files versus derived indexes and structured application records;
+- preserve links, frontmatter, attachments, and unknown metadata;
+- distinguish primary storage, offline cache, synchronization, and versioned backup;
+- establish Android SAF as the initial user-mediated external-folder boundary;
+- and specify future USB/SSD, cloud-provider, and NAS adapters without claiming they already exist.
 
-**Safety requirements:** Provider-specific capabilities must be verified. Handle removable/unavailable storage, revoked permissions, interrupted operations, concurrent edits, and deletion propagation without silent data loss. Sync is not backup. Keep vault content local unless source-specific and per-turn authorization permits remote sharing. Make derived retrieval data rebuildable and traceable to source versions.
+**Safety requirements:**
+- Provider-specific capabilities must be verified.
+- Handle removable/unavailable storage, revoked permissions, interrupted operations, concurrent edits, and deletion propagation without silent data loss.
+- Sync is not backup.
+- Keep vault content local unless source-specific and per-turn authorization permits remote sharing.
+- Make derived retrieval data rebuildable and traceable to source versions.
 
-**Acceptance:** Product and engineering docs consistently describe the vault-first direction and current limitations; the dedicated architecture document defines canonical/derived data, storage roles, provider constraints, synchronization safety, privacy, and staged delivery; README does not overstate current implementation; all changed documentation links and references resolve. CI and source review remain pending.
+**Acceptance:**
+- Product and engineering docs consistently describe the vault-first direction and current limitations;
+- the dedicated architecture document defines canonical/derived data, storage roles, provider constraints, synchronization safety, privacy, and staged delivery;
+- README does not overstate current implementation;
+- all changed documentation links and references resolve.
+- CI and source review remain pending.
 
 
 ## Milestone 16 — Initial folder-backed Markdown vault
@@ -236,9 +475,16 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 **Implemented foundation:** Added a domain-level vault repository contract and Android Storage Access Framework adapter. Users can select a folder, persist read and write permissions independently, and reconnect when grants are revoked. Provider URIs and document IDs remain opaque; no filesystem paths or atomic-rename behavior are assumed.
 
-**Vault experience:** Added a Vault section inside Library. It discovers Markdown files recursively with bounds of 500 Markdown files, 5,000 visited documents, and eight directory levels. It opens bounded UTF-8 previews (maximum 2 MiB) and creates new root-level Markdown notes only when persisted write access and provider directory-create capability are available. Existing files are checked for duplicate names and are never opened for overwrite.
+**Vault experience:**
+- Added a Vault section inside Library.
+- It discovers Markdown files recursively with bounds of 500 Markdown files, 5,000 visited documents, and eight directory levels.
+- It opens bounded UTF-8 previews (maximum 2 MiB) and creates new root-level Markdown notes only when persisted write access and provider directory-create capability are available.
+- Existing files are checked for duplicate names and are never opened for overwrite.
 
-**Safety and preservation:** Filename validation rejects path separators, control characters, blank names, and overlong names. Reads preserve original Markdown text, including frontmatter and unknown syntax, without normalization or rewriting. File content stays in the selected provider; the vault is not copied into encrypted document-import storage.
+**Safety and preservation:**
+- Filename validation rejects path separators, control characters, blank names, and overlong names.
+- Reads preserve original Markdown text, including frontmatter and unknown syntax, without normalization or rewriting.
+- File content stays in the selected provider; the vault is not copied into encrypted document-import storage.
 
 **Explicitly not included:** Existing-note editing, rename/delete, attachment browsing, metadata/frontmatter parsing, link/backlink indexing, vault retrieval/RAG integration, multi-device sync, backup, dedicated cloud/NAS adapters, and physical-device verification.
 
@@ -248,11 +494,21 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 **Batch scope:** Add editing of existing Markdown notes directly in the selected vault. The editor preserves the full source text, including frontmatter and unknown Markdown syntax. Saving is bounded to 2 MiB UTF-8 and requires a writable provider and writable document.
 
-**Conflict protection:** Each read captures a SHA-256 revision of the exact source bytes. Before saving, the repository rereads the file and rejects the save if its revision differs; it checks again immediately before opening the output stream and verifies the resulting bytes after writing. The editor offers an explicit reload path after a detected external change. It never silently merges or discards external edits.
+**Conflict protection:**
+- Each read captures a SHA-256 revision of the exact source bytes.
+- Before saving, the repository rereads the file and rejects the save if its revision differs; it checks again immediately before opening the output stream and verifies the resulting bytes after writing.
+- The editor offers an explicit reload path after a detected external change.
+- It never silently merges or discards external edits.
 
-**Provider limitation:** SAF does not provide a universal transactional compare-and-swap contract. A provider can still change a file in the narrow interval between the final revision check and the write. Post-write verification detects many provider anomalies but cannot make arbitrary provider writes atomic. The UI and architecture documentation disclose this limitation; provider-specific transactional guarantees require separate adapters.
+**Provider limitation:**
+- SAF does not provide a universal transactional compare-and-swap contract.
+- A provider can still change a file in the narrow interval between the final revision check and the write.
+- Post-write verification detects many provider anomalies but cannot make arbitrary provider writes atomic.
+- The UI and architecture documentation disclose this limitation; provider-specific transactional guarantees require separate adapters.
 
-**Acceptance:** Verify deterministic SHA-256 revisions, external-change rejection, writable capability checks, bounded UTF-8 editing, preservation of source text, save verification, error recovery, Android Lint, unit/instrumentation tests, Debug APK packaging, and CodeQL. Physical-device testing must include editing through at least one local SAF provider and one cloud-backed provider before compatibility is claimed.
+**Acceptance:**
+- Verify deterministic SHA-256 revisions, external-change rejection, writable capability checks, bounded UTF-8 editing, preservation of source text, save verification, error recovery, Android Lint, unit/instrumentation tests, Debug APK packaging, and CodeQL.
+- Physical-device testing must include editing through at least one local SAF provider and one cloud-backed provider before compatibility is claimed.
 
 ## Milestone 18 — Read-only Markdown knowledge model
 
@@ -271,7 +527,11 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 **Batch scope:** Resolve Markdown note links using exact normalized relative paths first, then unique filenames, parsed titles, and aliases. Distinguish resolved, missing, and ambiguous links. Calculate backlinks from notes in a bounded snapshot and show the results in the note view.
 
-**Resource limits:** Each note opening indexes at most 100 notes and 8 MiB of source text. Related notes larger than 256 KiB and notes with unknown sizes are skipped; unavailable files do not prevent opening the selected note. The UI reports the number of notes indexed and omitted. This is an on-demand bounded scan, not a persistent full-vault index.
+**Resource limits:**
+- Each note opening indexes at most 100 notes and 8 MiB of source text.
+- Related notes larger than 256 KiB and notes with unknown sizes are skipped; unavailable files do not prevent opening the selected note.
+- The UI reports the number of notes indexed and omitted.
+- This is an on-demand bounded scan, not a persistent full-vault index.
 
 **Preservation and safety:** Link resolution is derived from original Markdown and file metadata. It does not rewrite links, rename files, or modify frontmatter. Exact relative paths take precedence over ambiguous basename matches. External links remain excluded by the Markdown parser.
 
@@ -280,12 +540,37 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 20 — Bounded vault attachment discovery
 
-**Status:** Implementation submitted in `feature/vault-attachment-discovery`; Android build, lint, tests, and CodeQL pending.
+**Status:** Complete. PR #72 squash-merged to `main` as `733dce094c69af3378f9d33450692dc41f0570ae`. Android build and CodeQL checks passed on the merged PR head.
 
 **Batch scope:** Extend the SAF vault adapter to discover a bounded inventory of common media and document attachments. Preserve provider document IDs, relative paths, MIME types, sizes, and opaque content URIs. Add a conservative Markdown attachment-reference classification and show the discovered inventory in the vault screen.
 
-**Opening boundary:** Eligible files may be handed to an installed external viewer with a read-only content URI grant. Irminsul does not copy, execute, or parse attachment contents in this batch. The allowlist includes common raster images, PDF, audio/video, CSV, and JSON; SVG, HTML, scripts, executables, archives, and unknown formats are excluded. Opening is disabled when size is unknown or exceeds 25 MiB. This is not an in-app preview renderer.
+**Opening boundary:**
+- Eligible files may be handed to an installed external viewer with a read-only content URI grant.
+- Irminsul does not copy, execute, or parse attachment contents in this batch.
+- The allowlist includes common raster images, PDF, audio/video, CSV, and JSON; SVG, HTML, scripts, executables, archives, and unknown formats are excluded.
+- Opening is disabled when size is unknown or exceeds 25 MiB.
+- This is not an in-app preview renderer.
 
 **Resource limits:** Attachment discovery is bounded by the existing eight-level directory depth and 5,000 visited-document limit, with at most 500 attachments returned. The selected provider remains the source of truth; unavailable providers or revoked grants are surfaced through the existing vault error handling.
 
 **Acceptance:** Unit tests cover the attachment type allowlist and Markdown reference classification. Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL must pass on the exact PR head. External viewer availability and SAF content-URI behavior require physical-device testing and are not claimed from CI.
+
+## Milestone 21 — Bounded vault-aware lexical retrieval
+
+**Status:** Implemented and CI-verified in open PR #73. Exact head: `5edff1dfcfb6bbc1b44287449dd2af2f8e49f37d`. Review and merge remain outstanding.
+
+**Delivered scope:**
+- Search vault paths, filenames, titles, aliases, tags, headings, and Markdown content on demand.
+- Rank metadata matches above body-only matches.
+- Return bounded snippets, relative paths, source revisions, and links to the original note.
+- Reuse the shared whole-token lexical matcher.
+- Limit each search to 100 candidate notes, 256 KiB per note, 8 MiB of source text, and 50 results.
+
+**Privacy and limits:**
+- Read the selected SAF provider directly.
+- Do not create a persistent plaintext index, embedding store, or remote request.
+- Keep results ephemeral and original Markdown canonical.
+- This is bounded lexical retrieval, not semantic search, attachment text extraction, a persistent full-vault index, or full Hybrid Graph RAG.
+- Physical-provider latency and compatibility still require device testing.
+
+**Verification:** Android build, CodeQL Advanced, Java/Kotlin analysis, Python analysis, Actions analysis, and dependency submission passed on the exact PR head. No physical-device acceptance is claimed.
