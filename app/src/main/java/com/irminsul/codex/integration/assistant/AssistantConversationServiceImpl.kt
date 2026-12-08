@@ -13,7 +13,6 @@ import com.irminsul.codex.domain.assistant.AssistantContextSection
 import com.irminsul.codex.domain.assistant.AssistantContextSource
 import com.irminsul.codex.domain.assistant.AssistantContextSourceKind
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
-import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.AssistantConversationService
 import com.irminsul.codex.domain.assistant.AssistantToolCall
@@ -90,8 +89,7 @@ class AssistantConversationServiceImpl(
     private val transportFactory: AssistantTransportFactory = DefaultAssistantTransportFactory,
     private val clock: Clock = Clock.systemUTC(),
     private val knowledgeGraphRepository: KnowledgeGraphRepository? = null,
-    private val retrievalService: RetrievalService? = null,
-    private val conversationRepository: AssistantConversationRepository? = null
+    private val retrievalService: RetrievalService? = null
 ) : AssistantConversationService {
 
     override suspend fun send(
