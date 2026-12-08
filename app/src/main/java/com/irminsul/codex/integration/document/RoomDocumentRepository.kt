@@ -7,10 +7,10 @@ import com.irminsul.codex.domain.document.DocumentRecord
 import com.irminsul.codex.domain.document.DocumentRepository
 import com.irminsul.codex.domain.document.DocumentSearchResult
 import com.irminsul.codex.integration.security.DocumentCipher
+import com.irminsul.codex.domain.retrieval.RetrievalTextMatcher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 class RoomDocumentRepository(
     private val dao: DocumentDao,
@@ -37,7 +37,7 @@ class RoomDocumentRepository(
     override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> =
         withContext(ioDispatcher) {
             require(limit in 1..DocumentRepository.MAX_RESULT_LIMIT)
-            val terms = tokenize(query).distinct()
+            val terms = RetrievalTextMatcher.terms(query, limit = DocumentRepository.MAX_QUERY_LENGTH)
             if (terms.isEmpty()) return@withContext emptyList()
 
             // Search a larger, explicit recent window than the UI page size. The
@@ -46,10 +46,10 @@ class RoomDocumentRepository(
                 .asSequence()
                 .map { cipher.decrypt(it.id, it.importedAtEpochMillis, it.encryptedPayload) }
                 .flatMap { document ->
-                    val titleTokens = tokenize(document.title).toSet()
+                    val titleTokens = RetrievalTextMatcher.terms(document.title, limit = Int.MAX_VALUE).toSet()
                     val titleCoverage = terms.count(titleTokens::contains).toFloat() / terms.size
                     document.passages.asSequence().mapNotNull { passage ->
-                        val passageTokens = tokenize(passage.text).toSet()
+                        val passageTokens = RetrievalTextMatcher.terms(passage.text, limit = Int.MAX_VALUE).toSet()
                         val matchedTerms = terms.count(passageTokens::contains)
                         if (matchedTerms == 0) {
                             null
