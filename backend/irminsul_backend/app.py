@@ -557,6 +557,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         token = secrets.token_urlsafe(48)
         now = now_epoch()
         with database(config.database_path) as db:
+            db.execute("BEGIN IMMEDIATE")
             active_count = db.execute(
                 "SELECT COUNT(*) AS total FROM event_sources WHERE device_id=? AND revoked_at IS NULL",
                 (device_id,),
@@ -571,6 +572,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "SELECT id,name,created_at,revoked_at FROM event_sources WHERE id=?",
                 (identifier,),
             ).fetchone()
+            db.commit()
         # The raw source credential is returned exactly once and is never retrievable.
         return {**dict(row), "access_token": token}
 
