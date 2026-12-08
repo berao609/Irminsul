@@ -23,6 +23,7 @@ import com.irminsul.codex.presentation.IrminsulStartupScreen
 import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
 import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
+import com.irminsul.codex.presentation.viewmodel.DocumentViewModel
 import com.irminsul.codex.presentation.viewmodel.KnowledgeViewModel
 import com.irminsul.codex.presentation.viewmodel.ProjectViewModel
 import com.irminsul.codex.presentation.viewmodel.AgentViewModel
@@ -58,6 +59,7 @@ class MainActivity : ComponentActivity() {
                 var projectViewModel by remember { mutableStateOf<ProjectViewModel?>(null) }
                 var agentViewModel by remember { mutableStateOf<AgentViewModel?>(null) }
                 var automationViewModel by remember { mutableStateOf<AutomationViewModel?>(null) }
+                var documentViewModel by remember { mutableStateOf<DocumentViewModel?>(null) }
                 var knowledgeViewModel by remember {
                     mutableStateOf<KnowledgeViewModel?>(null)
                 }
@@ -89,6 +91,14 @@ class MainActivity : ComponentActivity() {
                                 appContainer.memoryArchiveFileStore
                             )
                         )[MemoryViewModel::class.java]
+                        documentViewModel = ViewModelProvider(
+                            this@MainActivity,
+                            DocumentViewModel.Factory(
+                                appContainer.documentRepository,
+                                appContainer.documentImportService,
+                                appContainer.documentFileStore
+                            )
+                        )[DocumentViewModel::class.java]
                         knowledgeViewModel = ViewModelProvider(
                             this@MainActivity,
                             KnowledgeViewModel.Factory(appContainer.knowledgeGraphRepository)
@@ -130,10 +140,11 @@ class MainActivity : ComponentActivity() {
                 val currentMemoryViewModel = memoryViewModel
                 val currentAssistantChatViewModel = assistantChatViewModel
                 val currentKnowledgeViewModel = knowledgeViewModel
+                val currentDocumentViewModel = documentViewModel
                 val currentProjectViewModel = projectViewModel
                 val currentAgentViewModel = agentViewModel
                 val currentAutomationViewModel = automationViewModel
-                if (currentSettingsViewModel == null || currentMemoryViewModel == null || currentAssistantChatViewModel == null || currentKnowledgeViewModel == null || currentProjectViewModel == null || currentAgentViewModel == null || currentAutomationViewModel == null) {
+                if (currentSettingsViewModel == null || currentMemoryViewModel == null || currentAssistantChatViewModel == null || currentKnowledgeViewModel == null || currentDocumentViewModel == null || currentProjectViewModel == null || currentAgentViewModel == null || currentAutomationViewModel == null) {
                     IrminsulStartupScreen(error = startupError)
                 } else {
                     IrminsulScreen(
@@ -141,6 +152,7 @@ class MainActivity : ComponentActivity() {
                         memoryViewModel = currentMemoryViewModel,
                         assistantChatViewModel = currentAssistantChatViewModel,
                         knowledgeViewModel = currentKnowledgeViewModel,
+                        documentViewModel = currentDocumentViewModel,
                         projectViewModel = currentProjectViewModel,
                         agentViewModel = currentAgentViewModel,
                         automationViewModel = currentAutomationViewModel
