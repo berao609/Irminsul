@@ -62,7 +62,8 @@ class AndroidVaultRepository(
         val tree = selectedTree(write = false)
         val rootId = DocumentsContract.getTreeDocumentId(tree)
         val results = mutableListOf<VaultFile>()
-        walk(tree, rootId, "", 0, results)
+        val visitedDocuments = intArrayOf(0)
+        walk(tree, rootId, "", 0, results, visitedDocuments)
         results.sortedWith(compareBy<VaultFile> { it.relativePath.lowercase() }.thenBy { it.displayName })
     }
 
@@ -139,13 +140,23 @@ class AndroidVaultRepository(
         return uri
     }
 
-    private fun walk(tree: Uri, parentId: String, parentPath: String, depth: Int, output: MutableList<VaultFile>) {
-        if (depth > MAX_DEPTH || output.size >= MAX_FILES) return
+    private fun walk(
+        tree: Uri,
+        parentId: String,
+        parentPath: String,
+        depth: Int,
+        output: MutableList<VaultFile>,
+        visitedDocuments: IntArray
+    ) {
+        if (depth > MAX_DEPTH || output.size >= MAX_FILES ||
+            visitedDocuments[0] >= MAX_VISITED_DOCUMENTS
+        ) return
         queryChildren(tree, parentId).forEach { child ->
-            if (output.size >= MAX_FILES) return
+            if (output.size >= MAX_FILES || visitedDocuments[0] >= MAX_VISITED_DOCUMENTS) return
+            visitedDocuments[0]++
             val path = if (parentPath.isEmpty()) child.name else parentPath + "/" + child.name
             if (child.directory) {
-                walk(tree, child.id, path, depth + 1, output)
+                walk(tree, child.id, path, depth + 1, output, visitedDocuments)
             } else if (isMarkdown(child.name)) {
                 output += VaultFile(child.id, child.name, path, child.size, child.modified, child.writable)
             }
@@ -262,6 +273,7 @@ class AndroidVaultRepository(
         private const val KEY_TREE_URI = "selected_vault_tree_uri"
         private const val MAX_DEPTH = 8
         private const val MAX_FILES = 500
+        private const val MAX_VISITED_DOCUMENTS = 5_000
         private const val MAX_NOTE_BYTES = 2 * 1024 * 1024
         private const val MIME_MARKDOWN = "text/markdown"
     }
