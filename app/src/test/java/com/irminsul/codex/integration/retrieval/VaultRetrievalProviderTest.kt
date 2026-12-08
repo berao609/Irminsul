@@ -23,7 +23,7 @@ class VaultRetrievalProviderTest {
         ).single()
 
         assertEquals("VAULT", evidence.source.name)
-        assertEquals(VaultContentRevision.from("vault-note-1".toByteArray(Charsets.UTF_8)), evidence.sourceRecordId)
+        assertEquals(VaultContentRevision.from("note-1".toByteArray(Charsets.UTF_8)), evidence.sourceRecordId)
         assertEquals("Projects/architecture.md", evidence.payload!!.fields["relative_path"]?.let {
             (it as com.irminsul.codex.domain.model.StructuredData.StringValue).value
         })
