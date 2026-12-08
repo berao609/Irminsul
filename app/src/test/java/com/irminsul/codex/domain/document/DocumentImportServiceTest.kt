@@ -26,7 +26,7 @@ class DocumentImportServiceTest {
             idFactory = { "doc-1" }
         )
 
-        val imported = service.import(file.sourceUri)
+        val imported = service.ingest(file.sourceUri)
 
         assertEquals("doc-1", imported.id)
         assertEquals("research.md", imported.title)
@@ -54,7 +54,7 @@ class DocumentImportServiceTest {
         val service = DocumentImportService(FakeDocumentFileStore(file), repository)
 
         val error = assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { service.import(file.sourceUri) }
+            runBlocking { service.ingest(file.sourceUri) }
         }
 
         assertTrue(error.message!!.contains("UTF-8"))
@@ -69,7 +69,7 @@ class DocumentImportServiceTest {
         )
         val service = DocumentImportService(FakeDocumentFileStore(empty), FakeDocumentRepository())
         assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { service.import(empty.sourceUri) }
+            runBlocking { service.ingest(empty.sourceUri) }
         }
 
         val unsupported = ImportedDocumentFile(
@@ -80,7 +80,7 @@ class DocumentImportServiceTest {
             FakeDocumentRepository()
         )
         assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { unsupportedService.import(unsupported.sourceUri) }
+            runBlocking { unsupportedService.ingest(unsupported.sourceUri) }
         }
     }
 
@@ -94,7 +94,7 @@ class DocumentImportServiceTest {
         val service = DocumentImportService(FakeDocumentFileStore(file), FakeDocumentRepository())
 
         assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { service.import(file.sourceUri) }
+            runBlocking { service.ingest(file.sourceUri) }
         }
         assertFalse(bytes.any { it != 0.toByte() })
     }
