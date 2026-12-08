@@ -229,3 +229,45 @@ class AutomationServiceRepositoryTest {
         override fun clear() { baseUrlValue = null; tokenValue = null }
     }
 }
+
+
+    @Test fun eventTriggerCrudUsesAuthenticatedEventTriggerEndpoints() = runBlocking {
+        credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
+        credentials.tokenValue = "stored-device-token"
+        val triggerJson = """{"id":"trigger-1","name":"Project complete","agent_id":"agent-1","prompt":"Read-only summary","event_type":"project.completed","match_fields":{"status":"completed","private":true},"enabled":true,"created_at":1000,"updated_at":1000}"""
+        server.enqueue(MockResponse().setResponseCode(201).setBody(triggerJson))
+
+        val created = repository.createEventTrigger(
+            "Project complete", "agent-1", "Read-only summary", "project.completed",
+            mapOf("status" to "completed", "private" to true), true
+        )
+        val createRequest = server.takeRequest()
+        val createBody = createRequest.body.readUtf8()
+
+        assertEquals("POST", createRequest.method)
+        assertEquals("/v1/event-triggers", createRequest.path)
+        assertEquals("Bearer stored-device-token", createRequest.getHeader("Authorization"))
+        assertTrue(createBody.contains("\\"event_type\\":\\"project.completed\\""))
+        assertTrue(createBody.contains("\\"match_fields\\":{\\"status\\":\\"completed\\",\\"private\\":true}"))
+        assertEquals("trigger-1", created.id)
+        assertEquals("completed", created.matchFields["status"])
+
+        server.enqueue(MockResponse().setBody("[$triggerJson]"))
+        val listed = repository.listEventTriggers()
+        assertEquals("/v1/event-triggers", server.takeRequest().path)
+        assertEquals(1, listed.size)
+        assertEquals("project.completed", listed.single().eventType)
+        assertEquals(true, listed.single().matchFields["private"])
+
+        server.enqueue(MockResponse().setBody(triggerJson))
+        repository.updateEventTrigger(created.copy(name = "Updated trigger"))
+        val updateRequest = server.takeRequest()
+        assertEquals("PUT", updateRequest.method)
+        assertEquals("/v1/event-triggers/trigger-1", updateRequest.path)
+
+        server.enqueue(MockResponse().setResponseCode(204))
+        repository.deleteEventTrigger("trigger-1")
+        val deleteRequest = server.takeRequest()
+        assertEquals("DELETE", deleteRequest.method)
+        assertEquals("/v1/event-triggers/trigger-1", deleteRequest.path)
+    }
