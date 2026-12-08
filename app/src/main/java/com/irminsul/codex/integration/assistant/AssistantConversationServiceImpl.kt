@@ -46,6 +46,9 @@ import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
 import com.irminsul.codex.domain.knowledge.KnowledgeEntity
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationship
 import com.irminsul.codex.domain.model.StructuredData
+import com.irminsul.codex.domain.retrieval.RetrievalQuery
+import com.irminsul.codex.domain.retrieval.RetrievalService
+import com.irminsul.codex.domain.retrieval.RetrievalSource
 import kotlinx.coroutines.CancellationException
 import java.time.Clock
 import java.time.Instant
@@ -85,7 +88,8 @@ class AssistantConversationServiceImpl(
     private val memoryRepository: MemoryRepository,
     private val transportFactory: AssistantTransportFactory = DefaultAssistantTransportFactory,
     private val clock: Clock = Clock.systemUTC(),
-    private val knowledgeGraphRepository: KnowledgeGraphRepository? = null
+    private val knowledgeGraphRepository: KnowledgeGraphRepository? = null,
+    private val retrievalService: RetrievalService? = null
 ) : AssistantConversationService {
 
     override suspend fun send(
@@ -524,6 +528,12 @@ class AssistantConversationServiceImpl(
             retrievedAt = now,
             provenance = "User-enabled search of encrypted on-device knowledge graph"
         )
+        retrievalService?.let {
+            return retrieveContextContribution(
+                it, query, RetrievalSource.KNOWLEDGE_GRAPH,
+                AssistantContextSection.KNOWLEDGE, KNOWLEDGE_OWNER_ID, source
+            )
+        }
         val repository = knowledgeGraphRepository ?: return AssistantContextContribution(
             section = AssistantContextSection.KNOWLEDGE,
             ownerId = KNOWLEDGE_OWNER_ID,
@@ -629,6 +639,12 @@ class AssistantConversationServiceImpl(
             retrievedAt = now,
             provenance = "User-enabled search of encrypted on-device memories"
         )
+        retrievalService?.let {
+            return retrieveContextContribution(
+                it, query, RetrievalSource.MEMORY,
+                AssistantContextSection.MEMORY, MEMORY_OWNER_ID, source
+            )
+        }
         val records = try {
             memoryRepository.search(query.take(MAX_QUERY_CHARS), MEMORY_RESULT_LIMIT)
         } catch (cancelled: CancellationException) {
@@ -658,6 +674,79 @@ class AssistantConversationServiceImpl(
             state = AssistantContextDataState.AVAILABLE,
             payload = StructuredData.ObjectValue(
                 mapOf("records" to StructuredData.ArrayValue(records.map(::memoryRecordPayload)))
+            )
+        )
+    }
+
+
+    /**
+     * Unified retrieval is the assistant's bounded evidence path. The allowlist contains
+     * exactly the source whose per-turn consent was enabled in the UI.
+     */
+    private suspend fun retrieveContextContribution(
+        service: RetrievalService,
+        query: String,
+        source: RetrievalSource,
+        section: AssistantContextSection,
+        ownerId: String,
+        contextSource: AssistantContextSource
+    ): AssistantContextContribution {
+        val response = try {
+            service.retrieve(
+                RetrievalQuery(
+                    text = query.take(MAX_QUERY_CHARS),
+                    allowedSources = setOf(source),
+                    limit = MEMORY_RESULT_LIMIT
+                )
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return AssistantContextContribution(
+                section = section,
+                ownerId = ownerId,
+                source = contextSource,
+                state = AssistantContextDataState.FAILED,
+                message = "Local retrieval failed; no records from this source were included."
+            )
+        }
+        if (response.evidence.isEmpty()) {
+            return AssistantContextContribution(
+                section = section,
+                ownerId = ownerId,
+                source = contextSource,
+                state = AssistantContextDataState.MISSING,
+                message = "No matching verified local evidence was found."
+            )
+        }
+        return AssistantContextContribution(
+            section = section,
+            ownerId = ownerId,
+            source = contextSource.copy(retrievedAt = response.generatedAt),
+            state = AssistantContextDataState.AVAILABLE,
+            payload = StructuredData.ObjectValue(
+                mapOf(
+                    "evidence" to StructuredData.ArrayValue(response.evidence.map { item ->
+                        StructuredData.ObjectValue(
+                            buildMap {
+                                put("id", StructuredData.StringValue(item.id))
+                                put("source_record_id", StructuredData.StringValue(item.sourceRecordId))
+                                put("title", StructuredData.StringValue(item.title.take(MAX_RECORD_CHARS)))
+                                put("excerpt", StructuredData.StringValue(item.excerpt.take(MAX_RECORD_CHARS)))
+                                put("method", StructuredData.StringValue(item.method.name))
+                                put("evidence_state", StructuredData.StringValue(item.state.name))
+                                put("provenance", StructuredData.StringValue(item.provenance.take(300)))
+                                item.capturedAt?.let { put("captured_at", StructuredData.StringValue(it.toString())) }
+                                item.effectiveAt?.let { put("effective_at", StructuredData.StringValue(it.toString())) }
+                                item.updatedAt?.let { put("updated_at", StructuredData.StringValue(it.toString())) }
+                                item.payload?.let { put("source_payload", it) }
+                            }
+                        )
+                    }),
+                    "interpretation_rule" to StructuredData.StringValue(
+                        "Relevance scores rank retrieval results; they are not truth or confidence scores. Preserve evidence state and provenance."
+                    )
+                )
             )
         )
     }

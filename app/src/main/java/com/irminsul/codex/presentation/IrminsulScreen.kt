@@ -148,6 +148,13 @@ private fun DestinationContent(
             modifier = Modifier.fillMaxSize().padding(padding)
         )
 
+        // ProjectScreen owns a LazyColumn. Keep it out of the vertically scrollable
+        // home/agents container to avoid measuring a lazy list with infinite height.
+        IrminsulDestination.PROJECTS -> ProjectScreen(
+            viewModel = projectViewModel,
+            modifier = Modifier.fillMaxSize().padding(padding)
+        )
+
         else -> Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -215,8 +222,6 @@ private fun DestinationContent(
                         Text("Configure AI provider")
                     }
                 }
-
-                IrminsulDestination.PROJECTS -> ProjectScreen(projectViewModel, Modifier.fillMaxSize())
 
                 IrminsulDestination.AGENTS -> AgentScreen(
                     viewModel = agentViewModel,

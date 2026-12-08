@@ -8,6 +8,8 @@ import com.irminsul.codex.domain.memory.MemoryRepository
 import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
 import com.irminsul.codex.domain.project.ProjectRepository
 import com.irminsul.codex.domain.agent.AgentRepository
+import com.irminsul.codex.domain.retrieval.RetrievalService
+import com.irminsul.codex.domain.retrieval.DefaultRetrievalService
 import com.irminsul.codex.domain.automation.AutomationRepository
 import com.irminsul.codex.integration.automation.AutomationServiceRepository
 import com.irminsul.codex.integration.security.AutomationConnectionStore
@@ -24,6 +26,9 @@ import com.irminsul.codex.integration.security.MemoryRecordCipher
 import com.irminsul.codex.integration.security.KnowledgeGraphCipher
 import com.irminsul.codex.integration.security.ProjectCipher
 import com.irminsul.codex.integration.security.AgentCipher
+import com.irminsul.codex.integration.retrieval.MemoryRetrievalProvider
+import com.irminsul.codex.integration.retrieval.KnowledgeGraphRetrievalProvider
+import com.irminsul.codex.integration.retrieval.ProjectRetrievalProvider
 
 /**
  * Owns process-scoped dependencies. The database is created lazily and is not
@@ -44,6 +49,17 @@ class IrminsulApplication : Application() {
 
     val projectRepository: ProjectRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         RoomProjectRepository(database.projectDao(), ProjectCipher(this))
+    }
+
+    /** Shared retrieval is built from the canonical encrypted repositories, never a plaintext mirror. */
+    val retrievalService: RetrievalService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        DefaultRetrievalService(
+            listOf(
+                MemoryRetrievalProvider(memoryRepository),
+                KnowledgeGraphRetrievalProvider(knowledgeGraphRepository),
+                ProjectRetrievalProvider(projectRepository)
+            )
+        )
     }
 
     val agentRepository: AgentRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
