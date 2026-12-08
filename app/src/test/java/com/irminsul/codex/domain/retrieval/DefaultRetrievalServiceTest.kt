@@ -84,6 +84,45 @@ class DefaultRetrievalServiceTest {
     }
 
     @Test
+    fun intervalEvidenceUsesOverlapRatherThanOnlyItsStartTimestamp() = runBlocking {
+        val service = DefaultRetrievalService(
+            listOf(provider(RetrievalSource.KNOWLEDGE_GRAPH) {
+                listOf(
+                    evidence(
+                        "relationship",
+                        RetrievalSource.KNOWLEDGE_GRAPH,
+                        effectiveAt = now.minusSeconds(3600),
+                        validUntil = now.plusSeconds(3600)
+                    )
+                )
+            }),
+            clock
+        )
+
+        val overlapping = service.retrieve(
+            query(
+                setOf(RetrievalSource.KNOWLEDGE_GRAPH),
+                timeRange = RetrievalTimeRange(
+                    fromInclusive = now.minusSeconds(60),
+                    untilExclusive = now.plusSeconds(60)
+                )
+            )
+        )
+        val adjacentButNotOverlapping = service.retrieve(
+            query(
+                setOf(RetrievalSource.KNOWLEDGE_GRAPH),
+                timeRange = RetrievalTimeRange(
+                    fromInclusive = now.plusSeconds(3600),
+                    untilExclusive = now.plusSeconds(7200)
+                )
+            )
+        )
+
+        assertEquals(listOf("relationship"), overlapping.evidence.map { it.id })
+        assertTrue(adjacentButNotOverlapping.evidence.isEmpty())
+    }
+
+    @Test
     fun includeUnverifiedAllowsInferredEvidence() = runBlocking {
         val service = DefaultRetrievalService(
             listOf(provider(RetrievalSource.MEMORY) {
@@ -177,7 +216,9 @@ class DefaultRetrievalServiceTest {
         source: RetrievalSource = RetrievalSource.MEMORY,
         score: Float = 0.8f,
         state: RetrievalEvidenceState = RetrievalEvidenceState.ACCEPTED,
-        capturedAt: Instant? = now
+        capturedAt: Instant? = now,
+        effectiveAt: Instant? = null,
+        validUntil: Instant? = null
     ) = RetrievalEvidence(
         id = id,
         source = source,
@@ -188,6 +229,8 @@ class DefaultRetrievalServiceTest {
         score = score,
         state = state,
         capturedAt = capturedAt,
+        effectiveAt = effectiveAt,
+        validUntil = validUntil,
         updatedAt = capturedAt,
         provenance = "unit test"
     )
