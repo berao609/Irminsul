@@ -31,9 +31,12 @@ import com.irminsul.codex.domain.agent.AgentProfile
 import com.irminsul.codex.domain.automation.RemoteAutomation
 import com.irminsul.codex.domain.automation.RemoteAutomationRun
 import com.irminsul.codex.domain.automation.RemoteEventTrigger
+import com.irminsul.codex.domain.automation.RemoteEventSource
 import com.irminsul.codex.presentation.viewmodel.AutomationViewModel
 import java.text.DateFormat
 import java.util.Date
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 
 @Composable
 fun AutomationWorkspaceSection(
@@ -59,6 +62,8 @@ fun AutomationWorkspaceSection(
     var eventConsent by rememberSaveable { mutableStateOf(false) }
     var deletingTrigger by remember { mutableStateOf<RemoteEventTrigger?>(null) }
     var editingTrigger by remember { mutableStateOf<RemoteEventTrigger?>(null) }
+    var eventSourceName by rememberSaveable { mutableStateOf("") }
+    var deletingEventSource by remember { mutableStateOf<RemoteEventSource?>(null) }
     var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.connection.paired) {
@@ -82,6 +87,8 @@ fun AutomationWorkspaceSection(
             }
             "Event trigger updated on the automation service." -> editingTrigger = null
             "Event trigger deleted." -> deletingTrigger = null
+            "Event source credential created. Copy it now; it cannot be shown again." -> eventSourceName = ""
+            "Event source revoked." -> deletingEventSource = null
             "Automation service disconnected from this device." -> confirmDisconnect = false
         }
     }
@@ -172,6 +179,46 @@ fun AutomationWorkspaceSection(
                         enabled = !state.isSaving && selectedAgent != null && scheduleName.isNotBlank() &&
                             task.isNotBlank() && scheduleConsent && (interval.toIntOrNull() ?: 0) in 15..10080
                     ) { Text("Create schedule") }
+                }
+            }
+
+            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                    Text("Event sources", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Create a separate credential for each external event publisher. It can submit events only; it cannot read schedules, triggers, runs, or other device data. The secret is shown once.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        eventSourceName, { eventSourceName = it.take(80) },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("Source name") }, singleLine = true
+                    )
+                    Button(
+                        onClick = { viewModel.createEventSource(eventSourceName) },
+                        enabled = !state.isSaving && eventSourceName.isNotBlank()
+                    ) { Text("Create source credential") }
+                    if (state.eventSources.isEmpty()) {
+                        Text("No event sources configured.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        state.eventSources.forEach { source ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(source.name, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        if (source.revokedAtEpochSeconds == null) "Active" else "Revoked",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (source.revokedAtEpochSeconds == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                if (source.revokedAtEpochSeconds == null) {
+                                    TextButton(onClick = { deletingEventSource = source }, enabled = !state.isSaving) {
+                                        Text("Revoke", color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -274,6 +321,45 @@ fun AutomationWorkspaceSection(
             enabled = !state.isSaving,
             onDismiss = { editing = null },
             onSave = { updated -> viewModel.update(updated) }
+        )
+    }
+
+    state.newlyCreatedEventSource?.let { created ->
+        val clipboard = LocalClipboardManager.current
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissNewEventSourceCredential() },
+            title = { Text("Copy event-source credential") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                    Text("This secret is displayed only once. Copy it into the external event publisher now. If it is lost, revoke this source and create a new credential.")
+                    Text(created.source.name, style = MaterialTheme.typography.titleSmall)
+                    Text(created.accessToken, style = MaterialTheme.typography.bodySmall)
+                    Text("Send it as the X-Event-Source-Token header when calling POST /v1/events. Never use your device bearer token for an external source.")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    clipboard.setText(AnnotatedString(created.accessToken))
+                    viewModel.dismissNewEventSourceCredential()
+                }) { Text("Copy and close") }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissNewEventSourceCredential() }) { Text("Close") }
+            }
+        )
+    }
+
+    deletingEventSource?.let { source ->
+        AlertDialog(
+            onDismissRequest = { deletingEventSource = null },
+            title = { Text("Revoke event source?") },
+            text = { Text("“${source.name}” will no longer be able to submit events. Existing event runs and history are not deleted.") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.revokeEventSource(source) }, enabled = !state.isSaving) {
+                    Text("Revoke", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { deletingEventSource = null }) { Text("Cancel") } }
         )
     }
 
