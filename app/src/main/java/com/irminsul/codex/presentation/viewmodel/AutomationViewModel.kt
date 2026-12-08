@@ -167,8 +167,12 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
         if (cleanName.isBlank() || cleanName.length > 80) return false
         return mutate("Event source credential created. Copy it now; it cannot be shown again.") {
             val created = repository.createEventSource(cleanName)
-            reload()
-            _uiState.update { it.copy(newlyCreatedEventSource = created) }
+            _uiState.update {
+                it.copy(
+                    eventSources = listOf(created.source) + it.eventSources,
+                    newlyCreatedEventSource = created
+                )
+            }
         }
     }
 
@@ -274,7 +278,13 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
         val eventTriggers = if (connection.paired) repository.listEventTriggers() else emptyList()
         val eventSources = if (connection.paired) repository.listEventSources() else emptyList()
         val runs = if (connection.paired) repository.listRuns() else emptyList()
-        _uiState.update { it.copy(connection = connection, automations = automations, eventTriggers = eventTriggers, eventSources = eventSources, runs = runs) }
+        _uiState.update {
+            it.copy(
+                connection = connection, automations = automations,
+                eventTriggers = eventTriggers, eventSources = eventSources, runs = runs,
+                newlyCreatedEventSource = if (connection.paired) it.newlyCreatedEventSource else null
+            )
+        }
     }
 
     private companion object { const val MAX_REMOTE_PROMPT_CHARS = 8_000 }
