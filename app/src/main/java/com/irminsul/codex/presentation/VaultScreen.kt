@@ -1,0 +1,139 @@
+package com.irminsul.codex.presentation
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.irminsul.codex.presentation.viewmodel.VaultViewModel
+
+@Composable
+fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var showCreate by remember { mutableStateOf(false) }
+    var noteName by remember { mutableStateOf("") }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
+            viewModel.selectVault(uri.toString())
+        }
+    }
+
+    val note = state.selectedNote
+    if (note != null) {
+        Column(
+            modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(IrminsulSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
+        ) {
+            TextButton(onClick = viewModel::closeNote) { Text("Back to vault") }
+            Text(note.file.relativePath, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Read-only preview · Original Markdown is preserved", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(note.content, style = MaterialTheme.typography.bodyMedium)
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(IrminsulSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
+    ) {
+        item {
+            Text("Vault", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text("Connect a folder of Markdown notes and browse its original files without importing or moving them.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                    Text(state.vault?.displayName ?: "No vault connected", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        when {
+                            state.vault?.isAvailable == true -> if (state.vault.isWritable) "Folder access is available. Original files remain in place." else "Folder is readable, but this provider has not granted write access."
+                            state.vault != null -> "Folder access is unavailable. Reconnect the folder to continue."
+                            else -> "Choose an existing folder. Irminsul will not move or copy its contents."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                        Button(onClick = { folderPicker.launch(null) }) { Text(if (state.vault == null) "Choose vault folder" else "Change folder") }
+                        if (state.vault?.isAvailable == true) {
+                            if (state.vault.isWritable) TextButton(onClick = { showCreate = true }) { Text("New note") }
+                            TextButton(onClick = viewModel::refresh) { Text("Refresh") }
+                        }
+                    }
+                }
+            }
+        }
+        state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+        state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
+        if (state.isLoading) {
+            item { Text("Reading vault…") }
+        } else if (state.vault?.isAvailable == true && state.files.isEmpty()) {
+            item { Text("No Markdown notes found yet. You can create your first note.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        items(state.files, key = { it.documentId }) { file ->
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable { viewModel.openNote(file) },
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(file.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    Text(file.relativePath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(file.sizeBytes?.let { "${it} bytes" } ?: "Size unavailable", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+
+    if (showCreate) {
+        AlertDialog(
+            onDismissRequest = { showCreate = false; noteName = "" },
+            title = { Text("Create Markdown note") },
+            text = {
+                OutlinedTextField(
+                    value = noteName,
+                    onValueChange = { noteName = it },
+                    label = { Text("Note name") },
+                    placeholder = { Text("My note") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = noteName.isNotBlank() && !state.isCreating,
+                    onClick = { showCreate = false; viewModel.createNote(noteName); noteName = "" }
+                ) { Text(if (state.isCreating) "Creating…" else "Create") }
+            },
+            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } }
+        )
+    }
+}
