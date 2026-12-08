@@ -32,9 +32,9 @@ Body #project and [[Other note|Other]].
 
     @Test fun extractsEmbedsAndMarkdownAttachmentsSeparatelyFromNoteLinks() {
         val parsed = VaultMarkdownParser.parse(
-            "See [[Guide]] and ![[assets/map.png]] plus [manual](docs/manual.pdf) and ![cover](cover.webp)."
+            "See [[Guide]] and ![[Note]] and ![[assets/map.png]] plus [manual](docs/manual.pdf) and ![cover](cover.webp)."
         )
-        assertEquals(listOf("Guide"), parsed.links.map { it.target })
+        assertEquals(setOf("Guide", "Note"), parsed.links.map { it.target }.toSet())
         assertEquals(setOf("assets/map.png", "docs/manual.pdf", "cover.webp"), parsed.attachments.map { it.target }.toSet())
     }
 
