@@ -38,7 +38,7 @@ object VaultFileName {
         require(name.isNotEmpty()) { "Enter a note name." }
         require(name.length <= 100) { "Note names must be 100 characters or fewer." }
         require(name !in setOf(".", "..")) { "That note name is not allowed." }
-        require(name.none { it == '/' || it == '\\\\' || it == '\\u0000' }) {
+        require(name.none { it == '/' || it == '\\' }) {
             "Note names cannot contain path separators."
         }
         require(name.none { it.isISOControl() }) { "Note names cannot contain control characters." }
