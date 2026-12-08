@@ -208,6 +208,7 @@ class KnowledgeGraphRetrievalProvider(
         capturedAt = provenance.capturedAtEpochMillis.toInstantOrNull(),
         effectiveAt = validFromEpochMillis.toInstantOrNull(),
         validUntil = validUntilEpochMillis?.toInstantOrNull(),
+        hasValidityInterval = true,
         updatedAt = recordedAtEpochMillis.toInstantOrNull(),
         provenance = "Encrypted local knowledge relationship; ${provenance.sourceType.name}",
         payload = StructuredData.ObjectValue(
