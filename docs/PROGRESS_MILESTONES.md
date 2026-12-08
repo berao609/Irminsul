@@ -280,7 +280,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 20 — Bounded vault attachment discovery
 
-**Status:** Implementation submitted in `feature/vault-attachment-discovery`; Android build, lint, tests, and CodeQL pending.
+**Status:** Complete. PR #72 squash-merged to `main` as `733dce094c69af3378f9d33450692dc41f0570ae`. Android build, lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL passed on the exact PR head.
 
 **Batch scope:** Extend the SAF vault adapter to discover a bounded inventory of common media and document attachments. Preserve provider document IDs, relative paths, MIME types, sizes, and opaque content URIs. Add a conservative Markdown attachment-reference classification and show the discovered inventory in the vault screen.
 
@@ -289,3 +289,16 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Resource limits:** Attachment discovery is bounded by the existing eight-level directory depth and 5,000 visited-document limit, with at most 500 attachments returned. The selected provider remains the source of truth; unavailable providers or revoked grants are surfaced through the existing vault error handling.
 
 **Acceptance:** Unit tests cover the attachment type allowlist and Markdown reference classification. Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL must pass on the exact PR head. External viewer availability and SAF content-URI behavior require physical-device testing and are not claimed from CI.
+
+
+## Milestone 21 — Bounded vault-aware lexical retrieval
+
+**Status:** Implementation submitted in \`feature/vault-aware-lexical-retrieval\`; Android build, tests, lint, and CodeQL pending.
+
+**Batch scope:** Add an explicit, on-demand local search over the selected vault. Search note paths, filenames, parsed titles, aliases, tags, headings, and Markdown text. Rank metadata matches above body-only matches and return a short source snippet with the provider-scoped file identity, relative path, and exact content revision. Selecting a result opens the original note.
+
+**Privacy and source-of-truth:** Search reads the selected SAF provider directly. It creates no persistent plaintext index, embedding store, or remote request. Search results are ephemeral and derived; the original Markdown remains canonical. No note content is sent to an AI provider by this feature. Existing Assistant sharing consent remains a separate future integration gate.
+
+**Resource limits:** Each explicit search scans at most 100 notes, skips notes with unknown or over-256-KiB advertised sizes, and reads no more than 8 MiB of source text. Results are capped at 50. The UI reports indexed/skipped counts and whether the scan limit was reached. This is bounded lexical retrieval, not full-vault indexing, semantic search, attachment text extraction, or complete Hybrid Graph RAG.
+
+**Acceptance:** Unit tests cover metadata ranking, multi-term matching, empty/unmatched queries, result bounds, snippets, and source revision provenance. Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL must pass on the exact PR head. Physical-device latency and provider compatibility remain separate acceptance checks.
