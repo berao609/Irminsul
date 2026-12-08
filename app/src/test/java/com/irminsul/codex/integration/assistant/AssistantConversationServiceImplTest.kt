@@ -23,6 +23,11 @@ import com.irminsul.codex.domain.document.DocumentPassage
 import com.irminsul.codex.domain.document.DocumentRecord
 import com.irminsul.codex.domain.document.DocumentRepository
 import com.irminsul.codex.domain.document.DocumentSearchResult
+import com.irminsul.codex.domain.vault.VaultAttachment
+import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultLocation
+import com.irminsul.codex.domain.vault.VaultNote
+import com.irminsul.codex.domain.vault.VaultRepository
 import com.irminsul.codex.domain.memory.MemoryCategory
 import com.irminsul.codex.domain.memory.MemoryProvenance
 import com.irminsul.codex.domain.memory.MemoryRecord
@@ -45,6 +50,7 @@ import com.irminsul.codex.domain.retrieval.RetrievalService
 import com.irminsul.codex.integration.retrieval.ProjectRetrievalProvider
 import com.irminsul.codex.integration.retrieval.DocumentRetrievalProvider
 import com.irminsul.codex.integration.retrieval.ConversationRetrievalProvider
+import com.irminsul.codex.integration.retrieval.VaultRetrievalProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -496,6 +502,76 @@ class AssistantConversationServiceImplTest {
         assertEquals(listOf("knowledge.search"), finalRequest.tools.map { it.id })
         assertTrue(knowledgeToolIssued)
         assertTrue(result is com.irminsul.codex.domain.assistant.AssistantConversationResult.Success)
+    }
+
+    @Test
+    fun vaultIsNotReadWithoutItsIndependentPerTurnConsent() = runTest {
+        var captured: AssistantTransportRequest? = null
+        val vault = FakeVaultRepository()
+        val retrieval = DefaultRetrievalService(listOf(VaultRetrievalProvider(vault)))
+        val service = createService(retrievalService = retrieval) { request ->
+            captured = request
+            success()
+        }
+
+        service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Find the architecture note")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = false,
+            includeRelevantDocuments = false,
+            includeRelevantConversations = false,
+            includeRelevantVault = false
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertEquals(0, vault.reads)
+        assertTrue(requireNotNull(captured).context!!.sections.none { it.section.name == "VAULT" })
+    }
+
+    @Test
+    fun optedInVaultRetrievalIncludesPathAndRevisionProvenance() = runTest {
+        var captured: AssistantTransportRequest? = null
+        val vault = FakeVaultRepository()
+        val retrieval = DefaultRetrievalService(listOf(VaultRetrievalProvider(vault)))
+        val service = createService(retrievalService = retrieval) { request ->
+            captured = request
+            success()
+        }
+
+        service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Find the architecture note")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = false,
+            includeRelevantDocuments = false,
+            includeRelevantConversations = false,
+            includeRelevantVault = true
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertEquals(1, vault.reads)
+        val section = requireNotNull(captured).context!!.sections.single { it.section.name == "VAULT" }
+        assertEquals("LOCAL_VAULT", section.source.kind.name)
+        val evidence = section.payload!!.fields["evidence"] as StructuredData.ArrayValue
+        val item = evidence.items.single() as StructuredData.ObjectValue
+        assertTrue((item.fields["provenance"] as StructuredData.StringValue).value.contains("Projects/architecture.md"))
+        val payload = item.fields["source_payload"] as StructuredData.ObjectValue
+        assertEquals("revision-1", (payload.fields["source_revision"] as StructuredData.StringValue).value)
+    }
+
+    private class FakeVaultRepository : VaultRepository {
+        var reads = 0
+        private val file = VaultFile("vault-note-1", "architecture.md", "Projects/architecture.md", 80, 1, false)
+        override suspend fun currentVault() = VaultLocation("content://tree/root", "Vault", true, false)
+        override suspend fun selectVault(treeUri: String) = Unit
+        override suspend fun clearVault() = Unit
+        override suspend fun listMarkdownFiles() = listOf(file)
+        override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
+        override suspend fun readMarkdown(file: VaultFile): VaultNote {
+            reads++
+            return VaultNote(file, "# Architecture\\nThe architecture supports local retrieval.", "revision-1")
+        }
+        override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote = error("Not used")
+        override suspend fun createMarkdown(name: String, content: String): VaultFile = error("Not used")
     }
 
     private fun createService(

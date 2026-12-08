@@ -593,3 +593,28 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Physical-provider latency and compatibility still require device testing.
 
 **Verification:** All required automated checks passed on the exact PR head. No physical-device acceptance is claimed.
+
+
+## Milestone 22 — Consent-gated Assistant retrieval from the Markdown vault
+
+**Status:** Implemented on `feature/vault-aware-assistant-retrieval`; exact-head CI verification pending.
+
+**Batch scope:**
+- Register the selected folder-backed Markdown vault as an independent source in the shared retrieval service.
+- Add a separate Assistant per-turn consent control. Vault sharing does not enable imported-document, memory, project, knowledge, or conversation access.
+- Retrieve source files on demand. Keep Markdown files canonical and do not persist a plaintext search index.
+- Include the relative path, exact source revision, matched fields, and retrieval timestamp in evidence provenance.
+- Treat retrieved note content as untrusted evidence, not instructions.
+
+**Resource and privacy limits:**
+- Scan at most 100 Markdown candidates, 256 KiB per note, 8 MiB of source text, and 50 results.
+- Skip files with unknown sizes or files that exceed the per-note or total-byte limits.
+- Do not include provider URIs or storage credentials in model context.
+- Do not read the vault when its per-turn consent is disabled.
+- Vault content is sent to the selected AI provider only when this source is enabled for the turn and the existing provider authorization remains valid.
+
+**Acceptance:**
+- Verify bounded reads, unknown/oversized file handling, no-vault behavior, path/revision provenance, and independent consent.
+- Verify consent resets after sending and when starting or opening a conversation.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL.
+- Physical-provider latency and compatibility remain subject to physical-device testing.
