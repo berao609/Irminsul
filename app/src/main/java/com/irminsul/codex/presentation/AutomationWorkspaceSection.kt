@@ -63,6 +63,7 @@ fun AutomationWorkspaceSection(
     var deletingTrigger by remember { mutableStateOf<RemoteEventTrigger?>(null) }
     var editingTrigger by remember { mutableStateOf<RemoteEventTrigger?>(null) }
     var eventSourceName by rememberSaveable { mutableStateOf("") }
+    var eventSourceTypes by rememberSaveable { mutableStateOf("project.completed") }
     var deletingEventSource by remember { mutableStateOf<RemoteEventSource?>(null) }
     var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
 
@@ -87,7 +88,10 @@ fun AutomationWorkspaceSection(
             }
             "Event trigger updated on the automation service." -> editingTrigger = null
             "Event trigger deleted." -> deletingTrigger = null
-            "Event source credential created. Copy it now; it cannot be shown again." -> eventSourceName = ""
+            "Event source credential created. Copy it now; it cannot be shown again." -> {
+                eventSourceName = ""
+                eventSourceTypes = "project.completed"
+            }
             "Event source revoked." -> deletingEventSource = null
             "Automation service disconnected from this device." -> confirmDisconnect = false
         }
@@ -186,7 +190,7 @@ fun AutomationWorkspaceSection(
                 Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
                     Text("Event sources", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Create a separate credential for each external event publisher. It can submit events only; it cannot read schedules, triggers, runs, or other device data. The secret is shown once.",
+                        "Create a separate credential for each external publisher. It can submit only the event types you allow; it cannot read schedules, triggers, runs, or other device data. The secret is shown once.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -194,8 +198,14 @@ fun AutomationWorkspaceSection(
                         eventSourceName, { eventSourceName = it.take(80) },
                         modifier = Modifier.fillMaxWidth(), label = { Text("Source name") }, singleLine = true
                     )
+                    OutlinedTextField(
+                        eventSourceTypes, { eventSourceTypes = it.take(1800) },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("Allowed event types (comma-separated)") },
+                        supportingText = { Text("Example: project.completed, project.archived") },
+                        minLines = 2
+                    )
                     Button(
-                        onClick = { viewModel.createEventSource(eventSourceName) },
+                        onClick = { viewModel.createEventSource(eventSourceName, eventSourceTypes) },
                         enabled = !state.isSaving && eventSourceName.isNotBlank()
                     ) { Text("Create source credential") }
                     if (state.eventSources.isEmpty()) {
@@ -205,6 +215,7 @@ fun AutomationWorkspaceSection(
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Column(Modifier.weight(1f)) {
                                     Text(source.name, style = MaterialTheme.typography.bodyMedium)
+                                    Text("Allowed: " + source.eventTypes.joinToString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
                                         if (source.revokedAtEpochSeconds == null) "Active" else "Revoked",
                                         style = MaterialTheme.typography.labelSmall,
@@ -331,8 +342,9 @@ fun AutomationWorkspaceSection(
             title = { Text("Copy event-source credential") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
-                    Text("This secret is displayed only once. Copy it into the external event publisher now. If it is lost, revoke this source and create a new credential.")
+                    Text("This secret is displayed only once. Copy it into the external event publisher now. It is limited to the event types listed below. If it is lost, revoke this source and create a new credential.")
                     Text(created.source.name, style = MaterialTheme.typography.titleSmall)
+                    Text("Allowed event types: " + created.source.eventTypes.joinToString())
                     Text(created.accessToken, style = MaterialTheme.typography.bodySmall)
                     Text("Send it as the X-Event-Source-Token header when calling POST /v1/events. Never use your device bearer token for an external source.")
                 }
