@@ -227,6 +227,10 @@ Do not use documentation as a substitute for an available deterministic guard.
 - Keep CodeQL coverage for both Java/Kotlin and Python source, in addition to GitHub Actions workflows.
 - Treat the current SQLite backend as single-instance only. Do not claim safe horizontal scaling or PostgreSQL compatibility without implementing and testing the required transaction, locking, and migration behavior.
 - Keep backend payload encryption keys outside the database and repository. Never log pairing secrets, device bearer tokens, worker credentials, lease tokens, or decrypted user payloads.
+- On Android, persist backend device bearer tokens only as Android Keystore-authenticated ciphertext. Use the pairing secret only for enrollment, never store it, and revoke the device credential when disconnecting where the service is reachable.
+- Remote automation API URLs must use HTTPS, including localhost from the production Android client. Do not enable global cleartext traffic to make a local test endpoint work; isolate HTTP allowances to MockWebServer tests.
+- Creating a remote schedule requires an explicit, visible consent action because the complete agent/task prompt is stored by the backend and forwarded to the configured AI provider on each run.
+- Treat each remote schedule prompt as a snapshot of local agent instructions. Do not imply that remote schedules automatically track later local profile edits or have access to local memory/tools.
 - The included provider worker is read-only. It must not receive app-memory context, tools, or integration credentials, and it must not claim approved-action runs.
 - A future tool-capable worker must authenticate each claim, maintain its lease, stop after lease loss, enforce a capability allow-list, and verify the exact approved-action digest before executing a consequential action.
 
