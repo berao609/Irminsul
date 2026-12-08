@@ -57,7 +57,11 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             setDataAndType(uri, attachment.mimeType)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        runCatching { context.startActivity(Intent.createChooser(intent, "Open attachment")) }
+        try {
+            context.startActivity(Intent.createChooser(intent, "Open attachment"))
+        } catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, "No installed app can open this attachment type.", android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     val note = state.selectedNote
@@ -193,6 +197,12 @@ private fun NoteMetadata(document: com.irminsul.codex.domain.vault.VaultMarkdown
         if (document.tags.isNotEmpty()) Text("Tags: " + document.tags.joinToString { "#" + it }, style = MaterialTheme.typography.bodySmall)
         if (document.headings.isNotEmpty()) Text("Sections: " + document.headings.joinToString(" · "),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (document.attachments.isNotEmpty()) {
+            Text("Referenced attachments", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            document.attachments.forEach { attachment ->
+                Text(attachment.target, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         if (document.links.isNotEmpty()) {
             Text("Linked references", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             if (index == null) Text("Resolving links…", style = MaterialTheme.typography.bodySmall)
