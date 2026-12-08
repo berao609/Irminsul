@@ -19,7 +19,7 @@ class ProjectPersistenceMigrationTest {
         createVersionThreeDatabase(file)
 
         val database = Room.databaseBuilder(context, IrminsulDatabase::class.java, name)
-            .addMigrations(IrminsulDatabase.MIGRATION_3_4, IrminsulDatabase.MIGRATION_4_5)
+            .addMigrations(IrminsulDatabase.MIGRATION_3_4, IrminsulDatabase.MIGRATION_4_5, IrminsulDatabase.MIGRATION_5_6)
             .build()
         try {
             val migrated = database.openHelper.writableDatabase
