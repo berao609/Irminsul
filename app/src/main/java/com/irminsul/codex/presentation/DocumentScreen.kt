@@ -1,0 +1,139 @@
+package com.irminsul.codex.presentation
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.irminsul.codex.domain.document.DocumentRecord
+import com.irminsul.codex.presentation.viewmodel.DocumentViewModel
+
+@Composable
+fun DocumentScreen(
+    viewModel: DocumentViewModel,
+    modifier: Modifier = Modifier
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var pendingDelete by remember { mutableStateOf<DocumentRecord?>(null) }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            viewModel.import(uri.toString())
+        }
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = IrminsulSpacing.lg, vertical = IrminsulSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
+    ) {
+        item {
+            Text("Documents", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Import plain-text or Markdown files. Content and source metadata are encrypted on this device.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        item {
+            Button(
+                onClick = { importLauncher.launch(arrayOf("text/plain", "text/markdown", "text/x-markdown")) },
+                enabled = !state.isImporting
+            ) {
+                Text(if (state.isImporting) "Importing…" else "Import document")
+            }
+        }
+        state.error?.let { error ->
+            item { Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        }
+        state.message?.let { message ->
+            item { Text(message, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
+        }
+        if (state.isLoading && state.documents.isEmpty()) {
+            item { Text("Loading encrypted documents…") }
+        } else if (state.documents.isEmpty()) {
+            item {
+                Text(
+                    "No documents imported yet. Your files are copied into encrypted local storage; the originals are not modified.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            items(state.documents, key = { it.id }) { document ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
+                    ) {
+                        Text(document.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "${document.mediaType} · ${document.passages.size} passages · ${document.originalByteCount / 1024} KiB",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                            TextButton(
+                                onClick = { pendingDelete = document },
+                                enabled = state.deletingId != document.id
+                            ) {
+                                Text(if (state.deletingId == document.id) "Deleting…" else "Delete")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pendingDelete?.let { document ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete document?") },
+            text = { Text("Delete ${document.title} and its encrypted passages from this device? This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete = null
+                    viewModel.delete(document)
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+            }
+        )
+    }
+}
