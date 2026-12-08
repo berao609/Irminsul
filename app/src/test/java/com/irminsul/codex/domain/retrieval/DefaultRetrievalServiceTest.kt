@@ -92,7 +92,8 @@ class DefaultRetrievalServiceTest {
                         "relationship",
                         RetrievalSource.KNOWLEDGE_GRAPH,
                         effectiveAt = now.minusSeconds(3600),
-                        validUntil = now.plusSeconds(3600)
+                        validUntil = now.plusSeconds(3600),
+                        hasValidityInterval = true
                     )
                 )
             }),
@@ -120,6 +121,32 @@ class DefaultRetrievalServiceTest {
 
         assertEquals(listOf("relationship"), overlapping.evidence.map { it.id })
         assertTrue(adjacentButNotOverlapping.evidence.isEmpty())
+    }
+
+    @Test
+    fun openEndedIntervalEvidenceRemainsValidAfterItsStart() = runBlocking {
+        val service = DefaultRetrievalService(
+            listOf(provider(RetrievalSource.KNOWLEDGE_GRAPH) {
+                listOf(
+                    evidence(
+                        "open-relationship",
+                        RetrievalSource.KNOWLEDGE_GRAPH,
+                        effectiveAt = now.minusSeconds(86_400),
+                        hasValidityInterval = true
+                    )
+                )
+            }),
+            clock
+        )
+
+        val result = service.retrieve(
+            query(
+                setOf(RetrievalSource.KNOWLEDGE_GRAPH),
+                timeRange = RetrievalTimeRange(fromInclusive = now.minusSeconds(60))
+            )
+        )
+
+        assertEquals(listOf("open-relationship"), result.evidence.map { it.id })
     }
 
     @Test
@@ -218,7 +245,8 @@ class DefaultRetrievalServiceTest {
         state: RetrievalEvidenceState = RetrievalEvidenceState.ACCEPTED,
         capturedAt: Instant? = now,
         effectiveAt: Instant? = null,
-        validUntil: Instant? = null
+        validUntil: Instant? = null,
+        hasValidityInterval: Boolean = false
     ) = RetrievalEvidence(
         id = id,
         source = source,
@@ -231,6 +259,7 @@ class DefaultRetrievalServiceTest {
         capturedAt = capturedAt,
         effectiveAt = effectiveAt,
         validUntil = validUntil,
+        hasValidityInterval = hasValidityInterval,
         updatedAt = capturedAt,
         provenance = "unit test"
     )
