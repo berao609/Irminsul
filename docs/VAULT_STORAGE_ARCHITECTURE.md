@@ -164,7 +164,12 @@ Each stage must be independently useful. Do not implement cloud sync before file
 
 - The current app has encrypted local memory, knowledge, project/task, conversation, and document-import foundations.
 - An initial folder-backed vault is implemented through Android Storage Access Framework (SAF).
-- The user can select a document tree, persist read/write grants independently, discover Markdown files (bounded to 500 files, 5,000 visited documents, and eight directory levels), read UTF-8 notes up to 2 MiB without rewriting their content, and create new root-level Markdown notes when the provider grants write permission and directory-create capability.
+- The user can select a document tree
+- persist read/write grants independently
+- discover Markdown files (bounded to 500 files, 5,000 visited documents
+- and eight directory levels)
+- read UTF-8 notes up to 2 MiB without rewriting their content
+- and create new root-level Markdown notes when the provider grants write permission and directory-create capability.
 - The selected tree URI is stored locally; provider document IDs remain opaque and scoped to that tree.
 - Existing-note editing now uses a SHA-256 content revision, checks the source again immediately before writing, and verifies the resulting bytes after saving.
 - This detects many external edits but cannot guarantee atomic compare-and-swap on arbitrary SAF providers.

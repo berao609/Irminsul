@@ -90,7 +90,13 @@
 - PR #31 was squash-merged as `b387188a213f424b677c8819709e14b56a06c277`.
 
 **PR #32 — encrypted conversation history:**
-- Adds a dedicated Android Keystore AES-GCM key for conversation titles and message bodies, Room conversation/message tables, a non-destructive version 1-to-2 migration, transactional ordered appends and atomic user/assistant turn completion, complete conversation listing, reopen/delete controls, and recovery of interrupted pending turns as failed.
+- Adds a dedicated Android Keystore AES-GCM key for conversation titles and message bodies
+- Room conversation/message tables
+- a non-destructive version 1-to-2 migration
+- transactional ordered appends and atomic user/assistant turn completion
+- complete conversation listing
+- reopen/delete controls
+- and recovery of interrupted pending turns as failed.
 - Unit and instrumentation tests cover successful/failed turns, ciphertext-at-rest, ordered restoration, deletion isolation, file-backed reopen, and preservation of existing encrypted memory rows during migration.
 - Build Debug APK #2066 and CodeQL Java/Kotlin plus Actions analyses passed on PR #32 head `38d5aec64482714469d9e23ccda0ed129b4ac80f`.
 - PR #32 was squash-merged as `19465b2b9cfd2f2523511abc060738ee926d0540`.
@@ -238,7 +244,16 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 **Batch scope:**
 - Add a self-hostable FastAPI service under `backend/`, Python 3.12 packaging, Dockerfile/Compose deployment, and a dedicated backend test workflow.
-- The service supports pairing-secret device enrollment, hashed/revocable device bearer tokens, interval automation CRUD, manual run queueing, durable scheduled run creation, worker authentication, expiring leases and heartbeats, bounded exponential retry, run cancellation, and approval hand-offs bound to the SHA-256 digest of the exact proposed action payload.
+- The service supports pairing-secret device enrollment
+- hashed/revocable device bearer tokens
+- interval automation CRUD
+- manual run queueing
+- durable scheduled run creation
+- worker authentication
+- expiring leases and heartbeats
+- bounded exponential retry
+- run cancellation
+- and approval hand-offs bound to the SHA-256 digest of the exact proposed action payload.
 
 **Security:**
 - Schedule prompts, run prompts, results, errors, and approval summaries use AES-256-GCM authenticated encryption with record/purpose associated data.
@@ -405,7 +420,20 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Format boundary:** This batch supports UTF-8 plain-text and Markdown only. PDF, office documents, images/OCR, web pages, background folder watching, and automatic cloud ingestion are not included. No vector database or plaintext search index is added.
 
 **Acceptance:**
-- Verify strict decoding and size limits, passage segmentation/overlap, temporary byte-buffer clearing, AES-GCM confidentiality and tamper detection, encrypted Room persistence, search ranking/limits, deletion propagation, non-destructive 5-to-6 migration, Library navigation, Assistant consent isolation, Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL.
+- Verify strict decoding and size limits
+- passage segmentation/overlap
+- temporary byte-buffer clearing
+- AES-GCM confidentiality and tamper detection
+- encrypted Room persistence
+- search ranking/limits
+- deletion propagation
+- non-destructive 5-to-6 migration
+- Library navigation
+- Assistant consent isolation
+- Android Lint
+- unit/instrumentation tests
+- Debug APK packaging/signature verification
+- and CodeQL.
 - Physical-device acceptance remains separate.
 
 
@@ -427,7 +455,15 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Retrieved context is bounded and retains evidence state and provenance.
 
 **Acceptance:**
-- Verify both controls independently, ensure no repository reads without consent, preserve user/assistant trust-state separation, verify default exclusion of inferred assistant responses, confirm bounded encrypted-store reads and tool/incomplete-message exclusion, and pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL.
+- Verify both controls independently
+- ensure no repository reads without consent
+- preserve user/assistant trust-state separation
+- verify default exclusion of inferred assistant responses
+- confirm bounded encrypted-store reads and tool/incomplete-message exclusion
+- and pass Android Lint
+- unit/instrumentation tests
+- Debug APK packaging/signature verification
+- and CodeQL.
 - Physical-device acceptance remains separate.
 
 
