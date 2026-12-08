@@ -164,9 +164,10 @@ class AutomationViewModel(private val repository: AutomationRepository) : ViewMo
 
     fun createEventSource(name: String, eventTypesText: String): Boolean {
         val cleanName = name.trim()
-        val eventTypes = eventTypesText.split(",").map(String::trim).filter(String::isNotEmpty).distinct()
+        val eventTypes = eventTypesText.split(",").map(String::trim).filter(String::isNotEmpty)
         if (cleanName.isBlank() || cleanName.length > 80 || eventTypes.isEmpty() ||
-            eventTypes.size > 20 || eventTypes.any { !it.matches(Regex("[a-z][a-z0-9_.-]{0,79}")) }) {
+            eventTypes.size > 20 || eventTypes.distinct().size != eventTypes.size ||
+            eventTypes.any { !it.matches(Regex("[a-z][a-z0-9_.-]{0,79}")) }) {
             _uiState.update { it.copy(error = "Enter 1–20 unique lowercase event types, separated by commas.", message = null) }
             return false
         }
