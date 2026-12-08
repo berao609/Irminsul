@@ -4,6 +4,7 @@ import com.irminsul.codex.domain.automation.AutomationConnection
 import com.irminsul.codex.domain.automation.AutomationRepository
 import com.irminsul.codex.domain.automation.RemoteAutomation
 import com.irminsul.codex.domain.automation.RemoteAutomationRun
+import com.irminsul.codex.domain.automation.RemoteEventTrigger
 import com.irminsul.codex.integration.security.AutomationConnectionCredentials
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -75,6 +76,34 @@ class AutomationServiceRepository(
         execute(Request.Builder().url(validateBaseUrl(url) + "/v1/devices/me")
             .header("Authorization", "Bearer " + token).delete().build())
         store.clear()
+    }
+
+    override suspend fun listEventTriggers() = withContext(Dispatchers.IO) {
+        executeArray(authenticated("/v1/event-triggers")).toEventTriggers()
+    }
+
+    override suspend fun createEventTrigger(
+        name: String, agentId: String, prompt: String, eventType: String,
+        matchFields: Map<String, Any?>, enabled: Boolean
+    ) = withContext(Dispatchers.IO) {
+        eventTrigger(execute(authenticated("/v1/event-triggers", jsonObject(
+            "name" to name, "agent_id" to agentId, "prompt" to prompt,
+            "event_type" to eventType, "match_fields" to matchFields.toJsonObject(),
+            "enabled" to enabled
+        ), "POST")))
+    }
+
+    override suspend fun updateEventTrigger(item: RemoteEventTrigger) = withContext(Dispatchers.IO) {
+        eventTrigger(execute(authenticated("/v1/event-triggers/" + path(item.id), jsonObject(
+            "name" to item.name, "agent_id" to item.agentId, "prompt" to item.prompt,
+            "event_type" to item.eventType, "match_fields" to item.matchFields.toJsonObject(),
+            "enabled" to item.enabled
+        ), "PUT")))
+    }
+
+    override suspend fun deleteEventTrigger(id: String) = withContext(Dispatchers.IO) {
+        execute(authenticated("/v1/event-triggers/" + path(id), method = "DELETE"))
+        Unit
     }
 
     override suspend fun listAutomations() = withContext(Dispatchers.IO) {
@@ -187,6 +216,25 @@ class AutomationServiceRepository(
 
     private fun JSONArray.toRuns(): List<RemoteAutomationRun> =
         (0 until length()).map { index -> run(getJSONObject(index)) }
+
+    private fun JSONArray.toEventTriggers(): List<RemoteEventTrigger> =
+        (0 until length()).map { index -> eventTrigger(getJSONObject(index)) }
+
+    private fun eventTrigger(json: JSONObject) = RemoteEventTrigger(
+        id = json.getString("id"), name = json.getString("name"),
+        agentId = json.getString("agent_id"), prompt = json.getString("prompt"),
+        eventType = json.getString("event_type"),
+        matchFields = json.getJSONObject("match_fields").toScalarMap(),
+        enabled = json.getBoolean("enabled"), updatedAtEpochSeconds = json.getLong("updated_at")
+    )
+
+    private fun JSONObject.toScalarMap(): Map<String, Any?> =
+        keys().asSequence().associateWith { key ->
+            opt(key).let { value -> if (value === JSONObject.NULL) null else value }
+        }
+
+    private fun Map<String, Any?>.toJsonObject(): JSONObject =
+        JSONObject().apply { forEach { (key, value) -> put(key, value ?: JSONObject.NULL) } }
 
     private fun automation(json: JSONObject) = RemoteAutomation(
         id = json.getString("id"), name = json.getString("name"), agentId = json.getString("agent_id"),
