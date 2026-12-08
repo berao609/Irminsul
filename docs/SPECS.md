@@ -259,7 +259,7 @@ Embeddings and derived indexes must be versioned by model and preprocessing conf
 #### Delivery sequence
 
 1. **Unified retrieval contracts:** define source adapters, query/result types, authorization filters, provenance, temporal metadata, and bounded context assembly across existing stores. Keep current local search working.
-2. **Graph-aware retrieval:** add tested entity/relationship expansion and temporal filtering using the existing relational knowledge store.
+2. **Graph-aware retrieval:** implement bounded entity/relationship expansion and one-hop neighbor evidence over the existing relational knowledge store. Preserve relationship direction, source trust, recorded time, and real-world validity intervals; filter interval evidence by overlap rather than treating its start as a point timestamp. Never expand through inferred, disputed, or superseded edges without explicit unverified-evidence opt-in.
 3. **Document ingestion:** add authorized file acquisition, extraction, passage segmentation, metadata, source references, and deletion propagation.
 4. **Semantic retrieval:** evaluate embedding models and local/hosted execution against a representative query set; add versioned embeddings and a replaceable vector index only when measured relevance justifies it.
 5. **Hybrid ranking:** combine lexical, structured, graph, semantic, and temporal candidates; add deduplication, reranking, conflict handling, and evidence-grounded context budgets.
