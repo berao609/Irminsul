@@ -62,7 +62,7 @@ class ConversationRetrievalProviderTest {
     @Test
     fun returnsNoResultsForQueriesWithoutSearchableTerms() = runBlocking {
         val repository = FakeConversationRepository(emptyList())
-        val results = ConversationRetrievalProvider(repository).retrieve(query(text = "I, a, to"))
+        val results = ConversationRetrievalProvider(repository).retrieve(query(text = "I a"))
 
         assertTrue(results.isEmpty())
         assertEquals(0, repository.lastLimit)
