@@ -10,6 +10,7 @@ enum class AssistantContextSection {
     MEMORY,
     KNOWLEDGE,
     PROJECTS,
+    DOCUMENTS,
     TASKS,
     DECISIONS,
     DETERMINISTIC_RESULTS,
@@ -30,6 +31,7 @@ enum class AssistantContextSourceKind {
     LOCAL_MEMORY,
     KNOWLEDGE_GRAPH,
     PROJECT_STORE,
+    LOCAL_DOCUMENTS,
     EXTERNAL_INTEGRATION,
     NONE
 }
