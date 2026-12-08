@@ -263,6 +263,36 @@ class AutomationServiceRepositoryTest {
         assertEquals("/v1/event-triggers/trigger-1", deleteRequest.path)
     }
 
+    @Test fun eventSourceCredentialIsReturnedOnceAndRevocationUsesDeviceAuthentication() = runBlocking {
+        credentials.baseUrlValue = server.url("/").toString().removeSuffix("/")
+        credentials.tokenValue = "stored-device-token"
+        server.enqueue(MockResponse().setResponseCode(201).setBody(
+            """{"id":"source-1","name":"Issue tracker","created_at":1000,"revoked_at":null,"access_token":"one-time-source-secret"}"""
+        ))
+        val created = repository.createEventSource("Issue tracker")
+        val createRequest = server.takeRequest()
+        assertEquals("POST", createRequest.method)
+        assertEquals("/v1/event-sources", createRequest.path)
+        assertEquals("Bearer stored-device-token", createRequest.getHeader("Authorization"))
+        assertEquals("Issue tracker", created.source.name)
+        assertEquals("one-time-source-secret", created.accessToken)
+
+        server.enqueue(MockResponse().setBody(
+            """[{"id":"source-1","name":"Issue tracker","created_at":1000,"revoked_at":null}]"""
+        ))
+        val listed = repository.listEventSources()
+        assertEquals(1, listed.size)
+        assertEquals(null, listed.single().revokedAtEpochSeconds)
+        assertEquals("/v1/event-sources", server.takeRequest().path)
+
+        server.enqueue(MockResponse().setResponseCode(204))
+        repository.revokeEventSource("source-1")
+        val revokeRequest = server.takeRequest()
+        assertEquals("DELETE", revokeRequest.method)
+        assertEquals("/v1/event-sources/source-1", revokeRequest.path)
+        assertEquals("Bearer stored-device-token", revokeRequest.getHeader("Authorization"))
+    }
+
     private class FakeCredentials : AutomationConnectionCredentials {
         var baseUrlValue: String? = null
         var tokenValue: String? = null
