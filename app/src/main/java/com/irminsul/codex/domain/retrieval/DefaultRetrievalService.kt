@@ -37,8 +37,11 @@ class DefaultRetrievalService(
                     "Retrieval provider returned evidence for a different source."
                 }
                 evidence += results.filter { item ->
-                    query.timeRange.contains(item.effectiveAt ?: item.capturedAt) &&
-                        (query.includeUnverified || item.state in TRUSTED_STATES)
+                    (if (item.validUntil != null) {
+                        query.timeRange.overlaps(item.effectiveAt ?: item.capturedAt, item.validUntil)
+                    } else {
+                        query.timeRange.contains(item.effectiveAt ?: item.capturedAt)
+                    }) && (query.includeUnverified || item.state in TRUSTED_STATES)
                 }
                 outcomes += RetrievalSourceOutcome(
                     source = source,
