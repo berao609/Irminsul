@@ -170,9 +170,11 @@ class AssistantConversationServiceImplTest {
         val evidenceItems = requireNotNull(evidence).items
         assertEquals(1, evidenceItems.size)
         val item = evidenceItems.single() as StructuredData.ObjectValue
-        assertEquals("USER", (item.fields["role"] as StructuredData.StringValue).value)
         assertEquals("USER_CONFIRMED", (item.fields["evidence_state"] as StructuredData.StringValue).value)
         assertTrue((item.fields["provenance"] as StructuredData.StringValue).value.contains("Encrypted on-device conversation"))
+        val sourcePayload = item.fields["source_payload"] as? StructuredData.ObjectValue
+        assertTrue("Conversation source payload was missing: ${item.fields.keys}", sourcePayload != null)
+        assertEquals("USER", (requireNotNull(sourcePayload).fields["role"] as StructuredData.StringValue).value)
     }
 
     @Test
