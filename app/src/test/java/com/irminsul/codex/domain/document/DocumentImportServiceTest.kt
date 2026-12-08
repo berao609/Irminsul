@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets
 
 class DocumentImportServiceTest {
     @Test
-    fun importsUtf8MarkdownAndSegmentsTextWithOverlap() = runBlocking {
+    fun importsUtf8MarkdownAndSegmentsTextWithOverlap(): Unit = runBlocking {
         val source = ("retrieval evidence ".repeat(180)).toByteArray(StandardCharsets.UTF_8)
         val file = ImportedDocumentFile(
             title = "research.md",
@@ -42,7 +42,7 @@ class DocumentImportServiceTest {
     }
 
     @Test
-    fun rejectsInvalidUtf8AndStillClearsImportedBytes() = runBlocking {
+    fun rejectsInvalidUtf8AndStillClearsImportedBytes(): Unit = runBlocking {
         val bytes = byteArrayOf(0xC3.toByte(), 0x28)
         val file = ImportedDocumentFile(
             "broken.txt",
@@ -63,7 +63,7 @@ class DocumentImportServiceTest {
     }
 
     @Test
-    fun rejectsEmptyAndUnsupportedFilesWithoutPersisting() = runBlocking {
+    fun rejectsEmptyAndUnsupportedFilesWithoutPersisting(): Unit = runBlocking {
         val empty = ImportedDocumentFile(
             "empty.txt", "text/plain", "content://provider/empty", byteArrayOf()
         )
@@ -85,7 +85,7 @@ class DocumentImportServiceTest {
     }
 
     @Test
-    fun rejectsDocumentsThatExceedExtractedTextLimit() = runBlocking {
+    fun rejectsDocumentsThatExceedExtractedTextLimit(): Unit = runBlocking {
         val bytes = "x".repeat(DocumentRecord.MAX_EXTRACTED_CHARACTERS + 1)
             .toByteArray(StandardCharsets.UTF_8)
         val file = ImportedDocumentFile(
