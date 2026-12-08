@@ -58,10 +58,9 @@ class AssistantConversationServiceImplTest {
     @Test
     fun projectDataIsNotRetrievedWithoutItsOwnConsent() = runTest {
         var captured: AssistantTransportRequest? = null
-        var retrievalCalls = 0
         val projects = FakeProjectRepository()
         val retrieval = DefaultRetrievalService(
-            listOf(ProjectRetrievalProvider(projects).also { retrievalCalls++ })
+            listOf(ProjectRetrievalProvider(projects))
         )
         val service = createService(retrievalService = retrieval) { request ->
             captured = request
