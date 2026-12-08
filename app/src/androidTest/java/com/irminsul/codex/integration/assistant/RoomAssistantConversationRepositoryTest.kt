@@ -13,6 +13,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.UUID
@@ -187,6 +188,39 @@ class RoomAssistantConversationRepositoryTest {
         assertEquals(StoredAssistantMessageState.FAILED, finished.messages[0].state)
         assertEquals(StoredAssistantMessageRole.TOOL_ACTIVITY, finished.messages[1].role)
         assertEquals("memory.search · success: Found 2 matching records.", finished.messages[1].text)
+    }
+
+    @Test
+    fun recentMessagesDecryptOnlyBoundedPageAndExcludeToolAndIncompleteRows() = runBlocking {
+        val conversation = repository.create("Private retrieval title", 100L)
+        val messages = listOf(
+            StoredAssistantMessage("user-complete", StoredAssistantMessageRole.USER,
+                "A completed private user decision", 110L, StoredAssistantMessageState.COMPLETE),
+            StoredAssistantMessage("assistant-complete", StoredAssistantMessageRole.ASSISTANT,
+                "A completed assistant explanation", 120L, StoredAssistantMessageState.COMPLETE),
+            StoredAssistantMessage("tool-activity", StoredAssistantMessageRole.TOOL_ACTIVITY,
+                "A private tool result", 130L, StoredAssistantMessageState.COMPLETE),
+            StoredAssistantMessage("pending-user", StoredAssistantMessageRole.USER,
+                "An interrupted pending request", 140L, StoredAssistantMessageState.PENDING),
+            StoredAssistantMessage("failed-user", StoredAssistantMessageRole.USER,
+                "A failed request", 150L, StoredAssistantMessageState.FAILED)
+        )
+        messages.forEach { repository.append(conversation.id, it) }
+
+        val results = repository.recentMessages(5)
+
+        assertEquals(2, results.size)
+        assertEquals(listOf("assistant-complete", "user-complete"), results.map { it.message.id })
+        assertTrue(results.all { it.conversationTitle == "Private retrieval title" })
+        assertTrue(results.all { it.conversationId == conversation.id })
+        assertFalse(results.any { it.message.role == StoredAssistantMessageRole.TOOL_ACTIVITY })
+        assertFalse(results.any { it.message.state != StoredAssistantMessageState.COMPLETE })
+        try {
+            repository.recentMessages(RoomAssistantConversationRepository.MAX_RETRIEVAL_SCAN_LIMIT + 1)
+            throw AssertionError("Expected retrieval scan limit validation")
+        } catch (_: IllegalArgumentException) {
+            // The repository rejects requests that would exceed its bounded decryption window.
+        }
     }
 
     @Test

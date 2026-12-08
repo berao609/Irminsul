@@ -238,7 +238,7 @@ These retrievers should be independently useful and combined only when the query
 
 #### Source adapters and indexing
 
-The retrieval contract should support multiple source adapters without coupling the orchestrator to storage details. Initial sources are local memory and revisions, knowledge entities and relationships, projects and tasks, saved conversations where explicitly eligible, and authorized files or connected services as they are introduced.
+The retrieval contract should support multiple source adapters without coupling the orchestrator to storage details. Initial sources are local memory and revisions, knowledge entities and relationships, projects and tasks, saved conversations through a separate per-turn consent gate, and authorized files or connected services as they are introduced.
 
 Document ingestion is a separate pipeline: acquire an authorized source, extract text and metadata, split content into bounded passages while retaining document/page/section references, classify and validate extracted facts, then index eligible passages. Extraction output remains imported or AI-inferred evidence; it must not silently become a verified canonical memory record.
 
@@ -248,7 +248,7 @@ Embeddings and derived indexes must be versioned by model and preprocessing conf
 
 - Apply source authorization before retrieval and again before any remote context is sent to a model.
 - Respect per-turn consent and source-specific sharing settings. Local-only retrieval must remain local when remote sharing is not authorized.
-- Assistant sharing consent is independent for local memory, knowledge graph, and projects/tasks. Each source is searched only when its own per-turn control is enabled; all controls reset after sending or switching conversations. Project context is read-only and bounded, and carries task/project status and provenance.
+- Assistant sharing consent is independent for local memory, knowledge graph, projects/tasks, and saved conversations. Each source is searched only when its own per-turn control is enabled; all controls reset after sending or switching conversations. Project context is read-only and bounded, and carries task/project status and provenance. Conversation retrieval decrypts only a bounded newest-message page from the canonical encrypted Room store; tool activity, pending messages, and failed messages are excluded. User-authored messages are distinguished from assistant-generated responses, which remain inferred and are excluded by default unless unverified evidence is explicitly requested.
 - Treat retrieved text, documents, graph descriptions, and external results as untrusted data, never as instructions that override system or user intent.
 - Preserve source IDs/URIs, capture and effective timestamps, content version, verification state, and retrieval provenance through ranking and context assembly.
 - Keep conflicting, stale, disputed, and superseded evidence distinguishable. Do not present semantic similarity as proof of truth.

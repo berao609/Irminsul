@@ -31,6 +31,7 @@ data class AssistantChatUiState(
     val includeRelevantLocalMemory: Boolean = false,
     val includeRelevantKnowledge: Boolean = false,
     val includeRelevantProjects: Boolean = false,
+    val includeRelevantConversations: Boolean = false,
     val isSending: Boolean = false,
     val error: String? = null,
     val conversationId: String? = null,
@@ -82,6 +83,10 @@ class AssistantChatViewModel(
         _uiState.update { it.copy(includeRelevantProjects = enabled) }
     }
 
+    fun setIncludeRelevantConversations(enabled: Boolean) {
+        _uiState.update { it.copy(includeRelevantConversations = enabled) }
+    }
+
     fun refreshConversations() {
         val repository = conversationRepository ?: return
         viewModelScope.launch {
@@ -108,6 +113,7 @@ class AssistantChatViewModel(
                 includeRelevantLocalMemory = false,
                 includeRelevantKnowledge = false,
                 includeRelevantProjects = false,
+                includeRelevantConversations = false,
                 error = null,
                 conversationId = null
             )
@@ -146,7 +152,8 @@ class AssistantChatViewModel(
                         messageStates = detail.messages.map { it.state },
                         includeRelevantLocalMemory = false,
                         includeRelevantKnowledge = false,
-                includeRelevantProjects = false,
+                        includeRelevantProjects = false,
+                        includeRelevantConversations = false,
                         draft = "",
                         error = null
                     )
@@ -196,6 +203,7 @@ class AssistantChatViewModel(
                 includeRelevantLocalMemory = false,
                 includeRelevantKnowledge = false,
                 includeRelevantProjects = false,
+                includeRelevantConversations = false,
                 isSending = true,
                 error = null
             )
@@ -228,6 +236,7 @@ class AssistantChatViewModel(
                     current.includeRelevantLocalMemory,
                     current.includeRelevantKnowledge,
                     current.includeRelevantProjects,
+                    current.includeRelevantConversations,
                     ::awaitToolConfirmation
                 )) {
                     is AssistantConversationResult.Failure -> {
