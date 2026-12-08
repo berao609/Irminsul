@@ -146,6 +146,7 @@ class AssistantChatViewModel(
                         messageStates = detail.messages.map { it.state },
                         includeRelevantLocalMemory = false,
                         includeRelevantKnowledge = false,
+                includeRelevantProjects = false,
                         draft = "",
                         error = null
                     )
@@ -194,6 +195,7 @@ class AssistantChatViewModel(
                 draft = "",
                 includeRelevantLocalMemory = false,
                 includeRelevantKnowledge = false,
+                includeRelevantProjects = false,
                 isSending = true,
                 error = null
             )
