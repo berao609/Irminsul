@@ -1,7 +1,7 @@
 package com.irminsul.codex.domain.document
 
 interface DocumentRepository {
-    suspend fun import(document: DocumentRecord)
+    suspend fun save(document: DocumentRecord)
     suspend fun get(id: String): DocumentRecord?
     suspend fun recent(limit: Int = DEFAULT_PAGE_SIZE): List<DocumentRecord>
     suspend fun search(query: String, limit: Int = DEFAULT_RESULT_LIMIT): List<DocumentSearchResult>
