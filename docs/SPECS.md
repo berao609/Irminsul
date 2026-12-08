@@ -188,8 +188,19 @@ The first baseline review and applied changes are recorded in [docs/UI_UX_AUDIT.
 
 - The detailed requirements and staged plan are in [docs/VAULT_STORAGE_ARCHITECTURE.md](VAULT_STORAGE_ARCHITECTURE.md).
 - Current document import remains a separate copy into encrypted app storage.
-- An initial live folder-backed vault is now implemented through Android SAF: it can enumerate Markdown files, read bounded UTF-8 notes, and create new root-level notes where the provider supports write access.
-- Existing-note editing, attachments, vault indexing/RAG, and provider-specific external-storage verification remain future work.
+
+**Implemented on main:**
+- Select a live folder through Android SAF.
+- Enumerate Markdown files with bounded traversal.
+- Read and edit bounded UTF-8 notes. Existing-note saves use revision checks and post-write verification.
+- Create new root-level notes when the provider grants write and directory-create access.
+- Parse common Markdown metadata without rewriting source files.
+- Resolve links, report ambiguous or missing targets, and calculate bounded backlinks.
+- Discover a bounded inventory of allowlisted attachments. Eligible files can open in an external viewer with a read grant.
+
+**In progress:** PR #73 adds bounded lexical retrieval across vault paths, filenames, titles, aliases, tags, headings, and Markdown content. Its exact-head automated checks passed; it is not yet merged.
+
+**Not implemented:** A persistent full-vault index, semantic retrieval, full Hybrid Graph RAG, attachment text extraction, conflict-aware multi-device sync, independent backup, and dedicated cloud/NAS adapters. Physical USB and cloud-provider behavior still requires device/provider testing.
 
 ## 6. Backend and deployment
 

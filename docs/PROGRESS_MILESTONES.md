@@ -466,7 +466,8 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - the dedicated architecture document defines canonical/derived data, storage roles, provider constraints, synchronization safety, privacy, and staged delivery;
 - README does not overstate current implementation;
 - all changed documentation links and references resolve.
-- CI and source review remain pending.
+
+**Verification:** PR #66 was squash-merged. Android build and CodeQL checks passed. The documentation acceptance criteria were met; physical-provider behavior remains a separate future acceptance item.
 
 
 ## Milestone 16 — Initial folder-backed Markdown vault
@@ -512,7 +513,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 18 — Read-only Markdown knowledge model
 
-**Status:** Implementation submitted in `feature/vault-markdown-knowledge-model`; Android build, tests, and CodeQL pending.
+**Status:** Complete. PR #70 squash-merged to `main` as `fda65f452aa3892df921579ea7758585036434d3`. Android build and all CodeQL analyses passed on exact head `020189573528154d7eb9b667e800eb73265107ff`.
 
 **Batch scope:** Add a conservative parser for common YAML frontmatter scalars/lists, title fallback, aliases, tags, headings, wikilinks, embeds, and local Markdown links. Display derived metadata when a note opens. The original source remains canonical and is edited as raw Markdown.
 

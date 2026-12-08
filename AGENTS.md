@@ -292,8 +292,6 @@ Do not repeat the same facts under several labels. Keep historical milestones co
 
 Avoid duplicate documentation and repetitive handoffs.
 
-Create a milestone only for an independently meaningful product, architecture, or verification outcome. Group related work. Do not create one for every commit, CI attempt, or documentation edit. Keep active milestones current and concise.
-
 Preserve license and attribution notices. Check source permissions, licenses, terms, and retention obligations before ingesting or redistributing third-party content.
 
 ## 15. Git and change safety

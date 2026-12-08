@@ -50,6 +50,8 @@ These are product goals. They are not claims that every capability is implemente
 ## Current implementation
 
 - The active main branch contains the new Irminsul shell and provider-neutral assistant foundation.
+- The live SAF vault supports bounded Markdown browse/read/create/edit, read-only metadata parsing, bounded link resolution/backlinks, and attachment discovery.
+- PR #73 adds bounded on-demand lexical retrieval across vault metadata and Markdown content. Its exact-head CI passed, but the PR is not yet merged.
 - The former account/progression implementation, bundled datasets, feature tests, and reference documents have been removed from the active source tree; its historical baseline is preserved on the archive branch.
 - The durable-memory foundation includes typed records, provenance, revision history, AES-GCM-encrypted Room persistence with optimistic concurrency, capture/review UI, and bounded local search over the newest 100 records.
 - Search decrypts records in memory and does not create a plaintext index.
