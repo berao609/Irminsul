@@ -5,7 +5,6 @@ import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationship
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipStatus
 import com.irminsul.codex.domain.knowledge.KnowledgeSourceType
-import com.irminsul.codex.domain.memory.MemoryCategory
 import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.domain.memory.MemoryRepository
 import com.irminsul.codex.domain.memory.MemorySourceType
@@ -91,7 +90,7 @@ class KnowledgeGraphRetrievalProvider(
         return buildList {
             matches.forEach { entity -> add(entity.toEvidence(terms)) }
             relationships.forEach { edge ->
-                add(edge.toEvidence(names[edge.fromEntityId], names[edge.toEntityId], terms))
+                add(edge.toEvidence(names[edge.fromEntityId], names[edge.toEntityId]))
             }
         }.take(query.limit)
     }
@@ -120,8 +119,7 @@ class KnowledgeGraphRetrievalProvider(
 
     private fun KnowledgeRelationship.toEvidence(
         fromName: String?,
-        toName: String?,
-        terms: List<String>
+        toName: String?
     ) = RetrievalEvidence(
         id = "knowledge:relationship:$id",
         source = source,
@@ -179,7 +177,7 @@ class ProjectRetrievalProvider(
 
         val projectEvidence = matchedProjects.map { it.toEvidence(terms) }
         val taskEvidence = buildList {
-            matchedProjects.forEach { project ->
+            projects.take(MAX_PROJECTS_PER_QUERY).forEach { project ->
                 repository.tasksForProject(project.id, TASK_SCAN_LIMIT)
                     .filter { task ->
                         val searchable = "${task.title} ${task.description.orEmpty()}".lowercase(Locale.ROOT)
