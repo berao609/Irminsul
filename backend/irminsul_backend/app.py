@@ -366,7 +366,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 raise HTTPException(401, "Event source authentication failed.")
             with database(config.database_path) as db:
                 row = db.execute(
-                    "SELECT id FROM event_sources WHERE token_hash=? AND revoked_at IS NULL",
+                    """SELECT sources.id FROM event_sources AS sources
+                   JOIN devices ON devices.id=sources.device_id
+                   WHERE sources.token_hash=? AND sources.revoked_at IS NULL
+                     AND devices.revoked_at IS NULL""",
                     (digest_token(x_event_source_token),),
                 ).fetchone()
             if row is None:
@@ -406,8 +409,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.delete("/v1/devices/me", status_code=204)
     def revoke_device(device_id: Device):
+        now = now_epoch()
         with database(config.database_path) as db:
-            db.execute("UPDATE devices SET revoked_at=? WHERE id=?", (now_epoch(), device_id))
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("UPDATE devices SET revoked_at=? WHERE id=?", (now, device_id))
+            db.execute(
+                "UPDATE event_sources SET revoked_at=? WHERE device_id=? AND revoked_at IS NULL",
+                (now, device_id),
+            )
+            db.commit()
         return Response(status_code=204)
 
     @app.get("/v1/automations")
@@ -547,6 +557,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         token = secrets.token_urlsafe(48)
         now = now_epoch()
         with database(config.database_path) as db:
+            active_count = db.execute(
+                "SELECT COUNT(*) AS total FROM event_sources WHERE device_id=? AND revoked_at IS NULL",
+                (device_id,),
+            ).fetchone()["total"]
+            if active_count >= 25:
+                raise HTTPException(409, "This device already has the maximum of 25 active event sources.")
             db.execute(
                 "INSERT INTO event_sources(id,device_id,name,token_hash,created_at) VALUES(?,?,?,?,?)",
                 (identifier, device_id, payload.name, digest_token(token), now),
