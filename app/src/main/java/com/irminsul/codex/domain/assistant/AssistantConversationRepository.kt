@@ -41,6 +41,18 @@ data class StoredAssistantConversationDetail(
     val messages: List<StoredAssistantMessage>
 )
 
+/** A bounded, decrypted search candidate. Message content remains encrypted at rest. */
+data class StoredAssistantConversationMessage(
+    val conversationId: String,
+    val conversationTitle: String,
+    val message: StoredAssistantMessage
+) {
+    init {
+        require(conversationId.isNotBlank())
+        require(conversationTitle.isNotBlank())
+    }
+}
+
 /**
  * User-owned conversation storage. Implementations must encrypt message content and
  * metadata, append messages transactionally, and delete only the selected conversation.
@@ -77,6 +89,8 @@ interface AssistantConversationRepository {
         finishedAtEpochMillis = assistantMessage.createdAtEpochMillis
     )
     suspend fun list(): List<StoredAssistantConversation>
+    /** Returns at most [limit] newest messages after decrypting only that bounded page. */
+    suspend fun recentMessages(limit: Int): List<StoredAssistantConversationMessage> = emptyList()
     suspend fun get(conversationId: String): StoredAssistantConversationDetail?
     suspend fun delete(conversationId: String)
 }
