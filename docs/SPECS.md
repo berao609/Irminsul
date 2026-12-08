@@ -97,7 +97,31 @@ Keep a clean API boundary between Android and backend services. Cloud-hosted and
 
 ### 5.1 Technology baseline
 
-**Current implementation:** Kotlin, Jetpack Compose, MVVM, StateFlow, Android Keystore-backed provider credentials, and an encrypted Room-backed memory store. The former product database and schema were removed. The new Room database stores AES-GCM ciphertext for typed memory records and their revision/provenance history. Capture/review UI and bounded decrypted local search are implemented. Portable export/restore use a versioned authenticated archive, PBKDF2-HMAC-SHA256 key derivation, AES-256-GCM encryption, a user-controlled recovery key, Android document-provider file access, and transactional no-overwrite import. Provider-neutral OpenAI-compatible and Anthropic transports, consent/credential checks, context compilation, and the initial text conversation screen are implemented. The text conversation screen uses provider-neutral transports and optional per-turn local-memory context. That opt-in also exposes a bounded read-only `memory.search` tool over the 100 most recent encrypted local records; each call returns at most five matches, and no more than three calls are permitted in one turn. Matching content and provenance are shared with the selected provider only for that turn. Conversation titles and message bodies are encrypted with a dedicated Android Keystore AES-GCM key and persisted in Room. Database version 2 adds conversation and message tables through a non-destructive migration that preserves the existing memory tables. Conversation deletion cascades only to its messages. Pending user turns are marked failed when a saved conversation is reopened after interruption. Conversation history is device-local and is not yet included in the portable memory archive; tool activity summaries are encrypted and retained in saved history; raw tool arguments and returned record payloads are not copied into conversation history. Restored activity is local-only and is excluded from subsequent provider context. The tool dispatcher supports risk-based confirmation for consequential, persistent, and destructive actions. The assistant can pause for an explicit per-action approval, display the handler-provided summary, bind approval to the exact call and arguments, and revalidate current state plus provider authorization after the approval wait. Dismissal or denial does not execute the action. No persistent, destructive, or external action tool is currently registered; the active `memory.search` tool remains read-only. The Agents destination now supports encrypted local agent profiles and persisted run history. A user can define an agent role and instructions, launch a single-turn task through the configured provider, and review completed or failed output. Agent runs do not attach local memory or enable app tools; interrupted runs are marked failed on the next workspace load. This is a manually invoked, read-only agent foundation—not autonomous delegation, background execution, or scheduled automation. Physical-device verification remains outstanding.
+**Current implementation:**
+- Kotlin, Jetpack Compose, MVVM, StateFlow, Android Keystore-backed provider credentials, and an encrypted Room-backed memory store.
+- The former product database and schema were removed.
+- The new Room database stores AES-GCM ciphertext for typed memory records and their revision/provenance history.
+- Capture/review UI and bounded decrypted local search are implemented.
+- Portable export/restore use a versioned authenticated archive, PBKDF2-HMAC-SHA256 key derivation, AES-256-GCM encryption, a user-controlled recovery key, Android document-provider file access, and transactional no-overwrite import.
+- Provider-neutral OpenAI-compatible and Anthropic transports, consent/credential checks, context compilation, and the initial text conversation screen are implemented.
+- The text conversation screen uses provider-neutral transports and optional per-turn local-memory context.
+- That opt-in also exposes a bounded read-only `memory.search` tool over the 100 most recent encrypted local records; each call returns at most five matches, and no more than three calls are permitted in one turn.
+- Matching content and provenance are shared with the selected provider only for that turn.
+- Conversation titles and message bodies are encrypted with a dedicated Android Keystore AES-GCM key and persisted in Room.
+- Database version 2 adds conversation and message tables through a non-destructive migration that preserves the existing memory tables.
+- Conversation deletion cascades only to its messages.
+- Pending user turns are marked failed when a saved conversation is reopened after interruption.
+- Conversation history is device-local and is not yet included in the portable memory archive; tool activity summaries are encrypted and retained in saved history; raw tool arguments and returned record payloads are not copied into conversation history.
+- Restored activity is local-only and is excluded from subsequent provider context.
+- The tool dispatcher supports risk-based confirmation for consequential, persistent, and destructive actions.
+- The assistant can pause for an explicit per-action approval, display the handler-provided summary, bind approval to the exact call and arguments, and revalidate current state plus provider authorization after the approval wait.
+- Dismissal or denial does not execute the action.
+- No persistent, destructive, or external action tool is currently registered; the active `memory.search` tool remains read-only.
+- The Agents destination now supports encrypted local agent profiles and persisted run history.
+- A user can define an agent role and instructions, launch a single-turn task through the configured provider, and review completed or failed output.
+- Agent runs do not attach local memory or enable app tools; interrupted runs are marked failed on the next workspace load.
+- This is a manually invoked, read-only agent foundation—not autonomous delegation, background execution, or scheduled automation.
+- Physical-device verification remains outstanding.
 
 **Proposed supporting components:**
 - SQLite FTS5 for local full-text search.
@@ -121,23 +145,78 @@ Settings remains a secondary destination for providers, integrations, privacy, b
 
 ### 5.3 UI design references and quality
 
-All substantial UI work follows [docs/UI_UX_REFERENCE_GUIDE.md](UI_UX_REFERENCE_GUIDE.md). Use official Material Design 3, Android, and Jetpack Compose guidance as the platform authority; use Google's Now in Android and official Compose samples for source-level implementation patterns; and consult UI/UX Pro Max for design-system, visual, UX, accessibility, and Compose-specific recommendations. Compare relevant references before redesigning a screen, adapt rather than copy, and verify the rendered result in addition to automated tests. Keep Irminsul's explicit constraints: native Compose, focused layouts, no unnecessary persistent chrome, and no oversized or redundant navigation bars.
+- All substantial UI work follows [docs/UI_UX_REFERENCE_GUIDE.md](UI_UX_REFERENCE_GUIDE.md).
+- Use official Material Design 3, Android, and Jetpack Compose guidance as the platform authority;
+- use Google's Now in Android and official Compose samples for source-level implementation patterns;
+- and consult UI/UX Pro Max for design-system, visual, UX, accessibility, and Compose-specific recommendations.
+- Compare relevant references before redesigning a screen, adapt rather than copy, and verify the rendered result in addition to automated tests.
+- Keep Irminsul's explicit constraints: native Compose, focused layouts, no unnecessary persistent chrome, and no oversized or redundant navigation bars.
 
 The first baseline review and applied changes are recorded in [docs/UI_UX_AUDIT.md](UI_UX_AUDIT.md). The audit records findings, implementation scope, contrast checks, and remaining device-level acceptance.
 
 ### 5.4 Vault-first knowledge and external storage
 
-**Agreed product direction:** Irminsul is intended to become a substantially improved replacement for Obsidian. A user-owned, folder-based vault is a first-class knowledge source—not merely an import queue. Markdown and ordinary files must remain portable and inspectable without Irminsul. Preserve frontmatter, wikilinks, relative links, tags, aliases, embeds, attachments, Unicode paths, unknown metadata, and unsupported files without destructive rewriting.
+**Current implementation on main:**
+- Select a live vault folder through Android Storage Access Framework (SAF).
+- Enumerate Markdown files with bounded traversal. Read, create, and edit bounded UTF-8 notes.
+- Protect existing-note saves with SHA-256 revision checks and post-write verification.
+- Parse common Markdown metadata without rewriting source files.
+- Resolve links, report ambiguous or missing targets, and calculate bounded backlinks.
+- Discover a bounded inventory of allowlisted attachments. Eligible files can open in an external viewer with a read grant.
+- Search vault paths, filenames, titles, aliases, tags, headings, and Markdown content through bounded on-demand lexical retrieval.
+- Rank metadata matches above body-only matches and retain snippets, source paths, and source revisions.
+- Do not create a persistent plaintext index, embedding store, or remote search request.
 
-Keep canonical vault files distinct from encrypted structured application records (memory, knowledge entities/relationships, projects, tasks, conversations, and agent history). Those records may link to vault files but must not create competing canonical copies. Parsed metadata, indexes, extracted passages, graph projections, embeddings, summaries, and caches are derived data that must be rebuildable. Every data family must have an explicit source of truth.
+**Current limitations:**
+- This is not full Obsidian compatibility, a persistent full-vault index, semantic retrieval, or full Hybrid Graph RAG.
+- Attachment text extraction, conflict-aware multi-device sync, independent backup, and dedicated cloud/NAS adapters are not implemented.
+- USB and cloud-backed provider behavior still requires physical-device testing.
 
-**Storage roles:** Distinguish the primary vault location, local working cache, synchronization replicas, and versioned backups. Sync is not backup. Internal storage is the initial reliable default; user-selected USB/portable SSD and cloud-backed document-provider folders are target integrations. NAS/WebDAV/SMB and dedicated cloud APIs remain candidates pending provider-specific validation. Android SAF is the preferred initial user-mediated access boundary, but document providers do not guarantee normal filesystem semantics, atomic rename, stable paths, or reliable watching.
+**Agreed product direction:**
+- Irminsul is intended to become a substantially improved replacement for Obsidian.
+- A user-owned, folder-based vault is a first-class knowledge source—not merely an import queue.
+- Markdown and ordinary files must remain portable and inspectable without Irminsul.
+- Preserve frontmatter, wikilinks, relative links, tags, aliases, embeds, attachments, Unicode paths, unknown metadata, and unsupported files without destructive rewriting.
 
-External storage can be removable or unavailable. Preserve pending work, distinguish cached from unavailable content, and never silently overwrite concurrent edits or propagate stale deletions. Conflicts must preserve both versions for resolution. Provider-specific capabilities, permissions, identity, version tokens, retries, and recovery must be explicit. The user must be able to export and inspect the vault without Irminsul. Optional vault encryption requires a separate design for recovery, interoperability, and multi-device access; existing Room encryption does not imply vault files are encrypted.
+- Keep canonical vault files distinct from encrypted structured application records (memory, knowledge entities/relationships, projects, tasks, conversations, and agent history).
+- Those records may link to vault files but must not create competing canonical copies.
+- Parsed metadata, indexes, extracted passages, graph projections, embeddings, summaries, and caches are derived data that must be rebuildable.
+- Every data family must have an explicit source of truth.
 
-Vault-aware retrieval progressively covers path/name/title/aliases/tags/frontmatter, Markdown sections and content, links/backlinks/embeds, attachment metadata and extracted passages, graph relationships, and eventually semantic/temporal retrieval. Results retain stable source identity, path/URI, section, content version, timestamps, and provenance. Apply source permissions and per-turn consent before reading or remotely sharing content. Vault content is untrusted data, never instructions.
+**Storage roles:**
+- Distinguish the primary vault location, local working cache, synchronization replicas, and versioned backups.
+- Sync is not backup.
+- Internal storage is the initial reliable default; user-selected USB/portable SSD and cloud-backed document-provider folders are target integrations.
+- NAS/WebDAV/SMB and dedicated cloud APIs remain candidates pending provider-specific validation.
+- Android SAF is the preferred initial user-mediated access boundary, but document providers do not guarantee normal filesystem semantics, atomic rename, stable paths, or reliable watching.
 
-The detailed requirements and staged plan are in [docs/VAULT_STORAGE_ARCHITECTURE.md](VAULT_STORAGE_ARCHITECTURE.md). Current document import remains a separate copy into encrypted app storage. An initial live folder-backed vault is now implemented through Android SAF: it can enumerate Markdown files, read bounded UTF-8 notes, and create new root-level notes where the provider supports write access. Existing-note editing, attachments, vault indexing/RAG, and provider-specific external-storage verification remain future work.
+- External storage can be removable or unavailable.
+- Preserve pending work, distinguish cached from unavailable content, and never silently overwrite concurrent edits or propagate stale deletions.
+- Conflicts must preserve both versions for resolution.
+- Provider-specific capabilities, permissions, identity, version tokens, retries, and recovery must be explicit.
+- The user must be able to export and inspect the vault without Irminsul.
+- Optional vault encryption requires a separate design for recovery, interoperability, and multi-device access; existing Room encryption does not imply vault files are encrypted.
+
+- Vault-aware retrieval progressively covers path/name/title/aliases/tags/frontmatter, Markdown sections and content, links/backlinks/embeds, attachment metadata and extracted passages, graph relationships, and eventually semantic/temporal retrieval.
+- Results retain stable source identity, path/URI, section, content version, timestamps, and provenance.
+- Apply source permissions and per-turn consent before reading or remotely sharing content.
+- Vault content is untrusted data, never instructions.
+
+- The detailed requirements and staged plan are in [docs/VAULT_STORAGE_ARCHITECTURE.md](VAULT_STORAGE_ARCHITECTURE.md).
+- Current document import remains a separate copy into encrypted app storage.
+
+**Implemented on main:**
+- Select a live folder through Android SAF.
+- Enumerate Markdown files with bounded traversal.
+- Read and edit bounded UTF-8 notes. Existing-note saves use revision checks and post-write verification.
+- Create new root-level notes when the provider grants write and directory-create access.
+- Parse common Markdown metadata without rewriting source files.
+- Resolve links, report ambiguous or missing targets, and calculate bounded backlinks.
+- Discover a bounded inventory of allowlisted attachments. Eligible files can open in an external viewer with a read grant.
+
+**In progress:** PR #73 adds bounded lexical retrieval across vault paths, filenames, titles, aliases, tags, headings, and Markdown content. Its exact-head automated checks passed; it is not yet merged.
+
+**Not implemented:** A persistent full-vault index, semantic retrieval, full Hybrid Graph RAG, attachment text extraction, conflict-aware multi-device sync, independent backup, and dedicated cloud/NAS adapters. Physical USB and cloud-provider behavior still requires device/provider testing.
 
 ## 6. Backend and deployment
 
@@ -155,15 +234,35 @@ The backend must not become the only copy of canonical user memory.
 
 ### 6.2 Initial automation control plane
 
-**Implemented source baseline:** `backend/` contains a self-hostable FastAPI service using Python 3.12 and SQLite for a single-instance deployment. The service owns interval schedule definitions, durable run queueing, worker leases, retry state, run cancellation, and approval hand-offs. Schedules have a minimum 15-minute interval. The scheduler enqueues at most one catch-up run per due schedule, rather than replaying a burst of missed intervals.
+**Implemented source baseline:**
+- `backend/` contains a self-hostable FastAPI service using Python 3.12 and SQLite for a single-instance deployment.
+- The service owns interval schedule definitions, durable run queueing, worker leases, retry state, run cancellation, and approval hand-offs.
+- Schedules have a minimum 15-minute interval.
+- The scheduler enqueues at most one catch-up run per due schedule, rather than replaying a burst of missed intervals.
 
-Device enrollment requires a deployment pairing secret. Each enrolled device receives a random bearer token once; the service stores only its SHA-256 hash and supports device-token revocation. Workers authenticate separately. Worker claims receive a short-lived lease; heartbeats extend it, expired leases enter bounded exponential retry, and each run has a maximum of three attempts. Run history distinguishes pending, running, retry-wait, awaiting-approval, succeeded, failed, and cancelled states.
+- Device enrollment requires a deployment pairing secret.
+- Each enrolled device receives a random bearer token once; the service stores only its SHA-256 hash and supports device-token revocation.
+- Workers authenticate separately.
+- Worker claims receive a short-lived lease; heartbeats extend it, expired leases enter bounded exponential retry, and each run has a maximum of three attempts.
+- Run history distinguishes pending, running, retry-wait, awaiting-approval, succeeded, failed, and cancelled states.
 
-Sensitive prompts, results, errors, and approval summaries are encrypted with AES-256-GCM. The service requires a separately managed 32-byte encryption key, binds ciphertext to its record and payload purpose, and stores device and worker lease tokens only as hashes. Approval decisions are bound to the SHA-256 digest of the exact action payload supplied by the worker. Deployments must protect the API with TLS before exposing it beyond loopback, and must back up the encryption key separately from the database.
+- Sensitive prompts, results, errors, and approval summaries are encrypted with AES-256-GCM.
+- The service requires a separately managed 32-byte encryption key, binds ciphertext to its record and payload purpose, and stores device and worker lease tokens only as hashes.
+- Approval decisions are bound to the SHA-256 digest of the exact action payload supplied by the worker.
+- Deployments must protect the API with TLS before exposing it beyond loopback, and must back up the encryption key separately from the database.
 
-The included worker executes one bounded, read-only OpenAI-compatible chat-completion turn for each claimed run. Each automation prompt is the complete instruction; the current service treats agent IDs as opaque labels and does not resolve them to Android agent profiles. Its provider endpoint, model, and API key are configured on the worker host; provider credentials are not stored in the service database or sent to Android. The worker sends no tools and has no app-memory or integration access. Approved-action queue entries are withheld from this read-only worker. A future tool-capable worker must explicitly opt in and report the exact approved action digest when it completes.
+- The included worker executes one bounded, read-only OpenAI-compatible chat-completion turn for each claimed run.
+- Each automation prompt is the complete instruction; the current service treats agent IDs as opaque labels and does not resolve them to Android agent profiles.
+- Its provider endpoint, model, and API key are configured on the worker host; provider credentials are not stored in the service database or sent to Android.
+- The worker sends no tools and has no app-memory or integration access.
+- Approved-action queue entries are withheld from this read-only worker.
+- A future tool-capable worker must explicitly opt in and report the exact approved action digest when it completes.
 
-**Explicit limitations:** This is a durable scheduling service with a bounded single-turn read-only provider worker, not a multi-step autonomous agent runtime. It cannot execute tools, arbitrary code, or external integrations. The Android pairing and automation UI, event-based triggers, additional provider adapters, PostgreSQL/multi-instance operation, and deployment hosting choice are not implemented. SQLite is supported only as a single-instance service.
+**Explicit limitations:**
+- This is a durable scheduling service with a bounded single-turn read-only provider worker, not a multi-step autonomous agent runtime.
+- It cannot execute tools, arbitrary code, or external integrations.
+- The Android pairing and automation UI, event-based triggers, additional provider adapters, PostgreSQL/multi-instance operation, and deployment hosting choice are not implemented.
+- SQLite is supported only as a single-instance service.
 
 ### 6.3 Candidate technology
 
@@ -215,7 +314,22 @@ A durable record should support:
 - Privacy/retention classification.
 - Optional user visibility and review state.
 
-**Initial persistence contract:** A record starts with revision 1. Updates append a new revision and retain earlier content and provenance. Creation rejects duplicate IDs. Revision updates use an expected-revision check inside a Room transaction so stale writes cannot silently replace newer content. The local Room store provides bounded recent retrieval and local search over at most the newest 100 records. Search decrypts records in memory on an I/O dispatcher, matches all normalized query terms case-insensitively, and does not persist a plaintext index. Empty queries return no results. Memory content and provenance are encrypted with AES-256-GCM using an app-scoped Android Keystore key. Room stores only opaque record IDs, update timestamps, revision indexes, and authenticated ciphertext. The encryption key is not exportable from Android Keystore. Android backup remains disabled. Portable export/restore use a separate versioned authenticated format and a user-controlled recovery key; imports validate the full archive before an atomic no-overwrite transaction. Full-text search must not introduce a plaintext content index. Assistant memory retrieval is opt-in per turn, bounded to five matching records from the local search window, and carries provenance and temporal metadata. No memory content is sent when the user leaves this option disabled.
+**Initial persistence contract:**
+- A record starts with revision 1.
+- Updates append a new revision and retain earlier content and provenance.
+- Creation rejects duplicate IDs.
+- Revision updates use an expected-revision check inside a Room transaction so stale writes cannot silently replace newer content.
+- The local Room store provides bounded recent retrieval and local search over at most the newest 100 records.
+- Search decrypts records in memory on an I/O dispatcher, matches all normalized query terms case-insensitively, and does not persist a plaintext index.
+- Empty queries return no results.
+- Memory content and provenance are encrypted with AES-256-GCM using an app-scoped Android Keystore key.
+- Room stores only opaque record IDs, update timestamps, revision indexes, and authenticated ciphertext.
+- The encryption key is not exportable from Android Keystore.
+- Android backup remains disabled.
+- Portable export/restore use a separate versioned authenticated format and a user-controlled recovery key; imports validate the full archive before an atomic no-overwrite transaction.
+- Full-text search must not introduce a plaintext content index.
+- Assistant memory retrieval is opt-in per turn, bounded to five matching records from the local search window, and carries provenance and temporal metadata.
+- No memory content is sent when the user leaves this option disabled.
 
 ### 7.3 Capture and curation pipeline
 
@@ -227,7 +341,10 @@ Do not silently promote extracted candidates to verified facts. Keep candidate, 
 
 ### 7.4 Retrieval — Hybrid Graph RAG
 
-**Product direction (proposed):** Irminsul should evolve toward **Hybrid Graph Retrieval-Augmented Generation (Hybrid Graph RAG)**. Retrieval is a core system capability shared by the Assistant, agents, project workflows, and automations—not a separate document-chat feature. The goal is to assemble the smallest sufficient, permission-valid, time-relevant evidence set before a model reasons or acts.
+**Product direction (proposed):**
+- Irminsul should evolve toward **Hybrid Graph Retrieval-Augmented Generation (Hybrid Graph RAG)**.
+- Retrieval is a core system capability shared by the Assistant, agents, project workflows, and automations—not a separate document-chat feature.
+- The goal is to assemble the smallest sufficient, permission-valid, time-relevant evidence set before a model reasons or acts.
 
 RAG means that model responses are augmented with retrieved source material at request time. Irminsul's approach should combine complementary retrieval methods rather than depend on one index:
 
@@ -252,17 +369,26 @@ These retrievers should be independently useful and combined only when the query
 
 #### Source adapters and indexing
 
-The retrieval contract should support multiple source adapters without coupling the orchestrator to storage details. Initial sources are local memory and revisions, knowledge entities and relationships, projects and tasks, saved conversations where explicitly eligible, and authorized files or connected services as they are introduced. The folder-backed vault is a first-class source family; imported-document storage remains a separate encrypted copy and is not a substitute for the vault.
+- The retrieval contract should support multiple source adapters without coupling the orchestrator to storage details.
+- Initial sources are local memory and revisions, knowledge entities and relationships, projects and tasks, saved conversations where explicitly eligible, and authorized files or connected services as they are introduced.
+- The folder-backed vault is a first-class source family; imported-document storage remains a separate encrypted copy and is not a substitute for the vault.
 
-Document ingestion is a separate pipeline: acquire an authorized source, extract text and metadata, split content into bounded passages while retaining document/page/section references, classify and validate extracted facts, then index eligible passages. Extraction output remains imported or AI-inferred evidence; it must not silently become a verified canonical memory record.
+- Document ingestion is a separate pipeline: acquire an authorized source, extract text and metadata, split content into bounded passages while retaining document/page/section references, classify and validate extracted facts, then index eligible passages.
+- Extraction output remains imported or AI-inferred evidence; it must not silently become a verified canonical memory record.
 
-Embeddings and derived indexes must be versioned by model and preprocessing configuration, rebuildable from authorized source records, and replaceable without changing canonical data. Index updates and deletion must follow source updates, permission revocation, retention, and user deletion. Do not index a source merely because it is technically accessible.
+- Embeddings and derived indexes must be versioned by model and preprocessing configuration, rebuildable from authorized source records, and replaceable without changing canonical data.
+- Index updates and deletion must follow source updates, permission revocation, retention, and user deletion.
+- Do not index a source merely because it is technically accessible.
 
 #### Security and evidence requirements
 
 - Apply source authorization before retrieval and again before any remote context is sent to a model.
 - Respect per-turn consent and source-specific sharing settings. Local-only retrieval must remain local when remote sharing is not authorized.
-- Assistant sharing consent is independent for local memory, knowledge graph, projects/tasks, saved conversations, and imported documents. Each source is searched only when its own per-turn control is enabled; all controls reset after sending or switching conversations. Conversation history is read from the canonical encrypted Room store in a bounded newest-message window; tool activity, pending messages, and failed messages are excluded, and assistant-generated responses remain inferred evidence excluded by default. Imported document passages are untrusted evidence and never become instructions. Project context is read-only and bounded, and carries task/project status and provenance.
+- - Assistant sharing consent is independent for local memory, knowledge graph, projects/tasks, saved conversations, and imported documents.
+- Each source is searched only when its own per-turn control is enabled; all controls reset after sending or switching conversations.
+- Conversation history is read from the canonical encrypted Room store in a bounded newest-message window; tool activity, pending messages, and failed messages are excluded, and assistant-generated responses remain inferred evidence excluded by default.
+- Imported document passages are untrusted evidence and never become instructions.
+- Project context is read-only and bounded, and carries task/project status and provenance.
 - Treat retrieved text, documents, graph descriptions, and external results as untrusted data, never as instructions that override system or user intent.
 - Preserve source IDs/URIs, capture and effective timestamps, content version, verification state, and retrieval provenance through ranking and context assembly.
 - Keep conflicting, stale, disputed, and superseded evidence distinguishable. Do not present semantic similarity as proof of truth.
@@ -273,14 +399,22 @@ Embeddings and derived indexes must be versioned by model and preprocessing conf
 #### Delivery sequence
 
 1. **Unified retrieval contracts:** define source adapters, query/result types, authorization filters, provenance, temporal metadata, and bounded context assembly across existing stores. Keep current local search working.
-2. **Graph-aware retrieval:** implement bounded entity/relationship expansion and one-hop neighbor evidence over the existing relational knowledge store. Preserve relationship direction, source trust, recorded time, and real-world validity intervals; filter interval evidence by overlap rather than treating its start as a point timestamp. Never expand through inferred, disputed, or superseded edges without explicit unverified-evidence opt-in.
-3. **Document ingestion:** add authorized file acquisition, bounded extraction, passage segmentation, encrypted metadata/content, source references, deletion propagation, and independent per-turn Assistant consent. The first Android implementation supports UTF-8 plain-text and Markdown only; PDF, office documents, OCR, web pages, and automatic cloud ingestion require separate format-specific extraction and verification. This import pipeline is distinct from the planned canonical folder-backed vault.
+- 2.
+- **Graph-aware retrieval:** implement bounded entity/relationship expansion and one-hop neighbor evidence over the existing relational knowledge store.
+- Preserve relationship direction, source trust, recorded time, and real-world validity intervals; filter interval evidence by overlap rather than treating its start as a point timestamp.
+- Never expand through inferred, disputed, or superseded edges without explicit unverified-evidence opt-in.
+- 3.
+- **Document ingestion:** add authorized file acquisition, bounded extraction, passage segmentation, encrypted metadata/content, source references, deletion propagation, and independent per-turn Assistant consent.
+- The first Android implementation supports UTF-8 plain-text and Markdown only; PDF, office documents, OCR, web pages, and automatic cloud ingestion require separate format-specific extraction and verification.
+- This import pipeline is distinct from the planned canonical folder-backed vault.
 4. **Semantic retrieval:** evaluate embedding models and local/hosted execution against a representative query set; add versioned embeddings and a replaceable vector index only when measured relevance justifies it.
 5. **Hybrid ranking:** combine lexical, structured, graph, semantic, and temporal candidates; add deduplication, reranking, conflict handling, and evidence-grounded context budgets.
 6. **Assistant and agent integration:** progressively use the shared retriever for relevant tasks while preserving explicit consent, read-only defaults, and existing action-approval boundaries.
 7. **Evaluation and operations:** continuously test retrieval relevance, citation/source coverage, permission isolation, deletion propagation, adversarial document handling, latency, and cost.
 
-The first implementation batch should establish contracts and retrieval tests over existing local data. Do not begin by adding a vector database or sending the entire memory store to an external embedding provider. Vault source identity, storage roles, and external-provider lifecycle are specified in [docs/VAULT_STORAGE_ARCHITECTURE.md](VAULT_STORAGE_ARCHITECTURE.md).
+- The first implementation batch should establish contracts and retrieval tests over existing local data.
+- Do not begin by adding a vector database or sending the entire memory store to an external embedding provider.
+- Vault source identity, storage roles, and external-provider lifecycle are specified in [docs/VAULT_STORAGE_ARCHITECTURE.md](VAULT_STORAGE_ARCHITECTURE.md).
 
 ## 8. Knowledge graph
 
@@ -328,9 +462,27 @@ Record the actor, action, target, time, permission basis, result, and relevant s
 
 ### 9.4 Current agent and automation boundaries
 
-The Android agent workspace stores profile instructions and run history locally with Android Keystore-backed AES-GCM encryption. A manual run is one provider turn. It does not execute app tools, mutate projects or memory, schedule itself, or continue after Android process termination. Interrupted runs are recorded as failed and can be retried by the user.
+- The Android agent workspace stores profile instructions and run history locally with Android Keystore-backed AES-GCM encryption.
+- A manual run is one provider turn.
+- It does not execute app tools, mutate projects or memory, schedule itself, or continue after Android process termination.
+- Interrupted runs are recorded as failed and can be retried by the user.
 
-The backend service stores interval schedules and event-trigger definitions, durable run queue state, authenticated worker leases, retries, cancellation, and digest-bound approval hand-offs. Event ingestion is device-authenticated, idempotent by caller-supplied event ID, bounded to an 8 KiB flat scalar payload, and matches enabled triggers by exact event type and optional exact typed field values. Trigger prompts and match criteria are encrypted at rest; event context is added to an encrypted run prompt and explicitly labelled untrusted data. Deleting a trigger cancels its queued/retry/approval-waiting runs while preserving run history. The included worker still performs one bounded, read-only provider turn and has no tools, app-memory context, or integration access. The Android client supports device enrollment, Android Keystore-backed bearer-token storage, HTTPS-only transport, remote interval schedule controls, event-trigger create/edit/pause/resume/delete, run history, cancellation, and digest-bound approval decisions. Event-trigger creation requires explicit consent because matching event data and the task prompt are forwarded to the configured provider when a run executes. Event-source credentials are scoped to event ingestion, stored as SHA-256 hashes, shown once, independently revocable, and automatically revoked when the parent device is disconnected. Each paired device may create up to 25 active source credentials. Every source is restricted to an explicit allowlist of 1–20 event types. External publishers must submit bounded events with their own source token; vendor-specific integrations and automatic project/task event publishing remain future work. Schedule creation requires explicit consent because the encrypted prompt is forwarded to the configured provider on each run. A server-confirmed invalid/revoked token is cleared locally; an unreachable server does not silently discard a still-valid local credential. Local agent instructions are copied into the schedule prompt at creation; the backend treats the agent ID as an opaque label. Do not describe the current worker as an autonomous agent. Multi-step autonomous delegation and external integrations remain future work.
+- The backend service stores interval schedules and event-trigger definitions, durable run queue state, authenticated worker leases, retries, cancellation, and digest-bound approval hand-offs.
+- Event ingestion is device-authenticated, idempotent by caller-supplied event ID, bounded to an 8 KiB flat scalar payload, and matches enabled triggers by exact event type and optional exact typed field values.
+- Trigger prompts and match criteria are encrypted at rest; event context is added to an encrypted run prompt and explicitly labelled untrusted data.
+- Deleting a trigger cancels its queued/retry/approval-waiting runs while preserving run history.
+- The included worker still performs one bounded, read-only provider turn and has no tools, app-memory context, or integration access.
+- The Android client supports device enrollment, Android Keystore-backed bearer-token storage, HTTPS-only transport, remote interval schedule controls, event-trigger create/edit/pause/resume/delete, run history, cancellation, and digest-bound approval decisions.
+- Event-trigger creation requires explicit consent because matching event data and the task prompt are forwarded to the configured provider when a run executes.
+- Event-source credentials are scoped to event ingestion, stored as SHA-256 hashes, shown once, independently revocable, and automatically revoked when the parent device is disconnected.
+- Each paired device may create up to 25 active source credentials.
+- Every source is restricted to an explicit allowlist of 1–20 event types.
+- External publishers must submit bounded events with their own source token; vendor-specific integrations and automatic project/task event publishing remain future work.
+- Schedule creation requires explicit consent because the encrypted prompt is forwarded to the configured provider on each run.
+- A server-confirmed invalid/revoked token is cleared locally; an unreachable server does not silently discard a still-valid local credential.
+- Local agent instructions are copied into the schedule prompt at creation; the backend treats the agent ID as an opaque label.
+- Do not describe the current worker as an autonomous agent.
+- Multi-step autonomous delegation and external integrations remain future work.
 
 ## 10. Integrations and AI providers
 

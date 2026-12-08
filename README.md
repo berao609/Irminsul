@@ -22,9 +22,17 @@ These are product goals. They are not claims that every capability is implemente
 
 ## Vault-first knowledge direction
 
-Irminsul is intended to become a substantially improved replacement for Obsidian, not simply a chatbot with document import. A user-owned folder-based vault is a first-class knowledge source. Markdown and ordinary files remain portable and inspectable outside Irminsul; links, tags, aliases, frontmatter, attachments, and unknown metadata must be preserved. The app's encrypted structured records (memory, graph, projects, tasks, conversations) remain distinct data families that can link to vault files. Search indexes, extracted passages, graph projections, embeddings, summaries, and caches are derived data that can be rebuilt.
+- Irminsul is intended to become a substantially improved replacement for Obsidian, not simply a chatbot with document import.
+- A user-owned folder-based vault is a first-class knowledge source.
+- Markdown and ordinary files remain portable and inspectable outside Irminsul; links, tags, aliases, frontmatter, attachments, and unknown metadata must be preserved.
+- The app's encrypted structured records (memory, graph, projects, tasks, conversations) remain distinct data families that can link to vault files.
+- Search indexes, extracted passages, graph projections, embeddings, summaries, and caches are derived data that can be rebuilt.
 
-The storage direction includes internal device storage, user-selected USB/portable SSD folders, cloud-backed Android document providers, and later NAS/self-hosted adapters. These are product targets, not claims of current integration. Primary vault, offline cache, synchronization, and backup are separate roles. Sync must preserve concurrent edits and deletions safely; it is not a substitute for versioned backup. See [docs/VAULT_STORAGE_ARCHITECTURE.md](docs/VAULT_STORAGE_ARCHITECTURE.md) for the detailed contract and staged delivery plan.
+- The storage direction includes internal device storage, user-selected USB/portable SSD folders, cloud-backed Android document providers, and later NAS/self-hosted adapters.
+- These are product targets, not claims of current integration.
+- Primary vault, offline cache, synchronization, and backup are separate roles.
+- Sync must preserve concurrent edits and deletions safely; it is not a substitute for versioned backup.
+- See [docs/VAULT_STORAGE_ARCHITECTURE.md](docs/VAULT_STORAGE_ARCHITECTURE.md) for the detailed contract and staged delivery plan.
 
 ## Architecture principles
 
@@ -41,7 +49,37 @@ The storage direction includes internal device storage, user-selected USB/portab
 
 ## Current implementation
 
-The active main branch contains the new Irminsul shell and provider-neutral assistant foundation. The former account/progression implementation, bundled datasets, feature tests, and reference documents have been removed from the active source tree; its historical baseline is preserved on the archive branch. The durable-memory foundation includes typed records, provenance, revision history, AES-GCM-encrypted Room persistence with optimistic concurrency, capture/review UI, and bounded local search over the newest 100 records. Search decrypts records in memory and does not create a plaintext index. Portable backup and restore use a versioned authenticated archive, a user-controlled recovery key, Android document-provider file access, and atomic no-overwrite import. The assistant conversation surface routes text turns through replaceable provider adapters and can include up to five matching local memories only when explicitly enabled for that turn. The same per-turn opt-in exposes a bounded read-only `memory.search` tool: up to three searches across the 100 most recent encrypted local records, with at most five matching results per call. Matching content and provenance are shared with the selected provider only for that turn. Conversation titles and message bodies are encrypted with a dedicated Android Keystore AES-GCM key and saved in Room. A versioned database migration adds conversation tables without replacing existing memory records. Users can reopen or delete saved conversations; interrupted pending turns are recovered as failed rather than presented as completed. Conversation history is currently device-local and is not included in portable memory archives; tool activity summaries are encrypted and saved with each completed turn; raw tool arguments and returned record payloads are not copied into conversation history. Restored activity remains local and is never forwarded as assistant dialogue to an AI provider. The tool runtime supports risk-based, per-action approval bound to the exact call and arguments, with state and provider authorization rechecked after approval. Denial or dismissal fails closed. No persistent, destructive, or external action tool is currently registered; the available memory search remains read-only. The knowledge graph now supports encrypted entity and relationship storage with a native browsing/search surface. Projects and tasks have encrypted local persistence and a native workspace for task creation, editing, due dates, priorities, subtasks, and progress. The Agents destination supports encrypted agent profiles and persisted run history. Users can define a role and operating instructions, then manually run a read-only single-turn task through the configured provider. Runs do not attach local memory or enable app tools; interrupted runs are marked failed when the workspace reopens. A self-hostable FastAPI service provides interval schedules and event-trigger definitions, durable run queueing, worker leases, bounded retries, cancellation, and digest-bound approval hand-offs. Event ingestion is authenticated, idempotent, payload-bounded, and creates encrypted durable runs from exact trigger matches. Its separate worker executes one bounded, read-only OpenAI-compatible provider turn per run; it has no tools, app-memory context, or external integration access. The Android Agents workspace connects to the service with Android Keystore-encrypted device tokens, transient pairing secrets, HTTPS-only requests, and explicit provider-data consent for both schedules and event triggers. Users can manage remote event triggers and create separately scoped, one-time event-source credentials. Each source credential can submit only its explicitly allowed event types, is independently revocable, and is automatically revoked when its parent device is disconnected. External publishers must submit bounded events to the backend API; no vendor-specific integrations or automatic project/task event publishing are included. Multi-step autonomous execution and external integrations remain future work.
+- The active main branch contains the new Irminsul shell and provider-neutral assistant foundation.
+- The live SAF vault supports bounded Markdown browse/read/create/edit, read-only metadata parsing, bounded link resolution/backlinks, and attachment discovery.
+- PR #73 adds bounded on-demand lexical retrieval across vault metadata and Markdown content. Its exact-head CI passed, but the PR is not yet merged.
+- The former account/progression implementation, bundled datasets, feature tests, and reference documents have been removed from the active source tree; its historical baseline is preserved on the archive branch.
+- The durable-memory foundation includes typed records, provenance, revision history, AES-GCM-encrypted Room persistence with optimistic concurrency, capture/review UI, and bounded local search over the newest 100 records.
+- Search decrypts records in memory and does not create a plaintext index.
+- Portable backup and restore use a versioned authenticated archive, a user-controlled recovery key, Android document-provider file access, and atomic no-overwrite import.
+- The assistant conversation surface routes text turns through replaceable provider adapters and can include up to five matching local memories only when explicitly enabled for that turn.
+- The same per-turn opt-in exposes a bounded read-only `memory.search` tool: up to three searches across the 100 most recent encrypted local records, with at most five matching results per call.
+- Matching content and provenance are shared with the selected provider only for that turn.
+- Conversation titles and message bodies are encrypted with a dedicated Android Keystore AES-GCM key and saved in Room.
+- A versioned database migration adds conversation tables without replacing existing memory records.
+- Users can reopen or delete saved conversations; interrupted pending turns are recovered as failed rather than presented as completed.
+- Conversation history is currently device-local and is not included in portable memory archives; tool activity summaries are encrypted and saved with each completed turn; raw tool arguments and returned record payloads are not copied into conversation history.
+- Restored activity remains local and is never forwarded as assistant dialogue to an AI provider.
+- The tool runtime supports risk-based, per-action approval bound to the exact call and arguments, with state and provider authorization rechecked after approval.
+- Denial or dismissal fails closed.
+- No persistent, destructive, or external action tool is currently registered; the available memory search remains read-only.
+- The knowledge graph now supports encrypted entity and relationship storage with a native browsing/search surface.
+- Projects and tasks have encrypted local persistence and a native workspace for task creation, editing, due dates, priorities, subtasks, and progress.
+- The Agents destination supports encrypted agent profiles and persisted run history.
+- Users can define a role and operating instructions, then manually run a read-only single-turn task through the configured provider.
+- Runs do not attach local memory or enable app tools; interrupted runs are marked failed when the workspace reopens.
+- A self-hostable FastAPI service provides interval schedules and event-trigger definitions, durable run queueing, worker leases, bounded retries, cancellation, and digest-bound approval hand-offs.
+- Event ingestion is authenticated, idempotent, payload-bounded, and creates encrypted durable runs from exact trigger matches.
+- Its separate worker executes one bounded, read-only OpenAI-compatible provider turn per run; it has no tools, app-memory context, or external integration access.
+- The Android Agents workspace connects to the service with Android Keystore-encrypted device tokens, transient pairing secrets, HTTPS-only requests, and explicit provider-data consent for both schedules and event triggers.
+- Users can manage remote event triggers and create separately scoped, one-time event-source credentials.
+- Each source credential can submit only its explicitly allowed event types, is independently revocable, and is automatically revoked when its parent device is disconnected.
+- External publishers must submit bounded events to the backend API; no vendor-specific integrations or automatic project/task event publishing are included.
+- Multi-step autonomous execution and external integrations remain future work.
 
 The current application ID and signing configuration are retained during the initial transition to avoid unnecessary installation and signing changes. Any later identity or data migration must have an explicit compatibility plan.
 
@@ -52,7 +90,7 @@ The current application ID and signing configuration are retained during the ini
 | Android | Kotlin, Jetpack Compose, MVVM, StateFlow |
 | Local persistence | Room-backed AES-GCM encrypted memory, knowledge, project/task, and agent/run records |
 | Local search | Bounded decrypted scan of the newest 100 records; no plaintext index |
-| Vault | Initial Android SAF folder vault: browse up to 500 Markdown files (depth 8), read notes up to 2 MiB, and create new root-level notes when the provider grants write/create access; editing existing notes, attachments, indexing, and full Obsidian compatibility remain future work |
+| Vault | Android SAF folder vault: bounded Markdown browse/read/create/edit, read-only metadata parsing, bounded links/backlinks, and attachment discovery are on main. PR #73 adds bounded lexical retrieval and has passing exact-head CI; it is not yet merged. Persistent indexing, semantic retrieval, sync, backup, and full Obsidian compatibility remain future work |
 | External storage | User-selected SAF document trees can be used when the provider exposes them; USB, cloud-provider, and NAS behavior still requires device/provider-specific verification |
 | Secure credentials | Android Keystore |
 | Background Android work | WorkManager for bounded jobs and synchronization |
