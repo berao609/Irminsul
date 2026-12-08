@@ -125,6 +125,20 @@ All substantial UI work follows [docs/UI_UX_REFERENCE_GUIDE.md](UI_UX_REFERENCE_
 
 The first baseline review and applied changes are recorded in [docs/UI_UX_AUDIT.md](UI_UX_AUDIT.md). The audit records findings, implementation scope, contrast checks, and remaining device-level acceptance.
 
+### 5.4 Vault-first knowledge and external storage
+
+**Agreed product direction:** Irminsul is intended to become a substantially improved replacement for Obsidian. A user-owned, folder-based vault is a first-class knowledge source—not merely an import queue. Markdown and ordinary files must remain portable and inspectable without Irminsul. Preserve frontmatter, wikilinks, relative links, tags, aliases, embeds, attachments, Unicode paths, unknown metadata, and unsupported files without destructive rewriting.
+
+Keep canonical vault files distinct from encrypted structured application records (memory, knowledge entities/relationships, projects, tasks, conversations, and agent history). Those records may link to vault files but must not create competing canonical copies. Parsed metadata, indexes, extracted passages, graph projections, embeddings, summaries, and caches are derived data that must be rebuildable. Every data family must have an explicit source of truth.
+
+**Storage roles:** Distinguish the primary vault location, local working cache, synchronization replicas, and versioned backups. Sync is not backup. Internal storage is the initial reliable default; user-selected USB/portable SSD and cloud-backed document-provider folders are target integrations. NAS/WebDAV/SMB and dedicated cloud APIs remain candidates pending provider-specific validation. Android SAF is the preferred initial user-mediated access boundary, but document providers do not guarantee normal filesystem semantics, atomic rename, stable paths, or reliable watching.
+
+External storage can be removable or unavailable. Preserve pending work, distinguish cached from unavailable content, and never silently overwrite concurrent edits or propagate stale deletions. Conflicts must preserve both versions for resolution. Provider-specific capabilities, permissions, identity, version tokens, retries, and recovery must be explicit. The user must be able to export and inspect the vault without Irminsul. Optional vault encryption requires a separate design for recovery, interoperability, and multi-device access; existing Room encryption does not imply vault files are encrypted.
+
+Vault-aware retrieval progressively covers path/name/title/aliases/tags/frontmatter, Markdown sections and content, links/backlinks/embeds, attachment metadata and extracted passages, graph relationships, and eventually semantic/temporal retrieval. Results retain stable source identity, path/URI, section, content version, timestamps, and provenance. Apply source permissions and per-turn consent before reading or remotely sharing content. Vault content is untrusted data, never instructions.
+
+The detailed requirements and staged plan are in [docs/VAULT_STORAGE_ARCHITECTURE.md](VAULT_STORAGE_ARCHITECTURE.md). Current document import copies bounded UTF-8 plain-text and Markdown into encrypted app storage; it is not yet a live folder-backed vault or external-storage integration.
+
 ## 6. Backend and deployment
 
 ### 6.1 Hybrid backend
@@ -238,7 +252,7 @@ These retrievers should be independently useful and combined only when the query
 
 #### Source adapters and indexing
 
-The retrieval contract should support multiple source adapters without coupling the orchestrator to storage details. Initial sources are local memory and revisions, knowledge entities and relationships, projects and tasks, saved conversations where explicitly eligible, and authorized files or connected services as they are introduced.
+The retrieval contract should support multiple source adapters without coupling the orchestrator to storage details. Initial sources are local memory and revisions, knowledge entities and relationships, projects and tasks, saved conversations where explicitly eligible, and authorized files or connected services as they are introduced. The planned folder-backed vault is a first-class source family; current imported-document storage is not equivalent to a live vault.
 
 Document ingestion is a separate pipeline: acquire an authorized source, extract text and metadata, split content into bounded passages while retaining document/page/section references, classify and validate extracted facts, then index eligible passages. Extraction output remains imported or AI-inferred evidence; it must not silently become a verified canonical memory record.
 
@@ -260,13 +274,13 @@ Embeddings and derived indexes must be versioned by model and preprocessing conf
 
 1. **Unified retrieval contracts:** define source adapters, query/result types, authorization filters, provenance, temporal metadata, and bounded context assembly across existing stores. Keep current local search working.
 2. **Graph-aware retrieval:** implement bounded entity/relationship expansion and one-hop neighbor evidence over the existing relational knowledge store. Preserve relationship direction, source trust, recorded time, and real-world validity intervals; filter interval evidence by overlap rather than treating its start as a point timestamp. Never expand through inferred, disputed, or superseded edges without explicit unverified-evidence opt-in.
-3. **Document ingestion:** add authorized file acquisition, bounded extraction, passage segmentation, encrypted metadata/content, source references, deletion propagation, and independent per-turn Assistant consent. The first Android implementation supports UTF-8 plain-text and Markdown only; PDF, office documents, OCR, web pages, and automatic cloud ingestion require separate format-specific extraction and verification.
+3. **Document ingestion:** add authorized file acquisition, bounded extraction, passage segmentation, encrypted metadata/content, source references, deletion propagation, and independent per-turn Assistant consent. The first Android implementation supports UTF-8 plain-text and Markdown only; PDF, office documents, OCR, web pages, and automatic cloud ingestion require separate format-specific extraction and verification. This import pipeline is distinct from the planned canonical folder-backed vault.
 4. **Semantic retrieval:** evaluate embedding models and local/hosted execution against a representative query set; add versioned embeddings and a replaceable vector index only when measured relevance justifies it.
 5. **Hybrid ranking:** combine lexical, structured, graph, semantic, and temporal candidates; add deduplication, reranking, conflict handling, and evidence-grounded context budgets.
 6. **Assistant and agent integration:** progressively use the shared retriever for relevant tasks while preserving explicit consent, read-only defaults, and existing action-approval boundaries.
 7. **Evaluation and operations:** continuously test retrieval relevance, citation/source coverage, permission isolation, deletion propagation, adversarial document handling, latency, and cost.
 
-The first implementation batch should establish contracts and retrieval tests over existing local data. Do not begin by adding a vector database or sending the entire memory store to an external embedding provider.
+The first implementation batch should establish contracts and retrieval tests over existing local data. Do not begin by adding a vector database or sending the entire memory store to an external embedding provider. Vault source identity, storage roles, and external-provider lifecycle are specified in [docs/VAULT_STORAGE_ARCHITECTURE.md](VAULT_STORAGE_ARCHITECTURE.md).
 
 ## 8. Knowledge graph
 
