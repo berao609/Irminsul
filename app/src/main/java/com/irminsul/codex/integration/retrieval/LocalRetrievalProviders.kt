@@ -185,7 +185,7 @@ class ProjectRetrievalProvider(
                         val searchable = "${task.title} ${task.description.orEmpty()}".lowercase(Locale.ROOT)
                         terms.any(searchable::contains)
                     }
-                    .forEach { task -> add(task.toEvidence(project)) }
+                    .forEach { task -> add(task.toEvidence(project, terms)) }
             }
         }.sortedByDescending { evidence -> evidence.score }
 
@@ -215,7 +215,7 @@ class ProjectRetrievalProvider(
         )
     )
 
-    private fun ProjectTask.toEvidence(project: Project) = RetrievalEvidence(
+    private fun ProjectTask.toEvidence(project: Project, terms: List<String>) = RetrievalEvidence(
         id = "project-task:$id",
         source = source,
         sourceRecordId = id,
@@ -223,7 +223,7 @@ class ProjectRetrievalProvider(
         excerpt = description?.take(MAX_EXCERPT_LENGTH)
             ?: "Task in ${project.name}; status: ${status.name.lowercase()}",
         method = RetrievalMethod.STRUCTURED,
-        score = relevance("$title ${description.orEmpty()} ${project.name}", queryTerms),
+        score = relevance("$title ${description.orEmpty()} ${project.name}", terms),
         state = if (status == ProjectTaskStatus.COMPLETED || status == ProjectTaskStatus.CANCELLED) {
             RetrievalEvidenceState.HISTORICAL
         } else RetrievalEvidenceState.USER_CONFIRMED,
@@ -241,10 +241,6 @@ class ProjectRetrievalProvider(
             )
         )
     )
-
-    private var queryTerms: List<String> = emptyList()
-
-    private fun ProjectTask.toEvidence(project: Project, terms: List<String> = queryTerms) = toEvidence(project)
 }
 
 private fun RetrievalQuery.terms(): List<String> =
