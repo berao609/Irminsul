@@ -364,7 +364,7 @@ private fun EventTriggerEditDialog(
 ) {
     var name by rememberSaveable(item.id) { mutableStateOf(item.name) }
     var eventType by rememberSaveable(item.id) { mutableStateOf(item.eventType) }
-    var matchFields by rememberSaveable(item.id) { mutableStateOf(org.json.JSONObject(item.matchFields).toString()) }
+    var matchFields by rememberSaveable(item.id) { mutableStateOf(org.json.JSONObject().apply { item.matchFields.forEach { (key, value) -> put(key, value ?: org.json.JSONObject.NULL) } }.toString()) }
     var prompt by remember(item.id) { mutableStateOf(item.prompt) }
     AlertDialog(
         onDismissRequest = onDismiss,
