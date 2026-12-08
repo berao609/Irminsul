@@ -244,7 +244,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 17 — Revision-aware Markdown note editing
 
-**Status:** Implementation submitted in `feature/vault-safe-note-editing`; Android build, tests, and CodeQL pending.
+**Status:** Complete. PR #68 squash-merged to `main` as `e27988ab4f677faeedef81b347b808858f445645`. Android build and all CodeQL analyses passed on the exact PR head.
 
 **Batch scope:** Add editing of existing Markdown notes directly in the selected vault. The editor preserves the full source text, including frontmatter and unknown Markdown syntax. Saving is bounded to 2 MiB UTF-8 and requires a writable provider and writable document.
 
@@ -253,3 +253,13 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Provider limitation:** SAF does not provide a universal transactional compare-and-swap contract. A provider can still change a file in the narrow interval between the final revision check and the write. Post-write verification detects many provider anomalies but cannot make arbitrary provider writes atomic. The UI and architecture documentation disclose this limitation; provider-specific transactional guarantees require separate adapters.
 
 **Acceptance:** Verify deterministic SHA-256 revisions, external-change rejection, writable capability checks, bounded UTF-8 editing, preservation of source text, save verification, error recovery, Android Lint, unit/instrumentation tests, Debug APK packaging, and CodeQL. Physical-device testing must include editing through at least one local SAF provider and one cloud-backed provider before compatibility is claimed.
+
+## Milestone 18 — Read-only Markdown knowledge model
+
+**Status:** Implementation submitted in `feature/vault-markdown-knowledge-model`; Android build, tests, and CodeQL pending.
+
+**Batch scope:** Add a conservative parser for common YAML frontmatter scalars/lists, title fallback, aliases, tags, headings, wikilinks, embeds, and local Markdown links. Display derived metadata when a note opens. The original source remains canonical and is edited as raw Markdown.
+
+**Preservation boundary:** This is not a complete YAML implementation. Unknown fields, nested structures, unsupported syntax, and formatting remain untouched because parsed metadata is never serialized back. Fenced and inline code are excluded from tag/link extraction. External URLs are not treated as local references.
+
+**Acceptance:** Unit tests cover frontmatter, malformed delimiters, tags/code exclusions, wiki-link aliases/headings/embeds, local links, external URL exclusion, and title fallback. Android build, lint, tests, and CodeQL must pass on the exact PR head. Link resolution, backlinks, attachment inventory, and vault retrieval remain subsequent work.
