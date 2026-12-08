@@ -105,6 +105,7 @@ data class RetrievalEvidence(
     val capturedAt: Instant? = null,
     val effectiveAt: Instant? = null,
     val validUntil: Instant? = null,
+    val hasValidityInterval: Boolean = false,
     val updatedAt: Instant? = null,
     val provenance: String,
     val payload: StructuredData.ObjectValue? = null
@@ -114,6 +115,9 @@ data class RetrievalEvidence(
         require(sourceRecordId.isNotBlank()) { "Source record ID must not be blank." }
         require(title.isNotBlank()) { "Retrieval evidence title must not be blank." }
         require(excerpt.isNotBlank()) { "Retrieval evidence excerpt must not be blank." }
+        require(!hasValidityInterval || effectiveAt != null) {
+            "Interval evidence must include a validity start."
+        }
         require(validUntil == null || effectiveAt == null || !validUntil.isBefore(effectiveAt)) {
             "Evidence validity end must not precede its effective start."
         }
