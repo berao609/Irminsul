@@ -20,6 +20,7 @@ data class VaultUiState(
     val selectedNote: VaultNote? = null,
     val isLoading: Boolean = false,
     val isCreating: Boolean = false,
+    val isSaving: Boolean = false,
     val error: String? = null,
     val message: String? = null
 )
@@ -77,8 +78,36 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         }
     }
 
-    fun closeNote() { _uiState.update { it.copy(selectedNote = null) } }
+    fun closeNote() { _uiState.update { it.copy(selectedNote = null, error = null, message = null) } }
 
+    fun saveNote(content: String) {
+        val note = _uiState.value.selectedNote ?: return
+        if (_uiState.value.isSaving) return
+        _uiState.update { it.copy(isSaving = true, error = null, message = null) }
+        viewModelScope.launch {
+            try {
+                val updated = repository.updateMarkdown(note.file, note.revision, content)
+                val files = repository.listMarkdownFiles()
+                _uiState.update {
+                    it.copy(
+                        selectedNote = updated,
+                        files = files,
+                        isSaving = false,
+                        message = "Saved ${updated.file.displayName} to the selected vault."
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { it.copy(isSaving = false, error = error.message ?: "Could not save this note.") }
+            }
+        }
+    }
+
+    fun reloadSelectedNote() {
+        val file = _uiState.value.selectedNote?.file ?: return
+        openNote(file)
+    }
     fun createNote(name: String) {
         if (_uiState.value.isCreating) return
         _uiState.update { it.copy(isCreating = true, error = null, message = null) }

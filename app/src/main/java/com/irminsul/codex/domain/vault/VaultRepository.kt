@@ -7,6 +7,7 @@ interface VaultRepository {
     suspend fun clearVault()
     suspend fun listMarkdownFiles(): List<VaultFile>
     suspend fun readMarkdown(file: VaultFile): VaultNote
+    suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote
     suspend fun createMarkdown(name: String, content: String = ""): VaultFile
 }
 
@@ -29,8 +30,19 @@ data class VaultFile(
 data class VaultNote(
     val file: VaultFile,
     /** Exact UTF-8 text as read; frontmatter and unrecognized Markdown syntax are not rewritten. */
-    val content: String
+    val content: String,
+    /** SHA-256 of the exact source bytes used for optimistic conflict detection. */
+    val revision: String
 )
+
+class VaultConflictException(message: String = "This note changed outside Irminsul. Reload it before saving.") :
+    IllegalStateException(message)
+
+object VaultContentRevision {
+    fun from(bytes: ByteArray): String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(bytes)
+        .joinToString("") { byte -> "%02x".format(byte) }
+}
 
 object VaultFileName {
     fun validate(value: String): String {

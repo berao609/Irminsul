@@ -7,6 +7,8 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFileName
+import com.irminsul.codex.domain.vault.VaultContentRevision
+import com.irminsul.codex.domain.vault.VaultConflictException
 import com.irminsul.codex.domain.vault.VaultLocation
 import com.irminsul.codex.domain.vault.VaultNote
 import com.irminsul.codex.domain.vault.VaultRepository
@@ -74,23 +76,78 @@ class AndroidVaultRepository(
         val metadata = queryMetadata(documentUri)
             ?: throw VaultStorageException("This note is no longer available in the selected vault.")
         if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be opened.")
-        val input = resolver.openInputStream(documentUri)
-            ?: throw VaultStorageException("The selected note cannot be opened.")
-        val bytes = input.use { readBounded(it, MAX_NOTE_BYTES) }
-        val decoder = StandardCharsets.UTF_8.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT)
-        val text = try {
-            decoder.decode(ByteBuffer.wrap(bytes)).toString()
-        } catch (_: Exception) {
-            throw VaultStorageException("This note is not valid UTF-8. Its original file was not changed.")
-        }
+        val bytes = readDocumentBytes(documentUri)
+        val text = decodeUtf8(bytes)
         VaultNote(
             file = VaultFile(
                 file.documentId, metadata.name, file.relativePath,
                 metadata.size, metadata.modified, metadata.writable
             ),
-            content = text
+            content = text,
+            revision = VaultContentRevision.from(bytes)
+        )
+    }
+
+    /** Replaces an existing note only when its exact source bytes still match the revision read by the editor. */
+    override suspend fun updateMarkdown(
+        file: VaultFile,
+        expectedRevision: String,
+        content: String
+    ): VaultNote = withContext(ioDispatcher) {
+        val tree = selectedTree(write = true)
+        requireSafeDocumentId(file.documentId)
+        val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+        val metadata = queryMetadata(documentUri)
+            ?: throw VaultStorageException("This note is no longer available in the selected vault.")
+        if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be edited.")
+        if (!metadata.writable) throw VaultStorageException("The storage provider reports that this note is read-only.")
+
+        val originalBytes = readDocumentBytes(documentUri)
+        if (VaultContentRevision.from(originalBytes) != expectedRevision) throw VaultConflictException()
+        val replacementBytes = content.toByteArray(StandardCharsets.UTF_8)
+        if (replacementBytes.size > MAX_NOTE_BYTES) throw VaultStorageException("Notes are limited to 2 MiB.")
+
+        // Re-read immediately before opening the destructive output stream to narrow the external-edit race window.
+        val latestBytes = readDocumentBytes(documentUri)
+        if (VaultContentRevision.from(latestBytes) != expectedRevision) throw VaultConflictException()
+
+        try {
+            resolver.openOutputStream(documentUri, "wt")?.use { output ->
+                output.write(replacementBytes)
+                output.flush()
+            } ?: throw VaultStorageException("The storage provider did not open this note for writing.")
+        } catch (error: Exception) {
+            val restored = runCatching {
+                resolver.openOutputStream(documentUri, "wt")?.use { output ->
+                    output.write(originalBytes)
+                    output.flush()
+                } ?: throw VaultStorageException("The provider did not reopen the note for recovery.")
+                VaultContentRevision.from(readDocumentBytes(documentUri)) == expectedRevision
+            }.getOrDefault(false)
+            if (restored) {
+                throw VaultStorageException("The save failed. Irminsul restored and verified the original note content.")
+            }
+            throw VaultStorageException(
+                "The save failed and the original content could not be verified as restored. Inspect this file in your storage provider before retrying."
+            )
+        }
+
+        val savedBytes = readDocumentBytes(documentUri)
+        val savedRevision = VaultContentRevision.from(savedBytes)
+        val expectedSavedRevision = VaultContentRevision.from(replacementBytes)
+        if (savedRevision != expectedSavedRevision) {
+            throw VaultStorageException("The provider could not verify the saved content. Reopen the note before making another change.")
+        }
+        val savedText = decodeUtf8(savedBytes)
+        val updatedMetadata = queryMetadata(documentUri)
+            ?: throw VaultStorageException("The note was saved, but its metadata could not be refreshed.")
+        VaultNote(
+            file = VaultFile(
+                file.documentId, updatedMetadata.name, file.relativePath,
+                updatedMetadata.size, updatedMetadata.modified, updatedMetadata.writable
+            ),
+            content = savedText,
+            revision = savedRevision
         )
     }
 
@@ -247,6 +304,23 @@ class AndroidVaultRepository(
 
     private fun isMarkdown(name: String): Boolean =
         name.endsWith(".md", true) || name.endsWith(".markdown", true)
+
+    private fun readDocumentBytes(uri: Uri): ByteArray {
+        val input = resolver.openInputStream(uri)
+            ?: throw VaultStorageException("The selected note cannot be opened.")
+        return input.use { readBounded(it, MAX_NOTE_BYTES) }
+    }
+
+    private fun decodeUtf8(bytes: ByteArray): String {
+        val decoder = StandardCharsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+        return try {
+            decoder.decode(ByteBuffer.wrap(bytes)).toString()
+        } catch (_: Exception) {
+            throw VaultStorageException("This note is not valid UTF-8. Its original file was not changed.")
+        }
+    }
 
     private fun readBounded(input: java.io.InputStream, limit: Int): ByteArray {
         val output = ByteArrayOutputStream()
