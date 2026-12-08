@@ -179,7 +179,7 @@ fun AutomationWorkspaceSection(
                 Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
                     Text("Create an event trigger", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Run a task when an authenticated event source sends a matching event. No project, task, or external event source is connected automatically yet.",
+                        "Run a task when a paired device sends a matching event. No project, task, or external event source is connected automatically yet. Do not share this device's bearer token with third-party sources; dedicated source credentials are not implemented.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
