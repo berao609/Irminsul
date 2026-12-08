@@ -11,10 +11,7 @@ data class VaultResolvedLink(
     val isAmbiguous: Boolean get() = target == null && candidates.size > 1
 }
 
-data class VaultBacklink(
-    val source: VaultFile,
-    val link: VaultMarkdownLink
-)
+data class VaultBacklink(val source: VaultFile, val link: VaultMarkdownLink)
 
 data class VaultLinkIndex(
     val links: List<VaultResolvedLink>,
@@ -24,16 +21,12 @@ data class VaultLinkIndex(
 )
 
 object VaultLinkResolver {
-    fun build(
-        files: List<VaultFile>,
-        documents: Map<String, VaultMarkdownDocument>,
-        selected: VaultFile
-    ): VaultLinkIndex {
+    fun build(files: List<VaultFile>, documents: Map<String, VaultMarkdownDocument>, selected: VaultFile): VaultLinkIndex {
         val byPath = files.associateBy { normalizePath(it.relativePath) }
         val byName = files.groupBy { normalizeName(it.displayName) }
         val byTitle = documents.entries.mapNotNull { (id, document) ->
-            files.firstOrNull { it.documentId == id }?.let { document.title to it }
-        }.groupBy({ normalizeName(it.first) }, { it.second })
+            files.firstOrNull { it.documentId == id }?.let { normalizeName(document.title) to it }
+        }.groupBy({ it.first }, { it.second })
         val byAlias = documents.entries.flatMap { (id, document) ->
             val file = files.firstOrNull { it.documentId == id } ?: return@flatMap emptyList()
             document.aliases.map { normalizeName(it) to file }
@@ -42,20 +35,15 @@ object VaultLinkResolver {
         fun resolve(source: VaultFile, rawTarget: String): List<VaultFile> {
             val target = rawTarget.substringBefore('#').trim().replace('\\', '/')
             if (target.isBlank()) return emptyList()
-            val candidates = linkedSetOf<VaultFile>()
-            val direct = if (target.startsWith('/')) target.trimStart('/')
-                else source.relativePath.substringBeforeLast('/', "").let { parent ->
-                    if (parent.isBlank()) target else "$parent/$target"
-                }
-            val normalized = normalizePath(direct)
-            byPath[normalized]?.let(candidates::add)
-            val basename = normalizeName(target.substringAfterLast('/'))
-            val stem = normalizeName(target.substringAfterLast('/').substringBeforeLast('.', target.substringAfterLast('/')))
-            byName[basename].orEmpty().forEach(candidates::add)
-            byName["$stem.md"].orEmpty().forEach(candidates::add)
-            byTitle[stem].orEmpty().forEach(candidates::add)
-            byAlias[stem].orEmpty().forEach(candidates::add)
-            return candidates.toList()
+            val direct = if (target.startsWith('/')) target.trimStart('/') else {
+                val parent = source.relativePath.substringBeforeLast('/', "")
+                if (parent.isBlank()) target else "$parent/$target"
+            }
+            byPath[normalizePath(direct)]?.let { return listOf(it) }
+            val base = target.substringAfterLast('/')
+            val stem = normalizeName(base)
+            return (byName[stem].orEmpty() + byTitle[stem].orEmpty() + byAlias[stem].orEmpty())
+                .distinctBy { it.documentId }
         }
 
         val links = mutableListOf<VaultResolvedLink>()
@@ -71,8 +59,8 @@ object VaultLinkResolver {
                 if (target?.documentId == selected.documentId) backlinks += VaultBacklink(source, link)
             }
         }
-        return VaultLinkIndex(links, backlinks.distinctBy { it.source.documentId to it.link }, documents.size,
-            (files.size - documents.size).coerceAtLeast(0))
+        return VaultLinkIndex(links, backlinks.distinctBy { it.source.documentId to it.link },
+            documents.size, (files.size - documents.size).coerceAtLeast(0))
     }
 
     private fun normalizePath(value: String): String {
@@ -84,9 +72,15 @@ object VaultLinkResolver {
                 else -> parts += part
             }
         }
-        return parts.joinToString("/") .lowercase()
+        return parts.joinToString("/").lowercase()
     }
 
-    private fun normalizeName(value: String): String = value.trim().removeSuffix(".md")
-        .removeSuffix(".markdown").lowercase()
+    private fun normalizeName(value: String): String {
+        val normalized = value.trim().lowercase()
+        return when {
+            normalized.endsWith(".markdown") -> normalized.removeSuffix(".markdown")
+            normalized.endsWith(".md") -> normalized.removeSuffix(".md")
+            else -> normalized
+        }
+    }
 }
