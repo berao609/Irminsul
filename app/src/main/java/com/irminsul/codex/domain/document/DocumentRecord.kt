@@ -52,8 +52,8 @@ data class DocumentRecord(
     companion object {
         const val MAX_TITLE_CHARACTERS = 240
         const val MAX_FILE_BYTES = 5 * 1024 * 1024
-        const val MAX_EXTRACTED_CHARACTERS = 500_000
-        const val MAX_PASSAGES = 500
+        const val MAX_EXTRACTED_CHARACTERS = 250_000
+        const val MAX_PASSAGES = 250
         val SUPPORTED_MEDIA_TYPES = setOf("text/plain", "text/markdown")
     }
 }
