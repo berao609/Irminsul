@@ -94,7 +94,7 @@ Synchronization is a separate subsystem from vault parsing and retrieval. Before
 - Tombstones and deletion propagation.
 - Recovery from interrupted sync and app/process termination.
 
-When concurrent edits cannot be merged safely, preserve both versions and ask the user to resolve the conflict. Never silently choose the newest timestamp as proof that a version is correct. Never propagate a deletion from a stale replica without validating its origin and version.
+When concurrent edits cannot be merged safely, preserve both versions and ask the user to resolve the conflict. Never silently choose the newest timestamp as proof that a version is correct. For SAF providers without a transactional compare-and-swap or atomic replacement contract, a revision check can detect changes that happened before the write but cannot eliminate the final race between the last read and the provider's write operation. The UI and documentation must disclose this provider limitation; never describe a SAF write as atomic. Never propagate a deletion from a stale replica without validating its origin and version.
 
 ## 7. Vault-aware retrieval and Hybrid Graph RAG
 
@@ -126,13 +126,14 @@ Portable vault export must preserve files, paths, metadata, and attachments. Imp
 ## 9. Delivery sequence
 
 1. **Architecture and product contract:** establish vault-first language, canonical/derived data boundaries, storage roles, provider limitations, privacy, and acceptance criteria. (This batch.)
-2. **Internal vault foundation:** create/select a local vault, enumerate and safely read/write files, preserve Markdown and attachments, and add robust file identity and metadata contracts.
-3. **Markdown knowledge experience:** create/edit notes, frontmatter, links/backlinks, tags, aliases, embeds, and attachment handling with round-trip preservation tests.
-4. **Vault-aware retrieval:** index paths, metadata, headings, and content with bounded reads, provenance, rebuild/invalidation, and deletion correctness.
-5. **External physical storage:** SAF folder selection, persisted grants, removable-device lifecycle, cached availability, safe writes, and recovery tests.
-6. **Cloud document providers:** evaluate SAF provider behavior, then add dedicated adapters where necessary. Make sync and backup semantics explicit.
-7. **NAS and self-hosted adapters:** add only after protocol/security and conflict behavior are validated.
-8. **Hybrid Graph RAG expansion:** fuse vault, structured memory, graph, projects, and authorized sources; introduce semantic retrieval only after a representative evaluation set demonstrates value.
+2. **Folder-backed vault foundation:** select a user-owned SAF folder, enumerate Markdown files with bounded traversal, preview source text, and create new notes without overwriting existing files. (Implemented; USB/cloud provider verification remains outstanding.)
+3. **Safe note editing:** edit an existing Markdown file with a content-hash revision check, explicit conflict/reload flow, bounded UTF-8 writes, and post-write verification. SAF cannot guarantee transactional compare-and-swap across providers, so external-edit race limitations must remain visible. (In implementation.)
+4. **Markdown knowledge experience:** frontmatter, links/backlinks, tags, aliases, embeds, and attachment handling with round-trip preservation tests.
+5. **Vault-aware retrieval:** index paths, metadata, headings, and content with bounded reads, provenance, rebuild/invalidation, and deletion correctness.
+6. **External physical storage:** SAF folder selection, persisted grants, removable-device lifecycle, cached availability, safe writes, and recovery tests.
+7. **Cloud document providers:** evaluate SAF provider behavior, then add dedicated adapters where necessary. Make sync and backup semantics explicit.
+8. **NAS and self-hosted adapters:** add only after protocol/security and conflict behavior are validated.
+9. **Hybrid Graph RAG expansion:** fuse vault, structured memory, graph, projects, and authorized sources; introduce semantic retrieval only after a representative evaluation set demonstrates value.
 
 Each stage must be independently useful. Do not implement cloud sync before file identity, conflict preservation, offline behavior, and deletion semantics are specified and tested.
 
@@ -150,6 +151,6 @@ Each stage must be independently useful. Do not implement cloud sync before file
 
 ## 11. Current capability statement
 
-The current app has encrypted local memory, knowledge, project/task, conversation, and document-import foundations. An initial folder-backed vault is implemented through Android Storage Access Framework (SAF). The user can select a document tree, persist read/write grants independently, discover Markdown files (bounded to 500 files and eight directory levels), read UTF-8 notes up to 2 MiB without rewriting their content, and create new root-level Markdown notes when the provider grants write permission and directory-create capability. The selected tree URI is stored locally; provider document IDs remain opaque and scoped to that tree.
+The current app has encrypted local memory, knowledge, project/task, conversation, and document-import foundations. An initial folder-backed vault is implemented through Android Storage Access Framework (SAF). The user can select a document tree, persist read/write grants independently, discover Markdown files (bounded to 500 files, 5,000 visited documents, and eight directory levels), read UTF-8 notes up to 2 MiB without rewriting their content, and create new root-level Markdown notes when the provider grants write permission and directory-create capability. The selected tree URI is stored locally; provider document IDs remain opaque and scoped to that tree. Existing-note editing now uses a SHA-256 content revision, checks the source again immediately before writing, and verifies the resulting bytes after saving. This detects many external edits but cannot guarantee atomic compare-and-swap on arbitrary SAF providers.
 
-This is a read-preview and create-only foundation, not full Obsidian compatibility. Existing-note editing, rename/delete, attachment browsing, Markdown parsing/frontmatter editing, wikilinks/backlinks, vault indexing/RAG integration, conflict-aware sync, independent backups, and dedicated cloud/NAS adapters are not yet implemented. USB and cloud-backed providers may be accessible through SAF, but actual device/provider behavior has not yet been verified on physical hardware. The separate document-import path still copies bounded UTF-8 plain-text and Markdown into encrypted application storage.
+This is a read-preview and create-only foundation, not full Obsidian compatibility. Rename/delete, attachment browsing, Markdown parsing/frontmatter editing, wikilinks/backlinks, vault indexing/RAG integration, conflict-aware multi-device sync, independent backups, and dedicated cloud/NAS adapters are not yet implemented. USB and cloud-backed providers may be accessible through SAF, but actual device/provider behavior has not yet been verified on physical hardware. The separate document-import path still copies bounded UTF-8 plain-text and Markdown into encrypted application storage.
