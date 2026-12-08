@@ -267,7 +267,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 19 — Bounded vault link resolution and backlinks
 
-**Status:** Implementation submitted in `feature/vault-link-resolution-backlinks`; Android build, tests, and CodeQL pending.
+**Status:** Complete. PR #71 squash-merged to `main` as `f618bfa0b45ccd74ea537ea6150911e51ff236a3`. All Android build and CodeQL checks passed on exact head `a4fdbbca99a6af5914442e8a83ca7a0575d0332f`.
 
 **Batch scope:** Resolve Markdown note links using exact normalized relative paths first, then unique filenames, parsed titles, and aliases. Distinguish resolved, missing, and ambiguous links. Calculate backlinks from notes in a bounded snapshot and show the results in the note view.
 
