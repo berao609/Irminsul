@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -135,6 +136,44 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
         else if (state.vault?.isAvailable == true && state.files.isEmpty()) item {
             Text("No Markdown notes found yet. You can create your first note.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                    Text("Search vault", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(value = state.searchQuery, onValueChange = viewModel::updateSearchQuery,
+                        modifier = Modifier.fillMaxWidth(), label = { Text("Find notes, tags, headings, or text") }, singleLine = true)
+                    Button(enabled = state.searchQuery.isNotBlank() && !state.isSearching,
+                        onClick = { viewModel.searchVault(state.searchQuery) }) {
+                        Text(if (state.isSearching) "Searching…" else "Search notes")
+                    }
+                    state.searchError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    state.searchCoverage?.let { coverage ->
+                        Text("Scanned " + coverage.indexedNotes + " notes · " + coverage.skippedNotes + " skipped · " + coverage.scannedBytes + " bytes" +
+                            if (coverage.truncated) " · scan limit reached" else "",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (state.searchCoverage != null && state.searchResults.isEmpty()) {
+                        Text("No matches in the scanned notes.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        items(state.searchResults, key = { "search:" + it.file.documentId }) { result ->
+            Card(modifier = Modifier.fillMaxWidth().clickable { viewModel.openNote(result.file) },
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(result.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(result.file.relativePath, style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(result.snippet, style = MaterialTheme.typography.bodySmall)
+                    Text("Matched: " + result.matchedFields.joinToString() + " · score " + result.score,
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
         if (state.attachments.isNotEmpty()) {
             item {
                 Text("Attachments (${state.attachments.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

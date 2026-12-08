@@ -17,11 +17,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 
 data class VaultUiState(
     val vault: VaultLocation? = null,
     val files: List<VaultFile> = emptyList(),
     val attachments: List<VaultAttachment> = emptyList(),
+    val searchResults: List<com.irminsul.codex.domain.vault.VaultSearchResult> = emptyList(),
+    val searchCoverage: com.irminsul.codex.domain.vault.VaultSearchCoverage? = null,
+    val searchQuery: String = "",
+    val isSearching: Boolean = false,
+    val searchError: String? = null,
     val selectedNote: com.irminsul.codex.domain.vault.VaultNote? = null,
     val selectedDocument: VaultMarkdownDocument? = null,
     val linkIndex: VaultLinkIndex? = null,
@@ -35,6 +41,7 @@ data class VaultUiState(
 class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     private val _uiState = MutableStateFlow(VaultUiState())
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
+    private var searchJob: Job? = null
     init { refresh() }
 
     fun refresh() {
@@ -69,6 +76,68 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
             }
         }
     }
+
+
+    fun updateSearchQuery(query: String) {
+        searchJob?.cancel()
+        _uiState.update { it.copy(searchQuery = query, searchResults = emptyList(), searchCoverage = null,
+            isSearching = false, searchError = null) }
+    }
+
+    fun searchVault(query: String) {
+        val normalized = query.trim()
+        searchJob?.cancel()
+        if (normalized.isBlank()) {
+            _uiState.update { it.copy(searchQuery = query, searchResults = emptyList(), searchCoverage = null,
+                isSearching = false, searchError = null) }
+            return
+        }
+        val files = _uiState.value.files
+        _uiState.update { it.copy(searchQuery = query, searchResults = emptyList(), searchCoverage = null,
+            isSearching = true, searchError = null) }
+        searchJob = viewModelScope.launch {
+            try {
+                val notes = linkedMapOf<String, com.irminsul.codex.domain.vault.VaultNote>()
+                val documents = linkedMapOf<String, VaultMarkdownDocument>()
+                var bytes = 0
+                var skipped = 0
+                var truncated = files.size > MAX_SEARCH_NOTES
+                for (file in files) {
+                    if (notes.size >= MAX_SEARCH_NOTES) { truncated = true; break }
+                    val advertisedSize = file.sizeBytes
+                    if (advertisedSize == null || advertisedSize < 0 || advertisedSize > MAX_SEARCH_NOTE_BYTES ||
+                        bytes + advertisedSize > MAX_SEARCH_BYTES) {
+                        skipped++
+                        continue
+                    }
+                    try {
+                        val note = repository.readMarkdown(file)
+                        val actualBytes = note.content.toByteArray(Charsets.UTF_8).size
+                        if (actualBytes > MAX_SEARCH_NOTE_BYTES || bytes + actualBytes > MAX_SEARCH_BYTES) {
+                            skipped++
+                            continue
+                        }
+                        notes[file.documentId] = note
+                        documents[file.documentId] = VaultMarkdownParser.parse(note.content, file.displayName)
+                        bytes += actualBytes
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { skipped++ }
+                }
+                val results = com.irminsul.codex.domain.vault.VaultSearchEngine.search(
+                    normalized, files, documents, notes, MAX_SEARCH_RESULTS
+                )
+                _uiState.update { it.copy(searchResults = results,
+                    searchCoverage = com.irminsul.codex.domain.vault.VaultSearchCoverage(notes.size, skipped, bytes, truncated),
+                    isSearching = false, searchError = null) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                _uiState.update { it.copy(isSearching = false,
+                    searchError = error.message ?: "Could not search this vault.") }
+            }
+        }
+    }
+
+    fun clearVaultSearch() = updateSearchQuery("")
 
     fun openNote(file: VaultFile) {
         viewModelScope.launch {
@@ -157,6 +226,10 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     }
 
     private companion object {
+        const val MAX_SEARCH_NOTES = 100
+        const val MAX_SEARCH_NOTE_BYTES = 256 * 1024L
+        const val MAX_SEARCH_BYTES = 8 * 1024 * 1024
+        const val MAX_SEARCH_RESULTS = 50
         const val MAX_INDEXED_NOTES = 100
         const val MAX_INDEXED_NOTE_BYTES = 256 * 1024L
         const val MAX_INDEX_BYTES = 8 * 1024 * 1024
