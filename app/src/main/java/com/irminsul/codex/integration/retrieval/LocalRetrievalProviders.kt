@@ -207,6 +207,7 @@ class KnowledgeGraphRetrievalProvider(
         state = toEvidenceState(),
         capturedAt = provenance.capturedAtEpochMillis.toInstantOrNull(),
         effectiveAt = validFromEpochMillis.toInstantOrNull(),
+        validUntil = validUntilEpochMillis?.toInstantOrNull(),
         updatedAt = recordedAtEpochMillis.toInstantOrNull(),
         provenance = "Encrypted local knowledge relationship; ${provenance.sourceType.name}",
         payload = StructuredData.ObjectValue(
@@ -241,8 +242,7 @@ class KnowledgeGraphRetrievalProvider(
         if (range.fromInclusive == null && range.untilExclusive == null) return true
         val validFrom = validFromEpochMillis.toInstantOrNull() ?: return false
         val validUntil = validUntilEpochMillis?.toInstantOrNull()
-        return (range.untilExclusive == null || validFrom.isBefore(range.untilExclusive)) &&
-            (validUntil == null || range.fromInclusive == null || validUntil.isAfter(range.fromInclusive))
+        return range.overlaps(validFrom, validUntil)
     }
 
     private fun KnowledgeSourceType.toEvidenceState() = when (this) {
@@ -253,14 +253,6 @@ class KnowledgeGraphRetrievalProvider(
         KnowledgeSourceType.DETERMINISTIC_RESULT -> RetrievalEvidenceState.ACCEPTED
     }
 
-    companion object {
-        private val TRUSTED_EXPANSION_STATES = setOf(
-            RetrievalEvidenceState.USER_CONFIRMED,
-            RetrievalEvidenceState.ACCEPTED,
-            RetrievalEvidenceState.IMPORTED,
-            RetrievalEvidenceState.HISTORICAL
-        )
-    }
 }
 
 class ProjectRetrievalProvider(
