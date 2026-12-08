@@ -1,0 +1,203 @@
+package com.irminsul.codex.integration.retrieval
+
+import com.irminsul.codex.domain.knowledge.KnowledgeEntity
+import com.irminsul.codex.domain.knowledge.KnowledgeEntityType
+import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
+import com.irminsul.codex.domain.knowledge.KnowledgeProvenance
+import com.irminsul.codex.domain.knowledge.KnowledgeRelationship
+import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipStatus
+import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipType
+import com.irminsul.codex.domain.knowledge.KnowledgeSourceType
+import com.irminsul.codex.domain.retrieval.RetrievalEvidenceState
+import com.irminsul.codex.domain.retrieval.RetrievalQuery
+import com.irminsul.codex.domain.retrieval.RetrievalSource
+import com.irminsul.codex.domain.retrieval.RetrievalTimeRange
+import java.time.Instant
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class KnowledgeGraphRetrievalProviderTest {
+    @Test
+    fun expandsMatchedEntityIntoRelatedEdgesAndOneHopNeighbors() = runBlocking {
+        val repository = FakeKnowledgeGraphRepository(
+            entities = listOf(entity("a", "Irminsul"), entity("b", "Graph RAG"), entity("c", "Local memory")),
+            relationships = listOf(
+                relationship("ab", "a", "b", KnowledgeRelationshipType.WORKS_ON),
+                relationship("ac", "a", "c", KnowledgeRelationshipType.REFERENCES)
+            )
+        )
+
+        val results = KnowledgeGraphRetrievalProvider(repository).retrieve(query("Irminsul"))
+
+        assertTrue(results.any { it.id == "knowledge:entity:a" })
+        assertTrue(results.any { it.id == "knowledge:relationship:ab" })
+        assertTrue(results.any { it.id == "knowledge:relationship:ac" })
+        assertTrue(results.any { it.id == "knowledge:entity:b" && it.provenance.contains("one-hop") })
+        assertTrue(results.any { it.id == "knowledge:entity:c" && it.provenance.contains("one-hop") })
+        assertEquals("a", results.first { it.id == "knowledge:relationship:ab" }
+            .payload?.values?.get("from_entity_id")?.let { (it as com.irminsul.codex.domain.model.StructuredData.StringValue).value })
+    }
+
+    @Test
+    fun filtersRelationshipsByValidityIntervalOverlap() = runBlocking {
+        val repository = FakeKnowledgeGraphRepository(
+            entities = listOf(entity("a", "Irminsul"), entity("b", "Graph RAG")),
+            relationships = listOf(relationship("ab", "a", "b", validFrom = 1_000, validUntil = 2_000))
+        )
+        val provider = KnowledgeGraphRetrievalProvider(repository)
+
+        val overlapping = provider.retrieve(
+            query("Irminsul", range = RetrievalTimeRange(
+                fromInclusive = Instant.ofEpochMilli(1_500),
+                untilExclusive = Instant.ofEpochMilli(2_500)
+            ))
+        )
+        val adjacentButNotOverlapping = provider.retrieve(
+            query("Irminsul", range = RetrievalTimeRange(
+                fromInclusive = Instant.ofEpochMilli(2_000),
+                untilExclusive = Instant.ofEpochMilli(3_000)
+            ))
+        )
+
+        assertTrue(overlapping.any { it.id == "knowledge:relationship:ab" })
+        assertFalse(adjacentButNotOverlapping.any { it.id == "knowledge:relationship:ab" })
+    }
+
+    @Test
+    fun inferredRelationshipsDoNotExpandGraphWithoutExplicitUnverifiedOptIn() = runBlocking {
+        val repository = FakeKnowledgeGraphRepository(
+            entities = listOf(entity("a", "Irminsul"), entity("b", "Graph RAG")),
+            relationships = listOf(
+                relationship("ab", "a", "b", sourceType = KnowledgeSourceType.AI_INFERENCE)
+            )
+        )
+        val provider = KnowledgeGraphRetrievalProvider(repository)
+
+        val defaultResults = provider.retrieve(query("Irminsul"))
+        val optedInResults = provider.retrieve(query("Irminsul", includeUnverified = true))
+
+        assertFalse(defaultResults.any { it.id == "knowledge:relationship:ab" })
+        assertFalse(defaultResults.any { it.id == "knowledge:entity:b" })
+        assertTrue(optedInResults.any { it.id == "knowledge:relationship:ab" })
+        assertEquals(
+            RetrievalEvidenceState.INFERRED,
+            optedInResults.first { it.id == "knowledge:relationship:ab" }.state
+        )
+    }
+
+    @Test
+    fun doesNotReadRelationshipsWhenNoEntityMatches() = runBlocking {
+        val repository = FakeKnowledgeGraphRepository(
+            entities = listOf(entity("a", "Irminsul")),
+            relationships = listOf(relationship("ab", "a", "b"))
+        )
+
+        val results = KnowledgeGraphRetrievalProvider(repository).retrieve(query("unrelated"))
+
+        assertTrue(results.isEmpty())
+        assertEquals(0, repository.relationshipReads)
+    }
+
+    @Test
+    fun repositoryReadsAndExpansionRemainBounded() = runBlocking {
+        val entities = (1..250).map { entity("e$it", if (it == 1) "Irminsul" else "Entity $it") }
+        val relationships = (2..250).map {
+            relationship("r$it", "e1", "e$it")
+        }
+        val repository = FakeKnowledgeGraphRepository(entities, relationships)
+
+        val results = KnowledgeGraphRetrievalProvider(repository).retrieve(query("Irminsul", limit = 5))
+
+        assertTrue(repository.entityLimit <= KnowledgeGraphRepository.MAX_PAGE_SIZE)
+        assertTrue(repository.relationshipLimit <= KnowledgeGraphRepository.MAX_PAGE_SIZE)
+        assertTrue(results.size <= 5)
+    }
+
+    private class FakeKnowledgeGraphRepository(
+        private val entities: List<KnowledgeEntity>,
+        private val relationships: List<KnowledgeRelationship>
+    ) : KnowledgeGraphRepository {
+        var entityLimit = 0
+        var relationshipLimit = 0
+        var relationshipReads = 0
+
+        override suspend fun createEntity(entity: KnowledgeEntity) = Unit
+        override suspend fun updateEntity(entity: KnowledgeEntity) = Unit
+        override suspend fun getEntity(id: String): KnowledgeEntity? = entities.firstOrNull { it.id == id }
+        override suspend fun recentEntities(limit: Int): List<KnowledgeEntity> {
+            entityLimit = limit
+            return entities.take(limit)
+        }
+        override suspend fun deleteEntity(id: String) = Unit
+        override suspend fun createRelationship(relationship: KnowledgeRelationship) = Unit
+        override suspend fun updateRelationship(relationship: KnowledgeRelationship) = Unit
+        override suspend fun getRelationship(id: String): KnowledgeRelationship? =
+            relationships.firstOrNull { it.id == id }
+        override suspend fun relationshipsForEntity(entityId: String): List<KnowledgeRelationship> =
+            relationships.filter { it.fromEntityId == entityId || it.toEntityId == entityId }
+        override suspend fun relationshipsBetween(
+            fromEntityId: String,
+            toEntityId: String
+        ): List<KnowledgeRelationship> = relationships.filter {
+            it.fromEntityId == fromEntityId && it.toEntityId == toEntityId
+        }
+        override suspend fun recentRelationships(limit: Int): List<KnowledgeRelationship> {
+            relationshipReads++
+            relationshipLimit = limit
+            return relationships.take(limit)
+        }
+        override suspend fun deleteRelationship(id: String) = Unit
+    }
+
+    private fun query(
+        text: String,
+        limit: Int = 10,
+        range: RetrievalTimeRange = RetrievalTimeRange(),
+        includeUnverified: Boolean = false
+    ) = RetrievalQuery(
+        text = text,
+        allowedSources = setOf(RetrievalSource.KNOWLEDGE_GRAPH),
+        limit = limit,
+        timeRange = range,
+        includeUnverified = includeUnverified
+    )
+
+    private fun entity(id: String, name: String) = KnowledgeEntity(
+        id = id,
+        type = KnowledgeEntityType.CONCEPT,
+        name = name,
+        description = "$name knowledge node",
+        createdAtEpochMillis = 1_000,
+        updatedAtEpochMillis = 2_000,
+        provenance = provenance()
+    )
+
+    private fun relationship(
+        id: String,
+        from: String,
+        to: String,
+        type: KnowledgeRelationshipType = KnowledgeRelationshipType.RELATED_TO,
+        sourceType: KnowledgeSourceType = KnowledgeSourceType.USER_CONFIRMED,
+        validFrom: Long = 1_000,
+        validUntil: Long? = null
+    ) = KnowledgeRelationship(
+        id = id,
+        fromEntityId = from,
+        toEntityId = to,
+        type = type,
+        status = KnowledgeRelationshipStatus.ACTIVE,
+        provenance = provenance(sourceType),
+        recordedAtEpochMillis = 2_000,
+        validFromEpochMillis = validFrom,
+        validUntilEpochMillis = validUntil
+    )
+
+    private fun provenance(sourceType: KnowledgeSourceType = KnowledgeSourceType.USER_CONFIRMED) =
+        KnowledgeProvenance(
+            sourceType = sourceType,
+            capturedAtEpochMillis = 1_000
+        )
+}
