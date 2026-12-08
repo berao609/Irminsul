@@ -107,6 +107,17 @@ class KnowledgeGraphRetrievalProviderTest {
     }
 
     @Test
+    fun substringOnlyTermsDoNotMatchKnowledgeEntities() = runBlocking {
+        val repository = FakeKnowledgeGraphRepository(
+            entities = listOf(entity("a", "Irminsul")),
+            relationships = emptyList()
+        )
+        val results = KnowledgeGraphRetrievalProvider(repository).retrieve(query("minsu"))
+        assertTrue(results.isEmpty())
+        assertEquals(0, repository.relationshipReads)
+    }
+
+    @Test
     fun doesNotReadRelationshipsWhenNoEntityMatches() = runBlocking {
         val repository = FakeKnowledgeGraphRepository(
             entities = listOf(entity("a", "Irminsul")),
