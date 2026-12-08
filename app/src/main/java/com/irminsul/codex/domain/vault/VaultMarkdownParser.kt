@@ -181,7 +181,7 @@ object VaultMarkdownIndex {
         val lookup = linkedMapOf<String, MutableSet<String>>()
         val paths = linkedMapOf<String, MutableSet<String>>()
         entries.forEach { entry ->
-            paths.getOrPut(normalizePath(entry.relativePath)) { linkedSetOf() } += entry.documentId
+            paths.getOrPut(normalizePath(entry.relativePath.removeMarkdownExtension())) { linkedSetOf() } += entry.documentId
             val basename = entry.relativePath.substringAfterLast('/').removeMarkdownExtension()
             (listOfNotNull(entry.title) + basename + entry.aliases)
                 .map(::normalize).filter(String::isNotEmpty).forEach { key ->
