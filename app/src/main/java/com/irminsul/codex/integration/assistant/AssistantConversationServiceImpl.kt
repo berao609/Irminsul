@@ -789,6 +789,7 @@ class AssistantConversationServiceImpl(
                                 put("provenance", StructuredData.StringValue(item.provenance.take(300)))
                                 item.capturedAt?.let { put("captured_at", StructuredData.StringValue(it.toString())) }
                                 item.effectiveAt?.let { put("effective_at", StructuredData.StringValue(it.toString())) }
+                                item.validUntil?.let { put("valid_until", StructuredData.StringValue(it.toString())) }
                                 item.updatedAt?.let { put("updated_at", StructuredData.StringValue(it.toString())) }
                                 item.payload?.let { put("source_payload", it) }
                             }
