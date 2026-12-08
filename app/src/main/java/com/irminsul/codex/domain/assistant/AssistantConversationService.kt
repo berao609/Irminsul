@@ -60,6 +60,27 @@ fun interface AssistantConversationService {
         messages,
         includeRelevantLocalMemory,
         includeRelevantKnowledge,
+        includeRelevantProjects,
+        false,
+        confirmationProvider
+    )
+
+    /** Imported document sharing is independent of all other per-turn source consents. */
+    suspend fun sendWithConfirmation(
+        messages: List<AssistantConversationMessage>,
+        includeRelevantLocalMemory: Boolean,
+        includeRelevantKnowledge: Boolean,
+        includeRelevantProjects: Boolean,
+        includeRelevantDocuments: Boolean,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
+    ): AssistantConversationResult = sendWithConfirmation(
+        messages,
+        includeRelevantLocalMemory,
+        includeRelevantKnowledge,
+        includeRelevantProjects,
         confirmationProvider
     )
 
