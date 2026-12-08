@@ -31,6 +31,7 @@ data class AssistantChatUiState(
     val includeRelevantLocalMemory: Boolean = false,
     val includeRelevantKnowledge: Boolean = false,
     val includeRelevantProjects: Boolean = false,
+    val includeRelevantDocuments: Boolean = false,
     val isSending: Boolean = false,
     val error: String? = null,
     val conversationId: String? = null,
@@ -82,6 +83,10 @@ class AssistantChatViewModel(
         _uiState.update { it.copy(includeRelevantProjects = enabled) }
     }
 
+    fun setIncludeRelevantDocuments(enabled: Boolean) {
+        _uiState.update { it.copy(includeRelevantDocuments = enabled) }
+    }
+
     fun refreshConversations() {
         val repository = conversationRepository ?: return
         viewModelScope.launch {
@@ -108,6 +113,7 @@ class AssistantChatViewModel(
                 includeRelevantLocalMemory = false,
                 includeRelevantKnowledge = false,
                 includeRelevantProjects = false,
+                includeRelevantDocuments = false,
                 error = null,
                 conversationId = null
             )
@@ -196,6 +202,7 @@ class AssistantChatViewModel(
                 includeRelevantLocalMemory = false,
                 includeRelevantKnowledge = false,
                 includeRelevantProjects = false,
+                includeRelevantDocuments = false,
                 isSending = true,
                 error = null
             )
@@ -228,6 +235,7 @@ class AssistantChatViewModel(
                     current.includeRelevantLocalMemory,
                     current.includeRelevantKnowledge,
                     current.includeRelevantProjects,
+                    current.includeRelevantDocuments,
                     ::awaitToolConfirmation
                 )) {
                     is AssistantConversationResult.Failure -> {
