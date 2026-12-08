@@ -3,6 +3,7 @@ package com.irminsul.codex.integration.retrieval
 import com.irminsul.codex.domain.retrieval.RetrievalQuery
 import com.irminsul.codex.domain.retrieval.RetrievalSource
 import com.irminsul.codex.domain.vault.VaultAttachment
+import com.irminsul.codex.domain.vault.VaultContentRevision
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultLocation
 import com.irminsul.codex.domain.vault.VaultNote
@@ -21,6 +22,7 @@ class VaultRetrievalProviderTest {
         ).single()
 
         assertEquals("VAULT", evidence.source.name)
+        assertEquals(VaultContentRevision.from("vault-note-1".toByteArray(Charsets.UTF_8)), evidence.sourceRecordId)
         assertEquals("Projects/architecture.md", evidence.payload!!.fields["relative_path"]?.let {
             (it as com.irminsul.codex.domain.model.StructuredData.StringValue).value
         })
