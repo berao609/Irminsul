@@ -84,9 +84,12 @@ class AutomationServiceRepository(
         executeArray(authenticated("/v1/event-sources")).toEventSources()
     }
 
-    override suspend fun createEventSource(name: String) = withContext(Dispatchers.IO) {
+    override suspend fun createEventSource(name: String, eventTypes: List<String>) = withContext(Dispatchers.IO) {
         require(name.trim().isNotEmpty() && name.trim().length <= 80)
-        val response = execute(authenticated("/v1/event-sources", jsonObject("name" to name.trim()), "POST"))
+        require(eventTypes.isNotEmpty() && eventTypes.size <= 20)
+        val response = execute(authenticated("/v1/event-sources", jsonObject(
+            "name" to name.trim(), "event_types" to JSONArray(eventTypes)
+        ), "POST"))
         val source = eventSource(response)
         val token = response.getString("access_token")
         require(token.isNotBlank()) { "The service returned an invalid event-source credential." }
@@ -243,6 +246,9 @@ class AutomationServiceRepository(
     private fun eventSource(json: JSONObject) = RemoteEventSource(
         id = json.getString("id"),
         name = json.getString("name"),
+        eventTypes = json.getJSONArray("event_types").let { values ->
+            (0 until values.length()).map(values::getString)
+        },
         createdAtEpochSeconds = json.getLong("created_at"),
         revokedAtEpochSeconds = if (json.isNull("revoked_at")) null else json.getLong("revoked_at")
     )
