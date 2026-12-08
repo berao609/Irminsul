@@ -11,6 +11,10 @@ import com.irminsul.codex.domain.assistant.AssistantTransportFinishReason
 import com.irminsul.codex.domain.assistant.AssistantTransportRequest
 import com.irminsul.codex.domain.assistant.AssistantTransportResponse
 import com.irminsul.codex.domain.assistant.AssistantTransportResult
+import com.irminsul.codex.domain.document.DocumentPassage
+import com.irminsul.codex.domain.document.DocumentRecord
+import com.irminsul.codex.domain.document.DocumentRepository
+import com.irminsul.codex.domain.document.DocumentSearchResult
 import com.irminsul.codex.domain.memory.MemoryCategory
 import com.irminsul.codex.domain.memory.MemoryProvenance
 import com.irminsul.codex.domain.memory.MemoryRecord
@@ -31,6 +35,7 @@ import com.irminsul.codex.domain.project.ProjectTaskStatus
 import com.irminsul.codex.domain.retrieval.DefaultRetrievalService
 import com.irminsul.codex.domain.retrieval.RetrievalService
 import com.irminsul.codex.integration.retrieval.ProjectRetrievalProvider
+import com.irminsul.codex.integration.retrieval.DocumentRetrievalProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -105,6 +110,58 @@ class AssistantConversationServiceImplTest {
         assertEquals("project-task:task-graph-index", (item.fields["id"] as StructuredData.StringValue).value)
         assertTrue((item.fields["provenance"] as StructuredData.StringValue).value.contains("encrypted local project task"))
         assertEquals("USER_CONFIRMED", (item.fields["evidence_state"] as StructuredData.StringValue).value)
+    }
+
+    @Test
+    fun documentDataIsNotRetrievedWithoutItsOwnConsent() = runTest {
+        var captured: AssistantTransportRequest? = null
+        val documents = FakeDocumentRepository()
+        val retrieval = DefaultRetrievalService(listOf(DocumentRetrievalProvider(documents)))
+        val service = createService(retrievalService = retrieval) { request ->
+            captured = request
+            success()
+        }
+
+        service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Find the architecture notes")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = false,
+            includeRelevantDocuments = false
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertEquals(0, documents.searchReads)
+        assertTrue(requireNotNull(captured).context!!.sections.none { it.section.name == "DOCUMENTS" })
+    }
+
+    @Test
+    fun optedInDocumentsUseSharedRetrievalAndPreserveSourceMetadata() = runTest {
+        var captured: AssistantTransportRequest? = null
+        val documents = FakeDocumentRepository()
+        val retrieval = DefaultRetrievalService(listOf(DocumentRetrievalProvider(documents)))
+        val service = createService(retrievalService = retrieval) { request ->
+            captured = request
+            success()
+        }
+
+        service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Find the architecture notes")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = false,
+            includeRelevantDocuments = true
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertEquals(1, documents.searchReads)
+        val section = requireNotNull(captured).context!!.sections.single { it.section.name == "DOCUMENTS" }
+        assertEquals("AVAILABLE", section.state.name)
+        assertEquals("LOCAL_DOCUMENTS", section.source.kind.name)
+        assertTrue(section.source.provenance!!.contains("encrypted"))
+        val evidence = section.payload!!.fields["evidence"] as StructuredData.ArrayValue
+        val item = evidence.items.single() as StructuredData.ObjectValue
+        assertEquals("document-architecture", (item.fields["source_record_id"] as StructuredData.StringValue).value)
+        assertEquals("architecture.md", (item.fields["title"] as StructuredData.StringValue).value)
+        assertTrue((item.fields["provenance"] as StructuredData.StringValue).value.contains("text/markdown"))
     }
 
     @Test
@@ -408,6 +465,28 @@ class AssistantConversationServiceImplTest {
         override suspend fun clearApiKey(providerId: String) = Unit
     }
 
+
+    private class FakeDocumentRepository : DocumentRepository {
+        var searchReads = 0
+        private val document = DocumentRecord(
+            id = "document-architecture",
+            title = "architecture.md",
+            mediaType = "text/markdown",
+            sourceUri = "content://provider/document/1",
+            importedAtEpochMillis = 1_000,
+            originalByteCount = 120,
+            passages = listOf(DocumentPassage(0, "Architecture notes describe the encrypted retrieval design."))
+        )
+
+        override suspend fun import(document: DocumentRecord) = Unit
+        override suspend fun get(id: String): DocumentRecord? = document.takeIf { it.id == id }
+        override suspend fun recent(limit: Int): List<DocumentRecord> = listOf(document).take(limit)
+        override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> {
+            searchReads++
+            return listOf(DocumentSearchResult(document, document.passages.single(), 1f)).take(limit)
+        }
+        override suspend fun delete(id: String) = Unit
+    }
 
     private class FakeProjectRepository : ProjectRepository {
         var projectReads = 0
