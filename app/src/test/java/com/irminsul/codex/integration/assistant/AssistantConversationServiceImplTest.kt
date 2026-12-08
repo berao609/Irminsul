@@ -482,7 +482,7 @@ class AssistantConversationServiceImplTest {
             passages = listOf(DocumentPassage(0, "Architecture notes describe the encrypted retrieval design."))
         )
 
-        override suspend fun import(document: DocumentRecord) = Unit
+        override suspend fun save(document: DocumentRecord) = Unit
         override suspend fun get(id: String): DocumentRecord? = document.takeIf { it.id == id }
         override suspend fun recent(limit: Int): List<DocumentRecord> = listOf(document).take(limit)
         override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> {
