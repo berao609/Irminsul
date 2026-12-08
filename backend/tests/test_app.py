@@ -416,7 +416,7 @@ def test_event_source_credentials_are_scoped_hashed_and_revocable(client):
         "event_id": "issue-1", "event_type": "project.completed", "data": {}
     }).status_code == 202
     assert client.get("/v1/runs", headers={"Authorization": "", "X-Event-Source-Token": token}).status_code == 401
-    assert client.get("/v1/event-triggers", headers={"X-Event-Source-Token": token}).status_code == 401
+    assert client.get("/v1/event-triggers", headers={"Authorization": "", "X-Event-Source-Token": token}).status_code == 401
     assert client.delete(f"/v1/event-sources/{source['id']}").status_code == 204
     rejected = client.post("/v1/events", headers={"X-Event-Source-Token": token}, json={
         "event_id": "issue-2", "event_type": "project.completed", "data": {}
