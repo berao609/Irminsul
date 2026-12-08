@@ -137,7 +137,7 @@ External storage can be removable or unavailable. Preserve pending work, disting
 
 Vault-aware retrieval progressively covers path/name/title/aliases/tags/frontmatter, Markdown sections and content, links/backlinks/embeds, attachment metadata and extracted passages, graph relationships, and eventually semantic/temporal retrieval. Results retain stable source identity, path/URI, section, content version, timestamps, and provenance. Apply source permissions and per-turn consent before reading or remotely sharing content. Vault content is untrusted data, never instructions.
 
-The detailed requirements and staged plan are in [docs/VAULT_STORAGE_ARCHITECTURE.md](VAULT_STORAGE_ARCHITECTURE.md). Current document import copies bounded UTF-8 plain-text and Markdown into encrypted app storage; it is not yet a live folder-backed vault or external-storage integration.
+The detailed requirements and staged plan are in [docs/VAULT_STORAGE_ARCHITECTURE.md](VAULT_STORAGE_ARCHITECTURE.md). Current document import remains a separate copy into encrypted app storage. An initial live folder-backed vault is now implemented through Android SAF: it can enumerate Markdown files, read bounded UTF-8 notes, and create new root-level notes where the provider supports write access. Existing-note editing, attachments, vault indexing/RAG, and provider-specific external-storage verification remain future work.
 
 ## 6. Backend and deployment
 
@@ -252,7 +252,7 @@ These retrievers should be independently useful and combined only when the query
 
 #### Source adapters and indexing
 
-The retrieval contract should support multiple source adapters without coupling the orchestrator to storage details. Initial sources are local memory and revisions, knowledge entities and relationships, projects and tasks, saved conversations where explicitly eligible, and authorized files or connected services as they are introduced. The planned folder-backed vault is a first-class source family; current imported-document storage is not equivalent to a live vault.
+The retrieval contract should support multiple source adapters without coupling the orchestrator to storage details. Initial sources are local memory and revisions, knowledge entities and relationships, projects and tasks, saved conversations where explicitly eligible, and authorized files or connected services as they are introduced. The folder-backed vault is a first-class source family; imported-document storage remains a separate encrypted copy and is not a substitute for the vault.
 
 Document ingestion is a separate pipeline: acquire an authorized source, extract text and metadata, split content into bounded passages while retaining document/page/section references, classify and validate extracted facts, then index eligible passages. Extraction output remains imported or AI-inferred evidence; it must not silently become a verified canonical memory record.
 

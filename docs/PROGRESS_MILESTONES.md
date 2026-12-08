@@ -221,10 +221,25 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 15 — Vault-first knowledge and external storage architecture
 
-**Status:** In progress on `architecture/vault-first-storage-foundation`; documentation and architecture-contract review pending CI.
+**Status:** Completed and merged in PR #66 (`e38a11b6601676d23fd101e1c06b1159347674ba`). All Android build and CodeQL checks passed.
 
 **Batch scope:** Clarify Irminsul's intended role as a substantially improved Obsidian replacement with a user-owned folder-based vault. Define canonical Markdown/files versus derived indexes and structured application records; preserve links, frontmatter, attachments, and unknown metadata; distinguish primary storage, offline cache, synchronization, and versioned backup; establish Android SAF as the initial user-mediated external-folder boundary; and specify future USB/SSD, cloud-provider, and NAS adapters without claiming they already exist.
 
 **Safety requirements:** Provider-specific capabilities must be verified. Handle removable/unavailable storage, revoked permissions, interrupted operations, concurrent edits, and deletion propagation without silent data loss. Sync is not backup. Keep vault content local unless source-specific and per-turn authorization permits remote sharing. Make derived retrieval data rebuildable and traceable to source versions.
 
 **Acceptance:** Product and engineering docs consistently describe the vault-first direction and current limitations; the dedicated architecture document defines canonical/derived data, storage roles, provider constraints, synchronization safety, privacy, and staged delivery; README does not overstate current implementation; all changed documentation links and references resolve. CI and source review remain pending.
+
+
+## Milestone 16 — Initial folder-backed Markdown vault
+
+**Status:** Implementation submitted in PR #67; CI and review pending.
+
+**Implemented foundation:** Added a domain-level vault repository contract and an Android Storage Access Framework adapter. Users can select a folder, persist read and write permissions independently, and reconnect when grants are revoked. The adapter treats provider URIs/document IDs as opaque and does not assume filesystem paths or atomic rename behavior.
+
+**Vault experience:** Added a Vault section inside Library. It discovers Markdown files recursively (maximum 500 files and eight directory levels), shows relative paths and provider metadata, opens bounded UTF-8 read-only previews (maximum 2 MiB), and creates new root-level Markdown notes only when both persisted write access and provider directory-create capability are present. Existing files are checked for duplicate names and are never opened for overwrite. Failed writes attempt to remove incomplete files where the provider supports deletion.
+
+**Safety and preservation:** Filename validation rejects path separators, control characters, blank names, and overlong names. Reads preserve original Markdown text, including frontmatter and unknown syntax, without normalization or rewriting. File content stays in the selected provider; the vault is not copied into encrypted document-import storage.
+
+**Explicitly not included:** Editing existing notes, rename/delete, attachment browsing, metadata/frontmatter parsing, link/backlink indexing, vault retrieval/RAG integration, multi-device sync, backup, dedicated cloud/NAS adapters, and physical-device verification.
+
+**Acceptance:** Verify Android build, lint, unit tests, instrumentation tests where configured, and CodeQL on the exact PR head. Follow with physical-device tests using internal storage and USB OTG, then provider-specific cloud folders. No external storage compatibility should be claimed from emulator CI alone.

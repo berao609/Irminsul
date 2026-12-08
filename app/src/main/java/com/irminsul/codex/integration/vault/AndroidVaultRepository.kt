@@ -1,0 +1,282 @@
+package com.irminsul.codex.integration.vault
+
+import android.content.ContentResolver
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultFileName
+import com.irminsul.codex.domain.vault.VaultLocation
+import com.irminsul.codex.domain.vault.VaultNote
+import com.irminsul.codex.domain.vault.VaultRepository
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
+
+/** SAF-backed folder vault. No filesystem path or POSIX atomic-rename behavior is assumed. */
+class AndroidVaultRepository(
+    context: Context,
+    private val resolver: ContentResolver = context.contentResolver,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) : VaultRepository {
+    private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+
+    override suspend fun currentVault(): VaultLocation? = withContext(ioDispatcher) {
+        val raw = preferences.getString(KEY_TREE_URI, null) ?: return@withContext null
+        val uri = Uri.parse(raw)
+        val read = hasPersistedPermission(uri, write = false)
+        if (!read) return@withContext VaultLocation(raw, "Selected vault", false, false)
+        val write = hasPersistedPermission(uri, write = true)
+        val rootId = DocumentsContract.getTreeDocumentId(uri)
+        val rootUri = DocumentsContract.buildDocumentUriUsingTree(uri, rootId)
+        val name = queryDisplayName(rootUri) ?: "Selected vault"
+        val canCreate = runCatching { queryMetadata(rootUri)?.canCreate == true }.getOrDefault(false)
+        VaultLocation(raw, name, true, write && canCreate)
+    }
+
+    override suspend fun selectVault(treeUri: String) = withContext(ioDispatcher) {
+        val uri = requireTreeUri(treeUri)
+        if (!hasPersistedPermission(uri, write = false)) {
+            throw VaultStorageException("Folder access is not available. Select the vault folder again.")
+        }
+        val rootUri = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
+        val name = queryDisplayName(rootUri)
+            ?: throw VaultStorageException("The selected folder is unavailable.")
+        if (!preferences.edit().putString(KEY_TREE_URI, uri.toString()).commit()) {
+            throw VaultStorageException("The selected vault could not be saved.")
+        }
+        Unit
+    }
+
+    override suspend fun clearVault() = withContext(ioDispatcher) {
+        preferences.edit().remove(KEY_TREE_URI).commit()
+        Unit
+    }
+
+    override suspend fun listMarkdownFiles(): List<VaultFile> = withContext(ioDispatcher) {
+        val tree = selectedTree(write = false)
+        val rootId = DocumentsContract.getTreeDocumentId(tree)
+        val results = mutableListOf<VaultFile>()
+        val visitedDocuments = intArrayOf(0)
+        walk(tree, rootId, "", 0, results, visitedDocuments)
+        results.sortedWith(compareBy<VaultFile> { it.relativePath.lowercase() }.thenBy { it.displayName })
+    }
+
+    override suspend fun readMarkdown(file: VaultFile): VaultNote = withContext(ioDispatcher) {
+        val tree = selectedTree(write = false)
+        requireSafeDocumentId(file.documentId)
+        val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+        val metadata = queryMetadata(documentUri)
+            ?: throw VaultStorageException("This note is no longer available in the selected vault.")
+        if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be opened.")
+        val input = resolver.openInputStream(documentUri)
+            ?: throw VaultStorageException("The selected note cannot be opened.")
+        val bytes = input.use { readBounded(it, MAX_NOTE_BYTES) }
+        val decoder = StandardCharsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+        val text = try {
+            decoder.decode(ByteBuffer.wrap(bytes)).toString()
+        } catch (_: Exception) {
+            throw VaultStorageException("This note is not valid UTF-8. Its original file was not changed.")
+        }
+        VaultNote(
+            file = VaultFile(
+                file.documentId, metadata.name, file.relativePath,
+                metadata.size, metadata.modified, metadata.writable
+            ),
+            content = text
+        )
+    }
+
+    /** Creates a new root-level note only. Existing files are never opened for overwrite. */
+    override suspend fun createMarkdown(name: String, content: String): VaultFile = withContext(ioDispatcher) {
+        val tree = selectedTree(write = true)
+        val safeName = VaultFileName.validate(name)
+        val bytes = content.toByteArray(StandardCharsets.UTF_8)
+        if (bytes.size > MAX_NOTE_BYTES) throw VaultStorageException("Notes are limited to 2 MiB.")
+        val rootId = DocumentsContract.getTreeDocumentId(tree)
+        val parentUri = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
+        val existing = queryChildren(tree, rootId).any { it.name.equals(safeName, ignoreCase = true) }
+        if (existing) throw VaultStorageException("A note with that name already exists. Existing files are never overwritten.")
+        val created = try {
+            DocumentsContract.createDocument(resolver, parentUri, MIME_MARKDOWN, safeName)
+        } catch (_: Exception) {
+            null
+        } ?: throw VaultStorageException("The storage provider could not create this note.")
+        try {
+            val actualName = queryMetadata(created)?.name
+            if (actualName != null && !actualName.equals(safeName, ignoreCase = true)) {
+                throw VaultStorageException("The storage provider changed the requested filename. No content was written.")
+            }
+            resolver.openOutputStream(created, "w")?.use { output ->
+                output.write(bytes)
+                output.flush()
+            } ?: throw VaultStorageException("The storage provider did not open the new note for writing.")
+        } catch (error: Exception) {
+            runCatching { DocumentsContract.deleteDocument(resolver, created) }
+            if (error is VaultStorageException) throw error
+            throw VaultStorageException("The new note could not be written. The incomplete file was removed where supported.")
+        }
+        val id = DocumentsContract.getDocumentId(created)
+        VaultFile(id, safeName, safeName, bytes.size.toLong(), System.currentTimeMillis(), true)
+    }
+
+    private fun selectedTree(write: Boolean): Uri {
+        val raw = preferences.getString(KEY_TREE_URI, null)
+            ?: throw VaultStorageException("Select a vault folder first.")
+        val uri = requireTreeUri(raw)
+        if (!hasPersistedPermission(uri, write)) {
+            throw VaultStorageException(
+                if (write) "This vault is read-only or its write permission has expired."
+                else "Vault access has expired. Select the folder again."
+            )
+        }
+        return uri
+    }
+
+    private fun walk(
+        tree: Uri,
+        parentId: String,
+        parentPath: String,
+        depth: Int,
+        output: MutableList<VaultFile>,
+        visitedDocuments: IntArray
+    ) {
+        if (depth > MAX_DEPTH || output.size >= MAX_FILES ||
+            visitedDocuments[0] >= MAX_VISITED_DOCUMENTS
+        ) return
+        queryChildren(tree, parentId).forEach { child ->
+            if (output.size >= MAX_FILES || visitedDocuments[0] >= MAX_VISITED_DOCUMENTS) return
+            visitedDocuments[0]++
+            val path = if (parentPath.isEmpty()) child.name else parentPath + "/" + child.name
+            if (child.directory) {
+                walk(tree, child.id, path, depth + 1, output, visitedDocuments)
+            } else if (isMarkdown(child.name)) {
+                output += VaultFile(child.id, child.name, path, child.size, child.modified, child.writable)
+            }
+        }
+    }
+
+    private fun queryChildren(tree: Uri, parentId: String): List<Child> {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+        val projection = arrayOf(
+            Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
+            Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED, Document.COLUMN_FLAGS
+        )
+        return resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val idIndex = cursor.getColumnIndex(Document.COLUMN_DOCUMENT_ID)
+            val nameIndex = cursor.getColumnIndex(Document.COLUMN_DISPLAY_NAME)
+            val mimeIndex = cursor.getColumnIndex(Document.COLUMN_MIME_TYPE)
+            val sizeIndex = cursor.getColumnIndex(Document.COLUMN_SIZE)
+            val modifiedIndex = cursor.getColumnIndex(Document.COLUMN_LAST_MODIFIED)
+            val flagsIndex = cursor.getColumnIndex(Document.COLUMN_FLAGS)
+            buildList {
+                while (cursor.moveToNext() && size < MAX_FILES) {
+                    if (idIndex < 0 || nameIndex < 0 || mimeIndex < 0) continue
+                    val id = cursor.getString(idIndex) ?: continue
+                    val name = cursor.getString(nameIndex)?.takeIf { it.isNotBlank() } ?: continue
+                    val mime = cursor.getString(mimeIndex).orEmpty()
+                    val flags = if (flagsIndex >= 0 && !cursor.isNull(flagsIndex)) cursor.getInt(flagsIndex) else 0
+                    add(
+                        Child(
+                            id, name, mime == Document.MIME_TYPE_DIR,
+                            if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else null,
+                            if (modifiedIndex >= 0 && !cursor.isNull(modifiedIndex)) cursor.getLong(modifiedIndex) else null,
+                            flags and Document.FLAG_SUPPORTS_WRITE != 0,
+                            flags and Document.FLAG_DIR_SUPPORTS_CREATE != 0
+                        )
+                    )
+                }
+            }
+        } ?: emptyList()
+    }
+
+    private fun queryMetadata(uri: Uri): Child? {
+        val projection = arrayOf(
+            Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
+            Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED, Document.COLUMN_FLAGS
+        )
+        return resolver.query(uri, projection, null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            val id = cursor.getString(cursor.getColumnIndexOrThrow(Document.COLUMN_DOCUMENT_ID))
+            val name = cursor.getString(cursor.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME))
+            val mime = cursor.getString(cursor.getColumnIndexOrThrow(Document.COLUMN_MIME_TYPE)).orEmpty()
+            val sizeIndex = cursor.getColumnIndex(Document.COLUMN_SIZE)
+            val modifiedIndex = cursor.getColumnIndex(Document.COLUMN_LAST_MODIFIED)
+            val flagsIndex = cursor.getColumnIndex(Document.COLUMN_FLAGS)
+            val flags = if (flagsIndex >= 0 && !cursor.isNull(flagsIndex)) cursor.getInt(flagsIndex) else 0
+            Child(
+                id, name, mime == Document.MIME_TYPE_DIR,
+                if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else null,
+                if (modifiedIndex >= 0 && !cursor.isNull(modifiedIndex)) cursor.getLong(modifiedIndex) else null,
+                flags and Document.FLAG_SUPPORTS_WRITE != 0,
+                flags and Document.FLAG_DIR_SUPPORTS_CREATE != 0
+            )
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? =
+        resolver.query(uri, arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+
+    private fun hasPersistedPermission(uri: Uri, write: Boolean): Boolean =
+        resolver.persistedUriPermissions.any {
+            it.uri == uri && it.isReadPermission && (!write || it.isWritePermission)
+        }
+
+    private fun requireTreeUri(value: String): Uri {
+        val uri = Uri.parse(value)
+        if (uri.scheme != "content" || uri.authority.isNullOrBlank() || !DocumentsContract.isTreeUri(uri)) {
+            throw VaultStorageException("The selected location is not a supported folder.")
+        }
+        return uri
+    }
+
+    private fun requireSafeDocumentId(id: String) {
+        if (id.isBlank() || id.length > 2048 || id.any { it.isISOControl() }) {
+            throw VaultStorageException("The selected note identifier is invalid.")
+        }
+    }
+
+    private fun isMarkdown(name: String): Boolean =
+        name.endsWith(".md", true) || name.endsWith(".markdown", true)
+
+    private fun readBounded(input: java.io.InputStream, limit: Int): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            if (count == 0) continue
+            if (count > limit - total) throw VaultStorageException("This note exceeds the 2 MiB reading limit.")
+            output.write(buffer, 0, count)
+            total += count
+        }
+        return output.toByteArray()
+    }
+
+    private data class Child(
+        val id: String, val name: String, val directory: Boolean,
+        val size: Long?, val modified: Long?, val writable: Boolean, val canCreate: Boolean = false
+    )
+
+    companion object {
+        private const val PREFERENCES = "vault_preferences"
+        private const val KEY_TREE_URI = "selected_vault_tree_uri"
+        private const val MAX_DEPTH = 8
+        private const val MAX_FILES = 500
+        private const val MAX_VISITED_DOCUMENTS = 5_000
+        private const val MAX_NOTE_BYTES = 2 * 1024 * 1024
+        private const val MIME_MARKDOWN = "text/markdown"
+    }
+}
+
+class VaultStorageException(message: String) : IllegalStateException(message)

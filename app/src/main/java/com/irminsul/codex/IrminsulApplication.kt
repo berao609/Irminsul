@@ -2,6 +2,8 @@ package com.irminsul.codex
 
 import android.app.Application
 import com.irminsul.codex.data.memory.IrminsulDatabase
+import com.irminsul.codex.domain.vault.VaultRepository
+import com.irminsul.codex.integration.vault.AndroidVaultRepository
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.memory.MemoryArchiveService
 import com.irminsul.codex.domain.memory.MemoryRepository
@@ -56,6 +58,10 @@ class IrminsulApplication : Application() {
 
     val projectRepository: ProjectRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         RoomProjectRepository(database.projectDao(), ProjectCipher(this))
+    }
+
+    val vaultRepository: VaultRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        AndroidVaultRepository(this)
     }
 
     val documentRepository: DocumentRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {

@@ -42,6 +42,7 @@ import com.irminsul.codex.presentation.viewmodel.KnowledgeViewModel
 import com.irminsul.codex.presentation.viewmodel.ProjectViewModel
 import com.irminsul.codex.presentation.viewmodel.AgentViewModel
 import com.irminsul.codex.presentation.viewmodel.AutomationViewModel
+import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,6 +52,7 @@ fun IrminsulScreen(
     assistantChatViewModel: AssistantChatViewModel,
     knowledgeViewModel: KnowledgeViewModel,
     documentViewModel: DocumentViewModel,
+    vaultViewModel: VaultViewModel,
     projectViewModel: ProjectViewModel,
     agentViewModel: AgentViewModel,
     automationViewModel: AutomationViewModel
@@ -117,6 +119,7 @@ fun IrminsulScreen(
                     assistantChatViewModel = assistantChatViewModel,
                     knowledgeViewModel = knowledgeViewModel,
                     documentViewModel = documentViewModel,
+                    vaultViewModel = vaultViewModel,
                     projectViewModel = projectViewModel,
                     agentViewModel = agentViewModel,
                     automationViewModel = automationViewModel
@@ -136,6 +139,7 @@ private fun DestinationContent(
     assistantChatViewModel: AssistantChatViewModel,
     knowledgeViewModel: KnowledgeViewModel,
     documentViewModel: DocumentViewModel,
+    vaultViewModel: VaultViewModel,
     projectViewModel: ProjectViewModel,
     agentViewModel: AgentViewModel,
     automationViewModel: AutomationViewModel
@@ -150,6 +154,7 @@ private fun DestinationContent(
             memoryViewModel = memoryViewModel,
             knowledgeViewModel = knowledgeViewModel,
             documentViewModel = documentViewModel,
+            vaultViewModel = vaultViewModel,
             modifier = Modifier.fillMaxSize().padding(padding)
         )
 
@@ -246,6 +251,7 @@ private fun LibraryScreen(
     memoryViewModel: MemoryViewModel,
     knowledgeViewModel: KnowledgeViewModel,
     documentViewModel: DocumentViewModel,
+    vaultViewModel: VaultViewModel,
     modifier: Modifier = Modifier
 ) {
     var selectedSectionName by rememberSaveable {
@@ -281,6 +287,11 @@ private fun LibraryScreen(
 
                 LibrarySection.DOCUMENTS -> DocumentScreen(
                     viewModel = documentViewModel,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                LibrarySection.VAULT -> VaultScreen(
+                    viewModel = vaultViewModel,
                     modifier = Modifier.fillMaxSize()
                 )
             }

@@ -20,5 +20,6 @@ internal enum class IrminsulDestination(
 internal enum class LibrarySection(val label: String) {
     MEMORY("Memory"),
     KNOWLEDGE("Knowledge"),
-    DOCUMENTS("Documents")
+    DOCUMENTS("Documents"),
+    VAULT("Vault")
 }
