@@ -179,10 +179,22 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 11 — Graph-aware temporal retrieval
 
-**Status:** In progress in PR #61; CI and automated verification are pending. No device-level acceptance is claimed.
+**Status:** Complete. PR #61 merged to `main` as `78446b1024d9168e5261d643246a209b9b74180f`. Build Debug APK and CodeQL Advanced passed on the exact merged head `0e202a193d2ecb31de5b468e932f9c6da853248c`. No device-level acceptance is claimed.
 
 **Batch scope:** Extend the shared retriever from lexical entity matching to bounded one-hop graph retrieval. A matched entity can contribute its directed relationships and neighboring entity evidence. Entity, edge, and neighbor candidates are ranked together before the caller's result limit is applied. Relationship validity uses half-open interval overlap semantics, distinct from recorded time and capture time. Structured assistant context preserves relationship direction, type, status, source type, recorded time, validity start/end, and provenance.
 
 **Trust and privacy:** The existing encrypted relational knowledge repository remains canonical. Graph expansion does not traverse inferred, disputed, or superseded relationships by default; callers must explicitly opt into unverified evidence. Knowledge retrieval remains behind independent per-turn Assistant consent. No plaintext index, embedding provider, vector database, or graph database is introduced.
 
 **Acceptance:** Verify one-hop expansion and directed edge identity; interval overlap and boundary exclusion; inferred-edge opt-in; no-match short-circuiting; bounded entity/relationship scans and result count; shared coordinator filtering of interval evidence; assistant context preservation; Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL. Physical-device acceptance remains separate.
+
+## Milestone 12 — Encrypted document ingestion and Library
+
+**Status:** Implementation in progress on `feature/encrypted-document-ingestion`; CI and Android migration/instrumentation verification pending.
+
+**Batch scope:** Add a Documents section to Library. Users can select local plain-text and Markdown files through Android's Storage Access Framework. Imports enforce a 5 MiB source-file limit, strict UTF-8 decoding, a 500,000-character extraction ceiling, at most 500 passages, and 1,200 characters per passage with bounded overlap. Unsupported formats, invalid text, empty content, and oversized files are rejected instead of silently producing incomplete records. The app stores a local encrypted copy and source attribution metadata; it does not modify the original file. Users can list and delete imported documents.
+
+**Security and data integrity:** A dedicated Android Keystore AES-GCM key encrypts titles, MIME types, source URIs, and passage text. Room migration 5-to-6 adds an encrypted document table without rewriting prior records. The shared retrieval service exposes document passages as imported evidence with source IDs, titles, MIME types, and provenance. Assistant document sharing has an independent per-turn consent switch, reset after sending and when starting or opening a conversation. No document content is uploaded unless that separate consent is enabled and the selected provider's existing data-sharing authorization is valid. Delete removes the canonical encrypted row, so future retrieval cannot return its passages, and attempts to release the persisted source permission.
+
+**Format boundary:** This batch supports UTF-8 plain-text and Markdown only. PDF, office documents, images/OCR, web pages, background folder watching, and automatic cloud ingestion are not included. No vector database or plaintext search index is added.
+
+**Acceptance:** Verify strict decoding and size limits, passage segmentation/overlap, temporary byte-buffer clearing, AES-GCM confidentiality and tamper detection, encrypted Room persistence, search ranking/limits, deletion propagation, non-destructive 5-to-6 migration, Library navigation, Assistant consent isolation, Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL. Physical-device acceptance remains separate.
