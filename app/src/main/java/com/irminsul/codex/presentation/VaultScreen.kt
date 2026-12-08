@@ -74,6 +74,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                 }
             }
             Text(note.file.relativePath, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            NoteMetadata(state.selectedDocument)
             Text(
                 if (isEditing) "Editing the original Markdown file · Changes are checked against the version you opened"
                 else if (note.file.isWritable && state.vault?.isWritable == true) "Original Markdown · Select Edit note to make changes"
@@ -194,5 +195,33 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             },
             dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } }
         )
+    }
+}
+
+
+@Composable
+private fun NoteMetadata(document: com.irminsul.codex.domain.vault.VaultMarkdownDocument?) {
+    if (document == null) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(document.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        if (document.aliases.isNotEmpty()) {
+            Text("Aliases: " + document.aliases.joinToString(), style = MaterialTheme.typography.bodySmall)
+        }
+        if (document.tags.isNotEmpty()) {
+            Text("Tags: " + document.tags.joinToString { "#" + it }, style = MaterialTheme.typography.bodySmall)
+        }
+        if (document.headings.isNotEmpty()) {
+            Text("Sections: " + document.headings.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (document.links.isNotEmpty()) {
+            Text("Linked references", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            document.links.forEach { link ->
+                val prefix = if (link.isEmbed) "Embed" else "Link"
+                val suffix = link.heading?.let { "#" + it }.orEmpty()
+                Text(prefix + ": " + (link.label ?: link.target) + suffix,
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
