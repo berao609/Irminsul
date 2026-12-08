@@ -13,6 +13,8 @@ import com.irminsul.codex.domain.vault.VaultRepository
 import com.irminsul.codex.domain.vault.VaultSearchEngine
 import com.irminsul.codex.domain.vault.VaultNote
 import com.irminsul.codex.domain.vault.VaultMarkdownDocument
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.Instant
 
 /** Bounded, on-demand retrieval over the selected folder-backed Markdown vault. */
@@ -21,7 +23,7 @@ class VaultRetrievalProvider(
 ) : RetrievalProvider {
     override val source = RetrievalSource.VAULT
 
-    override suspend fun retrieve(query: RetrievalQuery): List<RetrievalEvidence> {
+    override suspend fun retrieve(query: RetrievalQuery): List<RetrievalEvidence> = withContext(Dispatchers.Default) {
         val location = repository.currentVault() ?: return emptyList()
         require(location.isAvailable) { "The selected vault is not available." }
         val candidates = repository.listMarkdownFiles().take(MAX_CANDIDATE_NOTES)
