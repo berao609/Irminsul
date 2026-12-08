@@ -59,9 +59,14 @@ def test_enrollment_fails_closed_without_correct_pairing_secret(tmp_path):
 
 
 def test_device_authentication_and_revocation(client):
+    source = client.post("/v1/event-sources", json={"name": "Dependent source"}).json()
     assert client.get("/v1/automations").status_code == 200
     assert client.delete("/v1/devices/me").status_code == 204
     assert client.get("/v1/automations").status_code == 401
+    source_event = client.post("/v1/events", headers={
+        "X-Event-Source-Token": source["access_token"]
+    }, json={"event_id": "after-device-revoke", "event_type": "project.completed", "data": {}})
+    assert source_event.status_code == 401
 
 
 def test_schedule_interval_must_be_at_least_fifteen_minutes(client):
@@ -441,4 +446,16 @@ def test_event_source_cannot_revoke_another_devices_source(client):
         "event_id": "still-valid", "event_type": "project.completed", "data": {}
     })
     assert accepted.status_code == 202
+
+
+
+def test_device_cannot_create_more_than_twenty_five_active_event_sources(client):
+    for index in range(25):
+        response = client.post("/v1/event-sources", json={"name": f"Source {index}"})
+        assert response.status_code == 201
+    rejected = client.post("/v1/event-sources", json={"name": "Source 26"})
+    assert rejected.status_code == 409
+    source = client.get("/v1/event-sources").json()[0]
+    assert client.delete(f"/v1/event-sources/{source['id']}").status_code == 204
+    assert client.post("/v1/event-sources", json={"name": "Replacement"}).status_code == 201
 
