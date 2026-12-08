@@ -35,6 +35,15 @@ interface AssistantConversationDao {
     @Query(
         """
         SELECT * FROM assistant_messages
+        ORDER BY createdAtEpochMillis DESC, sequence DESC, id ASC
+        LIMIT :limit
+        """
+    )
+    suspend fun getRecentMessages(limit: Int): List<AssistantMessageEntity>
+
+    @Query(
+        """
+        SELECT * FROM assistant_messages
         WHERE conversationId = :conversationId
         ORDER BY sequence ASC
         """
