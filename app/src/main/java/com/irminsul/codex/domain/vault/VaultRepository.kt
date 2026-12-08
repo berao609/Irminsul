@@ -13,7 +13,7 @@ interface VaultRepository {
     suspend fun readMarkdown(file: VaultFile, maxBytes: Long): VaultNote {
         require(maxBytes in 1..(2 * 1024 * 1024L)) { "The note read limit is invalid." }
         val note = readMarkdown(file)
-        require(note.content.toByteArray(Charsets.UTF_8).size.toLong() <= maxBytes) {
+        if (note.content.toByteArray(Charsets.UTF_8).size.toLong() > maxBytes) {
             throw VaultReadLimitException()
         }
         return note
