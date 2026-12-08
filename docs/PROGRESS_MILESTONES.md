@@ -179,7 +179,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 11 — Graph-aware temporal retrieval
 
-**Status:** CI-verified. PR #61 merged to `main` as `78446b1024d9168e5261d643246a209b9b74180f`. Build Debug APK and CodeQL Advanced passed on the exact PR head `0e202a193d2ecb31de5b468e932f9c6da853248c`. Physical-device acceptance remains separate.
+**Status:** Complete. PR #61 merged to `main` as `78446b1024d9168e5261d643246a209b9b74180f`. Build Debug APK and CodeQL Advanced passed on the exact merged head `0e202a193d2ecb31de5b468e932f9c6da853248c`. No device-level acceptance is claimed.
 
 **Batch scope:** Extend the shared retriever from lexical entity matching to bounded one-hop graph retrieval. A matched entity can contribute its directed relationships and neighboring entity evidence. Entity, edge, and neighbor candidates are ranked together before the caller's result limit is applied. Relationship validity uses half-open interval overlap semantics, distinct from recorded time and capture time. Structured assistant context preserves relationship direction, type, status, source type, recorded time, validity start/end, and provenance.
 
@@ -187,12 +187,25 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 **Acceptance:** Verify one-hop expansion and directed edge identity; interval overlap and boundary exclusion; inferred-edge opt-in; no-match short-circuiting; bounded entity/relationship scans and result count; shared coordinator filtering of interval evidence; assistant context preservation; Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL. Physical-device acceptance remains separate.
 
-## Milestone 12 — Consent-gated conversation retrieval
+## Milestone 12 — Encrypted document ingestion and Library
 
-**Status:** Implementation in progress on `feature/consent-gated-conversation-retrieval`; CI and automated verification pending.
+**Status:** Implementation in progress on `feature/encrypted-document-ingestion`; CI and Android migration/instrumentation verification pending.
 
-**Batch scope:** Add a dedicated lexical adapter over saved assistant conversations. The Room DAO reads only a bounded newest-message page (maximum 200); the repository decrypts that page using the existing conversation cipher and validates indexed timestamps against authenticated payload metadata. Retrieval includes only completed user and assistant messages. Tool-activity summaries, pending turns, and failed turns are excluded. User-authored messages are represented as user-confirmed source evidence; assistant-generated responses remain inferred and are excluded by the shared retrieval coordinator unless unverified evidence is explicitly requested.
+**Batch scope:** Add a Documents section to Library. Users can select local plain-text and Markdown files through Android's Storage Access Framework. Imports enforce a 5 MiB source-file limit, strict UTF-8 decoding, a 250,000-character extraction ceiling, at most 250 passages, and 1,200 characters per passage with bounded overlap. Unsupported formats, invalid text, empty content, and oversized files are rejected instead of silently producing incomplete records. The app stores a local encrypted copy and source attribution metadata; it does not modify the original file. Users can list and delete imported documents.
 
-**Consent and privacy:** Conversation history has an independent per-turn sharing control, separate from Memory, Knowledge, and Projects/Tasks. No conversation repository read occurs when this consent is off. The consent resets after sending and when starting or opening another conversation. The adapter uses the existing encrypted Room store; no plaintext index, new persistence table, embedding store, or external sync is introduced. Context preserves conversation/message identifiers, role, timestamps, and provenance while bounding excerpts.
+**Security and data integrity:** A dedicated Android Keystore AES-GCM key encrypts titles, MIME types, source URIs, and passage text. Room migration 5-to-6 adds an encrypted document table without rewriting prior records. The shared retrieval service exposes document passages as imported evidence with source IDs, titles, MIME types, and provenance. Assistant document sharing has an independent per-turn consent switch, reset after sending and when starting or opening a conversation. No document content is uploaded unless that separate consent is enabled and the selected provider's existing data-sharing authorization is valid. Delete removes the canonical encrypted row, so future retrieval cannot return its passages, and attempts to release the persisted source permission.
 
-**Acceptance:** Verify the bounded DAO query and repository decryption window; reject over-limit scans; exclude tool activity, pending and failed messages; verify user/assistant evidence-state separation and default exclusion of inferred assistant responses; verify no reads without consent and context inclusion with consent; verify ViewModel consent reset; run Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL. Physical-device acceptance remains separate.
+**Format boundary:** This batch supports UTF-8 plain-text and Markdown only. PDF, office documents, images/OCR, web pages, background folder watching, and automatic cloud ingestion are not included. No vector database or plaintext search index is added.
+
+**Acceptance:** Verify strict decoding and size limits, passage segmentation/overlap, temporary byte-buffer clearing, AES-GCM confidentiality and tamper detection, encrypted Room persistence, search ranking/limits, deletion propagation, non-destructive 5-to-6 migration, Library navigation, Assistant consent isolation, Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL. Physical-device acceptance remains separate.
+
+
+## Milestone 13 — Consent-gated conversation retrieval
+
+**Status:** Integrated with Milestone 12 on `feature/encrypted-document-ingestion`; CI verification pending.
+
+**Batch scope:** Restore bounded lexical retrieval over the canonical encrypted conversation store alongside document retrieval. The adapter scans at most 200 newest eligible messages and retains conversation/message identity, role, timestamps, and provenance. Tool activity, pending turns, and failed turns are excluded. User-authored messages are user-confirmed evidence; assistant-generated responses remain inferred and are excluded by the shared retrieval coordinator by default.
+
+**Consent and privacy:** Conversation history and imported documents each have independent per-turn Assistant sharing controls. Neither control enables the other. Both reset after sending and when starting or opening another conversation. No conversation read occurs without its own consent. Retrieved context is bounded and retains evidence state and provenance.
+
+**Acceptance:** Verify both controls independently, ensure no repository reads without consent, preserve user/assistant trust-state separation, verify default exclusion of inferred assistant responses, confirm bounded encrypted-store reads and tool/incomplete-message exclusion, and pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL. Physical-device acceptance remains separate.

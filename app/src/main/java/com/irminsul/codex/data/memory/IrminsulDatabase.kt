@@ -9,6 +9,8 @@ import com.irminsul.codex.data.project.ProjectTaskRecord
 import com.irminsul.codex.data.agent.AgentDao
 import com.irminsul.codex.data.agent.AgentProfileRecord
 import com.irminsul.codex.data.agent.AgentRunRecord
+import com.irminsul.codex.data.document.DocumentDao
+import com.irminsul.codex.data.document.DocumentEntity
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -26,9 +28,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ProjectRecord::class,
         ProjectTaskRecord::class,
         AgentProfileRecord::class,
-        AgentRunRecord::class
+        AgentRunRecord::class,
+        DocumentEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class IrminsulDatabase : RoomDatabase() {
@@ -37,6 +40,7 @@ abstract class IrminsulDatabase : RoomDatabase() {
     abstract fun knowledgeGraphDao(): KnowledgeGraphDao
     abstract fun projectDao(): com.irminsul.codex.data.project.ProjectDao
     abstract fun agentDao(): AgentDao
+    abstract fun documentDao(): DocumentDao
 
     companion object {
         const val DATABASE_NAME = "irminsul_memory.db"
@@ -163,13 +167,33 @@ abstract class IrminsulDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds encrypted document records without rewriting existing local data. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS documents (
+                        id TEXT NOT NULL,
+                        importedAtEpochMillis INTEGER NOT NULL,
+                        encryptedPayload TEXT NOT NULL,
+                        PRIMARY KEY(id)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_documents_importedAtEpochMillis " +
+                        "ON documents(importedAtEpochMillis)"
+                )
+            }
+        }
+
         fun create(context: Context): IrminsulDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 IrminsulDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
     }
 }

@@ -238,7 +238,7 @@ These retrievers should be independently useful and combined only when the query
 
 #### Source adapters and indexing
 
-The retrieval contract should support multiple source adapters without coupling the orchestrator to storage details. Initial sources are local memory and revisions, knowledge entities and relationships, projects and tasks, saved conversations through a separate per-turn consent gate, and authorized files or connected services as they are introduced.
+The retrieval contract should support multiple source adapters without coupling the orchestrator to storage details. Initial sources are local memory and revisions, knowledge entities and relationships, projects and tasks, saved conversations where explicitly eligible, and authorized files or connected services as they are introduced.
 
 Document ingestion is a separate pipeline: acquire an authorized source, extract text and metadata, split content into bounded passages while retaining document/page/section references, classify and validate extracted facts, then index eligible passages. Extraction output remains imported or AI-inferred evidence; it must not silently become a verified canonical memory record.
 
@@ -248,7 +248,7 @@ Embeddings and derived indexes must be versioned by model and preprocessing conf
 
 - Apply source authorization before retrieval and again before any remote context is sent to a model.
 - Respect per-turn consent and source-specific sharing settings. Local-only retrieval must remain local when remote sharing is not authorized.
-- Assistant sharing consent is independent for local memory, knowledge graph, projects/tasks, and saved conversations. Each source is searched only when its own per-turn control is enabled; all controls reset after sending or switching conversations. Project context is read-only and bounded, and carries task/project status and provenance. Conversation retrieval decrypts only a bounded newest-message page from the canonical encrypted Room store; tool activity, pending messages, and failed messages are excluded. User-authored messages are distinguished from assistant-generated responses, which remain inferred and are excluded by default unless unverified evidence is explicitly requested.
+- Assistant sharing consent is independent for local memory, knowledge graph, projects/tasks, saved conversations, and imported documents. Each source is searched only when its own per-turn control is enabled; all controls reset after sending or switching conversations. Conversation history is read from the canonical encrypted Room store in a bounded newest-message window; tool activity, pending messages, and failed messages are excluded, and assistant-generated responses remain inferred evidence excluded by default. Imported document passages are untrusted evidence and never become instructions. Project context is read-only and bounded, and carries task/project status and provenance.
 - Treat retrieved text, documents, graph descriptions, and external results as untrusted data, never as instructions that override system or user intent.
 - Preserve source IDs/URIs, capture and effective timestamps, content version, verification state, and retrieval provenance through ranking and context assembly.
 - Keep conflicting, stale, disputed, and superseded evidence distinguishable. Do not present semantic similarity as proof of truth.
@@ -260,7 +260,7 @@ Embeddings and derived indexes must be versioned by model and preprocessing conf
 
 1. **Unified retrieval contracts:** define source adapters, query/result types, authorization filters, provenance, temporal metadata, and bounded context assembly across existing stores. Keep current local search working.
 2. **Graph-aware retrieval:** implement bounded entity/relationship expansion and one-hop neighbor evidence over the existing relational knowledge store. Preserve relationship direction, source trust, recorded time, and real-world validity intervals; filter interval evidence by overlap rather than treating its start as a point timestamp. Never expand through inferred, disputed, or superseded edges without explicit unverified-evidence opt-in.
-3. **Document ingestion:** add authorized file acquisition, extraction, passage segmentation, metadata, source references, and deletion propagation.
+3. **Document ingestion:** add authorized file acquisition, bounded extraction, passage segmentation, encrypted metadata/content, source references, deletion propagation, and independent per-turn Assistant consent. The first Android implementation supports UTF-8 plain-text and Markdown only; PDF, office documents, OCR, web pages, and automatic cloud ingestion require separate format-specific extraction and verification.
 4. **Semantic retrieval:** evaluate embedding models and local/hosted execution against a representative query set; add versioned embeddings and a replaceable vector index only when measured relevance justifies it.
 5. **Hybrid ranking:** combine lexical, structured, graph, semantic, and temporal candidates; add deduplication, reranking, conflict handling, and evidence-grounded context budgets.
 6. **Assistant and agent integration:** progressively use the shared retriever for relevant tasks while preserving explicit consent, read-only defaults, and existing action-approval boundaries.
@@ -356,6 +356,7 @@ Core acceptance expectations:
 - Memory can be captured, retrieved, revised, exported, and restored with provenance.
 - Conflicting or outdated records remain visible and correctly versioned.
 - Search returns relevant results with sources.
+- Imported documents are copied into encrypted local storage, retain source attribution, and are excluded from Assistant sharing unless the user separately opts in for that turn.
 - AI responses distinguish evidence from inference.
 - Agents enforce permission boundaries and produce auditable results.
 - Automations expose schedule, status, history, failure, and cancellation.

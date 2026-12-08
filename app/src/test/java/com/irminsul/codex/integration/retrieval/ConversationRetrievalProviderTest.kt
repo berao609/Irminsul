@@ -28,9 +28,7 @@ class ConversationRetrievalProviderTest {
                     "Unrelated note about gardening.", 300)
             )
         )
-        val provider = ConversationRetrievalProvider(repository)
-
-        val results = provider.retrieve(query(limit = 5))
+        val results = ConversationRetrievalProvider(repository).retrieve(query(limit = 5))
 
         assertEquals(ConversationRetrievalProvider.MAX_SCAN_LIMIT, repository.lastLimit)
         assertEquals(2, results.size)

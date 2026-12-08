@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -202,6 +203,33 @@ fun AssistantScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .toggleable(
+                    value = state.includeRelevantDocuments,
+                    enabled = !state.isSending,
+                    role = Role.Checkbox,
+                    onValueChange = viewModel::setIncludeRelevantDocuments
+                )
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(
+                checked = state.includeRelevantDocuments,
+                onCheckedChange = null,
+                enabled = !state.isSending
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Allow imported document access for this turn", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Shares up to five relevant passages from your encrypted Library documents with your selected provider for this turn only. This is separate from memory, knowledge, project, and conversation-history access.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(
                     value = state.includeRelevantConversations,
                     enabled = !state.isSending,
                     role = Role.Checkbox,
@@ -249,7 +277,7 @@ fun AssistantScreen(
             }
         } else {
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("assistant-message-list"),
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
             ) {

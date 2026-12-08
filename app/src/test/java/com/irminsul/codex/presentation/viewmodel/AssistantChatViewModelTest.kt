@@ -90,6 +90,21 @@ class AssistantChatViewModelTest {
     }
 
     @Test
+    fun documentConsentIsPassedSeparatelyAndResetAfterTheTurn() = runTest(dispatcher) {
+        viewModel.setIncludeRelevantDocuments(true)
+        viewModel.updateDraft("Find the project notes in my documents")
+        viewModel.send()
+        advanceUntilIdle()
+
+        assertTrue(service.lastIncludeDocuments)
+        assertFalse(service.lastIncludeMemory)
+        assertFalse(service.lastIncludeKnowledge)
+        assertFalse(service.lastIncludeProjects)
+        assertFalse(viewModel.uiState.value.includeRelevantDocuments)
+        assertFalse(viewModel.uiState.value.includeRelevantConversations)
+    }
+
+    @Test
     fun conversationConsentIsPassedSeparatelyAndResetAfterTheTurn() = runTest(dispatcher) {
         viewModel.setIncludeRelevantConversations(true)
         viewModel.updateDraft("Find the earlier architecture discussion")
@@ -100,6 +115,7 @@ class AssistantChatViewModelTest {
         assertFalse(service.lastIncludeMemory)
         assertFalse(service.lastIncludeKnowledge)
         assertFalse(service.lastIncludeProjects)
+        assertFalse(service.lastIncludeDocuments)
         assertFalse(viewModel.uiState.value.includeRelevantConversations)
     }
 
@@ -108,6 +124,7 @@ class AssistantChatViewModelTest {
         viewModel.setIncludeRelevantLocalMemory(true)
         viewModel.setIncludeRelevantKnowledge(true)
         viewModel.setIncludeRelevantProjects(true)
+        viewModel.setIncludeRelevantDocuments(true)
         viewModel.setIncludeRelevantConversations(true)
 
         viewModel.startNewConversation()
@@ -115,6 +132,7 @@ class AssistantChatViewModelTest {
         assertFalse(viewModel.uiState.value.includeRelevantLocalMemory)
         assertFalse(viewModel.uiState.value.includeRelevantKnowledge)
         assertFalse(viewModel.uiState.value.includeRelevantProjects)
+        assertFalse(viewModel.uiState.value.includeRelevantDocuments)
     }
 
     @Test
@@ -246,6 +264,7 @@ class AssistantChatViewModelTest {
         var lastIncludeMemory: Boolean = false
         var lastIncludeKnowledge: Boolean = false
         var lastIncludeProjects: Boolean = false
+        var lastIncludeDocuments: Boolean = false
         var lastIncludeConversations: Boolean = false
         var result: AssistantConversationResult = AssistantConversationResult.Success(
             listOf(AssistantConversationMessage.Assistant("Hello. How can I help?"))
@@ -259,6 +278,7 @@ class AssistantChatViewModelTest {
             includeRelevantLocalMemory: Boolean,
             includeRelevantKnowledge: Boolean,
             includeRelevantProjects: Boolean,
+            includeRelevantDocuments: Boolean,
             includeRelevantConversations: Boolean,
             confirmationProvider: suspend (
                 call: AssistantToolCall,
@@ -269,7 +289,31 @@ class AssistantChatViewModelTest {
             lastIncludeMemory = includeRelevantLocalMemory
             lastIncludeKnowledge = includeRelevantKnowledge
             lastIncludeProjects = includeRelevantProjects
+            lastIncludeDocuments = includeRelevantDocuments
             lastIncludeConversations = includeRelevantConversations
+            val call = confirmationCall
+            if (call != null) {
+                lastConfirmation = confirmationProvider(call, requireNotNull(confirmationPreview))
+            }
+            return result
+        }
+
+        override suspend fun sendWithConfirmation(
+            messages: List<AssistantConversationMessage>,
+            includeRelevantLocalMemory: Boolean,
+            includeRelevantKnowledge: Boolean,
+            includeRelevantProjects: Boolean,
+            includeRelevantDocuments: Boolean,
+            confirmationProvider: suspend (
+                call: AssistantToolCall,
+                preview: AssistantToolDispatchResult
+            ) -> AssistantToolConfirmation
+        ): AssistantConversationResult {
+            lastMessages = messages
+            lastIncludeMemory = includeRelevantLocalMemory
+            lastIncludeKnowledge = includeRelevantKnowledge
+            lastIncludeProjects = includeRelevantProjects
+            lastIncludeDocuments = includeRelevantDocuments
             val call = confirmationCall
             if (call != null) {
                 lastConfirmation = confirmationProvider(call, requireNotNull(confirmationPreview))

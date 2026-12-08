@@ -1,0 +1,77 @@
+package com.irminsul.codex.integration.security
+
+import android.content.Context
+import android.util.Base64
+import androidx.test.core.app.ApplicationProvider
+import com.irminsul.codex.domain.document.DocumentPassage
+import com.irminsul.codex.domain.document.DocumentRecord
+import java.security.GeneralSecurityException
+import java.security.KeyStore
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Before
+import org.junit.Test
+
+class DocumentCipherTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private lateinit var cipher: DocumentCipher
+
+    @Before
+    fun setUp() {
+        cipher = DocumentCipher(context)
+    }
+
+    @After
+    fun tearDown() {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (keyStore.containsAlias(DocumentCipher.KEY_ALIAS)) {
+            keyStore.deleteEntry(DocumentCipher.KEY_ALIAS)
+        }
+    }
+
+    @Test
+    fun encryptsDocumentTextAndSourceMetadataAndRestoresIt() {
+        val document = sampleDocument()
+        val encrypted = cipher.encrypt(document)
+
+        assertFalse(encrypted.contains(document.title))
+        assertFalse(encrypted.contains(document.passages.single().text))
+        assertFalse(encrypted.contains(document.sourceUri))
+        assertEquals(document, cipher.decrypt(document.id, document.importedAtEpochMillis, encrypted))
+    }
+
+    @Test
+    fun authenticatedPayloadCannotBeMovedToAnotherDocumentId() {
+        val document = sampleDocument()
+        val encrypted = cipher.encrypt(document)
+
+        assertThrows(GeneralSecurityException::class.java) {
+            cipher.decrypt("another-document", document.importedAtEpochMillis, encrypted)
+        }
+    }
+
+    @Test
+    fun modifiedCiphertextFailsAuthentication() {
+        val document = sampleDocument()
+        val encrypted = cipher.encrypt(document)
+        val payload = Base64.decode(encrypted.removePrefix("v1:"), Base64.NO_WRAP)
+        payload[payload.lastIndex] = (payload.last().toInt() xor 1).toByte()
+        val tampered = "v1:" + Base64.encodeToString(payload, Base64.NO_WRAP)
+
+        assertThrows(GeneralSecurityException::class.java) {
+            cipher.decrypt(document.id, document.importedAtEpochMillis, tampered)
+        }
+    }
+
+    private fun sampleDocument() = DocumentRecord(
+        id = "document-cipher-test",
+        title = "private-notes.md",
+        mediaType = "text/markdown",
+        sourceUri = "content://private-provider/document/secret",
+        importedAtEpochMillis = 100,
+        originalByteCount = 80,
+        passages = listOf(DocumentPassage(0, "Sensitive imported document content"))
+    )
+}

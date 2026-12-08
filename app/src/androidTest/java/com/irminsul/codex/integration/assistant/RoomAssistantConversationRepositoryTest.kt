@@ -12,8 +12,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
 import java.util.UUID
@@ -283,7 +283,8 @@ class RoomAssistantConversationRepositoryTest {
                 IrminsulDatabase.MIGRATION_1_2,
                 IrminsulDatabase.MIGRATION_2_3,
                 IrminsulDatabase.MIGRATION_3_4,
-                IrminsulDatabase.MIGRATION_4_5
+                IrminsulDatabase.MIGRATION_4_5,
+                IrminsulDatabase.MIGRATION_5_6
             )
             .build()
         try {

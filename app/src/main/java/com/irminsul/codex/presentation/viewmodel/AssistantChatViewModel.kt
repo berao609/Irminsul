@@ -31,6 +31,7 @@ data class AssistantChatUiState(
     val includeRelevantLocalMemory: Boolean = false,
     val includeRelevantKnowledge: Boolean = false,
     val includeRelevantProjects: Boolean = false,
+    val includeRelevantDocuments: Boolean = false,
     val includeRelevantConversations: Boolean = false,
     val isSending: Boolean = false,
     val error: String? = null,
@@ -83,6 +84,10 @@ class AssistantChatViewModel(
         _uiState.update { it.copy(includeRelevantProjects = enabled) }
     }
 
+    fun setIncludeRelevantDocuments(enabled: Boolean) {
+        _uiState.update { it.copy(includeRelevantDocuments = enabled) }
+    }
+
     fun setIncludeRelevantConversations(enabled: Boolean) {
         _uiState.update { it.copy(includeRelevantConversations = enabled) }
     }
@@ -113,6 +118,7 @@ class AssistantChatViewModel(
                 includeRelevantLocalMemory = false,
                 includeRelevantKnowledge = false,
                 includeRelevantProjects = false,
+                includeRelevantDocuments = false,
                 includeRelevantConversations = false,
                 error = null,
                 conversationId = null
@@ -153,7 +159,7 @@ class AssistantChatViewModel(
                         includeRelevantLocalMemory = false,
                         includeRelevantKnowledge = false,
                         includeRelevantProjects = false,
-                        includeRelevantConversations = false,
+                        includeRelevantDocuments = false,
                         draft = "",
                         error = null
                     )
@@ -203,6 +209,7 @@ class AssistantChatViewModel(
                 includeRelevantLocalMemory = false,
                 includeRelevantKnowledge = false,
                 includeRelevantProjects = false,
+                includeRelevantDocuments = false,
                 includeRelevantConversations = false,
                 isSending = true,
                 error = null
@@ -236,6 +243,7 @@ class AssistantChatViewModel(
                     current.includeRelevantLocalMemory,
                     current.includeRelevantKnowledge,
                     current.includeRelevantProjects,
+                    current.includeRelevantDocuments,
                     current.includeRelevantConversations,
                     ::awaitToolConfirmation
                 )) {

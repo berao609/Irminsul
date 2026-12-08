@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
 import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
+import com.irminsul.codex.presentation.viewmodel.DocumentViewModel
 import com.irminsul.codex.presentation.viewmodel.KnowledgeViewModel
 import com.irminsul.codex.presentation.viewmodel.ProjectViewModel
 import com.irminsul.codex.presentation.viewmodel.AgentViewModel
@@ -49,6 +50,7 @@ fun IrminsulScreen(
     memoryViewModel: MemoryViewModel,
     assistantChatViewModel: AssistantChatViewModel,
     knowledgeViewModel: KnowledgeViewModel,
+    documentViewModel: DocumentViewModel,
     projectViewModel: ProjectViewModel,
     agentViewModel: AgentViewModel,
     automationViewModel: AutomationViewModel
@@ -114,6 +116,7 @@ fun IrminsulScreen(
                     memoryViewModel = memoryViewModel,
                     assistantChatViewModel = assistantChatViewModel,
                     knowledgeViewModel = knowledgeViewModel,
+                    documentViewModel = documentViewModel,
                     projectViewModel = projectViewModel,
                     agentViewModel = agentViewModel,
                     automationViewModel = automationViewModel
@@ -132,6 +135,7 @@ private fun DestinationContent(
     memoryViewModel: MemoryViewModel,
     assistantChatViewModel: AssistantChatViewModel,
     knowledgeViewModel: KnowledgeViewModel,
+    documentViewModel: DocumentViewModel,
     projectViewModel: ProjectViewModel,
     agentViewModel: AgentViewModel,
     automationViewModel: AutomationViewModel
@@ -145,6 +149,7 @@ private fun DestinationContent(
         IrminsulDestination.LIBRARY -> LibraryScreen(
             memoryViewModel = memoryViewModel,
             knowledgeViewModel = knowledgeViewModel,
+            documentViewModel = documentViewModel,
             modifier = Modifier.fillMaxSize().padding(padding)
         )
 
@@ -240,6 +245,7 @@ private fun DestinationContent(
 private fun LibraryScreen(
     memoryViewModel: MemoryViewModel,
     knowledgeViewModel: KnowledgeViewModel,
+    documentViewModel: DocumentViewModel,
     modifier: Modifier = Modifier
 ) {
     var selectedSectionName by rememberSaveable {
@@ -270,6 +276,11 @@ private fun LibraryScreen(
 
                 LibrarySection.KNOWLEDGE -> KnowledgeScreen(
                     viewModel = knowledgeViewModel,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                LibrarySection.DOCUMENTS -> DocumentScreen(
+                    viewModel = documentViewModel,
                     modifier = Modifier.fillMaxSize()
                 )
             }
