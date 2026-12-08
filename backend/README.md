@@ -6,7 +6,7 @@ This is the first hybrid-operations service: a self-hostable control plane for i
 
 - The service owns schedules and durable run state. The Android phone is not an always-on scheduler.
 - Interval schedules have a minimum cadence of 15 minutes. A scheduler pass enqueues at most one catch-up run per due schedule, avoiding a burst after downtime.
-- Event triggers match an exact lowercase event type and optional exact typed scalar fields. Event ingestion is device-authenticated and idempotent by caller-supplied event ID; each accepted event is evaluated once.
+- Event triggers match an exact lowercase event type and optional exact typed scalar fields. Event ingestion is authenticated with a paired device bearer token and idempotent by caller-supplied event ID; each accepted event is evaluated once. Do not distribute a device token to third-party event sources; dedicated event-source credentials and integrations are not implemented.
 - Event payloads are limited to 8 KiB, 32 flat scalar fields, and bounded field/string sizes. Trigger match criteria and prompts are encrypted at rest. Matching events create durable `event` runs whose event context is explicitly labelled untrusted data.
 - Trigger CRUD is available at `/v1/event-triggers`; authenticated event ingestion is `POST /v1/events`. Deleting a trigger cancels its queued, retry-waiting, and approval-waiting runs while preserving run history. Event receipts are retained to prevent replay; no event receipt cleanup policy is implemented yet.
 - Workers claim runs with short-lived leases and heartbeat during long work. Expired leases return to a bounded retry policy.

@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.agent.AgentProfile
 import com.irminsul.codex.domain.automation.RemoteAutomation
 import com.irminsul.codex.domain.automation.RemoteAutomationRun
+import com.irminsul.codex.domain.automation.RemoteEventTrigger
 import com.irminsul.codex.presentation.viewmodel.AutomationViewModel
 import java.text.DateFormat
 import java.util.Date
@@ -51,6 +52,13 @@ fun AutomationWorkspaceSection(
     var agentMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<RemoteAutomation?>(null) }
     var editing by remember { mutableStateOf<RemoteAutomation?>(null) }
+    var eventName by rememberSaveable { mutableStateOf("") }
+    var eventType by rememberSaveable { mutableStateOf("project.completed") }
+    var eventMatchFields by rememberSaveable { mutableStateOf("{}") }
+    var eventTask by rememberSaveable { mutableStateOf("") }
+    var eventConsent by rememberSaveable { mutableStateOf(false) }
+    var deletingTrigger by remember { mutableStateOf<RemoteEventTrigger?>(null) }
+    var editingTrigger by remember { mutableStateOf<RemoteEventTrigger?>(null) }
     var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.connection.paired) {
@@ -65,6 +73,15 @@ fun AutomationWorkspaceSection(
             }
             "Schedule updated on the automation service." -> editing = null
             "Schedule deleted." -> deleting = null
+            "Event trigger created on the automation service." -> {
+                eventName = ""
+                eventType = "project.completed"
+                eventMatchFields = "{}"
+                eventTask = ""
+                eventConsent = false
+            }
+            "Event trigger updated on the automation service." -> editingTrigger = null
+            "Event trigger deleted." -> deletingTrigger = null
             "Automation service disconnected from this device." -> confirmDisconnect = false
         }
     }
@@ -158,6 +175,59 @@ fun AutomationWorkspaceSection(
                 }
             }
 
+            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                    Text("Create an event trigger", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Run a task when a paired device sends a matching event. No project, task, or external event source is connected automatically yet. Do not share this device's bearer token with third-party sources; dedicated source credentials are not implemented.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(eventName, { eventName = it.take(80) }, modifier = Modifier.fillMaxWidth(), label = { Text("Trigger name") }, singleLine = true)
+                    OutlinedTextField(eventType, { eventType = it.take(80) }, modifier = Modifier.fillMaxWidth(), label = { Text("Event type") }, singleLine = true)
+                    OutlinedTextField(
+                        eventMatchFields, { eventMatchFields = it.take(2048) },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("Exact match fields (JSON object)") },
+                        supportingText = { Text("Example: {\"status\":\"completed\"} · Use {} to match every event of this type.") },
+                        minLines = 2
+                    )
+                    OutlinedTextField(eventTask, { eventTask = it.take(AgentProfile.MAX_INSTRUCTION_CHARS) }, modifier = Modifier.fillMaxWidth(), label = { Text("Task when event matches") }, minLines = 3)
+                    Text(
+                        "Matching event data is included with this task and forwarded to the configured AI provider when a run executes. Event payloads are treated as untrusted context.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked = eventConsent, onCheckedChange = { eventConsent = it }, enabled = !state.isSaving)
+                        Text("I consent to forwarding matching event data and this task to the configured provider.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Button(
+                        onClick = {
+                            selectedAgent?.let {
+                                viewModel.createEventTrigger(it, eventName, eventType, eventMatchFields, eventTask, eventConsent)
+                            }
+                        },
+                        enabled = !state.isSaving && selectedAgent != null && eventName.isNotBlank() &&
+                            eventTask.isNotBlank() && eventType.matches(Regex("[a-z][a-z0-9_.-]{0,79}")) && eventConsent
+                    ) { Text("Create event trigger") }
+                }
+            }
+
+            Text("Event triggers", style = MaterialTheme.typography.titleMedium)
+            if (state.eventTriggers.isEmpty()) {
+                Text("No event triggers configured.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                state.eventTriggers.forEach { trigger ->
+                    EventTriggerCard(
+                        item = trigger,
+                        enabled = !state.isSaving,
+                        onToggle = { viewModel.setEventTriggerEnabled(trigger, !trigger.enabled) },
+                        onEdit = { editingTrigger = trigger },
+                        onDelete = { deletingTrigger = trigger }
+                    )
+                }
+            }
+
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Schedules", style = MaterialTheme.typography.titleMedium)
                 TextButton(onClick = viewModel::refresh, enabled = !state.isLoading && !state.isSaving) { Text("Refresh") }
@@ -207,6 +277,29 @@ fun AutomationWorkspaceSection(
         )
     }
 
+    editingTrigger?.let { item ->
+        EventTriggerEditDialog(
+            item = item,
+            enabled = !state.isSaving,
+            onDismiss = { editingTrigger = null },
+            onSave = { updated -> viewModel.updateEventTrigger(updated) }
+        )
+    }
+
+    deletingTrigger?.let { item ->
+        AlertDialog(
+            onDismissRequest = { deletingTrigger = null },
+            title = { Text("Delete event trigger?") },
+            text = { Text("Delete “${item.name}”? Pending runs created by this trigger will be cancelled; existing run history will remain.") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.deleteEventTrigger(item) }, enabled = !state.isSaving) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { deletingTrigger = null }) { Text("Keep") } }
+        )
+    }
+
     if (confirmDisconnect) {
         AlertDialog(
             onDismissRequest = { confirmDisconnect = false },
@@ -234,6 +327,77 @@ fun AutomationWorkspaceSection(
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Keep") } }
         )
     }
+}
+
+@Composable
+private fun EventTriggerCard(
+    item: RemoteEventTrigger,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(item.name, style = MaterialTheme.typography.titleMedium)
+                Text(if (item.enabled) "Active" else "Paused", color = if (item.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("When: ${item.eventType}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Exact fields: ${item.matchFields}", style = MaterialTheme.typography.bodySmall)
+            Text(item.prompt, style = MaterialTheme.typography.bodySmall, maxLines = 3)
+            Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                TextButton(onClick = onEdit, enabled = enabled) { Text("Edit") }
+                TextButton(onClick = onToggle, enabled = enabled) { Text(if (item.enabled) "Pause" else "Enable") }
+                TextButton(onClick = onDelete, enabled = enabled) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventTriggerEditDialog(
+    item: RemoteEventTrigger,
+    enabled: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (RemoteEventTrigger) -> Unit
+) {
+    var name by rememberSaveable(item.id) { mutableStateOf(item.name) }
+    var eventType by rememberSaveable(item.id) { mutableStateOf(item.eventType) }
+    var matchFields by rememberSaveable(item.id) { mutableStateOf(org.json.JSONObject().apply { item.matchFields.forEach { (key, value) -> put(key, value ?: org.json.JSONObject.NULL) } }.toString()) }
+    var prompt by remember(item.id) { mutableStateOf(item.prompt) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit event trigger") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                OutlinedTextField(name, { name = it.take(80) }, label = { Text("Trigger name") }, singleLine = true)
+                OutlinedTextField(eventType, { eventType = it.take(80) }, label = { Text("Event type") }, singleLine = true)
+                OutlinedTextField(matchFields, { matchFields = it.take(2048) }, label = { Text("Exact match fields (JSON object)") }, minLines = 2)
+                OutlinedTextField(prompt, { prompt = it.take(8_000) }, label = { Text("Complete task prompt") }, minLines = 5)
+                Text("Event payload is forwarded as untrusted context when the trigger runs.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val fields = runCatching {
+                        val json = org.json.JSONObject(matchFields)
+                        require(json.length() <= 20)
+                        json.keys().asSequence().associateWith { key ->
+                            val value = json.get(key)
+                            require(value === org.json.JSONObject.NULL || value is String || value is Number || value is Boolean)
+                            if (value === org.json.JSONObject.NULL) null else value
+                        }
+                    }.getOrNull()
+                    if (fields != null) onSave(item.copy(name = name.trim(), eventType = eventType.trim(), matchFields = fields, prompt = prompt.trim()))
+                },
+                enabled = enabled && name.isNotBlank() && prompt.isNotBlank() &&
+                    eventType.matches(Regex("[a-z][a-z0-9_.-]{0,79}")) && prompt.length <= 8_000
+            ) { Text("Save changes") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable
