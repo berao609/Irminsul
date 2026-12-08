@@ -282,9 +282,9 @@ class AutomationServiceRepository(
     }
     private fun errorMessage(code: Int) = when (code) {
         401 -> "The service rejected authorization. Check the pairing token or pair this device again."
-        404 -> "The requested automation was not found."
+        404 -> "The requested automation resource was not found."
         409 -> "The run changed state on the server. Refresh and try again."
-        422 -> "The service rejected the request. Check the schedule details."
+        422 -> "The service rejected the request. Check the submitted details."
         in 500..599 -> "The automation service is temporarily unavailable."
         else -> "The automation service returned HTTP " + code + "."
     }
