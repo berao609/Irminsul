@@ -479,26 +479,44 @@ class KnowledgeGraphReferenceResolverTest {
             status = MemoryStatus.ACCEPTED
         )
         val memoryRepository = FakeMemoryRepository(memory)
-        val references = listOf(
-            com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(KnowledgeSourceFamily.MEMORY, "memory-current", "1"),
-            com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(KnowledgeSourceFamily.MEMORY, "memory-current", "stale-revision"),
-            com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(KnowledgeSourceFamily.MEMORY, "memory-deleted", "1")
+        val confirmedProvenance = KnowledgeProvenance(
+            sourceType = KnowledgeSourceType.USER_CONFIRMED,
+            capturedAtEpochMillis = 100
         )
-        val graphEntity = KnowledgeEntity(
-            id = "graph-seed",
-            type = com.irminsul.codex.domain.knowledge.KnowledgeEntityType.CONCEPT,
-            name = "Encrypted graph architecture",
-            description = "A synthetic graph seed for end-to-end retrieval.",
-            createdAtEpochMillis = 100,
-            updatedAtEpochMillis = 200,
-            provenance = KnowledgeProvenance(
-                sourceType = KnowledgeSourceType.USER_CONFIRMED,
-                capturedAtEpochMillis = 100
-            ),
-            sourceReferences = references
+        fun graphEntity(id: String, reference: com.irminsul.codex.domain.knowledge.KnowledgeSourceReference) =
+            KnowledgeEntity(
+                id = id,
+                type = com.irminsul.codex.domain.knowledge.KnowledgeEntityType.CONCEPT,
+                name = "Encrypted graph architecture",
+                description = "A synthetic graph seed for end-to-end retrieval.",
+                createdAtEpochMillis = 100,
+                updatedAtEpochMillis = 200,
+                provenance = confirmedProvenance,
+                sourceReferences = listOf(reference)
+            )
+        val graphEntity = graphEntity(
+            "graph-seed",
+            com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+                KnowledgeSourceFamily.MEMORY, "memory-current", "1"
+            )
+        )
+        // A KnowledgeEntity cannot contain two references to the same canonical
+        // source record. Model stale and deleted links as separate graph entities.
+        val staleGraphEntity = graphEntity(
+            "graph-stale",
+            com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+                KnowledgeSourceFamily.MEMORY, "memory-current", "stale-revision"
+            )
+        )
+        val deletedGraphEntity = graphEntity(
+            "graph-deleted",
+            com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+                KnowledgeSourceFamily.MEMORY, "memory-deleted", "1"
+            )
         )
         val graphRepository = object : KnowledgeGraphRepository by EmptyKnowledgeRepository() {
-            override suspend fun recentEntities(limit: Int) = listOf(graphEntity).take(limit)
+            override suspend fun recentEntities(limit: Int) =
+                listOf(graphEntity, staleGraphEntity, deletedGraphEntity).take(limit)
         }
         val resolver = resolver(memoryRepository)
         val graphProvider = KnowledgeGraphRetrievalProvider(graphRepository, resolver)
