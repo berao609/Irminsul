@@ -57,7 +57,7 @@ import com.irminsul.codex.domain.vault.VaultLinkIndex
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 
 @Composable
-fun VaultScreen(
+internal fun VaultScreen(
     viewModel: VaultViewModel,
     modifier: Modifier = Modifier,
     onNavigate: ((IrminsulDestination) -> Unit)? = null,
@@ -364,9 +364,18 @@ fun VaultScreen(
         LazyColumn(modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(IrminsulSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
             item {
-                Text("Vault", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                Text("Connect a folder of Markdown notes and browse its original files without importing or moving them.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.foundation.layout.Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Vault", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Browse original Markdown files and folders.",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = { showBrowser = false }) { Text("Graph") }
+                }
             }
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -379,7 +388,18 @@ fun VaultScreen(
                         }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
                             Button(onClick = { folderPicker.launch(null) }) { Text(if (state.vault == null) "Choose vault folder" else "Change folder") }
-                            if (state.isLoading) item { Text("Reading vault…") }
+                            if (state.vault?.isAvailable == true) {
+                                if (state.vault?.isWritable == true) TextButton(onClick = { showCreate = true }) { Text("New note") }
+                                TextButton(onClick = viewModel::refresh) { Text("Refresh") }
+                            }
+                        }
+                    }
+                }
+            }
+            state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+            state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
+    
+            if (state.isLoading) item { Text("Reading vault…") }
             else if (state.vault?.isAvailable == true && browser.files.isEmpty() && browser.folders.isEmpty()) item {
                 Text(if (state.currentFolderPath.isEmpty()) "No Markdown notes found yet. You can create your first note."
                     else "This folder has no Markdown notes or subfolders.", color = MaterialTheme.colorScheme.onSurfaceVariant)
