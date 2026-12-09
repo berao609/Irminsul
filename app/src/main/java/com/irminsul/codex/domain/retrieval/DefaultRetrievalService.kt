@@ -5,7 +5,10 @@ import java.util.concurrent.CancellationException
 
 /**
  * Bounded, permission-aware fan-out over source-specific retrieval providers.
- * Ranking is deterministic after providers return normalized relevance scores.
+ *
+ * Providers return source-local rankings. Their raw scores are not assumed to be
+ * comparable. Reciprocal-rank fusion interleaves candidates by their rank within
+ * each source, then applies a deterministic source/id tie-break.
  */
 class DefaultRetrievalService(
     providers: Iterable<RetrievalProvider>,
@@ -18,7 +21,7 @@ class DefaultRetrievalService(
     }
 
     override suspend fun retrieve(query: RetrievalQuery): RetrievalResponse {
-        val evidence = mutableListOf<RetrievalEvidence>()
+        val candidates = mutableListOf<RankedCandidate>()
         val outcomes = mutableListOf<RetrievalSourceOutcome>()
 
         query.allowedSources.sortedBy { it.ordinal }.forEach { source ->
@@ -32,21 +35,35 @@ class DefaultRetrievalService(
             }
 
             try {
-                val results = provider.retrieve(query)
+                // Enforce the per-source budget at the service boundary. A provider
+                // cannot consume the full global budget before other sources run.
+                val providerQuery = query.copy(
+                    allowedSources = setOf(source),
+                    limit = query.perSourceLimit,
+                    perSourceLimit = query.perSourceLimit
+                )
+                val results = provider.retrieve(providerQuery)
                 require(results.all { it.source == source }) {
                     "Retrieval provider returned evidence for a different source."
                 }
-                evidence += results.filter { item ->
+                val eligible = results.filter { item ->
                     (if (item.hasValidityInterval) {
                         query.timeRange.overlaps(item.effectiveAt ?: item.capturedAt, item.validUntil)
                     } else {
                         query.timeRange.contains(item.effectiveAt ?: item.capturedAt)
                     }) && (query.includeUnverified || item.state in TRUSTED_STATES)
+                }.take(query.perSourceLimit)
+
+                eligible.forEachIndexed { index, item ->
+                    candidates += RankedCandidate(
+                        evidence = item,
+                        fusionScore = (RRF_CONSTANT + 1f) / (RRF_CONSTANT + index + 1f)
+                    )
                 }
                 outcomes += RetrievalSourceOutcome(
                     source = source,
                     state = RetrievalSourceState.SEARCHED,
-                    resultCount = results.size
+                    resultCount = eligible.size
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -60,15 +77,15 @@ class DefaultRetrievalService(
             }
         }
 
-        val ranked = evidence
-            .distinctBy { it.id }
+        val ranked = candidates
             .sortedWith(
-                compareByDescending<RetrievalEvidence> { it.score }
-                    .thenByDescending { it.updatedAt ?: it.capturedAt }
-                    .thenBy { it.source.ordinal }
-                    .thenBy { it.id }
+                compareByDescending<RankedCandidate> { it.fusionScore }
+                    .thenBy { it.evidence.source.ordinal }
+                    .thenBy { it.evidence.id }
             )
+            .distinctBy { it.evidence.id }
             .take(query.limit)
+            .map { it.evidence }
 
         val returnedCounts = ranked.groupingBy { it.source }.eachCount()
         val finalizedOutcomes = outcomes.map { outcome ->
@@ -87,7 +104,13 @@ class DefaultRetrievalService(
         )
     }
 
+    private data class RankedCandidate(
+        val evidence: RetrievalEvidence,
+        val fusionScore: Float
+    )
+
     companion object {
+        private const val RRF_CONSTANT = 60f
         private val TRUSTED_STATES = setOf(
             RetrievalEvidenceState.USER_CONFIRMED,
             RetrievalEvidenceState.ACCEPTED,

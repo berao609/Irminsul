@@ -642,3 +642,27 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Next work:** Add multi-source ranking and adapter-level cases. Then build a privacy-safe, user-reviewed evaluation set and compare lexical and hybrid candidates with per-query relevance and resource measurements.
 
 **Acceptance:** Android unit tests, lint, instrumentation, Debug APK packaging/signature verification, and CodeQL must pass on the exact PR head. Review relevance labels, temporal boundaries, ambiguity preservation, and graph provenance. No physical-device acceptance is claimed for this test-only work.
+
+
+## Milestone 24 — Unified consent-scoped multi-source retrieval
+
+**Status:** Implemented in the current PR. Exact-head Android build, instrumentation, lint, packaging, and CodeQL verification pending.
+
+**Delivered scope:**
+- Send one bounded retrieval request for all sources enabled by the current Assistant turn.
+- Keep memory, knowledge, projects/tasks, documents, conversations, and the selected Markdown vault behind independent consent flags.
+- Limit each source to five candidates and the combined response to 30 candidates.
+- Apply balanced reciprocal-rank fusion. Do not compare uncalibrated provider scores across sources.
+- Preserve source-local outcomes. A failed or unavailable source does not suppress evidence from another source.
+- Partition the shared ranked response into the correct Assistant context sections.
+- Preserve evidence state, retrieval method, provenance, temporal metadata, source payload, global rank, and source-local rank.
+- Keep the existing source adapters and canonical encrypted repositories. Do not add a plaintext index, embedding model, or vector store.
+
+**Verification focus:**
+- Confirm one retrieval call contains exactly the consent-enabled source set.
+- Confirm disabled sources are never invoked.
+- Verify per-source and global bounds, deterministic rank fusion, duplicate handling, temporal filtering, and partial-source failure.
+- Verify source-specific context and provenance remain intact.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
+
+**Boundary:** This is unified multi-source lexical, structured, temporal, and graph-aware retrieval. It is not semantic vector retrieval or complete Hybrid Graph RAG. Physical-provider latency and compatibility still require device testing.

@@ -69,9 +69,12 @@ data class RetrievalTimeRange(
 data class RetrievalQuery(
     val text: String,
     val allowedSources: Set<RetrievalSource>,
+    /** Global response limit across all selected sources. */
     val limit: Int = DEFAULT_LIMIT,
     val timeRange: RetrievalTimeRange = RetrievalTimeRange(),
-    val includeUnverified: Boolean = false
+    val includeUnverified: Boolean = false,
+    /** Maximum candidates requested from each selected source before cross-source ranking. */
+    val perSourceLimit: Int = limit
 ) {
     init {
         require(text.isNotBlank()) { "Retrieval query must not be blank." }
@@ -80,6 +83,9 @@ data class RetrievalQuery(
         }
         require(limit in 1..MAX_LIMIT) {
             "Retrieval limit must be between 1 and $MAX_LIMIT."
+        }
+        require(perSourceLimit in 1..limit) {
+            "Per-source retrieval limit must be between 1 and the global limit."
         }
     }
 
@@ -101,6 +107,7 @@ data class RetrievalEvidence(
     val title: String,
     val excerpt: String,
     val method: RetrievalMethod,
+    /** Source-local relevance score. Do not compare raw scores across providers. */
     val score: Float,
     val state: RetrievalEvidenceState,
     val capturedAt: Instant? = null,
@@ -170,7 +177,10 @@ data class RetrievalResponse(
     }
 }
 
-/** Implementations must enforce their own bounded repository reads. */
+/**
+ * Implementations must enforce bounded repository reads and return results in
+ * descending source-local relevance order. The shared service fuses those ranks.
+ */
 interface RetrievalProvider {
     val source: RetrievalSource
 
