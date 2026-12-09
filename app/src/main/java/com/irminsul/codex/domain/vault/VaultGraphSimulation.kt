@@ -22,12 +22,18 @@ class VaultGraphSimulation(graph: VaultGraphIndex) {
     init {
         val indexById = nodes.mapIndexed { index, file -> file.documentId to index }.toMap()
         nodes.forEachIndexed { index, file ->
-            val seed = file.documentId.hashCode() xor (index * 0x9E3779B9.toInt())
-            val angle = ((seed and 0xffff) / 65535f) * (2f * PI)
-            val radial = sqrt(((seed ushr 16 and 0xffff) / 65535f)) * INITIAL_RADIUS
-            x[index] = 0.5f + cos(angle) * radial
-            y[index] = 0.5f + sin(angle) * radial
-            phase[index] = angle
+            if (nodes.size == 1) {
+                x[index] = 0.5f
+                y[index] = 0.5f
+                phase[index] = 0f
+            } else {
+                val seed = file.documentId.hashCode() xor (index * 0x9E3779B9.toInt())
+                val angle = ((seed and 0xffff) / 65535f) * (2f * PI)
+                val radial = sqrt(((seed ushr 16 and 0xffff) / 65535f)) * INITIAL_RADIUS
+                x[index] = 0.5f + cos(angle) * radial
+                y[index] = 0.5f + sin(angle) * radial
+                phase[index] = angle
+            }
         }
         links = graph.edges.mapNotNull { edge ->
             val from = indexById[edge.source.documentId]
