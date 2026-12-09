@@ -558,7 +558,7 @@ Roadmap entries are goals, not implementation claims. Work is grouped into subst
 - Canonical storage format and backup encryption/key recovery.
 - Embedding model and semantic-search implementation.
 - Initial model provider and routing policy.
-- Graph visualization and layout approach.
+- Graph visualization and layout approach: initial bounded circular graph view in the Vault workspace; richer layouts remain future work.
 - Conflict-resolution rules for simultaneous offline and backend edits.
 - Self-hosted deployment target and minimum supported hardware.
 - Voice activation and notification behavior.

@@ -50,4 +50,50 @@ class VaultLinkResolverTest {
         val docs = mapOf("a" to VaultMarkdownParser.parse("[[../target]]", "source.md"))
         assertEquals(target, VaultLinkResolver.build(listOf(source, target), docs, source).links.single().target)
     }
+    @Test fun buildsWholeVaultGraphWithResolvedEdges() {
+        val first = file("a", "Notes/First.md")
+        val second = file("b", "Notes/Second.md")
+        val third = file("c", "Notes/Third.md")
+        val docs = mapOf(
+            "a" to VaultMarkdownParser.parse("[[Second]] and [[Third]]", "First.md"),
+            "b" to VaultMarkdownParser.parse("[[First]]", "Second.md"),
+            "c" to VaultMarkdownParser.parse("# Third", "Third.md")
+        )
+
+        val graph = VaultLinkResolver.buildGraph(listOf(first, second, third), docs)
+
+        assertEquals(3, graph.indexedNoteCount)
+        assertEquals(3, graph.nodes.size)
+        assertEquals(3, graph.edges.size)
+        assertEquals(0, graph.unresolvedLinkCount)
+        assertEquals(0, graph.skippedNoteCount)
+    }
+
+    @Test fun graphCountsAmbiguousAndMissingLinksWithoutGuessing() {
+        val source = file("a", "index.md")
+        val first = file("b", "one/Overview.md")
+        val second = file("c", "two/Overview.md")
+        val docs = mapOf(
+            "a" to VaultMarkdownParser.parse("[[Overview]] and [[Missing]]", "index.md"),
+            "b" to VaultMarkdownParser.parse("# One", "Overview.md"),
+            "c" to VaultMarkdownParser.parse("# Two", "Overview.md")
+        )
+
+        val graph = VaultLinkResolver.buildGraph(listOf(source, first, second), docs)
+
+        assertTrue(graph.edges.isEmpty())
+        assertEquals(2, graph.unresolvedLinkCount)
+    }
+
+    @Test fun graphReportsNotesOutsideTheParsedSnapshot() {
+        val included = file("a", "included.md")
+        val skipped = file("b", "skipped.md")
+        val docs = mapOf("a" to VaultMarkdownParser.parse("# Included", "included.md"))
+
+        val graph = VaultLinkResolver.buildGraph(listOf(included, skipped), docs)
+
+        assertEquals(listOf(included), graph.nodes)
+        assertEquals(1, graph.skippedNoteCount)
+    }
+
 }

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultGraphIndex
 import com.irminsul.codex.domain.vault.VaultLocation
 import com.irminsul.codex.domain.vault.VaultLinkIndex
 import com.irminsul.codex.domain.vault.VaultLinkResolver
@@ -31,6 +32,9 @@ data class VaultUiState(
     val selectedNote: com.irminsul.codex.domain.vault.VaultNote? = null,
     val selectedDocument: VaultMarkdownDocument? = null,
     val linkIndex: VaultLinkIndex? = null,
+    val graph: VaultGraphIndex? = null,
+    val isBuildingGraph: Boolean = false,
+    val graphError: String? = null,
     val isLoading: Boolean = false,
     val isCreating: Boolean = false,
     val isSaving: Boolean = false,
@@ -42,12 +46,14 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     private val _uiState = MutableStateFlow(VaultUiState())
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
     private var searchJob: Job? = null
+    private var graphJob: Job? = null
     init { refresh() }
 
     fun refresh() {
         if (_uiState.value.isLoading) return
         searchJob?.cancel()
-        _uiState.update { it.copy(isLoading = true, error = null) }
+        graphJob?.cancel()
+        _uiState.update { it.copy(isLoading = true, error = null, graph = null, isBuildingGraph = false, graphError = null) }
         viewModelScope.launch {
             try {
                 val vault = repository.currentVault()
@@ -63,7 +69,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
 
     fun selectVault(treeUri: String) {
         searchJob?.cancel()
-        _uiState.update { it.copy(isLoading = true, error = null, message = null, searchQuery = "", searchResults = emptyList(),
+        graphJob?.cancel()
+        _uiState.update { it.copy(isLoading = true, error = null, message = null, graph = null, isBuildingGraph = false, graphError = null, searchQuery = "", searchResults = emptyList(),
             searchCoverage = null, isSearching = false, searchError = null, selectedNote = null, selectedDocument = null, linkIndex = null) }
         viewModelScope.launch {
             try {
@@ -142,6 +149,39 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
 
     fun clearVaultSearch() = updateSearchQuery("")
 
+    /** Builds a temporary graph from a bounded read-only snapshot; no persistent plaintext index is created. */
+    fun buildGraph() {
+        val snapshot = _uiState.value
+        if (snapshot.vault?.isAvailable != true || snapshot.isBuildingGraph) return
+        graphJob?.cancel()
+        _uiState.update { it.copy(graph = null, isBuildingGraph = true, graphError = null) }
+        graphJob = viewModelScope.launch {
+            try {
+                val candidates = snapshot.files.take(MAX_GRAPH_NOTES)
+                val documents = linkedMapOf<String, VaultMarkdownDocument>()
+                var bytesRead = 0L
+                for (file in candidates) {
+                    val advertisedSize = file.sizeBytes
+                    if (advertisedSize == null || advertisedSize < 0 ||
+                        advertisedSize > MAX_GRAPH_NOTE_BYTES || bytesRead + advertisedSize > MAX_GRAPH_BYTES) continue
+                    try {
+                        val note = repository.readMarkdown(file, MAX_GRAPH_NOTE_BYTES)
+                        val actualSize = note.content.toByteArray(Charsets.UTF_8).size.toLong()
+                        if (actualSize > MAX_GRAPH_NOTE_BYTES || bytesRead + actualSize > MAX_GRAPH_BYTES) continue
+                        documents[file.documentId] = VaultMarkdownParser.parse(note.content, file.displayName)
+                        bytesRead += actualSize
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { /* Unavailable or oversized notes are reported as skipped. */ }
+                }
+                val graph = VaultLinkResolver.buildGraph(snapshot.files, documents)
+                _uiState.update { it.copy(graph = graph, isBuildingGraph = false, graphError = null) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                _uiState.update { it.copy(isBuildingGraph = false, graphError = error.message ?: "Could not build the vault graph.") }
+            }
+        }
+    }
+
     fun openNote(file: VaultFile) {
         viewModelScope.launch {
             try {
@@ -188,7 +228,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 val updated = repository.updateMarkdown(note.file, note.revision, content)
                 val files = repository.listMarkdownFiles()
                 val attachments = repository.listAttachments()
-                _uiState.update { it.copy(attachments = attachments, selectedNote = updated,
+                _uiState.update { it.copy(graph = null, attachments = attachments, selectedNote = updated,
                     selectedDocument = VaultMarkdownParser.parse(updated.content, updated.file.displayName),
                     linkIndex = null, files = files, isSaving = false,
                     message = "Saved " + updated.file.displayName + ".") }
@@ -210,7 +250,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 val file = repository.createMarkdown(name)
                 val files = repository.listMarkdownFiles()
                 val attachments = repository.listAttachments()
-                _uiState.update { it.copy(files = files, attachments = attachments, isCreating = false, selectedNote = null,
+                _uiState.update { it.copy(graph = null, files = files, attachments = attachments, isCreating = false, selectedNote = null,
                     selectedDocument = null, linkIndex = null, message = "Created " + file.displayName + " in the selected vault.") }
                 openNote(file)
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -236,5 +276,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         const val MAX_INDEXED_NOTES = 100
         const val MAX_INDEXED_NOTE_BYTES = 256 * 1024L
         const val MAX_INDEX_BYTES = 8 * 1024 * 1024
+        const val MAX_GRAPH_NOTES = 100
+        const val MAX_GRAPH_NOTE_BYTES = 256 * 1024L
+        const val MAX_GRAPH_BYTES = 8 * 1024 * 1024L
     }
 }

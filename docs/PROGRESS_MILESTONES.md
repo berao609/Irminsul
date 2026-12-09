@@ -757,3 +757,25 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Keep all fixtures synthetic. Do not use private vault or conversation data.
 
 **Acceptance:** The exact PR #87 head passed Android build, lint, unit/instrumentation tests, Debug APK packaging/signature verification, and all CodeQL analyses. No physical-device, real-vault, or real-world relevance acceptance is claimed.
+
+
+## Milestone 29 — Basic vault workspace and visual graph
+
+**Status:** In progress. The first usable workspace slice is implemented on the feature branch; exact-head CI and physical-device acceptance remain open.
+
+**Delivered in this batch:**
+- Make Vault the default Library section so the app opens the user's core knowledge workspace before Memory.
+- Add an on-demand visual graph view for Markdown notes and uniquely resolved internal links.
+- Keep the graph as a temporary, rebuildable projection. Do not create a persistent plaintext index or alter canonical Markdown files.
+- Bound graph reads to 100 notes, 256 KiB per note, and 8 MiB total source text. Unknown-size, oversized, unavailable, and out-of-scan notes remain visible as skipped counts rather than being guessed into the graph.
+- Show unresolved and ambiguous links as counts, and never draw an edge to an uncertain target.
+- Allow opening any indexed graph node in the existing note reader/editor.
+- Preserve SAF permissions, revision-checked saves, source metadata, and attachment behavior.
+
+**Verification focus:**
+- Test whole-vault edge construction, missing and ambiguous targets, and skipped-note accounting.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and all CodeQL analyses on the exact PR head.
+- Inspect the rendered Library/Vault and graph screens on a small Android viewport; verify touch targets, scrolling, Back behavior, and graph labels/list accessibility.
+- Test folder selection, read, create, edit, external-edit conflict, reload, and graph refresh on a physical Android device.
+
+**Boundary:** This is a bounded visual graph for the selected Markdown vault. It is not a full graph database, force-directed layout, semantic graph, or complete Obsidian replacement. Physical USB/cloud provider behavior remains unverified.

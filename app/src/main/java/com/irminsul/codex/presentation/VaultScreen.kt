@@ -4,11 +4,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,14 +28,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.vault.VaultLinkIndex
+import com.irminsul.codex.domain.vault.VaultGraphIndex
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+private enum class VaultPane { NOTES, GRAPH }
 
 @Composable
 fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
@@ -41,6 +51,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var showCreate by remember { mutableStateOf(false) }
     var noteName by remember { mutableStateOf("") }
+    var selectedPane by rememberSaveable { mutableStateOf(VaultPane.NOTES) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -129,13 +140,48 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
+        if (state.vault?.isAvailable == true) {
+            item {
+                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                    TextButton(onClick = { selectedPane = VaultPane.NOTES }) { Text(if (selectedPane == VaultPane.NOTES) "• Notes" else "Notes") }
+                    TextButton(onClick = { selectedPane = VaultPane.GRAPH; viewModel.buildGraph() }) { Text(if (selectedPane == VaultPane.GRAPH) "• Graph" else "Graph") }
+                }
+            }
+        }
         state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
         if (state.isLoading) item { Text("Reading vault…") }
-        else if (state.vault?.isAvailable == true && state.files.isEmpty()) item {
+        else if (selectedPane == VaultPane.NOTES && state.vault?.isAvailable == true && state.files.isEmpty()) item {
             Text("No Markdown notes found yet. You can create your first note.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
+        if (selectedPane == VaultPane.GRAPH) {
+            item {
+                when {
+                    state.isBuildingGraph -> Text("Building graph from a bounded read-only scan…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    state.graphError != null -> Text(state.graphError, color = MaterialTheme.colorScheme.error)
+                    state.graph == null -> Text("Open Graph to build a view of the connected notes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    state.graph.nodes.isEmpty() -> Text("No notes could be included in the graph scan.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else -> {
+                        Text("Vault graph", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        VaultGraphCanvas(state.graph)
+                        Text("\u0024{state.graph.indexedNoteCount} notes · \u0024{state.graph.edges.size} connections · \u0024{state.graph.unresolvedLinkCount} unresolved or ambiguous links · \u0024{state.graph.skippedNoteCount} skipped",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            items(state.graph?.nodes.orEmpty(), key = { "graph:" + it.documentId }) { file ->
+                val connections = state.graph?.edges?.count { it.source.documentId == file.documentId || it.target?.documentId == file.documentId } ?: 0
+                Card(modifier = Modifier.fillMaxWidth().clickable { viewModel.openNote(file) },
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(file.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(file.relativePath + " · " + connections + " connections", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        } else {
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
@@ -209,6 +255,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
+        }
     }
 
     if (showCreate) AlertDialog(
@@ -222,6 +269,34 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
         },
         dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } }
     )
+}
+
+@Composable
+private fun VaultGraphCanvas(graph: VaultGraphIndex, modifier: Modifier = Modifier) {
+    val nodeColor = MaterialTheme.colorScheme.primary
+    val edgeColor = MaterialTheme.colorScheme.outlineVariant
+    Canvas(modifier.fillMaxWidth().height(280.dp)) {
+        val nodes = graph.nodes
+        if (nodes.isEmpty()) return@Canvas
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val radius = minOf(size.width, size.height) * 0.36f
+        val positions = nodes.mapIndexed { index, _ ->
+            val angle = -PI / 2.0 + (2.0 * PI * index / nodes.size)
+            Offset(
+                center.x + cos(angle).toFloat() * radius,
+                center.y + sin(angle).toFloat() * radius
+            )
+        }
+        val positionById = nodes.mapIndexed { index, file -> file.documentId to index }.toMap()
+        graph.edges.forEach { edge ->
+            val from = positionById[edge.source.documentId]
+            val to = edge.target?.documentId?.let(positionById::get)
+            if (from != null && to != null) {
+                drawLine(edgeColor, positions[from], positions[to], strokeWidth = 1.5.dp.toPx())
+            }
+        }
+        positions.forEach { position -> drawCircle(nodeColor, radius = 7.dp.toPx(), center = position) }
+    }
 }
 
 private const val MAX_ATTACHMENT_OPEN_BYTES = 25L * 1024 * 1024
