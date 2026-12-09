@@ -67,7 +67,7 @@ The benchmark and ranking contract do not measure semantic embeddings or a persi
 
 ## Next evaluation expansion
 
-1. Add end-to-end evaluation for graph-linked evidence across all source adapters and source revision changes.
+1. Add deterministic end-to-end scenarios across graph entity matching, relationship expansion, source-reference emission, exact target resolution, and shared multi-source ranking. Cover all six source families, per-turn consent, stale/deleted/ambiguous targets, independent source failures, cancellation, and trust/provenance preservation.
 2. Add a privacy-safe, user-reviewed evaluation set before comparing semantic models.
 3. Compare lexical-only and hybrid ranking with per-query metrics and resource measurements.
 4. Add persistent indexing only after source revision, invalidation, authorization, and deletion tests pass.

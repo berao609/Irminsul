@@ -729,16 +729,32 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 27 — Graph-reference resolution contract coverage
 
-**Status:** In progress. PR #82 adds missing knowledge, task, and completed-conversation coverage. The next batch closes canonical-fingerprint and resolver-bound gaps.
+**Status:** Complete. PRs #82 and #83 added focused resolver coverage for every supported target family, canonical revision invalidation, conversation trust preservation, and the per-query resolution ceiling.
+
+**Completed contract coverage:**
+- Exact resolution for memory, knowledge entities, projects/tasks, imported documents, conversations, and the selected Markdown vault.
+- Canonical revision matching and stale-reference rejection, including changes to a knowledge entity's source-reference revisions.
+- Exact-ID lookup, source consent, source-native provenance, and target-source classification.
+- Completed user messages remain user-confirmed. Assistant-generated messages remain inferred.
+- The resolver stops after 40 references per query.
+- Synthetic fixtures only. No production index or ranking weights were introduced.
+
+**Acceptance:** Android build, lint, unit/instrumentation tests, Debug APK packaging/signature verification, and all CodeQL analyses passed on the exact PR heads. These results do not establish physical-device or real-vault performance.
+
+## Milestone 28 — End-to-end graph-linked retrieval evaluation
+
+**Status:** Planned. Validate the complete path from graph retrieval through exact target resolution and shared multi-source ranking.
 
 **Batch scope:**
-- Verify exact graph-reference resolution for every supported target family: memory, knowledge, projects/tasks, imported documents, conversations, and the selected Markdown vault.
-- Verify canonical revision matches and stale-reference rejection, including changes to a knowledge entity's ordered source references.
-- Preserve the conversation trust boundary: completed user messages remain user-confirmed; assistant-generated messages remain inferred.
-- Verify exact-ID lookup, source consent, source-native provenance, target-source classification, and the 40-reference per-query ceiling.
-- Keep synthetic fixtures private-data-free. Do not introduce a production index or ranking weights.
+- Build deterministic synthetic scenarios that connect graph entity matches, relationship expansion, source-reference emission, exact target resolution, and shared retrieval ranking.
+- Cover all six target families: memory, knowledge graph, projects/tasks, imported documents, conversations, and the selected Markdown vault.
+- Verify per-turn source consent at both graph expansion and target resolution. A graph link must never widen the authorized source set.
+- Verify stale, deleted, ambiguous, unavailable, and integrity-failed targets. Missing or stale targets must contribute no target content; integrity failures must remain visible as failures.
+- Verify target evidence retains its native source classification, revision, provenance, and trust restrictions through ranking.
+- Record per-scenario outcomes and failures. Keep fixtures synthetic and deterministic.
 
 **Acceptance:**
-- Run the full Android build, lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
-- Confirm that every source family has focused resolver coverage, stale revisions return no target content, and resolution stops at the configured bound.
-- Do not claim physical-device or real-vault performance from synthetic tests.
+- Exercise the full provider-to-resolver-to-ranking path without private vault or conversation data.
+- Test independent source failures and cancellation behavior.
+- Run Android build, lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
+- Do not treat synthetic relevance or CI timing as real-world quality or physical-device performance.
