@@ -33,6 +33,39 @@ data class KnowledgeProvenance(
     }
 }
 
+/**
+ * Canonical source family for a reference attached to a knowledge entity.
+ * IDs point to records in the existing source of truth; they do not copy content.
+ */
+enum class KnowledgeSourceFamily {
+    MEMORY,
+    KNOWLEDGE_GRAPH,
+    PROJECTS,
+    CONVERSATIONS,
+    DOCUMENTS,
+    VAULT
+}
+
+data class KnowledgeSourceReference(
+    val source: KnowledgeSourceFamily,
+    val recordId: String,
+    val revision: String? = null
+) {
+    init {
+        require(recordId.isNotBlank() && recordId.length <= MAX_RECORD_ID_LENGTH) {
+            "Linked source record ID must contain 1 to $MAX_RECORD_ID_LENGTH characters."
+        }
+        require(revision == null || (revision.isNotBlank() && revision.length <= MAX_REVISION_LENGTH)) {
+            "Linked source revision must be null or non-blank."
+        }
+    }
+
+    companion object {
+        const val MAX_RECORD_ID_LENGTH = 512
+        const val MAX_REVISION_LENGTH = 256
+    }
+}
+
 enum class KnowledgeEntityType {
     PERSON,
     CONCEPT,
@@ -57,7 +90,9 @@ data class KnowledgeEntity(
     val description: String? = null,
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
-    val provenance: KnowledgeProvenance
+    val provenance: KnowledgeProvenance,
+    /** Stable references only; source content remains in its canonical repository. */
+    val sourceReferences: List<KnowledgeSourceReference> = emptyList()
 ) {
     init {
         require(id.isNotBlank()) { "Knowledge entity ID must not be blank." }
@@ -71,8 +106,16 @@ data class KnowledgeEntity(
         require(updatedAtEpochMillis >= createdAtEpochMillis) {
             "Knowledge entity update time must not precede creation time."
         }
+        require(sourceReferences.size <= MAX_SOURCE_REFERENCES_PER_ENTITY) {
+            "Knowledge entity source references must not exceed $MAX_SOURCE_REFERENCES_PER_ENTITY."
+        }
+        require(sourceReferences.distinctBy { it.source to it.recordId }.size == sourceReferences.size) {
+            "Knowledge entity source references must be unique."
+        }
     }
 }
+
+private const val MAX_SOURCE_REFERENCES_PER_ENTITY = 100
 
 enum class KnowledgeRelationshipType {
     RELATED_TO,

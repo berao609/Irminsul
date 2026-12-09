@@ -35,6 +35,45 @@ class DefaultRetrievalServiceTest {
     }
 
     @Test
+    fun onlyGraphProviderReceivesTheAlreadyAuthorizedCrossSourceScope() = runBlocking {
+        var graphScope = emptySet<RetrievalSource>()
+        var memoryScope = emptySet<RetrievalSource>()
+        val service = DefaultRetrievalService(
+            listOf(
+                provider(RetrievalSource.KNOWLEDGE_GRAPH) {
+                    listOf()
+                }.let { delegate ->
+                    object : RetrievalProvider {
+                        override val source = RetrievalSource.KNOWLEDGE_GRAPH
+                        override suspend fun retrieve(query: RetrievalQuery): List<RetrievalEvidence> {
+                            graphScope = query.allowedSources
+                            return delegate.retrieve(query)
+                        }
+                    }
+                },
+                object : RetrievalProvider {
+                    override val source = RetrievalSource.MEMORY
+                    override suspend fun retrieve(query: RetrievalQuery): List<RetrievalEvidence> {
+                        memoryScope = query.allowedSources
+                        return emptyList()
+                    }
+                }
+            ),
+            clock
+        )
+        val allowed = setOf(
+            RetrievalSource.KNOWLEDGE_GRAPH,
+            RetrievalSource.MEMORY,
+            RetrievalSource.PROJECTS
+        )
+
+        service.retrieve(query(allowed))
+
+        assertEquals(allowed, graphScope)
+        assertEquals(setOf(RetrievalSource.MEMORY), memoryScope)
+    }
+
+    @Test
     fun ranksDeduplicatesAndAppliesGlobalLimitDeterministically() = runBlocking {
         val service = DefaultRetrievalService(
             listOf(

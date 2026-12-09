@@ -8,6 +8,8 @@ import com.irminsul.codex.domain.knowledge.KnowledgeRelationship
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipStatus
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipType
 import com.irminsul.codex.domain.knowledge.KnowledgeSourceType
+import com.irminsul.codex.domain.knowledge.KnowledgeSourceFamily
+import com.irminsul.codex.domain.knowledge.KnowledgeSourceReference
 import com.irminsul.codex.domain.model.StructuredData
 import com.irminsul.codex.domain.retrieval.RetrievalEvidenceState
 import com.irminsul.codex.domain.retrieval.RetrievalQuery
@@ -57,6 +59,44 @@ class KnowledgeGraphRetrievalProviderTest {
         assertTrue(results.any { it.id == "knowledge:relationship:edge-1" })
         assertTrue(results.any { it.id == "knowledge:entity:e1" })
         assertTrue(results.size <= 5)
+    }
+
+    @Test
+    fun exposesOnlyCrossSourceLinksAllowedByPerTurnSourceScope() = runBlocking {
+        val linkedEntity = entity("decision-1", "Irminsul architecture decision").copy(
+            sourceReferences = listOf(
+                KnowledgeSourceReference(KnowledgeSourceFamily.PROJECTS, "project-42", "rev-3"),
+                KnowledgeSourceReference(KnowledgeSourceFamily.DOCUMENTS, "document-9", "passage-2"),
+                KnowledgeSourceReference(KnowledgeSourceFamily.MEMORY, "memory-7")
+            )
+        )
+        val repository = FakeKnowledgeGraphRepository(listOf(linkedEntity), emptyList())
+
+        val results = KnowledgeGraphRetrievalProvider(repository).retrieve(
+            query(
+                "Irminsul architecture",
+                allowedSources = setOf(RetrievalSource.KNOWLEDGE_GRAPH, RetrievalSource.PROJECTS)
+            )
+        )
+
+        val links = results.filter { it.id.startsWith("knowledge:source-reference:") }
+        assertEquals(1, links.size)
+        assertEquals(
+            "PROJECTS",
+            (links.single().payload!!.fields["linked_source"] as StructuredData.StringValue).value
+        )
+        assertEquals(
+            "project-42",
+            (links.single().payload!!.fields["linked_record_id"] as StructuredData.StringValue).value
+        )
+        val direct = results.single { it.id == "knowledge:entity:decision-1" }
+        val references = direct.payload!!.fields["source_references"] as StructuredData.ArrayValue
+        assertEquals(1, references.items.size)
+        assertEquals(
+            "PROJECTS",
+            ((references.items.single() as StructuredData.ObjectValue)
+                .fields["source"] as StructuredData.StringValue).value
+        )
     }
 
     @Test
@@ -185,10 +225,11 @@ class KnowledgeGraphRetrievalProviderTest {
         text: String,
         limit: Int = 10,
         range: RetrievalTimeRange = RetrievalTimeRange(),
-        includeUnverified: Boolean = false
+        includeUnverified: Boolean = false,
+        allowedSources: Set<RetrievalSource> = setOf(RetrievalSource.KNOWLEDGE_GRAPH)
     ) = RetrievalQuery(
         text = text,
-        allowedSources = setOf(RetrievalSource.KNOWLEDGE_GRAPH),
+        allowedSources = allowedSources,
         limit = limit,
         timeRange = range,
         includeUnverified = includeUnverified

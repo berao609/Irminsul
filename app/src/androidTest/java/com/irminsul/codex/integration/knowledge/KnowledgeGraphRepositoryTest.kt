@@ -13,6 +13,8 @@ import com.irminsul.codex.domain.knowledge.KnowledgeRelationship
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipStatus
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipType
 import com.irminsul.codex.domain.knowledge.KnowledgeSourceType
+import com.irminsul.codex.domain.knowledge.KnowledgeSourceFamily
+import com.irminsul.codex.domain.knowledge.KnowledgeSourceReference
 import com.irminsul.codex.integration.security.KnowledgeGraphCipher
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -22,6 +24,10 @@ import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import java.security.GeneralSecurityException
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import java.nio.charset.StandardCharsets
 
 class KnowledgeGraphRepositoryTest {
     private lateinit var database: IrminsulDatabase
@@ -62,6 +68,75 @@ class KnowledgeGraphRepositoryTest {
         assertEquals(edge, repository.getRelationship(edge.id))
         assertEquals(listOf(edge), repository.relationshipsBetween("source", "target"))
         assertEquals(emptyList<KnowledgeRelationship>(), repository.relationshipsBetween("target", "source"))
+    }
+
+    @Test
+    fun crossSourceReferencesRoundTripInsideAuthenticatedEncryptedPayload() = runBlocking {
+        val linked = entity("linked-entity", "Private decision").copy(
+            sourceReferences = listOf(
+                KnowledgeSourceReference(
+                    source = KnowledgeSourceFamily.DOCUMENTS,
+                    recordId = "private-document-record-42",
+                    revision = "revision-7"
+                ),
+                KnowledgeSourceReference(
+                    source = KnowledgeSourceFamily.VAULT,
+                    recordId = "private-vault-note",
+                    revision = "sha256:private-revision"
+                )
+            )
+        )
+
+        repository.createEntity(linked)
+
+        val stored = database.knowledgeGraphDao().getEntity(linked.id)!!
+        assertFalse(stored.encryptedPayload.contains("private-document-record-42"))
+        assertFalse(stored.encryptedPayload.contains("private-vault-note"))
+        assertFalse(stored.encryptedPayload.contains("revision-7"))
+        assertEquals(linked, repository.getEntity(linked.id))
+    }
+
+    @Test
+    fun legacyVersionOneEntityPayloadRemainsReadable() = runBlocking {
+        // Create the existing app-scoped key through the production cipher.
+        cipher.encryptEntity(entity("key-bootstrap", "Bootstrap"))
+        val legacyId = "legacy-entity"
+        val legacyPayload = """
+            {
+              "payloadVersion": 1,
+              "type": "PROJECT",
+              "name": "Legacy project",
+              "description": "Created before graph source references",
+              "createdAtEpochMillis": 50,
+              "updatedAtEpochMillis": 100,
+              "provenance": {
+                "sourceType": "USER_CONFIRMED",
+                "sourceId": "legacy-source",
+                "capturedAtEpochMillis": 100,
+                "confidence": 1.0
+              }
+            }
+        """.trimIndent()
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val key = keyStore.getKey(KnowledgeGraphCipher.KEY_ALIAS, null)
+        val encryptor = Cipher.getInstance("AES/GCM/NoPadding")
+        encryptor.init(Cipher.ENCRYPT_MODE, key)
+        val associatedData = listOf(
+            ApplicationProvider.getApplicationContext<Context>().packageName,
+            "knowledge-entity",
+            legacyId
+        ).joinToString("\u0000").toByteArray(StandardCharsets.UTF_8)
+        encryptor.updateAAD(associatedData)
+        val encrypted = encryptor.doFinal(legacyPayload.toByteArray(StandardCharsets.UTF_8))
+        val legacyCiphertext = "v1:" + Base64.encodeToString(
+            encryptor.iv + encrypted,
+            Base64.NO_WRAP
+        )
+
+        val decoded = cipher.decryptEntity(legacyId, 100, legacyCiphertext)
+
+        assertEquals("Legacy project", decoded.name)
+        assertEquals(emptyList<com.irminsul.codex.domain.knowledge.KnowledgeSourceReference>(), decoded.sourceReferences)
     }
 
     @Test

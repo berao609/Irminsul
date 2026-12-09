@@ -27,6 +27,45 @@ class KnowledgeGraphTest {
     }
 
     @Test
+    fun entityPreservesUniqueCanonicalSourceReferences() {
+        val reference = KnowledgeSourceReference(
+            source = KnowledgeSourceFamily.VAULT,
+            recordId = "notes/architecture.md",
+            revision = "sha256:revision"
+        )
+        val entity = KnowledgeEntity(
+            id = "decision-1",
+            type = KnowledgeEntityType.DECISION,
+            name = "Architecture decision",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 150,
+            provenance = provenance,
+            sourceReferences = listOf(reference)
+        )
+
+        assertEquals(listOf(reference), entity.sourceReferences)
+        assertThrows(IllegalArgumentException::class.java) {
+            entity.copy(sourceReferences = listOf(reference, reference.copy(revision = "new-revision")))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            reference.copy(recordId = " ")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            reference.copy(recordId = "x".repeat(KnowledgeSourceReference.MAX_RECORD_ID_LENGTH + 1))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            entity.copy(
+                sourceReferences = (1..101).map {
+                    KnowledgeSourceReference(
+                        source = KnowledgeSourceFamily.VAULT,
+                        recordId = "note-$it"
+                    )
+                }
+            )
+        }
+    }
+
+    @Test
     fun relationshipPreservesDirectionTypeProvenanceAndValidity() {
         val relationship = KnowledgeRelationship(
             id = "relationship-1",

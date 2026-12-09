@@ -45,13 +45,22 @@ The service combines each provider's source-local ordering with balanced recipro
 
 Assistant requests one retrieval response for the exact set of sources enabled by the user's independent per-turn consent controls. The response is partitioned into the matching context sections after ranking. Each evidence item retains source provenance, evidence state, temporal fields, method, and source payload. Context records both global and source-local rank. Optional read-only memory and knowledge tools remain separately consent-gated and are only available when their legacy tool path is selected.
 
+## Cross-source graph evidence
+
+Knowledge entities can retain stable references to records in memory, the knowledge graph, projects/tasks, conversations, imported documents, and the Markdown vault. References and revisions are stored inside the encrypted entity payload; no source content is copied into the graph. Existing version-1 encrypted entities remain readable and default to no source references. New entity payloads use version 2.
+
+When knowledge-graph retrieval is enabled, the graph adapter receives the complete set of source families already authorized for that turn. It emits source-reference evidence only for those enabled families. Other adapters still receive only their own source family. References remain graph evidence; they do not independently authorize or fetch target content. The target source must still pass its own retrieval and consent checks.
+
+Reference traversal is bounded to eight references per entity and 40 reference candidates per query. It follows only direct matches and the existing one-hop trusted relationship expansion. Inferred, disputed, and superseded evidence remains excluded unless the user explicitly enables unverified evidence.
+
 ## Current limitations
 
-The benchmark and ranking contract do not measure semantic embeddings or a persistent vector index. The reference ranker remains test-only. The integration uses existing bounded source adapters and their existing lexical, structured, temporal, and graph behavior. It does not measure real-world relevance, multilingual behavior, or physical-device performance.
+The benchmark and ranking contract do not measure semantic embeddings or a persistent vector index. Cross-source graph evidence currently exposes stable source locators and revisions; it does not dereference those links into additional target-source content. The reference ranker remains test-only. The integration does not measure real-world relevance, multilingual behavior, or physical-device performance.
 
 ## Next evaluation expansion
 
-1. Add adapter-level and end-to-end tests using the same labels where practical.
-2. Add a privacy-safe, user-reviewed evaluation set before comparing semantic models.
-3. Compare lexical-only and hybrid ranking with per-query metrics and resource measurements.
-4. Add persistent indexing only after source revision, invalidation, authorization, and deletion tests pass.
+1. Add bounded target-record dereferencing for graph references, with source-level consent, exact ID lookup, revision validation, and deletion behavior.
+2. Add adapter-level and end-to-end tests using the same labels where practical.
+3. Add a privacy-safe, user-reviewed evaluation set before comparing semantic models.
+4. Compare lexical-only and hybrid ranking with per-query metrics and resource measurements.
+5. Add persistent indexing only after source revision, invalidation, authorization, and deletion tests pass.
