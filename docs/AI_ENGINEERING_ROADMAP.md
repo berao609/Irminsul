@@ -310,7 +310,7 @@ This section records the repository state used when this roadmap was proposed. I
 - Capability-aware model routing and measured cost optimization.
 - A post-quantum cryptography migration assessment.
 
-The current retrieval evaluation work includes synthetic metrics and deterministic controls. The open end-to-end graph-linked retrieval evaluation PR is test-only; it does not establish answer-quality evaluation or production observability.
+The current retrieval evaluation work includes synthetic metrics and deterministic controls. The open end-to-end graph-linked retrieval evaluation PR adds deterministic six-family coverage and a small production retrieval-contract/ranking correction; it does not establish answer-quality evaluation or production observability.
 
 ## 12. Learning references
 
