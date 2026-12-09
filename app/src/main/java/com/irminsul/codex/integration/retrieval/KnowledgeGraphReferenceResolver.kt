@@ -68,7 +68,8 @@ class KnowledgeGraphReferenceResolver(
                     resolveOne(candidate.reference, query)?.let { target ->
                         resolved += target.copy(
                             state = target.state.restrictBy(candidate.linkState),
-                            provenance = "${target.provenance}; linked from knowledge entity ${candidate.linkedEntityId}; graph link ${candidate.linkState.name}"
+                            provenance = "${target.provenance}; linked from knowledge entity ${candidate.linkedEntityId}; graph link ${candidate.linkState.name}",
+                            graphLinked = true
                         )
                     }
                 } catch (cancelled: CancellationException) {
