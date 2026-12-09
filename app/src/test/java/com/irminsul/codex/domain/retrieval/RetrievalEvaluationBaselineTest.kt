@@ -46,8 +46,8 @@ class RetrievalEvaluationBaselineTest {
         Case("project task deadline milestone", setOf("project-deadline")),
         // These two cases require synonym/concept matching. The lexical baseline
         // is expected to miss them and records the gap instead of hiding it.
-        Case("vehicle purchase", setOf("vehicle")),
-        Case("meeting reschedule", setOf("appointment"))
+        Case("transport procurement", setOf("vehicle")),
+        Case("schedule adjustment", setOf("appointment"))
     )
 
     @Test
