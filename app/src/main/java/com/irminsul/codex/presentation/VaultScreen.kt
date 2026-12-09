@@ -245,27 +245,28 @@ internal fun VaultScreen(
             if (state.vault?.isAvailable == true && state.graph != null) {
                 VaultGraphCanvas(
                     graph = state.graph!!,
-                    modifier = Modifier.fillMaxSize().padding(top = 68.dp, bottom = 54.dp),
+                    modifier = Modifier.fillMaxSize().padding(top = 112.dp, bottom = 28.dp),
                     onOpenNode = viewModel::openNote
                 )
             }
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-                androidx.compose.foundation.layout.Row(
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Top) {
+                Column(
                     Modifier.fillMaxWidth().padding(horizontal = IrminsulSpacing.md, vertical = IrminsulSpacing.sm),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Irminsul", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            state.vault?.displayName ?: "Your knowledge graph",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
-                        TextButton(onClick = { showBrowser = true }) { Text("Browse") }
-                        if (state.vault?.isAvailable == true && state.vault?.isWritable == true) {
-                            TextButton(onClick = { showCreate = true }) { Text("New note") }
+                    androidx.compose.foundation.layout.Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Irminsul", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                state.vault?.displayName ?: "Your knowledge graph",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
                         }
                         if (onNavigate != null) {
                             Box {
@@ -299,6 +300,15 @@ internal fun VaultScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                    androidx.compose.foundation.layout.Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
+                    ) {
+                        TextButton(onClick = { showBrowser = true }) { Text("Browse") }
+                        if (state.vault?.isAvailable == true && state.vault?.isWritable == true) {
+                            TextButton(onClick = { showCreate = true }) { Text("New note") }
                         }
                     }
                 }
@@ -582,7 +592,7 @@ private fun VaultGraphCanvas(
     modifier: Modifier = Modifier,
     onOpenNode: (VaultFile) -> Unit
 ) {
-    var zoom by remember(graph) { mutableStateOf(1f) }
+    var zoom by remember(graph) { mutableStateOf(0.78f) }
     var pan by remember(graph) { mutableStateOf(Offset.Zero) }
     val simulation = remember(graph) { VaultGraphSimulation(graph) }
     var positions by remember(graph) { mutableStateOf(simulation.positions()) }
