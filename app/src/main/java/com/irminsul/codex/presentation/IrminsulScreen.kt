@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -56,8 +57,8 @@ fun IrminsulScreen(
     agentViewModel: AgentViewModel,
     automationViewModel: AutomationViewModel
 ) {
-    var selectedDestination by rememberSaveable { mutableStateOf(IrminsulDestination.HOME.name) }
-    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var selectedDestination by remember { mutableStateOf(IrminsulDestination.HOME.name) }
+    var settingsOpen by remember { mutableStateOf(false) }
     val destination = IrminsulDestination.valueOf(selectedDestination)
     val destinationStateHolder = rememberSaveableStateHolder()
 
