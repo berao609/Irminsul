@@ -25,7 +25,15 @@ import com.irminsul.codex.domain.retrieval.RetrievalProvider
 import com.irminsul.codex.domain.retrieval.RetrievalQuery
 import com.irminsul.codex.domain.retrieval.RetrievalSource
 import com.irminsul.codex.domain.retrieval.RetrievalTextMatcher
+import com.irminsul.codex.domain.vault.VaultContentRevision
 import java.time.Instant
+
+private data class EligibleGraphReference(
+    val reference: KnowledgeSourceReference,
+    val entity: KnowledgeEntity,
+    val entityScore: Float,
+    val linkState: RetrievalEvidenceState
+)
 
 /**
  * Read-only adapters over the existing encrypted repositories.
@@ -67,7 +75,8 @@ class MemoryRetrievalProvider(
 }
 
 class KnowledgeGraphRetrievalProvider(
-    private val repository: KnowledgeGraphRepository
+    private val repository: KnowledgeGraphRepository,
+    private val referenceResolver: KnowledgeGraphReferenceResolver? = null
 ) : RetrievalProvider {
     override val source = RetrievalSource.KNOWLEDGE_GRAPH
 
@@ -120,6 +129,7 @@ class KnowledgeGraphRetrievalProvider(
             .toList()
 
         val expandedEntityScores = mutableMapOf<String, Float>()
+        val expandedEntityLinkStates = mutableMapOf<String, RetrievalEvidenceState>()
         relationships.forEach { (triple, edgeScore) ->
             val (edge, from, to) = triple
             if (from.id !in matchedIds) {
@@ -127,11 +137,27 @@ class KnowledgeGraphRetrievalProvider(
                     expandedEntityScores[from.id] ?: 0f,
                     edgeScore * GRAPH_NEIGHBOR_SCORE_FACTOR
                 )
+                val linkState = combineLinkStates(
+                    from.provenance.sourceType.toEvidenceState(),
+                    edge.toEvidenceState()
+                )
+                expandedEntityLinkStates[from.id] = strongerLinkState(
+                    expandedEntityLinkStates[from.id],
+                    linkState
+                )
             }
             if (to.id !in matchedIds) {
                 expandedEntityScores[to.id] = maxOf(
                     expandedEntityScores[to.id] ?: 0f,
                     edgeScore * GRAPH_NEIGHBOR_SCORE_FACTOR
+                )
+                val linkState = combineLinkStates(
+                    to.provenance.sourceType.toEvidenceState(),
+                    edge.toEvidenceState()
+                )
+                expandedEntityLinkStates[to.id] = strongerLinkState(
+                    expandedEntityLinkStates[to.id],
+                    linkState
                 )
             }
         }
@@ -151,12 +177,27 @@ class KnowledgeGraphRetrievalProvider(
         }
         // A graph node may point to records in other canonical stores. Only
         // references whose source family is enabled for this turn are exposed.
-        val sourceReferenceEvidence = (matchedEntities.map { it.first to it.second } + expandedEntities)
-            .flatMap { (entity, entityScore) ->
-                entity.sourceReferences
-                    .filter { it.source.toRetrievalSource() in query.allowedSources }
-                    .take(MAX_SOURCE_REFERENCES_PER_ENTITY)
-                    .map { reference -> reference.toEvidence(entity, entityScore) }
+        val linkedEntities = matchedEntities.map { (entity, score) ->
+            Triple(entity, score, entity.provenance.sourceType.toEvidenceState())
+        } + expandedEntities.map { (entity, score) ->
+            Triple(entity, score, expandedEntityLinkStates[entity.id] ?: entity.provenance.sourceType.toEvidenceState())
+        }
+        val eligibleReferences = linkedEntities.flatMap { (entity, entityScore, linkState) ->
+            entity.sourceReferences
+                // A target record cannot inherit stronger trust than the graph
+                // assertion and relationship path that introduced its link.
+                .filter { query.includeUnverified || linkState in TRUSTED_GRAPH_LINK_STATES }
+                .filter { it.source.toRetrievalSource() in query.allowedSources }
+                .take(MAX_SOURCE_REFERENCES_PER_ENTITY)
+                .map { reference -> EligibleGraphReference(reference, entity, entityScore, linkState) }
+        }.take(MAX_GRAPH_SOURCE_REFERENCES)
+        val sourceReferenceEvidence = eligibleReferences
+            .map { candidate ->
+                candidate.reference.toEvidence(
+                    candidate.entity,
+                    candidate.entityScore,
+                    candidate.linkState
+                )
             }
             .distinctBy { it.id }
             .sortedWith(
@@ -164,6 +205,16 @@ class KnowledgeGraphRetrievalProvider(
                     .thenBy { it.id }
             )
             .take(MAX_GRAPH_SOURCE_REFERENCES)
+        val resolvedSourceEvidence = referenceResolver?.resolve(
+            eligibleReferences.map { candidate ->
+                GraphReferenceCandidate(
+                    candidate.reference,
+                    candidate.entity.id,
+                    candidate.linkState
+                )
+            },
+            query
+        ).orEmpty()
 
         val ranked = (directEvidence + relationshipEvidence + neighborEvidence + sourceReferenceEvidence)
             .distinctBy { it.id }
@@ -186,7 +237,10 @@ class KnowledgeGraphRetrievalProvider(
         } else {
             emptyList()
         }
-        return (reserved + ranked).distinctBy { it.id }.take(query.limit)
+        val graphEvidence = (reserved + ranked).distinctBy { it.id }.take(query.limit)
+        // Linked records are returned under their own authorized source family.
+        // The shared service ranks them with that family's native candidates.
+        return graphEvidence + resolvedSourceEvidence.take(MAX_GRAPH_SOURCE_REFERENCES)
     }
 
     private fun KnowledgeEntity.toEvidence(
@@ -233,34 +287,92 @@ class KnowledgeGraphRetrievalProvider(
         StructuredData.ObjectValue(
             mapOf(
                 "source" to StructuredData.StringValue(source.name),
-                "record_id" to StructuredData.StringValue(recordId),
-                "revision" to (revision?.let(StructuredData::StringValue) ?: StructuredData.NullValue)
+                "record_id" to StructuredData.StringValue(publicRecordId()),
+                "revision" to (revision?.let(StructuredData::StringValue) ?: StructuredData.NullValue),
+                "scope_id" to (sourceScopeId?.let(StructuredData::StringValue) ?: StructuredData.NullValue)
             )
         )
 
     private fun KnowledgeSourceReference.toEvidence(
         entity: KnowledgeEntity,
-        entityScore: Float
+        entityScore: Float,
+        linkState: RetrievalEvidenceState
     ) = RetrievalEvidence(
-        id = "knowledge:source-reference:${entity.id}:${source.name}:$recordId",
+        id = "knowledge:source-reference:${entity.id}:${source.name}:${publicRecordId()}",
         source = RetrievalSource.KNOWLEDGE_GRAPH,
-        sourceRecordId = "${entity.id}:$recordId",
+        sourceRecordId = "${entity.id}:${publicRecordId()}",
         title = "Linked ${source.name.lowercase().replace('_', ' ')} record",
-        excerpt = "${entity.name} references ${source.name} record $recordId",
+        excerpt = "${entity.name} references ${source.name} record ${publicRecordId()}",
         method = RetrievalMethod.GRAPH,
         score = (entityScore * GRAPH_SOURCE_REFERENCE_SCORE_FACTOR).coerceIn(0.1f, 1f),
-        state = entity.provenance.sourceType.toEvidenceState(),
+        state = linkState,
         capturedAt = entity.provenance.capturedAtEpochMillis.toInstantOrNull(),
         updatedAt = entity.updatedAtEpochMillis.toInstantOrNull(),
-        provenance = "Encrypted knowledge graph source reference; linked entity ${entity.id}",
+        provenance = "Encrypted knowledge graph source reference; linked entity ${entity.id}; link state ${linkState.name}",
         payload = StructuredData.ObjectValue(
             mapOf(
                 "linked_entity_id" to StructuredData.StringValue(entity.id),
                 "linked_source" to StructuredData.StringValue(source.name),
-                "linked_record_id" to StructuredData.StringValue(recordId),
-                "linked_revision" to (revision?.let(StructuredData::StringValue) ?: StructuredData.NullValue)
+                "linked_record_id" to StructuredData.StringValue(publicRecordId()),
+                "linked_revision" to (revision?.let(StructuredData::StringValue) ?: StructuredData.NullValue),
+                "linked_scope_id" to (sourceScopeId?.let(StructuredData::StringValue) ?: StructuredData.NullValue)
             )
         )
+    )
+
+    private fun KnowledgeSourceReference.publicRecordId(): String =
+        if (source == KnowledgeSourceFamily.VAULT) {
+            VaultContentRevision.from(recordId.toByteArray(Charsets.UTF_8))
+        } else {
+            recordId
+        }
+
+    private fun combineLinkStates(
+        entityState: RetrievalEvidenceState,
+        pathState: RetrievalEvidenceState
+    ): RetrievalEvidenceState = when {
+        entityState == RetrievalEvidenceState.DISPUTED || pathState == RetrievalEvidenceState.DISPUTED ->
+            RetrievalEvidenceState.DISPUTED
+        entityState == RetrievalEvidenceState.SUPERSEDED || pathState == RetrievalEvidenceState.SUPERSEDED ->
+            RetrievalEvidenceState.SUPERSEDED
+        entityState == RetrievalEvidenceState.INFERRED || pathState == RetrievalEvidenceState.INFERRED ->
+            RetrievalEvidenceState.INFERRED
+        entityState == RetrievalEvidenceState.HISTORICAL || pathState == RetrievalEvidenceState.HISTORICAL ->
+            RetrievalEvidenceState.HISTORICAL
+        entityState == RetrievalEvidenceState.UNKNOWN || pathState == RetrievalEvidenceState.UNKNOWN ->
+            RetrievalEvidenceState.UNKNOWN
+        entityState == RetrievalEvidenceState.IMPORTED || pathState == RetrievalEvidenceState.IMPORTED ->
+            RetrievalEvidenceState.IMPORTED
+        entityState == RetrievalEvidenceState.ACCEPTED || pathState == RetrievalEvidenceState.ACCEPTED ->
+            RetrievalEvidenceState.ACCEPTED
+        else -> RetrievalEvidenceState.USER_CONFIRMED
+    }
+
+    private fun strongerLinkState(
+        existing: RetrievalEvidenceState?,
+        candidate: RetrievalEvidenceState
+    ): RetrievalEvidenceState = when {
+        existing == null -> candidate
+        candidate.trustPriority() > existing.trustPriority() -> candidate
+        else -> existing
+    }
+
+    private fun RetrievalEvidenceState.trustPriority(): Int = when (this) {
+        RetrievalEvidenceState.USER_CONFIRMED -> 6
+        RetrievalEvidenceState.ACCEPTED -> 5
+        RetrievalEvidenceState.IMPORTED -> 4
+        RetrievalEvidenceState.HISTORICAL -> 3
+        RetrievalEvidenceState.INFERRED -> 2
+        RetrievalEvidenceState.UNKNOWN -> 1
+        RetrievalEvidenceState.DISPUTED -> 0
+        RetrievalEvidenceState.SUPERSEDED -> -1
+    }
+
+    private val TRUSTED_GRAPH_LINK_STATES = setOf(
+        RetrievalEvidenceState.USER_CONFIRMED,
+        RetrievalEvidenceState.ACCEPTED,
+        RetrievalEvidenceState.IMPORTED,
+        RetrievalEvidenceState.HISTORICAL
     )
 
     private fun KnowledgeSourceFamily.toRetrievalSource() = when (this) {
@@ -316,7 +428,14 @@ class KnowledgeGraphRetrievalProvider(
         KnowledgeRelationshipStatus.ACTIVE -> provenance.sourceType.toEvidenceState()
         KnowledgeRelationshipStatus.DISPUTED -> RetrievalEvidenceState.DISPUTED
         KnowledgeRelationshipStatus.SUPERSEDED -> RetrievalEvidenceState.SUPERSEDED
-        KnowledgeRelationshipStatus.ARCHIVED -> RetrievalEvidenceState.HISTORICAL
+        KnowledgeRelationshipStatus.ARCHIVED -> {
+            val sourceState = provenance.sourceType.toEvidenceState()
+            if (sourceState == RetrievalEvidenceState.INFERRED) {
+                RetrievalEvidenceState.INFERRED
+            } else {
+                RetrievalEvidenceState.HISTORICAL
+            }
+        }
     }
 
     private fun KnowledgeRelationship.isValidFor(range: com.irminsul.codex.domain.retrieval.RetrievalTimeRange): Boolean {

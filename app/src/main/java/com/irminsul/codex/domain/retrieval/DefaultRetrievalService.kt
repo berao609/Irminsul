@@ -6,9 +6,11 @@ import java.util.concurrent.CancellationException
 /**
  * Bounded, permission-aware fan-out over source-specific retrieval providers.
  *
- * Providers return source-local rankings. Their raw scores are not assumed to be
- * comparable. Reciprocal-rank fusion interleaves candidates by their rank within
- * each source, then applies a deterministic source/id tie-break.
+ * Providers return source-local rankings. The graph provider may also contribute
+ * exact linked records under their authorized target source. The coordinator
+ * partitions those records by actual source, applies per-source bounds, and does
+ * not compare raw scores across providers. Reciprocal-rank fusion uses each
+ * source-local order and a deterministic source/id tie-break.
  */
 class DefaultRetrievalService(
     providers: Iterable<RetrievalProvider>,
@@ -21,7 +23,8 @@ class DefaultRetrievalService(
     }
 
     override suspend fun retrieve(query: RetrievalQuery): RetrievalResponse {
-        val candidates = mutableListOf<RankedCandidate>()
+        val nativeCandidates = mutableMapOf<RetrievalSource, MutableList<RetrievalEvidence>>()
+        val linkedCandidates = mutableMapOf<RetrievalSource, MutableList<RetrievalEvidence>>()
         val outcomes = mutableListOf<RetrievalSourceOutcome>()
 
         query.allowedSources.sortedBy { it.ordinal }.forEach { source ->
@@ -50,22 +53,23 @@ class DefaultRetrievalService(
                     perSourceLimit = query.perSourceLimit
                 )
                 val results = provider.retrieve(providerQuery)
-                require(results.all { it.source == source }) {
-                    "Retrieval provider returned evidence for a different source."
+                require(results.all { item ->
+                    item.source == source ||
+                        (source == RetrievalSource.KNOWLEDGE_GRAPH && item.source in query.allowedSources)
+                }) {
+                    "Retrieval provider returned evidence outside its authorized source scope."
                 }
                 val eligible = results.filter { item ->
-                    (if (item.hasValidityInterval) {
-                        query.timeRange.overlaps(item.effectiveAt ?: item.capturedAt, item.validUntil)
-                    } else {
-                        query.timeRange.contains(item.effectiveAt ?: item.capturedAt)
-                    }) && (query.includeUnverified || item.state in TRUSTED_STATES)
-                }.take(query.perSourceLimit)
-
-                eligible.forEachIndexed { index, item ->
-                    candidates += RankedCandidate(
-                        evidence = item,
-                        fusionScore = (RRF_CONSTANT + 1f) / (RRF_CONSTANT + index + 1f)
-                    )
+                    item.source in query.allowedSources &&
+                        (if (item.hasValidityInterval) {
+                            query.timeRange.overlaps(item.effectiveAt ?: item.capturedAt, item.validUntil)
+                        } else {
+                            query.timeRange.contains(item.effectiveAt ?: item.capturedAt)
+                        }) && (query.includeUnverified || item.state in TRUSTED_STATES)
+                }
+                eligible.forEach { item ->
+                    val destination = if (item.source == source) nativeCandidates else linkedCandidates
+                    destination.getOrPut(item.source) { mutableListOf() }.add(item)
                 }
                 outcomes += RetrievalSourceOutcome(
                     source = source,
@@ -84,6 +88,28 @@ class DefaultRetrievalService(
             }
         }
 
+        // Rank each source independently. Native lexical/structured matches
+        // retain priority over graph-linked exact lookups within that source.
+        val candidates = query.allowedSources.sortedBy { it.ordinal }.flatMap { source ->
+            val native = nativeCandidates[source].orEmpty().distinctBy { it.id }
+            val linked = linkedCandidates[source].orEmpty().distinctBy { it.id }
+            // Reserve one slot for graph evidence when a source has a linked
+            // record. This keeps graph context visible without displacing the
+            // target source's strongest native match.
+            val merged = if (linked.isNotEmpty() && query.perSourceLimit > 1) {
+                (native.take(query.perSourceLimit - 1) + linked.take(1))
+                    .distinctBy { it.id }
+                    .take(query.perSourceLimit)
+            } else {
+                (native + linked).take(query.perSourceLimit)
+            }
+            merged.mapIndexed { index, evidence ->
+                RankedCandidate(
+                    evidence = evidence,
+                    fusionScore = (RRF_CONSTANT + 1f) / (RRF_CONSTANT + index + 1f)
+                )
+            }
+        }
         val ranked = candidates
             .sortedWith(
                 compareByDescending<RankedCandidate> { it.fusionScore }

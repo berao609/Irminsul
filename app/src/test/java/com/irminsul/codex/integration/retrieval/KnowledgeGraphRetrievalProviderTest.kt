@@ -15,6 +15,7 @@ import com.irminsul.codex.domain.retrieval.RetrievalEvidenceState
 import com.irminsul.codex.domain.retrieval.RetrievalQuery
 import com.irminsul.codex.domain.retrieval.RetrievalSource
 import com.irminsul.codex.domain.retrieval.RetrievalTimeRange
+import com.irminsul.codex.domain.vault.VaultContentRevision
 import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -100,6 +101,44 @@ class KnowledgeGraphRetrievalProviderTest {
     }
 
     @Test
+    fun doesNotExposeOpaqueVaultDocumentIdsInGraphEvidence() = runBlocking {
+        val opaqueId = "provider-private-document-id"
+        val linkedEntity = entity("vault-link", "Architecture note").copy(
+            sourceReferences = listOf(
+                KnowledgeSourceReference(
+                    KnowledgeSourceFamily.VAULT,
+                    opaqueId,
+                    "revision-1",
+                    VaultContentRevision.from("content://tree/root".toByteArray(Charsets.UTF_8))
+                )
+            )
+        )
+        val results = KnowledgeGraphRetrievalProvider(
+            FakeKnowledgeGraphRepository(listOf(linkedEntity), emptyList())
+        ).retrieve(
+            query(
+                "Architecture note",
+                allowedSources = setOf(RetrievalSource.KNOWLEDGE_GRAPH, RetrievalSource.VAULT)
+            )
+        )
+
+        val link = results.single { it.id.startsWith("knowledge:source-reference:") }
+        val direct = results.single { it.id == "knowledge:entity:vault-link" }
+        val references = direct.payload!!.fields["source_references"] as StructuredData.ArrayValue
+        val reference = references.items.single() as StructuredData.ObjectValue
+
+        assertFalse(link.id.contains(opaqueId))
+        assertFalse(link.sourceRecordId.contains(opaqueId))
+        assertFalse(link.excerpt.contains(opaqueId))
+        assertFalse(
+            (link.payload!!.fields["linked_record_id"] as StructuredData.StringValue).value.contains(opaqueId)
+        )
+        assertFalse(
+            (reference.fields["record_id"] as StructuredData.StringValue).value.contains(opaqueId)
+        )
+    }
+
+    @Test
     fun filtersRelationshipsByValidityIntervalOverlap() = runBlocking {
         val repository = FakeKnowledgeGraphRepository(
             entities = listOf(entity("a", "Irminsul"), entity("b", "Graph RAG")),
@@ -144,6 +183,38 @@ class KnowledgeGraphRetrievalProviderTest {
             RetrievalEvidenceState.INFERRED,
             optedInResults.first { it.id == "knowledge:relationship:ab" }.state
         )
+    }
+
+    @Test
+    fun inferredRelationshipPathKeepsExpandedSourceReferencesInferred() = runBlocking {
+        val related = entity("related", "Graph design").copy(
+            sourceReferences = listOf(
+                KnowledgeSourceReference(KnowledgeSourceFamily.MEMORY, "memory-linked", "1")
+            )
+        )
+        val repository = FakeKnowledgeGraphRepository(
+            entities = listOf(entity("seed", "Irminsul"), related),
+            relationships = listOf(
+                relationship(
+                    "inferred-edge",
+                    "seed",
+                    "related",
+                    sourceType = KnowledgeSourceType.AI_INFERENCE
+                )
+            )
+        )
+        val provider = KnowledgeGraphRetrievalProvider(repository)
+        val sources = setOf(RetrievalSource.KNOWLEDGE_GRAPH, RetrievalSource.MEMORY)
+
+        val defaultResults = provider.retrieve(query("Irminsul", allowedSources = sources))
+        val optedInResults = provider.retrieve(
+            query("Irminsul", allowedSources = sources, includeUnverified = true)
+        )
+
+        assertFalse(defaultResults.any { it.id.startsWith("knowledge:source-reference:") })
+        val linked = optedInResults.single { it.id.startsWith("knowledge:source-reference:") }
+        assertEquals(RetrievalEvidenceState.INFERRED, linked.state)
+        assertTrue(linked.provenance.contains("link state INFERRED"))
     }
 
     @Test

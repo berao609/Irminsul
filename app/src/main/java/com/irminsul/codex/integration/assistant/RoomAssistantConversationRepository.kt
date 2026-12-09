@@ -196,6 +196,37 @@ class RoomAssistantConversationRepository(
             }
         }
 
+    override suspend fun findMessage(messageId: String): StoredAssistantConversationMessage? =
+        withContext(ioDispatcher) {
+            val row = dao.getMessageById(messageId) ?: return@withContext null
+            val conversation = dao.getConversation(row.conversationId)
+                ?: throw SecurityException("Conversation disappeared during exact message lookup.")
+            val metadata = cipher.decryptConversation(
+                conversation.id,
+                conversation.encryptedMetadata
+            )
+            if (metadata.createdAtEpochMillis != conversation.createdAtEpochMillis) {
+                throw SecurityException("Conversation metadata failed integrity validation.")
+            }
+            val message = cipher.decryptMessage(
+                row.conversationId,
+                row.id,
+                row.sequence,
+                row.encryptedPayload
+            )
+            if (message.createdAtEpochMillis != row.createdAtEpochMillis) {
+                throw SecurityException("Conversation message metadata failed integrity validation.")
+            }
+            if (message.state != StoredAssistantMessageState.COMPLETE ||
+                message.role == StoredAssistantMessageRole.TOOL_ACTIVITY
+            ) return@withContext null
+            StoredAssistantConversationMessage(
+                conversationId = conversation.id,
+                conversationTitle = metadata.title,
+                message = message
+            )
+        }
+
     override suspend fun get(conversationId: String): StoredAssistantConversationDetail? =
         withContext(ioDispatcher) { getDetail(conversationId) }
 

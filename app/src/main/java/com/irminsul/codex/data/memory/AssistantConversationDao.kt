@@ -50,6 +50,9 @@ interface AssistantConversationDao {
     )
     suspend fun getMessages(conversationId: String): List<AssistantMessageEntity>
 
+    @Query("SELECT * FROM assistant_messages WHERE id = :messageId")
+    suspend fun getMessageById(messageId: String): AssistantMessageEntity?
+
     @Query("SELECT COUNT(*) FROM assistant_messages WHERE conversationId = :conversationId")
     suspend fun messageCount(conversationId: String): Int
 

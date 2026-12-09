@@ -329,6 +329,79 @@ class DefaultRetrievalServiceTest {
         includeUnverified = includeUnverified
     )
 
+    @Test
+    fun acceptsGraphLinkedEvidenceOnlyForAuthorizedSourcesAndRanksItAfterNativeEvidence() = runBlocking {
+        val service = DefaultRetrievalService(
+            listOf(
+                provider(RetrievalSource.MEMORY) {
+                    listOf(evidence("memory-native", RetrievalSource.MEMORY))
+                },
+                object : RetrievalProvider {
+                    override val source = RetrievalSource.KNOWLEDGE_GRAPH
+                    override suspend fun retrieve(query: RetrievalQuery): List<RetrievalEvidence> =
+                        buildList {
+                            add(evidence("graph-node", RetrievalSource.KNOWLEDGE_GRAPH))
+                            if (RetrievalSource.MEMORY in query.allowedSources) {
+                                add(evidence("memory-linked", RetrievalSource.MEMORY, score = 0.99f))
+                            }
+                            if (RetrievalSource.DOCUMENTS in query.allowedSources) {
+                                add(evidence("document-linked", RetrievalSource.DOCUMENTS))
+                            }
+                        }
+                }
+            ),
+            clock
+        )
+
+        val authorized = service.retrieve(
+            query(
+                setOf(RetrievalSource.MEMORY, RetrievalSource.KNOWLEDGE_GRAPH),
+                limit = 5,
+                perSourceLimit = 5
+            )
+        )
+        assertEquals(
+            listOf("memory-native", "graph-node", "memory-linked"),
+            authorized.evidence.map { it.id }
+        )
+        assertTrue(authorized.evidence.none { it.id == "document-linked" })
+
+        val unauthorized = service.retrieve(
+            query(setOf(RetrievalSource.KNOWLEDGE_GRAPH), limit = 5)
+        )
+        assertEquals(listOf("graph-node"), unauthorized.evidence.map { it.id })
+    }
+
+    @Test
+    fun reservesOnePerSourceSlotForGraphLinkedEvidence() = runBlocking {
+        val service = DefaultRetrievalService(
+            listOf(
+                provider(RetrievalSource.MEMORY) {
+                    (1..5).map { evidence("native-$it", RetrievalSource.MEMORY) }
+                },
+                provider(RetrievalSource.KNOWLEDGE_GRAPH) {
+                    listOf(
+                        evidence("graph-node", RetrievalSource.KNOWLEDGE_GRAPH),
+                        evidence("memory-linked", RetrievalSource.MEMORY)
+                    )
+                }
+            ),
+            clock
+        )
+
+        val result = service.retrieve(
+            query(
+                setOf(RetrievalSource.MEMORY, RetrievalSource.KNOWLEDGE_GRAPH),
+                limit = 10,
+                perSourceLimit = 5
+            )
+        )
+
+        assertEquals(5, result.evidence.count { it.source == RetrievalSource.MEMORY })
+        assertTrue(result.evidence.any { it.id == "memory-linked" })
+        assertFalse(result.evidence.any { it.id == "native-5" })
+    }
+
     private fun provider(
         source: RetrievalSource,
         block: suspend () -> List<RetrievalEvidence>

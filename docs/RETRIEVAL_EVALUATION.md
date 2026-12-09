@@ -49,18 +49,25 @@ Assistant requests one retrieval response for the exact set of sources enabled b
 
 Knowledge entities can retain stable references to records in memory, the knowledge graph, projects/tasks, conversations, imported documents, and the Markdown vault. References and revisions are stored inside the encrypted entity payload; no source content is copied into the graph. Existing version-1 encrypted entities remain readable and default to no source references. New entity payloads use version 2.
 
-When knowledge-graph retrieval is enabled, the graph adapter receives the complete set of source families already authorized for that turn. It emits source-reference evidence only for those enabled families. Other adapters still receive only their own source family. References remain graph evidence; they do not independently authorize or fetch target content. The target source must still pass its own retrieval and consent checks.
+When knowledge-graph retrieval is enabled, the graph adapter receives the complete set of source families already authorized for that turn. It emits locator evidence only for enabled families. Its resolver fetches exact targets from the canonical memory, knowledge, project/task, document, conversation, or vault repository. Other adapters still receive only their own source family. A graph reference never widens the turn's allowlist.
 
-Reference traversal is bounded to eight references per entity and 40 reference candidates per query. It follows only direct matches and the existing one-hop trusted relationship expansion. Inferred, disputed, and superseded evidence remains excluded unless the user explicitly enables unverified evidence.
+Resolution validates the source-native revision when the reference includes one:
+- Memory: latest integer revision number.
+- Knowledge entity: SHA-256 over canonical entity fields and ordered source references.
+- Project or task: SHA-256 over canonical record fields. Ambiguous project/task IDs are not resolved.
+- Imported document: SHA-256 over canonical record metadata and ordered passage content.
+- Conversation message: SHA-256 over its ID, role, text, creation time, and state. The repository performs an exact message-ID lookup and excludes pending, failed, and tool-activity messages.
+- Vault note: the provider's SHA-256 revision of the exact source bytes, plus a SHA-256 fingerprint of the selected root URI. The root URI itself is never included in model context. Old vault references without a matching root fingerprint remain unresolved.
+
+A missing or changed target contributes no target content. The graph locator remains as evidence so the unresolved link is visible; retrieval does not delete user-owned links. Vault resolution reads only the exact matched note and applies the 256 KiB note limit. Opaque vault document IDs are hashed before they enter Assistant evidence. Conversation resolution decrypts only the exact message. The graph resolver processes at most 40 references per query and eight references per entity. Native source matches retain priority, with one bounded slot reserved for linked evidence when available. A target cannot inherit stronger trust than its graph path: entity provenance and relationship status both constrain the result. Inferred, disputed, superseded, historical, and imported link states are preserved even when the target record is accepted. Inferred, disputed, and superseded evidence remains excluded unless the user explicitly enables unverified evidence.
 
 ## Current limitations
 
-The benchmark and ranking contract do not measure semantic embeddings or a persistent vector index. Cross-source graph evidence currently exposes stable source locators and revisions; it does not dereference those links into additional target-source content. The reference ranker remains test-only. The integration does not measure real-world relevance, multilingual behavior, or physical-device performance.
+The benchmark and ranking contract do not measure semantic embeddings or a persistent vector index. Graph-linked exact lookups are production retrieval, but they do not provide multi-hop traversal, automatic link repair, or semantic vector search. The reference ranker remains test-only. The integration does not measure real-world relevance, multilingual behavior, or physical-device performance.
 
 ## Next evaluation expansion
 
-1. Add bounded target-record dereferencing for graph references, with source-level consent, exact ID lookup, revision validation, and deletion behavior.
-2. Add adapter-level and end-to-end tests using the same labels where practical.
-3. Add a privacy-safe, user-reviewed evaluation set before comparing semantic models.
-4. Compare lexical-only and hybrid ranking with per-query metrics and resource measurements.
-5. Add persistent indexing only after source revision, invalidation, authorization, and deletion tests pass.
+1. Add end-to-end evaluation for graph-linked evidence across all source adapters and source revision changes.
+2. Add a privacy-safe, user-reviewed evaluation set before comparing semantic models.
+3. Compare lexical-only and hybrid ranking with per-query metrics and resource measurements.
+4. Add persistent indexing only after source revision, invalidation, authorization, and deletion tests pass.

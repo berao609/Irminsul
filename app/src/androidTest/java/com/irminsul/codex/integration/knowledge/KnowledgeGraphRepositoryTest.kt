@@ -15,6 +15,7 @@ import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipType
 import com.irminsul.codex.domain.knowledge.KnowledgeSourceType
 import com.irminsul.codex.domain.knowledge.KnowledgeSourceFamily
 import com.irminsul.codex.domain.knowledge.KnowledgeSourceReference
+import com.irminsul.codex.domain.vault.VaultContentRevision
 import com.irminsul.codex.integration.security.KnowledgeGraphCipher
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -82,7 +83,8 @@ class KnowledgeGraphRepositoryTest {
                 KnowledgeSourceReference(
                     source = KnowledgeSourceFamily.VAULT,
                     recordId = "private-vault-note",
-                    revision = "sha256:private-revision"
+                    revision = "sha256:private-revision",
+                    sourceScopeId = VaultContentRevision.from("content://tree/root".toByteArray(Charsets.UTF_8))
                 )
             )
         )

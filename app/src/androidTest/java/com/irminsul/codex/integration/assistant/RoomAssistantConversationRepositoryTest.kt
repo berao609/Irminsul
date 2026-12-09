@@ -224,6 +224,44 @@ class RoomAssistantConversationRepositoryTest {
     }
 
     @Test
+    fun exactMessageLookupDecryptsOnlyCompletedUserOrAssistantMessages() = runBlocking {
+        val conversation = repository.create("Exact lookup", 100L)
+        val completed = StoredAssistantMessage(
+            "exact-completed",
+            StoredAssistantMessageRole.USER,
+            "A linked user decision",
+            110L,
+            StoredAssistantMessageState.COMPLETE
+        )
+        val tool = StoredAssistantMessage(
+            "exact-tool",
+            StoredAssistantMessageRole.TOOL_ACTIVITY,
+            "A tool activity record",
+            120L,
+            StoredAssistantMessageState.COMPLETE
+        )
+        val pending = StoredAssistantMessage(
+            "exact-pending",
+            StoredAssistantMessageRole.USER,
+            "An unfinished message",
+            130L,
+            StoredAssistantMessageState.PENDING
+        )
+        repository.append(conversation.id, completed)
+        repository.append(conversation.id, tool)
+        repository.append(conversation.id, pending)
+
+        val found = repository.findMessage(completed.id)
+
+        assertNotNull(found)
+        assertEquals(conversation.id, found!!.conversationId)
+        assertEquals("A linked user decision", found.message.text)
+        assertEquals(null, repository.findMessage(tool.id))
+        assertEquals(null, repository.findMessage(pending.id))
+        assertEquals(null, repository.findMessage("missing-message"))
+    }
+
+    @Test
     fun deletingConversationCascadesOnlyItsMessages() = runBlocking {
         val first = repository.create("First conversation", 100L)
         val second = repository.create("Second conversation", 200L)

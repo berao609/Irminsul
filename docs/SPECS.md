@@ -418,6 +418,10 @@ The knowledge layer connects people, concepts, organizations, projects, files, e
 
 - Store explicit entities and typed relationships.
 - Link graph entities to stable IDs and revisions in memory, projects/tasks, conversations, imported documents, and the Markdown vault. Keep source content in its canonical repository.
+- Resolve a graph reference only when its source family is enabled for the current turn. Fetch the exact target from its canonical repository. Validate its optional source-native revision before returning content.
+- Scope vault document IDs to a SHA-256 fingerprint of the selected vault root. Do not resolve an old vault reference against a different selected folder.
+- Treat a missing or changed target as an unresolved link. Do not return stale content or delete user-owned graph links automatically.
+- Keep linked evidence labelled with its target source, graph origin, trust state, and provenance. Reserve bounded source capacity for graph-linked evidence without comparing raw scores across providers.
 - Keep provenance and timestamps on relationships where relevant.
 - Distinguish user-confirmed links from AI-inferred links.
 - Support temporal changes and superseded relationships.

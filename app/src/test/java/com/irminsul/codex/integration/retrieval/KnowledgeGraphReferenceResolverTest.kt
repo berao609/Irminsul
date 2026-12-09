@@ -1,0 +1,407 @@
+package com.irminsul.codex.integration.retrieval
+
+import com.irminsul.codex.domain.assistant.AssistantConversationRepository
+import com.irminsul.codex.domain.assistant.StoredAssistantConversation
+import com.irminsul.codex.domain.assistant.StoredAssistantConversationDetail
+import com.irminsul.codex.domain.assistant.StoredAssistantMessage
+import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
+import com.irminsul.codex.domain.document.DocumentPassage
+import com.irminsul.codex.domain.document.DocumentRecord
+import com.irminsul.codex.domain.document.DocumentRepository
+import com.irminsul.codex.domain.document.DocumentSearchResult
+import com.irminsul.codex.domain.knowledge.KnowledgeEntity
+import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
+import com.irminsul.codex.domain.knowledge.KnowledgeRelationship
+import com.irminsul.codex.domain.knowledge.KnowledgeSourceFamily
+import com.irminsul.codex.domain.memory.MemoryCategory
+import com.irminsul.codex.domain.memory.MemoryProvenance
+import com.irminsul.codex.domain.memory.MemoryRecord
+import com.irminsul.codex.domain.memory.MemoryRepository
+import com.irminsul.codex.domain.memory.MemorySourceType
+import com.irminsul.codex.domain.memory.MemoryStatus
+import com.irminsul.codex.domain.model.StructuredData
+import com.irminsul.codex.domain.project.Project
+import com.irminsul.codex.domain.project.ProjectRepository
+import com.irminsul.codex.domain.project.ProjectTask
+import com.irminsul.codex.domain.retrieval.RetrievalQuery
+import com.irminsul.codex.domain.retrieval.RetrievalEvidenceState
+import com.irminsul.codex.domain.retrieval.RetrievalSource
+import com.irminsul.codex.domain.vault.VaultAttachment
+import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultLocation
+import com.irminsul.codex.domain.vault.VaultNote
+import com.irminsul.codex.domain.vault.VaultRepository
+import com.irminsul.codex.domain.vault.VaultContentRevision
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.security.MessageDigest
+
+class KnowledgeGraphReferenceResolverTest {
+    @Test
+    fun resolvesExactMemoryRecordOnlyWhenSourceIsAuthorizedAndRevisionMatches() = runBlocking {
+        val record = MemoryRecord(
+            id = "memory-42",
+            category = MemoryCategory.KNOWLEDGE,
+            content = "The local graph uses encrypted memory records.",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 200,
+            provenance = MemoryProvenance(
+                sourceType = MemorySourceType.USER_PROVIDED,
+                capturedAtEpochMillis = 100
+            ),
+            status = MemoryStatus.ACCEPTED
+        )
+        val memory = FakeMemoryRepository(record)
+        val resolver = resolver(memory)
+        val reference = KnowledgeSourceReferenceFixture.memory("memory-42", "1")
+
+        val resolved = resolver.resolve(
+            listOf(GraphReferenceCandidate(reference, "entity-confirmed", RetrievalEvidenceState.USER_CONFIRMED)),
+            query(setOf(RetrievalSource.MEMORY, RetrievalSource.KNOWLEDGE_GRAPH))
+        )
+        val stale = resolver.resolve(
+            listOf(GraphReferenceCandidate(reference.copy(revision = "2"), "entity-confirmed", RetrievalEvidenceState.USER_CONFIRMED)),
+            query(setOf(RetrievalSource.MEMORY, RetrievalSource.KNOWLEDGE_GRAPH))
+        )
+        val unauthorized = resolver.resolve(
+            listOf(GraphReferenceCandidate(reference, "entity-confirmed", RetrievalEvidenceState.USER_CONFIRMED)),
+            query(setOf(RetrievalSource.KNOWLEDGE_GRAPH))
+        )
+
+        assertEquals(listOf("memory:memory-42"), resolved.map { it.id })
+        assertTrue(resolved.single().excerpt.contains("encrypted memory records"))
+        assertTrue(stale.isEmpty())
+        assertTrue(unauthorized.isEmpty())
+        assertEquals(2, memory.getCalls)
+
+        val inferred = resolver.resolve(
+            listOf(GraphReferenceCandidate(reference, "entity-inferred", RetrievalEvidenceState.INFERRED)),
+            query(setOf(RetrievalSource.MEMORY, RetrievalSource.KNOWLEDGE_GRAPH), includeUnverified = true)
+        )
+        assertEquals(RetrievalEvidenceState.INFERRED, inferred.single().state)
+        assertTrue(inferred.single().provenance.contains("entity-inferred"))
+
+        val deleted = resolver(FakeMemoryRepository(null)).resolve(
+            listOf(GraphReferenceCandidate(reference, "entity-deleted", RetrievalEvidenceState.USER_CONFIRMED)),
+            query(setOf(RetrievalSource.MEMORY, RetrievalSource.KNOWLEDGE_GRAPH))
+        )
+        assertTrue(deleted.isEmpty())
+    }
+
+    @Test
+    fun resolvesExactDocumentPassageOnlyWhenItsContentRevisionMatches() = runBlocking {
+        val document = DocumentRecord(
+            id = "document-42",
+            title = "Architecture source",
+            mediaType = "text/plain",
+            sourceUri = "content://documents/42",
+            importedAtEpochMillis = 500,
+            originalByteCount = 42,
+            passages = listOf(
+                DocumentPassage(0, "The graph resolves exact encrypted source records.")
+            )
+        )
+        val resolver = resolver(
+            FakeMemoryRepository(null),
+            documents = FakeDocumentRepository(document)
+        )
+        val revision = documentRevision(document)
+        val resolved = resolver.resolve(
+            listOf(
+                GraphReferenceCandidate(
+                    com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+                        KnowledgeSourceFamily.DOCUMENTS, document.id, revision
+                    ),
+                    "entity-document",
+                    RetrievalEvidenceState.USER_CONFIRMED
+                )
+            ),
+            query(setOf(RetrievalSource.DOCUMENTS, RetrievalSource.KNOWLEDGE_GRAPH))
+        )
+        val stale = resolver.resolve(
+            listOf(
+                GraphReferenceCandidate(
+                    com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+                        KnowledgeSourceFamily.DOCUMENTS, document.id, "stale-revision"
+                    ),
+                    "entity-document",
+                    RetrievalEvidenceState.USER_CONFIRMED
+                )
+            ),
+            query(setOf(RetrievalSource.DOCUMENTS, RetrievalSource.KNOWLEDGE_GRAPH))
+        )
+
+        assertEquals("document:document-42:passage:0", resolved.single().id)
+        assertTrue(resolved.single().excerpt.contains("exact encrypted source records"))
+        assertTrue(stale.isEmpty())
+    }
+
+    @Test
+    fun refusesAmbiguousProjectAndTaskIdsButResolvesUniqueProject() = runBlocking {
+        val project = Project(
+            id = "shared-id",
+            name = "Architecture project",
+            description = "Encrypted graph work",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 200
+        )
+        val parent = Project(
+            id = "parent-project",
+            name = "Parent project",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 200
+        )
+        val task = ProjectTask(
+            id = "shared-id",
+            projectId = parent.id,
+            title = "Ambiguous task",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 200
+        )
+        val ambiguousResolver = resolver(
+            FakeMemoryRepository(null),
+            projects = FakeProjectRepository(project, task, parent)
+        )
+        val ambiguous = ambiguousResolver.resolve(
+            listOf(
+                GraphReferenceCandidate(
+                    com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+                        KnowledgeSourceFamily.PROJECTS, "shared-id", projectRevision(project)
+                    ),
+                    "entity-project",
+                    RetrievalEvidenceState.USER_CONFIRMED
+                )
+            ),
+            query(setOf(RetrievalSource.PROJECTS, RetrievalSource.KNOWLEDGE_GRAPH))
+        )
+        assertTrue(ambiguous.isEmpty())
+
+        val uniqueResolver = resolver(
+            FakeMemoryRepository(null),
+            projects = FakeProjectRepository(project, null, null)
+        )
+        val unique = uniqueResolver.resolve(
+            listOf(
+                GraphReferenceCandidate(
+                    com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+                        KnowledgeSourceFamily.PROJECTS, "shared-id", projectRevision(project)
+                    ),
+                    "entity-project",
+                    RetrievalEvidenceState.USER_CONFIRMED
+                )
+            ),
+            query(setOf(RetrievalSource.PROJECTS, RetrievalSource.KNOWLEDGE_GRAPH))
+        )
+        assertEquals("project:shared-id", unique.single().id)
+    }
+
+    @Test
+    fun resolvesExactVaultNoteAndRejectsChangedRevision() = runBlocking {
+        val vault = FakeVaultRepository()
+        val resolver = resolver(FakeMemoryRepository(null), vault)
+
+        val resolved = resolver.resolve(
+            listOf(
+                GraphReferenceCandidate(
+                    com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+                        KnowledgeSourceFamily.VAULT, "vault-note-1", "revision-1",
+                        VaultContentRevision.from("content://tree/root".toByteArray(Charsets.UTF_8))
+                    ), "entity-vault", RetrievalEvidenceState.USER_CONFIRMED
+                )
+            ),
+            query(setOf(RetrievalSource.VAULT, RetrievalSource.KNOWLEDGE_GRAPH))
+        )
+        val stale = resolver.resolve(
+            listOf(
+                GraphReferenceCandidate(
+                    com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+                        KnowledgeSourceFamily.VAULT, "vault-note-1", "old-revision",
+                        VaultContentRevision.from("content://tree/root".toByteArray(Charsets.UTF_8))
+                    ), "entity-vault", RetrievalEvidenceState.USER_CONFIRMED
+                )
+            ),
+            query(setOf(RetrievalSource.VAULT, RetrievalSource.KNOWLEDGE_GRAPH))
+        )
+
+        val wrongRoot = resolver.resolve(
+            listOf(
+                GraphReferenceCandidate(
+                    com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+                        KnowledgeSourceFamily.VAULT, "vault-note-1", "revision-1",
+                        VaultContentRevision.from("content://tree/another-root".toByteArray(Charsets.UTF_8))
+                    ), "entity-vault", RetrievalEvidenceState.USER_CONFIRMED
+                )
+            ),
+            query(setOf(RetrievalSource.VAULT, RetrievalSource.KNOWLEDGE_GRAPH))
+        )
+
+        assertEquals(RetrievalSource.VAULT, resolved.single().source)
+        assertEquals("revision-1", (resolved.single().payload!!.fields["source_revision"] as StructuredData.StringValue).value)
+        assertTrue(stale.isEmpty())
+        assertTrue(wrongRoot.isEmpty())
+        assertEquals(2, vault.reads)
+    }
+
+    private fun resolver(
+        memory: MemoryRepository,
+        vault: VaultRepository = EmptyVaultRepository(),
+        projects: ProjectRepository = FakeProjectRepository(null, null, null),
+        documents: DocumentRepository = FakeDocumentRepository(null)
+    ) = KnowledgeGraphReferenceResolver(
+        memoryRepository = memory,
+        knowledgeRepository = EmptyKnowledgeRepository(),
+        projectRepository = projects,
+        documentRepository = documents,
+        conversationRepository = EmptyConversationRepository(),
+        vaultRepository = vault
+    )
+
+    private fun documentRevision(document: DocumentRecord): String {
+        val fields = mutableListOf<Any?>(
+            document.id, document.title, document.importedAtEpochMillis
+        )
+        document.passages.forEach { fields.addAll(listOf(it.ordinal, it.text)) }
+        return fingerprint(fields)
+    }
+
+    private fun projectRevision(project: Project): String = fingerprint(
+        listOf(project.id, project.name, project.description, project.status.name,
+            project.createdAtEpochMillis, project.updatedAtEpochMillis)
+    )
+
+    private fun fingerprint(fields: Iterable<Any?>): String {
+        val canonical = fields.joinToString("") { field ->
+            val value = field?.toString().orEmpty()
+            "${value.length}:$value;"
+        }
+        return MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    private fun query(sources: Set<RetrievalSource>, includeUnverified: Boolean = false) = RetrievalQuery(
+        text = "encrypted graph",
+        allowedSources = sources,
+        limit = 10,
+        perSourceLimit = 5,
+        includeUnverified = includeUnverified
+    )
+
+    private class FakeMemoryRepository(private val record: MemoryRecord?) : MemoryRepository {
+        var getCalls = 0
+        override suspend fun create(record: MemoryRecord) = Unit
+        override suspend fun get(id: String): MemoryRecord? {
+            getCalls++
+            return record?.takeIf { it.id == id }
+        }
+        override suspend fun recent(limit: Int) = emptyList<MemoryRecord>()
+        override suspend fun search(query: String, limit: Int) = emptyList<MemoryRecord>()
+        override suspend fun exportAll() = emptyList<MemoryRecord>()
+        override suspend fun importAll(records: List<MemoryRecord>) = Unit
+        override suspend fun appendRevision(
+            id: String,
+            expectedRevision: Int,
+            content: String,
+            recordedAtEpochMillis: Long,
+            provenance: MemoryProvenance
+        ): MemoryRecord = error("Not used")
+    }
+
+    private class EmptyKnowledgeRepository : KnowledgeGraphRepository {
+        override suspend fun createEntity(entity: KnowledgeEntity) = Unit
+        override suspend fun updateEntity(entity: KnowledgeEntity) = Unit
+        override suspend fun getEntity(id: String): KnowledgeEntity? = null
+        override suspend fun recentEntities(limit: Int) = emptyList<KnowledgeEntity>()
+        override suspend fun deleteEntity(id: String) = Unit
+        override suspend fun createRelationship(relationship: KnowledgeRelationship) = Unit
+        override suspend fun updateRelationship(relationship: KnowledgeRelationship) = Unit
+        override suspend fun getRelationship(id: String): KnowledgeRelationship? = null
+        override suspend fun relationshipsForEntity(entityId: String) = emptyList<KnowledgeRelationship>()
+        override suspend fun relationshipsBetween(fromEntityId: String, toEntityId: String) =
+            emptyList<KnowledgeRelationship>()
+        override suspend fun recentRelationships(limit: Int) = emptyList<KnowledgeRelationship>()
+        override suspend fun deleteRelationship(id: String) = Unit
+    }
+
+    private class FakeProjectRepository(
+        private val project: Project?,
+        private val task: ProjectTask?,
+        private val parent: Project?
+    ) : ProjectRepository {
+        override suspend fun createProject(project: Project) = Unit
+        override suspend fun updateProject(project: Project) = Unit
+        override suspend fun getProject(id: String): Project? = listOfNotNull(project, parent).firstOrNull { it.id == id }
+        override suspend fun recentProjects(limit: Int) = emptyList<Project>()
+        override suspend fun deleteProject(id: String) = Unit
+        override suspend fun createTask(task: ProjectTask) = Unit
+        override suspend fun updateTask(task: ProjectTask) = Unit
+        override suspend fun getTask(id: String): ProjectTask? = task?.takeIf { it.id == id }
+        override suspend fun tasksForProject(projectId: String, limit: Int) = emptyList<ProjectTask>()
+        override suspend fun deleteTask(id: String) = Unit
+    }
+
+    private class FakeDocumentRepository(private val document: DocumentRecord?) : DocumentRepository {
+        override suspend fun save(document: DocumentRecord) = Unit
+        override suspend fun get(id: String): DocumentRecord? = document?.takeIf { it.id == id }
+        override suspend fun recent(limit: Int) = emptyList<DocumentRecord>()
+        override suspend fun search(query: String, limit: Int) = emptyList<DocumentSearchResult>()
+        override suspend fun delete(id: String) = Unit
+    }
+
+    private class EmptyConversationRepository : AssistantConversationRepository {
+        override suspend fun create(title: String, createdAtEpochMillis: Long): StoredAssistantConversation =
+            error("Not used")
+        override suspend fun append(conversationId: String, message: StoredAssistantMessage) =
+            error("Not used")
+        override suspend fun updateMessageState(
+            conversationId: String, messageId: String,
+            state: StoredAssistantMessageState, updatedAtEpochMillis: Long
+        ): StoredAssistantConversationDetail = error("Not used")
+        override suspend fun finishTurn(
+            conversationId: String, userMessageId: String,
+            terminalMessages: List<StoredAssistantMessage>,
+            userMessageState: StoredAssistantMessageState, finishedAtEpochMillis: Long
+        ): StoredAssistantConversationDetail = error("Not used")
+        override suspend fun list() = emptyList<StoredAssistantConversation>()
+        override suspend fun get(conversationId: String): StoredAssistantConversationDetail? = null
+        override suspend fun delete(conversationId: String) = Unit
+    }
+
+    private class EmptyVaultRepository : VaultRepository {
+        override suspend fun currentVault(): VaultLocation? = null
+        override suspend fun selectVault(treeUri: String) = Unit
+        override suspend fun clearVault() = Unit
+        override suspend fun listMarkdownFiles() = emptyList<VaultFile>()
+        override suspend fun listAttachments() = emptyList<VaultAttachment>()
+        override suspend fun readMarkdown(file: VaultFile): VaultNote = error("Not used")
+        override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String) =
+            error("Not used")
+        override suspend fun createMarkdown(name: String, content: String) = error("Not used")
+    }
+
+    private class FakeVaultRepository : VaultRepository {
+        var reads = 0
+        private val file = VaultFile("vault-note-1", "architecture.md", "Notes/architecture.md", 40, 100, false)
+        override suspend fun currentVault() = VaultLocation("content://tree/root", "Vault", true, false)
+        override suspend fun selectVault(treeUri: String) = Unit
+        override suspend fun clearVault() = Unit
+        override suspend fun listMarkdownFiles() = listOf(file)
+        override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
+        override suspend fun readMarkdown(file: VaultFile): VaultNote {
+            reads++
+            return VaultNote(file, "# Architecture\\nThe vault is local-first.", "revision-1")
+        }
+        override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String) =
+            error("Not used")
+        override suspend fun createMarkdown(name: String, content: String) = error("Not used")
+    }
+
+    private object KnowledgeSourceReferenceFixture {
+        fun memory(id: String, revision: String) =
+            com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+                KnowledgeSourceFamily.MEMORY, id, revision
+            )
+    }
+}
