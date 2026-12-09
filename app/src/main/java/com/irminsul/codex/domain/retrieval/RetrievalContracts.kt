@@ -116,7 +116,9 @@ data class RetrievalEvidence(
     val hasValidityInterval: Boolean = false,
     val updatedAt: Instant? = null,
     val provenance: String,
-    val payload: StructuredData.ObjectValue? = null
+    val payload: StructuredData.ObjectValue? = null,
+    /** Marks an exact target resolved through a graph reference, even when its native source is the graph. */
+    val graphLinked: Boolean = false
 ) {
     init {
         require(id.isNotBlank()) { "Retrieval evidence ID must not be blank." }
