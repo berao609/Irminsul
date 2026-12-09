@@ -41,6 +41,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.vault.VaultGraphIndex
+import com.irminsul.codex.domain.vault.VaultAdjacencyMatrix
 import com.irminsul.codex.domain.vault.VaultGraphLayout
 import com.irminsul.codex.domain.vault.VaultGraphPosition
 import com.irminsul.codex.domain.vault.VaultFile
@@ -217,14 +218,8 @@ private fun HomeAdjacencyMatrix(
     graph: VaultGraphIndex,
     onOpenNode: (VaultFile) -> Unit
 ) {
-    val nodes = graph.nodes.take(MAX_MATRIX_NOTES)
-    val nodeIds = nodes.map { it.documentId }
-    val outgoing = remember(graph, nodeIds) {
-        graph.edges.mapNotNull { edge ->
-            val target = edge.target?.documentId ?: return@mapNotNull null
-            if (target in nodeIds && edge.source.documentId in nodeIds) edge.source.documentId to target else null
-        }.toSet()
-    }
+    val matrix = remember(graph) { VaultAdjacencyMatrix.from(graph, MAX_MATRIX_NOTES) }
+    val nodes = matrix.nodes
     val horizontal = rememberScrollState()
     val vertical = rememberScrollState()
 
@@ -233,7 +228,7 @@ private fun HomeAdjacencyMatrix(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-    Column(Modifier.fillMaxWidth().verticalScroll(vertical)) {
+    Column(Modifier.fillMaxWidth().height(360.dp).verticalScroll(vertical)) {
         Row(Modifier.horizontalScroll(horizontal)) {
             Column {
                 Row {
@@ -261,7 +256,7 @@ private fun HomeAdjacencyMatrix(
                             )
                         }
                         nodes.forEach { target ->
-                            val linked = (source.documentId to target.documentId) in outgoing
+                            val linked = matrix.hasLink(source.documentId, target.documentId)
                             Box(
                                 Modifier.size(38.dp, 38.dp).padding(3.dp)
                                     .background(
