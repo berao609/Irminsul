@@ -144,6 +144,7 @@ private fun HomeGraphCanvas(
     var pan by remember(graph) { mutableStateOf(Offset.Zero) }
     val nodeColor = MaterialTheme.colorScheme.primary
     val edgeColor = MaterialTheme.colorScheme.outlineVariant
+    val labelColor = MaterialTheme.colorScheme.onSurface.toArgb()
 
     Canvas(
         modifier = modifier
@@ -188,7 +189,7 @@ private fun HomeGraphCanvas(
                     }
                 }
                 val labelPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-                    color = MaterialTheme.colorScheme.onSurface.toArgb()
+                    color = labelColor
                     textSize = 10.dp.toPx()
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                 }
