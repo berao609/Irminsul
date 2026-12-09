@@ -5,13 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolderTree
-import com.irminsul.codex.domain.vault.VaultLinkIndex
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 
 @Composable
@@ -407,40 +400,6 @@ private fun MarkdownPreview(source: String) {
     }
 }
 
-
-@Composable
-private fun VaultGraphCanvas(graph: com.irminsul.codex.domain.vault.VaultGraphIndex, modifier: Modifier = Modifier) {
-    var zoom by remember { mutableStateOf(1f) }
-    var pan by remember { mutableStateOf(Offset.Zero) }
-    val nodeColor = MaterialTheme.colorScheme.primary
-    val edgeColor = MaterialTheme.colorScheme.outlineVariant
-    Canvas(modifier.pointerInput(graph.nodes.size) {
-        detectTransformGestures { _, delta, scaleChange, _ ->
-            zoom = (zoom * scaleChange).coerceIn(0.65f, 3f)
-            pan += delta
-        }
-    }) {
-        val nodes = graph.nodes
-        if (nodes.isEmpty()) return@Canvas
-        val center = Offset(size.width / 2f, size.height / 2f)
-        val radius = minOf(size.width, size.height) * 0.34f
-        val positions = nodes.mapIndexed { index, _ ->
-            val angle = -Math.PI.toFloat() / 2f + (2f * Math.PI.toFloat() * index / nodes.size)
-            Offset(center.x + kotlin.math.cos(angle) * radius, center.y + kotlin.math.sin(angle) * radius)
-        }
-        val indexes = nodes.mapIndexed { index, file -> file.documentId to index }.toMap()
-        scale(zoom, pivot = center) {
-            translate(pan.x, pan.y) {
-                graph.edges.forEach { edge ->
-                    val from = indexes[edge.source.documentId]
-                    val to = edge.target?.documentId?.let(indexes::get)
-                    if (from != null && to != null) drawLine(edgeColor, positions[from], positions[to], strokeWidth = 1.5.dp.toPx())
-                }
-                positions.forEach { drawCircle(nodeColor, 7.dp.toPx(), it) }
-            }
-        }
-    }
-}
 
 private const val MAX_ATTACHMENT_OPEN_BYTES = 25L * 1024 * 1024
 
