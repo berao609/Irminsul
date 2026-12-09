@@ -93,6 +93,12 @@ The architecture is organized into seven logical layers. These are responsibilit
 
 Keep a clean API boundary between Android and backend services. Cloud-hosted and self-hosted deployments should implement the same contracts where practical.
 
+## 4.1 AI engineering quality strategy
+
+Irminsul treats evaluation, observability, and controlled orchestration as core AI engineering requirements. The staged strategy is defined in [docs/AI_ENGINEERING_ROADMAP.md](AI_ENGINEERING_ROADMAP.md).
+
+The roadmap supplements this specification. It does not claim that proposed evaluation, trace, model-routing, or post-quantum capabilities are implemented. Apply the existing consent, provenance, provider-neutrality, and security requirements to every AI feature.
+
 ## 5. Android application
 
 ### 5.1 Technology baseline
