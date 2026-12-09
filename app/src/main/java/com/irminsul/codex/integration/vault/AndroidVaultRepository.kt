@@ -6,6 +6,8 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultFolder
+import com.irminsul.codex.domain.vault.VaultFolderTree
 import com.irminsul.codex.domain.vault.VaultFileName
 import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultAttachmentPolicy
@@ -70,6 +72,15 @@ class AndroidVaultRepository(
         val visitedDocuments = intArrayOf(0)
         walk(tree, rootId, "", 0, results, visitedDocuments)
         results.sortedWith(compareBy<VaultFile> { it.relativePath.lowercase() }.thenBy { it.displayName })
+    }
+
+    override suspend fun listFolders(): List<VaultFolder> = withContext(ioDispatcher) {
+        val tree = selectedTree(write = false)
+        val rootId = DocumentsContract.getTreeDocumentId(tree)
+        val results = mutableListOf<VaultFolder>()
+        val visitedDocuments = intArrayOf(0)
+        walkFolders(tree, rootId, "", 0, results, visitedDocuments)
+        results.sortedBy { it.relativePath.lowercase() }
     }
 
     override suspend fun listAttachments(): List<VaultAttachment> = withContext(ioDispatcher) {
@@ -170,15 +181,16 @@ class AndroidVaultRepository(
         )
     }
 
-    /** Creates a new root-level note only. Existing files are never opened for overwrite. */
-    override suspend fun createMarkdown(name: String, content: String): VaultFile = withContext(ioDispatcher) {
+    /** Creates a note in an existing vault folder. Existing files are never opened for overwrite. */
+    override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile = withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
         val safeName = VaultFileName.validate(name)
         val bytes = content.toByteArray(StandardCharsets.UTF_8)
         if (bytes.size > MAX_NOTE_BYTES) throw VaultStorageException("Notes are limited to 2 MiB.")
-        val rootId = DocumentsContract.getTreeDocumentId(tree)
-        val parentUri = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
-        val existing = queryChildren(tree, rootId).any { it.name.equals(safeName, ignoreCase = true) }
+        val parentPath = VaultFolderTree.normalize(parentRelativePath)
+        val parentUri = resolveDirectory(tree, parentPath)
+        val parentId = DocumentsContract.getDocumentId(parentUri)
+        val existing = queryChildren(tree, parentId).any { it.name.equals(safeName, ignoreCase = true) }
         if (existing) throw VaultStorageException("A note with that name already exists. Existing files are never overwritten.")
         val created = try {
             DocumentsContract.createDocument(resolver, parentUri, MIME_MARKDOWN, safeName)
@@ -200,7 +212,86 @@ class AndroidVaultRepository(
             throw VaultStorageException("The new note could not be written. The incomplete file was removed where supported.")
         }
         val id = DocumentsContract.getDocumentId(created)
-        VaultFile(id, safeName, safeName, bytes.size.toLong(), System.currentTimeMillis(), true)
+        val relativePath = if (parentPath.isEmpty()) safeName else "$parentPath/$safeName"
+        VaultFile(id, safeName, relativePath, bytes.size.toLong(), System.currentTimeMillis(), true)
+    }
+
+    override suspend fun renameMarkdown(
+        file: VaultFile,
+        expectedRevision: String,
+        newName: String
+    ): VaultFile = withContext(ioDispatcher) {
+        val tree = selectedTree(write = true)
+        requireSafeDocumentId(file.documentId)
+        val safeName = VaultFileName.validate(newName)
+        val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+        val metadata = queryMetadata(sourceUri)
+            ?: throw VaultStorageException("This note is no longer available in the selected vault.")
+        if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be renamed.")
+        if (!metadata.writable) throw VaultStorageException("The storage provider reports that this note is read-only.")
+
+        if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
+            throw VaultConflictException()
+        }
+        if (safeName == metadata.name) {
+            return@withContext VaultFile(
+                file.documentId, metadata.name, file.relativePath, metadata.size, metadata.modified, metadata.writable
+            )
+        }
+
+        val parentPath = file.relativePath.substringBeforeLast('/', "")
+        val parentUri = resolveDirectory(tree, parentPath)
+        val parentId = DocumentsContract.getDocumentId(parentUri)
+        if (queryChildren(tree, parentId).any {
+            it.id != file.documentId && it.name.equals(safeName, ignoreCase = true)
+        }) {
+            throw VaultStorageException("A file with that name already exists in this folder.")
+        }
+        if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
+            throw VaultConflictException()
+        }
+        val renamedUri = DocumentsContract.renameDocument(resolver, sourceUri, safeName)
+            ?: throw VaultStorageException("The storage provider could not rename this note.")
+        val renamed = queryMetadata(renamedUri)
+            ?: throw VaultStorageException("The note was renamed, but its new location could not be verified.")
+        if (!isMarkdown(renamed.name)) {
+            throw VaultStorageException("The provider changed the file type during rename.")
+        }
+        val newId = DocumentsContract.getDocumentId(renamedUri)
+        val newPath = if (parentPath.isEmpty()) renamed.name else "$parentPath/${renamed.name}"
+        VaultFile(newId, renamed.name, newPath, renamed.size, renamed.modified, renamed.writable)
+    }
+
+    override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = withContext(ioDispatcher) {
+        val tree = selectedTree(write = true)
+        requireSafeDocumentId(file.documentId)
+        val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+        val metadata = queryMetadata(sourceUri)
+            ?: throw VaultStorageException("This note is no longer available in the selected vault.")
+        if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be deleted.")
+        if (!metadata.writable) throw VaultStorageException("The storage provider reports that this note is read-only.")
+        if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
+            throw VaultConflictException()
+        }
+        if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
+            throw VaultConflictException()
+        }
+        if (!DocumentsContract.deleteDocument(resolver, sourceUri)) {
+            throw VaultStorageException("The storage provider did not confirm deletion.")
+        }
+        Unit
+    }
+
+    private fun resolveDirectory(tree: Uri, relativePath: String): Uri {
+        val normalized = VaultFolderTree.normalize(relativePath)
+        var currentId = DocumentsContract.getTreeDocumentId(tree)
+        normalized.split('/').filter(String::isNotEmpty).forEach { segment ->
+            val directory = queryChildren(tree, currentId).firstOrNull {
+                it.directory && it.name == segment
+            } ?: throw VaultStorageException("Folder '$segment' is no longer available.")
+            currentId = directory.id
+        }
+        return DocumentsContract.buildDocumentUriUsingTree(tree, currentId)
     }
 
     private fun selectedTree(write: Boolean): Uri {
@@ -235,6 +326,30 @@ class AndroidVaultRepository(
                 walk(tree, child.id, path, depth + 1, output, visitedDocuments)
             } else if (isMarkdown(child.name)) {
                 output += VaultFile(child.id, child.name, path, child.size, child.modified, child.writable)
+            }
+        }
+    }
+
+    private fun walkFolders(
+        tree: Uri,
+        parentId: String,
+        parentPath: String,
+        depth: Int,
+        output: MutableList<VaultFolder>,
+        visitedDocuments: IntArray
+    ) {
+        if (depth >= MAX_DEPTH || output.size >= MAX_FOLDERS ||
+            visitedDocuments[0] >= MAX_VISITED_DOCUMENTS
+        ) return
+        queryChildren(tree, parentId).forEach { child ->
+            if (output.size >= MAX_FOLDERS || visitedDocuments[0] >= MAX_VISITED_DOCUMENTS) return
+            visitedDocuments[0]++
+            if (child.directory && child.name.isNotBlank() && !child.name.contains('/') &&
+                child.name != "." && child.name != ".." && child.name.none { it.isISOControl() }
+            ) {
+                val path = if (parentPath.isEmpty()) child.name else "$parentPath/${child.name}"
+                output += VaultFolder(path, child.name)
+                walkFolders(tree, child.id, path, depth + 1, output, visitedDocuments)
             }
         }
     }
@@ -396,6 +511,7 @@ class AndroidVaultRepository(
         private const val MAX_DEPTH = 8
         private const val MAX_FILES = 500
         private const val MAX_ATTACHMENTS = 500
+        private const val MAX_FOLDERS = 1_000
         private val ALLOWED_ATTACHMENT_MIME_TYPES = setOf(
             "image/png", "image/jpeg", "image/gif", "image/webp",
             "application/pdf", "audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg",

@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultFolder
+import com.irminsul.codex.domain.vault.VaultFolderTree
 import com.irminsul.codex.domain.vault.VaultLocation
 import com.irminsul.codex.domain.vault.VaultLinkIndex
 import com.irminsul.codex.domain.vault.VaultLinkResolver
@@ -22,6 +24,7 @@ import kotlinx.coroutines.Job
 data class VaultUiState(
     val vault: VaultLocation? = null,
     val files: List<VaultFile> = emptyList(),
+    val folders: List<VaultFolder> = emptyList(),
     val attachments: List<VaultAttachment> = emptyList(),
     val searchResults: List<com.irminsul.codex.domain.vault.VaultSearchResult> = emptyList(),
     val searchCoverage: com.irminsul.codex.domain.vault.VaultSearchCoverage? = null,
@@ -34,6 +37,8 @@ data class VaultUiState(
     val isLoading: Boolean = false,
     val isCreating: Boolean = false,
     val isSaving: Boolean = false,
+    val isMutating: Boolean = false,
+    val currentFolderPath: String = "",
     val error: String? = null,
     val message: String? = null
 )
@@ -52,8 +57,9 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
             try {
                 val vault = repository.currentVault()
                 val files = if (vault?.isAvailable == true) repository.listMarkdownFiles() else emptyList()
+                val folders = if (vault?.isAvailable == true) repository.listFolders() else emptyList()
                 val attachments = if (vault?.isAvailable == true) repository.listAttachments() else emptyList()
-                _uiState.update { it.copy(vault = vault, files = files, attachments = attachments, isLoading = false) }
+                _uiState.update { it.copy(vault = vault, files = files, folders = folders, attachments = attachments, isLoading = false) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 _uiState.update { it.copy(isLoading = false, error = error.message ?: "Could not read the selected vault.") }
@@ -64,14 +70,15 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     fun selectVault(treeUri: String) {
         searchJob?.cancel()
         _uiState.update { it.copy(isLoading = true, error = null, message = null, searchQuery = "", searchResults = emptyList(),
-            searchCoverage = null, isSearching = false, searchError = null, selectedNote = null, selectedDocument = null, linkIndex = null) }
+            searchCoverage = null, isSearching = false, searchError = null, selectedNote = null, selectedDocument = null, linkIndex = null, currentFolderPath = "") }
         viewModelScope.launch {
             try {
                 repository.selectVault(treeUri)
                 val vault = repository.currentVault()
                 val files = repository.listMarkdownFiles()
+                val folders = repository.listFolders()
                 val attachments = repository.listAttachments()
-                _uiState.update { it.copy(vault = vault, files = files, attachments = attachments, isLoading = false,
+                _uiState.update { it.copy(vault = vault, files = files, folders = folders, attachments = attachments, isLoading = false,
                     message = "Vault connected. Original files remain in their selected folder.") }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
@@ -142,6 +149,18 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
 
     fun clearVaultSearch() = updateSearchQuery("")
 
+    fun openFolder(path: String) {
+        _uiState.update {
+            it.copy(currentFolderPath = VaultFolderTree.normalize(path), searchResults = emptyList())
+        }
+    }
+
+    fun openParentFolder() {
+        _uiState.update {
+            it.copy(currentFolderPath = VaultFolderTree.parent(it.currentFolderPath), searchResults = emptyList())
+        }
+    }
+
     fun openNote(file: VaultFile) {
         viewModelScope.launch {
             try {
@@ -187,8 +206,9 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
             try {
                 val updated = repository.updateMarkdown(note.file, note.revision, content)
                 val files = repository.listMarkdownFiles()
+                val folders = repository.listFolders()
                 val attachments = repository.listAttachments()
-                _uiState.update { it.copy(attachments = attachments, selectedNote = updated,
+                _uiState.update { it.copy(attachments = attachments, folders = folders, selectedNote = updated,
                     selectedDocument = VaultMarkdownParser.parse(updated.content, updated.file.displayName),
                     linkIndex = null, files = files, isSaving = false,
                     message = "Saved " + updated.file.displayName + ".") }
@@ -204,18 +224,63 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
 
     fun createNote(name: String) {
         if (_uiState.value.isCreating) return
+        val parentPath = _uiState.value.currentFolderPath
         _uiState.update { it.copy(isCreating = true, error = null, message = null) }
         viewModelScope.launch {
             try {
-                val file = repository.createMarkdown(name)
+                val file = repository.createMarkdown(name, parentRelativePath = parentPath)
                 val files = repository.listMarkdownFiles()
+                val folders = repository.listFolders()
                 val attachments = repository.listAttachments()
-                _uiState.update { it.copy(files = files, attachments = attachments, isCreating = false, selectedNote = null,
+                _uiState.update { it.copy(files = files, folders = folders, attachments = attachments, isCreating = false, selectedNote = null,
                     selectedDocument = null, linkIndex = null, message = "Created " + file.displayName + " in the selected vault.") }
                 openNote(file)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 _uiState.update { it.copy(isCreating = false, error = error.message ?: "Could not create this note.") }
+            }
+        }
+    }
+
+    fun renameSelectedNote(newName: String) {
+        val note = _uiState.value.selectedNote ?: return
+        if (_uiState.value.isMutating) return
+        _uiState.update { it.copy(isMutating = true, error = null, message = null) }
+        viewModelScope.launch {
+            try {
+                val renamed = repository.renameMarkdown(note.file, note.revision, newName)
+                val files = repository.listMarkdownFiles()
+                val folders = repository.listFolders()
+                _uiState.update {
+                    it.copy(files = files, folders = folders, isMutating = false,
+                        message = "Renamed note to ${renamed.displayName}.")
+                }
+                openNote(renamed)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                _uiState.update { it.copy(isMutating = false, error = error.message ?: "Could not rename this note.") }
+            }
+        }
+    }
+
+    fun deleteSelectedNote() {
+        val note = _uiState.value.selectedNote ?: return
+        if (_uiState.value.isMutating) return
+        _uiState.update { it.copy(isMutating = true, error = null, message = null) }
+        viewModelScope.launch {
+            try {
+                repository.deleteMarkdown(note.file, note.revision)
+                val files = repository.listMarkdownFiles()
+                val folders = repository.listFolders()
+                val attachments = repository.listAttachments()
+                _uiState.update {
+                    it.copy(files = files, folders = folders, attachments = attachments,
+                        selectedNote = null, selectedDocument = null, linkIndex = null,
+                        isMutating = false, message = "Deleted ${note.file.displayName}.")
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                _uiState.update { it.copy(isMutating = false, error = error.message ?: "Could not delete this note.") }
             }
         }
     }

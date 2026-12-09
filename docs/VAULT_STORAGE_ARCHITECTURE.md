@@ -135,7 +135,7 @@ Portable vault export must preserve files, paths, metadata, and attachments. Imp
 
 1. **Architecture and product contract:** establish vault-first language, canonical/derived data boundaries, storage roles, provider limitations, privacy, and acceptance criteria. (This batch.)
 2. **Folder-backed vault foundation:** select a user-owned SAF folder, enumerate Markdown files with bounded traversal, preview source text, and create new notes without overwriting existing files. (Implemented; USB/cloud provider verification remains outstanding.)
-3. **Safe note editing:** edit an existing Markdown file with a content-hash revision check, explicit conflict/reload flow, bounded UTF-8 writes, and post-write verification. SAF cannot guarantee transactional compare-and-swap across providers, so external-edit race limitations must remain visible. (Implemented in PR #68.)
+3. **Safe note editing and workspace:** edit the original Markdown source with revision checks and post-write verification. The usable workspace adds nested folder navigation, a basic rendered reader, note creation in the current folder, and revision-checked rename/delete. SAF cannot guarantee transactional compare-and-swap across providers, so external-edit race limitations remain visible. (Workspace implementation in progress.)
 4. **Markdown knowledge model:** conservatively parse common frontmatter, tags, aliases, headings, wikilinks, embeds, and local Markdown links without rewriting source files. (Implemented in PR #70.)
 5. **Bounded link graph:** resolve note links by exact relative path, title, or alias; report ambiguous and missing targets; calculate backlinks from a bounded note snapshot. (Implemented in PR #71.)
 6. **Attachment discovery:** enumerate allowlisted media/document files through bounded SAF traversal and hand eligible files to external viewers without copying or executing them. (Complete; PR #72 squash-merged to `main` as `733dce094c69af3378f9d33450692dc41f0570ae`.)
@@ -167,7 +167,7 @@ Each stage must be independently useful. Do not implement cloud sync before file
 - Users can select a document tree and persist read/write grants independently.
 - Discovery is bounded to 500 Markdown files, 5,000 visited documents, and eight directory levels.
 - Reads preserve source text and are limited to 2 MiB of UTF-8.
-- Users can create root-level Markdown notes when the provider grants write and directory-create capability.
+- Users can create Markdown notes in the current folder when the provider grants write and directory-create capability. The browser exposes nested and empty folders. Note rename and deletion require a writable provider and a matching source revision.
 - The selected tree URI is stored locally; provider document IDs remain opaque and scoped to that tree.
 - Existing-note editing now uses a SHA-256 content revision, checks the source again immediately before writing, and verifies the resulting bytes after saving.
 - This detects many external edits but cannot guarantee atomic compare-and-swap on arbitrary SAF providers.
@@ -176,9 +176,10 @@ Each stage must be independently useful. Do not implement cloud sync before file
 - Eligible passive media and document types can be handed to an installed external viewer with a read grant; unknown-size and over-25-MiB files are not opened.
 - This is not an in-app renderer or content extraction pipeline.
 
+- The reader provides a basic Markdown preview for headings, lists, quotes, horizontal rules, and fenced code. It is not a complete CommonMark or Obsidian renderer.
 - This is an initial folder-backed Markdown experience, not full Obsidian compatibility.
 - Existing-note editing includes revision checks and post-write verification, but arbitrary SAF providers do not guarantee atomic compare-and-swap.
-- Rename/delete, vault indexing/RAG integration, conflict-aware multi-device sync, independent backups, and dedicated cloud/NAS adapters are not yet implemented.
+- Conflict-aware multi-device sync, independent backups, and dedicated cloud/NAS adapters are not yet implemented.
 - The current Markdown parser is intentionally partial and read-only, not a full YAML parser or complete Obsidian compatibility layer.
 - Link resolution and backlinks use a bounded per-note scan of up to 100 notes and 8 MiB of source text; this is not yet a persistent full-vault index.
 - USB and cloud-backed providers may be accessible through SAF, but actual device/provider behavior has not yet been verified on physical hardware.

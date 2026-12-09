@@ -13,6 +13,10 @@ class VaultFileNameTest {
         assertEquals("notes.MD", VaultFileName.validate("notes.MD"))
     }
 
+    @Test fun preservesMarkdownLongExtension() {
+        assertEquals("notes.markdown", VaultFileName.validate("notes.markdown"))
+    }
+
     @Test fun rejectsPathTraversalAndSeparators() {
         assertThrows(IllegalArgumentException::class.java) { VaultFileName.validate("../secret") }
         assertThrows(IllegalArgumentException::class.java) { VaultFileName.validate("folder/note") }
