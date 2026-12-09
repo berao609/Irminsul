@@ -331,7 +331,7 @@ class KnowledgeGraphReferenceResolverTest {
         )
 
         assertEquals("project-task:task-42", resolved.single().id)
-        assertTrue(resolved.single().excerpt.contains("Validate graph links"))
+        assertTrue(resolved.single().excerpt.contains("Check exact source revisions"))
         assertTrue(stale.isEmpty())
     }
 
