@@ -400,29 +400,24 @@ These retrievers should be independently useful and combined only when the query
 
 #### Delivery sequence
 
-1. **Unified retrieval contracts:** define source adapters, query/result types, authorization filters, provenance, temporal metadata, and bounded context assembly across existing stores. Keep current local search working.
-- 2.
-- **Graph-aware retrieval:** implement bounded entity/relationship expansion and one-hop neighbor evidence over the existing relational knowledge store.
-- Preserve relationship direction, source trust, recorded time, and real-world validity intervals; filter interval evidence by overlap rather than treating its start as a point timestamp.
-- Never expand through inferred, disputed, or superseded edges without explicit unverified-evidence opt-in.
-- 3.
-- **Document ingestion:** add authorized file acquisition, bounded extraction, passage segmentation, encrypted metadata/content, source references, deletion propagation, and independent per-turn Assistant consent.
-- The first Android implementation supports UTF-8 plain-text and Markdown only; PDF, office documents, OCR, web pages, and automatic cloud ingestion require separate format-specific extraction and verification.
-- This import pipeline is distinct from the planned canonical folder-backed vault.
-4. **Semantic retrieval:** evaluate embedding models and local/hosted execution against a representative query set; add versioned embeddings and a replaceable vector index only when measured relevance justifies it.
-5. **Hybrid ranking:** combine lexical, structured, graph, semantic, and temporal candidates; add deduplication, reranking, conflict handling, and evidence-grounded context budgets.
-6. **Assistant and agent integration:** progressively use the shared retriever for relevant tasks while preserving explicit consent, read-only defaults, and existing action-approval boundaries.
-7. **Evaluation and operations:** continuously test retrieval relevance, citation/source coverage, permission isolation, deletion propagation, adversarial document handling, latency, and cost.
+1. **Unified retrieval:** use explicit source adapters, per-turn authorization, provenance, temporal metadata, bounded source budgets, and deterministic cross-source ranking.
+2. **Graph-aware retrieval:** traverse typed, time-valid knowledge relationships and expose references to records in other canonical source families. Keep direction, trust, revision, and source authorization.
+3. **Document ingestion:** acquire authorized files, extract bounded passages, preserve document/page/section references, encrypt imported content, and propagate deletion. Keep imported evidence separate from verified memory.
+4. **Semantic retrieval:** evaluate embedding models and local/hosted execution against a representative query set. Add versioned embeddings and a replaceable vector index only when measured relevance justifies them.
+5. **Hybrid ranking:** combine lexical, structured, graph, semantic, and temporal candidates. Add deduplication, reranking, conflict handling, and evidence-grounded context budgets.
+6. **Assistant and agent integration:** use shared retrieval for relevant tasks while preserving explicit consent, read-only defaults, and action-approval boundaries.
+7. **Evaluation and operations:** test relevance, source coverage, permission isolation, deletion propagation, adversarial source handling, latency, and cost.
 
-- The first implementation batch should establish contracts and retrieval tests over existing local data.
-- Do not begin by adding a vector database or sending the entire memory store to an external embedding provider.
-- Vault source identity, storage roles, and external-provider lifecycle are specified in [docs/VAULT_STORAGE_ARCHITECTURE.md](VAULT_STORAGE_ARCHITECTURE.md).
+The current graph implementation stores source references inside the encrypted knowledge entity payload. It exposes only references whose source family is enabled for the current turn. These references are locators, not copies of source content. A reference does not grant access to its target record; the target adapter must still retrieve it under its own consent and authorization checks.
+
+Do not add a vector database or send the entire memory store to an external embedding provider as a first step. The folder-backed vault identity, storage roles, and external-provider lifecycle are specified in [docs/VAULT_STORAGE_ARCHITECTURE.md](VAULT_STORAGE_ARCHITECTURE.md).
 
 ## 8. Knowledge graph
 
 The knowledge layer connects people, concepts, organizations, projects, files, events, decisions, and other useful entities.
 
 - Store explicit entities and typed relationships.
+- Link graph entities to stable IDs and revisions in memory, projects/tasks, conversations, imported documents, and the Markdown vault. Keep source content in its canonical repository.
 - Keep provenance and timestamps on relationships where relevant.
 - Distinguish user-confirmed links from AI-inferred links.
 - Support temporal changes and superseded relationships.

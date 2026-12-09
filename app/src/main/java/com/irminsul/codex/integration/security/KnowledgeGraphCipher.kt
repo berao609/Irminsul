@@ -12,6 +12,9 @@ import com.irminsul.codex.domain.knowledge.KnowledgeRelationship
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipStatus
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipType
 import com.irminsul.codex.domain.knowledge.KnowledgeSourceType
+import com.irminsul.codex.domain.knowledge.KnowledgeSourceFamily
+import com.irminsul.codex.domain.knowledge.KnowledgeSourceReference
+import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.charset.StandardCharsets
 import java.security.GeneralSecurityException
@@ -46,7 +49,7 @@ class KnowledgeGraphCipher(context: Context) {
         val payload = JSONObject(
             decrypt(associatedData(ENTITY_PAYLOAD, id), encryptedPayload)
         )
-        checkPayloadVersion(payload)
+        val payloadVersion = checkPayloadVersion(payload)
         KnowledgeEntity(
             id = id,
             type = enumValueOf<KnowledgeEntityType>(payload.getString("type")),
@@ -54,7 +57,14 @@ class KnowledgeGraphCipher(context: Context) {
             description = payload.nullableString("description"),
             createdAtEpochMillis = payload.getLong("createdAtEpochMillis"),
             updatedAtEpochMillis = payload.getLong("updatedAtEpochMillis"),
-            provenance = payload.getJSONObject("provenance").toProvenance()
+            provenance = payload.getJSONObject("provenance").toProvenance(),
+            sourceReferences = if (payloadVersion >= 2) {
+                (payload.optJSONArray("sourceReferences")
+                    ?: throw GeneralSecurityException("Knowledge source references are missing."))
+                    .toSourceReferences()
+            } else {
+                emptyList()
+            }
         ).also { entity ->
             if (entity.updatedAtEpochMillis != updatedAtEpochMillis) {
                 throw GeneralSecurityException(
@@ -178,10 +188,12 @@ class KnowledgeGraphCipher(context: Context) {
     private fun loadKeyStore(): KeyStore =
         KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
 
-    private fun checkPayloadVersion(payload: JSONObject) {
-        if (payload.optInt("payloadVersion") != PAYLOAD_VERSION) {
+    private fun checkPayloadVersion(payload: JSONObject): Int {
+        val version = payload.optInt("payloadVersion", -1)
+        if (version !in MIN_SUPPORTED_PAYLOAD_VERSION..PAYLOAD_VERSION) {
             throw GeneralSecurityException("Unsupported knowledge payload version.")
         }
+        return version
     }
 
     private fun KnowledgeEntity.toPayload() = JSONObject().apply {
@@ -192,6 +204,31 @@ class KnowledgeGraphCipher(context: Context) {
         put("createdAtEpochMillis", createdAtEpochMillis)
         put("updatedAtEpochMillis", updatedAtEpochMillis)
         put("provenance", provenance.toPayload())
+        put("sourceReferences", JSONArray().apply {
+            sourceReferences.forEach { reference -> put(reference.toPayload()) }
+        })
+    }
+
+    private fun KnowledgeSourceReference.toPayload() = JSONObject().apply {
+        put("source", source.name)
+        put("recordId", recordId)
+        put("revision", revision ?: JSONObject.NULL)
+    }
+
+    private fun JSONArray.toSourceReferences(): List<KnowledgeSourceReference> {
+        val references = this
+        return buildList {
+            for (index in 0 until references.length()) {
+                val reference = references.getJSONObject(index)
+                add(
+                    KnowledgeSourceReference(
+                        source = enumValueOf<KnowledgeSourceFamily>(reference.getString("source")),
+                        recordId = reference.getString("recordId"),
+                        revision = reference.nullableString("revision")
+                    )
+                )
+            }
+        }
     }
 
     private fun KnowledgeRelationship.toPayload() = JSONObject().apply {
@@ -233,7 +270,8 @@ class KnowledgeGraphCipher(context: Context) {
         private const val ANDROID_KEY_STORE = "AndroidKeyStore"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val FORMAT_PREFIX = "v1:"
-        private const val PAYLOAD_VERSION = 1
+        private const val MIN_SUPPORTED_PAYLOAD_VERSION = 1
+        private const val PAYLOAD_VERSION = 2
         private const val IV_LENGTH_BYTES = 12
         private const val GCM_TAG_LENGTH_BITS = 128
         private const val GCM_TAG_LENGTH_BYTES = GCM_TAG_LENGTH_BITS / 8

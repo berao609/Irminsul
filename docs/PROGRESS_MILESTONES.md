@@ -646,7 +646,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 24 — Unified consent-scoped multi-source retrieval
 
-**Status:** Implemented in the current PR. Exact-head Android build, instrumentation, lint, packaging, and CodeQL verification pending.
+**Status:** Complete. PR #79 squash-merged to `main` as `6bdcf685d78e219530c877430a9c9e7f5ae8be6c`. Exact-head Android build, lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL passed.
 
 **Delivered scope:**
 - Send one bounded retrieval request for all sources enabled by the current Assistant turn.
@@ -666,3 +666,29 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
 
 **Boundary:** This is unified multi-source lexical, structured, temporal, and graph-aware retrieval. It is not semantic vector retrieval or complete Hybrid Graph RAG. Physical-provider latency and compatibility still require device testing.
+
+
+## Milestone 25 — Encrypted cross-source graph references
+
+**Status:** Implemented in the current PR. Exact-head Android build, lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL pending.
+
+**Delivered scope:**
+- Add typed source references to canonical knowledge entities for memory, knowledge, projects/tasks, conversations, imported documents, and the Markdown vault.
+- Store record IDs and optional source revisions inside the existing AES-GCM encrypted entity payload. Do not add a plaintext reference index or duplicate source content.
+- Read existing version-1 encrypted graph payloads. Write version-2 payloads with source references. No Room schema migration is required.
+- Give the graph retrieval adapter the complete source set already authorized for the current turn. Keep every other adapter restricted to its own source.
+- Emit bounded graph-reference evidence for enabled source families only. Preserve linked entity ID, source family, target record ID, revision, evidence state, and provenance.
+- Include allowed source references on direct and one-hop graph evidence. Exclude references to disabled sources from every payload.
+- Keep graph expansion read-only, bounded, temporal, and trust-aware.
+
+**Security and behavior boundaries:**
+- A graph reference is a locator, not permission to read the target record.
+- Target content is not dereferenced in this batch. A future target adapter must recheck source consent, authorization, exact identity, revision, and deletion state.
+- Inferred, disputed, and superseded evidence remains excluded by default. Unverified evidence requires explicit opt-in.
+- Canonical content remains in its original encrypted repository or selected vault provider.
+
+**Verification focus:**
+- Verify encrypted reference round trips and absence of plaintext IDs/revisions.
+- Verify old payload compatibility, source-scope isolation, reference bounds, stable IDs, trust filtering, and one-hop behavior.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
+- Do not claim physical-device or cloud-provider acceptance from CI.

@@ -6,6 +6,8 @@ import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationship
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipStatus
 import com.irminsul.codex.domain.knowledge.KnowledgeSourceType
+import com.irminsul.codex.domain.knowledge.KnowledgeSourceFamily
+import com.irminsul.codex.domain.knowledge.KnowledgeSourceReference
 import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.domain.memory.MemoryRepository
 import com.irminsul.codex.domain.memory.MemorySourceType
@@ -135,17 +137,35 @@ class KnowledgeGraphRetrievalProvider(
         }
 
         val directEvidence = matchedEntities.map { (entity, score) ->
-            entity.toEvidence(terms, score)
+            entity.toEvidence(terms, score, allowedSources = query.allowedSources)
         }
         val relationshipEvidence = relationships.map { (triple, score) ->
             val (edge, from, to) = triple
             edge.toEvidence(from.name, to.name, score)
         }
-        val neighborEvidence = expandedEntityScores.mapNotNull { (entityId, score) ->
-            entitiesById[entityId]?.toEvidence(terms, score, expanded = true)
+        val expandedEntities = expandedEntityScores.mapNotNull { (entityId, score) ->
+            entitiesById[entityId]?.let { entity -> entity to score }
         }
+        val neighborEvidence = expandedEntities.map { (entity, score) ->
+            entity.toEvidence(terms, score, expanded = true, allowedSources = query.allowedSources)
+        }
+        // A graph node may point to records in other canonical stores. Only
+        // references whose source family is enabled for this turn are exposed.
+        val sourceReferenceEvidence = (matchedEntities.map { it.first to it.second } + expandedEntities)
+            .flatMap { (entity, entityScore) ->
+                entity.sourceReferences
+                    .filter { it.source.toRetrievalSource() in query.allowedSources }
+                    .take(MAX_SOURCE_REFERENCES_PER_ENTITY)
+                    .map { reference -> reference.toEvidence(entity, entityScore) }
+            }
+            .distinctBy { it.id }
+            .sortedWith(
+                compareByDescending<RetrievalEvidence> { it.score }
+                    .thenBy { it.id }
+            )
+            .take(MAX_GRAPH_SOURCE_REFERENCES)
 
-        val ranked = (directEvidence + relationshipEvidence + neighborEvidence)
+        val ranked = (directEvidence + relationshipEvidence + neighborEvidence + sourceReferenceEvidence)
             .distinctBy { it.id }
             .sortedWith(
                 compareByDescending<RetrievalEvidence> { it.score }
@@ -157,8 +177,12 @@ class KnowledgeGraphRetrievalProvider(
         // item: reserve a seed node and its strongest eligible edge before filling
         // the remaining slots by global relevance. This prevents a full page of
         // lexical entity hits from suppressing every relationship.
-        val reserved = if (query.limit > 1 && relationshipEvidence.isNotEmpty()) {
-            listOfNotNull(directEvidence.maxByOrNull { it.score }, relationshipEvidence.maxByOrNull { it.score })
+        val reserved = if (query.limit > 1) {
+            listOfNotNull(
+                directEvidence.maxByOrNull { it.score },
+                relationshipEvidence.maxByOrNull { it.score },
+                sourceReferenceEvidence.firstOrNull()
+            )
         } else {
             emptyList()
         }
@@ -168,7 +192,8 @@ class KnowledgeGraphRetrievalProvider(
     private fun KnowledgeEntity.toEvidence(
         terms: List<String>,
         score: Float = relevance("$name ${description.orEmpty()}", terms),
-        expanded: Boolean = false
+        expanded: Boolean = false,
+        allowedSources: Set<RetrievalSource> = setOf(RetrievalSource.KNOWLEDGE_GRAPH)
     ) = RetrievalEvidence(
         id = "knowledge:entity:$id",
         source = source,
@@ -193,10 +218,59 @@ class KnowledgeGraphRetrievalProvider(
                 "name" to StructuredData.StringValue(name.take(MAX_TITLE_LENGTH)),
                 "retrieval_path" to StructuredData.StringValue(
                     if (expanded) "one_hop_relationship_expansion" else "direct_entity_match"
+                ),
+                "source_references" to StructuredData.ArrayValue(
+                    sourceReferences
+                        .filter { it.source.toRetrievalSource() in allowedSources }
+                        .take(MAX_SOURCE_REFERENCES_PER_ENTITY)
+                        .map { it.toStructuredReference() }
                 )
             )
         )
     )
+
+    private fun KnowledgeSourceReference.toStructuredReference() =
+        StructuredData.ObjectValue(
+            mapOf(
+                "source" to StructuredData.StringValue(source.name),
+                "record_id" to StructuredData.StringValue(recordId),
+                "revision" to (revision?.let(StructuredData::StringValue) ?: StructuredData.NullValue)
+            )
+        )
+
+    private fun KnowledgeSourceReference.toEvidence(
+        entity: KnowledgeEntity,
+        entityScore: Float
+    ) = RetrievalEvidence(
+        id = "knowledge:source-reference:${entity.id}:${source.name}:$recordId",
+        source = RetrievalSource.KNOWLEDGE_GRAPH,
+        sourceRecordId = "${entity.id}:$recordId",
+        title = "Linked ${source.name.lowercase().replace('_', ' ')} record",
+        excerpt = "${entity.name} references ${source.name} record $recordId",
+        method = RetrievalMethod.GRAPH,
+        score = (entityScore * GRAPH_SOURCE_REFERENCE_SCORE_FACTOR).coerceIn(0.1f, 1f),
+        state = entity.provenance.sourceType.toEvidenceState(),
+        capturedAt = entity.provenance.capturedAtEpochMillis.toInstantOrNull(),
+        updatedAt = entity.updatedAtEpochMillis.toInstantOrNull(),
+        provenance = "Encrypted knowledge graph source reference; linked entity ${entity.id}",
+        payload = StructuredData.ObjectValue(
+            mapOf(
+                "linked_entity_id" to StructuredData.StringValue(entity.id),
+                "linked_source" to StructuredData.StringValue(source.name),
+                "linked_record_id" to StructuredData.StringValue(recordId),
+                "linked_revision" to (revision?.let(StructuredData::StringValue) ?: StructuredData.NullValue)
+            )
+        )
+    )
+
+    private fun KnowledgeSourceFamily.toRetrievalSource() = when (this) {
+        KnowledgeSourceFamily.MEMORY -> RetrievalSource.MEMORY
+        KnowledgeSourceFamily.KNOWLEDGE_GRAPH -> RetrievalSource.KNOWLEDGE_GRAPH
+        KnowledgeSourceFamily.PROJECTS -> RetrievalSource.PROJECTS
+        KnowledgeSourceFamily.CONVERSATIONS -> RetrievalSource.CONVERSATIONS
+        KnowledgeSourceFamily.DOCUMENTS -> RetrievalSource.DOCUMENTS
+        KnowledgeSourceFamily.VAULT -> RetrievalSource.VAULT
+    }
 
     private fun KnowledgeRelationship.toEvidence(
         fromName: String,
@@ -385,7 +459,10 @@ private fun Long.toInstantOrNull(): Instant? =
 private const val KNOWLEDGE_SCAN_LIMIT = 200
 private const val MAX_MATCHED_ENTITIES = 20
 private const val MAX_GRAPH_EXPANSION_EDGES = 20
+private const val MAX_SOURCE_REFERENCES_PER_ENTITY = 8
+private const val MAX_GRAPH_SOURCE_REFERENCES = 40
 private const val GRAPH_NEIGHBOR_SCORE_FACTOR = 0.75f
+private const val GRAPH_SOURCE_REFERENCE_SCORE_FACTOR = 0.8f
 private const val PROJECT_SCAN_LIMIT = 100
 private const val TASK_SCAN_LIMIT = 50
 private const val MAX_PROJECTS_PER_QUERY = 10
