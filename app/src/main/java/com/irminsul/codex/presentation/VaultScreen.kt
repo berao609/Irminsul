@@ -78,12 +78,14 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
         var draft by remember(note.file.documentId, note.revision) { mutableStateOf(note.content) }
         var showSource by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
         var showDiscardDialog by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
+        var closeAfterDiscard by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
         var showRenameDialog by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
         var showDeleteDialog by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
         var renameValue by remember(note.file.documentId, note.revision) {
             mutableStateOf(note.file.displayName)
         }
-        BackHandler {
+        BackHandler(enabled = !state.isMutating) {
+            closeAfterDiscard = false
             when {
                 isEditing && draft != note.content -> showDiscardDialog = true
                 isEditing -> isEditing = false
@@ -95,21 +97,22 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
         ) {
             androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = {
-                    when {
-                        isEditing && draft != note.content -> showDiscardDialog = true
-                        isEditing -> isEditing = false
-                        else -> viewModel.closeNote()
+                TextButton(enabled = !state.isMutating, onClick = {
+                    if (isEditing && draft != note.content) {
+                        closeAfterDiscard = true
+                        showDiscardDialog = true
+                    } else {
+                        viewModel.closeNote()
                     }
                 }) { Text("Back to vault") }
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
                     if (!isEditing && note.file.isWritable && state.vault?.isWritable == true) {
-                        TextButton(onClick = { renameValue = note.file.displayName; showRenameDialog = true }) { Text("Rename") }
-                        TextButton(onClick = { showDeleteDialog = true }) { Text("Delete") }
+                        TextButton(enabled = !state.isMutating, onClick = { renameValue = note.file.displayName; showRenameDialog = true }) { Text("Rename") }
+                        TextButton(enabled = !state.isMutating, onClick = { showDeleteDialog = true }) { Text("Delete") }
                     }
                     if (note.file.isWritable && state.vault?.isWritable == true) {
-                        TextButton(onClick = {
-                            if (isEditing && draft != note.content) showDiscardDialog = true
+                        TextButton(enabled = !state.isMutating && !state.isSaving, onClick = {
+                            if (isEditing && draft != note.content) { closeAfterDiscard = false; showDiscardDialog = true }
                             else {
                                 isEditing = !isEditing
                                 draft = note.content
@@ -120,7 +123,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                 }
             }
             Text(note.file.relativePath, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            NoteMetadata(state.selectedDocument, state.linkIndex, if (isEditing) null else viewModel::openNote)
+            NoteMetadata(state.selectedDocument, state.linkIndex, if (isEditing || state.isMutating) null else viewModel::openNote)
             Text(
                 when {
                     isEditing -> "Editing the original Markdown file. Saves check the version you opened."
@@ -151,7 +154,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                         Text(if (state.isSaving) "Saving…" else "Save changes")
                     }
                     TextButton(enabled = !state.isSaving && !state.isMutating, onClick = {
-                        if (draft != note.content) showDiscardDialog = true else isEditing = false
+                        if (draft != note.content) { closeAfterDiscard = false; showDiscardDialog = true } else isEditing = false
                     }) { Text("Discard") }
                 }
                 Text("If another app changes this file before saving, Irminsul refuses the save and asks you to reload it.",
@@ -176,6 +179,8 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             text = { Text("Your edits have not been saved. Discard them and leave the editor?") },
             confirmButton = { TextButton(onClick = {
                 showDiscardDialog = false; draft = note.content; isEditing = false; showSource = false
+                if (closeAfterDiscard) viewModel.closeNote()
+                closeAfterDiscard = false
             }) { Text("Discard changes") } },
             dismissButton = { TextButton(onClick = { showDiscardDialog = false }) { Text("Keep editing") } }
         )
@@ -230,8 +235,9 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
         state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
         if (state.isLoading) item { Text("Reading vault…") }
-        else if (state.vault?.isAvailable == true && state.files.isEmpty() && state.folders.isEmpty()) item {
-            Text("No Markdown notes found yet. You can create your first note.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else if (state.vault?.isAvailable == true && browser.files.isEmpty() && browser.folders.isEmpty()) item {
+            Text(if (state.currentFolderPath.isEmpty()) "No Markdown notes found yet. You can create your first note."
+                else "This folder has no Markdown notes or subfolders.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         item {

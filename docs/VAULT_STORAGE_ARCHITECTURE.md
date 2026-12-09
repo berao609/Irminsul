@@ -174,7 +174,7 @@ Each stage must be independently useful. Do not implement cloud sync before file
 - Opening a note also exposes a read-only parsed view of common YAML frontmatter, title fallback, aliases, tags, headings, wikilinks, embeds, local Markdown links, and classified attachment references; parsed values are never written back.
 - The attachment inventory is bounded to 500 files and 5,000 visited documents over eight directory levels.
 - Eligible passive media and document types can be handed to an installed external viewer with a read grant; unknown-size and over-25-MiB files are not opened.
-- This is not an in-app renderer or content extraction pipeline.
+- Attachments are not rendered or extracted in-app.
 
 - The reader provides a basic Markdown preview for headings, lists, quotes, horizontal rules, and fenced code. It is not a complete CommonMark or Obsidian renderer.
 - This is an initial folder-backed Markdown experience, not full Obsidian compatibility.

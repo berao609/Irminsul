@@ -5,6 +5,7 @@ import com.irminsul.codex.domain.retrieval.RetrievalSource
 import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultContentRevision
 import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultFolder
 import com.irminsul.codex.domain.vault.VaultLocation
 import com.irminsul.codex.domain.vault.VaultNote
 import com.irminsul.codex.domain.vault.VaultRepository
@@ -82,6 +83,7 @@ class VaultRetrievalProviderTest {
         override suspend fun selectVault(treeUri: String) = Unit
         override suspend fun clearVault() = Unit
         override suspend fun listMarkdownFiles() = files
+        override suspend fun listFolders(): List<VaultFolder> = emptyList()
         override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
         override suspend fun readMarkdown(file: VaultFile): VaultNote {
             reads++
@@ -94,6 +96,8 @@ class VaultRetrievalProviderTest {
         }
         override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote =
             error("Not used")
-        override suspend fun createMarkdown(name: String, content: String): VaultFile = error("Not used")
+        override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile = error("Not used")
+        override suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String): VaultFile = error("Not used")
+        override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = error("Not used")
     }
 }

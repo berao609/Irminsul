@@ -273,9 +273,6 @@ class AndroidVaultRepository(
         if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
             throw VaultConflictException()
         }
-        if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
-            throw VaultConflictException()
-        }
         if (!DocumentsContract.deleteDocument(resolver, sourceUri)) {
             throw VaultStorageException("The storage provider did not confirm deletion.")
         }

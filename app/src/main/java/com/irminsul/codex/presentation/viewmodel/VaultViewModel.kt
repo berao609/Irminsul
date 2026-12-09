@@ -186,10 +186,10 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 }
                 val index = VaultLinkResolver.build(_uiState.value.files, documents, file)
                 _uiState.update { it.copy(selectedNote = note, selectedDocument = document,
-                    linkIndex = index, error = null, message = null) }
+                    linkIndex = index, isMutating = false, error = null, message = null) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
-                _uiState.update { it.copy(error = error.message ?: "Could not open this note.") }
+                _uiState.update { it.copy(isMutating = false, error = error.message ?: "Could not open this note.") }
             }
         }
     }
@@ -252,7 +252,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 val files = repository.listMarkdownFiles()
                 val folders = repository.listFolders()
                 _uiState.update {
-                    it.copy(files = files, folders = folders, isMutating = false,
+                    it.copy(files = files, folders = folders,
                         message = "Renamed note to ${renamed.displayName}.")
                 }
                 openNote(renamed)
