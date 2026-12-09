@@ -80,8 +80,8 @@ class VaultGraphSimulation(graph: VaultGraphIndex) {
 
         for (i in nodes.indices) {
             // A weak center force keeps the network in view without making a ring.
-            forceX[i] += (0.5f - x[i]) * 0.000025f
-            forceY[i] += (0.5f - y[i]) * 0.000025f
+            forceX[i] += (0.5f - x[i]) * 0.000055f
+            forceY[i] += (0.5f - y[i]) * 0.000055f
 
             // Independent low-frequency drift keeps the graph gently alive after settling.
             forceX[i] += sin(elapsedSeconds * 0.58f + phase[i]) * 0.000018f
@@ -92,12 +92,12 @@ class VaultGraphSimulation(graph: VaultGraphIndex) {
             x[i] += velocityX[i] * frameScale * 0.35f
             y[i] += velocityY[i] * frameScale * 0.35f
 
-            if (x[i] < 0.035f || x[i] > 0.965f) {
-                x[i] = x[i].coerceIn(0.035f, 0.965f)
+            if (x[i] < 0.20f || x[i] > 0.80f) {
+                x[i] = x[i].coerceIn(0.20f, 0.80f)
                 velocityX[i] *= -0.35f
             }
-            if (y[i] < 0.035f || y[i] > 0.965f) {
-                y[i] = y[i].coerceIn(0.035f, 0.965f)
+            if (y[i] < 0.20f || y[i] > 0.80f) {
+                y[i] = y[i].coerceIn(0.20f, 0.80f)
                 velocityY[i] *= -0.35f
             }
         }
