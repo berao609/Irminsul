@@ -541,7 +541,7 @@ class KnowledgeGraphReferenceResolverTest {
         assertTrue(linkedTarget.provenance.contains("graph link USER_CONFIRMED"))
         assertFalse(response.evidence.any { it.id.contains("memory-deleted") })
         assertEquals(
-            listOf(RetrievalSource.KNOWLEDGE_GRAPH, RetrievalSource.MEMORY),
+            listOf(RetrievalSource.MEMORY, RetrievalSource.KNOWLEDGE_GRAPH),
             response.sourceOutcomes.map { it.source }
         )
 
