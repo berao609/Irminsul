@@ -761,6 +761,8 @@ class KnowledgeGraphReferenceResolverTest {
             RetrievalSource.VAULT to "vault:${VaultContentRevision.from("vault-note-1".toByteArray(Charsets.UTF_8))}"
         )
 
+        println("SIX_SOURCE_EVIDENCE ${response.evidence.map { it.id to (it.source to it.provenance) }}")
+        println("SIX_SOURCE_OUTCOMES ${response.sourceOutcomes}")
         expectedTargets.forEach { (source, evidenceId) ->
             val target = response.evidence.single { it.id == evidenceId }
             assertEquals(source, target.source)
