@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 
 data class VaultUiState(
@@ -82,9 +84,10 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
             try {
                 repository.selectVault(treeUri)
                 val vault = repository.currentVault()
-                val files = repository.listMarkdownFiles()
-                val folders = repository.listFolders()
-                val attachments = repository.listAttachments()
+                val listing = repository.listSnapshot()
+                val files = listing.files
+                val folders = listing.folders
+                val attachments = listing.attachments
                 _uiState.update { it.copy(vault = vault, files = files, folders = folders, attachments = attachments, isLoading = false,
                     message = "Vault connected. Original files remain in their selected folder.") }
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -135,7 +138,9 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                             continue
                         }
                         notes[file.documentId] = note
-                        documents[file.documentId] = VaultMarkdownParser.parse(note.content, file.displayName)
+                        documents[file.documentId] = withContext(Dispatchers.Default) {
+                    VaultMarkdownParser.parse(note.content, file.displayName)
+                }
                         bytes += actualBytes
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { skipped++ }
@@ -188,7 +193,9 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { skipped++ }
                 }
-                val graph = VaultLinkResolver.buildGraph(snapshot.files, documents).let {
+                val graph = withContext(Dispatchers.Default) {
+                    VaultLinkResolver.buildGraph(snapshot.files, documents)
+                }.let {
                     it.copy(skippedNoteCount = skipped)
                 }
                 _uiState.update { it.copy(graph = graph, isBuildingGraph = false, graphError = null) }
@@ -256,9 +263,10 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         viewModelScope.launch {
             try {
                 val updated = repository.updateMarkdown(note.file, note.revision, content)
-                val files = repository.listMarkdownFiles()
-                val folders = repository.listFolders()
-                val attachments = repository.listAttachments()
+                val listing = repository.listSnapshot()
+                val files = listing.files
+                val folders = listing.folders
+                val attachments = listing.attachments
                 _uiState.update { it.copy(attachments = attachments, folders = folders, selectedNote = updated,
                     selectedDocument = VaultMarkdownParser.parse(updated.content, updated.file.displayName),
                     linkIndex = null, files = files, isSaving = false,
@@ -281,9 +289,10 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         viewModelScope.launch {
             try {
                 val file = repository.createMarkdown(name, parentRelativePath = parentPath)
-                val files = repository.listMarkdownFiles()
-                val folders = repository.listFolders()
-                val attachments = repository.listAttachments()
+                val listing = repository.listSnapshot()
+                val files = listing.files
+                val folders = listing.folders
+                val attachments = listing.attachments
                 _uiState.update { it.copy(files = files, folders = folders, attachments = attachments, isCreating = false, selectedNote = null,
                     selectedDocument = null, linkIndex = null, message = "Created " + file.displayName + " in the selected vault.") }
                 openNote(file)
@@ -302,8 +311,9 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         viewModelScope.launch {
             try {
                 val renamed = repository.renameMarkdown(note.file, note.revision, newName)
-                val files = repository.listMarkdownFiles()
-                val folders = repository.listFolders()
+                val listing = repository.listSnapshot()
+                val files = listing.files
+                val folders = listing.folders
                 _uiState.update {
                     it.copy(files = files, folders = folders,
                         message = "Renamed note to ${renamed.displayName}.")
@@ -324,9 +334,10 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         viewModelScope.launch {
             try {
                 repository.deleteMarkdown(note.file, note.revision)
-                val files = repository.listMarkdownFiles()
-                val folders = repository.listFolders()
-                val attachments = repository.listAttachments()
+                val listing = repository.listSnapshot()
+                val files = listing.files
+                val folders = listing.folders
+                val attachments = listing.attachments
                 _uiState.update {
                     it.copy(files = files, folders = folders, attachments = attachments,
                         selectedNote = null, selectedDocument = null, linkIndex = null,
