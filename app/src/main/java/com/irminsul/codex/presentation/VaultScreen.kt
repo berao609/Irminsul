@@ -20,6 +20,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -143,8 +144,8 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
         if (state.vault?.isAvailable == true) {
             item {
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
-                    TextButton(onClick = { selectedPane = VaultPane.NOTES }) { Text(if (selectedPane == VaultPane.NOTES) "• Notes" else "Notes") }
-                    TextButton(onClick = { selectedPane = VaultPane.GRAPH; viewModel.buildGraph() }) { Text(if (selectedPane == VaultPane.GRAPH) "• Graph" else "Graph") }
+                    FilterChip(selected = selectedPane == VaultPane.NOTES, onClick = { selectedPane = VaultPane.NOTES }, label = { Text("Notes") })
+                    FilterChip(selected = selectedPane == VaultPane.GRAPH, onClick = { selectedPane = VaultPane.GRAPH; viewModel.buildGraph() }, label = { Text("Graph") })
                 }
             }
         }
@@ -163,10 +164,12 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                     state.graph == null -> Text("Open Graph to build a view of the connected notes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     state.graph.nodes.isEmpty() -> Text("No notes could be included in the graph scan.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     else -> {
-                        Text("Vault graph", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        VaultGraphCanvas(state.graph)
-                        Text("\u0024{state.graph.indexedNoteCount} notes · \u0024{state.graph.edges.size} connections · \u0024{state.graph.unresolvedLinkCount} unresolved or ambiguous links · \u0024{state.graph.skippedNoteCount} skipped",
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        state.graph?.let { graph ->
+                            Text("Vault graph", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            VaultGraphCanvas(graph)
+                            Text("${graph.indexedNoteCount} notes · ${graph.edges.size} connections · ${graph.unresolvedLinkCount} unresolved or ambiguous links · ${graph.skippedNoteCount} skipped",
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
