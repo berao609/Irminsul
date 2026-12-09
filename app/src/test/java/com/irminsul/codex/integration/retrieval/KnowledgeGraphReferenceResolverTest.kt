@@ -29,8 +29,6 @@ import com.irminsul.codex.domain.project.Project
 import com.irminsul.codex.domain.project.ProjectRepository
 import com.irminsul.codex.domain.project.ProjectTask
 import com.irminsul.codex.domain.retrieval.DefaultRetrievalService
-import com.irminsul.codex.domain.retrieval.RetrievalEvidence
-import com.irminsul.codex.domain.retrieval.RetrievalProvider
 import com.irminsul.codex.domain.retrieval.RetrievalQuery
 import com.irminsul.codex.domain.retrieval.RetrievalEvidenceState
 import com.irminsul.codex.domain.retrieval.RetrievalSource
