@@ -72,8 +72,8 @@ object VaultGraphLayout {
 
         return nodes.mapIndexed { index, file ->
             file.documentId to VaultGraphPosition(
-                ((x[index] / 2f) + 0.5f).coerceIn(0.04f, 0.96f),
-                ((y[index] / 2f) + 0.5f).coerceIn(0.04f, 0.96f)
+                (0.5f + (x[index] / 2f) * 0.27f).coerceIn(0.23f, 0.77f),
+                (0.5f + (y[index] / 2f) * 0.27f).coerceIn(0.23f, 0.77f)
             )
         }.toMap()
     }
