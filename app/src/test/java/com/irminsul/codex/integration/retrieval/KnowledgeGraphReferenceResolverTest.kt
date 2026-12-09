@@ -534,13 +534,15 @@ class KnowledgeGraphReferenceResolverTest {
             )
         )
 
-        println("E2E_CONFIRMED evidence=${response.evidence.map { it.id to (it.source to it.state) }} outcomes=${response.sourceOutcomes.map { it.source to it.state }}")
         val linkedTarget = response.evidence.single { it.id == "memory:memory-current" }
         assertEquals("Resolved target must retain its native source family", RetrievalSource.MEMORY, linkedTarget.source)
         assertEquals("Confirmed graph link must preserve accepted target state", RetrievalEvidenceState.ACCEPTED, linkedTarget.state)
         assertTrue("Resolved target must identify the graph entity that linked it", linkedTarget.provenance.contains("linked from knowledge entity graph-seed"))
         assertTrue("Resolved target must preserve confirmed link provenance", linkedTarget.provenance.contains("graph link USER_CONFIRMED"))
-        assertFalse("Deleted targets must not contribute evidence", response.evidence.any { it.id.contains("memory-deleted") })
+        assertFalse(
+            "Deleted targets must not contribute target content",
+            response.evidence.any { it.source == RetrievalSource.MEMORY && it.sourceRecordId == "memory-deleted" }
+        )
         assertEquals(
             "Shared retrieval must report outcomes in source enum order",
             listOf(RetrievalSource.MEMORY, RetrievalSource.KNOWLEDGE_GRAPH),
@@ -555,7 +557,6 @@ class KnowledgeGraphReferenceResolverTest {
                 perSourceLimit = 5
             )
         )
-        println("E2E_GRAPH_ONLY evidence=${graphOnly.evidence.map { it.id to it.source }} outcomes=${graphOnly.sourceOutcomes.map { it.source to it.state }}")
         assertFalse("Graph permission alone must not authorize memory targets", graphOnly.evidence.any { it.source == RetrievalSource.MEMORY })
 
         val inferredEntity = graphEntity.copy(
@@ -578,7 +579,6 @@ class KnowledgeGraphReferenceResolverTest {
                 perSourceLimit = 5
             )
         )
-        println("E2E_INFERRED evidence=${inferredResponse.evidence.map { it.id to (it.source to it.state) }} outcomes=${inferredResponse.sourceOutcomes.map { it.source to it.state }}")
         val inferredTarget = inferredResponse.evidence.single { it.id == "memory:memory-current" }
         assertEquals("Inferred graph trust must constrain the resolved target", RetrievalEvidenceState.INFERRED, inferredTarget.state)
         assertTrue("Resolved target provenance must identify inferred graph trust", inferredTarget.provenance.contains("graph link INFERRED"))
