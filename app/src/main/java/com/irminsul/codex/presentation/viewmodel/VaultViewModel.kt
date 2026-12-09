@@ -64,10 +64,16 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         viewModelScope.launch {
             try {
                 val vault = repository.currentVault()
-                val files = if (vault?.isAvailable == true) repository.listMarkdownFiles() else emptyList()
-                val folders = if (vault?.isAvailable == true) repository.listFolders() else emptyList()
-                val attachments = if (vault?.isAvailable == true) repository.listAttachments() else emptyList()
-                _uiState.update { it.copy(vault = vault, files = files, folders = folders, attachments = attachments, isLoading = false) }
+                val listing = if (vault?.isAvailable == true) repository.listSnapshot() else null
+                _uiState.update {
+                    it.copy(
+                        vault = vault,
+                        files = listing?.files.orEmpty(),
+                        folders = listing?.folders.orEmpty(),
+                        attachments = listing?.attachments.orEmpty(),
+                        isLoading = false
+                    )
+                }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 _uiState.update { it.copy(isLoading = false, error = error.message ?: "Could not read the selected vault.") }
@@ -139,8 +145,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                         }
                         notes[file.documentId] = note
                         documents[file.documentId] = withContext(Dispatchers.Default) {
-                    VaultMarkdownParser.parse(note.content, file.displayName)
-                }
+                            VaultMarkdownParser.parse(note.content, file.displayName)
+                        }
                         bytes += actualBytes
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { skipped++ }
