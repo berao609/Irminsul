@@ -59,6 +59,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
     private var searchJob: Job? = null
     private var graphJob: Job? = null
+    private var openNoteJob: Job? = null
     private var noteIndexJob: Job? = null
     init { refresh() }
 
@@ -66,6 +67,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         if (_uiState.value.isLoading) return
         searchJob?.cancel()
         graphJob?.cancel()
+        openNoteJob?.cancel()
+        noteIndexJob?.cancel()
         _uiState.update { it.copy(isLoading = true, error = null, graph = null, isBuildingGraph = false, graphError = null) }
         viewModelScope.launch {
             try {
@@ -90,6 +93,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     fun selectVault(treeUri: String) {
         searchJob?.cancel()
         graphJob?.cancel()
+        openNoteJob?.cancel()
+        noteIndexJob?.cancel()
         _uiState.update { it.copy(isLoading = true, error = null, message = null, graph = null, isBuildingGraph = false, graphError = null, searchQuery = "", searchResults = emptyList(),
             searchCoverage = null, isSearching = false, searchError = null, selectedNote = null, selectedDocument = null, linkIndex = null, currentFolderPath = "") }
         viewModelScope.launch {
@@ -157,9 +162,11 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { skipped++ }
                 }
-                val results = com.irminsul.codex.domain.vault.VaultSearchEngine.search(
-                    normalized, files, documents, notes, MAX_SEARCH_RESULTS
-                )
+                val results = withContext(Dispatchers.Default) {
+                    com.irminsul.codex.domain.vault.VaultSearchEngine.search(
+                        normalized, files, documents, notes, MAX_SEARCH_RESULTS
+                    )
+                }
                 _uiState.update { it.copy(searchResults = results,
                     searchCoverage = com.irminsul.codex.domain.vault.VaultSearchCoverage(notes.size, skipped, bytes, truncated),
                     isSearching = false, searchError = null) }
@@ -254,8 +261,9 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     }
 
     fun openNote(file: VaultFile) {
+        openNoteJob?.cancel()
         noteIndexJob?.cancel()
-        viewModelScope.launch {
+        openNoteJob = viewModelScope.launch {
             try {
                 val note = repository.readMarkdown(file)
                 val document = withContext(Dispatchers.Default) {
@@ -346,6 +354,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     }
 
     fun closeNote() {
+        openNoteJob?.cancel()
         noteIndexJob?.cancel()
         _uiState.update { it.copy(selectedNote = null, selectedDocument = null, linkIndex = null, error = null, message = null) }
     }
