@@ -3,6 +3,7 @@ package com.irminsul.codex.domain.vault
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.sqrt
 
 class VaultGraphLayoutTest {
     private fun file(id: String) = VaultFile(id, "$id.md", "$id.md", 10, 1, false)
@@ -30,6 +31,15 @@ class VaultGraphLayoutTest {
             assertTrue(point.y in 0.04f..0.96f)
         }
         assertTrue(first.values.distinct().size > 1)
+        val linkedDistance = distance(first.getValue("alpha"), first.getValue("beta"))
+        val unrelatedDistance = distance(first.getValue("alpha"), first.getValue("gamma"))
+        assertTrue("Linked notes should form a closer cluster", linkedDistance < unrelatedDistance)
+    }
+
+    private fun distance(a: VaultGraphPosition, b: VaultGraphPosition): Float {
+        val dx = a.x - b.x
+        val dy = a.y - b.y
+        return sqrt(dx * dx + dy * dy)
     }
 
     @Test
