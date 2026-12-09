@@ -801,3 +801,20 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Test deterministic graph layout, bounds, empty/single-node graphs, and graph-to-note selection.
 - Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
 - Inspect the rendered graph and navigation on a physical device. CI does not establish visual or touch acceptance.
+
+
+## Milestone 31 — Living, floating knowledge graph
+
+**Status:** Implementation prepared in PR; exact-head CI and physical-device motion review pending.
+
+**Delivered scope:**
+- Replace the one-time static graph placement with a continuously advancing force simulation.
+- Keep nodes in free space. Repel unrelated notes, attract linked notes with soft springs, and use only weak center gravity.
+- Add low-frequency independent drift so nodes continue to float after the initial layout settles.
+- Keep pan, pinch zoom, node selection, labels, and resolved links active during motion.
+- Keep simulation state transient and bounded. Do not persist node coordinates or a plaintext graph index.
+
+**Verification focus:**
+- Test deterministic frame sequences, continuous movement, and canvas bounds.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
+- Review frame pacing, battery use, touch interaction, and reduced-motion behavior on a physical Android device. CI does not establish visual or performance acceptance.

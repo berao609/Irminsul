@@ -40,6 +40,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -52,7 +54,7 @@ import android.graphics.Typeface
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolderTree
-import com.irminsul.codex.domain.vault.VaultGraphLayout
+import com.irminsul.codex.domain.vault.VaultGraphSimulation
 import com.irminsul.codex.domain.vault.VaultLinkIndex
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 
@@ -582,12 +584,27 @@ private fun VaultGraphCanvas(
 ) {
     var zoom by remember(graph) { mutableStateOf(1f) }
     var pan by remember(graph) { mutableStateOf(Offset.Zero) }
-    val positions = remember(graph) { VaultGraphLayout.positions(graph) }
+    val simulation = remember(graph) { VaultGraphSimulation(graph) }
+    var positions by remember(graph) { mutableStateOf(simulation.positions()) }
+    val currentPositions = rememberUpdatedState(positions)
     val nodeColor = MaterialTheme.colorScheme.primary
     val edgeColor = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurface
-    val pointById = remember(graph, positions) {
-        positions.mapValues { (_, point) -> Offset(point.x, point.y) }
+
+    // Advance the force simulation on rendered frames. The frame clock pauses
+    // naturally when this composable is not visible.
+    LaunchedEffect(simulation) {
+        var previousFrameNanos = 0L
+        while (true) {
+            val frameNanos = withFrameNanos { it }
+            val deltaSeconds = if (previousFrameNanos == 0L) {
+                1f / 60f
+            } else {
+                ((frameNanos - previousFrameNanos) / 1_000_000_000f).coerceIn(1f / 120f, 1f / 30f)
+            }
+            previousFrameNanos = frameNanos
+            positions = simulation.step(deltaSeconds)
+        }
     }
 
     Canvas(
@@ -602,6 +619,7 @@ private fun VaultGraphCanvas(
                         (tap.x - center.x) / zoom + center.x - pan.x,
                         (tap.y - center.y) / zoom + center.y - pan.y
                     )
+                    val pointById = currentPositions.value
                     val nearest = graph.nodes.mapNotNull { file ->
                         val point = pointById[file.documentId] ?: return@mapNotNull null
                         val screenPoint = Offset(point.x * size.width, point.y * size.height)
@@ -620,7 +638,8 @@ private fun VaultGraphCanvas(
     ) {
         if (graph.nodes.isEmpty()) return@Canvas
         val points = graph.nodes.associate { file ->
-            val normalized = pointById[file.documentId] ?: Offset(0.5f, 0.5f)
+            val normalized = positions[file.documentId]
+                ?: com.irminsul.codex.domain.vault.VaultGraphPosition(0.5f, 0.5f)
             file.documentId to Offset(normalized.x * size.width, normalized.y * size.height)
         }
         val center = Offset(size.width / 2f, size.height / 2f)

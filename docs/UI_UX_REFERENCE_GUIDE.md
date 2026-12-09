@@ -89,3 +89,17 @@ Before merging meaningful UI changes, confirm:
 ## 7. Licensing and provenance
 
 Use reference repositories for ideas and implementation patterns. Before copying code, assets, fonts, or other substantial material, verify the source license and comply with its terms. Record attribution where required. Do not copy proprietary assets or assume that a public repository has no reuse restrictions.
+
+
+## 8. Knowledge graph motion and interaction
+
+The Home graph must behave like a living force-directed knowledge network, not a static scatter plot or radial diagram.
+
+- Use a continuously advancing, lightweight physics simulation while the graph is visible.
+- Apply node repulsion, spring attraction along real Markdown links, and only a weak center force. Do not arrange nodes in circles, rings, grids, or fixed rows.
+- Keep a subtle independent drift after the main layout settles. Motion must remain calm and must not distract from reading labels or following links.
+- Preserve stable initial placement for the same graph, then let the live simulation evolve. Simulation state is transient; do not write positions or graph indexes into the user's Markdown vault.
+- Keep node selection, pan, pinch zoom, and readable labels responsive while the simulation runs. Pause frame work when the graph is not visible and respect system animation/reduced-motion preferences where available.
+- Keep force calculations bounded to the existing graph scan limit. Avoid unbounded work on the UI thread; use a frame-clock-driven, bounded update and profile on a physical device.
+
+**References:** [Obsidian Graph View](https://obsidian.md/help/plugins/graph) documents repel, link, and center forces. [Graphify](https://github.com/Graphify-Labs/graphify) is the requested connected-graph visual reference. [Obsidian Floating Graph](https://community.obsidian.md/plugins/floating-graph) demonstrates slowly drifting nodes on a canvas.
