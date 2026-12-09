@@ -57,7 +57,7 @@ For small fixes, apply the same principles proportionately; do not create needle
 - Use native Kotlin and Jetpack Compose. Do not introduce a web UI to imitate a native screen.
 - Keep the experience focused, modern, calm, and information-dense only where the task benefits from density.
 - Avoid oversized headers, stacked navigation bars, redundant controls, and persistent chrome that consumes useful screen space.
-- The current destinations are Home, Assistant, Library, Projects, and Agents. Home is a graph-first workspace: hide persistent navigation chrome there and expose secondary destinations and Settings through a compact menu. Keep Memory, Knowledge, and Documents inside Library.
+- Keep the standard Home, Assistant, Library, Projects, and Agents navigation visible. Home retains its previous dashboard hierarchy and includes the knowledge graph as a dashboard section. Keep Memory, Knowledge, Documents, and the full vault browser inside Library.
 - Do not reintroduce the removed persistent "Irminsul / Personal AI system" top bar. The Irminsul title belongs on Home only unless a later design decision explicitly changes this.
 - Prefer clear hierarchy, concise labels, meaningful iconography, consistent spacing, and purposeful use of cards. Do not turn every group of content into a card.
 - Use platform-standard touch targets, semantics, contrast, and focus behavior. Do not trade accessibility or usability for visual similarity.
@@ -76,7 +76,7 @@ Before merging meaningful UI changes, confirm:
 
 - The primary user task is obvious without explanatory text.
 - Navigation reflects the information architecture and does not duplicate destinations.
-- There are no unnecessary persistent bars or obstructive headers. The graph-first Home screen must reserve the canvas for the knowledge graph.
+- There are no unnecessary persistent bars or obstructive headers. Home remains a dashboard; the graph must fit within its content area without replacing navigation.
 - Spacing, typography, color, shapes, and icons are consistent.
 - Interactive controls have clear labels, states, and adequate touch targets.
 - Empty, loading, error, and success states are intentionally designed.
@@ -91,15 +91,15 @@ Before merging meaningful UI changes, confirm:
 Use reference repositories for ideas and implementation patterns. Before copying code, assets, fonts, or other substantial material, verify the source license and comply with its terms. Record attribution where required. Do not copy proprietary assets or assume that a public repository has no reuse restrictions.
 
 
-## 8. Knowledge graph motion and interaction
+## 8. Knowledge graph and matrix
 
-The Home graph must behave like a living force-directed knowledge network, not a static scatter plot or radial diagram.
+The Home dashboard contains two complementary, static views of the selected Markdown vault's real link structure.
 
-- Use a continuously advancing, lightweight physics simulation while the graph is visible.
-- Apply node repulsion, spring attraction along real Markdown links, and only a weak center force. Do not arrange nodes in circles, rings, grids, or fixed rows.
-- Keep a subtle independent drift after the main layout settles. Motion must remain calm and must not distract from reading labels or following links.
-- Preserve stable initial placement for the same graph, then let the live simulation evolve. Simulation state is transient; do not write positions or graph indexes into the user's Markdown vault.
-- Keep node selection, pan, pinch zoom, and readable labels responsive while the simulation runs. Pause frame work when the graph is not visible and respect system animation/reduced-motion preferences where available.
-- Keep force calculations bounded to the existing graph scan limit. Avoid unbounded work on the UI thread; use a frame-clock-driven, bounded update and profile on a physical device.
+- **Graph view:** draw one node per indexed note and an edge for each uniquely resolved Markdown link. Use a conventional force-directed layout calculated once per graph snapshot. Do not animate or float nodes.
+- **Matrix view:** show a directed adjacency matrix. Rows are source notes, columns are target notes, and a filled cell means the source note links to the target note. Unresolved and ambiguous links must not appear as confirmed edges.
+- Both views are derived, read-only projections. They must not write graph data or coordinates into Markdown files.
+- Tapping a graph node or matrix row opens the corresponding note. Keep the graph and matrix within the normal Home dashboard layout and preserve the existing app navigation.
+- Bound matrix dimensions and keep horizontal/vertical scrolling usable on phone-sized screens. The graph must retain readable labels, pan, and zoom.
+- Compute expensive layout work away from the UI thread. Do not run continuous frame updates when the graph is visible.
 
-**References:** [Obsidian Graph View](https://obsidian.md/help/plugins/graph) documents repel, link, and center forces. [Graphify](https://github.com/Graphify-Labs/graphify) is the requested connected-graph visual reference. [Obsidian Floating Graph](https://community.obsidian.md/plugins/floating-graph) demonstrates slowly drifting nodes on a canvas.
+The earlier floating-node experiment was rejected by the user and is no longer a design requirement.
