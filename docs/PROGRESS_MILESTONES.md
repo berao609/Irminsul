@@ -620,3 +620,24 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Physical-provider latency and compatibility remain subject to physical-device testing.
 
 **Verification:** Exact PR head `4326e2cf3170d23a950283f932815b7c7d9911bf` passed Android Lint, unit tests, instrumentation tests, Debug APK packaging/signature verification, and all CodeQL analyses. No physical-device acceptance is claimed.
+
+
+## Milestone 23 — Retrieval evaluation baseline
+
+**Status:** In progress. A synthetic lexical benchmark and evaluation specification are committed in the open implementation branch. CI and review remain pending.
+
+**Batch scope:**
+- Establish a fixed, synthetic corpus with explicit relevance labels.
+- Measure Precision@5, Recall@5, mean reciprocal rank, and nDCG@5.
+- Include paraphrase controls that expose lexical retrieval gaps.
+- Keep the benchmark independent of private vault content and production user records.
+
+**Current boundary:**
+- The first benchmark evaluates the shared lexical text matcher only.
+- It does not claim end-to-end provider, Assistant, semantic, or physical-device quality.
+- Its synthetic metrics are regression fixtures, not product quality targets.
+- No embedding model, vector store, or persistent index is selected.
+
+**Next work:** Expand the labelled cases across temporal, metadata, alias, ambiguous-name, and graph retrieval. Then compare candidate semantic approaches against the same reviewed evaluation set and measure resource costs.
+
+**Acceptance:** Android unit tests, lint, instrumentation, Debug APK packaging/signature verification, and CodeQL must pass on the exact PR head. Review the benchmark labels and metric calculations. No physical-device acceptance is claimed for this test-only baseline.
