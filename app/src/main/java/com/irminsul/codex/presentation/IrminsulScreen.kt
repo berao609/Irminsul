@@ -64,7 +64,7 @@ fun IrminsulScreen(
 
     Scaffold(
         bottomBar = {
-            if (!settingsOpen) {
+            if (!settingsOpen && destination != IrminsulDestination.HOME) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                     Row(
                         modifier = Modifier
@@ -114,7 +114,7 @@ fun IrminsulScreen(
                     destination = destination,
                     padding = padding,
                     onOpenSettings = { settingsOpen = true },
-                    onOpenAssistant = { selectedDestination = IrminsulDestination.ASSISTANT.name },
+                    onNavigate = { selectedDestination = it.name },
                     memoryViewModel = memoryViewModel,
                     assistantChatViewModel = assistantChatViewModel,
                     knowledgeViewModel = knowledgeViewModel,
@@ -134,7 +134,7 @@ private fun DestinationContent(
     destination: IrminsulDestination,
     padding: PaddingValues,
     onOpenSettings: () -> Unit,
-    onOpenAssistant: () -> Unit,
+    onNavigate: (IrminsulDestination) -> Unit,
     memoryViewModel: MemoryViewModel,
     assistantChatViewModel: AssistantChatViewModel,
     knowledgeViewModel: KnowledgeViewModel,
@@ -145,6 +145,13 @@ private fun DestinationContent(
     automationViewModel: AutomationViewModel
 ) {
     when (destination) {
+        IrminsulDestination.HOME -> VaultScreen(
+            viewModel = vaultViewModel,
+            modifier = Modifier.fillMaxSize().padding(padding),
+            onNavigate = onNavigate,
+            onOpenSettings = onOpenSettings
+        )
+
         IrminsulDestination.ASSISTANT -> AssistantScreen(
             viewModel = assistantChatViewModel,
             modifier = Modifier.fillMaxSize().padding(padding)
@@ -158,8 +165,7 @@ private fun DestinationContent(
             modifier = Modifier.fillMaxSize().padding(padding)
         )
 
-        // ProjectScreen owns a LazyColumn. Keep it out of the vertically scrollable
-        // home/agents container to avoid measuring a lazy list with infinite height.
+        // ProjectScreen owns a LazyColumn. Keep it out of the vertically scrollable agents container.
         IrminsulDestination.PROJECTS -> ProjectScreen(
             viewModel = projectViewModel,
             modifier = Modifier.fillMaxSize().padding(padding)
@@ -174,73 +180,16 @@ private fun DestinationContent(
             verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.lg)
         ) {
             when (destination) {
-                IrminsulDestination.HOME -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
-                        Text(
-                            "Irminsul",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            "Your personal workspace, connected.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.lg),
-                            verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
-                        ) {
-                            Text(
-                                "Start with a thought",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                "Ask a question, explore an idea, or work through something with context you choose to share.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Button(onClick = onOpenAssistant) {
-                                Text("Open assistant")
-                            }
-                        }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
-                        Text(
-                            "Your workspace",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            "Memory, knowledge, projects, and focused agent runs are available in your workspace.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    TextButton(onClick = onOpenSettings) {
-                        Text("Configure AI provider")
-                    }
-                }
-
                 IrminsulDestination.AGENTS -> AgentScreen(
                     viewModel = agentViewModel,
                     automationViewModel = automationViewModel,
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                IrminsulDestination.HOME,
                 IrminsulDestination.ASSISTANT,
-                IrminsulDestination.LIBRARY -> Unit
+                IrminsulDestination.LIBRARY,
+                IrminsulDestination.PROJECTS -> Unit
             }
         }
     }

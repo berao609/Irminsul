@@ -297,7 +297,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     fun renameSelectedNote(newName: String) {
         val note = _uiState.value.selectedNote ?: return
         if (_uiState.value.isMutating) return
-        _uiState.update { it.copy(isMutating = true, error = null, message = null) }
+        graphJob?.cancel()
+        _uiState.update { it.copy(graph = null, isBuildingGraph = false, graphError = null, isMutating = true, error = null, message = null) }
         viewModelScope.launch {
             try {
                 val renamed = repository.renameMarkdown(note.file, note.revision, newName)
@@ -318,7 +319,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     fun deleteSelectedNote() {
         val note = _uiState.value.selectedNote ?: return
         if (_uiState.value.isMutating) return
-        _uiState.update { it.copy(isMutating = true, error = null, message = null) }
+        graphJob?.cancel()
+        _uiState.update { it.copy(graph = null, isBuildingGraph = false, graphError = null, isMutating = true, error = null, message = null) }
         viewModelScope.launch {
             try {
                 repository.deleteMarkdown(note.file, note.revision)

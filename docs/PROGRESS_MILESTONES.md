@@ -761,7 +761,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 29 — Usable vault workspace
 
-**Status:** In progress. Implementation and automated verification are pending.
+**Status:** Complete. PR #89 added the folder-aware vault workspace and was squash-merged to `main`. PR #90 added the bounded visual graph and was squash-merged to `main`. Exact-head Android build, lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL passed. Physical-device acceptance remains outstanding.
 
 **Batch scope:**
 - Browse nested folders, including empty folders, without changing the selected vault.
@@ -777,3 +777,27 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Physical-device and cloud-provider behavior still requires acceptance testing.
 
 **Verification:** Add folder-tree and path-validation tests. Pass Android build, lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head. Physical-device acceptance remains separate.
+
+
+## Milestone 30 — Graph-first workspace and visual simplification
+
+**Status:** Implementation prepared in PR; exact-head CI and rendered-device review pending.
+
+**Delivered scope:**
+- Make Home open directly to the selected Markdown vault's knowledge graph.
+- Remove the persistent bottom navigation bar from the graph workspace. Keep Assistant, Library, Projects, Agents, and Settings reachable through a compact menu.
+- Keep vault browsing, search, and note creation available without placing them ahead of the graph.
+- Replace circular node placement with a deterministic force-directed layout. Linked notes attract into clusters; unrelated notes repel.
+- Draw note labels and actual uniquely resolved links. Support direct node selection, pan, and pinch zoom.
+- Rebuild the derived graph after vault refresh and note mutations. Do not persist a plaintext graph index or modify source Markdown.
+- Keep the existing note preview, revision-checked editing, create, rename, delete, search, and folder browsing workflows.
+
+**Design references:**
+- Android navigation guidance: use primary navigation patterns only for destinations that need persistent direct access; use menus for secondary actions.
+- Compose gesture guidance: use separate pointer-input modifiers for tap and transform detectors.
+- Graphify reference: use a free-form connected-node network rather than a circular diagram.
+
+**Verification focus:**
+- Test deterministic graph layout, bounds, empty/single-node graphs, and graph-to-note selection.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
+- Inspect the rendered graph and navigation on a physical device. CI does not establish visual or touch acceptance.
