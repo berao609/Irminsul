@@ -757,3 +757,23 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Keep all fixtures synthetic. Do not use private vault or conversation data.
 
 **Acceptance:** The exact PR #87 head passed Android build, lint, unit/instrumentation tests, Debug APK packaging/signature verification, and all CodeQL analyses. No physical-device, real-vault, or real-world relevance acceptance is claimed.
+
+
+## Milestone 29 — Usable vault workspace
+
+**Status:** In progress. Implementation and automated verification are pending.
+
+**Batch scope:**
+- Browse nested folders, including empty folders, without changing the selected vault.
+- Read notes with a basic Markdown preview and retain access to the original source.
+- Create notes in the current folder.
+- Rename and delete notes only after checking the source revision.
+- Confirm before discarding unsaved edits. Keep linked-note and backlink navigation inside the selected vault.
+
+**Safety and limits:**
+- Markdown files remain canonical. Preview and parsed metadata are derived views.
+- SAF providers do not guarantee atomic rename, delete, or compare-and-swap writes. The app reports provider failures and checks note revisions before destructive operations.
+- The preview supports a limited Markdown subset. It does not claim full Obsidian compatibility.
+- Physical-device and cloud-provider behavior still requires acceptance testing.
+
+**Verification:** Add folder-tree and path-validation tests. Pass Android build, lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head. Physical-device acceptance remains separate.

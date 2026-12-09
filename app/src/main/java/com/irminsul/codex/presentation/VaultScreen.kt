@@ -1,5 +1,6 @@
 package com.irminsul.codex.presentation
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +34,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultFolderTree
 import com.irminsul.codex.domain.vault.VaultLinkIndex
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 
@@ -65,41 +69,140 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
     }
 
     val note = state.selectedNote
+    val browser = VaultFolderTree.browse(state.files, state.currentFolderPath, state.folders)
+    val visibleAttachments = state.attachments.filter {
+        it.relativePath.substringBeforeLast('/', "") == state.currentFolderPath
+    }
     if (note != null) {
         var isEditing by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
         var draft by remember(note.file.documentId, note.revision) { mutableStateOf(note.content) }
-        Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(IrminsulSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+        var showSource by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
+        var showDiscardDialog by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
+        var closeAfterDiscard by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
+        var showRenameDialog by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
+        var showDeleteDialog by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
+        var renameValue by remember(note.file.documentId, note.revision) {
+            mutableStateOf(note.file.displayName)
+        }
+        BackHandler(enabled = !state.isMutating) {
+            closeAfterDiscard = false
+            when {
+                isEditing && draft != note.content -> showDiscardDialog = true
+                isEditing -> isEditing = false
+                else -> viewModel.closeNote()
+            }
+        }
+        Column(
+            modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(IrminsulSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
+        ) {
             androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = viewModel::closeNote) { Text("Back to vault") }
-                if (note.file.isWritable && state.vault?.isWritable == true) {
-                    TextButton(onClick = { isEditing = !isEditing; draft = note.content }) { Text(if (isEditing) "Cancel editing" else "Edit note") }
+                TextButton(enabled = !state.isMutating, onClick = {
+                    if (isEditing && draft != note.content) {
+                        closeAfterDiscard = true
+                        showDiscardDialog = true
+                    } else {
+                        viewModel.closeNote()
+                    }
+                }) { Text("Back to vault") }
+                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                    if (!isEditing && note.file.isWritable && state.vault?.isWritable == true) {
+                        TextButton(enabled = !state.isMutating, onClick = { renameValue = note.file.displayName; showRenameDialog = true }) { Text("Rename") }
+                        TextButton(enabled = !state.isMutating, onClick = { showDeleteDialog = true }) { Text("Delete") }
+                    }
+                    if (note.file.isWritable && state.vault?.isWritable == true) {
+                        TextButton(enabled = !state.isMutating && !state.isSaving, onClick = {
+                            if (isEditing && draft != note.content) { closeAfterDiscard = false; showDiscardDialog = true }
+                            else {
+                                isEditing = !isEditing
+                                draft = note.content
+                                showSource = false
+                            }
+                        }) { Text(if (isEditing) "Cancel edit" else "Edit") }
+                    }
                 }
             }
             Text(note.file.relativePath, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            NoteMetadata(state.selectedDocument, state.linkIndex)
-            Text(if (isEditing) "Editing the original Markdown file · Changes are checked against the version you opened"
-                else if (note.file.isWritable && state.vault?.isWritable == true) "Original Markdown · Select Edit note to make changes"
-                else "Read-only preview · Original Markdown is preserved",
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            NoteMetadata(state.selectedDocument, state.linkIndex, if (isEditing || state.isMutating) null else viewModel::openNote)
+            Text(
+                when {
+                    isEditing -> "Editing the original Markdown file. Saves check the version you opened."
+                    note.file.isWritable && state.vault?.isWritable == true -> "Original Markdown. Use Edit to change this file."
+                    else -> "Read-only note. Original Markdown is preserved."
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             if (isEditing) {
-                OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Markdown") }, minLines = 12, maxLines = 30, enabled = !state.isSaving)
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
-                    Button(enabled = !state.isSaving && draft != note.content, onClick = { viewModel.saveNote(draft) }) {
+                    TextButton(onClick = { showSource = false }) { Text("Preview") }
+                    TextButton(onClick = { showSource = true }) { Text("Source") }
+                }
+                if (showSource) {
+                    OutlinedTextField(
+                        value = draft, onValueChange = { draft = it }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Markdown source") }, minLines = 12, maxLines = 30, enabled = !state.isSaving
+                    )
+                } else {
+                    MarkdownPreview(draft)
+                    Text("Basic preview. Switch to Source to edit or inspect unsupported Markdown syntax.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                    Button(enabled = !state.isSaving && !state.isMutating && draft != note.content,
+                        onClick = { viewModel.saveNote(draft) }) {
                         Text(if (state.isSaving) "Saving…" else "Save changes")
                     }
-                    TextButton(enabled = !state.isSaving, onClick = { isEditing = false; draft = note.content }) { Text("Discard") }
+                    TextButton(enabled = !state.isSaving && !state.isMutating, onClick = {
+                        if (draft != note.content) { closeAfterDiscard = false; showDiscardDialog = true } else isEditing = false
+                    }) { Text("Discard") }
                 }
-                Text("If the file changes in another app before saving, Irminsul refuses the save and asks you to reload it.",
+                Text("If another app changes this file before saving, Irminsul refuses the save and asks you to reload it.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else Text(note.content, style = MaterialTheme.typography.bodyMedium)
+            } else {
+                MarkdownPreview(note.content)
+                Text("Basic Markdown preview. The original source remains unchanged.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             state.error?.let { error ->
                 Text(error, color = MaterialTheme.colorScheme.error)
-                if (error.contains("changed outside Irminsul", ignoreCase = true)) TextButton(onClick = viewModel::reloadSelectedNote) { Text("Reload latest version") }
+                if (error.contains("changed outside Irminsul", ignoreCase = true)) {
+                    TextButton(onClick = viewModel::reloadSelectedNote) { Text("Reload latest version") }
+                }
             }
             state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+            if (state.isMutating) Text("Updating note…", style = MaterialTheme.typography.bodySmall)
         }
+        if (showDiscardDialog) AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = { Text("Discard unsaved changes?") },
+            text = { Text("Your edits have not been saved. Discard them and leave the editor?") },
+            confirmButton = { TextButton(onClick = {
+                showDiscardDialog = false; draft = note.content; isEditing = false; showSource = false
+                if (closeAfterDiscard) viewModel.closeNote()
+                closeAfterDiscard = false
+            }) { Text("Discard changes") } },
+            dismissButton = { TextButton(onClick = { showDiscardDialog = false }) { Text("Keep editing") } }
+        )
+        if (showRenameDialog) AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = { Text("Rename note") },
+            text = { OutlinedTextField(value = renameValue, onValueChange = { renameValue = it },
+                label = { Text("New note name") }, singleLine = true) },
+            confirmButton = { TextButton(enabled = renameValue.isNotBlank() && !state.isMutating, onClick = {
+                showRenameDialog = false; viewModel.renameSelectedNote(renameValue)
+            }) { Text("Rename") } },
+            dismissButton = { TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") } }
+        )
+        if (showDeleteDialog) AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Delete this note?") },
+            text = { Text("Irminsul will ask the selected storage provider to delete ${note.file.relativePath}. The content revision is checked first. This action cannot be undone here.") },
+            confirmButton = { TextButton(enabled = !state.isMutating, onClick = {
+                showDeleteDialog = false; viewModel.deleteSelectedNote()
+            }) { Text("Delete note") } },
+            dismissButton = { TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") } }
+        )
         return
     }
 
@@ -132,8 +235,9 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
         state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
         if (state.isLoading) item { Text("Reading vault…") }
-        else if (state.vault?.isAvailable == true && state.files.isEmpty()) item {
-            Text("No Markdown notes found yet. You can create your first note.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else if (state.vault?.isAvailable == true && browser.files.isEmpty() && browser.folders.isEmpty()) item {
+            Text(if (state.currentFolderPath.isEmpty()) "No Markdown notes found yet. You can create your first note."
+                else "This folder has no Markdown notes or subfolders.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         item {
@@ -173,13 +277,34 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        if (state.attachments.isNotEmpty()) {
+        item {
+            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(if (state.currentFolderPath.isEmpty()) "Vault root" else "Vault / " + state.currentFolderPath.replace("/", " / "),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (state.currentFolderPath.isNotEmpty()) TextButton(onClick = viewModel::openParentFolder) { Text("Up") }
+            }
+        }
+        items(browser.folders, key = { "folder:" + it.relativePath }) { folder ->
+            Card(modifier = Modifier.fillMaxWidth().clickable { viewModel.openFolder(folder.relativePath) },
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(IrminsulSpacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                    Text("📁", style = MaterialTheme.typography.titleMedium)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(folder.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                        Text(folder.relativePath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+
+        if (visibleAttachments.isNotEmpty()) {
             item {
-                Text("Attachments (${state.attachments.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Attachments (${visibleAttachments.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text("Files stay in the selected storage provider. Opening uses an installed external viewer; Irminsul does not copy or execute them.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            items(state.attachments, key = { "attachment:" + it.documentId }) { attachment ->
+            items(visibleAttachments, key = { "attachment:" + it.documentId }) { attachment ->
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(attachment.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
@@ -199,7 +324,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
-        items(state.files, key = { it.documentId }) { file ->
+        items(browser.files, key = { it.documentId }) { file ->
             Card(modifier = Modifier.fillMaxWidth().clickable { viewModel.openNote(file) },
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -224,10 +349,61 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
     )
 }
 
+@Composable
+private fun MarkdownPreview(source: String) {
+    val codeLines = mutableListOf<String>()
+    var inCodeBlock = false
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        source.lineSequence().forEach { line ->
+            if (line.trimStart().startsWith("```")) {
+                if (inCodeBlock) {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                        Text(codeLines.joinToString("\n"), modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.md),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    codeLines.clear()
+                }
+                inCodeBlock = !inCodeBlock
+            } else if (inCodeBlock) {
+                codeLines += line
+            } else {
+                val heading = Regex("^(#{1,6})\\s+(.+)$").matchEntire(line)
+                when {
+                    line.isBlank() -> androidx.compose.foundation.layout.Spacer(Modifier.height(2.dp))
+                    heading != null -> {
+                        val style = when (heading.groupValues[1].length) {
+                            1 -> MaterialTheme.typography.headlineSmall
+                            2 -> MaterialTheme.typography.titleLarge
+                            3 -> MaterialTheme.typography.titleMedium
+                            else -> MaterialTheme.typography.titleSmall
+                        }
+                        Text(heading.groupValues[2], style = style, fontWeight = FontWeight.SemiBold)
+                    }
+                    line.startsWith(">") -> Text("│ " + line.removePrefix(">").trim(),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    line.startsWith("- ") || line.startsWith("* ") || line.startsWith("+ ") ->
+                        Text("• " + line.drop(2), style = MaterialTheme.typography.bodyMedium)
+                    Regex("^\\d+[.)]\\s+").containsMatchIn(line) ->
+                        Text(line, style = MaterialTheme.typography.bodyMedium)
+                    line.trim() == "---" || line.trim() == "***" ->
+                        Text("────────────────", color = MaterialTheme.colorScheme.outline)
+                    else -> Text(line, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        if (inCodeBlock) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Text(codeLines.joinToString("\n"), modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.md),
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
 private const val MAX_ATTACHMENT_OPEN_BYTES = 25L * 1024 * 1024
 
 @Composable
-private fun NoteMetadata(document: com.irminsul.codex.domain.vault.VaultMarkdownDocument?, index: VaultLinkIndex?) {
+private fun NoteMetadata(document: com.irminsul.codex.domain.vault.VaultMarkdownDocument?, index: VaultLinkIndex?, onOpenNote: ((VaultFile) -> Unit)?) {
     if (document == null) return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(document.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -245,20 +421,30 @@ private fun NoteMetadata(document: com.irminsul.codex.domain.vault.VaultMarkdown
             Text("Linked references", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             if (index == null) Text("Resolving links…", style = MaterialTheme.typography.bodySmall)
             index?.links?.forEach { resolved ->
-                val status = when {
-                    resolved.target != null -> "Resolved · " + resolved.target.relativePath
-                    resolved.isAmbiguous -> "Ambiguous · " + resolved.candidates.joinToString { it.relativePath }
-                    else -> "Unresolved"
+                val label = (resolved.link.label ?: resolved.link.target) +
+                    (resolved.link.heading?.let { "#" + it } ?: "")
+                if (resolved.target != null && onOpenNote != null) {
+                    TextButton(onClick = { onOpenNote(resolved.target) }) {
+                        Text("Open " + resolved.target.displayName + " · " + label)
+                    }
+                } else if (resolved.target != null) {
+                    Text("Resolved · " + resolved.target.relativePath + " · " + label,
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    val status = if (resolved.isAmbiguous) "Ambiguous · " +
+                        resolved.candidates.joinToString { it.relativePath } else "Unresolved"
+                    Text(status + " · " + label, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(status + " · " + (resolved.link.label ?: resolved.link.target) +
-                    (resolved.link.heading?.let { "#" + it } ?: ""),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (index != null) {
             Text("Backlinks (" + index.backlinks.size + ")", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             if (index.backlinks.isEmpty()) Text("No backlinks found in the indexed notes.", style = MaterialTheme.typography.bodySmall)
-            index.backlinks.forEach { Text(it.source.relativePath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            index.backlinks.forEach { source ->
+                if (onOpenNote != null) TextButton(onClick = { onOpenNote(source.source) }) { Text(source.source.relativePath) }
+                else Text(source.source.relativePath, style = MaterialTheme.typography.bodySmall)
+            }
             Text("Indexed " + index.indexedNoteCount + " notes · " + index.skippedNoteCount + " outside the scan",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

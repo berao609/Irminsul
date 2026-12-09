@@ -40,6 +40,7 @@ import com.irminsul.codex.domain.retrieval.RetrievalEvidenceState
 import com.irminsul.codex.domain.retrieval.RetrievalSource
 import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultFolder
 import com.irminsul.codex.domain.vault.VaultLocation
 import com.irminsul.codex.domain.vault.VaultNote
 import com.irminsul.codex.domain.vault.VaultRepository
@@ -1103,11 +1104,14 @@ class KnowledgeGraphReferenceResolverTest {
         override suspend fun selectVault(treeUri: String) = Unit
         override suspend fun clearVault() = Unit
         override suspend fun listMarkdownFiles() = emptyList<VaultFile>()
+        override suspend fun listFolders(): List<VaultFolder> = emptyList()
         override suspend fun listAttachments() = emptyList<VaultAttachment>()
         override suspend fun readMarkdown(file: VaultFile): VaultNote = error("Not used")
         override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String) =
             error("Not used")
-        override suspend fun createMarkdown(name: String, content: String) = error("Not used")
+        override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile = error("Not used")
+        override suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String): VaultFile = error("Not used")
+        override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = error("Not used")
     }
 
     private class FakeVaultRepository : VaultRepository {
@@ -1117,6 +1121,7 @@ class KnowledgeGraphReferenceResolverTest {
         override suspend fun selectVault(treeUri: String) = Unit
         override suspend fun clearVault() = Unit
         override suspend fun listMarkdownFiles() = listOf(file)
+        override suspend fun listFolders(): List<VaultFolder> = emptyList()
         override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
         override suspend fun readMarkdown(file: VaultFile): VaultNote {
             reads++
@@ -1124,7 +1129,9 @@ class KnowledgeGraphReferenceResolverTest {
         }
         override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String) =
             error("Not used")
-        override suspend fun createMarkdown(name: String, content: String) = error("Not used")
+        override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile = error("Not used")
+        override suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String): VaultFile = error("Not used")
+        override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = error("Not used")
     }
 
     private object KnowledgeSourceReferenceFixture {

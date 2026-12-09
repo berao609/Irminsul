@@ -6,6 +6,7 @@ interface VaultRepository {
     suspend fun selectVault(treeUri: String)
     suspend fun clearVault()
     suspend fun listMarkdownFiles(): List<VaultFile>
+    suspend fun listFolders(): List<VaultFolder>
     suspend fun listAttachments(): List<VaultAttachment>
     suspend fun readMarkdown(file: VaultFile): VaultNote
 
@@ -20,7 +21,9 @@ interface VaultRepository {
     }
 
     suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote
-    suspend fun createMarkdown(name: String, content: String = ""): VaultFile
+    suspend fun createMarkdown(name: String, content: String = "", parentRelativePath: String = ""): VaultFile
+    suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String): VaultFile
+    suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String)
 }
 
 data class VaultLocation(
@@ -47,6 +50,64 @@ data class VaultNote(
     val revision: String
 )
 
+data class VaultFolder(val relativePath: String, val displayName: String)
+
+data class VaultBrowserSnapshot(
+    val currentPath: String,
+    val folders: List<VaultFolder>,
+    val files: List<VaultFile>
+)
+
+/** Builds a direct-child view without changing canonical vault paths or file contents. */
+object VaultFolderTree {
+    fun browse(
+        allFiles: List<VaultFile>,
+        currentPath: String,
+        allFolders: List<VaultFolder> = emptyList()
+    ): VaultBrowserSnapshot {
+        val path = normalize(currentPath)
+        val prefix = if (path.isEmpty()) "" else "$path/"
+
+        val inferredFolders = allFiles.mapNotNull { file ->
+            if (!file.relativePath.startsWith(prefix)) return@mapNotNull null
+            val remainder = file.relativePath.removePrefix(prefix)
+            if (!remainder.contains('/')) return@mapNotNull null
+            val segment = remainder.substringBefore('/')
+            if (segment.isBlank()) null else VaultFolder(
+                if (path.isEmpty()) segment else "$path/$segment",
+                segment
+            )
+        }
+        val explicitFolders = allFolders.mapNotNull { folder ->
+            if (!folder.relativePath.startsWith(prefix)) return@mapNotNull null
+            val remainder = folder.relativePath.removePrefix(prefix)
+            if (remainder.isBlank() || remainder.contains('/')) null else folder
+        }
+        val folders = (inferredFolders + explicitFolders)
+            .distinctBy { it.relativePath }
+            .sortedBy { it.displayName.lowercase() }
+        val files = allFiles.filter { file ->
+            file.relativePath.startsWith(prefix) &&
+                !file.relativePath.removePrefix(prefix).contains('/')
+        }.sortedBy { it.displayName.lowercase() }
+        return VaultBrowserSnapshot(path, folders, files)
+    }
+
+    fun parent(path: String): String = normalize(path).substringBeforeLast('/', "")
+
+    fun normalize(path: String): String {
+        require(
+            path.isEmpty() ||
+                (!path.startsWith('/') && !path.endsWith('/') &&
+                    path.split('/').all { segment ->
+                        segment.isNotBlank() && segment != "." && segment != ".." &&
+                            segment.none { it.isISOControl() }
+                    })
+        ) { "The folder path is invalid." }
+        return path
+    }
+}
+
 class VaultConflictException(message: String = "This note changed outside Irminsul. Reload it before saving.") :
     IllegalStateException(message)
 
@@ -55,7 +116,7 @@ class VaultReadLimitException : IllegalStateException("The note exceeds the requ
 object VaultContentRevision {
     fun from(bytes: ByteArray): String = java.security.MessageDigest.getInstance("SHA-256")
         .digest(bytes)
-        .joinToString("") { byte -> "%02x".format(byte) }
+        .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
 }
 
 object VaultFileName {
@@ -66,6 +127,6 @@ object VaultFileName {
         require(name !in setOf(".", "..")) { "That note name is not allowed." }
         require(name.none { it == '/' || it == '\\' }) { "Note names cannot contain path separators." }
         require(name.none { it.isISOControl() }) { "Note names cannot contain control characters." }
-        return if (name.endsWith(".md", ignoreCase = true)) name else "$name.md"
+        return if (name.endsWith(".md", ignoreCase = true) || name.endsWith(".markdown", ignoreCase = true)) name else "$name.md"
     }
 }
