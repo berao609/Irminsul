@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolderTree
+import com.irminsul.codex.domain.vault.VaultLinkIndex
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 
 @Composable
