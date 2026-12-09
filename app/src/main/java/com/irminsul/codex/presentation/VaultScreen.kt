@@ -285,7 +285,8 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
-\n        if (state.isLoading) item { Text("Reading vault…") }
+
+        if (state.isLoading) item { Text("Reading vault…") }
         else if (state.vault?.isAvailable == true && browser.files.isEmpty() && browser.folders.isEmpty()) item {
             Text(if (state.currentFolderPath.isEmpty()) "No Markdown notes found yet. You can create your first note."
                 else "This folder has no Markdown notes or subfolders.", color = MaterialTheme.colorScheme.onSurfaceVariant)
