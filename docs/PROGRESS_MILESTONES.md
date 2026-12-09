@@ -729,16 +729,16 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 27 — Graph-reference resolution contract coverage
 
-**Status:** In progress. Adds missing canonical-revision tests for knowledge entities and completed conversation messages.
+**Status:** In progress. PR #82 adds missing knowledge, task, and completed-conversation coverage. The next batch closes canonical-fingerprint and resolver-bound gaps.
 
 **Batch scope:**
 - Verify exact graph-reference resolution for every supported target family: memory, knowledge, projects/tasks, imported documents, conversations, and the selected Markdown vault.
-- Verify canonical revision matches and stale-reference rejection.
+- Verify canonical revision matches and stale-reference rejection, including changes to a knowledge entity's ordered source references.
 - Preserve the conversation trust boundary: completed user messages remain user-confirmed; assistant-generated messages remain inferred.
-- Keep exact-ID lookup, source consent, source-native provenance, and target-source classification intact.
+- Verify exact-ID lookup, source consent, source-native provenance, target-source classification, and the 40-reference per-query ceiling.
 - Keep synthetic fixtures private-data-free. Do not introduce a production index or ranking weights.
 
 **Acceptance:**
 - Run the full Android build, lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
-- Confirm that every source family has a focused resolver test and that stale revisions return no target content.
+- Confirm that every source family has focused resolver coverage, stale revisions return no target content, and resolution stops at the configured bound.
 - Do not claim physical-device or real-vault performance from synthetic tests.
