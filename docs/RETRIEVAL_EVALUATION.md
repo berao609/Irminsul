@@ -2,54 +2,48 @@
 
 ## Purpose
 
-This document defines a repeatable evaluation baseline for local retrieval. It provides a fixed corpus, query set, relevance labels, and ranking metrics. It does not claim that synthetic results predict user-vault quality.
+This document defines a repeatable, privacy-safe evaluation set for local retrieval. It uses synthetic documents, explicit relevance labels, and fixed test policies. It does not claim that synthetic results predict user-vault quality.
 
-## Current baseline
+## Lexical baseline
 
-The test suite evaluates the shared lexical text matcher against a small synthetic corpus. The fixture covers six direct lexical queries and two paraphrased queries.
+The first fixture measures the shared `RetrievalTextMatcher` against eight synthetic queries:
+- Six direct lexical cases.
+- Two paraphrase controls that the lexical matcher is expected to miss.
 
-The paraphrased cases are deliberate negative controls:
-- "transport procurement" targets a note that uses "automobile acquisition".
-- "schedule adjustment" targets a note that uses "move appointment".
+The baseline records Precision@5, Recall@5, mean reciprocal rank (MRR), and nDCG@5. Its expected aggregate values are regression fixtures for this fixed corpus. They are not product quality targets.
 
-The lexical matcher is expected to miss these cases. The benchmark records this limitation. It does not change production retrieval behavior.
+## Structured evaluation controls
 
-## Metrics
+A separate test-only reference ranker now covers:
+- **Aliases:** retrieve a canonical record through an alternate name.
+- **Metadata weighting:** use structured fields to distinguish records with the same title.
+- **Ambiguous names:** preserve multiple plausible records when the query does not disambiguate them.
+- **Temporal validity:** exclude evidence outside its effective date range.
+- **Graph neighbors:** retrieve one-hop related evidence and label its origin separately from direct matches.
+- **Explicit graph scope:** graph expansion remains disabled unless the test case enables it.
 
-The baseline calculates these metrics at a fixed cutoff of five results:
+These controls use synthetic records and fixed dates. The reference ranker is an evaluation fixture, not production retrieval code. Its weights are experimental test constants, not approved product ranking weights.
 
-- **Precision@5:** relevant results divided by five.
-- **Recall@5:** retrieved relevant results divided by all relevant results for the query.
-- **Mean reciprocal rank (MRR):** average reciprocal rank of the first relevant result.
-- **Normalized discounted cumulative gain (nDCG@5):** ranking quality with logarithmic rank discount.
+## Metrics and review rules
 
-The synthetic baseline currently expects:
-- Precision@5: 0.15
-- Recall@5: 0.75
-- MRR: 0.75
-- nDCG@5: 0.75
-
-These values are regression fixtures for the current eight-query set. They are not product quality targets.
-
-## Evaluation rules
+The lexical baseline reports Precision@5, Recall@5, MRR, and nDCG@5. Structured controls assert per-case behavior so aggregate scores cannot hide a failure in alias resolution, ambiguity handling, temporal filtering, or graph provenance.
 
 - Keep corpus documents synthetic. Never commit private vault content or personal records.
 - Keep relevance labels explicit and reviewable.
-- Include exact-match, metadata-like, paraphrased, ambiguous, temporal, and multi-source cases as the benchmark grows.
+- Include exact-match, metadata, paraphrase, ambiguous, temporal, alias, and multi-source cases as the set grows.
 - Report per-query failures. Aggregate metrics must not hide a failed query.
 - Compare candidate rankers against the same corpus, queries, labels, and cutoff.
-- Do not select an embedding model or vector store from this synthetic benchmark alone.
+- Do not select an embedding model or vector store from this synthetic set alone.
 - Measure indexing cost, storage growth, latency, memory use, rebuild time, invalidation, and deletion behavior before adding a persistent semantic index.
-- A semantic candidate must preserve source authorization, per-turn consent, source revision, provenance, and deletion propagation.
+- Preserve source authorization, per-turn consent, source revision, provenance, and deletion propagation in every semantic candidate.
 
 ## Current limitations
 
-This first benchmark measures only `RetrievalTextMatcher`. It does not execute Room repositories, the vault provider, the shared retrieval coordinator, or Assistant prompt compilation. It does not measure real-world relevance, semantic quality, multilingual behavior, or physical-device performance.
+The first benchmark measures only the shared lexical matcher. The structured controls use a small test-only reference ranker. Neither executes Room repositories, the vault provider, the shared retrieval coordinator, or Assistant prompt compilation. They do not measure real-world relevance, semantic quality, multilingual behavior, or physical-device performance.
 
 ## Next evaluation expansion
 
-1. Add synthetic cases for temporal validity, ambiguous names, aliases, metadata weighting, and graph-neighbor relevance.
-2. Add adapter-level tests for each source using the same labelled cases where practical.
-3. Build a privacy-safe, user-reviewed evaluation set before comparing semantic models.
-4. Compare lexical-only and hybrid ranking with per-query metrics and resource measurements.
-5. Add persistent indexing only after source revision, invalidation, authorization, and deletion tests pass.
+1. Add multi-source ranking cases and adapter-level tests using the same labels where practical.
+2. Add a privacy-safe, user-reviewed evaluation set before comparing semantic models.
+3. Compare lexical-only and hybrid ranking with per-query metrics and resource measurements.
+4. Add persistent indexing only after source revision, invalidation, authorization, and deletion tests pass.

@@ -624,20 +624,21 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 23 — Retrieval evaluation baseline
 
-**Status:** In progress. A synthetic lexical benchmark and evaluation specification are committed in the open implementation branch. CI and review remain pending.
+**Status:** In progress. The lexical baseline is merged. Structured synthetic evaluation controls are in the current implementation batch.
 
-**Batch scope:**
-- Establish a fixed, synthetic corpus with explicit relevance labels.
-- Measure Precision@5, Recall@5, mean reciprocal rank, and nDCG@5.
-- Include paraphrase controls that expose lexical retrieval gaps.
-- Keep the benchmark independent of private vault content and production user records.
+**Delivered baseline:**
+- Fixed synthetic corpus and explicit relevance labels.
+- Precision@5, Recall@5, mean reciprocal rank, and nDCG@5.
+- Exact lexical cases and paraphrase controls that expose lexical limitations.
+- No private vault content, production user records, embeddings, or persistent index.
 
-**Current boundary:**
-- The first benchmark evaluates the shared lexical text matcher only.
-- It does not claim end-to-end provider, Assistant, semantic, or physical-device quality.
-- Its synthetic metrics are regression fixtures, not product quality targets.
-- No embedding model, vector store, or persistent index is selected.
+**Current expansion:**
+- Test-only controls cover aliases, metadata weighting, ambiguous names, temporal validity, and one-hop graph-neighbor retrieval.
+- Graph results carry a distinct match-origin label. Graph expansion is explicit and opt-in in the fixture.
+- The reference ranker is not production retrieval code. Its weights are experimental test constants.
 
-**Next work:** Expand the labelled cases across temporal, metadata, alias, ambiguous-name, and graph retrieval. Then compare candidate semantic approaches against the same reviewed evaluation set and measure resource costs.
+**Boundary:** These tests do not execute Room repositories, the vault provider, the shared retrieval coordinator, or Assistant prompt compilation. They do not establish real-world relevance or physical-device performance. No embedding model or vector store is selected.
 
-**Acceptance:** Android unit tests, lint, instrumentation, Debug APK packaging/signature verification, and CodeQL must pass on the exact PR head. Review the benchmark labels and metric calculations. No physical-device acceptance is claimed for this test-only baseline.
+**Next work:** Add multi-source ranking and adapter-level cases. Then build a privacy-safe, user-reviewed evaluation set and compare lexical and hybrid candidates with per-query relevance and resource measurements.
+
+**Acceptance:** Android unit tests, lint, instrumentation, Debug APK packaging/signature verification, and CodeQL must pass on the exact PR head. Review relevance labels, temporal boundaries, ambiguity preservation, and graph provenance. No physical-device acceptance is claimed for this test-only work.
