@@ -347,8 +347,13 @@ internal fun VaultScreen(
                     else -> {
                         val graph = state.graph
                         if (graph != null) {
+                            val coverage = buildString {
+                                append("${graph.indexedNoteCount} notes  ·  ${graph.edges.size} links")
+                                if (graph.skippedNoteCount > 0) append("  ·  ${graph.skippedNoteCount} skipped")
+                                if (graph.unresolvedLinkCount > 0) append("  ·  ${graph.unresolvedLinkCount} unresolved")
+                            }
                             Text(
-                                "${graph.indexedNoteCount} notes  ·  ${graph.edges.size} links",
+                                coverage,
                                 Modifier.padding(IrminsulSpacing.md),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
