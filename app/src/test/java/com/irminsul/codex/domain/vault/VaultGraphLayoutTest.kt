@@ -51,6 +51,9 @@ class VaultGraphLayoutTest {
         val first = VaultGraphSimulation(graph)
         val second = VaultGraphSimulation(graph)
         val initial = first.positions()
+        initial.values.forEach { point ->
+            assertTrue("Initial nodes should start in a centered cloud", distance(point, VaultGraphPosition(0.5f, 0.5f)) <= 0.2201f)
+        }
 
         repeat(90) {
             first.step(1f / 60f)
@@ -61,8 +64,10 @@ class VaultGraphLayoutTest {
         assertTrue("Nodes should continue to drift after the initial layout", initial != moved)
         assertEquals("The same graph and frame sequence must be deterministic", moved, second.positions())
         moved.values.forEach { point ->
-            assertTrue(point.x in 0.035f..0.965f)
-            assertTrue(point.y in 0.035f..0.965f)
+            assertTrue(point.x in 0.19f..0.81f)
+            assertTrue(point.y in 0.19f..0.81f)
+            assertTrue("Nodes should stay inside the circular center region",
+                distance(point, VaultGraphPosition(0.5f, 0.5f)) <= 0.3001f)
         }
     }
 
