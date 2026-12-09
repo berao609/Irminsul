@@ -54,8 +54,9 @@ class DefaultRetrievalService(
                 )
                 val results = provider.retrieve(providerQuery)
                 require(results.all { item ->
-                    item.source == source ||
-                        (source == RetrievalSource.KNOWLEDGE_GRAPH && item.source in query.allowedSources)
+                    (item.source == source ||
+                        (source == RetrievalSource.KNOWLEDGE_GRAPH && item.source in query.allowedSources)) &&
+                        (!item.graphLinked || source == RetrievalSource.KNOWLEDGE_GRAPH)
                 }) {
                     "Retrieval provider returned evidence outside its authorized source scope."
                 }
@@ -68,7 +69,7 @@ class DefaultRetrievalService(
                         }) && (query.includeUnverified || item.state in TRUSTED_STATES)
                 }
                 eligible.forEach { item ->
-                    val destination = if (item.source == source) nativeCandidates else linkedCandidates
+                    val destination = if (item.source == source && !item.graphLinked) nativeCandidates else linkedCandidates
                     destination.getOrPut(item.source) { mutableListOf() }.add(item)
                 }
                 outcomes += RetrievalSourceOutcome(
