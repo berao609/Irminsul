@@ -85,5 +85,6 @@ class VaultGraphLayoutTest {
         val only = file("only")
         val single = VaultGraphIndex(listOf(only), emptyList(), 1, 0, 0)
         assertEquals(mapOf("only" to VaultGraphPosition(0.5f, 0.5f)), VaultGraphLayout.positions(single))
+        assertEquals(mapOf("only" to VaultGraphPosition(0.5f, 0.5f)), VaultGraphSimulation(single).positions())
     }
 }
