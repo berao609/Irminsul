@@ -128,6 +128,7 @@ app/build/outputs/apk/debug/app-debug.apk
 |---|---|
 | [AGENTS.md](AGENTS.md) | Engineering discipline, security, testing, and workflow |
 | [docs/SPECS.md](docs/SPECS.md) | Product vision, architecture, and decisions |
+| [docs/AI_ENGINEERING_ROADMAP.md](docs/AI_ENGINEERING_ROADMAP.md) | AI evaluation, observability, orchestration, and staged engineering roadmap |
 | [docs/VAULT_STORAGE_ARCHITECTURE.md](docs/VAULT_STORAGE_ARCHITECTURE.md) | Vault-first knowledge model, external storage roles, safety, and delivery sequence |
 | [docs/PROGRESS_MILESTONES.md](docs/PROGRESS_MILESTONES.md) | Active milestones and verified outcomes |
 | [RELEASE_PROCESS.md](RELEASE_PROCESS.md) | Android versioning, signing, and release procedure |
