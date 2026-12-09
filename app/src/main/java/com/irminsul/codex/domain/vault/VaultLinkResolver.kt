@@ -32,16 +32,17 @@ data class VaultGraphIndex(
 object VaultLinkResolver {
     /** Builds a read-only graph from parsed notes. Ambiguous and missing links are counted, never guessed. */
     fun buildGraph(files: List<VaultFile>, documents: Map<String, VaultMarkdownDocument>): VaultGraphIndex {
+        val indexedFiles = files.filter { documents.containsKey(it.documentId) }
         val edges = mutableListOf<VaultResolvedLink>()
         var unresolved = 0
         documents.keys.forEach { id ->
-            val source = files.firstOrNull { it.documentId == id } ?: return@forEach
-            val outgoing = build(files, documents, source).links
+            val source = indexedFiles.firstOrNull { it.documentId == id } ?: return@forEach
+            val outgoing = build(indexedFiles, documents, source).links
             outgoing.forEach { link ->
                 if (link.target == null) unresolved++ else edges += link
             }
         }
-        val nodes = files.filter { documents.containsKey(it.documentId) }
+        val nodes = indexedFiles
         return VaultGraphIndex(
             nodes = nodes,
             edges = edges.distinctBy { it.source.documentId to it.target?.documentId },

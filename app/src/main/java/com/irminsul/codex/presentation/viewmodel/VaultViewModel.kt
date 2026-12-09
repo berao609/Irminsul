@@ -222,7 +222,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     fun saveNote(content: String) {
         val note = _uiState.value.selectedNote ?: return
         if (_uiState.value.isSaving) return
-        _uiState.update { it.copy(isSaving = true, error = null, message = null) }
+        graphJob?.cancel()
+        _uiState.update { it.copy(graph = null, isBuildingGraph = false, graphError = null, isSaving = true, error = null, message = null) }
         viewModelScope.launch {
             try {
                 val updated = repository.updateMarkdown(note.file, note.revision, content)
@@ -244,7 +245,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
 
     fun createNote(name: String) {
         if (_uiState.value.isCreating) return
-        _uiState.update { it.copy(isCreating = true, error = null, message = null) }
+        graphJob?.cancel()
+        _uiState.update { it.copy(graph = null, isBuildingGraph = false, graphError = null, isCreating = true, error = null, message = null) }
         viewModelScope.launch {
             try {
                 val file = repository.createMarkdown(name)

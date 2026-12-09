@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.vault.VaultLinkIndex
 import com.irminsul.codex.domain.vault.VaultGraphIndex
+import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 import kotlin.math.PI
 import kotlin.math.cos
@@ -89,7 +90,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                 }
             }
             Text(note.file.relativePath, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            NoteMetadata(state.selectedDocument, state.linkIndex)
+            NoteMetadata(state.selectedDocument, state.linkIndex, viewModel::openNote)
             Text(if (isEditing) "Editing the original Markdown file · Changes are checked against the version you opened"
                 else if (note.file.isWritable && state.vault?.isWritable == true) "Original Markdown · Select Edit note to make changes"
                 else "Read-only preview · Original Markdown is preserved",
@@ -305,7 +306,11 @@ private fun VaultGraphCanvas(graph: VaultGraphIndex, modifier: Modifier = Modifi
 private const val MAX_ATTACHMENT_OPEN_BYTES = 25L * 1024 * 1024
 
 @Composable
-private fun NoteMetadata(document: com.irminsul.codex.domain.vault.VaultMarkdownDocument?, index: VaultLinkIndex?) {
+private fun NoteMetadata(
+    document: com.irminsul.codex.domain.vault.VaultMarkdownDocument?,
+    index: VaultLinkIndex?,
+    onOpenNote: (VaultFile) -> Unit
+) {
     if (document == null) return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(document.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -328,15 +333,25 @@ private fun NoteMetadata(document: com.irminsul.codex.domain.vault.VaultMarkdown
                     resolved.isAmbiguous -> "Ambiguous · " + resolved.candidates.joinToString { it.relativePath }
                     else -> "Unresolved"
                 }
-                Text(status + " · " + (resolved.link.label ?: resolved.link.target) +
-                    (resolved.link.heading?.let { "#" + it } ?: ""),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val label = status + " · " + (resolved.link.label ?: resolved.link.target) +
+                    (resolved.link.heading?.let { "#" + it } ?: "")
+                if (resolved.target != null) {
+                    TextButton(onClick = { onOpenNote(resolved.target) }) {
+                        Text(label, style = MaterialTheme.typography.bodySmall)
+                    }
+                } else {
+                    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         if (index != null) {
             Text("Backlinks (" + index.backlinks.size + ")", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             if (index.backlinks.isEmpty()) Text("No backlinks found in the indexed notes.", style = MaterialTheme.typography.bodySmall)
-            index.backlinks.forEach { Text(it.source.relativePath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            index.backlinks.forEach { backlink ->
+                TextButton(onClick = { onOpenNote(backlink.source) }) {
+                    Text(backlink.source.relativePath, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             Text("Indexed " + index.indexedNoteCount + " notes · " + index.skippedNoteCount + " outside the scan",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

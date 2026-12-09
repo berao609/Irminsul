@@ -96,4 +96,18 @@ class VaultLinkResolverTest {
         assertEquals(1, graph.skippedNoteCount)
     }
 
+    @Test fun graphDoesNotCreateEdgesToNotesOutsideTheParsedSnapshot() {
+        val source = file("a", "index.md")
+        val skipped = file("b", "target.md")
+        val docs = mapOf("a" to VaultMarkdownParser.parse("[[target]]", "index.md"))
+
+        val graph = VaultLinkResolver.buildGraph(listOf(source, skipped), docs)
+
+        assertEquals(listOf(source), graph.nodes)
+        assertTrue(graph.edges.isEmpty())
+        assertEquals(1, graph.unresolvedLinkCount)
+        assertEquals(1, graph.skippedNoteCount)
+    }
+
+
 }
