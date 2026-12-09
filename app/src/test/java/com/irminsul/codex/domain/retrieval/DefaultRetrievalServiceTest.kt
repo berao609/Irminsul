@@ -56,8 +56,65 @@ class DefaultRetrievalServiceTest {
             limit = 2
         ))
 
-        assertEquals(listOf("same", "graph-high"), result.evidence.map { it.id })
-        assertEquals(listOf(1, 1), result.sourceOutcomes.map { it.resultCount })
+        assertEquals(listOf("same", "memory-low"), result.evidence.map { it.id })
+        assertEquals(listOf(2, 0), result.sourceOutcomes.map { it.resultCount })
+    }
+
+    @Test
+    fun reciprocalRankFusionInterleavesSourceLocalRankings() = runBlocking {
+        val service = DefaultRetrievalService(
+            listOf(
+                provider(RetrievalSource.MEMORY) {
+                    listOf(
+                        evidence("memory-first", score = 0.2f),
+                        evidence("memory-second", score = 1.0f)
+                    )
+                },
+                provider(RetrievalSource.KNOWLEDGE_GRAPH) {
+                    listOf(
+                        evidence("graph-first", RetrievalSource.KNOWLEDGE_GRAPH, score = 1.0f),
+                        evidence("graph-second", RetrievalSource.KNOWLEDGE_GRAPH, score = 0.1f)
+                    )
+                }
+            ),
+            clock
+        )
+
+        val result = service.retrieve(
+            query(
+                setOf(RetrievalSource.MEMORY, RetrievalSource.KNOWLEDGE_GRAPH),
+                limit = 4,
+                perSourceLimit = 2
+            )
+        )
+
+        assertEquals(
+            listOf("memory-first", "graph-first", "memory-second", "graph-second"),
+            result.evidence.map { it.id }
+        )
+    }
+
+    @Test
+    fun enforcesPerSourceCandidateBudgetBeforeGlobalRanking() = runBlocking {
+        var receivedLimit = 0
+        var receivedSources = emptySet<RetrievalSource>()
+        val observingProvider = object : RetrievalProvider {
+            override val source = RetrievalSource.MEMORY
+            override suspend fun retrieve(query: RetrievalQuery): List<RetrievalEvidence> {
+                receivedLimit = query.limit
+                receivedSources = query.allowedSources
+                return listOf(evidence("one"), evidence("two"), evidence("three"))
+            }
+        }
+        val observedService = DefaultRetrievalService(listOf(observingProvider), clock)
+
+        val result = observedService.retrieve(
+            query(setOf(RetrievalSource.MEMORY), limit = 10, perSourceLimit = 2)
+        )
+
+        assertEquals(2, receivedLimit)
+        assertEquals(setOf(RetrievalSource.MEMORY), receivedSources)
+        assertEquals(listOf("one", "two"), result.evidence.map { it.id })
     }
 
     @Test
@@ -213,6 +270,7 @@ class DefaultRetrievalServiceTest {
     fun queryRejectsBlankTextAndUnboundedLimits() {
         assertIllegalArgument { RetrievalQuery(" ", setOf(RetrievalSource.MEMORY)) }
         assertIllegalArgument { RetrievalQuery("valid", setOf(RetrievalSource.MEMORY), limit = 0) }
+        assertIllegalArgument { RetrievalQuery("valid", setOf(RetrievalSource.MEMORY), limit = 2, perSourceLimit = 3) }
         assertIllegalArgument { RetrievalQuery("x".repeat(501), setOf(RetrievalSource.MEMORY)) }
         assertTrue(RetrievalQuery("valid", emptySet()).allowedSources.isEmpty())
     }
@@ -221,11 +279,13 @@ class DefaultRetrievalServiceTest {
         sources: Set<RetrievalSource>,
         limit: Int = 10,
         timeRange: RetrievalTimeRange = RetrievalTimeRange(),
-        includeUnverified: Boolean = false
+        includeUnverified: Boolean = false,
+        perSourceLimit: Int = limit
     ) = RetrievalQuery(
         text = "project decision",
         allowedSources = sources,
         limit = limit,
+        perSourceLimit = perSourceLimit,
         timeRange = timeRange,
         includeUnverified = includeUnverified
     )

@@ -46,7 +46,16 @@ import com.irminsul.codex.domain.project.ProjectTask
 import com.irminsul.codex.domain.project.ProjectTaskPriority
 import com.irminsul.codex.domain.project.ProjectTaskStatus
 import com.irminsul.codex.domain.retrieval.DefaultRetrievalService
+import com.irminsul.codex.domain.retrieval.RetrievalEvidence
+import com.irminsul.codex.domain.retrieval.RetrievalEvidenceState
+import com.irminsul.codex.domain.retrieval.RetrievalMethod
+import com.irminsul.codex.domain.retrieval.RetrievalQuery
+import com.irminsul.codex.domain.retrieval.RetrievalResponse
 import com.irminsul.codex.domain.retrieval.RetrievalService
+import com.irminsul.codex.domain.retrieval.RetrievalSource
+import com.irminsul.codex.domain.retrieval.RetrievalSourceOutcome
+import com.irminsul.codex.domain.retrieval.RetrievalSourceState
+import java.time.Instant
 import com.irminsul.codex.integration.retrieval.ProjectRetrievalProvider
 import com.irminsul.codex.integration.retrieval.DocumentRetrievalProvider
 import com.irminsul.codex.integration.retrieval.ConversationRetrievalProvider
@@ -556,6 +565,104 @@ class AssistantConversationServiceImplTest {
         assertTrue((item.fields["provenance"] as StructuredData.StringValue).value.contains("Projects/architecture.md"))
         val payload = item.fields["source_payload"] as StructuredData.ObjectValue
         assertEquals("revision-1", (payload.fields["source_revision"] as StructuredData.StringValue).value)
+    }
+
+    @Test
+    fun assistantRetrievesAllConsentEnabledSourcesInOneBoundedRequest() = runTest {
+        var calls = 0
+        var capturedQuery: RetrievalQuery? = null
+        val retrieval = object : RetrievalService {
+            override suspend fun retrieve(query: RetrievalQuery): RetrievalResponse {
+                calls++
+                capturedQuery = query
+                val capturedAt = Instant.parse("2026-12-08T12:00:00Z")
+                fun evidence(id: String, source: RetrievalSource) = RetrievalEvidence(
+                    id = id,
+                    source = source,
+                    sourceRecordId = id,
+                    title = "Evidence $id",
+                    excerpt = "Synthetic evidence",
+                    method = RetrievalMethod.LEXICAL,
+                    score = 0.8f,
+                    state = RetrievalEvidenceState.ACCEPTED,
+                    capturedAt = capturedAt,
+                    updatedAt = capturedAt,
+                    provenance = "Synthetic integration test"
+                )
+                return RetrievalResponse(
+                    query = query.text,
+                    generatedAt = Instant.parse("2026-12-09T00:00:00Z"),
+                    evidence = listOf(
+                        evidence("memory-one", RetrievalSource.MEMORY),
+                        evidence("conversation-one", RetrievalSource.CONVERSATIONS),
+                        evidence("vault-one", RetrievalSource.VAULT)
+                    ),
+                    sourceOutcomes = query.allowedSources.map { source ->
+                        val state = when (source) {
+                            RetrievalSource.MEMORY,
+                            RetrievalSource.CONVERSATIONS,
+                            RetrievalSource.VAULT -> RetrievalSourceState.SEARCHED
+                            RetrievalSource.KNOWLEDGE_GRAPH -> RetrievalSourceState.FAILED
+                            RetrievalSource.PROJECTS -> RetrievalSourceState.UNAVAILABLE
+                            RetrievalSource.DOCUMENTS -> RetrievalSourceState.SEARCHED
+                            RetrievalSource.EXTERNAL_INTEGRATIONS -> RetrievalSourceState.UNAVAILABLE
+                        }
+                        RetrievalSourceOutcome(
+                            source = source,
+                            state = state,
+                            message = if (state == RetrievalSourceState.FAILED) "Generic failure." else null
+                        )
+                    }
+                )
+            }
+        }
+        var capturedTransport: AssistantTransportRequest? = null
+        val service = createService(retrievalService = retrieval) { request ->
+            capturedTransport = request
+            success()
+        }
+
+        service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Find all related project decisions")),
+            includeRelevantLocalMemory = true,
+            includeRelevantKnowledge = true,
+            includeRelevantProjects = true,
+            includeRelevantDocuments = true,
+            includeRelevantConversations = true,
+            includeRelevantVault = true
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        val expectedSources = setOf(
+            RetrievalSource.MEMORY,
+            RetrievalSource.KNOWLEDGE_GRAPH,
+            RetrievalSource.PROJECTS,
+            RetrievalSource.DOCUMENTS,
+            RetrievalSource.CONVERSATIONS,
+            RetrievalSource.VAULT
+        )
+        assertEquals(1, calls)
+        assertEquals(expectedSources, requireNotNull(capturedQuery).allowedSources)
+        assertEquals(30, capturedQuery?.limit)
+        assertEquals(5, capturedQuery?.perSourceLimit)
+        val sections = requireNotNull(capturedTransport).context!!.sections
+            .map { it.section.name }.toSet()
+        assertTrue(sections.containsAll(setOf("MEMORY", "KNOWLEDGE", "PROJECTS", "DOCUMENTS", "CONVERSATIONS", "VAULT")))
+        val envelope = requireNotNull(capturedTransport).context!!
+        assertEquals("AVAILABLE", envelope.sections.single { it.section.name == "MEMORY" }.state.name)
+        assertEquals("FAILED", envelope.sections.single { it.section.name == "KNOWLEDGE" }.state.name)
+        assertEquals("UNAVAILABLE", envelope.sections.single { it.section.name == "PROJECTS" }.state.name)
+        assertEquals("MISSING", envelope.sections.single { it.section.name == "DOCUMENTS" }.state.name)
+        assertEquals("AVAILABLE", envelope.sections.single { it.section.name == "CONVERSATIONS" }.state.name)
+        assertEquals("AVAILABLE", envelope.sections.single { it.section.name == "VAULT" }.state.name)
+        val memoryPayload = envelope.sections.single { it.section.name == "MEMORY" }.payload!!
+        assertEquals(
+            "balanced_reciprocal_rank_fusion",
+            (memoryPayload.fields["ranking_strategy"] as StructuredData.StringValue).value
+        )
+        val memoryItem = (memoryPayload.fields["evidence"] as StructuredData.ArrayValue)
+            .items.single() as StructuredData.ObjectValue
+        assertEquals("1", (memoryItem.fields["global_rank"] as StructuredData.NumberValue).value)
+        assertEquals("1", (memoryItem.fields["source_rank"] as StructuredData.NumberValue).value)
     }
 
     private class FakeVaultRepository : VaultRepository {
