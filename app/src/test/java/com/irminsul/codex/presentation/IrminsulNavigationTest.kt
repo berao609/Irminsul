@@ -6,6 +6,11 @@ import org.junit.Test
 
 class IrminsulNavigationTest {
     @Test
+    fun homeIsTheFirstDestinationAndOpensTheGraphWorkspace() {
+        assertEquals(IrminsulDestination.HOME, IrminsulDestination.entries.first())
+    }
+
+    @Test
     fun primaryNavigationHasAtMostFiveDestinations() {
         assertTrue(IrminsulDestination.entries.size <= 5)
         assertEquals(

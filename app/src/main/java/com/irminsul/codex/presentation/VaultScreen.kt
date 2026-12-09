@@ -8,11 +8,16 @@ import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,27 +36,39 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Typeface
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolderTree
+import com.irminsul.codex.domain.vault.VaultGraphLayout
 import com.irminsul.codex.domain.vault.VaultLinkIndex
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 
 @Composable
-fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
+internal fun VaultScreen(
+    viewModel: VaultViewModel,
+    modifier: Modifier = Modifier,
+    onNavigate: ((IrminsulDestination) -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showCreate by remember { mutableStateOf(false) }
     var noteName by remember { mutableStateOf("") }
-    var showGraph by remember { mutableStateOf(false) }
+    var showBrowser by remember { mutableStateOf(false) }
+    var showNavigationMenu by remember { mutableStateOf(false) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -75,7 +92,15 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
         }
     }
 
+    LaunchedEffect(state.vault?.isAvailable, state.files, state.graph, state.isBuildingGraph, state.isLoading, state.isSaving, state.isCreating, state.isMutating, state.selectedNote) {
+        if (state.vault?.isAvailable == true && state.graph == null && !state.isBuildingGraph &&
+            !state.isLoading && !state.isSaving && !state.isCreating && !state.isMutating && state.selectedNote == null) {
+            viewModel.buildGraph()
+        }
+    }
+
     val note = state.selectedNote
+    BackHandler(enabled = showBrowser && note == null) { showBrowser = false }
     val browser = VaultFolderTree.browse(state.files, state.currentFolderPath, state.folders)
     val visibleAttachments = state.attachments.filter {
         it.relativePath.substringBeforeLast('/', "") == state.currentFolderPath
@@ -213,179 +238,275 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
         return
     }
 
-    LazyColumn(modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(IrminsulSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
-        item {
-            Text("Vault", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Text("Connect a folder of Markdown notes and browse its original files without importing or moving them.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
-                    Text(state.vault?.displayName ?: "No vault connected", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(when {
-                        state.vault?.isAvailable == true -> if (state.vault?.isWritable == true) "Folder access is available. Original files remain in place." else "Folder is readable, but this provider has not granted write access."
-                        state.vault != null -> "Folder access is unavailable. Reconnect the folder to continue."
-                        else -> "Choose an existing folder. Irminsul will not move or copy its contents."
-                    }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
-                        Button(onClick = { folderPicker.launch(null) }) { Text(if (state.vault == null) "Choose vault folder" else "Change folder") }
-                        if (state.vault?.isAvailable == true) {
-                            if (state.vault?.isWritable == true) TextButton(onClick = { showCreate = true }) { Text("New note") }
-                            TextButton(onClick = viewModel::refresh) { Text("Refresh") }
+    if (!showBrowser) {
+        Box(modifier.fillMaxSize()) {
+            if (state.vault?.isAvailable == true && state.graph != null) {
+                VaultGraphCanvas(
+                    graph = state.graph!!,
+                    modifier = Modifier.fillMaxSize().padding(top = 68.dp, bottom = 54.dp),
+                    onOpenNode = viewModel::openNote
+                )
+            }
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                androidx.compose.foundation.layout.Row(
+                    Modifier.fillMaxWidth().padding(horizontal = IrminsulSpacing.md, vertical = IrminsulSpacing.sm),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Irminsul", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            state.vault?.displayName ?: "Your knowledge graph",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                        TextButton(onClick = { showBrowser = true }) { Text("Browse") }
+                        if (state.vault?.isAvailable == true && state.vault?.isWritable == true) {
+                            TextButton(onClick = { showCreate = true }) { Text("New note") }
+                        }
+                        if (onNavigate != null) {
+                            Box {
+                                TextButton(onClick = { showNavigationMenu = true }) { Text("Menu") }
+                                androidx.compose.material3.DropdownMenu(
+                                    expanded = showNavigationMenu,
+                                    onDismissRequest = { showNavigationMenu = false }
+                                ) {
+                                    listOf(
+                                        IrminsulDestination.ASSISTANT,
+                                        IrminsulDestination.LIBRARY,
+                                        IrminsulDestination.PROJECTS,
+                                        IrminsulDestination.AGENTS
+                                    ).forEach { destination ->
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { Text(destination.label) },
+                                            onClick = {
+                                                showNavigationMenu = false
+                                                onNavigate(destination)
+                                            }
+                                        )
+                                    }
+                                    if (onOpenSettings != null) {
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { Text("Settings") },
+                                            onClick = {
+                                                showNavigationMenu = false
+                                                onOpenSettings()
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                when {
+                    state.isLoading -> Text("Opening vault…", Modifier.padding(IrminsulSpacing.md),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    state.vault == null -> Column(
+                        Modifier.fillMaxSize().padding(IrminsulSpacing.xl),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                    ) {
+                        Text("Your knowledge starts here", style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold)
+                        Text("Connect an existing Markdown folder to see your notes and their links as a graph.",
+                            modifier = Modifier.padding(top = IrminsulSpacing.sm),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Button(onClick = { folderPicker.launch(null) },
+                            modifier = Modifier.padding(top = IrminsulSpacing.md)) { Text("Connect vault") }
+                    }
+                    state.vault?.isAvailable != true -> Column(
+                        Modifier.fillMaxSize().padding(IrminsulSpacing.xl),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                    ) {
+                        Text("Vault unavailable", style = MaterialTheme.typography.titleLarge)
+                        Text("Reconnect the selected folder to continue.",
+                            modifier = Modifier.padding(top = IrminsulSpacing.xs),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Button(onClick = { folderPicker.launch(null) },
+                            modifier = Modifier.padding(top = IrminsulSpacing.md)) { Text("Reconnect vault") }
+                    }
+                    state.isBuildingGraph -> Text("Mapping links between notes…",
+                        Modifier.padding(IrminsulSpacing.md), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    state.graphError != null -> Text(state.graphError!!,
+                        Modifier.padding(IrminsulSpacing.md), color = MaterialTheme.colorScheme.error)
+                    state.graph?.nodes?.isEmpty() == true -> Column(
+                        Modifier.fillMaxSize().padding(IrminsulSpacing.xl),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                    ) {
+                        Text("No Markdown notes yet", style = MaterialTheme.typography.titleLarge)
+                        Text("Create a note or browse the selected folder.",
+                            modifier = Modifier.padding(top = IrminsulSpacing.xs),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Button(onClick = { showCreate = true },
+                            modifier = Modifier.padding(top = IrminsulSpacing.md)) { Text("Create first note") }
+                    }
+                    else -> {
+                        val graph = state.graph
+                        if (graph != null) {
+                            val coverage = buildString {
+                                append("${graph.indexedNoteCount} notes  ·  ${graph.edges.size} links")
+                                if (graph.skippedNoteCount > 0) append("  ·  ${graph.skippedNoteCount} skipped")
+                                if (graph.unresolvedLinkCount > 0) append("  ·  ${graph.unresolvedLinkCount} unresolved")
+                            }
+                            Text(
+                                coverage,
+                                Modifier.padding(IrminsulSpacing.md),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             }
+            state.error?.let { Text(it, Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                .padding(IrminsulSpacing.md), color = MaterialTheme.colorScheme.error) }
         }
-        state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-        state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
-
-        if (state.vault?.isAvailable == true) {
+    } else {
+        LazyColumn(modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(IrminsulSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
             item {
                 androidx.compose.foundation.layout.Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                 ) {
-                    Text("Knowledge graph", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    TextButton(enabled = !state.isBuildingGraph, onClick = {
-                        showGraph = !showGraph
-                        if (showGraph && state.graph == null) viewModel.buildGraph()
-                    }) { Text(if (showGraph) "Hide graph" else "Build graph") }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Vault", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Browse original Markdown files and folders.",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = { showBrowser = false }) { Text("Graph") }
                 }
             }
-            if (showGraph) {
-                item {
-                    when {
-                        state.isBuildingGraph -> Text("Building a bounded, read-only graph…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        state.graphError != null -> Text(state.graphError!!, color = MaterialTheme.colorScheme.error)
-                        state.graph == null -> Text("Build the graph to explore linked notes.")
-                        state.graph!!.nodes.isEmpty() -> Text("No notes fit within the graph scan limits.")
-                        else -> {
-                            val graph = state.graph!!
-                            VaultGraphCanvas(graph, Modifier.fillMaxWidth().height(300.dp))
-                            Text("${graph.indexedNoteCount} notes · ${graph.edges.size} links · ${graph.unresolvedLinkCount} unresolved or ambiguous · ${graph.skippedNoteCount} skipped",
-                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                        Text(state.vault?.displayName ?: "No vault connected", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(when {
+                            state.vault?.isAvailable == true -> if (state.vault?.isWritable == true) "Folder access is available. Original files remain in place." else "Folder is readable, but this provider has not granted write access."
+                            state.vault != null -> "Folder access is unavailable. Reconnect the folder to continue."
+                            else -> "Choose an existing folder. Irminsul will not move or copy its contents."
+                        }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                            Button(onClick = { folderPicker.launch(null) }) { Text(if (state.vault == null) "Choose vault folder" else "Change folder") }
+                            if (state.vault?.isAvailable == true) {
+                                if (state.vault?.isWritable == true) TextButton(onClick = { showCreate = true }) { Text("New note") }
+                                TextButton(onClick = viewModel::refresh) { Text("Refresh") }
+                            }
                         }
                     }
                 }
-                items(state.graph?.nodes.orEmpty(), key = { "graph-node:" + it.documentId }) { file ->
-                    val count = state.graph?.edges?.count { edge ->
-                        edge.source.documentId == file.documentId || edge.target?.documentId == file.documentId
-                    } ?: 0
-                    Card(Modifier.fillMaxWidth().clickable { viewModel.openNote(file) },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                        Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(file.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text("${file.relativePath} · ${count} connections", style = MaterialTheme.typography.bodySmall,
+            }
+            state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+            state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
+    
+            if (state.isLoading) item { Text("Reading vault…") }
+            else if (state.vault?.isAvailable == true && browser.files.isEmpty() && browser.folders.isEmpty()) item {
+                Text(if (state.currentFolderPath.isEmpty()) "No Markdown notes found yet. You can create your first note."
+                    else "This folder has no Markdown notes or subfolders.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+    
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                        Text("Search vault", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        OutlinedTextField(value = state.searchQuery, onValueChange = viewModel::updateSearchQuery,
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Find notes, tags, headings, or text") }, singleLine = true)
+                        Button(enabled = state.searchQuery.isNotBlank() && !state.isSearching,
+                            onClick = { viewModel.searchVault(state.searchQuery) }) {
+                            Text(if (state.isSearching) "Searching…" else "Search notes")
+                        }
+                        state.searchError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        state.searchCoverage?.let { coverage ->
+                            Text("Scanned " + coverage.indexedNotes + " notes · " + coverage.skippedNotes + " skipped · " + coverage.scannedBytes + " bytes" +
+                                if (coverage.truncated) " · scan limit reached" else "",
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (state.searchCoverage != null && state.searchResults.isEmpty()) {
+                            Text("No matches in the scanned notes.", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             }
-        }
-
-        if (state.isLoading) item { Text("Reading vault…") }
-        else if (state.vault?.isAvailable == true && browser.files.isEmpty() && browser.folders.isEmpty()) item {
-            Text(if (state.currentFolderPath.isEmpty()) "No Markdown notes found yet. You can create your first note."
-                else "This folder has no Markdown notes or subfolders.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
-                    Text("Search vault", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    OutlinedTextField(value = state.searchQuery, onValueChange = viewModel::updateSearchQuery,
-                        modifier = Modifier.fillMaxWidth(), label = { Text("Find notes, tags, headings, or text") }, singleLine = true)
-                    Button(enabled = state.searchQuery.isNotBlank() && !state.isSearching,
-                        onClick = { viewModel.searchVault(state.searchQuery) }) {
-                        Text(if (state.isSearching) "Searching…" else "Search notes")
-                    }
-                    state.searchError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    state.searchCoverage?.let { coverage ->
-                        Text("Scanned " + coverage.indexedNotes + " notes · " + coverage.skippedNotes + " skipped · " + coverage.scannedBytes + " bytes" +
-                            if (coverage.truncated) " · scan limit reached" else "",
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (state.searchCoverage != null && state.searchResults.isEmpty()) {
-                        Text("No matches in the scanned notes.", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-        items(state.searchResults, key = { "search:" + it.file.documentId }) { result ->
-            Card(modifier = Modifier.fillMaxWidth().clickable { viewModel.openNote(result.file) },
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(result.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(result.file.relativePath, style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(result.snippet, style = MaterialTheme.typography.bodySmall)
-                    Text("Matched: " + result.matchedFields.joinToString() + " · source revision " + result.sourceRevision.take(12),
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-
-        item {
-            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(if (state.currentFolderPath.isEmpty()) "Vault root" else "Vault / " + state.currentFolderPath.replace("/", " / "),
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (state.currentFolderPath.isNotEmpty()) TextButton(onClick = viewModel::openParentFolder) { Text("Up") }
-            }
-        }
-        items(browser.folders, key = { "folder:" + it.relativePath }) { folder ->
-            Card(modifier = Modifier.fillMaxWidth().clickable { viewModel.openFolder(folder.relativePath) },
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(IrminsulSpacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
-                    Text("📁", style = MaterialTheme.typography.titleMedium)
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(folder.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                        Text(folder.relativePath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-
-        if (visibleAttachments.isNotEmpty()) {
-            item {
-                Text("Attachments (${visibleAttachments.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("Files stay in the selected storage provider. Opening uses an installed external viewer; Irminsul does not copy or execute them.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            items(visibleAttachments, key = { "attachment:" + it.documentId }) { attachment ->
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            items(state.searchResults, key = { "search:" + it.file.documentId }) { result ->
+                Card(modifier = Modifier.fillMaxWidth().clickable { viewModel.openNote(result.file) },
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(attachment.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-                        Text(attachment.relativePath + " · " + attachment.mimeType,
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(attachment.sizeBytes?.let { "$it bytes" } ?: "Size unavailable",
+                        Text(result.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(result.file.relativePath, style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(result.snippet, style = MaterialTheme.typography.bodySmall)
+                        Text("Matched: " + result.matchedFields.joinToString() + " · source revision " + result.sourceRevision.take(12),
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(
-                            enabled = attachment.sizeBytes != null && attachment.sizeBytes in 0..MAX_ATTACHMENT_OPEN_BYTES,
-                            onClick = { openAttachment(attachment) }
-                        ) { Text("Open with installed app") }
-                        if (attachment.sizeBytes == null || attachment.sizeBytes > MAX_ATTACHMENT_OPEN_BYTES) {
-                            Text("Opening is disabled because the size is unknown or exceeds 25 MiB.",
-                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+    
+            item {
+                androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(if (state.currentFolderPath.isEmpty()) "Vault root" else "Vault / " + state.currentFolderPath.replace("/", " / "),
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (state.currentFolderPath.isNotEmpty()) TextButton(onClick = viewModel::openParentFolder) { Text("Up") }
+                }
+            }
+            items(browser.folders, key = { "folder:" + it.relativePath }) { folder ->
+                Card(modifier = Modifier.fillMaxWidth().clickable { viewModel.openFolder(folder.relativePath) },
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(IrminsulSpacing.md),
+                        horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                        Text("📁", style = MaterialTheme.typography.titleMedium)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(folder.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                            Text(folder.relativePath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             }
-        }
-        items(browser.files, key = { it.documentId }) { file ->
-            Card(modifier = Modifier.fillMaxWidth().clickable { viewModel.openNote(file) },
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(file.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                    Text(file.relativePath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text((file.sizeBytes?.toString() ?: "Size unavailable") + " bytes", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    
+            if (visibleAttachments.isNotEmpty()) {
+                item {
+                    Text("Attachments (${visibleAttachments.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Files stay in the selected storage provider. Opening uses an installed external viewer; Irminsul does not copy or execute them.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                items(visibleAttachments, key = { "attachment:" + it.documentId }) { attachment ->
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(attachment.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                            Text(attachment.relativePath + " · " + attachment.mimeType,
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(attachment.sizeBytes?.let { "$it bytes" } ?: "Size unavailable",
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(
+                                enabled = attachment.sizeBytes != null && attachment.sizeBytes in 0..MAX_ATTACHMENT_OPEN_BYTES,
+                                onClick = { openAttachment(attachment) }
+                            ) { Text("Open with installed app") }
+                            if (attachment.sizeBytes == null || attachment.sizeBytes > MAX_ATTACHMENT_OPEN_BYTES) {
+                                Text("Opening is disabled because the size is unknown or exceeds 25 MiB.",
+                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+            items(browser.files, key = { it.documentId }) { file ->
+                Card(modifier = Modifier.fillMaxWidth().clickable { viewModel.openNote(file) },
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(file.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                        Text(file.relativePath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text((file.sizeBytes?.toString() ?: "Size unavailable") + " bytes", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
+    
+    
     }
 
     if (showCreate) AlertDialog(
@@ -454,34 +575,84 @@ private fun MarkdownPreview(source: String) {
 
 
 @Composable
-private fun VaultGraphCanvas(graph: com.irminsul.codex.domain.vault.VaultGraphIndex, modifier: Modifier = Modifier) {
-    var zoom by remember { mutableStateOf(1f) }
-    var pan by remember { mutableStateOf(Offset.Zero) }
+private fun VaultGraphCanvas(
+    graph: com.irminsul.codex.domain.vault.VaultGraphIndex,
+    modifier: Modifier = Modifier,
+    onOpenNode: (VaultFile) -> Unit
+) {
+    var zoom by remember(graph) { mutableStateOf(1f) }
+    var pan by remember(graph) { mutableStateOf(Offset.Zero) }
+    val positions = remember(graph) { VaultGraphLayout.positions(graph) }
     val nodeColor = MaterialTheme.colorScheme.primary
     val edgeColor = MaterialTheme.colorScheme.outlineVariant
-    Canvas(modifier.pointerInput(graph.nodes.size) {
-        detectTransformGestures { _, delta, scaleChange, _ ->
-            zoom = (zoom * scaleChange).coerceIn(0.65f, 3f)
-            pan += delta
+    val labelColor = MaterialTheme.colorScheme.onSurface
+    val pointById = remember(graph, positions) {
+        positions.mapValues { (_, point) -> Offset(point.x, point.y) }
+    }
+
+    Canvas(
+        modifier = modifier
+            .semantics {
+                contentDescription = "Knowledge graph with ${graph.nodes.size} notes and ${graph.edges.size} links. Use Browse to select notes from a list."
+            }
+            .pointerInput(graph, zoom, pan) {
+                detectTapGestures { tap ->
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val graphPoint = Offset(
+                        (tap.x - center.x) / zoom + center.x - pan.x,
+                        (tap.y - center.y) / zoom + center.y - pan.y
+                    )
+                    val nearest = graph.nodes.mapNotNull { file ->
+                        val point = pointById[file.documentId] ?: return@mapNotNull null
+                        val screenPoint = Offset(point.x * size.width, point.y * size.height)
+                        val distance = (screenPoint - graphPoint).getDistance()
+                        if (distance <= 26.dp.toPx()) file to distance else null
+                    }.minByOrNull { it.second }
+                    nearest?.first?.let(onOpenNode)
+                }
+            }
+            .pointerInput(graph) {
+                detectTransformGestures { _, delta, scaleChange, _ ->
+                    zoom = (zoom * scaleChange).coerceIn(0.55f, 4f)
+                    pan += delta / zoom
+                }
+            }
+    ) {
+        if (graph.nodes.isEmpty()) return@Canvas
+        val points = graph.nodes.associate { file ->
+            val normalized = pointById[file.documentId] ?: Offset(0.5f, 0.5f)
+            file.documentId to Offset(normalized.x * size.width, normalized.y * size.height)
         }
-    }) {
-        val nodes = graph.nodes
-        if (nodes.isEmpty()) return@Canvas
         val center = Offset(size.width / 2f, size.height / 2f)
-        val radius = minOf(size.width, size.height) * 0.34f
-        val positions = nodes.mapIndexed { index, _ ->
-            val angle = -Math.PI.toFloat() / 2f + (2f * Math.PI.toFloat() * index / nodes.size)
-            Offset(center.x + kotlin.math.cos(angle) * radius, center.y + kotlin.math.sin(angle) * radius)
-        }
-        val indexes = nodes.mapIndexed { index, file -> file.documentId to index }.toMap()
         scale(zoom, pivot = center) {
             translate(pan.x, pan.y) {
                 graph.edges.forEach { edge ->
-                    val from = indexes[edge.source.documentId]
-                    val to = edge.target?.documentId?.let(indexes::get)
-                    if (from != null && to != null) drawLine(edgeColor, positions[from], positions[to], strokeWidth = 1.5.dp.toPx())
+                    val from = points[edge.source.documentId]
+                    val to = edge.target?.documentId?.let(points::get)
+                    if (from != null && to != null) {
+                        drawLine(edgeColor.copy(alpha = 0.72f), from, to, strokeWidth = 1.2.dp.toPx())
+                    }
                 }
-                positions.forEach { drawCircle(nodeColor, 7.dp.toPx(), it) }
+                val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                    color = labelColor.toArgb()
+                    textSize = 11.dp.toPx()
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+                }
+                graph.nodes.forEach { file ->
+                    val point = points[file.documentId] ?: return@forEach
+                    val degree = graph.edges.count {
+                        it.source.documentId == file.documentId || it.target?.documentId == file.documentId
+                    }
+                    val radius = (if (degree >= 4) 7.5f else 5.5f).dp.toPx()
+                    drawCircle(nodeColor, radius, point)
+                    if (zoom >= 1.05f || graph.nodes.size <= 28 || degree >= 3) {
+                        val label = file.displayName.removeSuffix(".md").take(22)
+                        drawIntoCanvas { canvas ->
+                            canvas.nativeCanvas.drawText(label, point.x + radius + 4.dp.toPx(),
+                                point.y + 4.dp.toPx(), paint)
+                        }
+                    }
+                }
             }
         }
     }

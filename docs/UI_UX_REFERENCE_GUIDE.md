@@ -57,7 +57,7 @@ For small fixes, apply the same principles proportionately; do not create needle
 - Use native Kotlin and Jetpack Compose. Do not introduce a web UI to imitate a native screen.
 - Keep the experience focused, modern, calm, and information-dense only where the task benefits from density.
 - Avoid oversized headers, stacked navigation bars, redundant controls, and persistent chrome that consumes useful screen space.
-- The current primary navigation is Home, Assistant, Library, Projects, and Agents. Memory and Knowledge remain sections within Library. Settings is secondary.
+- The current destinations are Home, Assistant, Library, Projects, and Agents. Home is a graph-first workspace: hide persistent navigation chrome there and expose secondary destinations and Settings through a compact menu. Keep Memory, Knowledge, and Documents inside Library.
 - Do not reintroduce the removed persistent "Irminsul / Personal AI system" top bar. The Irminsul title belongs on Home only unless a later design decision explicitly changes this.
 - Prefer clear hierarchy, concise labels, meaningful iconography, consistent spacing, and purposeful use of cards. Do not turn every group of content into a card.
 - Use platform-standard touch targets, semantics, contrast, and focus behavior. Do not trade accessibility or usability for visual similarity.
@@ -76,7 +76,7 @@ Before merging meaningful UI changes, confirm:
 
 - The primary user task is obvious without explanatory text.
 - Navigation reflects the information architecture and does not duplicate destinations.
-- There are no unnecessary persistent bars or obstructive headers.
+- There are no unnecessary persistent bars or obstructive headers. The graph-first Home screen must reserve the canvas for the knowledge graph.
 - Spacing, typography, color, shapes, and icons are consistent.
 - Interactive controls have clear labels, states, and adequate touch targets.
 - Empty, loading, error, and success states are intentionally designed.
