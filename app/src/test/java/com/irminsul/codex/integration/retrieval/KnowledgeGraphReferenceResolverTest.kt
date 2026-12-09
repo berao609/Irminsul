@@ -346,7 +346,9 @@ class KnowledgeGraphReferenceResolverTest {
         memory: MemoryRepository,
         vault: VaultRepository = EmptyVaultRepository(),
         projects: ProjectRepository = FakeProjectRepository(null, null, null),
-        documents: DocumentRepository = FakeDocumentRepository(null)
+        documents: DocumentRepository = FakeDocumentRepository(null),
+        knowledge: KnowledgeGraphRepository = EmptyKnowledgeRepository(),
+        conversations: AssistantConversationRepository = EmptyConversationRepository()
     ) = KnowledgeGraphReferenceResolver(
         memoryRepository = memory,
         knowledgeRepository = knowledge,
