@@ -901,6 +901,7 @@ class KnowledgeGraphReferenceResolverTest {
                 allowedSources = setOf(RetrievalSource.MEMORY, RetrievalSource.KNOWLEDGE_GRAPH)
             )
         )
+        Unit
     }
 
     private fun resolver(
