@@ -296,6 +296,46 @@ class KnowledgeGraphReferenceResolverTest {
     }
 
     @Test
+    fun resolvesUniqueTaskByExactIdAndCanonicalRevision() = runBlocking {
+        val parent = Project(
+            id = "project-parent",
+            name = "Architecture project",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 200
+        )
+        val task = ProjectTask(
+            id = "task-42",
+            projectId = parent.id,
+            title = "Validate graph links",
+            description = "Check exact source revisions",
+            createdAtEpochMillis = 300,
+            updatedAtEpochMillis = 400
+        )
+        val resolver = resolver(
+            FakeMemoryRepository(null),
+            projects = FakeProjectRepository(null, task, parent)
+        )
+        val reference = com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+            KnowledgeSourceFamily.PROJECTS,
+            task.id,
+            taskRevision(task)
+        )
+
+        val resolved = resolver.resolve(
+            listOf(GraphReferenceCandidate(reference, "entity-task", RetrievalEvidenceState.USER_CONFIRMED)),
+            query(setOf(RetrievalSource.PROJECTS))
+        )
+        val stale = resolver.resolve(
+            listOf(GraphReferenceCandidate(reference.copy(revision = "stale"), "entity-task", RetrievalEvidenceState.USER_CONFIRMED)),
+            query(setOf(RetrievalSource.PROJECTS))
+        )
+
+        assertEquals("project-task:task-42", resolved.single().id)
+        assertTrue(resolved.single().excerpt.contains("Validate graph links"))
+        assertTrue(stale.isEmpty())
+    }
+
+    @Test
     fun resolvesExactVaultNoteAndRejectsChangedRevision() = runBlocking {
         val vault = FakeVaultRepository()
         val resolver = resolver(FakeMemoryRepository(null), vault)
@@ -356,6 +396,14 @@ class KnowledgeGraphReferenceResolverTest {
         documentRepository = documents,
         conversationRepository = conversations,
         vaultRepository = vault
+    )
+
+    private fun taskRevision(task: ProjectTask): String = fingerprint(
+        listOf(
+            task.id, task.projectId, task.parentTaskId, task.title, task.description,
+            task.status.name, task.priority.name, task.dueAtEpochMillis,
+            task.completedAtEpochMillis, task.createdAtEpochMillis, task.updatedAtEpochMillis
+        )
     )
 
     private fun knowledgeRevision(entity: KnowledgeEntity): String = fingerprint(
