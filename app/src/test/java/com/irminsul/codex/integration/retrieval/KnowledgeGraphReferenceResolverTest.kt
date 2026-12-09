@@ -535,15 +535,15 @@ class KnowledgeGraphReferenceResolverTest {
         )
 
         val linkedTarget = response.evidence.single { it.id == "memory:memory-current" }
-        assertEquals(RetrievalSource.MEMORY, linkedTarget.source, "Resolved target must retain its native source family")
-        assertEquals(RetrievalEvidenceState.ACCEPTED, linkedTarget.state, "Confirmed graph link must preserve accepted target state")
-        assertTrue(linkedTarget.provenance.contains("linked from knowledge entity graph-seed"), "Resolved target must identify the graph entity that linked it")
-        assertTrue(linkedTarget.provenance.contains("graph link USER_CONFIRMED"), "Resolved target must preserve confirmed link provenance")
-        assertFalse(response.evidence.any { it.id.contains("memory-deleted") }, "Deleted targets must not contribute evidence")
+        assertEquals("Resolved target must retain its native source family", RetrievalSource.MEMORY, linkedTarget.source)
+        assertEquals("Confirmed graph link must preserve accepted target state", RetrievalEvidenceState.ACCEPTED, linkedTarget.state)
+        assertTrue("Resolved target must identify the graph entity that linked it", linkedTarget.provenance.contains("linked from knowledge entity graph-seed"))
+        assertTrue("Resolved target must preserve confirmed link provenance", linkedTarget.provenance.contains("graph link USER_CONFIRMED"))
+        assertFalse("Deleted targets must not contribute evidence", response.evidence.any { it.id.contains("memory-deleted") })
         assertEquals(
+            "Shared retrieval must report outcomes in source enum order",
             listOf(RetrievalSource.MEMORY, RetrievalSource.KNOWLEDGE_GRAPH),
-            response.sourceOutcomes.map { it.source },
-            "Shared retrieval must report outcomes in source enum order"
+            response.sourceOutcomes.map { it.source }
         )
 
         val graphOnly = service.retrieve(
@@ -554,7 +554,7 @@ class KnowledgeGraphReferenceResolverTest {
                 perSourceLimit = 5
             )
         )
-        assertFalse(graphOnly.evidence.any { it.source == RetrievalSource.MEMORY }, "Graph permission alone must not authorize memory targets")
+        assertFalse("Graph permission alone must not authorize memory targets", graphOnly.evidence.any { it.source == RetrievalSource.MEMORY })
 
         val inferredEntity = graphEntity.copy(
             provenance = graphEntity.provenance.copy(sourceType = KnowledgeSourceType.AI_INFERENCE)
@@ -577,8 +577,8 @@ class KnowledgeGraphReferenceResolverTest {
             )
         )
         val inferredTarget = inferredResponse.evidence.single { it.id == "memory:memory-current" }
-        assertEquals(RetrievalEvidenceState.INFERRED, inferredTarget.state, "Inferred graph trust must constrain the resolved target")
-        assertTrue(inferredTarget.provenance.contains("graph link INFERRED"), "Resolved target provenance must identify inferred graph trust")
+        assertEquals("Inferred graph trust must constrain the resolved target", RetrievalEvidenceState.INFERRED, inferredTarget.state)
+        assertTrue("Resolved target provenance must identify inferred graph trust", inferredTarget.provenance.contains("graph link INFERRED"))
     }
 
     private fun resolver(
