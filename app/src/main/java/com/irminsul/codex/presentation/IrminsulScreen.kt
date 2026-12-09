@@ -255,7 +255,7 @@ private fun LibraryScreen(
     modifier: Modifier = Modifier
 ) {
     var selectedSectionName by rememberSaveable {
-        mutableStateOf(LibrarySection.MEMORY.name)
+        mutableStateOf(LibrarySection.VAULT.name)
     }
     val selectedSection = LibrarySection.valueOf(selectedSectionName)
     val sectionStateHolder = rememberSaveableStateHolder()

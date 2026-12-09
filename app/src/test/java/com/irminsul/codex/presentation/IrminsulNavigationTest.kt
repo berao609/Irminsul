@@ -15,9 +15,9 @@ class IrminsulNavigationTest {
     }
 
     @Test
-    fun libraryKeepsMemoryKnowledgeDocumentsAndVaultAsSeparateSections() {
+    fun libraryOpensOnVaultAndKeepsOtherSectionsAvailable() {
         assertEquals(
-            listOf("Memory", "Knowledge", "Documents", "Vault"),
+            listOf("Vault", "Memory", "Knowledge", "Documents"),
             LibrarySection.entries.map(LibrarySection::label)
         )
     }

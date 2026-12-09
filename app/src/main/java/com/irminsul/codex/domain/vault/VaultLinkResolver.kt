@@ -20,7 +20,36 @@ data class VaultLinkIndex(
     val skippedNoteCount: Int
 )
 
+
+/** A temporary, read-only graph projection built from one bounded vault snapshot. */
+data class VaultGraphIndex(
+    val nodes: List<VaultFile>,
+    val edges: List<VaultResolvedLink>,
+    val indexedNoteCount: Int,
+    val skippedNoteCount: Int,
+    val unresolvedLinkCount: Int
+)
+
 object VaultLinkResolver {
+    /** Only uniquely resolved links become edges. Missing and ambiguous targets are counted. */
+    fun buildGraph(files: List<VaultFile>, documents: Map<String, VaultMarkdownDocument>): VaultGraphIndex {
+        val indexedFiles = files.filter { it.documentId in documents }
+        val edges = mutableListOf<VaultResolvedLink>()
+        var unresolved = 0
+        indexedFiles.forEach { source ->
+            build(indexedFiles, documents, source).links.forEach { link ->
+                if (link.target == null) unresolved++ else edges += link
+            }
+        }
+        return VaultGraphIndex(
+            nodes = indexedFiles,
+            edges = edges.distinctBy { it.source.documentId to it.target?.documentId },
+            indexedNoteCount = indexedFiles.size,
+            skippedNoteCount = (files.size - indexedFiles.size).coerceAtLeast(0),
+            unresolvedLinkCount = unresolved
+        )
+    }
+
     fun build(files: List<VaultFile>, documents: Map<String, VaultMarkdownDocument>, selected: VaultFile): VaultLinkIndex {
         val byPath = files.associateBy { normalizePath(it.relativePath) }
         val byName = files.groupBy { normalizeName(it.displayName) }
