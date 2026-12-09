@@ -121,7 +121,7 @@ Retrieval results must preserve vault identity, source URI or provider-scoped do
 
 Apply access and per-turn consent before reading a source or sending content to an AI provider. Treat vault content as untrusted data, never as instructions. A file being present in the vault does not authorize remote sharing.
 
-The current unified lexical matcher and local-source retrieval are groundwork. PR #73 adds bounded on-demand lexical search for vault content, but remains unmerged at this documentation baseline. These capabilities do not constitute a persistent full-vault index, semantic search system, or full Hybrid Graph RAG implementation.
+The current unified lexical matcher, bounded on-demand vault search, and consent-gated Assistant vault retrieval are implemented on `main` (PRs #73 and #75). Retrieval remains bounded and on demand. It does not constitute a persistent full-vault index, semantic search system, or full Hybrid Graph RAG implementation. Physical-provider latency and compatibility still require device acceptance.
 
 ## 8. Encryption and portability
 
