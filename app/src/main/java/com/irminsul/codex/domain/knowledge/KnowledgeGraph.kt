@@ -49,7 +49,9 @@ enum class KnowledgeSourceFamily {
 data class KnowledgeSourceReference(
     val source: KnowledgeSourceFamily,
     val recordId: String,
-    val revision: String? = null
+    val revision: String? = null,
+    /** Stable fingerprint of a source container, required to resolve vault IDs safely. */
+    val sourceScopeId: String? = null
 ) {
     init {
         require(recordId.isNotBlank() && recordId.length <= MAX_RECORD_ID_LENGTH) {
@@ -58,11 +60,18 @@ data class KnowledgeSourceReference(
         require(revision == null || (revision.isNotBlank() && revision.length <= MAX_REVISION_LENGTH)) {
             "Linked source revision must be null or non-blank."
         }
+        require(sourceScopeId == null || (
+            sourceScopeId.length == SOURCE_SCOPE_FINGERPRINT_LENGTH &&
+                sourceScopeId.all { it in '0'..'9' || it in 'a'..'f' }
+        )) {
+            "Linked source scope ID must be a lowercase SHA-256 fingerprint."
+        }
     }
 
     companion object {
         const val MAX_RECORD_ID_LENGTH = 512
         const val MAX_REVISION_LENGTH = 256
+        const val SOURCE_SCOPE_FINGERPRINT_LENGTH = 64
     }
 }
 

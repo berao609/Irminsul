@@ -213,6 +213,7 @@ class KnowledgeGraphCipher(context: Context) {
         put("source", source.name)
         put("recordId", recordId)
         put("revision", revision ?: JSONObject.NULL)
+        put("sourceScopeId", sourceScopeId ?: JSONObject.NULL)
     }
 
     private fun JSONArray.toSourceReferences(): List<KnowledgeSourceReference> {
@@ -224,7 +225,8 @@ class KnowledgeGraphCipher(context: Context) {
                     KnowledgeSourceReference(
                         source = enumValueOf<KnowledgeSourceFamily>(reference.getString("source")),
                         recordId = reference.getString("recordId"),
-                        revision = reference.nullableString("revision")
+                        revision = reference.nullableString("revision"),
+                        sourceScopeId = reference.nullableString("sourceScopeId")
                     )
                 )
             }

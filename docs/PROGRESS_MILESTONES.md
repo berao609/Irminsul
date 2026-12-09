@@ -670,7 +670,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 25 — Encrypted cross-source graph references
 
-**Status:** Implemented in the current PR. Exact-head Android build, lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL pending.
+**Status:** Complete. PR #80 squash-merged to `main` as `3e91cf93b4167e0ae678367448a72dc649603cfb`. Exact-head Android build, lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL passed.
 
 **Delivered scope:**
 - Add typed source references to canonical knowledge entities for memory, knowledge, projects/tasks, conversations, imported documents, and the Markdown vault.
@@ -692,3 +692,36 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Verify old payload compatibility, source-scope isolation, reference bounds, stable IDs, trust filtering, and one-hop behavior.
 - Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
 - Do not claim physical-device or cloud-provider acceptance from CI.
+
+
+## Milestone 26 — Exact, consent-scoped graph reference resolution
+
+**Status:** Implemented in the current PR. Exact-head Android build, lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL pending.
+
+**Delivered scope:**
+- Resolve graph references against the canonical memory, knowledge, project/task, document, conversation, and vault repositories.
+- Require the target source family to be enabled in the current turn. Do not widen the allowlist.
+- Fetch targets by exact ID. Refuse ambiguous project/task IDs.
+- Validate source-native revisions when supplied:
+  - Memory revision number.
+  - Knowledge/project/task update timestamp.
+  - Imported-document SHA-256 over canonical record content.
+  - Conversation message creation timestamp.
+  - Vault provider revision hash.
+- Add resolved evidence under its actual target source family. Preserve graph origin and target provenance.
+- Rank linked evidence with the target source. Keep native matches first and reserve at most one linked result per source.
+- Add exact conversation message lookup. Decrypt only the selected message and exclude pending, failed, and tool-activity records.
+- Read only the exact linked vault note, with a 256 KiB read ceiling.
+- Continue when one linked record is missing or fails resolution. Preserve cancellation.
+
+**Safety and deletion behavior:**
+- A stale or deleted target contributes no content.
+- Keep the graph locator visible. Do not automatically delete or rewrite user-owned graph references.
+- Keep retrieval read-only. Do not add a plaintext index or duplicate source content.
+- Apply the existing per-entity and per-query reference bounds.
+
+**Verification focus:**
+- Test source consent, exact ID resolution, revision mismatch, missing records, and cross-source ranking.
+- Test exact conversation lookup and vault byte limits.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
+- Do not claim physical-device acceptance from CI.

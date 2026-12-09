@@ -181,8 +181,9 @@ data class RetrievalResponse(
  * Implementations must enforce bounded repository reads and return results in
  * descending source-local relevance order. The shared service fuses those ranks.
  * The KNOWLEDGE_GRAPH provider also receives the complete already-authorized
- * source set so it can filter cross-source references. It must not fetch target
- * source content; each target provider remains separately consent-gated.
+ * source set. Its reference resolver may fetch exact target records only from
+ * those enabled sources and must validate source identity and optional revision.
+ * Every other provider remains restricted to its own source family.
  */
 interface RetrievalProvider {
     val source: RetrievalSource

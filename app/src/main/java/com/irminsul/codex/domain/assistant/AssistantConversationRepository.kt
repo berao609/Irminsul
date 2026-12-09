@@ -91,6 +91,15 @@ interface AssistantConversationRepository {
     suspend fun list(): List<StoredAssistantConversation>
     /** Returns at most [limit] newest messages after decrypting only that bounded page. */
     suspend fun recentMessages(limit: Int): List<StoredAssistantConversationMessage> = emptyList()
+
+    /** Bounded fallback for exact ID lookup; persistent stores should override it with an indexed lookup. */
+    suspend fun findMessage(messageId: String): StoredAssistantConversationMessage? =
+        recentMessages(MAX_REFERENCE_LOOKUP_MESSAGES).firstOrNull { it.message.id == messageId }
+
     suspend fun get(conversationId: String): StoredAssistantConversationDetail?
     suspend fun delete(conversationId: String)
+
+    companion object {
+        const val MAX_REFERENCE_LOOKUP_MESSAGES = 200
+    }
 }
