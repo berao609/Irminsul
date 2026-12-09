@@ -240,6 +240,84 @@ class KnowledgeGraphReferenceResolverTest {
     }
 
     @Test
+    fun rejectsKnowledgeEntityReferenceWhenCanonicalSourceReferencesChange() = runBlocking {
+        val original = KnowledgeEntity(
+            id = "knowledge-revision-42",
+            type = KnowledgeEntityType.CONCEPT,
+            name = "Revision-aware graph entity",
+            description = "Source references are part of the canonical revision",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 200,
+            provenance = KnowledgeProvenance(
+                sourceType = KnowledgeSourceType.USER_CONFIRMED,
+                capturedAtEpochMillis = 100
+            ),
+            sourceReferences = listOf(
+                com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+                    KnowledgeSourceFamily.MEMORY,
+                    "memory-42",
+                    "revision-1"
+                )
+            )
+        )
+        val changed = original.copy(
+            sourceReferences = listOf(original.sourceReferences.single().copy(revision = "revision-2"))
+        )
+        val reference = com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+            KnowledgeSourceFamily.KNOWLEDGE_GRAPH,
+            original.id,
+            knowledgeRevision(original)
+        )
+
+        val stale = resolver(
+            FakeMemoryRepository(null),
+            knowledge = FakeKnowledgeRepository(changed)
+        ).resolve(
+            listOf(GraphReferenceCandidate(reference, "entity-source", RetrievalEvidenceState.USER_CONFIRMED)),
+            query(setOf(RetrievalSource.KNOWLEDGE_GRAPH))
+        )
+
+        assertTrue(stale.isEmpty())
+    }
+
+    @Test
+    fun resolvesNoMoreThanFortyGraphReferencesPerQuery() = runBlocking {
+        val entities = (1..45).map { index ->
+            KnowledgeEntity(
+                id = "bounded-knowledge-$index",
+                type = KnowledgeEntityType.CONCEPT,
+                name = "Bounded graph entity $index",
+                createdAtEpochMillis = 100,
+                updatedAtEpochMillis = 200,
+                provenance = KnowledgeProvenance(
+                    sourceType = KnowledgeSourceType.USER_CONFIRMED,
+                    capturedAtEpochMillis = 100
+                )
+            )
+        }
+        val repository = FakeKnowledgeRepository(entities)
+        val candidates = entities.map { entity ->
+            GraphReferenceCandidate(
+                com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+                    KnowledgeSourceFamily.KNOWLEDGE_GRAPH,
+                    entity.id,
+                    knowledgeRevision(entity)
+                ),
+                "entity-${entity.id}",
+                RetrievalEvidenceState.USER_CONFIRMED
+            )
+        }
+
+        val resolved = resolver(
+            FakeMemoryRepository(null),
+            knowledge = repository
+        ).resolve(candidates, query(setOf(RetrievalSource.KNOWLEDGE_GRAPH)))
+
+        assertEquals(KnowledgeGraphReferenceResolver.MAX_REFERENCES_PER_QUERY, resolved.size)
+        assertEquals(KnowledgeGraphReferenceResolver.MAX_REFERENCES_PER_QUERY, repository.getCalls)
+    }
+
+    @Test
     fun resolvesExactCompletedConversationMessageAndPreservesAssistantTrustBoundary() = runBlocking {
         val userMessage = StoredAssistantMessage(
             "message-user",
@@ -406,14 +484,23 @@ class KnowledgeGraphReferenceResolverTest {
         )
     )
 
-    private fun knowledgeRevision(entity: KnowledgeEntity): String = fingerprint(
-        listOf(
+    private fun knowledgeRevision(entity: KnowledgeEntity): String {
+        val fields = mutableListOf<Any?>(
             entity.id, entity.type.name, entity.name, entity.description,
             entity.createdAtEpochMillis, entity.updatedAtEpochMillis,
             entity.provenance.sourceType.name, entity.provenance.sourceId,
             entity.provenance.capturedAtEpochMillis, entity.provenance.confidence
         )
-    )
+        entity.sourceReferences.sortedWith(
+            compareBy<com.irminsul.codex.domain.knowledge.KnowledgeSourceReference>(
+                { it.source.name },
+                { it.recordId }
+            )
+        ).forEach { reference ->
+            fields.addAll(listOf(reference.source.name, reference.recordId, reference.revision, reference.sourceScopeId))
+        }
+        return fingerprint(fields)
+    }
 
     private fun conversationRevision(message: StoredAssistantMessage): String = fingerprint(
         listOf(message.id, message.role.name, message.text, message.createdAtEpochMillis, message.state.name)
@@ -471,9 +558,16 @@ class KnowledgeGraphReferenceResolverTest {
     }
 
     private class FakeKnowledgeRepository(
-        private val entity: KnowledgeEntity
+        private val entities: List<KnowledgeEntity>
     ) : KnowledgeGraphRepository by EmptyKnowledgeRepository() {
-        override suspend fun getEntity(id: String): KnowledgeEntity? = entity.takeIf { it.id == id }
+        constructor(entity: KnowledgeEntity) : this(listOf(entity))
+
+        var getCalls = 0
+
+        override suspend fun getEntity(id: String): KnowledgeEntity? {
+            getCalls++
+            return entities.firstOrNull { it.id == id }
+        }
     }
 
     private class EmptyKnowledgeRepository : KnowledgeGraphRepository {
