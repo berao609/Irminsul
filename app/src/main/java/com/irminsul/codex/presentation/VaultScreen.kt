@@ -619,7 +619,7 @@ private fun VaultGraphCanvas(
                         (tap.x - center.x) / zoom + center.x - pan.x,
                         (tap.y - center.y) / zoom + center.y - pan.y
                     )
-                    val pointById = currentPositions.value.mapValues { (_, point) -> Offset(point.x, point.y) }
+                    val pointById = currentPositions.value
                     val nearest = graph.nodes.mapNotNull { file ->
                         val point = pointById[file.documentId] ?: return@mapNotNull null
                         val screenPoint = Offset(point.x * size.width, point.y * size.height)
@@ -638,7 +638,8 @@ private fun VaultGraphCanvas(
     ) {
         if (graph.nodes.isEmpty()) return@Canvas
         val points = graph.nodes.associate { file ->
-            val normalized = positions[file.documentId] ?: Offset(0.5f, 0.5f)
+            val normalized = positions[file.documentId]
+                ?: com.irminsul.codex.domain.vault.VaultGraphPosition(0.5f, 0.5f)
             file.documentId to Offset(normalized.x * size.width, normalized.y * size.height)
         }
         val center = Offset(size.width / 2f, size.height / 2f)
