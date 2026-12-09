@@ -31,6 +31,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Typeface
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
@@ -182,12 +187,24 @@ private fun HomeGraphCanvas(
                         drawLine(edgeColor.copy(alpha = 0.8f), from, to, strokeWidth = 1.35.dp.toPx())
                     }
                 }
+                val labelPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                    color = MaterialTheme.colorScheme.onSurface.toArgb()
+                    textSize = 10.dp.toPx()
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+                }
                 graph.nodes.forEach { file ->
                     val point = points[file.documentId] ?: return@forEach
                     val degree = graph.edges.count {
                         it.source.documentId == file.documentId || it.target?.documentId == file.documentId
                     }
-                    drawCircle(nodeColor, (if (degree > 3) 6.5f else 5f).dp.toPx(), point)
+                    val radius = (if (degree > 3) 6.5f else 5f).dp.toPx()
+                    drawCircle(nodeColor, radius, point)
+                    drawIntoCanvas { canvas ->
+                        canvas.nativeCanvas.drawText(
+                            file.displayName.removeSuffix(".md").take(18),
+                            point.x + radius + 4.dp.toPx(), point.y + 3.dp.toPx(), labelPaint
+                        )
+                    }
                 }
             }
         }
