@@ -781,7 +781,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 30 — Graph-first workspace and visual simplification
 
-**Status:** Implementation prepared in PR; exact-head CI and rendered-device review pending.
+**Status:** Superseded by Milestone 32. The graph-first full-screen Home treatment was rejected by the user.
 
 **Delivered scope:**
 - Make Home open directly to the selected Markdown vault's knowledge graph.
@@ -805,7 +805,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 31 — Living, floating knowledge graph
 
-**Status:** Implementation prepared in PR; exact-head CI and physical-device motion review pending.
+**Status:** Rejected by the user. Its floating simulation is removed in Milestone 32.
 
 **Delivered scope:**
 - Replace the one-time static graph placement with a continuously advancing force simulation.
@@ -818,3 +818,21 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Test deterministic frame sequences, continuous movement, and canvas bounds.
 - Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
 - Review frame pacing, battery use, touch interaction, and reduced-motion behavior on a physical Android device. CI does not establish visual or performance acceptance.
+
+
+## Milestone 32 — Restore dashboard and add graph/matrix views
+
+**Status:** Implementation prepared in PR; exact-head CI and physical-device review pending.
+
+**Delivered scope:**
+- Restore the prior Home dashboard and persistent primary navigation.
+- Keep the folder-first vault browser in Library.
+- Add a static, labeled node-and-edge graph to Home using uniquely resolved Markdown links.
+- Add a directed adjacency matrix with notes as rows and columns; filled cells represent actual source-to-target links.
+- Support opening notes from graph nodes and matrix entries/row labels.
+- Remove the rejected floating simulation and its tests. Calculate graph layout off the UI thread.
+
+**Verification focus:**
+- Test graph layout determinism and bounds, plus matrix direction and unresolved-link exclusion.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
+- Review dashboard fit, matrix scrolling, graph labels, and note-opening behavior on a physical Android device. CI does not establish visual acceptance.
