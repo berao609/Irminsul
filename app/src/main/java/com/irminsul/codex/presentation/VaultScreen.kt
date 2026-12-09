@@ -55,7 +55,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolderTree
 import com.irminsul.codex.domain.vault.VaultGraphSimulation
+import com.irminsul.codex.domain.vault.VaultGraphPosition
 import com.irminsul.codex.domain.vault.VaultLinkIndex
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 
 @Composable
@@ -262,42 +265,46 @@ internal fun VaultScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
-                        TextButton(onClick = { showBrowser = true }) { Text("Browse") }
-                        if (state.vault?.isAvailable == true && state.vault?.isWritable == true) {
-                            TextButton(onClick = { showCreate = true }) { Text("New note") }
-                        }
-                        if (onNavigate != null) {
-                            Box {
-                                TextButton(onClick = { showNavigationMenu = true }) { Text("Menu") }
-                                androidx.compose.material3.DropdownMenu(
-                                    expanded = showNavigationMenu,
-                                    onDismissRequest = { showNavigationMenu = false }
-                                ) {
-                                    listOf(
-                                        IrminsulDestination.ASSISTANT,
-                                        IrminsulDestination.LIBRARY,
-                                        IrminsulDestination.PROJECTS,
-                                        IrminsulDestination.AGENTS
-                                    ).forEach { destination ->
-                                        androidx.compose.material3.DropdownMenuItem(
-                                            text = { Text(destination.label) },
-                                            onClick = {
-                                                showNavigationMenu = false
-                                                onNavigate(destination)
-                                            }
-                                        )
-                                    }
-                                    if (onOpenSettings != null) {
-                                        androidx.compose.material3.DropdownMenuItem(
-                                            text = { Text("Settings") },
-                                            onClick = {
-                                                showNavigationMenu = false
-                                                onOpenSettings()
-                                            }
-                                        )
-                                    }
+                    Box {
+                        TextButton(onClick = { showNavigationMenu = true }) { Text("Menu") }
+                        androidx.compose.material3.DropdownMenu(
+                            expanded = showNavigationMenu,
+                            onDismissRequest = { showNavigationMenu = false }
+                        ) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Browse vault") },
+                                onClick = { showNavigationMenu = false; showBrowser = true }
+                            )
+                            if (state.vault?.isAvailable == true && state.vault?.isWritable == true) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("New note") },
+                                    onClick = { showNavigationMenu = false; showCreate = true }
+                                )
+                            }
+                            if (onNavigate != null) {
+                                listOf(
+                                    IrminsulDestination.ASSISTANT,
+                                    IrminsulDestination.LIBRARY,
+                                    IrminsulDestination.PROJECTS,
+                                    IrminsulDestination.AGENTS
+                                ).forEach { destination ->
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(destination.label) },
+                                        onClick = {
+                                            showNavigationMenu = false
+                                            onNavigate(destination)
+                                        }
+                                    )
                                 }
+                            }
+                            if (onOpenSettings != null) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("Settings") },
+                                    onClick = {
+                                        showNavigationMenu = false
+                                        onOpenSettings()
+                                    }
+                                )
                             }
                         }
                     }
@@ -582,18 +589,19 @@ private fun VaultGraphCanvas(
     modifier: Modifier = Modifier,
     onOpenNode: (VaultFile) -> Unit
 ) {
-    var zoom by remember(graph) { mutableStateOf(1f) }
+    var zoom by remember(graph) { mutableStateOf(0.72f) }
     var pan by remember(graph) { mutableStateOf(Offset.Zero) }
-    val simulation = remember(graph) { VaultGraphSimulation(graph) }
-    var positions by remember(graph) { mutableStateOf(simulation.positions()) }
+    var positions by remember(graph) { mutableStateOf<Map<String, VaultGraphPosition>>(emptyMap()) }
     val currentPositions = rememberUpdatedState(positions)
     val nodeColor = MaterialTheme.colorScheme.primary
     val edgeColor = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurface
 
-    // Advance the force simulation on rendered frames. The frame clock pauses
-    // naturally when this composable is not visible.
-    LaunchedEffect(simulation) {
+    // Build and advance the graph away from the UI thread. Only the resulting
+    // lightweight position snapshot is published to Compose on each frame.
+    LaunchedEffect(graph) {
+        val simulation = withContext(Dispatchers.Default) { VaultGraphSimulation(graph) }
+        positions = withContext(Dispatchers.Default) { simulation.positions() }
         var previousFrameNanos = 0L
         while (true) {
             val frameNanos = withFrameNanos { it }
@@ -603,7 +611,7 @@ private fun VaultGraphCanvas(
                 ((frameNanos - previousFrameNanos) / 1_000_000_000f).coerceIn(1f / 120f, 1f / 30f)
             }
             previousFrameNanos = frameNanos
-            positions = simulation.step(deltaSeconds)
+            positions = withContext(Dispatchers.Default) { simulation.step(deltaSeconds) }
         }
     }
 
@@ -622,7 +630,7 @@ private fun VaultGraphCanvas(
                     val pointById = currentPositions.value
                     val nearest = graph.nodes.mapNotNull { file ->
                         val point = pointById[file.documentId] ?: return@mapNotNull null
-                        val screenPoint = Offset(point.x * size.width, point.y * size.height)
+                        val screenPoint = graphPointOnCanvas(point, size.width.toFloat(), size.height.toFloat())
                         val distance = (screenPoint - graphPoint).getDistance()
                         if (distance <= 26.dp.toPx()) file to distance else null
                     }.minByOrNull { it.second }
@@ -631,7 +639,7 @@ private fun VaultGraphCanvas(
             }
             .pointerInput(graph) {
                 detectTransformGestures { _, delta, scaleChange, _ ->
-                    zoom = (zoom * scaleChange).coerceIn(0.55f, 4f)
+                    zoom = (zoom * scaleChange).coerceIn(0.42f, 4f)
                     pan += delta / zoom
                 }
             }
@@ -640,7 +648,7 @@ private fun VaultGraphCanvas(
         val points = graph.nodes.associate { file ->
             val normalized = positions[file.documentId]
                 ?: com.irminsul.codex.domain.vault.VaultGraphPosition(0.5f, 0.5f)
-            file.documentId to Offset(normalized.x * size.width, normalized.y * size.height)
+            file.documentId to graphPointOnCanvas(normalized, size.width, size.height)
         }
         val center = Offset(size.width / 2f, size.height / 2f)
         scale(zoom, pivot = center) {
@@ -675,6 +683,16 @@ private fun VaultGraphCanvas(
             }
         }
     }
+}
+
+private fun graphPointOnCanvas(point: VaultGraphPosition, width: Float, height: Float): Offset {
+    val aspectRatio = width / height.coerceAtLeast(1f)
+    val xScale = if (aspectRatio > 1f) 1f / aspectRatio else 1f
+    val yScale = if (aspectRatio < 1f) aspectRatio else 1f
+    return Offset(
+        (0.5f + (point.x - 0.5f) * xScale) * width,
+        (0.5f + (point.y - 0.5f) * yScale) * height
+    )
 }
 
 private const val MAX_ATTACHMENT_OPEN_BYTES = 25L * 1024 * 1024
