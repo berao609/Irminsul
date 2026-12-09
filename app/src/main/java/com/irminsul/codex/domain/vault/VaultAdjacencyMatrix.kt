@@ -9,7 +9,7 @@ data class VaultAdjacencyMatrix(
     val links: Set<Pair<String, String>>
 ) {
     fun hasLink(sourceDocumentId: String, targetDocumentId: String): Boolean =
-        sourceDocumentId to targetDocumentId in links
+        Pair(sourceDocumentId, targetDocumentId) in links
 
     companion object {
         fun from(graph: VaultGraphIndex, maxNodes: Int = 24): VaultAdjacencyMatrix {
