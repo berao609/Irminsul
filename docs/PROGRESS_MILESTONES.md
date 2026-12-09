@@ -597,7 +597,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 22 — Consent-gated Assistant retrieval from the Markdown vault
 
-**Status:** Implemented on `feature/vault-aware-assistant-retrieval`; exact-head CI verification pending.
+**Status:** Complete. PR #75 squash-merged to `main` as `b09cf38cc9420fce32d4fbc7b8bbc24e1fea8efe`. Android build, instrumentation tests, Debug APK packaging/signature verification, and all CodeQL analyses passed on the exact merged head.
 
 **Batch scope:**
 - Register the selected folder-backed Markdown vault as an independent source in the shared retrieval service.
@@ -618,3 +618,5 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Verify consent resets after sending and when starting or opening a conversation.
 - Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL.
 - Physical-provider latency and compatibility remain subject to physical-device testing.
+
+**Verification:** Exact PR head `4326e2cf3170d23a950283f932815b7c7d9911bf` passed Android Lint, unit tests, instrumentation tests, Debug APK packaging/signature verification, and all CodeQL analyses. No physical-device acceptance is claimed.
