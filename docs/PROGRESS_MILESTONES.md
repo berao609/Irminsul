@@ -743,18 +743,17 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 28 — End-to-end graph-linked retrieval evaluation
 
-**Status:** Planned. Validate the complete path from graph retrieval through exact target resolution and shared multi-source ranking.
+**Status:** Complete. PR #87 adds six-family end-to-end coverage and fixes same-source graph-linked ranking.
 
-**Batch scope:**
-- Build deterministic synthetic scenarios that connect graph entity matches, relationship expansion, source-reference emission, exact target resolution, and shared retrieval ranking.
-- Cover all six target families: memory, knowledge graph, projects/tasks, imported documents, conversations, and the selected Markdown vault.
-- Verify per-turn source consent at both graph expansion and target resolution. A graph link must never widen the authorized source set.
-- Verify stale, deleted, ambiguous, unavailable, and integrity-failed targets. Missing or stale targets must contribute no target content; integrity failures must remain visible as failures.
-- Verify target evidence retains its native source classification, revision, provenance, and trust restrictions through ranking.
-- Record per-scenario outcomes and failures. Keep fixtures synthetic and deterministic.
+**Delivered scope:**
+- Exercise graph entity matching, one-hop relationship expansion, source-reference emission, exact target resolution, and shared multi-source ranking in one deterministic integration scenario.
+- Resolve targets from all six families: memory, knowledge graph, projects/tasks, imported documents, conversations, and the selected Markdown vault.
+- Preserve each target's native source, revision, trust state, and graph provenance through shared ranking.
+- Mark exact graph-resolved targets explicitly. Reserve a linked-evidence slot even when the target's native source is the knowledge graph itself.
+- Verify per-turn source consent, stale and deleted target handling, and inferred-trust restrictions with synthetic fixtures.
+- Keep unresolved graph locators visible without returning missing or stale target content.
+- Preserve integrity failures as failed source outcomes with sanitized messages. Continue retrieving from independent sources.
+- Propagate cancellation through graph resolution and shared retrieval.
+- Keep all fixtures synthetic. Do not use private vault or conversation data.
 
-**Acceptance:**
-- Exercise the full provider-to-resolver-to-ranking path without private vault or conversation data.
-- Test independent source failures and cancellation behavior.
-- Run Android build, lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
-- Do not treat synthetic relevance or CI timing as real-world quality or physical-device performance.
+**Acceptance:** The exact PR #87 head passed Android build, lint, unit/instrumentation tests, Debug APK packaging/signature verification, and all CodeQL analyses. No physical-device, real-vault, or real-world relevance acceptance is claimed.
