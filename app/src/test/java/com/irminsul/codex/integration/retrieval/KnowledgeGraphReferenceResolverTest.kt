@@ -3,16 +3,21 @@ package com.irminsul.codex.integration.retrieval
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.assistant.StoredAssistantConversation
 import com.irminsul.codex.domain.assistant.StoredAssistantConversationDetail
+import com.irminsul.codex.domain.assistant.StoredAssistantConversationMessage
 import com.irminsul.codex.domain.assistant.StoredAssistantMessage
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
+import com.irminsul.codex.domain.assistant.StoredAssistantMessageRole
 import com.irminsul.codex.domain.document.DocumentPassage
 import com.irminsul.codex.domain.document.DocumentRecord
 import com.irminsul.codex.domain.document.DocumentRepository
 import com.irminsul.codex.domain.document.DocumentSearchResult
 import com.irminsul.codex.domain.knowledge.KnowledgeEntity
+import com.irminsul.codex.domain.knowledge.KnowledgeEntityType
+import com.irminsul.codex.domain.knowledge.KnowledgeProvenance
 import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationship
 import com.irminsul.codex.domain.knowledge.KnowledgeSourceFamily
+import com.irminsul.codex.domain.knowledge.KnowledgeSourceType
 import com.irminsul.codex.domain.memory.MemoryCategory
 import com.irminsul.codex.domain.memory.MemoryProvenance
 import com.irminsul.codex.domain.memory.MemoryRecord
@@ -198,6 +203,139 @@ class KnowledgeGraphReferenceResolverTest {
     }
 
     @Test
+    fun resolvesKnowledgeEntityOnlyWhenCanonicalRevisionMatches() = runBlocking {
+        val entity = KnowledgeEntity(
+            id = "knowledge-42",
+            type = KnowledgeEntityType.CONCEPT,
+            name = "Local retrieval architecture",
+            description = "Encrypted graph-backed retrieval",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 200,
+            provenance = KnowledgeProvenance(
+                sourceType = KnowledgeSourceType.USER_CONFIRMED,
+                capturedAtEpochMillis = 100
+            )
+        )
+        val resolver = resolver(
+            FakeMemoryRepository(null),
+            knowledge = FakeKnowledgeRepository(entity)
+        )
+        val reference = com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+            KnowledgeSourceFamily.KNOWLEDGE_GRAPH,
+            entity.id,
+            knowledgeRevision(entity)
+        )
+        val resolved = resolver.resolve(
+            listOf(GraphReferenceCandidate(reference, "entity-source", RetrievalEvidenceState.USER_CONFIRMED)),
+            query(setOf(RetrievalSource.KNOWLEDGE_GRAPH))
+        )
+        val stale = resolver.resolve(
+            listOf(GraphReferenceCandidate(reference.copy(revision = "stale"), "entity-source", RetrievalEvidenceState.USER_CONFIRMED)),
+            query(setOf(RetrievalSource.KNOWLEDGE_GRAPH))
+        )
+
+        assertEquals("knowledge:entity:knowledge-42", resolved.single().id)
+        assertEquals(RetrievalSource.KNOWLEDGE_GRAPH, resolved.single().source)
+        assertTrue(stale.isEmpty())
+    }
+
+    @Test
+    fun resolvesExactCompletedConversationMessageAndPreservesAssistantTrustBoundary() = runBlocking {
+        val userMessage = StoredAssistantMessage(
+            "message-user",
+            StoredAssistantMessageRole.USER,
+            "Use the encrypted local graph",
+            300,
+            StoredAssistantMessageState.COMPLETE
+        )
+        val assistantMessage = StoredAssistantMessage(
+            "message-assistant",
+            StoredAssistantMessageRole.ASSISTANT,
+            "The graph resolves exact source references",
+            400,
+            StoredAssistantMessageState.COMPLETE
+        )
+        val repository = FakeConversationRepository(
+            listOf(
+                StoredAssistantConversationMessage("conversation-1", "Architecture", userMessage),
+                StoredAssistantConversationMessage("conversation-1", "Architecture", assistantMessage)
+            )
+        )
+        val resolver = resolver(
+            FakeMemoryRepository(null),
+            conversations = repository
+        )
+        val userReference = com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+            KnowledgeSourceFamily.CONVERSATIONS,
+            userMessage.id,
+            conversationRevision(userMessage)
+        )
+        val assistantReference = userReference.copy(
+            recordId = assistantMessage.id,
+            revision = conversationRevision(assistantMessage)
+        )
+
+        val user = resolver.resolve(
+            listOf(GraphReferenceCandidate(userReference, "entity-user", RetrievalEvidenceState.USER_CONFIRMED)),
+            query(setOf(RetrievalSource.CONVERSATIONS))
+        )
+        val assistant = resolver.resolve(
+            listOf(GraphReferenceCandidate(assistantReference, "entity-assistant", RetrievalEvidenceState.USER_CONFIRMED)),
+            query(setOf(RetrievalSource.CONVERSATIONS))
+        )
+        val stale = resolver.resolve(
+            listOf(GraphReferenceCandidate(userReference.copy(revision = "stale"), "entity-user", RetrievalEvidenceState.USER_CONFIRMED)),
+            query(setOf(RetrievalSource.CONVERSATIONS))
+        )
+
+        assertEquals("conversation:conversation-1:message:message-user", user.single().id)
+        assertEquals(RetrievalEvidenceState.USER_CONFIRMED, user.single().state)
+        assertEquals(RetrievalEvidenceState.INFERRED, assistant.single().state)
+        assertTrue(stale.isEmpty())
+        assertEquals(listOf(userMessage.id, assistantMessage.id, userMessage.id), repository.lookups)
+    }
+
+    @Test
+    fun resolvesUniqueTaskByExactIdAndCanonicalRevision() = runBlocking {
+        val parent = Project(
+            id = "project-parent",
+            name = "Architecture project",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 200
+        )
+        val task = ProjectTask(
+            id = "task-42",
+            projectId = parent.id,
+            title = "Validate graph links",
+            description = "Check exact source revisions",
+            createdAtEpochMillis = 300,
+            updatedAtEpochMillis = 400
+        )
+        val resolver = resolver(
+            FakeMemoryRepository(null),
+            projects = FakeProjectRepository(null, task, parent)
+        )
+        val reference = com.irminsul.codex.domain.knowledge.KnowledgeSourceReference(
+            KnowledgeSourceFamily.PROJECTS,
+            task.id,
+            taskRevision(task)
+        )
+
+        val resolved = resolver.resolve(
+            listOf(GraphReferenceCandidate(reference, "entity-task", RetrievalEvidenceState.USER_CONFIRMED)),
+            query(setOf(RetrievalSource.PROJECTS))
+        )
+        val stale = resolver.resolve(
+            listOf(GraphReferenceCandidate(reference.copy(revision = "stale"), "entity-task", RetrievalEvidenceState.USER_CONFIRMED)),
+            query(setOf(RetrievalSource.PROJECTS))
+        )
+
+        assertEquals("project-task:task-42", resolved.single().id)
+        assertTrue(resolved.single().excerpt.contains("Check exact source revisions"))
+        assertTrue(stale.isEmpty())
+    }
+
+    @Test
     fun resolvesExactVaultNoteAndRejectsChangedRevision() = runBlocking {
         val vault = FakeVaultRepository()
         val resolver = resolver(FakeMemoryRepository(null), vault)
@@ -248,14 +386,37 @@ class KnowledgeGraphReferenceResolverTest {
         memory: MemoryRepository,
         vault: VaultRepository = EmptyVaultRepository(),
         projects: ProjectRepository = FakeProjectRepository(null, null, null),
-        documents: DocumentRepository = FakeDocumentRepository(null)
+        documents: DocumentRepository = FakeDocumentRepository(null),
+        knowledge: KnowledgeGraphRepository = EmptyKnowledgeRepository(),
+        conversations: AssistantConversationRepository = EmptyConversationRepository()
     ) = KnowledgeGraphReferenceResolver(
         memoryRepository = memory,
-        knowledgeRepository = EmptyKnowledgeRepository(),
+        knowledgeRepository = knowledge,
         projectRepository = projects,
         documentRepository = documents,
-        conversationRepository = EmptyConversationRepository(),
+        conversationRepository = conversations,
         vaultRepository = vault
+    )
+
+    private fun taskRevision(task: ProjectTask): String = fingerprint(
+        listOf(
+            task.id, task.projectId, task.parentTaskId, task.title, task.description,
+            task.status.name, task.priority.name, task.dueAtEpochMillis,
+            task.completedAtEpochMillis, task.createdAtEpochMillis, task.updatedAtEpochMillis
+        )
+    )
+
+    private fun knowledgeRevision(entity: KnowledgeEntity): String = fingerprint(
+        listOf(
+            entity.id, entity.type.name, entity.name, entity.description,
+            entity.createdAtEpochMillis, entity.updatedAtEpochMillis,
+            entity.provenance.sourceType.name, entity.provenance.sourceId,
+            entity.provenance.capturedAtEpochMillis, entity.provenance.confidence
+        )
+    )
+
+    private fun conversationRevision(message: StoredAssistantMessage): String = fingerprint(
+        listOf(message.id, message.role.name, message.text, message.createdAtEpochMillis, message.state.name)
     )
 
     private fun documentRevision(document: DocumentRecord): String {
@@ -307,6 +468,12 @@ class KnowledgeGraphReferenceResolverTest {
             recordedAtEpochMillis: Long,
             provenance: MemoryProvenance
         ): MemoryRecord = error("Not used")
+    }
+
+    private class FakeKnowledgeRepository(
+        private val entity: KnowledgeEntity
+    ) : KnowledgeGraphRepository by EmptyKnowledgeRepository() {
+        override suspend fun getEntity(id: String): KnowledgeEntity? = entity.takeIf { it.id == id }
     }
 
     private class EmptyKnowledgeRepository : KnowledgeGraphRepository {
@@ -365,6 +532,30 @@ class KnowledgeGraphReferenceResolverTest {
             userMessageState: StoredAssistantMessageState, finishedAtEpochMillis: Long
         ): StoredAssistantConversationDetail = error("Not used")
         override suspend fun list() = emptyList<StoredAssistantConversation>()
+        override suspend fun get(conversationId: String): StoredAssistantConversationDetail? = null
+        override suspend fun delete(conversationId: String) = Unit
+    }
+
+    private class FakeConversationRepository(
+        private val messages: List<StoredAssistantConversationMessage>
+    ) : AssistantConversationRepository {
+        val lookups = mutableListOf<String>()
+        override suspend fun create(title: String, createdAtEpochMillis: Long) = error("Not used")
+        override suspend fun append(conversationId: String, message: StoredAssistantMessage) = error("Not used")
+        override suspend fun updateMessageState(
+            conversationId: String, messageId: String,
+            state: StoredAssistantMessageState, updatedAtEpochMillis: Long
+        ) = error("Not used")
+        override suspend fun finishTurn(
+            conversationId: String, userMessageId: String,
+            terminalMessages: List<StoredAssistantMessage>,
+            userMessageState: StoredAssistantMessageState, finishedAtEpochMillis: Long
+        ) = error("Not used")
+        override suspend fun list() = emptyList<StoredAssistantConversation>()
+        override suspend fun findMessage(messageId: String): StoredAssistantConversationMessage? {
+            lookups += messageId
+            return messages.firstOrNull { it.message.id == messageId }
+        }
         override suspend fun get(conversationId: String): StoredAssistantConversationDetail? = null
         override suspend fun delete(conversationId: String) = Unit
     }

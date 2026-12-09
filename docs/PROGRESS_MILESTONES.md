@@ -696,7 +696,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 26 — Exact, consent-scoped graph reference resolution
 
-**Status:** Implemented in the current PR. Exact-head Android build, lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL pending.
+**Status:** Complete. PR #81 squash-merged to `main` as `5c60e71d83288b64021557344278199fae5d94f5`. Exact-head Android build, lint, unit/instrumentation tests, APK packaging/signature verification, and all CodeQL analyses passed.
 
 **Delivered scope:**
 - Resolve graph references against the canonical memory, knowledge, project/task, document, conversation, and vault repositories.
@@ -725,3 +725,20 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Test exact conversation lookup and vault byte limits.
 - Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
 - Do not claim physical-device acceptance from CI.
+
+
+## Milestone 27 — Graph-reference resolution contract coverage
+
+**Status:** In progress. Adds missing canonical-revision tests for knowledge entities and completed conversation messages.
+
+**Batch scope:**
+- Verify exact graph-reference resolution for every supported target family: memory, knowledge, projects/tasks, imported documents, conversations, and the selected Markdown vault.
+- Verify canonical revision matches and stale-reference rejection.
+- Preserve the conversation trust boundary: completed user messages remain user-confirmed; assistant-generated messages remain inferred.
+- Keep exact-ID lookup, source consent, source-native provenance, and target-source classification intact.
+- Keep synthetic fixtures private-data-free. Do not introduce a production index or ranking weights.
+
+**Acceptance:**
+- Run the full Android build, lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
+- Confirm that every source family has a focused resolver test and that stale revisions return no target content.
+- Do not claim physical-device or real-vault performance from synthetic tests.
