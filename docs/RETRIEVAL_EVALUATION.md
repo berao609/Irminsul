@@ -9,8 +9,8 @@ This document defines a repeatable evaluation baseline for local retrieval. It p
 The test suite evaluates the shared lexical text matcher against a small synthetic corpus. The fixture covers six direct lexical queries and two paraphrased queries.
 
 The paraphrased cases are deliberate negative controls:
-- "vehicle purchase" targets a note that uses "automobile acquisition".
-- "meeting reschedule" targets a note that uses "move appointment".
+- "transport procurement" targets a note that uses "automobile acquisition".
+- "schedule adjustment" targets a note that uses "move appointment".
 
 The lexical matcher is expected to miss these cases. The benchmark records this limitation. It does not change production retrieval behavior.
 
