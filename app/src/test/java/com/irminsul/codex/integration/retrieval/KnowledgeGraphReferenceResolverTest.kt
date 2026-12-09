@@ -28,6 +28,7 @@ import com.irminsul.codex.domain.model.StructuredData
 import com.irminsul.codex.domain.project.Project
 import com.irminsul.codex.domain.project.ProjectRepository
 import com.irminsul.codex.domain.project.ProjectTask
+import com.irminsul.codex.domain.retrieval.DefaultRetrievalService
 import com.irminsul.codex.domain.retrieval.RetrievalQuery
 import com.irminsul.codex.domain.retrieval.RetrievalEvidenceState
 import com.irminsul.codex.domain.retrieval.RetrievalSource
@@ -458,6 +459,104 @@ class KnowledgeGraphReferenceResolverTest {
         assertTrue(stale.isEmpty())
         assertTrue(wrongRoot.isEmpty())
         assertEquals(2, vault.reads)
+    }
+
+    @Test
+    fun endToEndGraphRetrievalResolvesOnlyAuthorizedCurrentTargetsAndPreservesTrust() = runBlocking {
+        val memory = MemoryRecord(
+            id = "memory-current",
+            category = MemoryCategory.KNOWLEDGE,
+            content = "Current encrypted graph target content.",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 200,
+            provenance = MemoryProvenance(
+                sourceType = MemorySourceType.USER_PROVIDED,
+                capturedAtEpochMillis = 100
+            ),
+            status = MemoryStatus.ACCEPTED
+        )
+        val memoryRepository = FakeMemoryRepository(memory)
+        val references = listOf(
+            KnowledgeSourceReference(KnowledgeSourceFamily.MEMORY, "memory-current", "1"),
+            KnowledgeSourceReference(KnowledgeSourceFamily.MEMORY, "memory-current", "stale-revision"),
+            KnowledgeSourceReference(KnowledgeSourceFamily.MEMORY, "memory-deleted", "1")
+        )
+        val graphEntity = KnowledgeEntity(
+            id = "graph-seed",
+            type = com.irminsul.codex.domain.knowledge.KnowledgeEntityType.CONCEPT,
+            name = "Encrypted graph architecture",
+            description = "A synthetic graph seed for end-to-end retrieval.",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 200,
+            provenance = KnowledgeProvenance(
+                sourceType = KnowledgeSourceType.USER_CONFIRMED,
+                capturedAtEpochMillis = 100
+            ),
+            sourceReferences = references
+        )
+        val graphRepository = object : KnowledgeGraphRepository by EmptyKnowledgeRepository() {
+            override suspend fun recentEntities(limit: Int) = listOf(graphEntity).take(limit)
+        }
+        val resolver = resolver(memoryRepository)
+        val graphProvider = KnowledgeGraphRetrievalProvider(graphRepository, resolver)
+        val service = DefaultRetrievalService(
+            listOf(graphProvider, MemoryRetrievalProvider(memoryRepository))
+        )
+        val authorizedSources = setOf(RetrievalSource.KNOWLEDGE_GRAPH, RetrievalSource.MEMORY)
+
+        val response = service.retrieve(
+            RetrievalQuery(
+                text = "encrypted graph",
+                allowedSources = authorizedSources,
+                limit = 10,
+                perSourceLimit = 5
+            )
+        )
+
+        val linkedTarget = response.evidence.single { it.id == "memory:memory-current" }
+        assertEquals(RetrievalSource.MEMORY, linkedTarget.source)
+        assertEquals(RetrievalEvidenceState.ACCEPTED, linkedTarget.state)
+        assertTrue(linkedTarget.provenance.contains("linked from knowledge entity graph-seed"))
+        assertTrue(linkedTarget.provenance.contains("graph link USER_CONFIRMED"))
+        assertFalse(response.evidence.any { it.id.contains("memory-deleted") })
+        assertEquals(
+            listOf(RetrievalSource.KNOWLEDGE_GRAPH, RetrievalSource.MEMORY),
+            response.sourceOutcomes.map { it.source }
+        )
+
+        val graphOnly = service.retrieve(
+            RetrievalQuery(
+                text = "encrypted graph",
+                allowedSources = setOf(RetrievalSource.KNOWLEDGE_GRAPH),
+                limit = 10,
+                perSourceLimit = 5
+            )
+        )
+        assertFalse(graphOnly.evidence.any { it.source == RetrievalSource.MEMORY })
+
+        val inferredEntity = graphEntity.copy(
+            provenance = graphEntity.provenance.copy(sourceType = KnowledgeSourceType.AI_INFERENCE)
+        )
+        val inferredRepository = object : KnowledgeGraphRepository by EmptyKnowledgeRepository() {
+            override suspend fun recentEntities(limit: Int) = listOf(inferredEntity).take(limit)
+        }
+        val inferredResponse = DefaultRetrievalService(
+            listOf(
+                KnowledgeGraphRetrievalProvider(inferredRepository, resolver),
+                MemoryRetrievalProvider(memoryRepository)
+            )
+        ).retrieve(
+            RetrievalQuery(
+                text = "encrypted graph",
+                allowedSources = authorizedSources,
+                includeUnverified = true,
+                limit = 10,
+                perSourceLimit = 5
+            )
+        )
+        val inferredTarget = inferredResponse.evidence.single { it.id == "memory:memory-current" }
+        assertEquals(RetrievalEvidenceState.INFERRED, inferredTarget.state)
+        assertTrue(inferredTarget.provenance.contains("graph link INFERRED"))
     }
 
     private fun resolver(
