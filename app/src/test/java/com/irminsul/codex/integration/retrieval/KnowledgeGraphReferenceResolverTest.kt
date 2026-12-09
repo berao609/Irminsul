@@ -12,6 +12,7 @@ import com.irminsul.codex.domain.document.DocumentRecord
 import com.irminsul.codex.domain.document.DocumentRepository
 import com.irminsul.codex.domain.document.DocumentSearchResult
 import com.irminsul.codex.domain.knowledge.KnowledgeEntity
+import com.irminsul.codex.domain.retrieval.RetrievalEvidence
 import com.irminsul.codex.domain.retrieval.RetrievalProvider
 import com.irminsul.codex.domain.knowledge.KnowledgeSourceReference
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipType
