@@ -13,6 +13,7 @@ import com.irminsul.codex.domain.document.DocumentRepository
 import com.irminsul.codex.domain.document.DocumentSearchResult
 import com.irminsul.codex.domain.knowledge.KnowledgeEntity
 import com.irminsul.codex.domain.retrieval.RetrievalEvidence
+import com.irminsul.codex.domain.retrieval.RetrievalMethod
 import com.irminsul.codex.domain.retrieval.RetrievalProvider
 import com.irminsul.codex.domain.knowledge.KnowledgeSourceReference
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipType
@@ -43,6 +44,7 @@ import com.irminsul.codex.domain.vault.VaultLocation
 import com.irminsul.codex.domain.vault.VaultNote
 import com.irminsul.codex.domain.vault.VaultRepository
 import com.irminsul.codex.domain.vault.VaultContentRevision
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -761,8 +763,6 @@ class KnowledgeGraphReferenceResolverTest {
             RetrievalSource.VAULT to "vault:${VaultContentRevision.from("vault-note-1".toByteArray(Charsets.UTF_8))}"
         )
 
-        println("SIX_SOURCE_EVIDENCE ${response.evidence.map { it.id to (it.source to it.provenance) }}")
-        println("SIX_SOURCE_OUTCOMES ${response.sourceOutcomes}")
         expectedTargets.forEach { (source, evidenceId) ->
             val target = response.evidence.single { it.id == evidenceId }
             assertEquals(source, target.source)
@@ -776,6 +776,130 @@ class KnowledgeGraphReferenceResolverTest {
                 .filter { it.state == com.irminsul.codex.domain.retrieval.RetrievalSourceState.SEARCHED }
                 .map { it.source }
                 .toSet()
+        )
+    }
+
+    @Test
+    fun integrityFailureDuringGraphResolutionIsVisibleAndDoesNotSuppressOtherSources() = runBlocking {
+        val seed = KnowledgeEntity(
+            id = "integrity-seed",
+            type = KnowledgeEntityType.CONCEPT,
+            name = "Integrity graph seed",
+            description = "Synthetic integrity test.",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 200,
+            provenance = KnowledgeProvenance(
+                sourceType = KnowledgeSourceType.USER_CONFIRMED,
+                capturedAtEpochMillis = 100
+            ),
+            sourceReferences = listOf(
+                KnowledgeSourceReference(KnowledgeSourceFamily.MEMORY, "memory-integrity", "1")
+            )
+        )
+        val graphRepository = object : KnowledgeGraphRepository by EmptyKnowledgeRepository() {
+            override suspend fun recentEntities(limit: Int) = listOf(seed).take(limit)
+        }
+        val memoryRepository = object : MemoryRepository by FakeMemoryRepository(null) {
+            override suspend fun get(id: String): MemoryRecord? =
+                throw SecurityException("private integrity detail")
+        }
+        val projectEvidence = RetrievalEvidence(
+            id = "project:independent",
+            source = RetrievalSource.PROJECTS,
+            sourceRecordId = "independent",
+            title = "Independent project",
+            excerpt = "This source remains available.",
+            method = RetrievalMethod.STRUCTURED,
+            score = 0.9f,
+            state = RetrievalEvidenceState.USER_CONFIRMED,
+            provenance = "Synthetic independent source"
+        )
+        val emptyMemoryProvider = object : RetrievalProvider {
+            override val source = RetrievalSource.MEMORY
+            override suspend fun retrieve(query: RetrievalQuery): List<RetrievalEvidence> = emptyList()
+        }
+        val projectProvider = object : RetrievalProvider {
+            override val source = RetrievalSource.PROJECTS
+            override suspend fun retrieve(query: RetrievalQuery) = listOf(projectEvidence)
+        }
+        val service = DefaultRetrievalService(
+            listOf(
+                emptyMemoryProvider,
+                KnowledgeGraphRetrievalProvider(
+                    graphRepository,
+                    resolver(memoryRepository, knowledge = graphRepository)
+                ),
+                projectProvider
+            )
+        )
+
+        val response = service.retrieve(
+            RetrievalQuery(
+                text = "integrity graph",
+                allowedSources = setOf(
+                    RetrievalSource.MEMORY,
+                    RetrievalSource.KNOWLEDGE_GRAPH,
+                    RetrievalSource.PROJECTS
+                )
+            )
+        )
+        val graphOutcome = response.sourceOutcomes.single {
+            it.source == RetrievalSource.KNOWLEDGE_GRAPH
+        }
+
+        assertEquals(
+            com.irminsul.codex.domain.retrieval.RetrievalSourceState.FAILED,
+            graphOutcome.state
+        )
+        assertEquals("This source could not be searched.", graphOutcome.message)
+        assertFalse(graphOutcome.message.orEmpty().contains("private integrity detail"))
+        assertTrue(response.evidence.any { it.id == projectEvidence.id })
+        assertFalse(response.evidence.any { it.source == RetrievalSource.MEMORY })
+    }
+
+    @Test(expected = CancellationException::class)
+    fun cancellationDuringGraphResolutionPropagatesThroughSharedRetrieval() = runBlocking {
+        val seed = KnowledgeEntity(
+            id = "cancel-seed",
+            type = KnowledgeEntityType.CONCEPT,
+            name = "Cancellation graph seed",
+            description = "Synthetic cancellation test.",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 200,
+            provenance = KnowledgeProvenance(
+                sourceType = KnowledgeSourceType.USER_CONFIRMED,
+                capturedAtEpochMillis = 100
+            ),
+            sourceReferences = listOf(
+                KnowledgeSourceReference(KnowledgeSourceFamily.MEMORY, "memory-cancel", "1")
+            )
+        )
+        val graphRepository = object : KnowledgeGraphRepository by EmptyKnowledgeRepository() {
+            override suspend fun recentEntities(limit: Int) = listOf(seed).take(limit)
+        }
+        val memoryRepository = object : MemoryRepository by FakeMemoryRepository(null) {
+            override suspend fun get(id: String): MemoryRecord? =
+                throw CancellationException("cancel graph resolution")
+        }
+        val emptyMemoryProvider = object : RetrievalProvider {
+            override val source = RetrievalSource.MEMORY
+            override suspend fun retrieve(query: RetrievalQuery): List<RetrievalEvidence> = emptyList()
+        }
+        val service = DefaultRetrievalService(
+            listOf(
+                emptyMemoryProvider,
+                KnowledgeGraphRetrievalProvider(
+                    graphRepository,
+                    resolver(memoryRepository, knowledge = graphRepository)
+                )
+            )
+        )
+
+        service.retrieve(
+            RetrievalQuery(
+                text = "cancellation graph",
+                allowedSources = setOf(RetrievalSource.MEMORY, RetrievalSource.KNOWLEDGE_GRAPH)
+            )
         )
     }
 
