@@ -561,11 +561,11 @@ class KnowledgeGraphReferenceResolverTest {
         val inferredRepository = object : KnowledgeGraphRepository by EmptyKnowledgeRepository() {
             override suspend fun recentEntities(limit: Int) = listOf(inferredEntity).take(limit)
         }
+        // Isolate graph-linked evidence here. A native memory result with the
+        // same ID correctly takes precedence during shared ranking and would
+        // mask the trust state being asserted for the graph-resolved candidate.
         val inferredResponse = DefaultRetrievalService(
-            listOf(
-                KnowledgeGraphRetrievalProvider(inferredRepository, resolver),
-                MemoryRetrievalProvider(memoryRepository)
-            )
+            listOf(KnowledgeGraphRetrievalProvider(inferredRepository, resolver))
         ).retrieve(
             RetrievalQuery(
                 text = "encrypted graph",
