@@ -50,4 +50,34 @@ class VaultLinkResolverTest {
         val docs = mapOf("a" to VaultMarkdownParser.parse("[[../target]]", "source.md"))
         assertEquals(target, VaultLinkResolver.build(listOf(source, target), docs, source).links.single().target)
     }
+
+    @Test fun graphContainsOnlyUniquelyResolvedLinks() {
+        val source = file("a", "source.md")
+        val target = file("b", "target.md")
+        val docs = mapOf(
+            "a" to VaultMarkdownParser.parse("[[target]] [[absent]]", "source.md"),
+            "b" to VaultMarkdownParser.parse("# Target", "target.md")
+        )
+        val graph = VaultLinkResolver.buildGraph(listOf(source, target), docs)
+        assertEquals(2, graph.nodes.size)
+        assertEquals(1, graph.edges.size)
+        assertEquals(1, graph.unresolvedLinkCount)
+    }
+
+    @Test fun graphCountsAmbiguousTargetsAndSkippedNotes() {
+        val source = file("a", "index.md")
+        val one = file("b", "one/Overview.md")
+        val two = file("c", "two/Overview.md")
+        val skipped = file("d", "skipped.md")
+        val docs = mapOf(
+            "a" to VaultMarkdownParser.parse("[[Overview]]", "index.md"),
+            "b" to VaultMarkdownParser.parse("# One", "Overview.md"),
+            "c" to VaultMarkdownParser.parse("# Two", "Overview.md")
+        )
+        val graph = VaultLinkResolver.buildGraph(listOf(source, one, two, skipped), docs)
+        assertEquals(3, graph.indexedNoteCount)
+        assertEquals(1, graph.unresolvedLinkCount)
+        assertEquals(1, graph.skippedNoteCount)
+        assertTrue(graph.edges.isEmpty())
+    }
 }

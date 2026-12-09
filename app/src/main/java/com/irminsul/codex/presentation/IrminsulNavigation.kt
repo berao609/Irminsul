@@ -18,8 +18,8 @@ internal enum class IrminsulDestination(
 }
 
 internal enum class LibrarySection(val label: String) {
+    VAULT("Vault"),
     MEMORY("Memory"),
     KNOWLEDGE("Knowledge"),
-    DOCUMENTS("Documents"),
-    VAULT("Vault")
+    DOCUMENTS("Documents")
 }
