@@ -12,6 +12,10 @@ import com.irminsul.codex.domain.document.DocumentRecord
 import com.irminsul.codex.domain.document.DocumentRepository
 import com.irminsul.codex.domain.document.DocumentSearchResult
 import com.irminsul.codex.domain.knowledge.KnowledgeEntity
+import com.irminsul.codex.domain.retrieval.RetrievalProvider
+import com.irminsul.codex.domain.knowledge.KnowledgeSourceReference
+import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipType
+import com.irminsul.codex.domain.knowledge.KnowledgeRelationshipStatus
 import com.irminsul.codex.domain.knowledge.KnowledgeEntityType
 import com.irminsul.codex.domain.knowledge.KnowledgeProvenance
 import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
@@ -580,6 +584,196 @@ class KnowledgeGraphReferenceResolverTest {
         val inferredTarget = inferredResponse.evidence.single { it.id == "memory:memory-current" }
         assertEquals("Inferred graph trust must constrain the resolved target", RetrievalEvidenceState.INFERRED, inferredTarget.state)
         assertTrue("Resolved target provenance must identify inferred graph trust", inferredTarget.provenance.contains("graph link INFERRED"))
+    }
+
+    @Test
+    fun resolvesAllSixTargetFamiliesThroughGraphExpansionAndSharedRanking() = runBlocking {
+        val memory = MemoryRecord(
+            id = "memory-target",
+            category = MemoryCategory.KNOWLEDGE,
+            content = "Canonical memory target content.",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 200,
+            provenance = MemoryProvenance(
+                sourceType = MemorySourceType.USER_PROVIDED,
+                capturedAtEpochMillis = 100
+            ),
+            status = MemoryStatus.ACCEPTED
+        )
+        val knowledgeTarget = KnowledgeEntity(
+            id = "knowledge-target",
+            type = KnowledgeEntityType.CONCEPT,
+            name = "Canonical knowledge target",
+            description = "Canonical knowledge target content.",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 200,
+            provenance = KnowledgeProvenance(
+                sourceType = KnowledgeSourceType.USER_CONFIRMED,
+                capturedAtEpochMillis = 100
+            )
+        )
+        val project = Project(
+            id = "project-target",
+            name = "Canonical project target",
+            description = "Canonical project target content.",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 200
+        )
+        val document = DocumentRecord(
+            id = "document-target",
+            title = "Canonical document target",
+            mediaType = "text/plain",
+            sourceUri = "content://documents/target",
+            importedAtEpochMillis = 100,
+            originalByteCount = 40,
+            passages = listOf(DocumentPassage(0, "Canonical imported document target content."))
+        )
+        val userMessage = StoredAssistantMessage(
+            id = "message-target",
+            role = StoredAssistantMessageRole.USER,
+            text = "Canonical conversation target content.",
+            createdAtEpochMillis = 100,
+            state = StoredAssistantMessageState.COMPLETE
+        )
+        val conversationMessage = StoredAssistantConversationMessage(
+            "conversation-target",
+            "Synthetic conversation",
+            userMessage
+        )
+        val vault = FakeVaultRepository()
+        val vaultScope = VaultContentRevision.from("content://tree/root".toByteArray(Charsets.UTF_8))
+
+        val references = listOf(
+            KnowledgeSourceReference(KnowledgeSourceFamily.MEMORY, memory.id, "1"),
+            KnowledgeSourceReference(
+                KnowledgeSourceFamily.KNOWLEDGE_GRAPH,
+                knowledgeTarget.id,
+                knowledgeRevision(knowledgeTarget)
+            ),
+            KnowledgeSourceReference(
+                KnowledgeSourceFamily.PROJECTS,
+                project.id,
+                projectRevision(project)
+            ),
+            KnowledgeSourceReference(
+                KnowledgeSourceFamily.DOCUMENTS,
+                document.id,
+                documentRevision(document)
+            ),
+            KnowledgeSourceReference(
+                KnowledgeSourceFamily.CONVERSATIONS,
+                userMessage.id,
+                conversationRevision(userMessage)
+            ),
+            KnowledgeSourceReference(
+                KnowledgeSourceFamily.VAULT,
+                "vault-note-1",
+                "revision-1",
+                vaultScope
+            )
+        )
+        val seed = KnowledgeEntity(
+            id = "graph-seed",
+            type = KnowledgeEntityType.CONCEPT,
+            name = "Cross-source graph seed",
+            description = "Synthetic seed for retrieval evaluation.",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 200,
+            provenance = KnowledgeProvenance(
+                sourceType = KnowledgeSourceType.USER_CONFIRMED,
+                capturedAtEpochMillis = 100
+            )
+        )
+        val expanded = KnowledgeEntity(
+            id = "graph-expanded",
+            type = KnowledgeEntityType.CONCEPT,
+            name = "Related context",
+            description = "Related target references.",
+            createdAtEpochMillis = 100,
+            updatedAtEpochMillis = 200,
+            provenance = KnowledgeProvenance(
+                sourceType = KnowledgeSourceType.USER_CONFIRMED,
+                capturedAtEpochMillis = 100
+            ),
+            sourceReferences = references
+        )
+        val relationship = KnowledgeRelationship(
+            id = "graph-edge",
+            fromEntityId = seed.id,
+            toEntityId = expanded.id,
+            type = KnowledgeRelationshipType.RELATED_TO,
+            status = KnowledgeRelationshipStatus.ACTIVE,
+            provenance = KnowledgeProvenance(
+                sourceType = KnowledgeSourceType.USER_CONFIRMED,
+                capturedAtEpochMillis = 100
+            ),
+            recordedAtEpochMillis = 200,
+            validFromEpochMillis = 100
+        )
+        val graphEntities = listOf(seed, expanded, knowledgeTarget)
+        val graphRepository = object : KnowledgeGraphRepository by EmptyKnowledgeRepository() {
+            override suspend fun recentEntities(limit: Int) = graphEntities.take(limit)
+            override suspend fun getEntity(id: String) = graphEntities.firstOrNull { it.id == id }
+            override suspend fun recentRelationships(limit: Int) = listOf(relationship).take(limit)
+        }
+        val memoryRepository = FakeMemoryRepository(memory)
+        val resolver = resolver(
+            memory = memoryRepository,
+            vault = vault,
+            projects = FakeProjectRepository(project, null, null),
+            documents = FakeDocumentRepository(document),
+            knowledge = graphRepository,
+            conversations = FakeConversationRepository(listOf(conversationMessage))
+        )
+        val authorizedSources = setOf(
+            RetrievalSource.MEMORY,
+            RetrievalSource.KNOWLEDGE_GRAPH,
+            RetrievalSource.PROJECTS,
+            RetrievalSource.DOCUMENTS,
+            RetrievalSource.CONVERSATIONS,
+            RetrievalSource.VAULT
+        )
+        val emptyNativeProviders = (authorizedSources - RetrievalSource.KNOWLEDGE_GRAPH).map { source ->
+            object : RetrievalProvider {
+                override val source = source
+                override suspend fun retrieve(query: RetrievalQuery): List<RetrievalEvidence> = emptyList()
+            }
+        }
+        val service = DefaultRetrievalService(
+            listOf(KnowledgeGraphRetrievalProvider(graphRepository, resolver)) + emptyNativeProviders
+        )
+
+        val response = service.retrieve(
+            RetrievalQuery(
+                text = "cross-source graph",
+                allowedSources = authorizedSources,
+                limit = 30,
+                perSourceLimit = 5
+            )
+        )
+        val expectedTargets = mapOf(
+            RetrievalSource.MEMORY to "memory:memory-target",
+            RetrievalSource.KNOWLEDGE_GRAPH to "knowledge:entity:knowledge-target",
+            RetrievalSource.PROJECTS to "project:project-target",
+            RetrievalSource.DOCUMENTS to "document:document-target:passage:0",
+            RetrievalSource.CONVERSATIONS to "conversation:conversation-target:message:message-target",
+            RetrievalSource.VAULT to "vault:${VaultContentRevision.from("vault-note-1".toByteArray(Charsets.UTF_8))}"
+        )
+
+        expectedTargets.forEach { (source, evidenceId) ->
+            val target = response.evidence.single { it.id == evidenceId }
+            assertEquals(source, target.source)
+            assertTrue(target.provenance.contains("linked from knowledge entity graph-expanded"))
+        }
+        assertTrue(response.evidence.any { it.id == "knowledge:relationship:graph-edge" })
+        assertTrue(response.evidence.any { it.id == "knowledge:entity:graph-expanded" })
+        assertEquals(
+            authorizedSources,
+            response.sourceOutcomes
+                .filter { it.state == com.irminsul.codex.domain.retrieval.RetrievalSourceState.SEARCHED }
+                .map { it.source }
+                .toSet()
+        )
     }
 
     private fun resolver(
