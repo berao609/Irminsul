@@ -314,8 +314,9 @@ private fun HomeGraphCanvas(
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                 }
 
-                graph.nodes.forEach { file ->
-                    val projectedNode = projected[file.documentId] ?: return@forEach
+                val labelStride = ((graph.nodes.size + 17) / 18).coerceAtLeast(1)
+                graph.nodes.forEachIndexed { index, file ->
+                    val projectedNode = projected[file.documentId] ?: return@forEachIndexed
                     val point = projectedNode.position
                     val depth = projectedNode.depth
                     val dotRadius = (2.0f + depth * 0.8f).dp.toPx()
@@ -331,13 +332,15 @@ private fun HomeGraphCanvas(
                         radius = dotRadius,
                         center = point
                     )
-                    drawIntoCanvas { canvas ->
-                        canvas.nativeCanvas.drawText(
-                            file.displayName.removeSuffix(".md").take(18),
-                            point.x + 5.dp.toPx(),
-                            point.y + 3.dp.toPx(),
-                            labelPaint.apply { alpha = (80 + depth * 175).toInt() }
-                        )
+                    if (index % labelStride == 0) {
+                        drawIntoCanvas { canvas ->
+                            canvas.nativeCanvas.drawText(
+                                file.displayName.removeSuffix(".md").take(18),
+                                point.x + 5.dp.toPx(),
+                                point.y + 3.dp.toPx(),
+                                labelPaint.apply { alpha = (80 + depth * 175).toInt() }
+                            )
+                        }
                     }
                 }
             }
