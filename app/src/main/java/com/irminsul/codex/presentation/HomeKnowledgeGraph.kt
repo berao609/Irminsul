@@ -125,7 +125,7 @@ internal fun HomeKnowledgeGraph(viewModel: VaultViewModel) {
                             modifier = Modifier.fillMaxWidth().height(300.dp)
                         )
                     } else {
-                        HomeAdjacencyMatrix(graph = graph, onOpenNode = viewModel::openNote)
+                        HomeLinearMatrix(graph = graph, onOpenNode = viewModel::openNote)
                     }
                     Text(
                         "${graph.nodes.size} notes · ${graph.edges.count { it.target != null }} resolved links · " +
@@ -296,8 +296,7 @@ private fun HomeGraphCanvas(
                 // A stationary single-finger tap selects a node. A drag or pinch is a camera gesture.
                 if (!movedBeyondTapSlop && !wasPinching && graph.nodes.isNotEmpty()) {
                     val center = Offset(size.width / 2f, size.height / 2f)
-                    val zoomNow = currentZoom.value
-                    val graphTap = Offset(
+                    val zoomNow = currentZoom.value                    val graphTap = Offset(
                         center.x + (down.position.x - center.x) / zoomNow,
                         center.y + (down.position.y - center.y) / zoomNow
                     )
