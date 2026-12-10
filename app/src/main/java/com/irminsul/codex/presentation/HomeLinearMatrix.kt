@@ -10,6 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -119,7 +120,7 @@ internal fun HomeLinearMatrix(
     ) {
         Canvas(
             Modifier.width(contentWidth.dp).height(contentHeight.dp).pointerInput(layout) {
-                androidx.compose.foundation.gestures.detectTapGestures { tap ->
+                detectTapGestures { tap ->
                     val hit = matrixNodePositions(layout, size.width.toFloat(), size.height.toFloat())
                         .entries.minByOrNull { (_, point) -> (point - tap).getDistance() }
                     if (hit != null && (hit.value - tap).getDistance() <= 30.dp.toPx()) {
@@ -276,11 +277,9 @@ private fun matrixNodePositions(
     height: Float
 ): Map<String, Offset> {
     val columnWidth = 148.dp.value
-    val top = 56.dp.value
     val rowGap = 68.dp.value
     val densityScale = width / ((layout.columns.size * 164 + 56).coerceAtLeast(220))
     val xStep = columnWidth * densityScale
-    val topPx = top * densityScale
     val rowGapPx = rowGap * densityScale
     val centerY = height / 2f
     return buildMap {
