@@ -10,7 +10,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,20 +31,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Typeface
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,6 +50,7 @@ import com.irminsul.codex.domain.vault.VaultAdjacencyMatrix
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 import kotlin.math.PI
+import kotlin.math.sqrt
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -139,28 +136,53 @@ internal fun HomeKnowledgeGraph(viewModel: VaultViewModel) {
     }
 }
 
-private data class RotatingGraphPoint(val position: Offset, val depth: Float)
+private data class SpatialGraphPoint(
+    val position: Offset,
+    val depth: Float
+)
 
 /**
- * Places every note on one orbital path around the stationary core.
- * The graph rotates as one system; individual satellites keep their relative spacing.
+ * Distributes notes through a 3D volume using a deterministic Fibonacci sphere.
+ * The whole cloud rotates in world space around the origin; perspective projection
+ * makes front and rear satellites visibly occupy different depths.
  */
-private fun rotatingGraphPoints(
+private fun spatialGraphPoints(
     graph: VaultGraphIndex,
     width: Float,
     height: Float,
     rotation: Float
-): Map<String, RotatingGraphPoint> {
+): Map<String, SpatialGraphPoint> {
     val center = Offset(width / 2f, height / 2f)
-    val orbitRadius = minOf(width, height) * 0.42f
+    val radius = minOf(width, height) * 0.39f
+    val cameraDistance = radius * 3.2f
     val count = graph.nodes.size.coerceAtLeast(1)
+    val goldenAngle = PI.toFloat() * (3f - sqrt(5f))
+
     return graph.nodes.mapIndexed { index, file ->
-        val angle = (2f * PI.toFloat() * index / count) + rotation
-        val depth = ((sin(angle) + 1f) * 0.5f).coerceIn(0f, 1f)
-        val perspective = 0.88f + depth * 0.16f
-        val x = cos(angle) * orbitRadius * perspective
-        val y = sin(angle) * orbitRadius * 0.58f * perspective
-        file.documentId to RotatingGraphPoint(Offset(center.x + x, center.y + y), depth)
+        val y0 = 1f - 2f * (index + 0.5f) / count
+        val ringRadius = sqrt((1f - y0 * y0).coerceAtLeast(0f))
+        val theta = goldenAngle * index
+        val x0 = cos(theta) * ringRadius
+        val z0 = sin(theta) * ringRadius
+
+        // Rotate the 3D cloud around two axes. This is a world transform,
+        // not a screen-space drag or a circular 2D orbit.
+        val yaw = rotation
+        val pitch = rotation * 0.37f + 0.22f
+        val x1 = x0 * cos(yaw) + z0 * sin(yaw)
+        val z1 = -x0 * sin(yaw) + z0 * cos(yaw)
+        val y1 = y0 * cos(pitch) - z1 * sin(pitch)
+        val z2 = y0 * sin(pitch) + z1 * cos(pitch)
+
+        val perspective = cameraDistance / (cameraDistance - z2 * radius)
+        val depth = ((z2 + 1f) * 0.5f).coerceIn(0f, 1f)
+        file.documentId to SpatialGraphPoint(
+            position = Offset(
+                center.x + x1 * radius * perspective,
+                center.y + y1 * radius * perspective
+            ),
+            depth = depth
+        )
     }.toMap()
 }
 
@@ -170,12 +192,10 @@ private fun HomeGraphCanvas(
     onOpenNode: (VaultFile) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var zoom by remember(graph) { mutableStateOf(1f) }
-    var pan by remember(graph) { mutableStateOf(Offset.Zero) }
     val dotColor = Color(0xFF35E58A)
     val edgeColor = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurface.toArgb()
-    val dataPulse by rememberInfiniteTransition(label = "orbital-data-pulse").animateFloat(
+    val dataPulse by rememberInfiniteTransition(label = "spatial-data-transfer").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -184,167 +204,152 @@ private fun HomeGraphCanvas(
         ),
         label = "data-packet-progress"
     )
-    val rotation by rememberInfiniteTransition(label = "whole-graph-rotation").animateFloat(
+    val rotation by rememberInfiniteTransition(label = "3d-spatial-rotation").animateFloat(
         initialValue = 0f,
         targetValue = (2f * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 42_000, easing = LinearEasing),
+            animation = tween(durationMillis = 54_000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "graph-rotation"
+        label = "spatial-rotation"
     )
 
-    val currentZoom by rememberUpdatedState(zoom)
-    val currentPan by rememberUpdatedState(pan)
-    val currentRotation by rememberUpdatedState(rotation)
-
     Canvas(
-        modifier = modifier
-            .pointerInput(graph) {
-                detectTapGestures { tap ->
-                    if (graph.nodes.isNotEmpty()) {
-                        val center = Offset(size.width / 2f, size.height / 2f)
-                        val graphPoint = Offset(
-                            (tap.x - center.x) / currentZoom + center.x - currentPan.x,
-                            (tap.y - center.y) / currentZoom + center.y - currentPan.y
-                        )
-                        val projected = rotatingGraphPoints(graph, size.width.toFloat(), size.height.toFloat(), currentRotation)
-                        val selected = graph.nodes.mapNotNull { file ->
-                            val point = projected[file.documentId] ?: return@mapNotNull null
-                            val distance = (point.position - graphPoint).getDistance()
-                            if (distance <= 18.dp.toPx() / currentZoom) file to distance else null
-                        }.minByOrNull { it.second }
-                        selected?.first?.let(onOpenNode)
-                    }
-                }
-            }
-            .pointerInput(graph) {
-                detectTransformGestures { _, delta, scaleChange, _ ->
-                    zoom = (currentZoom * scaleChange).coerceIn(0.55f, 3.5f)
-                    pan = currentPan + delta / currentZoom
-                }
-            }
-    ) {
-        if (graph.nodes.isEmpty()) return@Canvas
-        val projected = rotatingGraphPoints(graph, size.width, size.height, rotation)
-        val center = Offset(size.width / 2f, size.height / 2f)
-        scale(zoom, pivot = center) {
-            translate(pan.x, pan.y) {
-                // One shared translucent core gives the network a physical centre.
-                // Nodes and links sit around its surface and share the same global rotation.
-                val orbitRadius = minOf(size.width, size.height) * 0.42f
-                val sphereRadius = minOf(size.width, size.height) * 0.18f
-                drawOval(
-                    color = Color(0xFF7DE0B2).copy(alpha = 0.075f),
-                    topLeft = Offset(center.x - orbitRadius, center.y - orbitRadius * 0.58f),
-                    size = androidx.compose.ui.geometry.Size(orbitRadius * 2f, orbitRadius * 1.16f),
-                    style = Stroke(width = 0.7.dp.toPx())
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFFB7F3D2).copy(alpha = 0.34f),
-                            Color(0xFF4B9F83).copy(alpha = 0.24f),
-                            Color(0xFF173F36).copy(alpha = 0.18f),
-                            Color.Transparent
-                        ),
-                        center = Offset(
-                            center.x - sphereRadius * 0.28f,
-                            center.y - sphereRadius * 0.32f
-                        ),
-                        radius = sphereRadius * 1.45f
-                    ),
-                    radius = sphereRadius,
-                    center = center
-                )
-                drawCircle(
-                    color = Color(0xFFB7F3D2).copy(alpha = 0.30f),
-                    radius = sphereRadius,
-                    center = center,
-                    style = Stroke(width = 0.65.dp.toPx())
-                )
-
-                // Every real note link rotates with the same shared 3D graph transform.
-                graph.edges.forEach { edge ->
-                    val from = projected[edge.source.documentId]
-                    val to = edge.target?.documentId?.let(projected::get)
-                    if (from != null && to != null) {
-                        val depth = (from.depth + to.depth) * 0.5f
-                        drawLine(
-                            color = edgeColor.copy(alpha = 0.12f + depth * 0.24f),
-                            start = from.position,
-                            end = to.position,
-                            strokeWidth = 0.65.dp.toPx()
-                        )
-                        // A moving packet makes the real Markdown relationship read as data transfer.
-                        val edgeSeed = (edge.source.documentId + "->" + edge.target?.documentId.orEmpty()).hashCode()
-                        val phase = ((edgeSeed and 0x7fffffff) % 10_000) / 10_000f
-                        val progress = (dataPulse + phase) % 1f
-                        val packet = Offset(
-                            from.position.x + (to.position.x - from.position.x) * progress,
-                            from.position.y + (to.position.y - from.position.y) * progress
-                        )
-                        val trailProgress = (progress - 0.075f).coerceAtLeast(0f)
-                        val trail = Offset(
-                            from.position.x + (to.position.x - from.position.x) * trailProgress,
-                            from.position.y + (to.position.y - from.position.y) * trailProgress
-                        )
-                        drawLine(
-                            color = Color(0xFF7DE0B2).copy(alpha = 0.62f + depth * 0.28f),
-                            start = trail,
-                            end = packet,
-                            strokeWidth = 1.45.dp.toPx()
-                        )
-                        drawCircle(
-                            color = Color(0xFF7DE0B2).copy(alpha = 0.18f),
-                            radius = 4.2.dp.toPx(),
-                            center = packet
-                        )
-                        drawCircle(
-                            color = Color(0xFFE2FFF0).copy(alpha = 0.92f),
-                            radius = 1.55.dp.toPx(),
-                            center = packet
-                        )
-                    }
-                }
-
-                val labelPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-                    color = labelColor
-                    textSize = 9.dp.toPx()
-                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-                }
-
-                val labelStride = ((graph.nodes.size + 7) / 8).coerceAtLeast(1)
-                graph.nodes.forEachIndexed { index, file ->
-                    val projectedNode = projected[file.documentId] ?: return@forEachIndexed
-                    val point = projectedNode.position
-                    val depth = projectedNode.depth
-                    val dotRadius = (2.0f + depth * 0.8f).dp.toPx()
-
-                    // A note is one small point in the shared rotating graph, never an orb.
-                    drawCircle(
-                        color = dotColor.copy(alpha = 0.10f + depth * 0.16f),
-                        radius = dotRadius * 2.8f,
-                        center = point
+        modifier = modifier.pointerInput(graph) {
+            detectTapGestures { tap ->
+                if (graph.nodes.isNotEmpty()) {
+                    val projected = spatialGraphPoints(
+                        graph,
+                        size.width.toFloat(),
+                        size.height.toFloat(),
+                        rotation
                     )
-                    drawCircle(
-                        color = if (depth > 0.48f) Color(0xFFE2FFF0) else dotColor.copy(alpha = 0.78f),
-                        radius = dotRadius,
-                        center = point
-                    )
-                    if (index % labelStride == 0) {
-                        drawIntoCanvas { canvas ->
-                            canvas.nativeCanvas.drawText(
-                                file.displayName.removeSuffix(".md").take(18),
-                                point.x + 5.dp.toPx(),
-                                point.y + 3.dp.toPx(),
-                                labelPaint.apply { alpha = (80 + depth * 175).toInt() }
-                            )
-                        }
-                    }
+                    // Visual nodes stay tiny; the invisible selection radius stays finger-friendly.
+                    val hitRadius = 24.dp.toPx()
+                    val selected = graph.nodes.mapNotNull { file ->
+                        val point = projected[file.documentId] ?: return@mapNotNull null
+                        val distance = (point.position - tap).getDistance()
+                        if (distance <= hitRadius) file to distance else null
+                    }.minByOrNull { it.second }
+                    selected?.first?.let(onOpenNode)
                 }
             }
         }
+    ) {
+        if (graph.nodes.isEmpty()) return@Canvas
+
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val shortSide = minOf(size.width, size.height)
+        val sphereRadius = shortSide * 0.105f
+        val projected = spatialGraphPoints(graph, size.width, size.height, rotation)
+
+        // The core is the world-space origin. No gesture can translate it,
+        // and it is not independently pinned to a screen overlay.
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFFB7F3D2).copy(alpha = 0.30f),
+                    Color(0xFF4B9F83).copy(alpha = 0.23f),
+                    Color(0xFF173F36).copy(alpha = 0.17f),
+                    Color.Transparent
+                ),
+                center = Offset(
+                    center.x - sphereRadius * 0.28f,
+                    center.y - sphereRadius * 0.32f
+                ),
+                radius = sphereRadius * 1.5f
+            ),
+            radius = sphereRadius,
+            center = center
+        )
+        drawCircle(
+            color = Color(0xFFB7F3D2).copy(alpha = 0.27f),
+            radius = sphereRadius,
+            center = center,
+            style = Stroke(width = 0.65.dp.toPx())
+        )
+
+        // Draw actual resolved Markdown connections. A longer, fine streak
+        // carries the packet; the base relationship remains quiet and thin.
+        graph.edges.forEach { edge ->
+            val from = projected[edge.source.documentId]
+            val to = edge.target?.documentId?.let(projected::get)
+            if (from != null && to != null) {
+                val depth = (from.depth + to.depth) * 0.5f
+                drawLine(
+                    color = edgeColor.copy(alpha = 0.10f + depth * 0.15f),
+                    start = from.position,
+                    end = to.position,
+                    strokeWidth = 0.55.dp.toPx()
+                )
+
+                val edgeSeed = (edge.source.documentId + "->" + edge.target?.documentId.orEmpty()).hashCode()
+                val phase = ((edgeSeed and 0x7fffffff) % 10_000) / 10_000f
+                val progress = (dataPulse + phase) % 1f
+                val trailProgress = (progress - 0.24f).coerceAtLeast(0f)
+                val packet = Offset(
+                    from.position.x + (to.position.x - from.position.x) * progress,
+                    from.position.y + (to.position.y - from.position.y) * progress
+                )
+                val trail = Offset(
+                    from.position.x + (to.position.x - from.position.x) * trailProgress,
+                    from.position.y + (to.position.y - from.position.y) * trailProgress
+                )
+                drawLine(
+                    color = Color(0xFF7DE0B2).copy(alpha = 0.40f + depth * 0.18f),
+                    start = trail,
+                    end = packet,
+                    strokeWidth = 0.72.dp.toPx()
+                )
+                drawCircle(
+                    color = Color(0xFF7DE0B2).copy(alpha = 0.38f),
+                    radius = 2.1.dp.toPx(),
+                    center = packet
+                )
+                drawCircle(
+                    color = Color(0xFFE2FFF0).copy(alpha = 0.86f),
+                    radius = 1.05.dp.toPx(),
+                    center = packet
+                )
+            }
+        }
+
+        val labelPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            color = labelColor
+            textSize = 9.dp.toPx()
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+        }
+        val labelStride = ((graph.nodes.size + 9) / 10).coerceAtLeast(1)
+
+        // Rear satellites are painted first; front satellites sit visually above them.
+        graph.nodes
+            .mapNotNull { file -> projected[file.documentId]?.let { file to it } }
+            .sortedBy { it.second.depth }
+            .forEachIndexed { index, (file, spatialPoint) ->
+                val point = spatialPoint.position
+                val depth = spatialPoint.depth
+                val dotRadius = (1.45f + depth * 0.85f).dp.toPx()
+                drawCircle(
+                    color = dotColor.copy(alpha = 0.08f + depth * 0.13f),
+                    radius = dotRadius * 2.0f,
+                    center = point
+                )
+                drawCircle(
+                    color = if (depth > 0.58f) Color(0xFFE2FFF0) else dotColor.copy(alpha = 0.76f),
+                    radius = dotRadius,
+                    center = point
+                )
+                if (index % labelStride == 0) {
+                    drawIntoCanvas { canvas ->
+                        canvas.nativeCanvas.drawText(
+                            file.displayName.removeSuffix(".md").take(18),
+                            point.x + 5.dp.toPx(),
+                            point.y + 3.dp.toPx(),
+                            labelPaint.apply { alpha = (72 + depth * 165).toInt() }
+                        )
+                    }
+                }
+            }
     }
 }
 
