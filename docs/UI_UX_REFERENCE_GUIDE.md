@@ -273,7 +273,7 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 - Reuse the graph only when provider document IDs, paths, names, sizes, and modification times still match. If the provider omits reliable change metadata, rebuild rather than assume freshness.
 - Keep note content and edits canonical in the selected vault. Opening and saving a note must always validate the live source revision; cached graph metadata is never an edit source.
 - Avoid per-attachment metadata round trips when the SAF child cursor already supplies the MIME type.
-- Measure cache restore, provider traversal, note reads, graph resolution, and cache writes. The opt-in IrminsulStartup debug log tag must contain durations and counts only, never note paths or contents.
+- Measure cache restore, provider traversal, note reads, graph resolution, and cache writes. The opt-in `IrminsulStartup` verbose log tag must contain durations and counts only, never note paths or contents. Enable it with `adb shell setprop log.tag.IrminsulStartup VERBOSE` and read it with `adb logcat -s IrminsulStartup:V`.
 
 ### Reference material
 
