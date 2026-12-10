@@ -206,7 +206,7 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 - Use warm off-white for primary text and muted sage-grey for secondary text. Keep normal text contrast at or above 4.5:1 and secondary text at or above 3:1.
 - Keep the central reactor sphere at the world-space origin of the 3D graph. It must not be independently dragged, animated away from the origin, or pinned as a separate screen overlay.
 - Distribute interactive note satellites throughout the surrounding 3D volume in every direction, not on a ring or single orbital perimeter. Use depth and perspective to make the spatial arrangement legible.
-- Do not allow empty-space drag, pan, or pinch gestures to move the graph. Only note nodes respond to touch.
+- Do not allow empty-space drag, pan, or rotate gestures to move the graph. Two-finger pinch may zoom around the world-space origin without translating the scene; note nodes remain individually selectable.
 - Keep relationship links thin. Animate longer, fine mint data streaks along real Markdown connections, with a small packet and restrained glow.
 - Avoid large white surfaces, bright gradients, neon overload, and glow effects that compete with content.
 - Use semantic Material 3 color roles across all screens. Do not add page-specific hardcoded colors where a theme role exists.
@@ -258,7 +258,7 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 - Draw a faint, thin base connection only for a uniquely resolved Markdown link.
 - Animate a longer, narrow shooting streak along the connection from source to target.
 - Keep the streak visually light: reduce line thickness, packet size, and glow. The longer trail should communicate motion without making the graph look crowded or noisy.
-- Offset packet timing per connection so transfers do not flash in lockstep.
+- Sequence transfers across the real resolved links. Show at most one active packet at a time; move it from the link source to its resolved destination, then hand off to the next connection. Keep inactive links as faint static threads. Do not fire packets randomly or animate every connection concurrently.
 - Do not imply bidirectional transfer unless the underlying Markdown links are bidirectional.
 
 ### Performance and accessibility
