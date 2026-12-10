@@ -130,7 +130,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                         isLoading = false,
                         isRefreshing = false,
                         isBuildingGraph = vault?.isAvailable == true && !reuseGraph,
-                        graph = if (reuseGraph) cached?.graph else null
+                        graph = cached?.graph ?: it.graph
                     )
                 }
 
