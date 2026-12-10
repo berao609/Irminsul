@@ -277,3 +277,14 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 - [SCENESCAPES](https://uispace.org/index.html) — cinematic sci-fi interface mood and restrained reactor-console visual language.
 
 Use these references to clarify the volumetric network and data-transfer metaphor. Do not copy their layouts literally or introduce decorative telemetry that does not come from Irminsul data.
+
+## 13. Linear knowledge matrix and neural-flow animation
+
+**Status:** User-directed visual update (2026-12-10).
+
+- Replace the square adjacency-cell grid with a left-to-right, column-based network view inspired by neural-network and AI-engineering visualizations.
+- Arrange source notes in the input column, then connected notes in successive processing columns, ending at output notes. Keep the arrangement based on real, uniquely resolved Markdown links. Disconnected or cyclic components must still appear; do not drop notes to make the diagram look cleaner.
+- Draw actual directed note links between their source and target nodes. Keep inactive links subdued and make the active data packet clearly travel from one column to the next.
+- Animate a forward pass from input toward output, then animate a return pass from output toward input with a backpropagation-style motion. The return pass is a visual effect only: it does not create reverse Markdown links, change note data, or claim that Irminsul is training a neural network.
+- Keep nodes selectable to open their Markdown notes. Support horizontal and vertical scrolling when the workspace exceeds the available phone viewport.
+- Use the app's AMOLED and mint visual system. Keep the diagram legible, restrained, and performant. Do not fabricate weights, activations, training metrics, or model computations.
