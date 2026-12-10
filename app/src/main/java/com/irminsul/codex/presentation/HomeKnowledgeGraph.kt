@@ -56,9 +56,9 @@ internal fun HomeKnowledgeGraph(viewModel: VaultViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var mode by remember { mutableStateOf(HomeGraphMode.GRAPH) }
 
-    LaunchedEffect(state.vault?.isAvailable, state.files, state.graph, state.isBuildingGraph, state.isLoading) {
+    LaunchedEffect(state.vault?.isAvailable, state.files, state.graph, state.isBuildingGraph, state.isLoading, state.isRefreshing) {
         if (state.vault?.isAvailable == true && state.files.isNotEmpty() &&
-            state.graph == null && !state.isBuildingGraph && !state.isLoading
+            state.graph == null && !state.isBuildingGraph && !state.isLoading && !state.isRefreshing
         ) {
             viewModel.buildGraph()
         }
@@ -90,7 +90,10 @@ internal fun HomeKnowledgeGraph(viewModel: VaultViewModel) {
                 }
             }
 
-            if (state.isRefreshing && state.graph != null) {
+            if (state.error != null && state.graph != null) {
+                Text(state.error!!, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error)
+            } else if (state.isRefreshing && state.graph != null) {
                 Text(
                     "Checking the vault for changes…",
                     style = MaterialTheme.typography.labelSmall,
@@ -103,7 +106,7 @@ internal fun HomeKnowledgeGraph(viewModel: VaultViewModel) {
                     "Connect a Markdown folder in Library to build its graph.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                state.isLoading || state.isBuildingGraph -> Text(
+                state.graph == null && (state.isLoading || state.isBuildingGraph) -> Text(
                     if (state.isLoading) "Reading vault…" else "Building note relationships…",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
