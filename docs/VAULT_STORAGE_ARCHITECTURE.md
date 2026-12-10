@@ -87,6 +87,7 @@ Never label a replica as a backup unless it has independent retention or version
 - Encrypt cache contents with an Android Keystore AES-GCM key and bind ciphertext to the selected tree URI. Treat a missing key, invalid ciphertext, or schema mismatch as a cache miss.
 - Cache files must be safe to delete. Never store canonical Markdown bodies, provider credentials, or permission grants in this cache.
 - Opening and saving notes must continue to read and validate the live provider source. Cache availability does not bypass source revision checks.
+- Invalidate the derived cache before in-app note create, edit, rename, or delete operations so a process interruption cannot leave a stale graph marked reusable.
 - Provide stage timings for cache restore, provider traversal, note reads, graph parsing/resolution, and cache writes. Logs must not include note names, paths, contents, or tree URIs.
 
 ## 5. Android access and lifecycle
