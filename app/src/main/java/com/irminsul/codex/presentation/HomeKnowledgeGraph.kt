@@ -49,12 +49,9 @@ import kotlin.math.sqrt
 import kotlin.math.cos
 import kotlin.math.sin
 
-private enum class HomeGraphMode { GRAPH, MATRIX }
-
 @Composable
 internal fun HomeKnowledgeGraph(viewModel: VaultViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var mode by remember { mutableStateOf(HomeGraphMode.GRAPH) }
 
     LaunchedEffect(state.vault?.isAvailable, state.files, state.graph, state.isBuildingGraph, state.isLoading, state.isRefreshing) {
         if (state.vault?.isAvailable == true && state.files.isNotEmpty() &&
@@ -84,10 +81,7 @@ internal fun HomeKnowledgeGraph(viewModel: VaultViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Row {
-                    TextButton(onClick = { mode = HomeGraphMode.GRAPH }) { Text("Graph") }
-                    TextButton(onClick = { mode = HomeGraphMode.MATRIX }) { Text("Matrix") }
-                }
+                Text("LIVE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
 
             if (state.error != null && state.graph != null) {
@@ -131,15 +125,11 @@ internal fun HomeKnowledgeGraph(viewModel: VaultViewModel) {
                 )
                 else -> {
                     val graph = state.graph!!
-                    if (mode == HomeGraphMode.GRAPH) {
-                        HomeGraphCanvas(
-                            graph = graph,
-                            onOpenNode = viewModel::openNote,
-                            modifier = Modifier.fillMaxWidth().height(300.dp)
-                        )
-                    } else {
-                        HomeLinearMatrix(graph = graph, onOpenNode = viewModel::openNote)
-                    }
+                    HomeGraphCanvas(
+                        graph = graph,
+                        onOpenNode = viewModel::openNote,
+                        modifier = Modifier.fillMaxWidth().height(300.dp)
+                    )
                     Text(
                         "${graph.nodes.size} notes · ${graph.edges.count { it.target != null }} resolved links · " +
                             "${graph.unresolvedLinkCount} unresolved or ambiguous",
@@ -299,7 +289,7 @@ private fun HomeGraphCanvas(
                             val delta = pointer.position - pointer.previousPosition
                             val orbitSensitivity = 2f * PI.toFloat() / size.width.coerceAtLeast(1)
                             cameraYaw += delta.x * orbitSensitivity
-                            cameraPitch = (cameraPitch + delta.y * orbitSensitivity)
+                            cameraPitch = (cameraPitch - delta.y * orbitSensitivity)
                                 .coerceIn(-1.35f, 1.35f)
                             pointer.consume()
                         }
