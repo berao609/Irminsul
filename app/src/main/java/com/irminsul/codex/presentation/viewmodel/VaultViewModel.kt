@@ -171,10 +171,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
 
     private fun cacheMatches(cached: VaultListing, live: VaultListing): Boolean {
         if (cached.files.size != live.files.size ||
-            cached.folders.map { it.relativePath to it.displayName }.toSet() !=
-                live.folders.map { it.relativePath to it.displayName }.toSet() ||
-            cached.attachments.map { Triple(it.documentId, it.relativePath, it.sizeBytes) }.toSet() !=
-                live.attachments.map { Triple(it.documentId, it.relativePath, it.sizeBytes) }.toSet()
+            cached.folders.toSet() != live.folders.toSet() ||
+            cached.attachments.toSet() != live.attachments.toSet()
         ) return false
 
         val previous = cached.files.associateBy { it.documentId }
@@ -185,7 +183,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 old.sizeBytes == file.sizeBytes &&
                 old.lastModifiedMillis == file.lastModifiedMillis &&
                 old.relativePath == file.relativePath &&
-                old.displayName == file.displayName
+                old.displayName == file.displayName &&
+                old.isWritable == file.isWritable
         }
     }
 
