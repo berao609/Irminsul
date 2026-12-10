@@ -208,7 +208,7 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 - Distribute interactive note satellites throughout the surrounding 3D volume in every direction, not on a ring or single orbital perimeter. Use depth and perspective to make the spatial arrangement legible.
 - Do not allow empty-space drag, pan, or rotate gestures to move the graph. Two-finger pinch may zoom around the world-space origin without translating the scene; note nodes remain individually selectable.
 - Keep relationship links visually absent at rest. Show only moving, fine mint data streaks along real Markdown connections, with small packets and no glow.
-- Avoid large white surfaces, bright gradients, neon overload, and glow effects that compete with content.
+- Avoid large white surfaces, bright gradients, neon overload, and decorative glow effects that compete with content. The graph's central sun is an intentional, restrained glow focal point.
 - Use semantic Material 3 color roles across all screens. Do not add page-specific hardcoded colors where a theme role exists.
 - System status and navigation bars must use light icons over the dark app surface. Dialogs, navigation drawers, text fields, selection states, and loading/error surfaces must follow the same palette.
 
@@ -249,6 +249,8 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 - Use a deterministic, evenly distributed 3D point layout as the starting arrangement. Apply perspective projection and slow shared 3D motion so the cloud reads as a volume.
 - The central sphere is the origin of the 3D coordinate system. Keep it anchored in world space at (0, 0, 0), with satellites distributed around it.
 - The core must not be an independently movable object or a screen-fixed overlay. Its centre is the projected origin of the graph's 3D space.
+- Render rear nodes and their moving traffic before the central sphere, then render foreground nodes and traffic above it. The sphere must visibly occlude objects behind it when their projected positions overlap.
+- Give the central sphere a warm, layered solar glow with a luminous surface. Keep the glow local to the core; do not add halos to nodes or packets.
 - Do not allow empty-space drag, pan, or rotate gestures. Allow two-finger pinch zoom around the world-space origin without translating the scene.
 - Only note nodes are interactive. Tapping a node opens the corresponding Markdown note. Keep a finger-friendly invisible hit area around each visible dot.
 - Preserve the matrix view as an alternate read-only way to inspect real link relationships.
