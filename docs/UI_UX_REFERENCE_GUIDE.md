@@ -207,7 +207,7 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 - Keep the central reactor sphere at the world-space origin of the 3D graph. It must not be independently dragged, animated away from the origin, or pinned as a separate screen overlay.
 - Distribute interactive note satellites throughout the surrounding 3D volume in every direction, not on a ring or single orbital perimeter. Use depth and perspective to make the spatial arrangement legible.
 - Do not allow empty-space drag, pan, or rotate gestures to move the graph. Two-finger pinch may zoom around the world-space origin without translating the scene; note nodes remain individually selectable.
-- Keep relationship links thin. Animate longer, fine mint data streaks along real Markdown connections, with a small packet and restrained glow.
+- Keep relationship links visually absent at rest. Show only moving, fine mint data streaks along real Markdown connections, with small packets and no glow.
 - Avoid large white surfaces, bright gradients, neon overload, and glow effects that compete with content.
 - Use semantic Material 3 color roles across all screens. Do not add page-specific hardcoded colors where a theme role exists.
 - System status and navigation bars must use light icons over the dark app surface. Dialogs, navigation drawers, text fields, selection states, and loading/error surfaces must follow the same palette.
@@ -255,11 +255,11 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 
 ### Animated connections
 
-- Draw a faint, thin base connection only for a uniquely resolved Markdown link.
-- Animate a longer, narrow shooting streak along the connection from source to target.
-- Keep the streak visually light: reduce line thickness, packet size, and glow. The longer trail should communicate motion without making the graph look crowded or noisy.
-- Sequence transfers across the real resolved links. Show at most one active packet at a time; move it from the link source to its resolved destination, then hand off to the next connection. Keep inactive links as faint static threads. Do not fire packets randomly or animate every connection concurrently.
-- Do not imply bidirectional transfer unless the underlying Markdown links are bidirectional.
+- Draw no persistent base line or inactive connection shadow. A link is visible only while its packet and short trail are moving.
+- Animate narrow streaks in the actual source-to-target direction of each uniquely resolved Markdown link.
+- Keep at least five packets moving at the same time when five or more resolved links are available. Use fewer only when the graph has fewer than five resolved links.
+- Keep packets and trails small and thin. Remove node halos, packet glow, and decorative connection highlights.
+- Cycle through the real resolved links in a deterministic sequence. Do not fire packets randomly or imply bidirectional transfer unless the underlying Markdown links are bidirectional.
 
 ### Performance and accessibility
 
