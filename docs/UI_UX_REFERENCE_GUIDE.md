@@ -100,6 +100,56 @@ The Home dashboard contains two complementary, static views of the selected Mark
 - Both views are derived, read-only projections. They must not write graph data or coordinates into Markdown files.
 - Tapping a graph node or matrix row opens the corresponding note. Keep the graph and matrix within the normal Home dashboard layout and preserve the existing app navigation.
 - Bound matrix dimensions and keep horizontal/vertical scrolling usable on phone-sized screens. The graph must retain readable labels, pan, and zoom.
-- Compute expensive layout work away from the UI thread. Do not run continuous frame updates when the graph is visible.
+- Compute expensive layout work away from the UI thread. Do not recompute graph layout or move node centers every frame. If particle rotation is enabled, keep it subtle, bounded to the orb visuals, and performance-conscious.
 
-The earlier floating-node experiment was rejected by the user and is no longer a design requirement.
+The earlier floating-node experiment was rejected by the user and is no longer a design requirement. The particle-orb treatment is based on the user's supplied video `77011.mp4` (green, glowing 3D particle sphere with depth and constellation-like connections). Treat the clip as a visual reference, not as permission to replace real Markdown relationships with decorative links.
+
+## 9. Home dashboard — professional finance / fintech visual direction
+
+**Status:** User-approved visual direction; implementation pending.
+
+The Home dashboard should adopt the visual quality and information hierarchy of a professional finance or wealth-management product. This is a visual and interaction reference only. Irminsul remains a personal knowledge workspace, not a banking or trading app.
+
+### Reference sources
+
+- [UI/UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) — design-system research covering styles, product patterns, palettes, typography, UX guidance, accessibility, and stack-specific recommendations, including Jetpack Compose. Use it as a structured design-research and critique reference, not as an unquestioned authority.
+- [Material Design 3](https://m3.material.io/) and [Material 3 for Compose](https://developer.android.com/develop/ui/compose/designsystems/material3) — authoritative guidance for native Android components, behavior, accessibility, and theming.
+- [Now in Android](https://github.com/android/nowinandroid) — native Compose implementation reference for app structure, navigation, adaptive layouts, and UI quality.
+- [User-approved visual category: professional fintech / portfolio dashboards](https://www.google.com/search?q=professional+fintech+mobile+dashboard+portfolio+analytics+UI) — use as visual research for clear metric hierarchy, restrained chart presentation, aligned numerical data, compact controls, and polished information density. This is a category reference, not a specific product to clone.
+
+### Agreed visual characteristics
+
+- Professional, restrained, data-led presentation.
+- Clean light surfaces with neutral backgrounds and a controlled green accent.
+- Strong typography and clear alignment of labels, values, and metrics.
+- Charts only when backed by real Irminsul data and useful to a user task.
+- Purposeful cards, subtle separators, consistent spacing, and compact controls.
+- No oversized decorative hero area, excessive card stacking, or unnecessary persistent chrome.
+- Responsive layouts that remain readable and usable on phone-sized screens.
+
+### Home information architecture
+
+Use real workspace data to build a useful overview. Candidate sections:
+
+1. **Workspace overview:** actual counts for notes, memories, projects, and knowledge items, where those data sources are available and reliable.
+2. **Activity analytics:** real activity trends over a defined time range. Do not invent historical events or imply unsupported analytics.
+3. **Quick actions:** create a note, open the assistant, browse the vault, and create or open a project.
+4. **Recent activity:** real recently edited notes, projects, and assistant activity, with clear timestamps and empty states.
+5. **Knowledge graph:** retain the actual Markdown-link graph and adjacency matrix as knowledge features. The particle-orb graph is a compact dashboard section, not a replacement for the dashboard.
+6. **Workspace health:** show storage, indexing, or synchronization status only when the app can report those states accurately.
+
+### Data integrity and UX rules
+
+- Never display fabricated balances, financial returns, percentages, activity counts, trends, or sample data as if they were real.
+- Every metric must have a defined source, meaning, and empty/loading/error behavior.
+- Do not add a chart merely to imitate a finance app. Use a chart only when the underlying data supports a meaningful interpretation.
+- Preserve vault browsing, Markdown reading and editing, note creation, and all existing destinations.
+- Keep navigation compact and avoid adding a second persistent navigation layer.
+- Implement with native Kotlin and Jetpack Compose. Do not embed a web dashboard.
+- Do not let visual effects or analytics increase startup time or delay core vault workflows.
+- Inspect the rendered result on a phone-sized screen and test accessibility, scrolling, touch targets, and font scaling before visual acceptance.
+
+### Design decision
+
+The finance-product reference governs presentation quality and dashboard information hierarchy. It does not change Irminsul's domain model, data semantics, privacy boundaries, or long-term Hybrid Graph RAG direction. The user approved this direction on 2026-12-10.
+
