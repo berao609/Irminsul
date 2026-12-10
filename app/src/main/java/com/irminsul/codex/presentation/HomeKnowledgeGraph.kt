@@ -258,7 +258,7 @@ private fun HomeGraphCanvas(
                         val previousRadius = averageRadius(usePrevious = true)
                         val currentRadius = averageRadius(usePrevious = false)
                         if (previousRadius > 0.5f) {
-                            zoom = (currentZoom.value * currentRadius / previousRadius)
+                            zoom = (zoom * currentRadius / previousRadius)
                                 .coerceIn(0.65f, 2.8f)
                         }
                         wasPinching = true
