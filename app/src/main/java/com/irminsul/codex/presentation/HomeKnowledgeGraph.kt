@@ -10,7 +10,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +47,9 @@ import androidx.compose.ui.graphics.toArgb
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Typeface
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.consume
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.vault.VaultGraphIndex
@@ -224,40 +228,78 @@ private fun HomeGraphCanvas(
     val currentZoom = rememberUpdatedState(zoom)
 
     Canvas(
-        modifier = modifier
-            .pointerInput(graph) {
-                detectTransformGestures { _, _, zoomChange, _ ->
-                    // Pinch changes only the camera scale. Ignore centroid movement and rotation,
-                    // so empty-space gestures can never pan or rotate the graph.
-                    zoom = (currentZoom.value * zoomChange).coerceIn(0.65f, 2.8f)
-                }
-            }
-            .pointerInput(graph) {
-                detectTapGestures { tap ->
-                    if (graph.nodes.isNotEmpty()) {
-                        val center = Offset(size.width / 2f, size.height / 2f)
-                        val zoomNow = currentZoom.value
-                        val graphTap = Offset(
-                            center.x + (tap.x - center.x) / zoomNow,
-                            center.y + (tap.y - center.y) / zoomNow
-                        )
-                        val projected = spatialGraphPoints(
-                            graph,
-                            size.width.toFloat(),
-                            size.height.toFloat(),
-                            currentRotation.value
-                        )
-                        // A generous invisible target makes small satellites selectable on phones.
-                        val hitRadius = 38.dp.toPx()
-                        val selected = graph.nodes.mapNotNull { file ->
-                            val point = projected[file.documentId] ?: return@mapNotNull null
-                            val distance = (point.position - graphTap).getDistance()
-                            if (distance <= hitRadius / zoomNow) file to distance else null
-                        }.minByOrNull { it.second }
-                        selected?.first?.let(onOpenNode)
+        modifier = modifier.pointerInput(graph) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                var movedBeyondTapSlop = false
+                var wasPinching = false
+
+                do {
+                    val event = awaitPointerEvent()
+                    val pressed = event.changes.filter { it.pressed }
+
+                    if (pressed.size >= 2) {
+                        // Measure spread around the current and previous pointer centroids.
+                        // Only the distance between fingers affects zoom; centroid movement is ignored.
+                        fun averageRadius(usePrevious: Boolean): Float {
+                            val cx = pressed.map {
+                                if (usePrevious) it.previousPosition.x else it.position.x
+                            }.average().toFloat()
+                            val cy = pressed.map {
+                                if (usePrevious) it.previousPosition.y else it.position.y
+                            }.average().toFloat()
+                            val meanSquared = pressed.map { change ->
+                                val x = if (usePrevious) change.previousPosition.x else change.position.x
+                                val y = if (usePrevious) change.previousPosition.y else change.position.y
+                                val dx = x - cx
+                                val dy = y - cy
+                                dx * dx + dy * dy
+                            }.average().toFloat()
+                            return sqrt(meanSquared)
+                        }
+
+                        val previousRadius = averageRadius(usePrevious = true)
+                        val currentRadius = averageRadius(usePrevious = false)
+                        if (previousRadius > 0.5f) {
+                            zoom = (currentZoom.value * currentRadius / previousRadius)
+                                .coerceIn(0.65f, 2.8f)
+                        }
+                        wasPinching = true
+                        event.changes.forEach { it.consume() }
+                    } else if (pressed.size == 1) {
+                        if ((pressed.first().position - down.position).getDistance() >
+                            viewConfiguration.touchSlop
+                        ) {
+                            movedBeyondTapSlop = true
+                        }
                     }
+                } while (event.changes.any { it.pressed })
+
+                // Single-finger movement is deliberately not consumed: it cannot pan the graph
+                // and can still scroll the surrounding Home screen. A stationary tap selects a node.
+                if (!movedBeyondTapSlop && !wasPinching && graph.nodes.isNotEmpty()) {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val zoomNow = currentZoom.value
+                    val graphTap = Offset(
+                        center.x + (down.position.x - center.x) / zoomNow,
+                        center.y + (down.position.y - center.y) / zoomNow
+                    )
+                    val projected = spatialGraphPoints(
+                        graph,
+                        size.width.toFloat(),
+                        size.height.toFloat(),
+                        currentRotation.value
+                    )
+                    val hitRadius = 38.dp.toPx() / zoomNow
+                    val selected = graph.nodes.mapNotNull { file ->
+                        val point = projected[file.documentId] ?: return@mapNotNull null
+                        val distance = (point.position - graphTap).getDistance()
+                        if (distance <= hitRadius) file to distance else null
+                    }.minByOrNull { it.second }
+                    selected?.first?.let(onOpenNode)
                 }
             }
+        }
     ) {
         if (graph.nodes.isEmpty()) return@Canvas
 
