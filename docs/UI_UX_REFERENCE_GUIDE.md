@@ -98,10 +98,9 @@ The Home dashboard contains two complementary views of the selected Markdown vau
 - **Graph view:** render notes as small interactive satellites distributed through a volumetric 3D space. Do not constrain them to a ring, ellipse, or flat orbital plane.
 - Use a deterministic 3D distribution so nodes occupy all directions around the shared origin, including front/back depth. Apply perspective and restrained continuous 3D motion to communicate spatial depth.
 - Keep one central sphere at the world-space origin of the graph. It is the spatial anchor of the network, not a screen overlay. It must remain at the centre of the 3D coordinate system as the scene is rendered.
-- Do not translate or pan the graph. A one-finger drag on empty canvas orbits the camera around the fixed world-space origin, changing yaw and pitch without moving the central sphere. Two-finger pinch changes zoom only; ignore pinch-centroid movement so it never pans or orbits. A stationary tap on an individual note node opens its Markdown note.
+- Do not translate or pan the graph. A one-finger drag on empty canvas orbits the camera around the fixed world-space origin, changing yaw and pitch without moving the central sphere. Horizontal and vertical drags must both move the scene in the direction of the finger; do not invert vertical drag. Two-finger pinch changes zoom only; ignore pinch-centroid movement so it never pans or orbits. A stationary tap on an individual note node opens its Markdown note.
 - Keep touch hit areas large enough for reliable node selection even when the visible dots are small.
 - Draw an edge only for each uniquely resolved Markdown link. Unresolved and ambiguous links must not appear as confirmed edges.
-- **Matrix view:** show a directed adjacency matrix. Rows are source notes, columns are target notes, and a filled cell means the source note links to the target note.
 - Both views are derived, read-only projections. They must not write graph data or coordinates into Markdown files.
 - Compute expensive layout work away from the UI thread. Do not recompute graph layout every frame. Animate only the shared 3D scene transform and connection packets, not expensive per-node physics.
 - Keep the graph within the normal Home dashboard layout and preserve existing app navigation.
