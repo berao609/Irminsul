@@ -244,7 +244,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
 
     private fun logPerformance(stage: String, startedAt: Long) {
         if (Log.isLoggable("IrminsulStartup", Log.DEBUG)) {
-            Log.d("IrminsulStartup", "$stage took ${SystemClock.elapsedRealtime() - startedAt}ms")
+            Log.println(Log.DEBUG, "IrminsulStartup", "$stage took ${SystemClock.elapsedRealtime() - startedAt}ms")
         }
     }
 
