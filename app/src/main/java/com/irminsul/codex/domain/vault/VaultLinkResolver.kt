@@ -46,7 +46,7 @@ object VaultLinkResolver {
         }.groupBy({ it.first }, { it.second })
 
         fun resolve(source: VaultFile, rawTarget: String): List<VaultFile> {
-            val target = rawTarget.substringBefore('#').trim().replace('\\\\', '/')
+            val target = rawTarget.substringBefore('#').trim().replace('\\', '/')
             if (target.isBlank()) return emptyList()
             val direct = if (target.startsWith('/')) target.trimStart('/') else {
                 val parent = source.relativePath.substringBeforeLast('/', "")
