@@ -7,6 +7,7 @@ import android.util.AtomicFile
 import org.json.JSONArray
 import org.json.JSONObject
 import com.irminsul.codex.domain.vault.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -44,6 +45,8 @@ internal class AndroidVaultIndexCache(context: Context) {
                 return@withContext null
             }
             json.toCachedIndex()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             runCatching { file.delete() }
             null
