@@ -154,7 +154,7 @@ private fun spatialGraphPoints(
     rotation: Float
 ): Map<String, SpatialGraphPoint> {
     val center = Offset(width / 2f, height / 2f)
-    val radius = minOf(width, height) * 0.39f
+    val radius = minOf(width, height) * 0.31f
     val cameraDistance = radius * 3.2f
     val count = graph.nodes.size.coerceAtLeast(1)
     val goldenAngle = PI.toFloat() * (3f - sqrt(5f))
@@ -163,8 +163,10 @@ private fun spatialGraphPoints(
         val y0 = 1f - 2f * (index + 0.5f) / count
         val ringRadius = sqrt((1f - y0 * y0).coerceAtLeast(0f))
         val theta = goldenAngle * index
-        val x0 = cos(theta) * ringRadius
-        val z0 = sin(theta) * ringRadius
+        val radialDepth = 0.46f + ((index * 0.6180339f) % 1f) * 0.54f
+        val x0 = cos(theta) * ringRadius * radialDepth
+        val y = y0 * radialDepth
+        val z0 = sin(theta) * ringRadius * radialDepth
 
         // Rotate the 3D cloud around two axes. This is a world transform,
         // not a screen-space drag or a circular 2D orbit.
@@ -172,8 +174,8 @@ private fun spatialGraphPoints(
         val pitch = rotation * 0.37f + 0.22f
         val x1 = x0 * cos(yaw) + z0 * sin(yaw)
         val z1 = -x0 * sin(yaw) + z0 * cos(yaw)
-        val y1 = y0 * cos(pitch) - z1 * sin(pitch)
-        val z2 = y0 * sin(pitch) + z1 * cos(pitch)
+        val y1 = y * cos(pitch) - z1 * sin(pitch)
+        val z2 = y * sin(pitch) + z1 * cos(pitch)
 
         val perspective = cameraDistance / (cameraDistance - z2 * radius)
         val depth = ((z2 + 1f) * 0.5f).coerceIn(0f, 1f)
