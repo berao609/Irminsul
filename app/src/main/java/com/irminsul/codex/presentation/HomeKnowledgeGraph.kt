@@ -144,6 +144,40 @@ internal fun HomeKnowledgeGraph(viewModel: VaultViewModel) {
     }
 }
 
+private data class RotatingGraphPoint(val position: Offset, val depth: Float)
+
+private fun rotatingGraphPoints(
+    graph: VaultGraphIndex,
+    positions: Map<String, VaultGraphPosition>,
+    width: Float,
+    height: Float,
+    rotation: Float
+): Map<String, RotatingGraphPoint> {
+    val radius = minOf(width, height) * 0.40f
+    val center = Offset(width / 2f, height / 2f)
+    val cosRotation = cos(rotation)
+    val sinRotation = sin(rotation)
+    val tilt = 0.24f
+    val cosTilt = cos(tilt)
+    val sinTilt = sin(tilt)
+
+    return graph.nodes.mapNotNull { file ->
+        val point = positions[file.documentId] ?: return@mapNotNull null
+        val x = ((point.x - 0.5f) * 1.75f).coerceIn(-0.96f, 0.96f)
+        val y = ((point.y - 0.5f) * 1.75f).coerceIn(-0.96f, 0.96f)
+        val radial = (x * x + y * y).coerceAtMost(0.96f)
+        val z = sqrt((1f - radial).coerceAtLeast(0.04f))
+        val rotatedX = x * cosRotation - z * sinRotation
+        val rotatedZ = x * sinRotation + z * cosRotation
+        val projectedY = y * cosTilt - rotatedZ * sinTilt
+        val depth = ((rotatedZ + 1f) * 0.5f).coerceIn(0f, 1f)
+        file.documentId to RotatingGraphPoint(
+            Offset(center.x + rotatedX * radius, center.y + projectedY * radius),
+            depth
+        )
+    }.toMap()
+}
+
 @Composable
 private fun HomeGraphCanvas(
     graph: VaultGraphIndex,
@@ -155,22 +189,22 @@ private fun HomeGraphCanvas(
     }
     var zoom by remember(graph) { mutableStateOf(1f) }
     var pan by remember(graph) { mutableStateOf(Offset.Zero) }
-    val orbGreen = Color(0xFF35E58A)
+    val dotColor = Color(0xFF35E58A)
     val edgeColor = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurface.toArgb()
-    val orbRotation by rememberInfiniteTransition(label = "particle-orb").animateFloat(
+    val rotation by rememberInfiniteTransition(label = "whole-graph-rotation").animateFloat(
         initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
+        targetValue = (2f * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 28_000, easing = LinearEasing),
+            animation = tween(durationMillis = 42_000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "orb-rotation"
+        label = "graph-rotation"
     )
 
     Canvas(
         modifier = modifier
-            .pointerInput(graph, positions, zoom, pan) {
+            .pointerInput(graph, positions, zoom, pan, rotation) {
                 detectTapGestures { tap ->
                     if (positions.isNotEmpty()) {
                         val center = Offset(size.width / 2f, size.height / 2f)
@@ -178,11 +212,11 @@ private fun HomeGraphCanvas(
                             (tap.x - center.x) / zoom + center.x - pan.x,
                             (tap.y - center.y) / zoom + center.y - pan.y
                         )
+                        val projected = rotatingGraphPoints(graph, positions, size.width.toFloat(), size.height.toFloat(), rotation)
                         val selected = graph.nodes.mapNotNull { file ->
-                            val p = positions[file.documentId] ?: return@mapNotNull null
-                            val screen = Offset(p.x * size.width, p.y * size.height)
-                            val distance = (screen - graphPoint).getDistance()
-                            if (distance <= 34.dp.toPx()) file to distance else null
+                            val point = projected[file.documentId] ?: return@mapNotNull null
+                            val distance = (point.position - graphPoint).getDistance()
+                            if (distance <= 18.dp.toPx()) file to distance else null
                         }.minByOrNull { it.second }
                         selected?.first?.let(onOpenNode)
                     }
@@ -196,111 +230,54 @@ private fun HomeGraphCanvas(
             }
     ) {
         if (positions.isEmpty()) return@Canvas
-        val points = graph.nodes.associate { file ->
-            val p = positions[file.documentId] ?: VaultGraphPosition(0.5f, 0.5f)
-            file.documentId to Offset(p.x * size.width, p.y * size.height)
-        }
+        val projected = rotatingGraphPoints(graph, positions, size.width, size.height, rotation)
         val center = Offset(size.width / 2f, size.height / 2f)
         scale(zoom, pivot = center) {
             translate(pan.x, pan.y) {
-                val orbRadius = 14.dp.toPx()
+                // Every real note link rotates with the same shared 3D graph transform.
                 graph.edges.forEach { edge ->
-                    val from = points[edge.source.documentId]
-                    val to = edge.target?.documentId?.let(points::get)
+                    val from = projected[edge.source.documentId]
+                    val to = edge.target?.documentId?.let(projected::get)
                     if (from != null && to != null) {
-                        val direction = to - from
-                        val length = direction.getDistance().coerceAtLeast(1f)
-                        val unit = direction / length
+                        val depth = (from.depth + to.depth) * 0.5f
                         drawLine(
-                            edgeColor.copy(alpha = 0.72f),
-                            from + unit * orbRadius,
-                            to - unit * orbRadius,
-                            strokeWidth = 1.15.dp.toPx()
+                            color = edgeColor.copy(alpha = 0.16f + depth * 0.52f),
+                            start = from.position,
+                            end = to.position,
+                            strokeWidth = 0.8.dp.toPx()
                         )
                     }
                 }
+
                 val labelPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
                     color = labelColor
-                    textSize = 10.dp.toPx()
+                    textSize = 9.dp.toPx()
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                 }
-                graph.nodes.forEachIndexed { nodeIndex, file ->
-                    val point = points[file.documentId] ?: return@forEachIndexed
+
+                graph.nodes.forEach { file ->
+                    val projectedNode = projected[file.documentId] ?: return@forEach
+                    val point = projectedNode.position
+                    val depth = projectedNode.depth
+                    val dotRadius = (1.7f + depth * 1.1f).dp.toPx()
+
+                    // A note is one small point in the shared rotating graph, never an orb.
                     drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                orbGreen.copy(alpha = 0.22f),
-                                orbGreen.copy(alpha = 0.10f),
-                                Color.Transparent
-                            ),
-                            center = point,
-                            radius = orbRadius * 1.65f
-                        ),
-                        radius = orbRadius * 1.65f,
+                        color = dotColor.copy(alpha = 0.10f + depth * 0.18f),
+                        radius = dotRadius * 3.2f,
                         center = point
                     )
-
-                    // Fibonacci-distributed points form a stable 3D spherical shell.
-                    val particleCount = 34
-                    val rotation = nodeIndex * 0.173f + orbRotation
-                    val cosRotation = cos(rotation)
-                    val sinRotation = sin(rotation)
-                    val tilt = 0.34f
-                    val cosTilt = cos(tilt)
-                    val sinTilt = sin(tilt)
-                    val particlePoints = ArrayList<Pair<Offset, Float>>(particleCount)
-                    for (particleIndex in 0 until particleCount) {
-                        val y = 1f - (particleIndex + 0.5f) / particleCount * 2f
-                        val ring = sqrt((1f - y * y).coerceAtLeast(0f))
-                        val angle = particleIndex * 2.3999632f
-                        val x = cos(angle) * ring
-                        val z = sin(angle) * ring
-                        val rotatedX = x * cosRotation + z * sinRotation
-                        val rotatedZ = -x * sinRotation + z * cosRotation
-                        val projectedY = y * cosTilt - rotatedZ * sinTilt
-                        val depth = (y * sinTilt + rotatedZ * cosTilt + 1f) * 0.5f
-                        particlePoints += Offset(
-                            point.x + rotatedX * orbRadius,
-                            point.y + projectedY * orbRadius
-                        ) to depth
-                    }
-
-                    // Small filaments between surface particles create a constellation shell.
-                    for (particleIndex in particlePoints.indices) {
-                        val current = particlePoints[particleIndex]
-                        for (offset in intArrayOf(1, 5)) {
-                            val nextIndex = particleIndex + offset
-                            if (nextIndex < particlePoints.size) {
-                                val adjacent = particlePoints[nextIndex]
-                                val depth = (current.second + adjacent.second) * 0.5f
-                                drawLine(
-                                    orbGreen.copy(alpha = 0.08f + depth * 0.16f),
-                                    current.first,
-                                    adjacent.first,
-                                    strokeWidth = 0.55.dp.toPx()
-                                )
-                            }
-                        }
-                    }
-
-                    // Back-facing particles are dim; front-facing particles are brighter.
-                    particlePoints.forEach { (particle, depth) ->
-                        drawCircle(
-                            color = orbGreen.copy(alpha = 0.16f + depth * 0.82f),
-                            radius = (0.55f + depth * 0.75f).dp.toPx(),
-                            center = particle
-                        )
-                    }
                     drawCircle(
-                        color = orbGreen.copy(alpha = 0.42f),
-                        radius = orbRadius,
-                        center = point,
-                        style = Stroke(width = 0.65.dp.toPx())
+                        color = dotColor.copy(alpha = 0.24f + depth * 0.76f),
+                        radius = dotRadius,
+                        center = point
                     )
                     drawIntoCanvas { canvas ->
                         canvas.nativeCanvas.drawText(
                             file.displayName.removeSuffix(".md").take(18),
-                            point.x + orbRadius + 5.dp.toPx(), point.y + 3.dp.toPx(), labelPaint
+                            point.x + 5.dp.toPx(),
+                            point.y + 3.dp.toPx(),
+                            labelPaint.apply { alpha = (80 + depth * 175).toInt() }
                         )
                     }
                 }
