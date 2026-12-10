@@ -327,18 +327,21 @@ private fun HomeGraphCanvas(
             style = Stroke(width = 0.45.dp.toPx())
         )
 
-        // Show up to five simultaneous packets on real Markdown links.
-        // No static edge is drawn: a connection is visible only while its
-        // source-to-target packet and short trail are moving along it.
+        // Multiple independent packets travel concurrently across real Markdown links.
+        // Each packet has its own phase and speed, so traffic is distributed through
+        // the graph instead of moving as a synchronized train on adjacent edges.
+        // No static edge or inactive shadow is drawn.
         val edgeCount = orderedEdges.size
         if (edgeCount > 0) {
-            val transferPosition = dataPulse * edgeCount
-            val activeEdgeIndex = transferPosition.toInt() % edgeCount
-            val transferProgress = (transferPosition - transferPosition.toInt()).coerceIn(0f, 1f)
             val activePacketCount = minOf(5, edgeCount)
 
             repeat(activePacketCount) { slot ->
-                val edgeIndex = (activeEdgeIndex - slot + edgeCount) % edgeCount
+                val speed = 0.68f + slot * 0.13f
+                val phaseOffset = slot * 0.197f
+                val packetPosition = (dataPulse * speed + phaseOffset) % 1f
+                val edgePosition = packetPosition * edgeCount
+                val edgeIndex = edgePosition.toInt().coerceIn(0, edgeCount - 1)
+                val transferProgress = edgePosition - edgePosition.toInt()
                 val edge = orderedEdges[edgeIndex]
                 val from = projected[edge.source.documentId]
                 val to = edge.target?.documentId?.let(projected::get)
