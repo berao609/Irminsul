@@ -374,11 +374,18 @@ private fun HomeGraphCanvas(
         // Independent packets follow actual directed Markdown links. Split them
         // into rear/front passes so the central sphere naturally hides rear traffic.
         val edgeCount = orderedEdges.size
+        // Keep half of all valid directed connections active at once.
+        // Floor the count for odd totals, but retain one packet when a single
+        // valid connection is the only possible choice.
+        val concurrentPacketCount = (edgeCount / 2).coerceAtLeast(if (edgeCount > 0) 1 else 0)
         fun drawPacketLayer(frontLayer: Boolean) {
-            if (edgeCount == 0) return
-            repeat(minOf(5, edgeCount)) { slot ->
-                val speed = 0.68f + slot * 0.13f
-                val phaseOffset = slot * 0.197f
+            if (concurrentPacketCount == 0) return
+            repeat(concurrentPacketCount) { slot ->
+                // Spread packets evenly through the cycle and keep their speeds
+                // within a restrained range as the vault grows.
+                val slotProgress = slot.toFloat() / concurrentPacketCount
+                val speed = 0.68f + slotProgress * 0.52f
+                val phaseOffset = slotProgress
                 val packetPosition = (dataPulse * speed + phaseOffset) % 1f
                 val edgePosition = packetPosition * edgeCount
                 val edgeIndex = edgePosition.toInt().coerceIn(0, edgeCount - 1)
