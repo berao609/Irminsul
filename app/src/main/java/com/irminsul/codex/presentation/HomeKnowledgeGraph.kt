@@ -243,7 +243,7 @@ private fun HomeGraphCanvas(
                 var wasOrbiting = false
 
                 do {
-                    val event = awaitPointerEvent()
+                    val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                     val pressed = event.changes.filter { it.pressed }
 
                     if (pressed.size >= 2) {
