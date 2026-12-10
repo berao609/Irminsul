@@ -226,7 +226,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                         Button(onClick = { folderPicker.launch(null) }) { Text(if (state.vault == null) "Choose vault folder" else "Change folder") }
                         if (state.vault?.isAvailable == true) {
                             if (state.vault?.isWritable == true) TextButton(onClick = { showCreate = true }) { Text("New note") }
-                            TextButton(onClick = viewModel::refresh) { Text("Refresh") }
+                            TextButton(onClick = viewModel::rebuildIndex) { Text("Refresh") }
                         }
                     }
                 }
