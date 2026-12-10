@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarItem
@@ -64,7 +65,7 @@ fun IrminsulScreen(
 
     Scaffold(
         bottomBar = {
-            if (!settingsOpen && destination != IrminsulDestination.HOME) {
+            if (!settingsOpen) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                     Row(
                         modifier = Modifier
@@ -145,13 +146,6 @@ private fun DestinationContent(
     automationViewModel: AutomationViewModel
 ) {
     when (destination) {
-        IrminsulDestination.HOME -> VaultScreen(
-            viewModel = vaultViewModel,
-            modifier = Modifier.fillMaxSize().padding(padding),
-            onNavigate = onNavigate,
-            onOpenSettings = onOpenSettings
-        )
-
         IrminsulDestination.ASSISTANT -> AssistantScreen(
             viewModel = assistantChatViewModel,
             modifier = Modifier.fillMaxSize().padding(padding)
@@ -180,13 +174,66 @@ private fun DestinationContent(
             verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.lg)
         ) {
             when (destination) {
+                IrminsulDestination.HOME -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.lg)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                            Text(
+                                "Irminsul",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                "Your personal workspace, connected.",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.lg),
+                                verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
+                            ) {
+                                Text(
+                                    "Start with a thought",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    "Ask a question, explore an idea, or work through something with context you choose to share.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Button(onClick = { onNavigate(IrminsulDestination.ASSISTANT) }) {
+                                    Text("Open assistant")
+                                }
+                            }
+                        }
+
+                        HomeKnowledgeGraph(viewModel = vaultViewModel)
+
+                        Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                            Text("Your workspace", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Memory, knowledge, projects, and focused agent runs are available in your workspace.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(onClick = onOpenSettings) { Text("Configure AI provider") }
+                    }
+                }
+
                 IrminsulDestination.AGENTS -> AgentScreen(
                     viewModel = agentViewModel,
                     automationViewModel = automationViewModel,
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                IrminsulDestination.HOME,
                 IrminsulDestination.ASSISTANT,
                 IrminsulDestination.LIBRARY,
                 IrminsulDestination.PROJECTS -> Unit

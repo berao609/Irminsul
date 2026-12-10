@@ -168,7 +168,7 @@ The first baseline review and applied changes are recorded in [docs/UI_UX_AUDIT.
 - Protect existing-note saves with SHA-256 revision checks and post-write verification.
 - Parse common Markdown metadata without rewriting source files.
 - Resolve links, report ambiguous or missing targets, and calculate bounded backlinks.
-- Build a bounded, read-only graph projection from uniquely resolved Markdown links. The Home dashboard uses a deterministic force-directed layout: linked notes attract into clusters, unrelated notes repel, and the canvas supports pan, zoom, and direct node selection. The layout is derived data and never changes vault files.
+- Build a bounded, read-only graph projection from uniquely resolved Markdown links. Show it inside the restored Home dashboard, not as a full-screen replacement for the app shell. Provide a conventional static node-and-edge graph and a directed adjacency matrix. Both views use actual resolved Markdown relationships, support opening notes, and remain derived views that never change vault files.
 - Discover a bounded inventory of allowlisted attachments. Eligible files can open in an external viewer with a read grant.
 - Search vault paths, filenames, titles, aliases, tags, headings, and Markdown content through bounded on-demand lexical retrieval.
 - Rank metadata matches above body-only matches and retain snippets, source paths, and source revisions.
