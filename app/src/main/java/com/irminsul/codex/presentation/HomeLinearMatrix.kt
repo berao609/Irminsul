@@ -31,9 +31,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultGraphIndex
-import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.sin
 
 private data class LinearMatrixLayout(
     val columns: List<List<VaultFile>>,
@@ -128,29 +125,7 @@ internal fun HomeLinearMatrix(
                     }
                 }
             }
-        )
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val down = event.changes.firstOrNull { it.pressed } ?: continue
-                    val start = down.position
-                    var released = false
-                    while (!released) {
-                        val next = awaitPointerEvent()
-                        val change = next.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) {
-                            released = true
-                            val hit = matrixNodePositions(layout, size.width.toFloat(), size.height.toFloat())
-                                .entries.minByOrNull { (_, point) -> (point - start).getDistance() }
-                            if (hit != null && (hit.value - start).getDistance() <= 30.dp.toPx()) {
-                                graph.nodes.firstOrNull { it.documentId == hit.key }?.let(onOpenNode)
-                            }
-                        }
-                    }
-                }
-            }
-        }) {
-            if (layout.columns.isEmpty()) return@Canvas
+        ) {
             val positions = matrixNodePositions(layout, size.width, size.height)
             val labelPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
                 color = onSurface.toArgb()
