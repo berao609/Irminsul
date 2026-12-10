@@ -229,7 +229,7 @@ private fun HomeGraphCanvas(
                 detectTransformGestures { _, _, zoomChange, _ ->
                     // Pinch changes only the camera scale. Ignore centroid movement and rotation,
                     // so empty-space gestures can never pan or rotate the graph.
-                    zoom = (zoom * zoomChange).coerceIn(0.65f, 2.8f)
+                    zoom = (currentZoom.value * zoomChange).coerceIn(0.65f, 2.8f)
                 }
             }
             .pointerInput(graph) {
