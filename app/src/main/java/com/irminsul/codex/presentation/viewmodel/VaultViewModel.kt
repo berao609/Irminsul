@@ -243,8 +243,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     }
 
     private fun logPerformance(stage: String, startedAt: Long) {
-        if (Log.isLoggable("IrminsulStartup", Log.DEBUG)) {
-            Log.println(Log.DEBUG, "IrminsulStartup", "$stage took ${SystemClock.elapsedRealtime() - startedAt}ms")
+        if (Log.isLoggable(STARTUP_LOG_TAG, Log.VERBOSE)) {
+            Log.v(STARTUP_LOG_TAG, "$stage took ${SystemClock.elapsedRealtime() - startedAt}ms")
         }
     }
 
@@ -615,6 +615,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     }
 
     private companion object {
+        const val STARTUP_LOG_TAG = "IrminsulStartup"
         const val MAX_SEARCH_NOTES = 100
         const val MAX_SEARCH_NOTE_BYTES = 256 * 1024L
         const val MAX_SEARCH_BYTES = 8 * 1024 * 1024
