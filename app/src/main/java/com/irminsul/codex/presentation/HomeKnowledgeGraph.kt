@@ -112,8 +112,8 @@ internal fun HomeKnowledgeGraph(viewModel: VaultViewModel) {
                     "Connect a Markdown folder in Library to build its graph.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                state.graph == null && (state.isLoading || state.isBuildingGraph) -> Text(
-                    if (state.isLoading) "Reading vault…" else "Building note relationships…",
+                state.graph == null && (state.isLoading || state.isRefreshing || state.isBuildingGraph) -> Text(
+                    if (state.isLoading || state.isRefreshing) "Reading vault…" else "Building note relationships…",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 state.graphError != null && state.graph == null -> Text(
