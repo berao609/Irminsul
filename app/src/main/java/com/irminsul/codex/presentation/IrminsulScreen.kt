@@ -24,15 +24,15 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IrminsulScreen(
-    assistantProviderSettingsViewModel: AssistantProviderSettingsViewModel,
-    memoryViewModel: MemoryViewModel,
-    assistantChatViewModel: AssistantChatViewModel,
-    knowledgeViewModel: KnowledgeViewModel,
-    documentViewModel: DocumentViewModel,
-    vaultViewModel: VaultViewModel,
-    projectViewModel: ProjectViewModel,
-    agentViewModel: AgentViewModel,
-    automationViewModel: AutomationViewModel
+    getAssistantProviderSettingsViewModel: () -> AssistantProviderSettingsViewModel,
+    getMemoryViewModel: () -> MemoryViewModel,
+    getAssistantChatViewModel: () -> AssistantChatViewModel,
+    getKnowledgeViewModel: () -> KnowledgeViewModel,
+    getDocumentViewModel: () -> DocumentViewModel,
+    getVaultViewModel: () -> VaultViewModel,
+    getProjectViewModel: () -> ProjectViewModel,
+    getAgentViewModel: () -> AgentViewModel,
+    getAutomationViewModel: () -> AutomationViewModel
 ) {
     var selectedDestination by rememberSaveable { mutableStateOf(IrminsulDestination.HOME.name) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -132,14 +132,22 @@ fun IrminsulScreen(
                     verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)
                 ) {
                     Text("Configure the AI provider used by the assistant.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    AssistantProviderSettingsSection(assistantProviderSettingsViewModel)
+                    AssistantProviderSettingsSection(remember { getAssistantProviderSettingsViewModel() })
                 }
             } else {
                 stateHolder.SaveableStateProvider(destination.name) {
                     DestinationContent(
-                        destination, padding, { selectedDestination = it.name },
-                        memoryViewModel, assistantChatViewModel, knowledgeViewModel,
-                        documentViewModel, vaultViewModel, projectViewModel, agentViewModel, automationViewModel
+                        destination = destination,
+                        padding = padding,
+                        onNavigate = { selectedDestination = it.name },
+                        getMemoryViewModel = getMemoryViewModel,
+                        getAssistantChatViewModel = getAssistantChatViewModel,
+                        getKnowledgeViewModel = getKnowledgeViewModel,
+                        getDocumentViewModel = getDocumentViewModel,
+                        getVaultViewModel = getVaultViewModel,
+                        getProjectViewModel = getProjectViewModel,
+                        getAgentViewModel = getAgentViewModel,
+                        getAutomationViewModel = getAutomationViewModel
                     )
                 }
             }
@@ -195,19 +203,19 @@ private fun DestinationContent(
     destination: IrminsulDestination,
     padding: PaddingValues,
     onNavigate: (IrminsulDestination) -> Unit,
-    memoryViewModel: MemoryViewModel,
-    assistantChatViewModel: AssistantChatViewModel,
-    knowledgeViewModel: KnowledgeViewModel,
-    documentViewModel: DocumentViewModel,
-    vaultViewModel: VaultViewModel,
-    projectViewModel: ProjectViewModel,
-    agentViewModel: AgentViewModel,
-    automationViewModel: AutomationViewModel
+    getMemoryViewModel: () -> MemoryViewModel,
+    getAssistantChatViewModel: () -> AssistantChatViewModel,
+    getKnowledgeViewModel: () -> KnowledgeViewModel,
+    getDocumentViewModel: () -> DocumentViewModel,
+    getVaultViewModel: () -> VaultViewModel,
+    getProjectViewModel: () -> ProjectViewModel,
+    getAgentViewModel: () -> AgentViewModel,
+    getAutomationViewModel: () -> AutomationViewModel
 ) {
     when (destination) {
-        IrminsulDestination.ASSISTANT -> AssistantScreen(assistantChatViewModel, Modifier.fillMaxSize().padding(padding))
-        IrminsulDestination.LIBRARY -> LibraryScreen(memoryViewModel, knowledgeViewModel, documentViewModel, vaultViewModel, Modifier.fillMaxSize().padding(padding))
-        IrminsulDestination.PROJECTS -> ProjectScreen(projectViewModel, Modifier.fillMaxSize().padding(padding))
+        IrminsulDestination.ASSISTANT -> AssistantScreen(remember { getAssistantChatViewModel() }, Modifier.fillMaxSize().padding(padding))
+        IrminsulDestination.LIBRARY -> LibraryScreen(getMemoryViewModel, getKnowledgeViewModel, getDocumentViewModel, getVaultViewModel, Modifier.fillMaxSize().padding(padding))
+        IrminsulDestination.PROJECTS -> ProjectScreen(remember { getProjectViewModel() }, Modifier.fillMaxSize().padding(padding))
         else -> Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)
                 .padding(horizontal = IrminsulSpacing.lg, vertical = IrminsulSpacing.lg),
@@ -226,13 +234,13 @@ private fun DestinationContent(
                             Button(onClick = { onNavigate(IrminsulDestination.ASSISTANT) }) { Text("Open assistant") }
                         }
                     }
-                    HomeKnowledgeGraph(vaultViewModel)
+                    HomeKnowledgeGraph(remember { getVaultViewModel() })
                     Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
                         Text("Your workspace", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text("Memory, knowledge, projects, and focused agent runs are available in your workspace.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                IrminsulDestination.AGENTS -> AgentScreen(agentViewModel, automationViewModel, Modifier.fillMaxWidth())
+                IrminsulDestination.AGENTS -> AgentScreen(remember { getAgentViewModel() }, remember { getAutomationViewModel() }, Modifier.fillMaxWidth())
                 else -> Unit
             }
         }
@@ -241,10 +249,10 @@ private fun DestinationContent(
 
 @Composable
 private fun LibraryScreen(
-    memoryViewModel: MemoryViewModel,
-    knowledgeViewModel: KnowledgeViewModel,
-    documentViewModel: DocumentViewModel,
-    vaultViewModel: VaultViewModel,
+    getMemoryViewModel: () -> MemoryViewModel,
+    getKnowledgeViewModel: () -> KnowledgeViewModel,
+    getDocumentViewModel: () -> DocumentViewModel,
+    getVaultViewModel: () -> VaultViewModel,
     modifier: Modifier = Modifier
 ) {
     var sectionName by rememberSaveable { mutableStateOf(LibrarySection.VAULT.name) }
@@ -258,10 +266,10 @@ private fun LibraryScreen(
         }
         stateHolder.SaveableStateProvider(section.name) {
             when (section) {
-                LibrarySection.MEMORY -> MemoryScreen(memoryViewModel, Modifier.fillMaxSize().padding(horizontal = IrminsulSpacing.lg, vertical = IrminsulSpacing.md))
-                LibrarySection.KNOWLEDGE -> KnowledgeScreen(knowledgeViewModel, Modifier.fillMaxSize())
-                LibrarySection.DOCUMENTS -> DocumentScreen(documentViewModel, Modifier.fillMaxSize())
-                LibrarySection.VAULT -> VaultScreen(vaultViewModel, Modifier.fillMaxSize())
+                LibrarySection.MEMORY -> MemoryScreen(remember { getMemoryViewModel() }, Modifier.fillMaxSize().padding(horizontal = IrminsulSpacing.lg, vertical = IrminsulSpacing.md))
+                LibrarySection.KNOWLEDGE -> KnowledgeScreen(remember { getKnowledgeViewModel() }, Modifier.fillMaxSize())
+                LibrarySection.DOCUMENTS -> DocumentScreen(remember { getDocumentViewModel() }, Modifier.fillMaxSize())
+                LibrarySection.VAULT -> VaultScreen(remember { getVaultViewModel() }, Modifier.fillMaxSize())
             }
         }
     }
