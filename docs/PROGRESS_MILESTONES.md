@@ -822,7 +822,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 32 — Restore dashboard and add graph/matrix views
 
-**Status:** Implementation prepared in PR; exact-head CI and physical-device review pending.
+**Status:** Merged to `main` as `c8ebc0919c892a5204076a77065e90b3b4d696a9` (PR #95). Exact PR-head Android build, lint, unit/instrumentation tests, APK packaging/signature checks, and CodeQL passed. Physical-device review remains outstanding.
 
 **Delivered scope:**
 - Restore the prior Home dashboard and persistent primary navigation.
