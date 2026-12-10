@@ -14,6 +14,7 @@ import com.irminsul.codex.domain.vault.VaultAttachmentPolicy
 import com.irminsul.codex.domain.vault.VaultContentRevision
 import com.irminsul.codex.domain.vault.VaultConflictException
 import com.irminsul.codex.domain.vault.VaultLocation
+import com.irminsul.codex.domain.vault.VaultListing
 import com.irminsul.codex.domain.vault.VaultNote
 import com.irminsul.codex.domain.vault.VaultRepository
 import com.irminsul.codex.domain.vault.VaultReadLimitException
@@ -65,31 +66,25 @@ class AndroidVaultRepository(
         Unit
     }
 
-    override suspend fun listMarkdownFiles(): List<VaultFile> = withContext(ioDispatcher) {
-        val tree = selectedTree(write = false)
-        val rootId = DocumentsContract.getTreeDocumentId(tree)
-        val results = mutableListOf<VaultFile>()
-        val visitedDocuments = intArrayOf(0)
-        walk(tree, rootId, "", 0, results, visitedDocuments)
-        results.sortedWith(compareBy<VaultFile> { it.relativePath.lowercase() }.thenBy { it.displayName })
-    }
+    override suspend fun listMarkdownFiles(): List<VaultFile> = listSnapshot().files
 
-    override suspend fun listFolders(): List<VaultFolder> = withContext(ioDispatcher) {
-        val tree = selectedTree(write = false)
-        val rootId = DocumentsContract.getTreeDocumentId(tree)
-        val results = mutableListOf<VaultFolder>()
-        val visitedDocuments = intArrayOf(0)
-        walkFolders(tree, rootId, "", 0, results, visitedDocuments)
-        results.sortedBy { it.relativePath.lowercase() }
-    }
+    override suspend fun listFolders(): List<VaultFolder> = listSnapshot().folders
 
-    override suspend fun listAttachments(): List<VaultAttachment> = withContext(ioDispatcher) {
+    override suspend fun listAttachments(): List<VaultAttachment> = listSnapshot().attachments
+
+    override suspend fun listSnapshot(): VaultListing = withContext(ioDispatcher) {
         val tree = selectedTree(write = false)
         val rootId = DocumentsContract.getTreeDocumentId(tree)
-        val results = mutableListOf<VaultAttachment>()
+        val files = mutableListOf<VaultFile>()
+        val folders = mutableListOf<VaultFolder>()
+        val attachments = mutableListOf<VaultAttachment>()
         val visitedDocuments = intArrayOf(0)
-        walkAttachments(tree, rootId, "", 0, results, visitedDocuments)
-        results.sortedBy { it.relativePath.lowercase() }
+        walkSnapshot(tree, rootId, "", 0, files, folders, attachments, visitedDocuments)
+        VaultListing(
+            files = files.sortedWith(compareBy<VaultFile> { it.relativePath.lowercase() }.thenBy { it.displayName }),
+            folders = folders.sortedBy { it.relativePath.lowercase() },
+            attachments = attachments.sortedBy { it.relativePath.lowercase() }
+        )
     }
 
     override suspend fun readMarkdown(file: VaultFile): VaultNote =
@@ -304,74 +299,37 @@ class AndroidVaultRepository(
         return uri
     }
 
-    private fun walk(
+    private fun walkSnapshot(
         tree: Uri,
         parentId: String,
         parentPath: String,
         depth: Int,
-        output: MutableList<VaultFile>,
+        files: MutableList<VaultFile>,
+        folders: MutableList<VaultFolder>,
+        attachments: MutableList<VaultAttachment>,
         visitedDocuments: IntArray
     ) {
-        if (depth > MAX_DEPTH || output.size >= MAX_FILES ||
-            visitedDocuments[0] >= MAX_VISITED_DOCUMENTS
-        ) return
+        if (depth > MAX_DEPTH || visitedDocuments[0] >= MAX_VISITED_DOCUMENTS) return
         queryChildren(tree, parentId).forEach { child ->
-            if (output.size >= MAX_FILES || visitedDocuments[0] >= MAX_VISITED_DOCUMENTS) return
-            visitedDocuments[0]++
-            val path = if (parentPath.isEmpty()) child.name else parentPath + "/" + child.name
-            if (child.directory) {
-                walk(tree, child.id, path, depth + 1, output, visitedDocuments)
-            } else if (isMarkdown(child.name)) {
-                output += VaultFile(child.id, child.name, path, child.size, child.modified, child.writable)
-            }
-        }
-    }
-
-    private fun walkFolders(
-        tree: Uri,
-        parentId: String,
-        parentPath: String,
-        depth: Int,
-        output: MutableList<VaultFolder>,
-        visitedDocuments: IntArray
-    ) {
-        if (depth >= MAX_DEPTH || output.size >= MAX_FOLDERS ||
-            visitedDocuments[0] >= MAX_VISITED_DOCUMENTS
-        ) return
-        queryChildren(tree, parentId).forEach { child ->
-            if (output.size >= MAX_FOLDERS || visitedDocuments[0] >= MAX_VISITED_DOCUMENTS) return
-            visitedDocuments[0]++
-            if (child.directory && child.name.isNotBlank() && !child.name.contains('/') &&
-                child.name != "." && child.name != ".." && child.name.none { it.isISOControl() }
-            ) {
-                val path = if (parentPath.isEmpty()) child.name else "$parentPath/${child.name}"
-                output += VaultFolder(path, child.name)
-                walkFolders(tree, child.id, path, depth + 1, output, visitedDocuments)
-            }
-        }
-    }
-
-    private fun walkAttachments(
-        tree: Uri,
-        parentId: String,
-        parentPath: String,
-        depth: Int,
-        output: MutableList<VaultAttachment>,
-        visitedDocuments: IntArray
-    ) {
-        if (depth > MAX_DEPTH || output.size >= MAX_ATTACHMENTS ||
-            visitedDocuments[0] >= MAX_VISITED_DOCUMENTS
-        ) return
-        queryChildren(tree, parentId).forEach { child ->
-            if (output.size >= MAX_ATTACHMENTS || visitedDocuments[0] >= MAX_VISITED_DOCUMENTS) return
+            if (visitedDocuments[0] >= MAX_VISITED_DOCUMENTS) return
             visitedDocuments[0]++
             val path = if (parentPath.isEmpty()) child.name else "$parentPath/${child.name}"
             if (child.directory) {
-                walkAttachments(tree, child.id, path, depth + 1, output, visitedDocuments)
-            } else {
+                if (folders.size < MAX_FOLDERS && child.name.isNotBlank() &&
+                    !child.name.contains('/') && child.name != "." && child.name != ".." &&
+                    child.name.none { it.isISOControl() }
+                ) {
+                    folders += VaultFolder(path, child.name)
+                }
+                walkSnapshot(tree, child.id, path, depth + 1, files, folders, attachments, visitedDocuments)
+            } else if (isMarkdown(child.name)) {
+                if (files.size < MAX_FILES) {
+                    files += VaultFile(child.id, child.name, path, child.size, child.modified, child.writable)
+                }
+            } else if (attachments.size < MAX_ATTACHMENTS) {
                 val mime = VaultAttachmentPolicy.mimeType(child.name) ?: return@forEach
                 val uri = DocumentsContract.buildDocumentUriUsingTree(tree, child.id)
-                output += VaultAttachment(
+                attachments += VaultAttachment(
                     child.id, child.name, path, child.size,
                     runCatching { resolver.getType(uri) }.getOrNull()?.takeIf { it in ALLOWED_ATTACHMENT_MIME_TYPES } ?: mime,
                     uri.toString()
