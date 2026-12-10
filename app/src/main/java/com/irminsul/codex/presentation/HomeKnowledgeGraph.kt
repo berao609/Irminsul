@@ -36,6 +36,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
@@ -312,30 +313,50 @@ private fun HomeGraphCanvas(
         val projected = spatialGraphPoints(graph, size.width, size.height, rotation)
 
         scale(zoom, pivot = center) {
-        // The core is the world-space origin. No gesture can translate it,
-        // and it is not independently pinned to a screen overlay.
-        // A flat, subdued core marks the world-space origin without a glow.
-        drawCircle(
-            color = Color(0xFF173F36),
-            radius = sphereRadius,
-            center = center
-        )
-        drawCircle(
-            color = Color(0xFF4B7565).copy(alpha = 0.55f),
-            radius = sphereRadius,
-            center = center,
-            style = Stroke(width = 0.45.dp.toPx())
-        )
+        // Sort by camera depth: low values are behind the origin, high values are
+        // in front. Paint rear satellites and traffic first so the sun occludes them.
+        val depthOrderedNodes = graph.nodes
+            .mapNotNull { file -> projected[file.documentId]?.let { file to it } }
+            .sortedBy { it.second.depth }
+        val labelPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            color = labelColor
+            textSize = 9.dp.toPx()
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+        }
+        val labelStride = ((graph.nodes.size + 9) / 10).coerceAtLeast(1)
 
-        // Multiple independent packets travel concurrently across real Markdown links.
-        // Each packet has its own phase and speed, so traffic is distributed through
-        // the graph instead of moving as a synchronized train on adjacent edges.
-        // No static edge or inactive shadow is drawn.
+        fun drawNodeLayer(frontLayer: Boolean) {
+            depthOrderedNodes.forEachIndexed { index, (file, spatialPoint) ->
+                val isFront = spatialPoint.depth >= 0.5f
+                if (isFront == frontLayer) {
+                    val point = spatialPoint.position
+                    val depth = spatialPoint.depth
+                    val dotRadius = (0.85f + depth * 0.75f).dp.toPx()
+                    drawCircle(
+                        color = dotColor.copy(alpha = 0.28f + depth * 0.68f),
+                        radius = dotRadius,
+                        center = point
+                    )
+                    if (index % labelStride == 0) {
+                        drawIntoCanvas { canvas ->
+                            canvas.nativeCanvas.drawText(
+                                file.displayName.removeSuffix(".md").take(18),
+                                point.x + 5.dp.toPx(),
+                                point.y + 3.dp.toPx(),
+                                labelPaint.apply { alpha = (42 + depth * 205).toInt() }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Independent packets follow actual directed Markdown links. Split them
+        // into rear/front passes so the central sphere naturally hides rear traffic.
         val edgeCount = orderedEdges.size
-        if (edgeCount > 0) {
-            val activePacketCount = minOf(5, edgeCount)
-
-            repeat(activePacketCount) { slot ->
+        fun drawPacketLayer(frontLayer: Boolean) {
+            if (edgeCount == 0) return
+            repeat(minOf(5, edgeCount)) { slot ->
                 val speed = 0.68f + slot * 0.13f
                 val phaseOffset = slot * 0.197f
                 val packetPosition = (dataPulse * speed + phaseOffset) % 1f
@@ -345,63 +366,92 @@ private fun HomeGraphCanvas(
                 val edge = orderedEdges[edgeIndex]
                 val from = projected[edge.source.documentId]
                 val to = edge.target?.documentId?.let(projected::get)
-
                 if (from != null && to != null) {
-                    val trailProgress = (transferProgress - 0.38f).coerceAtLeast(0f)
-                    val packet = Offset(
-                        from.position.x + (to.position.x - from.position.x) * transferProgress,
-                        from.position.y + (to.position.y - from.position.y) * transferProgress
-                    )
-                    val trail = Offset(
-                        from.position.x + (to.position.x - from.position.x) * trailProgress,
-                        from.position.y + (to.position.y - from.position.y) * trailProgress
-                    )
-                    drawLine(
-                        color = Color(0xFF7DE0B2).copy(alpha = 0.48f),
-                        start = trail,
-                        end = packet,
-                        strokeWidth = 0.52.dp.toPx()
-                    )
-                    drawCircle(
-                        color = Color(0xFFB7F3D2).copy(alpha = 0.82f),
-                        radius = 0.9.dp.toPx(),
-                        center = packet
-                    )
-                }
-            }
-        }
-
-        val labelPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-            color = labelColor
-            textSize = 9.dp.toPx()
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        }
-        val labelStride = ((graph.nodes.size + 9) / 10).coerceAtLeast(1)
-
-        // Rear satellites are painted first; front satellites sit visually above them.
-        graph.nodes
-            .mapNotNull { file -> projected[file.documentId]?.let { file to it } }
-            .sortedBy { it.second.depth }
-            .forEachIndexed { index, (file, spatialPoint) ->
-                val point = spatialPoint.position
-                val depth = spatialPoint.depth
-                val dotRadius = (1.15f + depth * 0.45f).dp.toPx()
-                drawCircle(
-                    color = dotColor.copy(alpha = 0.62f + depth * 0.22f),
-                    radius = dotRadius,
-                    center = point
-                )
-                if (index % labelStride == 0) {
-                    drawIntoCanvas { canvas ->
-                        canvas.nativeCanvas.drawText(
-                            file.displayName.removeSuffix(".md").take(18),
-                            point.x + 5.dp.toPx(),
-                            point.y + 3.dp.toPx(),
-                            labelPaint.apply { alpha = (72 + depth * 165).toInt() }
+                    val midpointDepth = (from.depth + to.depth) * 0.5f
+                    if ((midpointDepth >= 0.5f) == frontLayer) {
+                        val trailProgress = (transferProgress - 0.38f).coerceAtLeast(0f)
+                        val packet = Offset(
+                            from.position.x + (to.position.x - from.position.x) * transferProgress,
+                            from.position.y + (to.position.y - from.position.y) * transferProgress
+                        )
+                        val trail = Offset(
+                            from.position.x + (to.position.x - from.position.x) * trailProgress,
+                            from.position.y + (to.position.y - from.position.y) * trailProgress
+                        )
+                        drawLine(
+                            color = Color(0xFF7DE0B2).copy(alpha = if (frontLayer) 0.58f else 0.22f),
+                            start = trail,
+                            end = packet,
+                            strokeWidth = 0.52.dp.toPx()
+                        )
+                        drawCircle(
+                            color = Color(0xFFB7F3D2).copy(alpha = if (frontLayer) 0.9f else 0.38f),
+                            radius = 0.9.dp.toPx(),
+                            center = packet
                         )
                     }
                 }
             }
+        }
+
+        // Rear depth layer: subdued satellites and data are painted behind the sun.
+        drawNodeLayer(frontLayer = false)
+        drawPacketLayer(frontLayer = false)
+
+        // The central sphere is the world-space origin, not a screen overlay.
+        // Layered radial light makes it read as a luminous sun without a flat neon ring.
+        drawCircle(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to Color(0xFFFFD88A).copy(alpha = 0.24f),
+                    0.48f to Color(0xFFFFA94D).copy(alpha = 0.13f),
+                    0.78f to Color(0xFFFF8A35).copy(alpha = 0.045f),
+                    1.0f to Color.Transparent
+                ),
+                center = center,
+                radius = sphereRadius * 2.8f
+            ),
+            radius = sphereRadius * 2.8f,
+            center = center
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to Color(0xFFFFE7A8).copy(alpha = 0.72f),
+                    0.52f to Color(0xFFFFA94D).copy(alpha = 0.34f),
+                    1.0f to Color.Transparent
+                ),
+                center = center,
+                radius = sphereRadius * 1.65f
+            ),
+            radius = sphereRadius * 1.65f,
+            center = center
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to Color(0xFFFFF1C2),
+                    0.42f to Color(0xFFFFC36B),
+                    0.82f to Color(0xFFE87935),
+                    1.0f to Color(0xFF713A2C)
+                ),
+                center = Offset(center.x - sphereRadius * 0.24f, center.y - sphereRadius * 0.28f),
+                radius = sphereRadius * 1.35f
+            ),
+            radius = sphereRadius,
+            center = center
+        )
+        drawCircle(
+            color = Color(0xFFFFD58A).copy(alpha = 0.82f),
+            radius = sphereRadius,
+            center = center,
+            style = Stroke(width = 0.65.dp.toPx())
+        )
+
+        // Foreground satellites and links are painted after the sun, so they
+        // visibly pass in front of it when their 3D depth places them nearer.
+        drawPacketLayer(frontLayer = true)
+        drawNodeLayer(frontLayer = true)
         }
     }
 }
