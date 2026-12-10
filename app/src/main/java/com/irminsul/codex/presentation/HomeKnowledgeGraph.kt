@@ -30,6 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -48,6 +51,8 @@ import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 private enum class HomeGraphMode { GRAPH, MATRIX }
@@ -143,7 +148,7 @@ private fun HomeGraphCanvas(
     }
     var zoom by remember(graph) { mutableStateOf(1f) }
     var pan by remember(graph) { mutableStateOf(Offset.Zero) }
-    val nodeColor = MaterialTheme.colorScheme.primary
+    val orbGreen = Color(0xFF35E58A)
     val edgeColor = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurface.toArgb()
 
@@ -161,7 +166,7 @@ private fun HomeGraphCanvas(
                             val p = positions[file.documentId] ?: return@mapNotNull null
                             val screen = Offset(p.x * size.width, p.y * size.height)
                             val distance = (screen - graphPoint).getDistance()
-                            if (distance <= 28.dp.toPx()) file to distance else null
+                            if (distance <= 34.dp.toPx()) file to distance else null
                         }.minByOrNull { it.second }
                         selected?.first?.let(onOpenNode)
                     }
@@ -182,11 +187,20 @@ private fun HomeGraphCanvas(
         val center = Offset(size.width / 2f, size.height / 2f)
         scale(zoom, pivot = center) {
             translate(pan.x, pan.y) {
+                val orbRadius = 14.dp.toPx()
                 graph.edges.forEach { edge ->
                     val from = points[edge.source.documentId]
                     val to = edge.target?.documentId?.let(points::get)
                     if (from != null && to != null) {
-                        drawLine(edgeColor.copy(alpha = 0.8f), from, to, strokeWidth = 1.35.dp.toPx())
+                        val direction = to - from
+                        val length = direction.getDistance().coerceAtLeast(1f)
+                        val unit = direction / length
+                        drawLine(
+                            edgeColor.copy(alpha = 0.72f),
+                            from + unit * orbRadius,
+                            to - unit * orbRadius,
+                            strokeWidth = 1.15.dp.toPx()
+                        )
                     }
                 }
                 val labelPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
@@ -194,17 +208,83 @@ private fun HomeGraphCanvas(
                     textSize = 10.dp.toPx()
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                 }
-                graph.nodes.forEach { file ->
-                    val point = points[file.documentId] ?: return@forEach
-                    val degree = graph.edges.count {
-                        it.source.documentId == file.documentId || it.target?.documentId == file.documentId
+                graph.nodes.forEachIndexed { nodeIndex, file ->
+                    val point = points[file.documentId] ?: return@forEachIndexed
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                orbGreen.copy(alpha = 0.22f),
+                                orbGreen.copy(alpha = 0.10f),
+                                Color.Transparent
+                            ),
+                            center = point,
+                            radius = orbRadius * 1.65f
+                        ),
+                        radius = orbRadius * 1.65f,
+                        center = point
+                    )
+
+                    // Fibonacci-distributed points form a stable 3D spherical shell.
+                    val particleCount = 34
+                    val rotation = nodeIndex * 0.173f
+                    val cosRotation = cos(rotation)
+                    val sinRotation = sin(rotation)
+                    val tilt = 0.34f
+                    val cosTilt = cos(tilt)
+                    val sinTilt = sin(tilt)
+                    val particlePoints = ArrayList<Pair<Offset, Float>>(particleCount)
+                    for (particleIndex in 0 until particleCount) {
+                        val y = 1f - (particleIndex + 0.5f) / particleCount * 2f
+                        val ring = sqrt((1f - y * y).coerceAtLeast(0f))
+                        val angle = particleIndex * 2.3999632f
+                        val x = cos(angle) * ring
+                        val z = sin(angle) * ring
+                        val rotatedX = x * cosRotation + z * sinRotation
+                        val rotatedZ = -x * sinRotation + z * cosRotation
+                        val projectedY = y * cosTilt - rotatedZ * sinTilt
+                        val depth = (y * sinTilt + rotatedZ * cosTilt + 1f) * 0.5f
+                        particlePoints += Offset(
+                            point.x + rotatedX * orbRadius,
+                            point.y + projectedY * orbRadius
+                        ) to depth
                     }
-                    val radius = (if (degree > 3) 6.5f else 5f).dp.toPx()
-                    drawCircle(nodeColor, radius, point)
+
+                    // Small filaments between surface particles create a constellation shell.
+                    for (particleIndex in particlePoints.indices) {
+                        val current = particlePoints[particleIndex]
+                        for (offset in intArrayOf(1, 5)) {
+                            val nextIndex = particleIndex + offset
+                            if (nextIndex < particlePoints.size) {
+                                val adjacent = particlePoints[nextIndex]
+                                val depth = (current.second + adjacent.second) * 0.5f
+                                drawLine(
+                                    orbGreen.copy(alpha = 0.08f + depth * 0.16f),
+                                    current.first,
+                                    adjacent.first,
+                                    strokeWidth = 0.55.dp.toPx()
+                                )
+                            }
+                        }
+                    }
+
+                    // Back-facing particles are dim; front-facing particles are brighter.
+                    particlePoints.forEach { (particle, depth) ->
+                        drawCircle(
+                            color = orbGreen.copy(alpha = 0.16f + depth * 0.82f),
+                            radius = (0.55f + depth * 0.75f).dp.toPx(),
+                            center = particle
+                        )
+                    }
+                    drawCircle(
+                        color = orbGreen.copy(alpha = 0.42f),
+                        radius = orbRadius,
+                        center = point,
+                        style = Stroke(width = 0.65.dp.toPx())
+                    )
                     drawIntoCanvas { canvas ->
                         canvas.nativeCanvas.drawText(
                             file.displayName.removeSuffix(".md").take(18),
-                            point.x + radius + 4.dp.toPx(), point.y + 3.dp.toPx(), labelPaint
+                            point.x + orbRadius + 5.dp.toPx(), point.y + 3.dp.toPx(), labelPaint
                         )
                     }
                 }
