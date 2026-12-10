@@ -234,6 +234,33 @@ private fun HomeGraphCanvas(
         val center = Offset(size.width / 2f, size.height / 2f)
         scale(zoom, pivot = center) {
             translate(pan.x, pan.y) {
+                // One shared translucent core gives the network a physical centre.
+                // Nodes and links sit around its surface and share the same global rotation.
+                val sphereRadius = minOf(size.width, size.height) * 0.40f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF9DE8C2).copy(alpha = 0.24f),
+                            Color(0xFF4B9F83).copy(alpha = 0.17f),
+                            Color(0xFF173F36).copy(alpha = 0.10f),
+                            Color.Transparent
+                        ),
+                        center = Offset(
+                            center.x - sphereRadius * 0.28f,
+                            center.y - sphereRadius * 0.32f
+                        ),
+                        radius = sphereRadius * 1.45f
+                    ),
+                    radius = sphereRadius,
+                    center = center
+                )
+                drawCircle(
+                    color = Color(0xFF9DE8C2).copy(alpha = 0.18f),
+                    radius = sphereRadius,
+                    center = center,
+                    style = Stroke(width = 0.65.dp.toPx())
+                )
+
                 // Every real note link rotates with the same shared 3D graph transform.
                 graph.edges.forEach { edge ->
                     val from = projected[edge.source.documentId]
@@ -241,10 +268,10 @@ private fun HomeGraphCanvas(
                     if (from != null && to != null) {
                         val depth = (from.depth + to.depth) * 0.5f
                         drawLine(
-                            color = edgeColor.copy(alpha = 0.16f + depth * 0.52f),
+                            color = edgeColor.copy(alpha = 0.10f + depth * 0.34f),
                             start = from.position,
                             end = to.position,
-                            strokeWidth = 0.8.dp.toPx()
+                            strokeWidth = 0.45.dp.toPx()
                         )
                     }
                 }
@@ -259,12 +286,12 @@ private fun HomeGraphCanvas(
                     val projectedNode = projected[file.documentId] ?: return@forEach
                     val point = projectedNode.position
                     val depth = projectedNode.depth
-                    val dotRadius = (1.7f + depth * 1.1f).dp.toPx()
+                    val dotRadius = (1.0f + depth * 0.65f).dp.toPx()
 
                     // A note is one small point in the shared rotating graph, never an orb.
                     drawCircle(
-                        color = dotColor.copy(alpha = 0.10f + depth * 0.18f),
-                        radius = dotRadius * 3.2f,
+                        color = dotColor.copy(alpha = 0.08f + depth * 0.12f),
+                        radius = dotRadius * 2.4f,
                         center = point
                     )
                     drawCircle(
