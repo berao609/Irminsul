@@ -31,7 +31,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -51,13 +50,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.vault.VaultGraphIndex
 import com.irminsul.codex.domain.vault.VaultAdjacencyMatrix
-import com.irminsul.codex.domain.vault.VaultGraphPosition
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 private enum class HomeGraphMode { GRAPH, MATRIX }
 
@@ -232,10 +229,10 @@ private fun HomeGraphCanvas(
                 // Nodes and links sit around its surface and share the same global rotation.
                 val orbitRadius = minOf(size.width, size.height) * 0.42f
                 val sphereRadius = minOf(size.width, size.height) * 0.18f
-                drawCircle(
+                drawOval(
                     color = Color(0xFF7DE0B2).copy(alpha = 0.075f),
-                    radius = orbitRadius,
-                    center = center,
+                    topLeft = Offset(center.x - orbitRadius, center.y - orbitRadius * 0.58f),
+                    size = androidx.compose.ui.geometry.Size(orbitRadius * 2f, orbitRadius * 1.16f),
                     style = Stroke(width = 0.7.dp.toPx())
                 )
                 drawCircle(
