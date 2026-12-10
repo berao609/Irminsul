@@ -259,7 +259,7 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 
 - Draw no persistent base line or inactive connection shadow. A link is visible only while its packet and short trail are moving.
 - Animate narrow streaks in the actual source-to-target direction of each uniquely resolved Markdown link.
-- Keep at least five packets moving at the same time when five or more resolved links are available. Use fewer only when the graph has fewer than five resolved links.
+- Keep approximately 50% of all uniquely resolved directed Markdown links active at the same time. Use the integer floor for odd link counts, with one packet when exactly one valid link exists. Scale concurrency with the available link count; do not use a fixed packet cap.
 - Keep packets and trails small and thin. Remove node halos, packet glow, and decorative connection highlights.
 - Cycle through the real resolved links in a deterministic sequence. Do not fire packets randomly or imply bidirectional transfer unless the underlying Markdown links are bidirectional.
 
