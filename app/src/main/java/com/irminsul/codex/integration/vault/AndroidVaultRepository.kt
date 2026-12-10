@@ -42,10 +42,27 @@ class AndroidVaultRepository(
         val read = hasPersistedPermission(uri, write = false)
         if (!read) return@withContext VaultLocation(raw, "Selected vault", false, false)
         val write = hasPersistedPermission(uri, write = true)
-        // Do not query the document provider during startup just to rediscover
-        // metadata already captured when the user selected this tree.
-        val name = preferences.getString(KEY_TREE_DISPLAY_NAME, null) ?: "Selected vault"
-        val canCreate = preferences.getBoolean(KEY_TREE_CAN_CREATE, false)
+        // New installs use the saved label/capability. Existing installs perform
+        // this provider metadata lookup once, then retain it for later launches.
+        val needsMetadataMigration = !preferences.contains(KEY_TREE_DISPLAY_NAME) ||
+            !preferences.contains(KEY_TREE_CAN_CREATE)
+        val rootUri = DocumentsContract.buildDocumentUriUsingTree(
+            uri, DocumentsContract.getTreeDocumentId(uri)
+        )
+        val name = preferences.getString(KEY_TREE_DISPLAY_NAME, null)
+            ?: queryDisplayName(rootUri)
+            ?: "Selected vault"
+        val canCreate = if (preferences.contains(KEY_TREE_CAN_CREATE)) {
+            preferences.getBoolean(KEY_TREE_CAN_CREATE, false)
+        } else {
+            runCatching { queryMetadata(rootUri)?.canCreate == true }.getOrDefault(false)
+        }
+        if (needsMetadataMigration) {
+            preferences.edit()
+                .putString(KEY_TREE_DISPLAY_NAME, name)
+                .putBoolean(KEY_TREE_CAN_CREATE, canCreate)
+                .apply()
+        }
         VaultLocation(raw, name, true, write && canCreate)
     }
 
