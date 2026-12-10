@@ -353,7 +353,7 @@ class AndroidVaultRepository(
                 val uri = DocumentsContract.buildDocumentUriUsingTree(tree, child.id)
                 attachments += VaultAttachment(
                     child.id, child.name, path, child.size,
-                    runCatching { resolver.getType(uri) }.getOrNull()?.takeIf { it in ALLOWED_ATTACHMENT_MIME_TYPES } ?: mime,
+                    child.mimeType.takeIf { it in ALLOWED_ATTACHMENT_MIME_TYPES } ?: mime,
                     uri.toString()
                 )
             }
@@ -382,7 +382,7 @@ class AndroidVaultRepository(
                     val flags = if (flagsIndex >= 0 && !cursor.isNull(flagsIndex)) cursor.getInt(flagsIndex) else 0
                     add(
                         Child(
-                            id, name, mime == Document.MIME_TYPE_DIR,
+                            id, name, mime == Document.MIME_TYPE_DIR, mime,
                             if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else null,
                             if (modifiedIndex >= 0 && !cursor.isNull(modifiedIndex)) cursor.getLong(modifiedIndex) else null,
                             flags and Document.FLAG_SUPPORTS_WRITE != 0,
@@ -409,7 +409,7 @@ class AndroidVaultRepository(
             val flagsIndex = cursor.getColumnIndex(Document.COLUMN_FLAGS)
             val flags = if (flagsIndex >= 0 && !cursor.isNull(flagsIndex)) cursor.getInt(flagsIndex) else 0
             Child(
-                id, name, mime == Document.MIME_TYPE_DIR,
+                id, name, mime == Document.MIME_TYPE_DIR, mime,
                 if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else null,
                 if (modifiedIndex >= 0 && !cursor.isNull(modifiedIndex)) cursor.getLong(modifiedIndex) else null,
                 flags and Document.FLAG_SUPPORTS_WRITE != 0,
@@ -478,7 +478,7 @@ class AndroidVaultRepository(
     }
 
     private data class Child(
-        val id: String, val name: String, val directory: Boolean,
+        val id: String, val name: String, val directory: Boolean, val mimeType: String,
         val size: Long?, val modified: Long?, val writable: Boolean, val canCreate: Boolean = false
     )
 
