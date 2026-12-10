@@ -23,7 +23,7 @@ import javax.crypto.spec.GCMParameterSpec
  * Cache corruption, key invalidation, or schema changes are treated as a cache miss.
  */
 internal class AndroidVaultIndexCache(context: Context) {
-    private val directory = File(context.applicationContext.filesDir, "vault-index-cache").apply { mkdirs() }
+    private val directory = File(context.applicationContext.noBackupFilesDir, "vault-index-cache").apply { mkdirs() }
 
     suspend fun read(treeUri: String): VaultCachedIndex? = withContext(Dispatchers.IO) {
         val file = atomicFile(treeUri)
