@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -193,21 +194,25 @@ private fun HomeGraphCanvas(
         label = "graph-rotation"
     )
 
+    val currentZoom by rememberUpdatedState(zoom)
+    val currentPan by rememberUpdatedState(pan)
+    val currentRotation by rememberUpdatedState(rotation)
+
     Canvas(
         modifier = modifier
-            .pointerInput(graph, zoom, pan, rotation) {
+            .pointerInput(graph) {
                 detectTapGestures { tap ->
                     if (graph.nodes.isNotEmpty()) {
                         val center = Offset(size.width / 2f, size.height / 2f)
                         val graphPoint = Offset(
-                            (tap.x - center.x) / zoom + center.x - pan.x,
-                            (tap.y - center.y) / zoom + center.y - pan.y
+                            (tap.x - center.x) / currentZoom + center.x - currentPan.x,
+                            (tap.y - center.y) / currentZoom + center.y - currentPan.y
                         )
-                        val projected = rotatingGraphPoints(graph, size.width.toFloat(), size.height.toFloat(), rotation)
+                        val projected = rotatingGraphPoints(graph, size.width.toFloat(), size.height.toFloat(), currentRotation)
                         val selected = graph.nodes.mapNotNull { file ->
                             val point = projected[file.documentId] ?: return@mapNotNull null
                             val distance = (point.position - graphPoint).getDistance()
-                            if (distance <= 18.dp.toPx()) file to distance else null
+                            if (distance <= 18.dp.toPx() / currentZoom) file to distance else null
                         }.minByOrNull { it.second }
                         selected?.first?.let(onOpenNode)
                     }
@@ -215,8 +220,8 @@ private fun HomeGraphCanvas(
             }
             .pointerInput(graph) {
                 detectTransformGestures { _, delta, scaleChange, _ ->
-                    zoom = (zoom * scaleChange).coerceIn(0.55f, 3.5f)
-                    pan += delta / zoom
+                    zoom = (currentZoom * scaleChange).coerceIn(0.55f, 3.5f)
+                    pan = currentPan + delta / currentZoom
                 }
             }
     ) {
