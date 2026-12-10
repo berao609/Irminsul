@@ -314,7 +314,7 @@ private fun HomeGraphCanvas(
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                 }
 
-                val labelStride = ((graph.nodes.size + 17) / 18).coerceAtLeast(1)
+                val labelStride = ((graph.nodes.size + 7) / 8).coerceAtLeast(1)
                 graph.nodes.forEachIndexed { index, file ->
                     val projectedNode = projected[file.documentId] ?: return@forEachIndexed
                     val point = projectedNode.position
