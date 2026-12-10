@@ -46,18 +46,21 @@ class AndroidVaultRepository(
         // this provider metadata lookup once, then retain it for later launches.
         val needsMetadataMigration = !preferences.contains(KEY_TREE_DISPLAY_NAME) ||
             !preferences.contains(KEY_TREE_CAN_CREATE)
-        val rootUri = DocumentsContract.buildDocumentUriUsingTree(
-            uri, DocumentsContract.getTreeDocumentId(uri)
-        )
+        val rootMetadata = if (needsMetadataMigration) {
+            val rootUri = DocumentsContract.buildDocumentUriUsingTree(
+                uri, DocumentsContract.getTreeDocumentId(uri)
+            )
+            runCatching { queryMetadata(rootUri) }.getOrNull()
+        } else null
         val name = preferences.getString(KEY_TREE_DISPLAY_NAME, null)
-            ?: queryDisplayName(rootUri)
+            ?: rootMetadata?.name
             ?: "Selected vault"
         val canCreate = if (preferences.contains(KEY_TREE_CAN_CREATE)) {
             preferences.getBoolean(KEY_TREE_CAN_CREATE, false)
         } else {
-            runCatching { queryMetadata(rootUri)?.canCreate == true }.getOrDefault(false)
+            rootMetadata?.canCreate == true
         }
-        if (needsMetadataMigration) {
+        if (needsMetadataMigration && rootMetadata != null) {
             preferences.edit()
                 .putString(KEY_TREE_DISPLAY_NAME, name)
                 .putBoolean(KEY_TREE_CAN_CREATE, canCreate)
