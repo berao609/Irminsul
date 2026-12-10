@@ -240,9 +240,9 @@ private fun HomeGraphCanvas(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0xFF9DE8C2).copy(alpha = 0.24f),
-                            Color(0xFF4B9F83).copy(alpha = 0.17f),
-                            Color(0xFF173F36).copy(alpha = 0.10f),
+                            Color(0xFFB7F3D2).copy(alpha = 0.34f),
+                            Color(0xFF4B9F83).copy(alpha = 0.24f),
+                            Color(0xFF173F36).copy(alpha = 0.18f),
                             Color.Transparent
                         ),
                         center = Offset(
@@ -255,7 +255,7 @@ private fun HomeGraphCanvas(
                     center = center
                 )
                 drawCircle(
-                    color = Color(0xFF9DE8C2).copy(alpha = 0.18f),
+                    color = Color(0xFFB7F3D2).copy(alpha = 0.30f),
                     radius = sphereRadius,
                     center = center,
                     style = Stroke(width = 0.65.dp.toPx())

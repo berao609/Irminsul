@@ -111,7 +111,7 @@ The Home dashboard contains two complementary views of the selected Markdown vau
 
 ## 9. Home dashboard — professional finance / fintech visual direction
 
-**Status:** User-approved visual direction; implementation pending.
+**Status:** User-approved information hierarchy; the original light palette is superseded by the app-wide AMOLED direction in Section 11.
 
 The Home dashboard should adopt the visual quality and information hierarchy of a professional finance or wealth-management product. This is a visual and interaction reference only. Irminsul remains a personal knowledge workspace, not a banking or trading app.
 
@@ -125,7 +125,7 @@ The Home dashboard should adopt the visual quality and information hierarchy of 
 ### Agreed visual characteristics
 
 - Professional, restrained, data-led presentation.
-- Clean light surfaces with neutral backgrounds and a controlled green accent.
+- AMOLED black workspace surfaces with layered charcoal-green panels and a controlled mint accent. See Section 11.
 - Strong typography and clear alignment of labels, values, and metrics.
 - Charts only when backed by real Irminsul data and useful to a user task.
 - Purposeful cards, subtle separators, consistent spacing, and compact controls.
@@ -191,3 +191,46 @@ The reference is the user's workspace at https://app.graphify.com/berao609-s-wor
 ### Product-wide application
 
 Apply these patterns consistently to Home, Assistant, Library/Vault, Memory, Knowledge, Documents, Projects, and Agents. The content and tools differ by destination; the workspace-first layout, slide-out navigation, and contextual options pattern remain consistent.
+
+
+## 11. App-wide AMOLED visual system
+
+**Status:** User-approved direction (2026-12-10). This section supersedes the light-surface palette in Section 9 and applies to every destination.
+
+### Visual direction
+
+Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, Knowledge, Documents, Projects, Agents, settings, dialogs, drawers, and contextual panels.
+
+- Use true black (#000000) for the app's primary background so OLED pixels can turn off.
+- Use layered charcoal-green surfaces for cards and panels. Keep elevation visible through small tonal steps, not heavy shadows or bright borders.
+- Use soft mint as the primary accent for active controls, focus, graph nodes, and important actions. Use muted sage and cool blue only for secondary information.
+- Use warm off-white for primary text and muted sage-grey for secondary text. Keep normal text contrast at or above 4.5:1 and secondary text at or above 3:1.
+- Keep graph edges thin and restrained. Increase the shared sphere's visibility against black without turning it into a bright glowing orb. Preserve small note dots and the one-network shared rotation.
+- Avoid large white surfaces, bright gradients, neon overload, and glow effects that compete with content.
+- Use semantic Material 3 color roles across all screens. Do not add page-specific hardcoded colors where a theme role exists.
+- System status and navigation bars must use light icons over the dark app surface. Dialogs, navigation drawers, text fields, selection states, and loading/error surfaces must follow the same palette.
+
+### Palette roles
+
+| Role | Color | Use |
+|---|---|---|
+| Background | #000000 | Main app canvas |
+| Surface | #080C0A | Default surface |
+| Surface container | #101713 | Cards and grouped content |
+| Elevated surface | #17211B / #202B24 | Nested panels and selected containers |
+| Primary | #7DE0B2 | Main actions and active states |
+| Primary container | #124B36 | Selected/active backgrounds |
+| Secondary | #A5C4B5 | Supporting actions and labels |
+| Tertiary | #A8C2EF | Secondary data distinction |
+| Primary text | #E7F0EA | Main content |
+| Secondary text | #B3C1B8 | Supporting content |
+| Outline | #718178 | Visible focus and control boundaries |
+
+### Implementation and review
+
+- Implement the palette through the shared Material 3 ColorScheme; use semantic roles instead of screen-local color literals.
+- Keep the true-black canvas while giving cards, drawers, dialogs, and sheets enough tonal separation to remain legible.
+- Check text, icons, dividers, focus indicators, disabled states, and selected states on actual dark surfaces.
+- Keep the interface phone-first, native Compose, and consistent with the Graphify-inspired main workspace and contextual side-panel model.
+- Run build, unit, instrumentation, and static-analysis checks. Inspect rendered screens on a phone-sized device before claiming visual acceptance.
+- Do not reintroduce an automatic light/dark switch. The app uses the approved AMOLED dark appearance as its default visual system.

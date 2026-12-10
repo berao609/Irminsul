@@ -16,7 +16,7 @@ internal fun IrminsulTheme(
 ) {
     IrminsulSystemBars(window = window, view = view)
     MaterialTheme(
-        colorScheme = IrminsulLightColors,
+        colorScheme = IrminsulDarkColors,
         typography = IrminsulTypography,
         shapes = IrminsulShapes
     ) {

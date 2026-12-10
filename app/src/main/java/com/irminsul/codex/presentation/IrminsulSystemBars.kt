@@ -10,7 +10,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 internal fun IrminsulSystemBars(window: Window, view: View) {
     SideEffect {
         val controller = WindowInsetsControllerCompat(window, view)
-        controller.isAppearanceLightStatusBars = true
-        controller.isAppearanceLightNavigationBars = true
+        // Dark surfaces require light status-bar and navigation-bar icons.
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
     }
 }
