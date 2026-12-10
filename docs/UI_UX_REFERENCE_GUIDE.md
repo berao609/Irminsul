@@ -95,7 +95,7 @@ Use reference repositories for ideas and implementation patterns. Before copying
 
 The Home dashboard contains two complementary, static views of the selected Markdown vault's real link structure.
 
-- **Graph view:** draw one node per indexed note and an edge for each uniquely resolved Markdown link. Use a conventional force-directed layout calculated once per graph snapshot. Render each note node as a small 3D particle orb: a green spherical shell of depth-shaded particles, a soft glow, and fine constellation filaments. Keep the orb geometry stable; do not run a continuous floating-node simulation.
+- **Graph view:** draw one node per indexed note and an edge for each uniquely resolved Markdown link. Use a conventional force-directed layout calculated once per graph snapshot. Render each note node as a small 3D particle orb: a green spherical shell of depth-shaded particles, a soft glow, and fine constellation filaments. A slow internal particle rotation is allowed; node centers must remain fixed and must not drift or float around the graph.
 - **Matrix view:** show a directed adjacency matrix. Rows are source notes, columns are target notes, and a filled cell means the source note links to the target note. Unresolved and ambiguous links must not appear as confirmed edges.
 - Both views are derived, read-only projections. They must not write graph data or coordinates into Markdown files.
 - Tapping a graph node or matrix row opens the corresponding note. Keep the graph and matrix within the normal Home dashboard layout and preserve the existing app navigation.
