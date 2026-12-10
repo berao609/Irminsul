@@ -46,7 +46,6 @@ import androidx.compose.ui.graphics.toArgb
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Typeface
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.vault.VaultGraphIndex
