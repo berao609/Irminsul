@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -195,6 +197,7 @@ private fun HomeGraphCanvas(
     onOpenNode: (VaultFile) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var zoom by remember(graph) { mutableStateOf(1f) }
     val dotColor = Color(0xFF35E58A)
     val edgeColor = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurface.toArgb()
@@ -211,35 +214,50 @@ private fun HomeGraphCanvas(
         initialValue = 0f,
         targetValue = (2f * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 54_000, easing = LinearEasing),
+            animation = tween(durationMillis = 44_000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "spatial-rotation"
     )
 
-    val currentRotation by rememberUpdatedState(rotation)
+    val currentRotation = rememberUpdatedState(rotation)
+    val currentZoom = rememberUpdatedState(zoom)
 
     Canvas(
-        modifier = modifier.pointerInput(graph) {
-            detectTapGestures { tap ->
-                if (graph.nodes.isNotEmpty()) {
-                    val projected = spatialGraphPoints(
-                        graph,
-                        size.width.toFloat(),
-                        size.height.toFloat(),
-                        currentRotation
-                    )
-                    // Visual nodes stay tiny; the invisible selection radius stays finger-friendly.
-                    val hitRadius = 24.dp.toPx()
-                    val selected = graph.nodes.mapNotNull { file ->
-                        val point = projected[file.documentId] ?: return@mapNotNull null
-                        val distance = (point.position - tap).getDistance()
-                        if (distance <= hitRadius) file to distance else null
-                    }.minByOrNull { it.second }
-                    selected?.first?.let(onOpenNode)
+        modifier = modifier
+            .pointerInput(graph) {
+                detectTransformGestures { _, _, zoomChange, _ ->
+                    // Pinch changes only the camera scale. Ignore centroid movement and rotation,
+                    // so empty-space gestures can never pan or rotate the graph.
+                    zoom = (zoom * zoomChange).coerceIn(0.65f, 2.8f)
                 }
             }
-        }
+            .pointerInput(graph) {
+                detectTapGestures { tap ->
+                    if (graph.nodes.isNotEmpty()) {
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val zoomNow = currentZoom.value
+                        val graphTap = Offset(
+                            center.x + (tap.x - center.x) / zoomNow,
+                            center.y + (tap.y - center.y) / zoomNow
+                        )
+                        val projected = spatialGraphPoints(
+                            graph,
+                            size.width.toFloat(),
+                            size.height.toFloat(),
+                            currentRotation.value
+                        )
+                        // A generous invisible target makes small satellites selectable on phones.
+                        val hitRadius = 38.dp.toPx()
+                        val selected = graph.nodes.mapNotNull { file ->
+                            val point = projected[file.documentId] ?: return@mapNotNull null
+                            val distance = (point.position - graphTap).getDistance()
+                            if (distance <= hitRadius / zoomNow) file to distance else null
+                        }.minByOrNull { it.second }
+                        selected?.first?.let(onOpenNode)
+                    }
+                }
+            }
     ) {
         if (graph.nodes.isEmpty()) return@Canvas
 
@@ -248,6 +266,7 @@ private fun HomeGraphCanvas(
         val sphereRadius = shortSide * 0.105f
         val projected = spatialGraphPoints(graph, size.width, size.height, rotation)
 
+        scale(zoom, pivot = center) {
         // The core is the world-space origin. No gesture can translate it,
         // and it is not independently pinned to a screen overlay.
         drawCircle(
@@ -333,7 +352,7 @@ private fun HomeGraphCanvas(
             .forEachIndexed { index, (file, spatialPoint) ->
                 val point = spatialPoint.position
                 val depth = spatialPoint.depth
-                val dotRadius = (1.45f + depth * 0.85f).dp.toPx()
+                val dotRadius = (2.1f + depth * 1.0f).dp.toPx()
                 drawCircle(
                     color = dotColor.copy(alpha = 0.08f + depth * 0.13f),
                     radius = dotRadius * 2.0f,
@@ -355,6 +374,7 @@ private fun HomeGraphCanvas(
                     }
                 }
             }
+        }
     }
 }
 
