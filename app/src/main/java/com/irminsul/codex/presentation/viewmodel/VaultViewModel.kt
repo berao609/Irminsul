@@ -176,7 +176,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         return live.files.all { file ->
             val old = previous[file.documentId] ?: return@all false
             // Providers that omit metadata cannot safely validate a cached graph.
-            file.sizeBytes != null && file.lastModifiedMillis != null &&
+            file.sizeBytes != null && file.lastModifiedMillis != null && file.lastModifiedMillis > 0L &&
                 old.sizeBytes == file.sizeBytes &&
                 old.lastModifiedMillis == file.lastModifiedMillis &&
                 old.relativePath == file.relativePath &&
