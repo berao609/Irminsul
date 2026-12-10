@@ -51,12 +51,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.vault.VaultGraphIndex
 import com.irminsul.codex.domain.vault.VaultAdjacencyMatrix
-import com.irminsul.codex.domain.vault.VaultGraphLayout
 import com.irminsul.codex.domain.vault.VaultGraphPosition
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -146,35 +143,26 @@ internal fun HomeKnowledgeGraph(viewModel: VaultViewModel) {
 
 private data class RotatingGraphPoint(val position: Offset, val depth: Float)
 
+/**
+ * Places every note on one orbital path around the stationary core.
+ * The graph rotates as one system; individual satellites keep their relative spacing.
+ */
 private fun rotatingGraphPoints(
     graph: VaultGraphIndex,
-    positions: Map<String, VaultGraphPosition>,
     width: Float,
     height: Float,
     rotation: Float
 ): Map<String, RotatingGraphPoint> {
-    val radius = minOf(width, height) * 0.40f
     val center = Offset(width / 2f, height / 2f)
-    val cosRotation = cos(rotation)
-    val sinRotation = sin(rotation)
-    val tilt = 0.24f
-    val cosTilt = cos(tilt)
-    val sinTilt = sin(tilt)
-
-    return graph.nodes.mapNotNull { file ->
-        val point = positions[file.documentId] ?: return@mapNotNull null
-        val x = ((point.x - 0.5f) * 1.75f).coerceIn(-0.96f, 0.96f)
-        val y = ((point.y - 0.5f) * 1.75f).coerceIn(-0.96f, 0.96f)
-        val radial = (x * x + y * y).coerceAtMost(0.96f)
-        val z = sqrt((1f - radial).coerceAtLeast(0.04f))
-        val rotatedX = x * cosRotation - z * sinRotation
-        val rotatedZ = x * sinRotation + z * cosRotation
-        val projectedY = y * cosTilt - rotatedZ * sinTilt
-        val depth = ((rotatedZ + 1f) * 0.5f).coerceIn(0f, 1f)
-        file.documentId to RotatingGraphPoint(
-            Offset(center.x + rotatedX * radius, center.y + projectedY * radius),
-            depth
-        )
+    val orbitRadius = minOf(width, height) * 0.42f
+    val count = graph.nodes.size.coerceAtLeast(1)
+    return graph.nodes.mapIndexed { index, file ->
+        val angle = (2f * PI.toFloat() * index / count) + rotation
+        val depth = ((sin(angle) + 1f) * 0.5f).coerceIn(0f, 1f)
+        val perspective = 0.88f + depth * 0.16f
+        val x = cos(angle) * orbitRadius * perspective
+        val y = sin(angle) * orbitRadius * 0.58f * perspective
+        file.documentId to RotatingGraphPoint(Offset(center.x + x, center.y + y), depth)
     }.toMap()
 }
 
@@ -184,14 +172,20 @@ private fun HomeGraphCanvas(
     onOpenNode: (VaultFile) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val positions by produceState<Map<String, VaultGraphPosition>>(emptyMap(), graph) {
-        value = withContext(Dispatchers.Default) { VaultGraphLayout.positions(graph, iterations = 90) }
-    }
     var zoom by remember(graph) { mutableStateOf(1f) }
     var pan by remember(graph) { mutableStateOf(Offset.Zero) }
     val dotColor = Color(0xFF35E58A)
     val edgeColor = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurface.toArgb()
+    val dataPulse by rememberInfiniteTransition(label = "orbital-data-pulse").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2_200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "data-packet-progress"
+    )
     val rotation by rememberInfiniteTransition(label = "whole-graph-rotation").animateFloat(
         initialValue = 0f,
         targetValue = (2f * PI).toFloat(),
@@ -204,15 +198,15 @@ private fun HomeGraphCanvas(
 
     Canvas(
         modifier = modifier
-            .pointerInput(graph, positions, zoom, pan, rotation) {
+            .pointerInput(graph, zoom, pan, rotation) {
                 detectTapGestures { tap ->
-                    if (positions.isNotEmpty()) {
+                    if (graph.nodes.isNotEmpty()) {
                         val center = Offset(size.width / 2f, size.height / 2f)
                         val graphPoint = Offset(
                             (tap.x - center.x) / zoom + center.x - pan.x,
                             (tap.y - center.y) / zoom + center.y - pan.y
                         )
-                        val projected = rotatingGraphPoints(graph, positions, size.width.toFloat(), size.height.toFloat(), rotation)
+                        val projected = rotatingGraphPoints(graph, size.width.toFloat(), size.height.toFloat(), rotation)
                         val selected = graph.nodes.mapNotNull { file ->
                             val point = projected[file.documentId] ?: return@mapNotNull null
                             val distance = (point.position - graphPoint).getDistance()
@@ -229,14 +223,21 @@ private fun HomeGraphCanvas(
                 }
             }
     ) {
-        if (positions.isEmpty()) return@Canvas
-        val projected = rotatingGraphPoints(graph, positions, size.width, size.height, rotation)
+        if (graph.nodes.isEmpty()) return@Canvas
+        val projected = rotatingGraphPoints(graph, size.width, size.height, rotation)
         val center = Offset(size.width / 2f, size.height / 2f)
         scale(zoom, pivot = center) {
             translate(pan.x, pan.y) {
                 // One shared translucent core gives the network a physical centre.
                 // Nodes and links sit around its surface and share the same global rotation.
-                val sphereRadius = minOf(size.width, size.height) * 0.40f
+                val orbitRadius = minOf(size.width, size.height) * 0.42f
+                val sphereRadius = minOf(size.width, size.height) * 0.18f
+                drawCircle(
+                    color = Color(0xFF7DE0B2).copy(alpha = 0.075f),
+                    radius = orbitRadius,
+                    center = center,
+                    style = Stroke(width = 0.7.dp.toPx())
+                )
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
@@ -268,10 +269,39 @@ private fun HomeGraphCanvas(
                     if (from != null && to != null) {
                         val depth = (from.depth + to.depth) * 0.5f
                         drawLine(
-                            color = edgeColor.copy(alpha = 0.10f + depth * 0.34f),
+                            color = edgeColor.copy(alpha = 0.12f + depth * 0.24f),
                             start = from.position,
                             end = to.position,
-                            strokeWidth = 0.45.dp.toPx()
+                            strokeWidth = 0.65.dp.toPx()
+                        )
+                        // A moving packet makes the real Markdown relationship read as data transfer.
+                        val edgeSeed = (edge.source.documentId + "->" + edge.target?.documentId.orEmpty()).hashCode()
+                        val phase = ((edgeSeed and 0x7fffffff) % 10_000) / 10_000f
+                        val progress = (dataPulse + phase) % 1f
+                        val packet = Offset(
+                            from.position.x + (to.position.x - from.position.x) * progress,
+                            from.position.y + (to.position.y - from.position.y) * progress
+                        )
+                        val trailProgress = (progress - 0.075f).coerceAtLeast(0f)
+                        val trail = Offset(
+                            from.position.x + (to.position.x - from.position.x) * trailProgress,
+                            from.position.y + (to.position.y - from.position.y) * trailProgress
+                        )
+                        drawLine(
+                            color = Color(0xFF7DE0B2).copy(alpha = 0.62f + depth * 0.28f),
+                            start = trail,
+                            end = packet,
+                            strokeWidth = 1.45.dp.toPx()
+                        )
+                        drawCircle(
+                            color = Color(0xFF7DE0B2).copy(alpha = 0.18f),
+                            radius = 4.2.dp.toPx(),
+                            center = packet
+                        )
+                        drawCircle(
+                            color = Color(0xFFE2FFF0).copy(alpha = 0.92f),
+                            radius = 1.55.dp.toPx(),
+                            center = packet
                         )
                     }
                 }
@@ -286,16 +316,16 @@ private fun HomeGraphCanvas(
                     val projectedNode = projected[file.documentId] ?: return@forEach
                     val point = projectedNode.position
                     val depth = projectedNode.depth
-                    val dotRadius = (1.0f + depth * 0.65f).dp.toPx()
+                    val dotRadius = (2.0f + depth * 0.8f).dp.toPx()
 
                     // A note is one small point in the shared rotating graph, never an orb.
                     drawCircle(
-                        color = dotColor.copy(alpha = 0.08f + depth * 0.12f),
-                        radius = dotRadius * 2.4f,
+                        color = dotColor.copy(alpha = 0.10f + depth * 0.16f),
+                        radius = dotRadius * 2.8f,
                         center = point
                     )
                     drawCircle(
-                        color = dotColor.copy(alpha = 0.24f + depth * 0.76f),
+                        color = if (depth > 0.48f) Color(0xFFE2FFF0) else dotColor.copy(alpha = 0.78f),
                         radius = dotRadius,
                         center = point
                     )
