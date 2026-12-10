@@ -99,6 +99,12 @@ internal fun HomeKnowledgeGraph(viewModel: VaultViewModel) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            } else if (state.isBuildingGraph && state.graph != null) {
+                Text(
+                    "Updating note relationships…",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             when {
@@ -110,7 +116,7 @@ internal fun HomeKnowledgeGraph(viewModel: VaultViewModel) {
                     if (state.isLoading) "Reading vault…" else "Building note relationships…",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                state.graphError != null -> Text(
+                state.graphError != null && state.graph == null -> Text(
                     state.graphError!!,
                     color = MaterialTheme.colorScheme.error
                 )
