@@ -8,6 +8,11 @@ interface VaultRepository {
     suspend fun listMarkdownFiles(): List<VaultFile>
     suspend fun listFolders(): List<VaultFolder>
     suspend fun listAttachments(): List<VaultAttachment>
+
+    /** Reads all vault entry types in one provider traversal when supported. */
+    suspend fun listSnapshot(): VaultListing =
+        VaultListing(listMarkdownFiles(), listFolders(), listAttachments())
+
     suspend fun readMarkdown(file: VaultFile): VaultNote
 
     /** Reads a note with an explicit byte ceiling when a caller needs a tighter budget. */
@@ -56,6 +61,12 @@ data class VaultBrowserSnapshot(
     val currentPath: String,
     val folders: List<VaultFolder>,
     val files: List<VaultFile>
+)
+
+data class VaultListing(
+    val files: List<VaultFile>,
+    val folders: List<VaultFolder>,
+    val attachments: List<VaultAttachment>
 )
 
 /** Builds a direct-child view without changing canonical vault paths or file contents. */
