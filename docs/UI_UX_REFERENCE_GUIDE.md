@@ -249,7 +249,7 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 - Use a deterministic, evenly distributed 3D point layout as the starting arrangement. Apply perspective projection and slow shared 3D motion so the cloud reads as a volume.
 - The central sphere is the origin of the 3D coordinate system. Keep it anchored in world space at (0, 0, 0), with satellites distributed around it.
 - The core must not be an independently movable object or a screen-fixed overlay. Its centre is the projected origin of the graph's 3D space.
-- Do not use user drag, pan, rotate, or pinch gestures on empty graph space. Empty-space interaction does nothing.
+- Do not allow empty-space drag, pan, or rotate gestures. Allow two-finger pinch zoom around the world-space origin without translating the scene.
 - Only note nodes are interactive. Tapping a node opens the corresponding Markdown note. Keep a finger-friendly invisible hit area around each visible dot.
 - Preserve the matrix view as an alternate read-only way to inspect real link relationships.
 
