@@ -36,7 +36,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
@@ -199,9 +198,11 @@ private fun HomeGraphCanvas(
 ) {
     var zoom by remember(graph) { mutableStateOf(1f) }
     val dotColor = Color(0xFF35E58A)
-    val edgeColor = MaterialTheme.colorScheme.outlineVariant
     val orderedEdges = remember(graph) {
-        graph.edges.sortedWith(compareBy({ it.source.documentId }, { it.target?.documentId.orEmpty() }))
+        val nodeIds = graph.nodes.mapTo(hashSetOf()) { it.documentId }
+        graph.edges
+            .filter { edge -> edge.target?.documentId in nodeIds && edge.source.documentId in nodeIds }
+            .sortedWith(compareBy({ it.source.documentId }, { it.target?.documentId.orEmpty() }))
     }
     val labelColor = MaterialTheme.colorScheme.onSurface.toArgb()
     val dataPulse by rememberInfiniteTransition(label = "spatial-data-transfer").animateFloat(
@@ -313,53 +314,37 @@ private fun HomeGraphCanvas(
         scale(zoom, pivot = center) {
         // The core is the world-space origin. No gesture can translate it,
         // and it is not independently pinned to a screen overlay.
+        // A flat, subdued core marks the world-space origin without a glow.
         drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFFB7F3D2).copy(alpha = 0.30f),
-                    Color(0xFF4B9F83).copy(alpha = 0.23f),
-                    Color(0xFF173F36).copy(alpha = 0.17f),
-                    Color.Transparent
-                ),
-                center = Offset(
-                    center.x - sphereRadius * 0.28f,
-                    center.y - sphereRadius * 0.32f
-                ),
-                radius = sphereRadius * 1.5f
-            ),
+            color = Color(0xFF173F36),
             radius = sphereRadius,
             center = center
         )
         drawCircle(
-            color = Color(0xFFB7F3D2).copy(alpha = 0.27f),
+            color = Color(0xFF4B7565).copy(alpha = 0.55f),
             radius = sphereRadius,
             center = center,
-            style = Stroke(width = 0.65.dp.toPx())
+            style = Stroke(width = 0.45.dp.toPx())
         )
 
-        // Draw actual resolved Markdown connections. A longer, fine streak
-        // carries the packet; the base relationship remains quiet and thin.
-        val edgeCount = orderedEdges.size.coerceAtLeast(1)
-        val transferPosition = dataPulse * edgeCount
-        val activeEdgeIndex = transferPosition.toInt().coerceAtMost(edgeCount - 1)
-        val transferProgress = (transferPosition - activeEdgeIndex).coerceIn(0f, 1f)
+        // Show up to five simultaneous packets on real Markdown links.
+        // No static edge is drawn: a connection is visible only while its
+        // source-to-target packet and short trail are moving along it.
+        val edgeCount = orderedEdges.size
+        if (edgeCount > 0) {
+            val transferPosition = dataPulse * edgeCount
+            val activeEdgeIndex = transferPosition.toInt() % edgeCount
+            val transferProgress = (transferPosition - transferPosition.toInt()).coerceIn(0f, 1f)
+            val activePacketCount = minOf(5, edgeCount)
 
-        orderedEdges.forEachIndexed { edgeIndex, edge ->
-            val from = projected[edge.source.documentId]
-            val to = edge.target?.documentId?.let(projected::get)
-            if (from != null && to != null) {
-                val depth = (from.depth + to.depth) * 0.5f
-                drawLine(
-                    color = edgeColor.copy(alpha = 0.08f + depth * 0.10f),
-                    start = from.position,
-                    end = to.position,
-                    strokeWidth = 0.48.dp.toPx()
-                )
+            repeat(activePacketCount) { slot ->
+                val edgeIndex = (activeEdgeIndex - slot + edgeCount) % edgeCount
+                val edge = orderedEdges[edgeIndex]
+                val from = projected[edge.source.documentId]
+                val to = edge.target?.documentId?.let(projected::get)
 
-                // One connection transmits at a time in a stable sequence. The packet
-                // always travels from the Markdown link source to its resolved target.
-                if (edgeIndex == activeEdgeIndex) {
-                    val trailProgress = (transferProgress - 0.32f).coerceAtLeast(0f)
+                if (from != null && to != null) {
+                    val trailProgress = (transferProgress - 0.38f).coerceAtLeast(0f)
                     val packet = Offset(
                         from.position.x + (to.position.x - from.position.x) * transferProgress,
                         from.position.y + (to.position.y - from.position.y) * transferProgress
@@ -369,19 +354,14 @@ private fun HomeGraphCanvas(
                         from.position.y + (to.position.y - from.position.y) * trailProgress
                     )
                     drawLine(
-                        color = Color(0xFF7DE0B2).copy(alpha = 0.30f + depth * 0.12f),
+                        color = Color(0xFF7DE0B2).copy(alpha = 0.48f),
                         start = trail,
                         end = packet,
-                        strokeWidth = 0.58.dp.toPx()
+                        strokeWidth = 0.52.dp.toPx()
                     )
                     drawCircle(
-                        color = Color(0xFF7DE0B2).copy(alpha = 0.30f),
-                        radius = 1.55.dp.toPx(),
-                        center = packet
-                    )
-                    drawCircle(
-                        color = Color(0xFFE2FFF0).copy(alpha = 0.72f),
-                        radius = 0.85.dp.toPx(),
+                        color = Color(0xFFB7F3D2).copy(alpha = 0.82f),
+                        radius = 0.9.dp.toPx(),
                         center = packet
                     )
                 }
@@ -402,14 +382,9 @@ private fun HomeGraphCanvas(
             .forEachIndexed { index, (file, spatialPoint) ->
                 val point = spatialPoint.position
                 val depth = spatialPoint.depth
-                val dotRadius = (2.1f + depth * 1.0f).dp.toPx()
+                val dotRadius = (1.15f + depth * 0.45f).dp.toPx()
                 drawCircle(
-                    color = dotColor.copy(alpha = 0.08f + depth * 0.13f),
-                    radius = dotRadius * 2.0f,
-                    center = point
-                )
-                drawCircle(
-                    color = if (depth > 0.58f) Color(0xFFE2FFF0) else dotColor.copy(alpha = 0.76f),
+                    color = dotColor.copy(alpha = 0.62f + depth * 0.22f),
                     radius = dotRadius,
                     center = point
                 )
