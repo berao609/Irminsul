@@ -1,5 +1,11 @@
 package com.irminsul.codex.presentation
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,6 +57,7 @@ import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -151,6 +158,15 @@ private fun HomeGraphCanvas(
     val orbGreen = Color(0xFF35E58A)
     val edgeColor = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurface.toArgb()
+    val orbRotation by rememberInfiniteTransition(label = "particle-orb").animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 28_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "orb-rotation"
+    )
 
     Canvas(
         modifier = modifier
@@ -226,7 +242,7 @@ private fun HomeGraphCanvas(
 
                     // Fibonacci-distributed points form a stable 3D spherical shell.
                     val particleCount = 34
-                    val rotation = nodeIndex * 0.173f
+                    val rotation = nodeIndex * 0.173f + orbRotation
                     val cosRotation = cos(rotation)
                     val sinRotation = sin(rotation)
                     val tilt = 0.34f
