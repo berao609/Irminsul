@@ -69,7 +69,12 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     private var noteIndexJob: Job? = null
     init { refresh() }
 
-    fun refresh() {
+    fun refresh() = refreshInternal(forceRebuild = false)
+
+    /** Explicit refresh also rebuilds the graph when a provider failed to report an external edit. */
+    fun rebuildIndex() = refreshInternal(forceRebuild = true)
+
+    private fun refreshInternal(forceRebuild: Boolean) {
         if (_uiState.value.isLoading || _uiState.value.isRefreshing) return
         searchJob?.cancel()
         graphJob?.cancel()
@@ -118,8 +123,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                     listingStarted
                 )
                 val liveListing = listing ?: VaultListing(emptyList(), emptyList(), emptyList())
-                val reuseGraph = cached != null && cached.vaultTreeUri == vault?.treeUri &&
-                    cacheMatches(cached.listing, liveListing)
+                val reuseGraph = !forceRebuild && cached != null &&
+                    cached.vaultTreeUri == vault?.treeUri && cacheMatches(cached.listing, liveListing)
 
                 _uiState.update {
                     it.copy(
