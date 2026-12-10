@@ -333,8 +333,9 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                             VaultLinkResolver.build(filesSnapshot, documents, file)
                         }
                         _uiState.update { current ->
-                            if (current.selectedNote?.file?.documentId == file.documentId &&
-                                current.selectedNote.revision == note.revision
+                            val selected = current.selectedNote
+                            if (selected?.file?.documentId == file.documentId &&
+                                selected.revision == note.revision
                             ) current.copy(linkIndex = index) else current
                         }
                     } catch (cancelled: CancellationException) {
@@ -371,10 +372,11 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 val files = listing.files
                 val folders = listing.folders
                 val attachments = listing.attachments
+                val updatedDocument = withContext(Dispatchers.Default) {
+                    VaultMarkdownParser.parse(updated.content, updated.file.displayName)
+                }
                 _uiState.update { it.copy(attachments = attachments, folders = folders, selectedNote = updated,
-                    selectedDocument = withContext(Dispatchers.Default) {
-                        VaultMarkdownParser.parse(updated.content, updated.file.displayName)
-                    },
+                    selectedDocument = updatedDocument,
                     linkIndex = null, files = files, isSaving = false,
                     message = "Saved " + updated.file.displayName + ".") }
                 openNote(updated.file)
