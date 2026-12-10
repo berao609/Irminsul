@@ -98,7 +98,7 @@ The Home dashboard contains two complementary views of the selected Markdown vau
 - **Graph view:** render notes as small interactive satellites distributed through a volumetric 3D space. Do not constrain them to a ring, ellipse, or flat orbital plane.
 - Use a deterministic 3D distribution so nodes occupy all directions around the shared origin, including front/back depth. Apply perspective and restrained continuous 3D motion to communicate spatial depth.
 - Keep one central sphere at the world-space origin of the graph. It is the spatial anchor of the network, not a screen overlay. It must remain at the centre of the 3D coordinate system as the scene is rendered.
-- Do not make the graph canvas draggable, pannable, or pinch-zoomable. Empty-space gestures must not move, rotate, or scale the graph. Only individual note nodes are interactive; tapping a node opens its Markdown note.
+- Do not make the graph canvas draggable or pannable. Empty-space gestures must not translate or rotate the graph. Allow two-finger pinch gestures to zoom the camera in and out around the graph's world-space origin; ignore pinch centroid movement so zoom never becomes pan. Only individual note nodes are selectable; tapping a node opens its Markdown note.
 - Keep touch hit areas large enough for reliable node selection even when the visible dots are small.
 - Draw an edge only for each uniquely resolved Markdown link. Unresolved and ambiguous links must not appear as confirmed edges.
 - **Matrix view:** show a directed adjacency matrix. Rows are source notes, columns are target notes, and a filled cell means the source note links to the target note.
@@ -263,7 +263,7 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 
 ### Performance and accessibility
 
-- Use a deterministic spatial layout and avoid per-frame graph reconstruction or force-directed physics.
+- Use a deterministic spatial layout and avoid per-frame graph reconstruction or force-directed physics. Support pinch zoom while keeping the 3D origin centred; do not add panning.
 - Keep continuous motion lightweight. Node hit testing must use the same current 3D projection as rendering.
 - Maintain readable labels and reliable node touch targets across different graph sizes.
 - Do not allow graph animation to delay vault reading, note opening, or app startup.
