@@ -205,7 +205,9 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 - Use layered charcoal-green surfaces for cards and panels. Keep elevation visible through small tonal steps, not heavy shadows or bright borders.
 - Use soft mint as the primary accent for active controls, focus, graph nodes, and important actions. Use muted sage and cool blue only for secondary information.
 - Use warm off-white for primary text and muted sage-grey for secondary text. Keep normal text contrast at or above 4.5:1 and secondary text at or above 3:1.
-- Keep graph edges thin and restrained. Increase the shared sphere's visibility against black without turning it into a bright glowing orb. Preserve small note dots and the one-network shared rotation.
+- Keep the central reactor sphere fixed at the exact centre and smaller than the orbital network. Place interactive note satellites around its perimeter on one shared orbital path.
+- Keep orbit guides and relationship links thin. Animate a restrained mint data packet and short trail along each real Markdown link so connections visibly transfer from one satellite to another.
+- Preserve a shared network rotation, but never independently move the central sphere or invent graph edges.
 - Avoid large white surfaces, bright gradients, neon overload, and glow effects that compete with content.
 - Use semantic Material 3 color roles across all screens. Do not add page-specific hardcoded colors where a theme role exists.
 - System status and navigation bars must use light icons over the dark app surface. Dialogs, navigation drawers, text fields, selection states, and loading/error surfaces must follow the same palette.
@@ -234,3 +236,42 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 - Keep the interface phone-first, native Compose, and consistent with the Graphify-inspired main workspace and contextual side-panel model.
 - Run build, unit, instrumentation, and static-analysis checks. Inspect rendered screens on a phone-sized device before claiming visual acceptance.
 - Do not reintroduce an automatic light/dark switch. The app uses the approved AMOLED dark appearance as its default visual system.
+
+
+## 12. Orbital satellite knowledge graph
+
+**Status:** User-directed implementation specification (2026-12-10). This section refines the graph treatment in Section 11.
+
+### Visual metaphor
+
+Treat the graph as a compact sci-fi orbital communications system:
+
+- The central sphere is a stationary reactor/core. It stays anchored at the exact visual centre and does not orbit, drift, pulse position, or respond to drag independently.
+- Markdown notes are small, individually interactive satellites. Distribute them around one elliptical perimeter, with enough spacing to tap each node.
+- Keep the core visibly smaller than the satellite orbit. It is an anchor, not the main object.
+- Rotate the satellite network as one coherent system. Do not use independent node wandering, force-directed drift, or separate miniature spheres.
+- Draw only resolved Markdown links. A connection line represents an actual relationship in the vault.
+
+### Animated data transfer
+
+- Keep a faint static link to show that a relationship exists.
+- Animate a small luminous packet from the source satellite toward the target satellite along that link.
+- Give the packet a short fading trail. Offset packet timing per connection so all links do not flash in sync.
+- Use mint/near-white for the packet and a restrained glow. The packet must be visible on AMOLED black without turning the whole graph into a neon web.
+- Make direction clear: source to target. Do not imply bidirectional transfer unless the underlying links are bidirectional.
+- Keep animation smooth and lightweight. Avoid expensive per-node physics and avoid delaying vault reading or note opening.
+
+### Interaction
+
+- Tapping a satellite opens its corresponding Markdown note.
+- Keep pinch zoom and pan for the graph workspace. These gestures move the graph viewport, not the core independently.
+- Maintain reliable touch hit areas even when the satellite dots remain visually small.
+- Preserve the existing matrix view as an alternate way to inspect actual link relationships.
+
+### Reference material
+
+- [CGI Hologram: Orbit Visualisation](https://www.cgi.com/sites/default/files/2021-11/cgi-hologram-orbital-visualisation-brochure.pdf) — orbital satellite paths and 3D system visualization.
+- [Contact Plan Designer](https://contact-plan-designer.space/) — communication links that illuminate and sweep from transmitter to receiver.
+- [SCENESCAPES](https://uispace.org/index.html) — cinematic sci-fi interface mood and restrained reactor-console visual language.
+
+Use these references to clarify the orbital and data-transfer metaphor. Do not copy their layouts literally or introduce decorative telemetry that does not come from Irminsul data.
