@@ -537,14 +537,14 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
 
     fun reloadSelectedNote() { _uiState.value.selectedNote?.file?.let(::openNote) }
 
-    fun createNote(name: String) {
+    fun createNote(name: String, content: String = "") {
         if (_uiState.value.isCreating) return
         val parentPath = _uiState.value.currentFolderPath
         graphJob?.cancel()
         _uiState.update { it.copy(graph = null, isBuildingGraph = false, graphError = null, isCreating = true, error = null, message = null) }
         viewModelScope.launch {
             try {
-                val file = repository.createMarkdown(name, parentRelativePath = parentPath)
+                val file = repository.createMarkdown(name, content, parentRelativePath = parentPath)
                 val listing = repository.listSnapshot()
                 val files = listing.files
                 val folders = listing.folders
