@@ -45,6 +45,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var showCreate by remember { mutableStateOf(false) }
     var noteName by remember { mutableStateOf("") }
+    var noteContent by remember { mutableStateOf("") }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -225,7 +226,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                     androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
                         Button(onClick = { folderPicker.launch(null) }) { Text(if (state.vault == null) "Choose vault folder" else "Change folder") }
                         if (state.vault?.isAvailable == true) {
-                            if (state.vault?.isWritable == true) TextButton(onClick = { showCreate = true }) { Text("New note") }
+                            if (state.vault?.isWritable == true) TextButton(onClick = { noteName = ""; noteContent = ""; showCreate = true }) { Text("Quick note") }
                             TextButton(onClick = viewModel::rebuildIndex) { Text("Refresh") }
                         }
                     }
@@ -342,12 +343,27 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
     }
 
     if (showCreate) AlertDialog(
-        onDismissRequest = { showCreate = false; noteName = "" }, title = { Text("Create Markdown note") },
-        text = { OutlinedTextField(value = noteName, onValueChange = { noteName = it }, label = { Text("Note name") }, placeholder = { Text("My note") }, singleLine = true) },
+        onDismissRequest = { showCreate = false; noteName = ""; noteContent = "" }, title = { Text("Quick note") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                Text("Capture freely. You can organize and link this note later.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(value = noteName, onValueChange = { noteName = it }, label = { Text("Title") }, placeholder = { Text("Untitled note") }, singleLine = true)
+                OutlinedTextField(value = noteContent, onValueChange = { noteContent = it },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Your notes") },
+                    placeholder = { Text("Write anything. It does not need to be organized yet.") },
+                    minLines = 8, maxLines = 16)
+            }
+        },
         confirmButton = {
-            TextButton(enabled = noteName.isNotBlank() && !state.isCreating,
-                onClick = { showCreate = false; viewModel.createNote(noteName); noteName = "" }) {
-                Text(if (state.isCreating) "Creating…" else "Create")
+            TextButton(enabled = noteContent.isNotBlank() && !state.isCreating,
+                onClick = {
+                    val title = noteName.ifBlank { "Quick note ${System.currentTimeMillis()}" }
+                    showCreate = false
+                    viewModel.createNote(title, noteContent)
+                    noteName = ""; noteContent = ""
+                }) {
+                Text(if (state.isCreating) "Saving…" else "Save note")
             }
         },
         dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } }
