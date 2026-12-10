@@ -7,21 +7,14 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +42,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.vault.VaultGraphIndex
-import com.irminsul.codex.domain.vault.VaultAdjacencyMatrix
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 import kotlin.math.PI
@@ -482,75 +474,3 @@ private fun HomeGraphCanvas(
     }
 }
 
-@Composable
-private fun HomeAdjacencyMatrix(
-    graph: VaultGraphIndex,
-    onOpenNode: (VaultFile) -> Unit
-) {
-    val matrix = remember(graph) { VaultAdjacencyMatrix.from(graph, MAX_MATRIX_NOTES) }
-    val nodes = matrix.nodes
-    val horizontal = rememberScrollState()
-    val vertical = rememberScrollState()
-
-    Text(
-        "Rows link to columns. Filled cells are real, uniquely resolved Markdown links.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Column(Modifier.fillMaxWidth().height(360.dp).verticalScroll(vertical)) {
-        Row(Modifier.horizontalScroll(horizontal)) {
-            Column {
-                Row {
-                    Box(Modifier.size(116.dp, 42.dp))
-                    nodes.forEach { file ->
-                        Box(Modifier.size(38.dp, 42.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                            Text(
-                                file.displayName.removeSuffix(".md").take(5),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-                nodes.forEach { source ->
-                    Row {
-                        Box(
-                            Modifier.size(116.dp, 38.dp).clickable { onOpenNode(source) }.padding(horizontal = 6.dp),
-                            contentAlignment = androidx.compose.ui.Alignment.CenterStart
-                        ) {
-                            Text(
-                                source.displayName.removeSuffix(".md").take(18),
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1
-                            )
-                        }
-                        nodes.forEach { target ->
-                            val linked = matrix.hasLink(source.documentId, target.documentId)
-                            Box(
-                                Modifier.size(38.dp, 38.dp).padding(3.dp)
-                                    .background(
-                                        if (linked) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                        MaterialTheme.shapes.extraSmall
-                                    )
-                                    .clickable(enabled = linked) { onOpenNode(target) },
-                                contentAlignment = androidx.compose.ui.Alignment.Center
-                            ) {
-                                if (linked) Text("•", color = MaterialTheme.colorScheme.onPrimary)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if (graph.nodes.size > MAX_MATRIX_NOTES) {
-        Text(
-            "Showing the first $MAX_MATRIX_NOTES notes to keep the matrix readable. The graph view includes the full bounded scan.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-private const val MAX_MATRIX_NOTES = 24
