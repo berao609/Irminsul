@@ -61,8 +61,8 @@ object VaultLinkResolver {
         val edges = mutableListOf<VaultResolvedLink>()
         var unresolved = 0
         indexedFiles.forEach { source ->
-            documents[source.documentId]?.links.orEmpty().forEach { link ->
-                if (link.isEmbed) return@forEach
+            documents[source.documentId]?.links.orEmpty().forEach linkLoop@ { link ->
+                if (link.isEmbed) return@linkLoop
                 val matches = resolve(source, link.target)
                 val target = matches.singleOrNull()
                 if (target == null) unresolved++
