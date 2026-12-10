@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import com.irminsul.codex.domain.vault.VaultCachedIndex
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolder
 import com.irminsul.codex.domain.vault.VaultFolderTree
@@ -33,6 +34,7 @@ class AndroidVaultRepository(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : VaultRepository {
     private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+    private val indexCache = AndroidVaultIndexCache(context)
 
     override suspend fun currentVault(): VaultLocation? = withContext(ioDispatcher) {
         val raw = preferences.getString(KEY_TREE_URI, null) ?: return@withContext null
@@ -40,12 +42,21 @@ class AndroidVaultRepository(
         val read = hasPersistedPermission(uri, write = false)
         if (!read) return@withContext VaultLocation(raw, "Selected vault", false, false)
         val write = hasPersistedPermission(uri, write = true)
-        val rootId = DocumentsContract.getTreeDocumentId(uri)
-        val rootUri = DocumentsContract.buildDocumentUriUsingTree(uri, rootId)
-        val name = queryDisplayName(rootUri) ?: "Selected vault"
-        val canCreate = runCatching { queryMetadata(rootUri)?.canCreate == true }.getOrDefault(false)
+        // Do not query the document provider during startup just to rediscover
+        // metadata already captured when the user selected this tree.
+        val name = preferences.getString(KEY_TREE_DISPLAY_NAME, null) ?: "Selected vault"
+        val canCreate = preferences.getBoolean(KEY_TREE_CAN_CREATE, false)
         VaultLocation(raw, name, true, write && canCreate)
     }
+
+    override suspend fun readCachedIndex(treeUri: String): VaultCachedIndex? =
+        indexCache.read(treeUri)
+
+    override suspend fun writeCachedIndex(index: VaultCachedIndex) =
+        indexCache.write(index)
+
+    override suspend fun clearCachedIndex(treeUri: String) =
+        indexCache.clear(treeUri)
 
     override suspend fun selectVault(treeUri: String) = withContext(ioDispatcher) {
         val uri = requireTreeUri(treeUri)
@@ -55,14 +66,25 @@ class AndroidVaultRepository(
         val rootUri = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
         val name = queryDisplayName(rootUri)
             ?: throw VaultStorageException("The selected folder is unavailable.")
-        if (!preferences.edit().putString(KEY_TREE_URI, uri.toString()).commit()) {
+        val canCreate = runCatching { queryMetadata(rootUri)?.canCreate == true }.getOrDefault(false)
+        if (!preferences.edit()
+                .putString(KEY_TREE_URI, uri.toString())
+                .putString(KEY_TREE_DISPLAY_NAME, name)
+                .putBoolean(KEY_TREE_CAN_CREATE, canCreate)
+                .commit()) {
             throw VaultStorageException("The selected vault could not be saved.")
         }
         Unit
     }
 
     override suspend fun clearVault() = withContext(ioDispatcher) {
-        preferences.edit().remove(KEY_TREE_URI).commit()
+        val oldTree = preferences.getString(KEY_TREE_URI, null)
+        preferences.edit()
+            .remove(KEY_TREE_URI)
+            .remove(KEY_TREE_DISPLAY_NAME)
+            .remove(KEY_TREE_CAN_CREATE)
+            .commit()
+        if (oldTree != null) indexCache.clear(oldTree)
         Unit
     }
 
@@ -463,6 +485,8 @@ class AndroidVaultRepository(
     companion object {
         private const val PREFERENCES = "vault_preferences"
         private const val KEY_TREE_URI = "selected_vault_tree_uri"
+        private const val KEY_TREE_DISPLAY_NAME = "selected_vault_display_name"
+        private const val KEY_TREE_CAN_CREATE = "selected_vault_can_create"
         private const val MAX_DEPTH = 8
         private const val MAX_FILES = 500
         private const val MAX_ATTACHMENTS = 500
