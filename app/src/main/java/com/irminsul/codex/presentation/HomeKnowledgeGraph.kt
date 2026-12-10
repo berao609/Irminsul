@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -214,6 +215,8 @@ private fun HomeGraphCanvas(
         label = "spatial-rotation"
     )
 
+    val currentRotation by rememberUpdatedState(rotation)
+
     Canvas(
         modifier = modifier.pointerInput(graph) {
             detectTapGestures { tap ->
@@ -222,7 +225,7 @@ private fun HomeGraphCanvas(
                         graph,
                         size.width.toFloat(),
                         size.height.toFloat(),
-                        rotation
+                        currentRotation
                     )
                     // Visual nodes stay tiny; the invisible selection radius stays finger-friendly.
                     val hitRadius = 24.dp.toPx()
