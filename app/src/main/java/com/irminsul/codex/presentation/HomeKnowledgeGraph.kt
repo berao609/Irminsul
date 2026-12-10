@@ -90,6 +90,14 @@ internal fun HomeKnowledgeGraph(viewModel: VaultViewModel) {
                 }
             }
 
+            if (state.isRefreshing && state.graph != null) {
+                Text(
+                    "Checking the vault for changes…",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             when {
                 state.vault?.isAvailable != true -> Text(
                     "Connect a Markdown folder in Library to build its graph.",
