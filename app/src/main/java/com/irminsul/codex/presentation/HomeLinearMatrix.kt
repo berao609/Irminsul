@@ -117,7 +117,17 @@ internal fun HomeLinearMatrix(
     Box(
         Modifier.height(360.dp).verticalScroll(vertical).horizontalScroll(horizontal)
     ) {
-        Canvas(Modifier.width(contentWidth.dp).height(contentHeight.dp).pointerInput(layout) {
+        Canvas(
+            Modifier.width(contentWidth.dp).height(contentHeight.dp).pointerInput(layout) {
+                androidx.compose.foundation.gestures.detectTapGestures { tap ->
+                    val hit = matrixNodePositions(layout, size.width.toFloat(), size.height.toFloat())
+                        .entries.minByOrNull { (_, point) -> (point - tap).getDistance() }
+                    if (hit != null && (hit.value - tap).getDistance() <= 30.dp.toPx()) {
+                        graph.nodes.firstOrNull { it.documentId == hit.key }?.let(onOpenNode)
+                    }
+                }
+            }
+        )
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent()
