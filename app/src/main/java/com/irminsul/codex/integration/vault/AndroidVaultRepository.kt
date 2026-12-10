@@ -162,6 +162,7 @@ class AndroidVaultRepository(
         content: String
     ): VaultNote = withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
+        indexCache.clear(tree.toString())
         requireSafeDocumentId(file.documentId)
         val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
         val metadata = queryMetadata(documentUri)
