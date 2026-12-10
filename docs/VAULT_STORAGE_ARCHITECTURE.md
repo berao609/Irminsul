@@ -76,6 +76,19 @@ A user may choose internal storage as primary and external/cloud storage for bac
 
 Never label a replica as a backup unless it has independent retention or versioning protections. Never imply that synchronization alone protects against accidental deletion, corruption, or ransomware.
 
+
+### 4.1 Encrypted startup index cache
+
+- Irminsul may keep a private, encrypted cache of the selected vault's file listing and derived Markdown link graph.
+- The cache is disposable derived data. The SAF-selected folder remains the only canonical source for note content and edits.
+- Restore the cached listing and graph before starting a live provider scan. Keep the cached view visible while the scan runs.
+- Compare provider document IDs, paths, names, sizes, and modification times before reusing the cached graph. If a provider omits reliable size or modification metadata, rebuild instead of assuming the cache is current.
+- Rebuild the graph when the live listing changes. A failed provider scan must not silently promote cached data to canonical or authorize edits against stale revisions.
+- Encrypt cache contents with an Android Keystore AES-GCM key and bind ciphertext to the selected tree URI. Treat a missing key, invalid ciphertext, or schema mismatch as a cache miss.
+- Cache files must be safe to delete. Never store canonical Markdown bodies, provider credentials, or permission grants in this cache.
+- Opening and saving notes must continue to read and validate the live provider source. Cache availability does not bypass source revision checks.
+- Provide stage timings for cache restore, provider traversal, note reads, graph parsing/resolution, and cache writes. Logs must not include note names, paths, contents, or tree URIs.
+
 ## 5. Android access and lifecycle
 
 Use the Storage Access Framework for user-mediated access to arbitrary document trees and files. Persist grants only after the user selects a location and the platform/provider grants access. Handle revoked grants, moved folders, provider unavailability, removable-media ejection, process death, and device restart.
@@ -181,6 +194,6 @@ Each stage must be independently useful. Do not implement cloud sync before file
 - Existing-note editing includes revision checks and post-write verification, but arbitrary SAF providers do not guarantee atomic compare-and-swap.
 - Conflict-aware multi-device sync, independent backups, and dedicated cloud/NAS adapters are not yet implemented.
 - The current Markdown parser is intentionally partial and read-only, not a full YAML parser or complete Obsidian compatibility layer.
-- Link resolution and backlinks use a bounded per-note scan of up to 100 notes and 8 MiB of source text; this is not yet a persistent full-vault index.
+- Link resolution and backlinks use a bounded per-note scan of up to 100 notes and 8 MiB of source text. An encrypted, disposable startup cache stores the listing and derived graph so unchanged vaults can display immediately while the provider is checked in the background.
 - USB and cloud-backed providers may be accessible through SAF, but actual device/provider behavior has not yet been verified on physical hardware.
 - The separate document-import path still copies bounded UTF-8 plain-text and Markdown into encrypted application storage.
