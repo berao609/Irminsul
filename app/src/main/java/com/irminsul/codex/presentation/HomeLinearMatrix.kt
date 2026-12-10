@@ -136,7 +136,6 @@ internal fun HomeLinearMatrix(
                 color = secondary.toArgb()
                 textSize = 9.dp.toPx()
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                letterSpacing = 1.1f
             }
             val forwardPass = progress < 0.5f
             val passProgress = if (forwardPass) progress * 2f else (progress - 0.5f) * 2f
@@ -232,7 +231,6 @@ internal fun HomeLinearMatrix(
                 color = primary.toArgb()
                 textSize = 9.dp.toPx()
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                letterSpacing = 1.2f
             }
             drawIntoCanvas { canvas ->
                 canvas.nativeCanvas.drawText(
