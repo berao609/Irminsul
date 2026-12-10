@@ -201,12 +201,18 @@ private fun HomeGraphCanvas(
     var zoom by remember(graph) { mutableStateOf(1f) }
     val dotColor = Color(0xFF35E58A)
     val edgeColor = MaterialTheme.colorScheme.outlineVariant
+    val orderedEdges = remember(graph) {
+        graph.edges.sortedWith(compareBy({ it.source.documentId }, { it.target?.documentId.orEmpty() }))
+    }
     val labelColor = MaterialTheme.colorScheme.onSurface.toArgb()
     val dataPulse by rememberInfiniteTransition(label = "spatial-data-transfer").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2_200, easing = LinearEasing),
+            animation = tween(
+                durationMillis = orderedEdges.size.coerceAtLeast(1) * 1_800,
+                easing = LinearEasing
+            ),
             repeatMode = RepeatMode.Restart
         ),
         label = "data-packet-progress"
@@ -334,46 +340,52 @@ private fun HomeGraphCanvas(
 
         // Draw actual resolved Markdown connections. A longer, fine streak
         // carries the packet; the base relationship remains quiet and thin.
-        graph.edges.forEach { edge ->
+        val edgeCount = orderedEdges.size.coerceAtLeast(1)
+        val transferPosition = dataPulse * edgeCount
+        val activeEdgeIndex = transferPosition.toInt().coerceAtMost(edgeCount - 1)
+        val transferProgress = (transferPosition - activeEdgeIndex).coerceIn(0f, 1f)
+
+        orderedEdges.forEachIndexed { edgeIndex, edge ->
             val from = projected[edge.source.documentId]
             val to = edge.target?.documentId?.let(projected::get)
             if (from != null && to != null) {
                 val depth = (from.depth + to.depth) * 0.5f
                 drawLine(
-                    color = edgeColor.copy(alpha = 0.10f + depth * 0.15f),
+                    color = edgeColor.copy(alpha = 0.08f + depth * 0.10f),
                     start = from.position,
                     end = to.position,
-                    strokeWidth = 0.55.dp.toPx()
+                    strokeWidth = 0.48.dp.toPx()
                 )
 
-                val edgeSeed = (edge.source.documentId + "->" + edge.target?.documentId.orEmpty()).hashCode()
-                val phase = ((edgeSeed and 0x7fffffff) % 10_000) / 10_000f
-                val progress = (dataPulse + phase) % 1f
-                val trailProgress = (progress - 0.24f).coerceAtLeast(0f)
-                val packet = Offset(
-                    from.position.x + (to.position.x - from.position.x) * progress,
-                    from.position.y + (to.position.y - from.position.y) * progress
-                )
-                val trail = Offset(
-                    from.position.x + (to.position.x - from.position.x) * trailProgress,
-                    from.position.y + (to.position.y - from.position.y) * trailProgress
-                )
-                drawLine(
-                    color = Color(0xFF7DE0B2).copy(alpha = 0.40f + depth * 0.18f),
-                    start = trail,
-                    end = packet,
-                    strokeWidth = 0.72.dp.toPx()
-                )
-                drawCircle(
-                    color = Color(0xFF7DE0B2).copy(alpha = 0.38f),
-                    radius = 2.1.dp.toPx(),
-                    center = packet
-                )
-                drawCircle(
-                    color = Color(0xFFE2FFF0).copy(alpha = 0.86f),
-                    radius = 1.05.dp.toPx(),
-                    center = packet
-                )
+                // One connection transmits at a time in a stable sequence. The packet
+                // always travels from the Markdown link source to its resolved target.
+                if (edgeIndex == activeEdgeIndex) {
+                    val trailProgress = (transferProgress - 0.32f).coerceAtLeast(0f)
+                    val packet = Offset(
+                        from.position.x + (to.position.x - from.position.x) * transferProgress,
+                        from.position.y + (to.position.y - from.position.y) * transferProgress
+                    )
+                    val trail = Offset(
+                        from.position.x + (to.position.x - from.position.x) * trailProgress,
+                        from.position.y + (to.position.y - from.position.y) * trailProgress
+                    )
+                    drawLine(
+                        color = Color(0xFF7DE0B2).copy(alpha = 0.30f + depth * 0.12f),
+                        start = trail,
+                        end = packet,
+                        strokeWidth = 0.58.dp.toPx()
+                    )
+                    drawCircle(
+                        color = Color(0xFF7DE0B2).copy(alpha = 0.30f),
+                        radius = 1.55.dp.toPx(),
+                        center = packet
+                    )
+                    drawCircle(
+                        color = Color(0xFFE2FFF0).copy(alpha = 0.72f),
+                        radius = 0.85.dp.toPx(),
+                        center = packet
+                    )
+                }
             }
         }
 
