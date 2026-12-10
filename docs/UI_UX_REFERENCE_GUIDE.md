@@ -97,7 +97,9 @@ The Home dashboard contains two complementary views of the selected Markdown vau
 
 - **Graph view:** render the knowledge graph as one shared, rotating 3D particle network. Individual notes are small, simple dots within that network. They are not miniature spheres, particle clusters, or independently rotating objects.
 - The graph's nodes and real Markdown-link edges share one global 3D rotation and perspective transform. The relative positions of nodes and edges remain fixed within the graph; they must not orbit or drift independently.
-- Use subtle depth shading and restrained glow on individual dots to communicate depth. Do not draw a separate spherical shell, constellation filaments, or radial orb around each note.
+- Place one solid-looking but translucent sphere at the centre of the shared graph. It is the common core that gives the network a physical reference, like a planet beneath rings or the core of a Dyson-sphere structure. Keep it softly lit, glass-like, and visible behind the nodes and links.
+- Make individual notes very small dots and keep connection lines thin and restrained. Use subtle depth shading to preserve legibility.
+- Do not draw a separate spherical shell, constellation filaments, or radial orb around each note. The central sphere belongs to the graph as a whole, never to an individual node.
 - Draw an edge only for each uniquely resolved Markdown link. Unresolved and ambiguous links must not appear as confirmed edges.
 - **Matrix view:** show a directed adjacency matrix. Rows are source notes, columns are target notes, and a filled cell means the source note links to the target note.
 - Both views are derived, read-only projections. They must not write graph data or coordinates into Markdown files.
@@ -105,7 +107,7 @@ The Home dashboard contains two complementary views of the selected Markdown vau
 - Bound matrix dimensions and keep horizontal/vertical scrolling usable on phone-sized screens. The graph must retain readable labels, pan, and zoom.
 - Compute expensive layout work away from the UI thread. Do not recompute graph layout every frame. Animate only the shared graph transform, not individual note nodes.
 
-**Correction to the earlier particle-orb implementation:** the user's supplied video `77011.mp4` is a reference for the graph as a whole. The earlier implementation incorrectly applied the 3D particle sphere to every note node. That per-node orb treatment is rejected and must not be reintroduced. The correct visual is one rotating graph containing simple note dots and their real connections.
+**Correction to the earlier particle-orb implementation:** the user's supplied video `77011.mp4` is a reference for the graph as a whole. The earlier implementation incorrectly applied the 3D particle sphere to every note node. That per-node orb treatment is rejected and must not be reintroduced. The correct visual is one rotating graph containing simple note dots and their real connections, arranged around one shared translucent spherical core.
 
 ## 9. Home dashboard — professional finance / fintech visual direction
 
