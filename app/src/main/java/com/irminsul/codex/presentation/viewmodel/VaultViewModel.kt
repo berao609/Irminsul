@@ -334,7 +334,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                         }
                         _uiState.update { current ->
                             val selected = current.selectedNote
-                            if (selected?.file?.documentId == file.documentId &&
+                            if (selected != null &&
+                                selected.file.documentId == file.documentId &&
                                 selected.revision == note.revision
                             ) current.copy(linkIndex = index) else current
                         }
