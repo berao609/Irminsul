@@ -153,7 +153,8 @@ private fun spatialGraphPoints(
     graph: VaultGraphIndex,
     width: Float,
     height: Float,
-    rotation: Float
+    yaw: Float,
+    pitch: Float
 ): Map<String, SpatialGraphPoint> {
     val center = Offset(width / 2f, height / 2f)
     val radius = minOf(width, height) * 0.31f
@@ -172,8 +173,6 @@ private fun spatialGraphPoints(
 
         // Rotate the 3D cloud around two axes. This is a world transform,
         // not a screen-space drag or a circular 2D orbit.
-        val yaw = rotation
-        val pitch = rotation * 0.37f + 0.22f
         val x1 = x0 * cos(yaw) + z0 * sin(yaw)
         val z1 = -x0 * sin(yaw) + z0 * cos(yaw)
         val y1 = y * cos(pitch) - z1 * sin(pitch)
@@ -198,6 +197,8 @@ private fun HomeGraphCanvas(
     modifier: Modifier = Modifier
 ) {
     var zoom by remember(graph) { mutableStateOf(1f) }
+    var cameraYaw by remember(graph) { mutableStateOf(0f) }
+    var cameraPitch by remember(graph) { mutableStateOf(0f) }
     val dotColor = Color(0xFF35E58A)
     val orderedEdges = remember(graph) {
         val nodeIds = graph.nodes.mapTo(hashSetOf()) { it.documentId }
@@ -230,6 +231,8 @@ private fun HomeGraphCanvas(
 
     val currentRotation = rememberUpdatedState(rotation)
     val currentZoom = rememberUpdatedState(zoom)
+    val currentCameraYaw = rememberUpdatedState(cameraYaw)
+    val currentCameraPitch = rememberUpdatedState(cameraPitch)
 
     Canvas(
         modifier = modifier.pointerInput(graph) {
@@ -237,14 +240,14 @@ private fun HomeGraphCanvas(
                 val down = awaitFirstDown(requireUnconsumed = false)
                 var movedBeyondTapSlop = false
                 var wasPinching = false
+                var wasOrbiting = false
 
                 do {
                     val event = awaitPointerEvent()
                     val pressed = event.changes.filter { it.pressed }
 
                     if (pressed.size >= 2) {
-                        // Measure spread around the current and previous pointer centroids.
-                        // Only the distance between fingers affects zoom; centroid movement is ignored.
+                        // Pinch changes distance only. Finger-centroid movement never pans or orbits.
                         fun averageRadius(usePrevious: Boolean): Float {
                             val cx = pressed.map {
                                 if (usePrevious) it.previousPosition.x else it.position.x
@@ -269,18 +272,28 @@ private fun HomeGraphCanvas(
                                 .coerceIn(0.65f, 2.8f)
                         }
                         wasPinching = true
+                        movedBeyondTapSlop = true
                         event.changes.forEach { it.consume() }
                     } else if (pressed.size == 1) {
-                        if ((pressed.first().position - down.position).getDistance() >
+                        val pointer = pressed.first()
+                        if ((pointer.position - down.position).getDistance() >
                             viewConfiguration.touchSlop
                         ) {
                             movedBeyondTapSlop = true
+                            wasOrbiting = true
+                        }
+                        if (wasOrbiting && !wasPinching) {
+                            val delta = pointer.position - pointer.previousPosition
+                            val orbitSensitivity = 2f * PI.toFloat() / size.width.coerceAtLeast(1)
+                            cameraYaw += delta.x * orbitSensitivity
+                            cameraPitch = (cameraPitch + delta.y * orbitSensitivity)
+                                .coerceIn(-1.35f, 1.35f)
+                            pointer.consume()
                         }
                     }
                 } while (event.changes.any { it.pressed })
 
-                // Single-finger movement is deliberately not consumed: it cannot pan the graph
-                // and can still scroll the surrounding Home screen. A stationary tap selects a node.
+                // A stationary single-finger tap selects a node. A drag or pinch is a camera gesture.
                 if (!movedBeyondTapSlop && !wasPinching && graph.nodes.isNotEmpty()) {
                     val center = Offset(size.width / 2f, size.height / 2f)
                     val zoomNow = currentZoom.value
@@ -292,7 +305,8 @@ private fun HomeGraphCanvas(
                         graph,
                         size.width.toFloat(),
                         size.height.toFloat(),
-                        currentRotation.value
+                        currentRotation.value + currentCameraYaw.value,
+                        currentCameraPitch.value + 0.22f
                     )
                     val hitRadius = 38.dp.toPx() / zoomNow
                     val selected = graph.nodes.mapNotNull { file ->
@@ -310,7 +324,13 @@ private fun HomeGraphCanvas(
         val center = Offset(size.width / 2f, size.height / 2f)
         val shortSide = minOf(size.width, size.height)
         val sphereRadius = shortSide * 0.105f
-        val projected = spatialGraphPoints(graph, size.width, size.height, rotation)
+        val projected = spatialGraphPoints(
+            graph,
+            size.width,
+            size.height,
+            rotation + cameraYaw,
+            cameraPitch + 0.22f
+        )
 
         scale(zoom, pivot = center) {
         // Sort by camera depth: low values are behind the origin, high values are
