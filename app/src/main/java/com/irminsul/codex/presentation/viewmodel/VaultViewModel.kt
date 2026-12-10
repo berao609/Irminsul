@@ -250,25 +250,49 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         graphJob?.cancel()
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
-        _uiState.update { it.copy(isLoading = true, error = null, message = null, graph = null, isBuildingGraph = false, graphError = null, searchQuery = "", searchResults = emptyList(),
-            searchCoverage = null, isSearching = false, searchError = null, selectedNote = null, selectedDocument = null, linkIndex = null, currentFolderPath = "") }
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                isRefreshing = false,
+                error = null,
+                message = null,
+                graph = null,
+                isBuildingGraph = false,
+                graphError = null,
+                searchQuery = "",
+                searchResults = emptyList(),
+                searchCoverage = null,
+                isSearching = false,
+                searchError = null,
+                selectedNote = null,
+                selectedDocument = null,
+                linkIndex = null,
+                currentFolderPath = "",
+                files = emptyList(),
+                folders = emptyList(),
+                attachments = emptyList()
+            )
+        }
         viewModelScope.launch {
             try {
                 repository.selectVault(treeUri)
-                val vault = repository.currentVault()
-                val listing = repository.listSnapshot()
-                val files = listing.files
-                val folders = listing.folders
-                val attachments = listing.attachments
-                _uiState.update { it.copy(vault = vault, files = files, folders = folders, attachments = attachments, isLoading = false,
-                    message = "Vault connected. Original files remain in their selected folder.") }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) {
-                _uiState.update { it.copy(isLoading = false, error = error.message ?: "Could not connect this vault.") }
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        message = "Vault connected. Original files remain in their selected folder."
+                    )
+                }
+                refresh()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(isLoading = false, isRefreshing = false,
+                        error = error.message ?: "Could not connect this vault.")
+                }
             }
         }
     }
-
 
     fun updateSearchQuery(query: String) {
         searchJob?.cancel()
