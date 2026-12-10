@@ -20,6 +20,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Job
 
 data class VaultUiState(
@@ -52,20 +59,30 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
     private var searchJob: Job? = null
     private var graphJob: Job? = null
+    private var openNoteJob: Job? = null
+    private var noteIndexJob: Job? = null
     init { refresh() }
 
     fun refresh() {
         if (_uiState.value.isLoading) return
         searchJob?.cancel()
         graphJob?.cancel()
+        openNoteJob?.cancel()
+        noteIndexJob?.cancel()
         _uiState.update { it.copy(isLoading = true, error = null, graph = null, isBuildingGraph = false, graphError = null) }
         viewModelScope.launch {
             try {
                 val vault = repository.currentVault()
-                val files = if (vault?.isAvailable == true) repository.listMarkdownFiles() else emptyList()
-                val folders = if (vault?.isAvailable == true) repository.listFolders() else emptyList()
-                val attachments = if (vault?.isAvailable == true) repository.listAttachments() else emptyList()
-                _uiState.update { it.copy(vault = vault, files = files, folders = folders, attachments = attachments, isLoading = false) }
+                val listing = if (vault?.isAvailable == true) repository.listSnapshot() else null
+                _uiState.update {
+                    it.copy(
+                        vault = vault,
+                        files = listing?.files.orEmpty(),
+                        folders = listing?.folders.orEmpty(),
+                        attachments = listing?.attachments.orEmpty(),
+                        isLoading = false
+                    )
+                }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 _uiState.update { it.copy(isLoading = false, error = error.message ?: "Could not read the selected vault.") }
@@ -76,15 +93,18 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     fun selectVault(treeUri: String) {
         searchJob?.cancel()
         graphJob?.cancel()
+        openNoteJob?.cancel()
+        noteIndexJob?.cancel()
         _uiState.update { it.copy(isLoading = true, error = null, message = null, graph = null, isBuildingGraph = false, graphError = null, searchQuery = "", searchResults = emptyList(),
             searchCoverage = null, isSearching = false, searchError = null, selectedNote = null, selectedDocument = null, linkIndex = null, currentFolderPath = "") }
         viewModelScope.launch {
             try {
                 repository.selectVault(treeUri)
                 val vault = repository.currentVault()
-                val files = repository.listMarkdownFiles()
-                val folders = repository.listFolders()
-                val attachments = repository.listAttachments()
+                val listing = repository.listSnapshot()
+                val files = listing.files
+                val folders = listing.folders
+                val attachments = listing.attachments
                 _uiState.update { it.copy(vault = vault, files = files, folders = folders, attachments = attachments, isLoading = false,
                     message = "Vault connected. Original files remain in their selected folder.") }
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -135,14 +155,18 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                             continue
                         }
                         notes[file.documentId] = note
-                        documents[file.documentId] = VaultMarkdownParser.parse(note.content, file.displayName)
+                        documents[file.documentId] = withContext(Dispatchers.Default) {
+                            VaultMarkdownParser.parse(note.content, file.displayName)
+                        }
                         bytes += actualBytes
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { skipped++ }
                 }
-                val results = com.irminsul.codex.domain.vault.VaultSearchEngine.search(
-                    normalized, files, documents, notes, MAX_SEARCH_RESULTS
-                )
+                val results = withContext(Dispatchers.Default) {
+                    com.irminsul.codex.domain.vault.VaultSearchEngine.search(
+                        normalized, files, documents, notes, MAX_SEARCH_RESULTS
+                    )
+                }
                 _uiState.update { it.copy(searchResults = results,
                     searchCoverage = com.irminsul.codex.domain.vault.VaultSearchCoverage(notes.size, skipped, bytes, truncated),
                     isSearching = false, searchError = null) }
@@ -166,29 +190,54 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         graphJob = viewModelScope.launch {
             try {
                 val candidates = snapshot.files.take(MAX_GRAPH_NOTES)
-                val documents = linkedMapOf<String, VaultMarkdownDocument>()
-                var bytesRead = 0L
+                var estimatedBytes = 0L
                 var skipped = (snapshot.files.size - candidates.size).coerceAtLeast(0)
-                for (file in candidates) {
-                    val advertised = file.sizeBytes
-                    if (advertised == null || advertised < 0 || advertised > MAX_GRAPH_NOTE_BYTES ||
-                        bytesRead + advertised > MAX_GRAPH_BYTES) {
+                val eligible = candidates.filter { file ->
+                    val size = file.sizeBytes
+                    if (size == null || size < 0 || size > MAX_GRAPH_NOTE_BYTES ||
+                        estimatedBytes + size > MAX_GRAPH_BYTES
+                    ) {
                         skipped++
-                        continue
+                        false
+                    } else {
+                        estimatedBytes += size
+                        true
                     }
-                    try {
-                        val note = repository.readMarkdown(file, MAX_GRAPH_NOTE_BYTES)
-                        val actual = note.content.toByteArray(Charsets.UTF_8).size.toLong()
-                        if (actual > MAX_GRAPH_NOTE_BYTES || bytesRead + actual > MAX_GRAPH_BYTES) {
-                            skipped++
-                            continue
-                        }
-                        documents[file.documentId] = VaultMarkdownParser.parse(note.content, file.displayName)
-                        bytesRead += actual
-                    } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { skipped++ }
                 }
-                val graph = VaultLinkResolver.buildGraph(snapshot.files, documents).let {
+                val readLimit = Semaphore(4)
+                val notes = coroutineScope {
+                    eligible.map { file ->
+                        async(Dispatchers.IO) {
+                            readLimit.withPermit {
+                                try {
+                                    file.documentId to repository.readMarkdown(file, MAX_GRAPH_NOTE_BYTES)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    null
+                                }
+                            }
+                        }
+                    }.awaitAll()
+                }
+                val documents = withContext(Dispatchers.Default) {
+                    val parsed = linkedMapOf<String, VaultMarkdownDocument>()
+                    var actualBytes = 0L
+                    notes.filterNotNull().forEach { (documentId, note) ->
+                        val size = note.content.toByteArray(Charsets.UTF_8).size.toLong()
+                        if (size <= MAX_GRAPH_NOTE_BYTES && actualBytes + size <= MAX_GRAPH_BYTES) {
+                            parsed[documentId] = VaultMarkdownParser.parse(note.content, note.file.displayName)
+                            actualBytes += size
+                        } else {
+                            skipped++
+                        }
+                    }
+                    parsed
+                }
+                skipped += eligible.size - notes.count { it != null }
+                val graph = withContext(Dispatchers.Default) {
+                    VaultLinkResolver.buildGraph(snapshot.files, documents)
+                }.let {
                     it.copy(skippedNoteCount = skipped)
                 }
                 _uiState.update { it.copy(graph = graph, isBuildingGraph = false, graphError = null) }
@@ -212,39 +261,101 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     }
 
     fun openNote(file: VaultFile) {
-        viewModelScope.launch {
+        openNoteJob?.cancel()
+        noteIndexJob?.cancel()
+        openNoteJob = viewModelScope.launch {
             try {
                 val note = repository.readMarkdown(file)
-                val document = VaultMarkdownParser.parse(note.content, note.file.displayName)
-                val documents = linkedMapOf(file.documentId to document)
-                var budget = note.content.toByteArray(Charsets.UTF_8).size
-                var indexed = 1
-                // Bound backlink discovery to 100 notes and 8 MiB of source text.
-                for (candidate in _uiState.value.files) {
-                    if (candidate.documentId == file.documentId || indexed >= MAX_INDEXED_NOTES) continue
-                    val size = candidate.sizeBytes ?: continue
-                    if (size < 0 || size > MAX_INDEXED_NOTE_BYTES || budget + size > MAX_INDEX_BYTES) continue
-                    try {
-                        val related = repository.readMarkdown(candidate)
-                        val actualSize = related.content.toByteArray(Charsets.UTF_8).size
-                        if (budget + actualSize > MAX_INDEX_BYTES) continue
-                        documents[candidate.documentId] = VaultMarkdownParser.parse(related.content, related.file.displayName)
-                        budget += actualSize
-                        indexed++
-                    } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { /* An unavailable note does not block opening the selected note. */ }
+                val document = withContext(Dispatchers.Default) {
+                    VaultMarkdownParser.parse(note.content, note.file.displayName)
                 }
-                val index = VaultLinkResolver.build(_uiState.value.files, documents, file)
-                _uiState.update { it.copy(selectedNote = note, selectedDocument = document,
-                    linkIndex = index, isMutating = false, error = null, message = null) }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) {
-                _uiState.update { it.copy(isMutating = false, error = error.message ?: "Could not open this note.") }
+                val filesSnapshot = _uiState.value.files
+                _uiState.update {
+                    it.copy(
+                        selectedNote = note,
+                        selectedDocument = document,
+                        linkIndex = null,
+                        isMutating = false,
+                        error = null,
+                        message = null
+                    )
+                }
+
+                // Show the selected note immediately. Backlinks are indexed after
+                // the reader is already usable, using a bounded number of reads.
+                noteIndexJob = viewModelScope.launch {
+                    try {
+                        var estimatedBytes = note.content.toByteArray(Charsets.UTF_8).size.toLong()
+                        val candidates = mutableListOf<VaultFile>()
+                        for (candidate in filesSnapshot) {
+                            if (candidate.documentId == file.documentId ||
+                                candidates.size >= MAX_INDEXED_NOTES - 1
+                            ) continue
+                            val size = candidate.sizeBytes ?: continue
+                            if (size < 0 || size > MAX_INDEXED_NOTE_BYTES ||
+                                estimatedBytes + size > MAX_INDEX_BYTES
+                            ) continue
+                            estimatedBytes += size
+                            candidates += candidate
+                        }
+                        val readLimit = Semaphore(4)
+                        val relatedNotes = coroutineScope {
+                            candidates.map { candidate ->
+                                async(Dispatchers.IO) {
+                                    readLimit.withPermit {
+                                        try {
+                                            candidate.documentId to repository.readMarkdown(candidate)
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            null
+                                        }
+                                    }
+                                }
+                            }.awaitAll()
+                        }
+                        val documents = withContext(Dispatchers.Default) {
+                            val parsed = linkedMapOf(file.documentId to document)
+                            var actualBytes = note.content.toByteArray(Charsets.UTF_8).size
+                            relatedNotes.filterNotNull().forEach { (documentId, related) ->
+                                val size = related.content.toByteArray(Charsets.UTF_8).size
+                                if (actualBytes + size <= MAX_INDEX_BYTES) {
+                                    parsed[documentId] = VaultMarkdownParser.parse(
+                                        related.content,
+                                        related.file.displayName
+                                    )
+                                    actualBytes += size
+                                }
+                            }
+                            parsed
+                        }
+                        val index = withContext(Dispatchers.Default) {
+                            VaultLinkResolver.build(filesSnapshot, documents, file)
+                        }
+                        _uiState.update { current ->
+                            if (current.selectedNote?.file?.documentId == file.documentId &&
+                                current.selectedNote.revision == note.revision
+                            ) current.copy(linkIndex = index) else current
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // The note remains open even if backlink discovery fails.
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(isMutating = false, error = error.message ?: "Could not open this note.")
+                }
             }
         }
     }
 
     fun closeNote() {
+        openNoteJob?.cancel()
+        noteIndexJob?.cancel()
         _uiState.update { it.copy(selectedNote = null, selectedDocument = null, linkIndex = null, error = null, message = null) }
     }
 
@@ -256,11 +367,14 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         viewModelScope.launch {
             try {
                 val updated = repository.updateMarkdown(note.file, note.revision, content)
-                val files = repository.listMarkdownFiles()
-                val folders = repository.listFolders()
-                val attachments = repository.listAttachments()
+                val listing = repository.listSnapshot()
+                val files = listing.files
+                val folders = listing.folders
+                val attachments = listing.attachments
                 _uiState.update { it.copy(attachments = attachments, folders = folders, selectedNote = updated,
-                    selectedDocument = VaultMarkdownParser.parse(updated.content, updated.file.displayName),
+                    selectedDocument = withContext(Dispatchers.Default) {
+                        VaultMarkdownParser.parse(updated.content, updated.file.displayName)
+                    },
                     linkIndex = null, files = files, isSaving = false,
                     message = "Saved " + updated.file.displayName + ".") }
                 openNote(updated.file)
@@ -281,9 +395,10 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         viewModelScope.launch {
             try {
                 val file = repository.createMarkdown(name, parentRelativePath = parentPath)
-                val files = repository.listMarkdownFiles()
-                val folders = repository.listFolders()
-                val attachments = repository.listAttachments()
+                val listing = repository.listSnapshot()
+                val files = listing.files
+                val folders = listing.folders
+                val attachments = listing.attachments
                 _uiState.update { it.copy(files = files, folders = folders, attachments = attachments, isCreating = false, selectedNote = null,
                     selectedDocument = null, linkIndex = null, message = "Created " + file.displayName + " in the selected vault.") }
                 openNote(file)
@@ -302,8 +417,9 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         viewModelScope.launch {
             try {
                 val renamed = repository.renameMarkdown(note.file, note.revision, newName)
-                val files = repository.listMarkdownFiles()
-                val folders = repository.listFolders()
+                val listing = repository.listSnapshot()
+                val files = listing.files
+                val folders = listing.folders
                 _uiState.update {
                     it.copy(files = files, folders = folders,
                         message = "Renamed note to ${renamed.displayName}.")
@@ -324,9 +440,10 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         viewModelScope.launch {
             try {
                 repository.deleteMarkdown(note.file, note.revision)
-                val files = repository.listMarkdownFiles()
-                val folders = repository.listFolders()
-                val attachments = repository.listAttachments()
+                val listing = repository.listSnapshot()
+                val files = listing.files
+                val folders = listing.folders
+                val attachments = listing.attachments
                 _uiState.update {
                     it.copy(files = files, folders = folders, attachments = attachments,
                         selectedNote = null, selectedDocument = null, linkIndex = null,
