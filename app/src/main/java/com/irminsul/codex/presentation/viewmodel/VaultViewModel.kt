@@ -2,7 +2,6 @@ package com.irminsul.codex.presentation.viewmodel
 
 import android.os.SystemClock
 import android.util.Log
-import com.irminsul.codex.BuildConfig
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -244,7 +243,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     }
 
     private fun logPerformance(stage: String, startedAt: Long) {
-        if (BuildConfig.DEBUG) {
+        if (Log.isLoggable("IrminsulStartup", Log.DEBUG)) {
             Log.d("IrminsulStartup", "$stage took ${SystemClock.elapsedRealtime() - startedAt}ms")
         }
     }
