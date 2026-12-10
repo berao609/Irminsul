@@ -1,49 +1,25 @@
 package com.irminsul.codex.presentation
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
-import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
-import com.irminsul.codex.presentation.viewmodel.MemoryViewModel
-import com.irminsul.codex.presentation.viewmodel.DocumentViewModel
-import com.irminsul.codex.presentation.viewmodel.KnowledgeViewModel
-import com.irminsul.codex.presentation.viewmodel.ProjectViewModel
-import com.irminsul.codex.presentation.viewmodel.AgentViewModel
-import com.irminsul.codex.presentation.viewmodel.AutomationViewModel
-import com.irminsul.codex.presentation.viewmodel.VaultViewModel
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.composables.icons.lucide.R
+import com.irminsul.codex.presentation.viewmodel.*
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,73 +34,157 @@ fun IrminsulScreen(
     agentViewModel: AgentViewModel,
     automationViewModel: AutomationViewModel
 ) {
-    var selectedDestination by remember { mutableStateOf(IrminsulDestination.HOME.name) }
-    var settingsOpen by remember { mutableStateOf(false) }
+    var selectedDestination by rememberSaveable { mutableStateOf(IrminsulDestination.HOME.name) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var optionsOpen by rememberSaveable { mutableStateOf(false) }
     val destination = IrminsulDestination.valueOf(selectedDestination)
-    val destinationStateHolder = rememberSaveableStateHolder()
+    val stateHolder = rememberSaveableStateHolder()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
 
-    Scaffold(
-        bottomBar = {
-            if (!settingsOpen) {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .height(64.dp),
-                        verticalAlignment = Alignment.CenterVertically
+    BackHandler(enabled = settingsOpen || optionsOpen) {
+        if (optionsOpen) optionsOpen = false else settingsOpen = false
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = !settingsOpen,
+        drawerContent = {
+            ModalDrawerSheet(modifier = Modifier.widthIn(max = 340.dp)) {
+                Column(
+                    Modifier.fillMaxHeight().navigationBarsPadding()
+                        .padding(horizontal = IrminsulSpacing.md, vertical = IrminsulSpacing.lg)
+                ) {
+                    Text("Irminsul", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Personal knowledge workspace",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = IrminsulSpacing.xs, bottom = IrminsulSpacing.lg)
+                    )
+                    HorizontalDivider()
+                    Column(
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = IrminsulSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
                     ) {
                         IrminsulDestination.entries.forEach { item ->
-                            NavigationBarItem(
-                                selected = destination == item,
-                                onClick = { selectedDestination = item.name },
-                                icon = {
-                                    androidx.compose.material3.Icon(
-                                        painter = painterResource(item.iconRes),
-                                        contentDescription = null
-                                    )
-                                },
-                                label = { Text(item.label, maxLines = 1) }
+                            NavigationDrawerItem(
+                                label = { Text(item.label) },
+                                icon = { Icon(painterResource(item.iconRes), contentDescription = null) },
+                                selected = !settingsOpen && destination == item,
+                                onClick = {
+                                    selectedDestination = item.name
+                                    settingsOpen = false
+                                    scope.launch { drawerState.close() }
+                                }
                             )
                         }
                     }
+                    HorizontalDivider()
+                    NavigationDrawerItem(
+                        label = { Text("AI provider settings") },
+                        icon = { Icon(painterResource(R.drawable.lucide_ic_settings), contentDescription = null) },
+                        selected = settingsOpen,
+                        onClick = {
+                            settingsOpen = true
+                            scope.launch { drawerState.close() }
+                        },
+                        modifier = Modifier.padding(top = IrminsulSpacing.md)
+                    )
                 }
             }
         }
-    ) { padding ->
-        if (settingsOpen) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(padding)
-                    .padding(horizontal = IrminsulSpacing.md, vertical = IrminsulSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)
-            ) {
-                TextButton(onClick = { settingsOpen = false }) { Text("Back") }
-                Text(
-                    "AI provider configuration",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            if (settingsOpen) "Settings" else if (destination == IrminsulDestination.HOME) "Irminsul" else destination.label,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = {
+                            if (settingsOpen) settingsOpen = false else scope.launch { drawerState.open() }
+                        }) {
+                            Icon(
+                                painterResource(if (settingsOpen) R.drawable.lucide_ic_arrow_left else R.drawable.lucide_ic_menu),
+                                contentDescription = if (settingsOpen) "Back" else "Open navigation"
+                            )
+                        }
+                    },
+                    actions = {
+                        if (!settingsOpen) {
+                            IconButton(onClick = { optionsOpen = true }) {
+                                Icon(painterResource(R.drawable.lucide_ic_sliders_horizontal), contentDescription = "Open screen options")
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
                 )
-                AssistantProviderSettingsSection(assistantProviderSettingsViewModel)
             }
-        } else {
-            destinationStateHolder.SaveableStateProvider(destination.name) {
-                DestinationContent(
-                    destination = destination,
-                    padding = padding,
-                    onOpenSettings = { settingsOpen = true },
-                    onNavigate = { selectedDestination = it.name },
-                    memoryViewModel = memoryViewModel,
-                    assistantChatViewModel = assistantChatViewModel,
-                    knowledgeViewModel = knowledgeViewModel,
-                    documentViewModel = documentViewModel,
-                    vaultViewModel = vaultViewModel,
-                    projectViewModel = projectViewModel,
-                    agentViewModel = agentViewModel,
-                    automationViewModel = automationViewModel
-                )
+        ) { padding ->
+            if (settingsOpen) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)
+                        .padding(horizontal = IrminsulSpacing.md, vertical = IrminsulSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)
+                ) {
+                    Text("Configure the AI provider used by the assistant.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AssistantProviderSettingsSection(assistantProviderSettingsViewModel)
+                }
+            } else {
+                stateHolder.SaveableStateProvider(destination.name) {
+                    DestinationContent(
+                        destination, padding, { selectedDestination = it.name },
+                        memoryViewModel, assistantChatViewModel, knowledgeViewModel,
+                        documentViewModel, vaultViewModel, projectViewModel, agentViewModel, automationViewModel
+                    )
+                }
+            }
+        }
+    }
+
+    if (optionsOpen) {
+        Dialog(
+            onDismissRequest = { optionsOpen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            Box(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.38f))
+                    .clickable { optionsOpen = false }
+            ) {
+                Surface(
+                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.88f)
+                        .widthIn(max = 360.dp).clickable { },
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 6.dp,
+                    shape = MaterialTheme.shapes.large
+                ) {
+                    Column(
+                        Modifier.fillMaxSize().navigationBarsPadding().padding(IrminsulSpacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Screen options", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                Text(destination.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { optionsOpen = false }) { Text("Close") }
+                        }
+                        HorizontalDivider()
+                        Text("Workspace settings", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Manage the AI provider and connection used by the assistant.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { optionsOpen = false; settingsOpen = true }) { Text("AI provider settings") }
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "Screen-specific filters, sorting, and view controls will appear here when supported by this screen.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
     }
@@ -134,7 +194,6 @@ fun IrminsulScreen(
 private fun DestinationContent(
     destination: IrminsulDestination,
     padding: PaddingValues,
-    onOpenSettings: () -> Unit,
     onNavigate: (IrminsulDestination) -> Unit,
     memoryViewModel: MemoryViewModel,
     assistantChatViewModel: AssistantChatViewModel,
@@ -146,97 +205,35 @@ private fun DestinationContent(
     automationViewModel: AutomationViewModel
 ) {
     when (destination) {
-        IrminsulDestination.ASSISTANT -> AssistantScreen(
-            viewModel = assistantChatViewModel,
-            modifier = Modifier.fillMaxSize().padding(padding)
-        )
-
-        IrminsulDestination.LIBRARY -> LibraryScreen(
-            memoryViewModel = memoryViewModel,
-            knowledgeViewModel = knowledgeViewModel,
-            documentViewModel = documentViewModel,
-            vaultViewModel = vaultViewModel,
-            modifier = Modifier.fillMaxSize().padding(padding)
-        )
-
-        // ProjectScreen owns a LazyColumn. Keep it out of the vertically scrollable agents container.
-        IrminsulDestination.PROJECTS -> ProjectScreen(
-            viewModel = projectViewModel,
-            modifier = Modifier.fillMaxSize().padding(padding)
-        )
-
+        IrminsulDestination.ASSISTANT -> AssistantScreen(assistantChatViewModel, Modifier.fillMaxSize().padding(padding))
+        IrminsulDestination.LIBRARY -> LibraryScreen(memoryViewModel, knowledgeViewModel, documentViewModel, vaultViewModel, Modifier.fillMaxSize().padding(padding))
+        IrminsulDestination.PROJECTS -> ProjectScreen(projectViewModel, Modifier.fillMaxSize().padding(padding))
         else -> Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(padding)
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)
                 .padding(horizontal = IrminsulSpacing.lg, vertical = IrminsulSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.lg)
         ) {
             when (destination) {
                 IrminsulDestination.HOME -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.lg)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
-                            Text(
-                                "Irminsul",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                "Your personal workspace, connected.",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    Text("Your personal workspace, connected.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Card(
+                        Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.lg), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                            Text("Start with a thought", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text("Ask a question, explore an idea, or work through something with context you choose to share.", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Button(onClick = { onNavigate(IrminsulDestination.ASSISTANT) }) { Text("Open assistant") }
                         }
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.lg),
-                                verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
-                            ) {
-                                Text(
-                                    "Start with a thought",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                                Text(
-                                    "Ask a question, explore an idea, or work through something with context you choose to share.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                                Button(onClick = { onNavigate(IrminsulDestination.ASSISTANT) }) {
-                                    Text("Open assistant")
-                                }
-                            }
-                        }
-
-                        HomeKnowledgeGraph(viewModel = vaultViewModel)
-
-                        Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
-                            Text("Your workspace", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Memory, knowledge, projects, and focused agent runs are available in your workspace.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        TextButton(onClick = onOpenSettings) { Text("Configure AI provider") }
+                    }
+                    HomeKnowledgeGraph(vaultViewModel)
+                    Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                        Text("Your workspace", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Memory, knowledge, projects, and focused agent runs are available in your workspace.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-
-                IrminsulDestination.AGENTS -> AgentScreen(
-                    viewModel = agentViewModel,
-                    automationViewModel = automationViewModel,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                IrminsulDestination.ASSISTANT,
-                IrminsulDestination.LIBRARY,
-                IrminsulDestination.PROJECTS -> Unit
+                IrminsulDestination.AGENTS -> AgentScreen(agentViewModel, automationViewModel, Modifier.fillMaxWidth())
+                else -> Unit
             }
         }
     }
@@ -250,71 +247,22 @@ private fun LibraryScreen(
     vaultViewModel: VaultViewModel,
     modifier: Modifier = Modifier
 ) {
-    var selectedSectionName by rememberSaveable {
-        mutableStateOf(LibrarySection.VAULT.name)
-    }
-    val selectedSection = LibrarySection.valueOf(selectedSectionName)
-    val sectionStateHolder = rememberSaveableStateHolder()
-
-    Column(modifier = modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = selectedSection.ordinal) {
-            LibrarySection.entries.forEach { section ->
-                Tab(
-                    selected = selectedSection == section,
-                    onClick = { selectedSectionName = section.name },
-                    text = { Text(section.label) }
-                )
+    var sectionName by rememberSaveable { mutableStateOf(LibrarySection.VAULT.name) }
+    val section = LibrarySection.valueOf(sectionName)
+    val stateHolder = rememberSaveableStateHolder()
+    Column(modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = section.ordinal) {
+            LibrarySection.entries.forEach { item ->
+                Tab(selected = section == item, onClick = { sectionName = item.name }, text = { Text(item.label) })
             }
         }
-
-        sectionStateHolder.SaveableStateProvider(selectedSection.name) {
-            when (selectedSection) {
-                LibrarySection.MEMORY -> MemoryScreen(
-                    viewModel = memoryViewModel,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = IrminsulSpacing.lg, vertical = IrminsulSpacing.md)
-                )
-
-                LibrarySection.KNOWLEDGE -> KnowledgeScreen(
-                    viewModel = knowledgeViewModel,
-                    modifier = Modifier.fillMaxSize()
-                )
-
-                LibrarySection.DOCUMENTS -> DocumentScreen(
-                    viewModel = documentViewModel,
-                    modifier = Modifier.fillMaxSize()
-                )
-
-                LibrarySection.VAULT -> VaultScreen(
-                    viewModel = vaultViewModel,
-                    modifier = Modifier.fillMaxSize()
-                )
+        stateHolder.SaveableStateProvider(section.name) {
+            when (section) {
+                LibrarySection.MEMORY -> MemoryScreen(memoryViewModel, Modifier.fillMaxSize().padding(horizontal = IrminsulSpacing.lg, vertical = IrminsulSpacing.md))
+                LibrarySection.KNOWLEDGE -> KnowledgeScreen(knowledgeViewModel, Modifier.fillMaxSize())
+                LibrarySection.DOCUMENTS -> DocumentScreen(documentViewModel, Modifier.fillMaxSize())
+                LibrarySection.VAULT -> VaultScreen(vaultViewModel, Modifier.fillMaxSize())
             }
-        }
-    }
-}
-
-@Composable
-private fun DestinationHeading(title: String, description: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun StatusCard(title: String, body: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -322,18 +270,11 @@ private fun StatusCard(title: String, body: String) {
 @Composable
 fun IrminsulStartupScreen(error: String?) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = IrminsulSpacing.xl, vertical = IrminsulSpacing.xl),
+        Modifier.fillMaxSize().padding(IrminsulSpacing.xl),
         verticalArrangement = Arrangement.Center,
-        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text("Irminsul", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-        Text(
-            error ?: "Preparing your personal AI workspace…",
-            modifier = Modifier.padding(top = IrminsulSpacing.sm),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text(error ?: "Preparing your personal AI workspace…", Modifier.padding(top = IrminsulSpacing.sm), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
