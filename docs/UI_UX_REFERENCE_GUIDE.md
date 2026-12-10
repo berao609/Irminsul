@@ -57,7 +57,7 @@ For small fixes, apply the same principles proportionately; do not create needle
 - Use native Kotlin and Jetpack Compose. Do not introduce a web UI to imitate a native screen.
 - Keep the experience focused, modern, calm, and information-dense only where the task benefits from density.
 - Avoid oversized headers, stacked navigation bars, redundant controls, and persistent chrome that consumes useful screen space.
-- Keep the standard Home, Assistant, Library, Projects, and Agents navigation visible. Home retains its previous dashboard hierarchy and includes the knowledge graph as a dashboard section. Keep Memory, Knowledge, Documents, and the full vault browser inside Library.
+- Put Home, Assistant, Library, Projects, and Agents in a slide-out navigation drawer. Do not keep a persistent bottom navigation bar. Home retains its dashboard hierarchy and includes the knowledge graph as a dashboard section. Keep Memory, Knowledge, Documents, and the full vault browser inside Library.
 - Do not reintroduce the removed persistent "Irminsul / Personal AI system" top bar. The Irminsul title belongs on Home only unless a later design decision explicitly changes this.
 - Prefer clear hierarchy, concise labels, meaningful iconography, consistent spacing, and purposeful use of cards. Do not turn every group of content into a card.
 - Use platform-standard touch targets, semantics, contrast, and focus behavior. Do not trade accessibility or usability for visual similarity.
@@ -76,7 +76,7 @@ Before merging meaningful UI changes, confirm:
 
 - The primary user task is obvious without explanatory text.
 - Navigation reflects the information architecture and does not duplicate destinations.
-- There are no unnecessary persistent bars or obstructive headers. Home remains a dashboard; the graph must fit within its content area without replacing navigation.
+- There are no unnecessary persistent bars or obstructive headers. Primary navigation opens in a side drawer. Home remains a dashboard; the graph must fit within its content area without replacing navigation.
 - Spacing, typography, color, shapes, and icons are consistent.
 - Interactive controls have clear labels, states, and adequate touch targets.
 - Empty, loading, error, and success states are intentionally designed.
@@ -156,3 +156,36 @@ Use real workspace data to build a useful overview. Candidate sections:
 
 The finance-product reference governs presentation quality and dashboard information hierarchy. It does not change Irminsul's domain model, data semantics, privacy boundaries, or long-term Hybrid Graph RAG direction. The user approved this direction on 2026-12-10.
 
+
+
+## 10. Graphify-inspired workspace presentation
+
+**Status:** User-approved app-wide direction, based on the supplied Graphify workspace screenshots (Overview and navigation drawer; 2026-12-10).
+
+The reference is the user's workspace at https://app.graphify.com/berao609-s-workspace. Use the supplied screenshots as the visual authority for the overall workspace composition. This is a presentation and interaction reference, not a request to copy Graphify's product features or web implementation.
+
+### Main screens
+
+- Treat each destination as a visual workspace. Put its primary content, data, and task flow in the main screen area.
+- Prefer meaningful visual summaries, graphs, charts, timelines, previews, and structured content when real data supports them. Do not add decorative visualizations or fabricated metrics.
+- Keep the main content spacious and reduce persistent navigation and control chrome.
+- Preserve native Android and phone-first interaction patterns.
+
+### Navigation drawer
+
+- Open primary navigation from a menu control in the app bar.
+- Show the Irminsul workspace identity first, then the primary destinations in a clear vertical list.
+- Keep workspace-level settings accessible from the drawer without occupying a permanent navigation slot.
+- Use a modal scrim, clear selected state, accessible labels, and standard Back/dismiss behavior.
+
+### Contextual side panels
+
+- Put screen-specific menus and options in an on-demand side panel that enters from the screen edge.
+- Use the panel for controls such as filters, sorting, display modes, and screen-specific actions when those controls exist.
+- Keep the panel contextual to the current destination. Do not show irrelevant options or duplicate controls already visible in the main screen.
+- Do not substitute a bottom sheet for the agreed side-panel pattern on phone screens. Use a responsive side panel with a usable width and a dismissible scrim.
+- The panel must not obscure the current task permanently. Support close, outside-tap, and system Back dismissal.
+
+### Product-wide application
+
+Apply these patterns consistently to Home, Assistant, Library/Vault, Memory, Knowledge, Documents, Projects, and Agents. The content and tools differ by destination; the workspace-first layout, slide-out navigation, and contextual options pattern remain consistent.
