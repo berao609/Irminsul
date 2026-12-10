@@ -34,11 +34,39 @@ object VaultLinkResolver {
     /** Only uniquely resolved links become edges. Missing and ambiguous targets are counted. */
     fun buildGraph(files: List<VaultFile>, documents: Map<String, VaultMarkdownDocument>): VaultGraphIndex {
         val indexedFiles = files.filter { it.documentId in documents }
+        val fileById = indexedFiles.associateBy { it.documentId }
+        val byPath = indexedFiles.associateBy { normalizePath(it.relativePath) }
+        val byName = indexedFiles.groupBy { normalizeName(it.displayName) }
+        val byTitle = documents.mapNotNull { (id, document) ->
+            fileById[id]?.let { normalizeName(document.title) to it }
+        }.groupBy({ it.first }, { it.second })
+        val byAlias = documents.flatMap { (id, document) ->
+            val file = fileById[id] ?: return@flatMap emptyList()
+            document.aliases.map { normalizeName(it) to file }
+        }.groupBy({ it.first }, { it.second })
+
+        fun resolve(source: VaultFile, rawTarget: String): List<VaultFile> {
+            val target = rawTarget.substringBefore('#').trim().replace('\\\\', '/')
+            if (target.isBlank()) return emptyList()
+            val direct = if (target.startsWith('/')) target.trimStart('/') else {
+                val parent = source.relativePath.substringBeforeLast('/', "")
+                if (parent.isBlank()) target else "$parent/$target"
+            }
+            byPath[normalizePath(direct)]?.let { return listOf(it) }
+            val stem = normalizeName(target.substringAfterLast('/'))
+            return (byName[stem].orEmpty() + byTitle[stem].orEmpty() + byAlias[stem].orEmpty())
+                .distinctBy { it.documentId }
+        }
+
         val edges = mutableListOf<VaultResolvedLink>()
         var unresolved = 0
         indexedFiles.forEach { source ->
-            build(indexedFiles, documents, source).links.forEach { link ->
-                if (link.target == null) unresolved++ else edges += link
+            documents[source.documentId]?.links.orEmpty().forEach { link ->
+                if (link.isEmbed) return@forEach
+                val matches = resolve(source, link.target)
+                val target = matches.singleOrNull()
+                if (target == null) unresolved++
+                else edges += VaultResolvedLink(source, link, target)
             }
         }
         return VaultGraphIndex(
