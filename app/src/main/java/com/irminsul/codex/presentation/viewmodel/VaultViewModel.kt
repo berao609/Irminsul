@@ -1,9 +1,14 @@
 package com.irminsul.codex.presentation.viewmodel
 
+import android.os.SystemClock
+import android.util.Log
+import com.irminsul.codex.BuildConfig
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.vault.VaultAttachment
+import com.irminsul.codex.domain.vault.VaultCachedIndex
+import com.irminsul.codex.domain.vault.VaultListing
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolder
 import com.irminsul.codex.domain.vault.VaultFolderTree
@@ -46,6 +51,7 @@ data class VaultUiState(
     val isBuildingGraph: Boolean = false,
     val graphError: String? = null,
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val isCreating: Boolean = false,
     val isSaving: Boolean = false,
     val isMutating: Boolean = false,
@@ -64,29 +70,178 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     init { refresh() }
 
     fun refresh() {
-        if (_uiState.value.isLoading) return
+        if (_uiState.value.isLoading || _uiState.value.isRefreshing) return
         searchJob?.cancel()
         graphJob?.cancel()
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
-        _uiState.update { it.copy(isLoading = true, error = null, graph = null, isBuildingGraph = false, graphError = null) }
+        _uiState.update {
+            it.copy(
+                isLoading = it.graph == null && it.files.isEmpty(),
+                isRefreshing = true,
+                error = null,
+                graphError = null
+            )
+        }
         viewModelScope.launch {
             try {
+                val vaultStarted = SystemClock.elapsedRealtime()
                 val vault = repository.currentVault()
+                logPerformance("current-vault", vaultStarted)
+                val cached = if (vault?.isAvailable == true) {
+                    val cacheStarted = SystemClock.elapsedRealtime()
+                    runCatching { repository.readCachedIndex(vault.treeUri) }.getOrNull()
+                        .also { logPerformance("cache-restore", cacheStarted) }
+                } else null
+
+                if (cached != null) {
+                    _uiState.update {
+                        it.copy(
+                            vault = vault,
+                            files = cached.listing.files,
+                            folders = cached.listing.folders,
+                            attachments = cached.listing.attachments,
+                            graph = cached.graph,
+                            isLoading = false,
+                            isBuildingGraph = false,
+                            isRefreshing = true
+                        )
+                    }
+                } else {
+                    _uiState.update { it.copy(vault = vault) }
+                }
+
+                val listingStarted = SystemClock.elapsedRealtime()
                 val listing = if (vault?.isAvailable == true) repository.listSnapshot() else null
+                logPerformance(
+                    "provider-scan files=${listing?.files?.size ?: 0} folders=${listing?.folders?.size ?: 0} attachments=${listing?.attachments?.size ?: 0}",
+                    listingStarted
+                )
+                val liveListing = listing ?: VaultListing(emptyList(), emptyList(), emptyList())
+                val reuseGraph = cached != null && cached.vaultTreeUri == vault?.treeUri &&
+                    cacheMatches(cached.listing, liveListing)
+
                 _uiState.update {
                     it.copy(
                         vault = vault,
-                        files = listing?.files.orEmpty(),
-                        folders = listing?.folders.orEmpty(),
-                        attachments = listing?.attachments.orEmpty(),
-                        isLoading = false
+                        files = liveListing.files,
+                        folders = liveListing.folders,
+                        attachments = liveListing.attachments,
+                        isLoading = false,
+                        isRefreshing = false,
+                        isBuildingGraph = vault?.isAvailable == true && !reuseGraph,
+                        graph = if (reuseGraph) cached?.graph else null
                     )
                 }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) {
-                _uiState.update { it.copy(isLoading = false, error = error.message ?: "Could not read the selected vault.") }
+
+                if (vault?.isAvailable == true) {
+                    val graph = if (reuseGraph) cached!!.graph else buildGraphFor(liveListing.files)
+                    _uiState.update {
+                        it.copy(graph = graph, isBuildingGraph = false, graphError = null)
+                    }
+                    val cacheWriteStarted = SystemClock.elapsedRealtime()
+                    runCatching {
+                        repository.writeCachedIndex(
+                            VaultCachedIndex(vault.treeUri, liveListing, graph, System.currentTimeMillis())
+                        )
+                    }
+                    logPerformance("cache-write", cacheWriteStarted)
+                } else {
+                    _uiState.update { it.copy(graph = null, isBuildingGraph = false) }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        isBuildingGraph = false,
+                        error = error.message ?: "Could not read the selected vault."
+                    )
+                }
             }
+        }
+    }
+
+    private fun cacheMatches(cached: VaultListing, live: VaultListing): Boolean {
+        if (cached.files.size != live.files.size ||
+            cached.folders.map { it.relativePath to it.displayName }.toSet() !=
+                live.folders.map { it.relativePath to it.displayName }.toSet() ||
+            cached.attachments.map { Triple(it.documentId, it.relativePath, it.sizeBytes) }.toSet() !=
+                live.attachments.map { Triple(it.documentId, it.relativePath, it.sizeBytes) }.toSet()
+        ) return false
+
+        val previous = cached.files.associateBy { it.documentId }
+        return live.files.all { file ->
+            val old = previous[file.documentId] ?: return@all false
+            // Providers that omit metadata cannot safely validate a cached graph.
+            file.sizeBytes != null && file.lastModifiedMillis != null &&
+                old.sizeBytes == file.sizeBytes &&
+                old.lastModifiedMillis == file.lastModifiedMillis &&
+                old.relativePath == file.relativePath &&
+                old.displayName == file.displayName
+        }
+    }
+
+    private suspend fun buildGraphFor(files: List<VaultFile>): VaultGraphIndex {
+        val started = SystemClock.elapsedRealtime()
+        val candidates = files.take(MAX_GRAPH_NOTES)
+        var estimatedBytes = 0L
+        var skipped = (files.size - candidates.size).coerceAtLeast(0)
+        val eligible = candidates.filter { file ->
+            val size = file.sizeBytes
+            if (size == null || size < 0 || size > MAX_GRAPH_NOTE_BYTES ||
+                estimatedBytes + size > MAX_GRAPH_BYTES
+            ) {
+                skipped++
+                false
+            } else {
+                estimatedBytes += size
+                true
+            }
+        }
+        val readLimit = Semaphore(4)
+        val notes = coroutineScope {
+            eligible.map { file ->
+                async(Dispatchers.IO) {
+                    readLimit.withPermit {
+                        try {
+                            file.documentId to repository.readMarkdown(file, MAX_GRAPH_NOTE_BYTES)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        val readFinished = SystemClock.elapsedRealtime()
+        logPerformance("graph-note-reads count=${notes.count { it != null }}", started)
+        val graph = withContext(Dispatchers.Default) {
+            val documents = linkedMapOf<String, VaultMarkdownDocument>()
+            var actualBytes = 0L
+            notes.filterNotNull().forEach { (documentId, note) ->
+                val size = note.content.toByteArray(Charsets.UTF_8).size.toLong()
+                if (size <= MAX_GRAPH_NOTE_BYTES && actualBytes + size <= MAX_GRAPH_BYTES) {
+                    documents[documentId] = VaultMarkdownParser.parse(note.content, note.file.displayName)
+                    actualBytes += size
+                } else {
+                    skipped++
+                }
+            }
+            VaultLinkResolver.buildGraph(files, documents).let {
+                it.copy(skippedNoteCount = skipped)
+            }
+        }
+        logPerformance("graph-parse-resolve nodes=${graph.nodes.size} links=${graph.edges.size}", readFinished)
+        return graph
+    }
+
+    private fun logPerformance(stage: String, startedAt: Long) {
+        if (BuildConfig.DEBUG) {
+            Log.d("IrminsulStartup", "$stage took ${SystemClock.elapsedRealtime() - startedAt}ms")
         }
     }
 
@@ -182,68 +337,33 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
 
 
     /** Builds an on-demand graph from a bounded read-only snapshot. */
+    /** Builds the bounded graph on demand and persists the derived result for next launch. */
     fun buildGraph() {
         val snapshot = _uiState.value
-        if (snapshot.vault?.isAvailable != true || snapshot.isBuildingGraph) return
+        val vault = snapshot.vault
+        if (vault?.isAvailable != true || snapshot.isBuildingGraph) return
         graphJob?.cancel()
-        _uiState.update { it.copy(graph = null, isBuildingGraph = true, graphError = null) }
+        _uiState.update { it.copy(isBuildingGraph = true, graphError = null) }
         graphJob = viewModelScope.launch {
             try {
-                val candidates = snapshot.files.take(MAX_GRAPH_NOTES)
-                var estimatedBytes = 0L
-                var skipped = (snapshot.files.size - candidates.size).coerceAtLeast(0)
-                val eligible = candidates.filter { file ->
-                    val size = file.sizeBytes
-                    if (size == null || size < 0 || size > MAX_GRAPH_NOTE_BYTES ||
-                        estimatedBytes + size > MAX_GRAPH_BYTES
-                    ) {
-                        skipped++
-                        false
-                    } else {
-                        estimatedBytes += size
-                        true
-                    }
-                }
-                val readLimit = Semaphore(4)
-                val notes = coroutineScope {
-                    eligible.map { file ->
-                        async(Dispatchers.IO) {
-                            readLimit.withPermit {
-                                try {
-                                    file.documentId to repository.readMarkdown(file, MAX_GRAPH_NOTE_BYTES)
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (_: Exception) {
-                                    null
-                                }
-                            }
-                        }
-                    }.awaitAll()
-                }
-                val documents = withContext(Dispatchers.Default) {
-                    val parsed = linkedMapOf<String, VaultMarkdownDocument>()
-                    var actualBytes = 0L
-                    notes.filterNotNull().forEach { (documentId, note) ->
-                        val size = note.content.toByteArray(Charsets.UTF_8).size.toLong()
-                        if (size <= MAX_GRAPH_NOTE_BYTES && actualBytes + size <= MAX_GRAPH_BYTES) {
-                            parsed[documentId] = VaultMarkdownParser.parse(note.content, note.file.displayName)
-                            actualBytes += size
-                        } else {
-                            skipped++
-                        }
-                    }
-                    parsed
-                }
-                skipped += eligible.size - notes.count { it != null }
-                val graph = withContext(Dispatchers.Default) {
-                    VaultLinkResolver.buildGraph(snapshot.files, documents)
-                }.let {
-                    it.copy(skippedNoteCount = skipped)
-                }
+                val graph = buildGraphFor(snapshot.files)
                 _uiState.update { it.copy(graph = graph, isBuildingGraph = false, graphError = null) }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) {
-                _uiState.update { it.copy(isBuildingGraph = false, graphError = error.message ?: "Could not build the vault graph.") }
+                runCatching {
+                    repository.writeCachedIndex(
+                        VaultCachedIndex(
+                            vault.treeUri,
+                            VaultListing(snapshot.files, snapshot.folders, snapshot.attachments),
+                            graph,
+                            System.currentTimeMillis()
+                        )
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(isBuildingGraph = false, graphError = error.message ?: "Could not build the vault graph.")
+                }
             }
         }
     }
