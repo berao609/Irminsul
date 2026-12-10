@@ -98,7 +98,7 @@ The Home dashboard contains two complementary views of the selected Markdown vau
 - **Graph view:** render notes as small interactive satellites distributed through a volumetric 3D space. Do not constrain them to a ring, ellipse, or flat orbital plane.
 - Use a deterministic 3D distribution so nodes occupy all directions around the shared origin, including front/back depth. Apply perspective and restrained continuous 3D motion to communicate spatial depth.
 - Keep one central sphere at the world-space origin of the graph. It is the spatial anchor of the network, not a screen overlay. It must remain at the centre of the 3D coordinate system as the scene is rendered.
-- Do not make the graph canvas draggable or pannable. Empty-space gestures must not translate or rotate the graph. Allow two-finger pinch gestures to zoom the camera in and out around the graph's world-space origin; ignore pinch centroid movement so zoom never becomes pan. Only individual note nodes are selectable; tapping a node opens its Markdown note.
+- Do not translate or pan the graph. A one-finger drag on empty canvas orbits the camera around the fixed world-space origin, changing yaw and pitch without moving the central sphere. Two-finger pinch changes zoom only; ignore pinch-centroid movement so it never pans or orbits. A stationary tap on an individual note node opens its Markdown note.
 - Keep touch hit areas large enough for reliable node selection even when the visible dots are small.
 - Draw an edge only for each uniquely resolved Markdown link. Unresolved and ambiguous links must not appear as confirmed edges.
 - **Matrix view:** show a directed adjacency matrix. Rows are source notes, columns are target notes, and a filled cell means the source note links to the target note.
@@ -206,7 +206,7 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 - Use warm off-white for primary text and muted sage-grey for secondary text. Keep normal text contrast at or above 4.5:1 and secondary text at or above 3:1.
 - Keep the central reactor sphere at the world-space origin of the 3D graph. It must not be independently dragged, animated away from the origin, or pinned as a separate screen overlay.
 - Distribute interactive note satellites throughout the surrounding 3D volume in every direction, not on a ring or single orbital perimeter. Use depth and perspective to make the spatial arrangement legible.
-- Do not allow empty-space drag, pan, or rotate gestures to move the graph. Two-finger pinch may zoom around the world-space origin without translating the scene; note nodes remain individually selectable.
+- Do not allow gestures to translate or pan the graph. One-finger drag orbits the camera around the fixed world-space origin. Two-finger pinch zooms around that origin without changing the camera angle. Note nodes remain individually selectable.
 - Keep relationship links visually absent at rest. Show only moving, fine mint data streaks along real Markdown connections, with small packets and no glow.
 - Avoid large white surfaces, bright gradients, neon overload, and decorative glow effects that compete with content. The graph's central sun is an intentional, restrained glow focal point.
 - Use semantic Material 3 color roles across all screens. Do not add page-specific hardcoded colors where a theme role exists.
@@ -251,7 +251,7 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 - The core must not be an independently movable object or a screen-fixed overlay. Its centre is the projected origin of the graph's 3D space.
 - Render rear nodes and their moving traffic before the central sphere, then render foreground nodes and traffic above it. The sphere must visibly occlude objects behind it when their projected positions overlap.
 - Give the central sphere a warm, layered solar glow with a luminous surface. Keep the glow local to the core; do not add halos to nodes or packets.
-- Do not allow empty-space drag, pan, or rotate gestures. Allow two-finger pinch zoom around the world-space origin without translating the scene.
+- Do not translate or pan the graph. One-finger drag orbits the camera around the fixed world-space origin; two-finger pinch zooms without changing the camera angle.
 - Only note nodes are interactive. Tapping a node opens the corresponding Markdown note. Keep a finger-friendly invisible hit area around each visible dot.
 - Preserve the matrix view as an alternate read-only way to inspect real link relationships.
 
@@ -265,7 +265,7 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 
 ### Performance and accessibility
 
-- Use a deterministic spatial layout and avoid per-frame graph reconstruction or force-directed physics. Support pinch zoom while keeping the 3D origin centred; do not add panning.
+- Use a deterministic spatial layout and avoid per-frame graph reconstruction or force-directed physics. Support one-finger camera orbit and two-finger pinch zoom while keeping the 3D origin centred; do not add translation or panning.
 - Keep continuous motion lightweight. Node hit testing must use the same current 3D projection as rendering.
 - Maintain readable labels and reliable node touch targets across different graph sizes.
 - Do not allow graph animation to delay vault reading, note opening, or app startup.
