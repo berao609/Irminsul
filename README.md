@@ -92,7 +92,7 @@ The current application ID and signing configuration are retained during the ini
 | Android | Kotlin, Jetpack Compose, MVVM, StateFlow |
 | Local persistence | Room-backed AES-GCM encrypted memory, knowledge, project/task, and agent/run records |
 | Local search | Bounded decrypted scan of the newest 100 records; no plaintext index |
-| Vault | Android SAF folder vault: bounded Markdown browse/read/create/edit, read-only metadata parsing, bounded links/backlinks, and attachment discovery are on main. PR #73 adds bounded lexical retrieval and has passing exact-head CI; it is not yet merged. Persistent indexing, semantic retrieval, sync, backup, and full Obsidian compatibility remain future work |
+| Vault | Android SAF folder vault: bounded Markdown browse/read/create/edit, read-only metadata parsing, bounded links/backlinks, attachment discovery, and consent-gated bounded lexical retrieval are merged to main (PRs #70–#75). Persistent full-vault indexing, semantic retrieval, sync, independent backup, and full Obsidian compatibility remain future work |
 | External storage | User-selected SAF document trees can be used when the provider exposes them; USB, cloud-provider, and NAS behavior still requires device/provider-specific verification |
 | Secure credentials | Android Keystore |
 | Background Android work | WorkManager for bounded jobs and synchronization |
