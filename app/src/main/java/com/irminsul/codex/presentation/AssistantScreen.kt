@@ -396,7 +396,10 @@ fun AssistantScreen(
             onDismissRequest = { viewModel.respondToToolConfirmation(approved = false) },
             title = { Text("Approve assistant action?") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(pending.toolId, style = MaterialTheme.typography.labelLarge)
                     Text(pending.summary, style = MaterialTheme.typography.bodyMedium)
                     Text(
