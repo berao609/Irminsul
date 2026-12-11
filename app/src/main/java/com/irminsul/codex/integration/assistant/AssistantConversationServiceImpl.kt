@@ -80,8 +80,8 @@ object DefaultAssistantTransportFactory : AssistantTransportFactory {
 
 /**
  * Builds minimal provenance-aware context and routes turns through replaceable provider
- * adapters. Local-memory and knowledge-graph search are separate bounded, read-only tools;
- * each is registered only when the user explicitly enables its own per-turn consent.
+ * adapters. Retrieval tools are separately opt-in per turn. App-owned capability tools
+ * are shared with internal agents and use the same approval-gated dispatcher.
  */
 class AssistantConversationServiceImpl(
     private val settingsRepository: AssistantProviderSettingsRepository,
@@ -280,7 +280,7 @@ class AssistantConversationServiceImpl(
                     emptyList()
                 }
             } else emptyList()
-            runWithReadOnlySearchTools(
+            runWithSharedTools(
                 transport = transport,
                 authorizer = authorizer,
                 history = providerHistory,
@@ -333,7 +333,7 @@ class AssistantConversationServiceImpl(
         }
     }
 
-    private suspend fun runWithReadOnlySearchTools(
+    private suspend fun runWithSharedTools(
         transport: AssistantTransport,
         authorizer: AssistantExecutionAuthorizer,
         history: List<AssistantConversationMessage>,
