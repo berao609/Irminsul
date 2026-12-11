@@ -121,7 +121,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                             attachments = cached.listing.attachments,
                             graph = cached.graph,
                             indexFreshness = VaultIndexFreshness.STALE,
-                            providerStatus = if (vault.isAvailable) VaultProviderStatus.CHECKING
+                            providerStatus = if (vault?.isAvailable == true) VaultProviderStatus.CHECKING
                                 else VaultProviderStatus.ACCESS_REQUIRED,
                             isLoading = false,
                             isBuildingGraph = false,
