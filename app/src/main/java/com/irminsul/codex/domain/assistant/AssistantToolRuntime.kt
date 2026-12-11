@@ -135,6 +135,9 @@ interface AssistantToolHandler {
  * synchronous handlers without blocking the Android main thread.
  */
 interface AssistantAsyncToolHandler : AssistantToolHandler {
+    suspend fun validateCurrentStateAsync(arguments: StructuredData.ObjectValue): AssistantToolStateValidation =
+        validateCurrentState(arguments)
+
     suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome
 
     override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome =
@@ -297,7 +300,14 @@ class AssistantToolDispatcher(
         if (!policy.canExecuteActions) {
             return result(call, AssistantToolDispatchStatus.PERMISSION_DENIED, "The app has not granted permission to execute assistant actions.")
         }
-        stateFailure(call, handler.validateCurrentState(call.arguments))?.let { return it }
+        val initialState = try {
+            handler.validateCurrentStateAsync(call.arguments)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return result(call, AssistantToolDispatchStatus.EXECUTION_FAILED, "The current target could not be verified.")
+        }
+        stateFailure(call, initialState)?.let { return it }
 
         if (registration.definition.risk.requiresConfirmation) {
             when (confirmation) {
@@ -318,7 +328,14 @@ class AssistantToolDispatcher(
             }
         }
 
-        stateFailure(call, handler.validateCurrentState(call.arguments))?.let { return it }
+        val finalState = try {
+            handler.validateCurrentStateAsync(call.arguments)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return result(call, AssistantToolDispatchStatus.EXECUTION_FAILED, "The current target could not be verified.")
+        }
+        stateFailure(call, finalState)?.let { return it }
         return try {
             when (val outcome = handler.executeAsync(call.arguments)) {
                 is AssistantToolExecutionOutcome.Success -> result(call, AssistantToolDispatchStatus.SUCCESS,
