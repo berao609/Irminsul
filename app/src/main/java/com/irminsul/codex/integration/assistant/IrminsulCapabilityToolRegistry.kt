@@ -64,7 +64,7 @@ class IrminsulCapabilityToolRegistry(
         ),
         handler = object : BaseHandler() {
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
-                "Save a candidate memory in ${string(arguments, "category")}: ${string(arguments, "content").take(240)}"
+                "Save a candidate memory in ${string(arguments, "category")}: ${string(arguments, "content").trim()}"
 
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
                 val now = clock.millis()
@@ -99,7 +99,7 @@ class IrminsulCapabilityToolRegistry(
         ),
         handler = object : BaseHandler() {
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
-                "Add a proposed ${string(arguments, "type")} entity: ${string(arguments, "name")}"
+                "Add a proposed ${string(arguments, "type")} entity: ${string(arguments, "name")}" + (optionalString(arguments, "description")?.let { " — $it" } ?: "")
 
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
                 val now = clock.millis()
@@ -234,7 +234,7 @@ class IrminsulCapabilityToolRegistry(
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Create Markdown note '${string(arguments, "name")}'" +
                     (optionalString(arguments, "parent_relative_path")?.takeIf(String::isNotBlank)?.let { " in $it" } ?: "") +
-                    ". Content preview: ${optionalString(arguments, "content").orEmpty().take(240)}"
+                    ". Full content to write:\n${optionalString(arguments, "content").orEmpty()}"
 
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
                 val vault = repository.currentVault()
