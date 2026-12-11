@@ -101,7 +101,7 @@ fun AssistantProviderSettingsSection(viewModel: AssistantProviderSettingsViewMod
             Button(
                 onClick = { viewModel.loadModels(apiKey) },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !state.isSaving && !state.isLoadingModels && apiKey.isNotBlank()
+                enabled = !state.isSaving && !state.isLoadingModels && (apiKey.isNotBlank() || state.hasApiKey)
             ) {
                 Text(if (state.isLoadingModels) "Loading models..." else "Load available models")
             }
