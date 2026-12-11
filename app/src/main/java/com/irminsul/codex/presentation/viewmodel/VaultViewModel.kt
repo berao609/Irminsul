@@ -110,6 +110,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                         null
                     }.also { logPerformance("cache-restore", cacheStarted) }
                 } else null
+                val hasPriorSnapshot = cached != null || _uiState.value.graph != null || _uiState.value.files.isNotEmpty()
 
                 if (cached != null) {
                     _uiState.update {
@@ -131,7 +132,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                     _uiState.update {
                         it.copy(
                             vault = vault,
-                            indexFreshness = VaultIndexFreshness.NONE,
+                            indexFreshness = if (hasPriorSnapshot) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
                             providerStatus = if (vault == null) VaultProviderStatus.NOT_CONNECTED
                                 else if (vault.isAvailable) VaultProviderStatus.CHECKING
                                 else VaultProviderStatus.ACCESS_REQUIRED
@@ -143,7 +144,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                     _uiState.update {
                         it.copy(isLoading = false, isRefreshing = false,
                             providerStatus = VaultProviderStatus.NOT_CONNECTED,
-                            indexFreshness = if (cached != null) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE)
+                            indexFreshness = if (hasPriorSnapshot) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE)
                     }
                     return@launch
                 }
@@ -153,7 +154,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                             isLoading = false,
                             isRefreshing = false,
                             providerStatus = VaultProviderStatus.ACCESS_REQUIRED,
-                            indexFreshness = if (cached != null) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
+                            indexFreshness = if (hasPriorSnapshot) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
                             error = "Folder permission is unavailable. Reconnect the folder to verify or edit its contents."
                         )
                     }
@@ -176,8 +177,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                             isLoading = false,
                             isRefreshing = false,
                             providerStatus = VaultProviderStatus.UNAVAILABLE,
-                            indexFreshness = if (cached != null) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
-                            error = if (cached != null)
+                            indexFreshness = if (hasPriorSnapshot) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
+                            error = if (hasPriorSnapshot)
                                 "Storage provider unavailable. Showing the last cached listing; it may be out of date. Note content is available only when an encrypted offline copy exists."
                             else providerError.message ?: "Storage provider unavailable. Reconnect or try again."
                         )
@@ -227,7 +228,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                     _uiState.update {
                         it.copy(
                             isBuildingGraph = false,
-                            indexFreshness = if (cached != null) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
+                            indexFreshness = if (hasPriorSnapshot) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
                             graphError = graphError.message ?: "Could not refresh the vault graph."
                         )
                     }
@@ -240,7 +241,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                         isLoading = false,
                         isRefreshing = false,
                         providerStatus = VaultProviderStatus.UNAVAILABLE,
-                        indexFreshness = if (it.graph != null) VaultIndexFreshness.STALE else it.indexFreshness,
+                        indexFreshness = if (it.graph != null || it.files.isNotEmpty()) VaultIndexFreshness.STALE else it.indexFreshness,
                         error = error.message ?: "Could not read the selected vault."
                     )
                 }
@@ -375,6 +376,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(isLoading = false, isRefreshing = false,
+                        providerStatus = VaultProviderStatus.UNAVAILABLE,
+                        indexFreshness = if (it.graph != null || it.files.isNotEmpty()) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
                         error = error.message ?: "Could not connect this vault.")
                 }
             }
