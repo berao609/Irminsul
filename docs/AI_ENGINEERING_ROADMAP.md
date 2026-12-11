@@ -295,7 +295,7 @@ This section records the repository state used when this roadmap was proposed. I
 - Unified consent-scoped multi-source retrieval and rank fusion.
 - Encrypted cross-source graph references.
 - Exact reference resolution with source-native revision checks.
-- A bounded tool runtime with risk-based approval controls.
+- A provider-neutral shared tool runtime with risk-based approval controls, now exposing confirmed local writes for candidate memory, inferred graph entities, projects/tasks, and Markdown vault notes to both Assistant chat and internal agents.
 - A self-hostable automation control plane with a bounded read-only worker.
 
 **Known gaps at this baseline include:**
