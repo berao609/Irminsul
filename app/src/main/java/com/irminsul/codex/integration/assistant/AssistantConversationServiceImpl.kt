@@ -90,7 +90,9 @@ class AssistantConversationServiceImpl(
     private val transportFactory: AssistantTransportFactory = DefaultAssistantTransportFactory,
     private val clock: Clock = Clock.systemUTC(),
     private val knowledgeGraphRepository: KnowledgeGraphRepository? = null,
-    private val retrievalService: RetrievalService? = null
+    private val retrievalService: RetrievalService? = null,
+    private val projectRepository: com.irminsul.codex.domain.project.ProjectRepository? = null,
+    private val vaultRepository: com.irminsul.codex.domain.vault.VaultRepository? = null
 ) : AssistantConversationService {
 
     override suspend fun send(
@@ -251,52 +253,44 @@ class AssistantConversationServiceImpl(
                 }
                 .takeLast(AssistantTransportRequest.MAX_MESSAGES - 1)
 
-            if (!includeRelevantLocalMemory && !includeRelevantKnowledge) {
-                sendWithoutTools(transport, providerHistory, latestMessage, context)
-            } else {
-                val recentRecords = if (includeRelevantLocalMemory) {
-                    try {
-                        memoryRepository.recent(MemoryRepository.MAX_PAGE_SIZE)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                } else emptyList()
-                val recentKnowledge = if (includeRelevantKnowledge) {
-                    try {
-                        knowledgeGraphRepository?.recentEntities(KNOWLEDGE_SCAN_LIMIT).orEmpty()
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                } else emptyList()
-                val recentKnowledgeRelationships = if (includeRelevantKnowledge && recentKnowledge.isNotEmpty()) {
-                    try {
-                        knowledgeGraphRepository?.recentRelationships(KNOWLEDGE_SCAN_LIMIT).orEmpty()
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                } else emptyList()
-                if (recentRecords.isEmpty() && recentKnowledge.isEmpty()) {
-                    sendWithoutTools(transport, providerHistory, latestMessage, context)
-                } else {
-                    runWithReadOnlySearchTools(
-                        transport = transport,
-                        authorizer = authorizer,
-                        history = providerHistory,
-                        latestMessage = latestMessage,
-                        context = context,
-                        records = recentRecords,
-                        knowledgeEntities = recentKnowledge,
-                        knowledgeRelationships = recentKnowledgeRelationships,
-                        confirmationProvider = confirmationProvider
-                    )
+            val recentRecords = if (includeRelevantLocalMemory) {
+                try {
+                    memoryRepository.recent(MemoryRepository.MAX_PAGE_SIZE)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
                 }
-            }
+            } else emptyList()
+            val recentKnowledge = if (includeRelevantKnowledge) {
+                try {
+                    knowledgeGraphRepository?.recentEntities(KNOWLEDGE_SCAN_LIMIT).orEmpty()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            } else emptyList()
+            val recentKnowledgeRelationships = if (includeRelevantKnowledge && recentKnowledge.isNotEmpty()) {
+                try {
+                    knowledgeGraphRepository?.recentRelationships(KNOWLEDGE_SCAN_LIMIT).orEmpty()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            } else emptyList()
+            runWithReadOnlySearchTools(
+                transport = transport,
+                authorizer = authorizer,
+                history = providerHistory,
+                latestMessage = latestMessage,
+                context = context,
+                records = recentRecords,
+                knowledgeEntities = recentKnowledge,
+                knowledgeRelationships = recentKnowledgeRelationships,
+                confirmationProvider = confirmationProvider
+            )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -354,6 +348,15 @@ class AssistantConversationServiceImpl(
         ) -> AssistantToolConfirmation
     ): AssistantConversationResult {
         val registrations = buildList {
+            addAll(
+                IrminsulCapabilityToolRegistry(
+                    memoryRepository = memoryRepository,
+                    knowledgeGraphRepository = knowledgeGraphRepository,
+                    projectRepository = projectRepository,
+                    vaultRepository = vaultRepository,
+                    clock = clock
+                ).registrations()
+            )
             if (records.isNotEmpty()) {
                 val definition = AssistantToolDefinition(
                     id = MEMORY_SEARCH_TOOL_ID,
@@ -1193,7 +1196,7 @@ class AssistantConversationServiceImpl(
         private const val MEMORY_TOOL_RESULT_LIMIT = 5
         private const val MAX_QUERY_CHARS = 200
         private const val MAX_RECORD_CHARS = 1200
-        private const val MAX_TOOL_CALLS = 3
+        private const val MAX_TOOL_CALLS = 5
         private const val MEMORY_SEARCH_TOOL_ID = "memory.search"
         private const val KNOWLEDGE_SEARCH_TOOL_ID = "knowledge.search"
     }
