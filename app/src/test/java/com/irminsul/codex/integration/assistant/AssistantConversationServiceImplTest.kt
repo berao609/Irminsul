@@ -69,6 +69,110 @@ import org.junit.Test
 class AssistantConversationServiceImplTest {
 
     @Test
+    fun sharedProjectToolRunsThroughConversationAndRequiresExactApproval() = runTest {
+        val projects = RecordingProjectRepository()
+        var transportRound = 0
+        var confirmationCount = 0
+        val proposedCall = com.irminsul.codex.domain.assistant.AssistantToolCall(
+            callId = "project-create-1",
+            toolId = "project.create",
+            arguments = StructuredData.ObjectValue(
+                mapOf(
+                    "name" to StructuredData.StringValue("Research workspace"),
+                    "description" to StructuredData.StringValue("A local research project")
+                )
+            )
+        )
+        val service = createService(
+            projectRepository = projects,
+            enableSharedCapabilityTools = true
+        ) { request ->
+            transportRound++
+            assertTrue(request.tools.any { it.id == "project.create" })
+            if (transportRound == 1) {
+                AssistantTransportResult.Success(
+                    AssistantTransportResponse(
+                        AssistantConversationMessage.Assistant(toolCalls = listOf(proposedCall)),
+                        AssistantTransportFinishReason.TOOL_CALLS
+                    )
+                )
+            } else {
+                val toolResult = request.messages.last() as AssistantConversationMessage.ToolResult
+                assertEquals(proposedCall.callId, toolResult.callId)
+                assertEquals("project.create", toolResult.toolId)
+                assertEquals(AssistantToolDispatchStatus.SUCCESS, toolResult.outcome.status)
+                assertEquals("Research workspace", projects.projects.values.single().name)
+                success()
+            }
+        }
+
+        val result = service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Create a research workspace")),
+            includeRelevantLocalMemory = false
+        ) { call, preview ->
+            confirmationCount++
+            assertEquals(proposedCall, call)
+            assertEquals(AssistantToolDispatchStatus.CONFIRMATION_REQUIRED, preview.status)
+            assertTrue(preview.confirmationSummary.orEmpty().contains("Research workspace"))
+            com.irminsul.codex.domain.assistant.AssistantToolConfirmation.Approved(
+                call.callId,
+                call.arguments
+            )
+        }
+
+        assertTrue("Expected completed assistant turn, got $result", result is AssistantConversationResult.Success)
+        assertEquals(1, confirmationCount)
+        assertEquals(2, transportRound)
+        assertEquals(1, projects.projects.size)
+    }
+
+    @Test
+    fun deniedSharedProjectToolIsReturnedToProviderWithoutWriting() = runTest {
+        val projects = RecordingProjectRepository()
+        var transportRound = 0
+        val proposedCall = com.irminsul.codex.domain.assistant.AssistantToolCall(
+            callId = "project-create-denied",
+            toolId = "project.create",
+            arguments = StructuredData.ObjectValue(
+                mapOf("name" to StructuredData.StringValue("Do not create"))
+            )
+        )
+        val service = createService(
+            projectRepository = projects,
+            enableSharedCapabilityTools = true
+        ) { request ->
+            transportRound++
+            if (transportRound == 1) {
+                AssistantTransportResult.Success(
+                    AssistantTransportResponse(
+                        AssistantConversationMessage.Assistant(toolCalls = listOf(proposedCall)),
+                        AssistantTransportFinishReason.TOOL_CALLS
+                    )
+                )
+            } else {
+                val toolResult = request.messages.last() as AssistantConversationMessage.ToolResult
+                assertEquals(AssistantToolDispatchStatus.CONFIRMATION_DENIED, toolResult.outcome.status)
+                assertTrue(projects.projects.isEmpty())
+                success()
+            }
+        }
+
+        val result = service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Create a project")),
+            includeRelevantLocalMemory = false
+        ) { call, _ ->
+            com.irminsul.codex.domain.assistant.AssistantToolConfirmation.Denied(
+                call.callId,
+                call.arguments
+            )
+        }
+
+        assertTrue(result is AssistantConversationResult.Success)
+        assertEquals(2, transportRound)
+        assertTrue(projects.projects.isEmpty())
+    }
+
+    @Test
     fun localMemoryIsNotIncludedUnlessExplicitlySelected() = runTest {
         var captured: AssistantTransportRequest? = null
         val service = createService { request ->
@@ -689,6 +793,8 @@ class AssistantConversationServiceImplTest {
         memoryRepository: MemoryRepository = FakeMemoryRepository(),
         knowledgeGraphRepository: KnowledgeGraphRepository? = null,
         retrievalService: RetrievalService? = null,
+        projectRepository: ProjectRepository? = null,
+        enableSharedCapabilityTools: Boolean = false,
         transport: (AssistantTransportRequest) -> AssistantTransportResult
     ): AssistantConversationServiceImpl {
         val settings = FakeProviderSettings()
@@ -699,7 +805,16 @@ class AssistantConversationServiceImplTest {
                 transport(it)
             }
         }
-        return AssistantConversationServiceImpl(settings, credentials, memoryRepository, factory, knowledgeGraphRepository = knowledgeGraphRepository, retrievalService = retrievalService)
+        return AssistantConversationServiceImpl(
+            settings,
+            credentials,
+            memoryRepository,
+            factory,
+            knowledgeGraphRepository = knowledgeGraphRepository,
+            retrievalService = retrievalService,
+            projectRepository = projectRepository,
+            enableSharedCapabilityTools = enableSharedCapabilityTools
+        )
     }
 
     private fun success() = AssistantTransportResult.Success(
@@ -787,6 +902,23 @@ class AssistantConversationServiceImplTest {
             return listOf(DocumentSearchResult(document, document.passages.single(), 1f)).take(limit)
         }
         override suspend fun delete(id: String) = Unit
+    }
+
+    private class RecordingProjectRepository : ProjectRepository {
+        val projects = linkedMapOf<String, Project>()
+        private val tasks = linkedMapOf<String, ProjectTask>()
+
+        override suspend fun createProject(project: Project) { projects[project.id] = project }
+        override suspend fun updateProject(project: Project) { projects[project.id] = project }
+        override suspend fun getProject(id: String): Project? = projects[id]
+        override suspend fun recentProjects(limit: Int): List<Project> = projects.values.take(limit)
+        override suspend fun deleteProject(id: String) { projects.remove(id) }
+        override suspend fun createTask(task: ProjectTask) { tasks[task.id] = task }
+        override suspend fun updateTask(task: ProjectTask) { tasks[task.id] = task }
+        override suspend fun getTask(id: String): ProjectTask? = tasks[id]
+        override suspend fun tasksForProject(projectId: String, limit: Int): List<ProjectTask> =
+            tasks.values.filter { it.projectId == projectId }.take(limit)
+        override suspend fun deleteTask(id: String) { tasks.remove(id) }
     }
 
     private class FakeProjectRepository : ProjectRepository {
