@@ -471,8 +471,9 @@ Record the actor, action, target, time, permission basis, result, and relevant s
 ### 9.4 Current agent and automation boundaries
 
 - The Android agent workspace stores profile instructions and run history locally with Android Keystore-backed AES-GCM encryption.
-- A manual run is one provider turn.
-- It does not execute app tools, mutate projects or memory, schedule itself, or continue after Android process termination.
+- A manual run uses the shared provider-neutral Assistant conversation and tool-calling service.
+- Each run separately opts in to bounded local-memory and knowledge-graph retrieval. The registered tool set remains read-only; the Agent workspace presents confirmation bound to the exact tool call and arguments.
+- Agents do not mutate projects, memory, or vault files, do not schedule themselves, and do not continue after Android process termination.
 - Interrupted runs are recorded as failed and can be retried by the user.
 
 - The backend service stores interval schedules and event-trigger definitions, durable run queue state, authenticated worker leases, retries, cancellation, and digest-bound approval hand-offs.
@@ -559,7 +560,7 @@ Roadmap entries are goals, not implementation claims. Work is grouped into subst
 - Canonical storage format and backup encryption/key recovery.
 - Embedding model and semantic-search implementation.
 - Initial model provider and routing policy.
-- Graph visualization and layout approach.
+- Future graph visualization changes and physical-device acceptance criteria (the current Home vault graph is a deterministic 3D spatial view).
 - Conflict-resolution rules for simultaneous offline and backend edits.
 - Self-hosted deployment target and minimum supported hardware.
 - Voice activation and notification behavior.
