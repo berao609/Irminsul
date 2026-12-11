@@ -21,6 +21,16 @@ interface VaultRepository {
 
     suspend fun clearCachedIndex(treeUri: String) = Unit
 
+    /** Stores a user-selected, encrypted copy for offline reading; never an edit source. */
+    suspend fun cacheOfflineMarkdown(treeUri: String, note: VaultNote) = Unit
+
+    /** Returns an offline copy only; callers must keep it read-only and label it stale. */
+    suspend fun readOfflineMarkdown(treeUri: String, file: VaultFile): VaultNote? = null
+
+    suspend fun hasOfflineMarkdown(treeUri: String, file: VaultFile): Boolean = false
+
+    suspend fun removeOfflineMarkdown(treeUri: String, file: VaultFile) = Unit
+
     suspend fun readMarkdown(file: VaultFile): VaultNote
 
     /** Reads a note with an explicit byte ceiling when a caller needs a tighter budget. */

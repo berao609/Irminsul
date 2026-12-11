@@ -38,6 +38,8 @@ import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolderTree
 import com.irminsul.codex.domain.vault.VaultLinkIndex
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
+import com.irminsul.codex.presentation.viewmodel.VaultProviderStatus
+import com.irminsul.codex.presentation.viewmodel.VaultIndexFreshness
 
 @Composable
 fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
@@ -107,11 +109,11 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                     }
                 }) { Text("Back to vault") }
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
-                    if (!isEditing && note.file.isWritable && state.vault?.isWritable == true) {
+                    if (!state.selectedNoteIsOfflineCopy && !isEditing && note.file.isWritable && state.vault?.isWritable == true) {
                         TextButton(enabled = !state.isMutating, onClick = { renameValue = note.file.displayName; showRenameDialog = true }) { Text("Rename") }
                         TextButton(enabled = !state.isMutating, onClick = { showDeleteDialog = true }) { Text("Delete") }
                     }
-                    if (note.file.isWritable && state.vault?.isWritable == true) {
+                    if (!state.selectedNoteIsOfflineCopy && note.file.isWritable && state.vault?.isWritable == true) {
                         TextButton(enabled = !state.isMutating && !state.isSaving, onClick = {
                             if (isEditing && draft != note.content) { closeAfterDiscard = false; showDiscardDialog = true }
                             else {
@@ -127,6 +129,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             NoteMetadata(state.selectedDocument, state.linkIndex, if (isEditing || state.isMutating) null else viewModel::openNote)
             Text(
                 when {
+                    state.selectedNoteIsOfflineCopy -> "Encrypted offline copy · read-only · may be out of date. Reconnect the original vault before editing."
                     isEditing -> "Editing the original Markdown file. Saves check the version you opened."
                     note.file.isWritable && state.vault?.isWritable == true -> "Original Markdown. Use Edit to change this file."
                     else -> "Read-only note. Original Markdown is preserved."
@@ -134,6 +137,13 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (!isEditing && !state.selectedNoteIsOfflineCopy) {
+                TextButton(onClick = if (state.selectedNoteHasOfflineCopy) viewModel::removeSelectedOfflineCopy else viewModel::cacheSelectedNoteOffline) {
+                    Text(if (state.selectedNoteHasOfflineCopy) "Remove encrypted offline copy" else "Save encrypted offline copy")
+                }
+                Text("Offline copies stay on this device, are encrypted, and are only used for read-only access when the original provider cannot be reached.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (isEditing) {
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
                     TextButton(onClick = { showSource = false }) { Text("Preview") }
@@ -218,16 +228,23 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
                     Text(state.vault?.displayName ?: "No vault connected", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(when {
-                        state.vault?.isAvailable == true -> if (state.vault?.isWritable == true) "Folder access is available. Original files remain in place." else "Folder is readable, but this provider has not granted write access."
-                        state.vault != null -> "Folder access is unavailable. Reconnect the folder to continue."
-                        else -> "Choose an existing folder. Irminsul will not move or copy its contents."
+                    Text(when (state.providerStatus) {
+                        VaultProviderStatus.NOT_CONNECTED -> "No folder is connected. Choose an existing folder; Irminsul will not move its contents."
+                        VaultProviderStatus.CHECKING -> "Checking the selected storage provider…"
+                        VaultProviderStatus.AVAILABLE -> if (state.vault?.isWritable == true) "Provider is responding. Original files remain in place." else "Provider is responding, but write access is not available."
+                        VaultProviderStatus.ACCESS_REQUIRED -> "Folder permission is missing. Cached listings may still be shown; reconnect to verify or edit."
+                        VaultProviderStatus.UNAVAILABLE -> "Storage provider did not respond. Any visible listing is cached and may be out of date."
                     }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(when (state.indexFreshness) {
+                        VaultIndexFreshness.NONE -> "Index: no cached snapshot available."
+                        VaultIndexFreshness.STALE -> "Index: cached snapshot · not verified against the provider."
+                        VaultIndexFreshness.CURRENT -> "Index: matched to the latest successful provider scan."
+                    }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
-                        Button(onClick = { folderPicker.launch(null) }) { Text(if (state.vault == null) "Choose vault folder" else "Change folder") }
-                        if (state.vault?.isAvailable == true) {
-                            if (state.vault?.isWritable == true) TextButton(onClick = { noteName = ""; noteContent = ""; showCreate = true }) { Text("Quick note") }
-                            TextButton(onClick = viewModel::rebuildIndex) { Text("Refresh") }
+                        Button(onClick = { folderPicker.launch(null) }) { Text(if (state.vault == null || state.providerStatus == VaultProviderStatus.ACCESS_REQUIRED) "Reconnect folder" else "Change folder") }
+                        if (state.vault != null) TextButton(onClick = viewModel::rebuildIndex) { Text("Refresh") }
+                        if (state.providerStatus == VaultProviderStatus.AVAILABLE && state.vault?.isWritable == true) {
+                            TextButton(onClick = { noteName = ""; noteContent = ""; showCreate = true }) { Text("Quick note") }
                         }
                     }
                 }
@@ -241,7 +258,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             Text("Checking for external changes…", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        else if (state.vault?.isAvailable == true && browser.files.isEmpty() && browser.folders.isEmpty()) item {
+        else if (state.providerStatus == VaultProviderStatus.AVAILABLE && browser.files.isEmpty() && browser.folders.isEmpty()) item {
             Text(if (state.currentFolderPath.isEmpty()) "No Markdown notes found yet. You can create your first note."
                 else "This folder has no Markdown notes or subfolders.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -250,9 +267,11 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
                     Text("Search vault", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (state.providerStatus != VaultProviderStatus.AVAILABLE) Text("Search needs the live provider. Cached listings do not include note text.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedTextField(value = state.searchQuery, onValueChange = viewModel::updateSearchQuery,
                         modifier = Modifier.fillMaxWidth(), label = { Text("Find notes, tags, headings, or text") }, singleLine = true)
-                    Button(enabled = state.searchQuery.isNotBlank() && !state.isSearching,
+                    Button(enabled = state.searchQuery.isNotBlank() && !state.isSearching && state.providerStatus == VaultProviderStatus.AVAILABLE,
                         onClick = { viewModel.searchVault(state.searchQuery) }) {
                         Text(if (state.isSearching) "Searching…" else "Search notes")
                     }
