@@ -278,9 +278,9 @@ class AndroidVaultRepository(
         newName: String
     ): VaultFile = withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
-indexCache.clear(tree.toString())
+        indexCache.clear(tree.toString())
         offlineContentCache.remove(tree.toString(), file)
-                requireSafeDocumentId(file.documentId)
+        requireSafeDocumentId(file.documentId)
         val safeName = VaultFileName.validate(newName)
         val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
         val metadata = queryMetadata(sourceUri)
@@ -322,9 +322,9 @@ indexCache.clear(tree.toString())
 
     override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
-indexCache.clear(tree.toString())
+        indexCache.clear(tree.toString())
         offlineContentCache.remove(tree.toString(), file)
-                requireSafeDocumentId(file.documentId)
+        requireSafeDocumentId(file.documentId)
         val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
         val metadata = queryMetadata(sourceUri)
             ?: throw VaultStorageException("This note is no longer available in the selected vault.")

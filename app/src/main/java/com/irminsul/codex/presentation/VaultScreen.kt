@@ -138,7 +138,8 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (!isEditing && !state.selectedNoteIsOfflineCopy) {
-                TextButton(onClick = if (state.selectedNoteHasOfflineCopy) viewModel::removeSelectedOfflineCopy else viewModel::cacheSelectedNoteOffline) {
+                TextButton(enabled = state.selectedNoteHasOfflineCopy || state.providerStatus == VaultProviderStatus.AVAILABLE,
+                    onClick = if (state.selectedNoteHasOfflineCopy) viewModel::removeSelectedOfflineCopy else viewModel::cacheSelectedNoteOffline) {
                     Text(if (state.selectedNoteHasOfflineCopy) "Remove encrypted offline copy" else "Save encrypted offline copy")
                 }
                 Text("Offline copies stay on this device, are encrypted, and are only used for read-only access when the original provider cannot be reached.",
