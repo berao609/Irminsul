@@ -48,11 +48,16 @@ class IrminsulCapabilityToolRegistry(
         add(memoryCapture())
         knowledgeGraphRepository?.let { add(knowledgeEntityPropose(it)) }
         projectRepository?.let {
+            add(projectList(it))
             add(projectCreate(it))
             add(projectTaskCreate(it))
             add(projectTaskUpdateStatus(it))
         }
-        vaultRepository?.let { add(vaultNoteCreate(it)) }
+        vaultRepository?.let {
+            add(vaultNoteRead(it))
+            add(vaultNoteCreate(it))
+            add(vaultNoteUpdate(it))
+        }
     }
 
     private fun memoryCapture() = registration(
@@ -119,6 +124,50 @@ class IrminsulCapabilityToolRegistry(
                 repository.createEntity(entity)
                 return success("Created an AI-inferred graph entity. Its provenance remains unconfirmed.",
                     "entity_id" to text(entity.id), "provenance" to text(entity.provenance.sourceType.name))
+            }
+        }
+    )
+
+    private fun projectList(repository: ProjectRepository) = registration(
+        id = "project.list",
+        description = "Read the local project workspace and its tasks. This shares the returned project and task details with the selected provider only after confirmation.",
+        parameters = emptyList(),
+        handler = object : BaseHandler() {
+            override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
+                "Share up to 20 local projects and up to 20 tasks per project with the selected AI provider."
+
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                val projects = repository.recentProjects(20)
+                val payload = StructuredData.ObjectValue(
+                    mapOf("projects" to StructuredData.ArrayValue(projects.map { project ->
+                        val tasks = repository.tasksForProject(project.id, 20)
+                        StructuredData.ObjectValue(
+                            mapOf(
+                                "project_id" to text(project.id),
+                                "name" to text(project.name),
+                                "description" to (project.description?.let(::text) ?: StructuredData.NullValue),
+                                "status" to text(project.status.name),
+                                "tasks" to StructuredData.ArrayValue(tasks.map { task ->
+                                    StructuredData.ObjectValue(
+                                        mapOf(
+                                            "task_id" to text(task.id),
+                                            "title" to text(task.title),
+                                            "description" to (task.description?.let(::text) ?: StructuredData.NullValue),
+                                            "status" to text(task.status.name),
+                                            "priority" to text(task.priority.name),
+                                            "updated_at_epoch_ms" to StructuredData.NumberValue(task.updatedAtEpochMillis.toString()),
+                                            "due_at_epoch_ms" to (task.dueAtEpochMillis?.let { StructuredData.NumberValue(it.toString()) } ?: StructuredData.NullValue)
+                                        )
+                                    )
+                                })
+                            )
+                        )
+                    }))
+                )
+                return AssistantToolExecutionOutcome.Success(
+                    "Shared ${projects.size} local projects and their bounded task lists with the selected provider.",
+                    payload
+                )
             }
         }
     )
@@ -222,6 +271,72 @@ class IrminsulCapabilityToolRegistry(
         }
     )
 
+    private fun vaultNoteRead(repository: VaultRepository) = registration(
+        id = "vault.note.read",
+        description = "Read a Markdown note from the selected vault. The note content is shared with the selected provider only after explicit confirmation.",
+        parameters = listOf(stringParameter("relative_path", maxLength = 500)),
+        handler = object : BaseHandler() {
+            override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
+                "Read and share the Markdown note at '${string(arguments, "relative_path")}' with the selected AI provider."
+
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                val vault = repository.currentVault()
+                    ?: return AssistantToolExecutionOutcome.Failure("No vault is selected.")
+                if (!vault.isAvailable) return AssistantToolExecutionOutcome.Failure("The selected vault is unavailable.")
+                val path = string(arguments, "relative_path")
+                val file = repository.listMarkdownFiles().firstOrNull { it.relativePath == path }
+                    ?: return AssistantToolExecutionOutcome.Failure("The requested note no longer exists in the selected vault.")
+                val note = repository.readMarkdown(file, MAX_SHARED_NOTE_BYTES)
+                return AssistantToolExecutionOutcome.Success(
+                    "Read the note. Its content is included in the tool result for this approved turn.",
+                    StructuredData.ObjectValue(
+                        mapOf(
+                            "relative_path" to text(note.file.relativePath),
+                            "revision" to text(note.revision),
+                            "content" to text(note.content)
+                        )
+                    )
+                )
+            }
+        }
+    )
+
+    private fun vaultNoteUpdate(repository: VaultRepository) = registration(
+        id = "vault.note.update",
+        description = "Replace a Markdown note in the selected writable vault. Requires the last-seen SHA-256 revision and rejects changes made since that revision was read.",
+        parameters = listOf(
+            stringParameter("relative_path", maxLength = 500),
+            stringParameter("expected_revision", maxLength = 64),
+            stringParameter("content", maxLength = MAX_CONTENT_CHARS)
+        ),
+        handler = object : BaseHandler() {
+            override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
+                "Replace '${string(arguments, "relative_path")}' at revision ${string(arguments, "expected_revision")}. Full replacement content:\n${string(arguments, "content")}"
+
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                val vault = repository.currentVault()
+                    ?: return AssistantToolExecutionOutcome.Failure("No vault is selected.")
+                if (!vault.isAvailable || !vault.isWritable) {
+                    return AssistantToolExecutionOutcome.Failure("The selected vault is unavailable or read-only.")
+                }
+                val path = string(arguments, "relative_path")
+                val file = repository.listMarkdownFiles().firstOrNull { it.relativePath == path }
+                    ?: return AssistantToolExecutionOutcome.Failure("The requested note no longer exists in the selected vault.")
+                val current = repository.readMarkdown(file, MAX_SHARED_NOTE_BYTES)
+                val expectedRevision = string(arguments, "expected_revision")
+                if (current.revision != expectedRevision) {
+                    return AssistantToolExecutionOutcome.Failure("The note changed since it was read. Read it again before proposing an update.")
+                }
+                val updated = repository.updateMarkdown(file, expectedRevision, string(arguments, "content"))
+                return success(
+                    "Updated the Markdown note using its verified current revision.",
+                    "relative_path" to text(updated.file.relativePath),
+                    "revision" to text(updated.revision)
+                )
+            }
+        }
+    )
+
     private fun vaultNoteCreate(repository: VaultRepository) = registration(
         id = "vault.note.create",
         description = "Create a Markdown note in the currently selected writable vault. This writes canonical content to the user's selected document provider.",
@@ -304,5 +419,6 @@ class IrminsulCapabilityToolRegistry(
 
     companion object {
         private const val MAX_CONTENT_CHARS = 12_000
+        private const val MAX_SHARED_NOTE_BYTES = 32 * 1024L
     }
 }
