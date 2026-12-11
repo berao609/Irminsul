@@ -88,7 +88,7 @@ Never label a replica as a backup unless it has independent retention or version
 - The startup index cache stores metadata and graph relationships only. It does not make Markdown bodies available offline.
 - A separate offline-content cache stores only notes the user explicitly selects. Each copy is AES-GCM encrypted with Android Keystore, authenticated to its vault/document identity, and bounded to 2 MiB per note and 20 MiB per vault.
 - Offline copies are read-only. They retain the source revision and are labelled as potentially stale. They never authorize edits, rename, delete, or AI writes.
-- Replacing or deleting a canonical note invalidates its offline copy before the provider mutation. Clearing a vault removes its local offline copies.
+- After a canonical update, rename, or delete is verified, Irminsul removes the matching offline copy. A failed or interrupted mutation does not discard the user's last explicitly saved copy. Any surviving copy remains read-only and is labelled as potentially stale. Clearing a vault removes its local offline copies.
 - Missing keys, invalid ciphertext, revision mismatch, or schema mismatch make an offline copy unavailable; the app must not silently regenerate it from stale metadata.
 - Live note opening always prefers the provider. Offline content is a fallback only after a live read fails. Cache availability does not bypass source revision checks.
 - Invalidate the derived cache before in-app note create, edit, rename, or delete operations so a process interruption cannot leave a stale graph marked reusable.

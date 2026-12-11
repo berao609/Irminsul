@@ -199,7 +199,6 @@ class AndroidVaultRepository(
         // Re-read immediately before opening the destructive output stream to narrow the external-edit race window.
         val latestBytes = readDocumentBytes(documentUri)
         if (VaultContentRevision.from(latestBytes) != expectedRevision) throw VaultConflictException()
-        offlineContentCache.remove(tree.toString(), file)
 
         try {
             resolver.openOutputStream(documentUri, "wt")?.use { output ->
@@ -231,6 +230,7 @@ class AndroidVaultRepository(
         val savedText = decodeUtf8(savedBytes)
         val updatedMetadata = queryMetadata(documentUri)
             ?: throw VaultStorageException("The note was saved, but its metadata could not be refreshed.")
+        runCatching { offlineContentCache.remove(tree.toString(), file) }
         VaultNote(
             file = VaultFile(
                 file.documentId, updatedMetadata.name, file.relativePath,
@@ -312,7 +312,6 @@ class AndroidVaultRepository(
         if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
             throw VaultConflictException()
         }
-        offlineContentCache.remove(tree.toString(), file)
         val renamedUri = DocumentsContract.renameDocument(resolver, sourceUri, safeName)
             ?: throw VaultStorageException("The storage provider could not rename this note.")
         val renamed = queryMetadata(renamedUri)
@@ -322,6 +321,7 @@ class AndroidVaultRepository(
         }
         val newId = DocumentsContract.getDocumentId(renamedUri)
         val newPath = if (parentPath.isEmpty()) renamed.name else "$parentPath/${renamed.name}"
+        runCatching { offlineContentCache.remove(tree.toString(), file) }
         VaultFile(newId, renamed.name, newPath, renamed.size, renamed.modified, renamed.writable)
     }
 
@@ -337,10 +337,10 @@ class AndroidVaultRepository(
         if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
             throw VaultConflictException()
         }
-        offlineContentCache.remove(tree.toString(), file)
         if (!DocumentsContract.deleteDocument(resolver, sourceUri)) {
             throw VaultStorageException("The storage provider did not confirm deletion.")
         }
+        runCatching { offlineContentCache.remove(tree.toString(), file) }
         Unit
     }
 
