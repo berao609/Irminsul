@@ -105,6 +105,40 @@ class IrminsulCapabilityToolRegistryTest {
     }
 
     @Test
+    fun capturedMemoryRemainsCandidateWithAiInferenceProvenance() = runTest {
+        val memories = FakeMemoryRepository()
+        val dispatcher = AssistantToolDispatcher(
+            AssistantToolRegistry(
+                IrminsulCapabilityToolRegistry(
+                    memoryRepository = memories,
+                    knowledgeGraphRepository = null,
+                    projectRepository = null,
+                    vaultRepository = null,
+                    clock = clock
+                ).registrations()
+            ),
+            clock
+        )
+        val call = call(
+            "memory.capture",
+            "category" to text("DECISION"),
+            "content" to text("The user chose a local-first architecture.")
+        )
+
+        val preview = dispatcher.dispatchAsync(call, allowedPolicy())
+        assertEquals(AssistantToolDispatchStatus.CONFIRMATION_REQUIRED, preview.status)
+        val result = dispatcher.dispatchAsync(
+            call, allowedPolicy(),
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        )
+
+        assertEquals(AssistantToolDispatchStatus.SUCCESS, result.status)
+        val saved = memories.records.values.single()
+        assertEquals("CANDIDATE", saved.status.name)
+        assertEquals("AI_INFERENCE", saved.provenance.sourceType.name)
+    }
+
+    @Test
     fun registryExposesOnlyCapabilitiesWhoseRepositoriesAreWired() {
         val registry = IrminsulCapabilityToolRegistry(
             memoryRepository = FakeMemoryRepository(),
@@ -154,7 +188,7 @@ class IrminsulCapabilityToolRegistryTest {
     }
 
     private class FakeMemoryRepository : MemoryRepository {
-        private val records = linkedMapOf<String, MemoryRecord>()
+        val records = linkedMapOf<String, MemoryRecord>()
         override suspend fun create(record: MemoryRecord) { records[record.id] = record }
         override suspend fun get(id: String) = records[id]
         override suspend fun recent(limit: Int) = records.values.take(limit)
