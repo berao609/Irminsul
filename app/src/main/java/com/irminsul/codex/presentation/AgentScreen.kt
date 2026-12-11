@@ -46,7 +46,7 @@ fun AgentScreen(viewModel: AgentViewModel, automationViewModel: AutomationViewMo
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)) {
         Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
             Text("Agents", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Text("Create focused assistants with clear roles and operating instructions. Agents use the configured provider and can call approved Irminsul tools when you enable local sources for a run.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Create focused assistants with clear roles and operating instructions. Agents can use the shared Irminsul tools; every write or local-content share requires your approval. Memory and knowledge search remain opt-in for each run.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
