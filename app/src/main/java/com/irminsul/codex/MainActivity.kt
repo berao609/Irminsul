@@ -87,7 +87,8 @@ class MainActivity : ComponentActivity() {
                                 knowledgeGraphRepository = container.knowledgeGraphRepository,
                                 retrievalService = container.retrievalService,
                                 projectRepository = container.projectRepository,
-                                vaultRepository = container.vaultRepository
+                                vaultRepository = container.vaultRepository,
+                                enableSharedCapabilityTools = true
                             )
                         }
                     }
