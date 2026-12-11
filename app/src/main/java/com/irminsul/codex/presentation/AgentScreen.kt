@@ -4,7 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -119,7 +122,10 @@ fun AgentScreen(viewModel: AgentViewModel, automationViewModel: AutomationViewMo
             onDismissRequest = { viewModel.respondToToolConfirmation(false) },
             title = { Text("Agent tool approval") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
+                ) {
                     Text("${pending.toolId} is requesting permission to run.", fontWeight = FontWeight.SemiBold)
                     Text(pending.summary)
                     Text("The agent will continue only after you approve or deny this exact request.",
