@@ -209,7 +209,7 @@ class IrminsulCapabilityToolRegistry(
                     return AssistantToolExecutionOutcome.Failure("The task changed since it was read. Refresh it before retrying.")
                 }
                 val status = ProjectTaskStatus.valueOf(string(arguments, "status"))
-                val now = maxOf(clock.millis(), task.updatedAtEpochMillis)
+                val now = maxOf(clock.millis(), task.updatedAtEpochMillis + 1)
                 val updated = task.copy(
                     status = status,
                     completedAtEpochMillis = if (status == ProjectTaskStatus.COMPLETED) now else null,
