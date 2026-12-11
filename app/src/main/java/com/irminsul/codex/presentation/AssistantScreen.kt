@@ -65,6 +65,7 @@ fun AssistantScreen(
         verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
     ) {
         Text("Assistant", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Text("Shared Irminsul tools can create memories, graph proposals, projects, tasks, and vault notes. Every change or local-content share requires your approval.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (state.isHistoryEnabled) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -396,7 +397,10 @@ fun AssistantScreen(
             onDismissRequest = { viewModel.respondToToolConfirmation(approved = false) },
             title = { Text("Approve assistant action?") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(pending.toolId, style = MaterialTheme.typography.labelLarge)
                     Text(pending.summary, style = MaterialTheme.typography.bodyMedium)
                     Text(

@@ -113,6 +113,11 @@ The roadmap supplements this specification. It does not claim that proposed eval
 - The text conversation screen uses provider-neutral transports and optional per-turn local-memory context.
 - That opt-in also exposes a bounded read-only `memory.search` tool over the 100 most recent encrypted local records; each call returns at most five matches, and no more than three calls are permitted in one turn.
 - Matching content and provenance are shared with the selected provider only for that turn.
+- The provider-neutral tool dispatcher is shared by Assistant chat and internal agent runs through one application-owned conversation service.
+- The shared capability catalog now includes confirmed writes for candidate memory capture, AI-inferred knowledge entity proposals, project creation, task creation/status updates, and Markdown note creation in the selected writable vault.
+- Repository-backed tools use coroutine execution; mutations require approval bound to the exact tool call and arguments. Task status updates require a last-seen update timestamp to avoid overwriting a newer task revision.
+- AI-created memory and knowledge entities retain `AI_INFERENCE` provenance. Captured memories remain `CANDIDATE` until the user reviews them. These tools do not silently convert model output into confirmed facts.
+- Capability availability follows dependency wiring: a tool is not advertised when its required local repository is unavailable. Vault note creation also checks the current provider's availability and write access immediately before writing.
 - Conversation titles and message bodies are encrypted with a dedicated Android Keystore AES-GCM key and persisted in Room.
 - Database version 2 adds conversation and message tables through a non-destructive migration that preserves the existing memory tables.
 - Conversation deletion cascades only to its messages.

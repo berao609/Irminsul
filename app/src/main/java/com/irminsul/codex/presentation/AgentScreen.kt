@@ -4,7 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -43,7 +46,7 @@ fun AgentScreen(viewModel: AgentViewModel, automationViewModel: AutomationViewMo
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)) {
         Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
             Text("Agents", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Text("Create focused assistants with clear roles and operating instructions. Agents use the configured provider and can call approved Irminsul tools when you enable local sources for a run.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Create focused assistants with clear roles and operating instructions. Agents can use the shared Irminsul tools; every write or local-content share requires your approval. Memory and knowledge search remain opt-in for each run.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
@@ -119,7 +122,10 @@ fun AgentScreen(viewModel: AgentViewModel, automationViewModel: AutomationViewMo
             onDismissRequest = { viewModel.respondToToolConfirmation(false) },
             title = { Text("Agent tool approval") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
+                ) {
                     Text("${pending.toolId} is requesting permission to run.", fontWeight = FontWeight.SemiBold)
                     Text(pending.summary)
                     Text("The agent will continue only after you approve or deny this exact request.",

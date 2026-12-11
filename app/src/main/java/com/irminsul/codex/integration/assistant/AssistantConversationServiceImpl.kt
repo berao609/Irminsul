@@ -80,8 +80,8 @@ object DefaultAssistantTransportFactory : AssistantTransportFactory {
 
 /**
  * Builds minimal provenance-aware context and routes turns through replaceable provider
- * adapters. Local-memory and knowledge-graph search are separate bounded, read-only tools;
- * each is registered only when the user explicitly enables its own per-turn consent.
+ * adapters. Retrieval tools are separately opt-in per turn. App-owned capability tools
+ * are shared with internal agents and use the same approval-gated dispatcher.
  */
 class AssistantConversationServiceImpl(
     private val settingsRepository: AssistantProviderSettingsRepository,
@@ -90,7 +90,10 @@ class AssistantConversationServiceImpl(
     private val transportFactory: AssistantTransportFactory = DefaultAssistantTransportFactory,
     private val clock: Clock = Clock.systemUTC(),
     private val knowledgeGraphRepository: KnowledgeGraphRepository? = null,
-    private val retrievalService: RetrievalService? = null
+    private val retrievalService: RetrievalService? = null,
+    private val projectRepository: com.irminsul.codex.domain.project.ProjectRepository? = null,
+    private val vaultRepository: com.irminsul.codex.domain.vault.VaultRepository? = null,
+    private val enableSharedCapabilityTools: Boolean = false
 ) : AssistantConversationService {
 
     override suspend fun send(
@@ -251,52 +254,44 @@ class AssistantConversationServiceImpl(
                 }
                 .takeLast(AssistantTransportRequest.MAX_MESSAGES - 1)
 
-            if (!includeRelevantLocalMemory && !includeRelevantKnowledge) {
-                sendWithoutTools(transport, providerHistory, latestMessage, context)
-            } else {
-                val recentRecords = if (includeRelevantLocalMemory) {
-                    try {
-                        memoryRepository.recent(MemoryRepository.MAX_PAGE_SIZE)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                } else emptyList()
-                val recentKnowledge = if (includeRelevantKnowledge) {
-                    try {
-                        knowledgeGraphRepository?.recentEntities(KNOWLEDGE_SCAN_LIMIT).orEmpty()
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                } else emptyList()
-                val recentKnowledgeRelationships = if (includeRelevantKnowledge && recentKnowledge.isNotEmpty()) {
-                    try {
-                        knowledgeGraphRepository?.recentRelationships(KNOWLEDGE_SCAN_LIMIT).orEmpty()
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                } else emptyList()
-                if (recentRecords.isEmpty() && recentKnowledge.isEmpty()) {
-                    sendWithoutTools(transport, providerHistory, latestMessage, context)
-                } else {
-                    runWithReadOnlySearchTools(
-                        transport = transport,
-                        authorizer = authorizer,
-                        history = providerHistory,
-                        latestMessage = latestMessage,
-                        context = context,
-                        records = recentRecords,
-                        knowledgeEntities = recentKnowledge,
-                        knowledgeRelationships = recentKnowledgeRelationships,
-                        confirmationProvider = confirmationProvider
-                    )
+            val recentRecords = if (includeRelevantLocalMemory) {
+                try {
+                    memoryRepository.recent(MemoryRepository.MAX_PAGE_SIZE)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
                 }
-            }
+            } else emptyList()
+            val recentKnowledge = if (includeRelevantKnowledge) {
+                try {
+                    knowledgeGraphRepository?.recentEntities(KNOWLEDGE_SCAN_LIMIT).orEmpty()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            } else emptyList()
+            val recentKnowledgeRelationships = if (includeRelevantKnowledge && recentKnowledge.isNotEmpty()) {
+                try {
+                    knowledgeGraphRepository?.recentRelationships(KNOWLEDGE_SCAN_LIMIT).orEmpty()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            } else emptyList()
+            runWithSharedTools(
+                transport = transport,
+                authorizer = authorizer,
+                history = providerHistory,
+                latestMessage = latestMessage,
+                context = context,
+                records = recentRecords,
+                knowledgeEntities = recentKnowledge,
+                knowledgeRelationships = recentKnowledgeRelationships,
+                confirmationProvider = confirmationProvider
+            )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -339,7 +334,7 @@ class AssistantConversationServiceImpl(
         }
     }
 
-    private suspend fun runWithReadOnlySearchTools(
+    private suspend fun runWithSharedTools(
         transport: AssistantTransport,
         authorizer: AssistantExecutionAuthorizer,
         history: List<AssistantConversationMessage>,
@@ -354,6 +349,17 @@ class AssistantConversationServiceImpl(
         ) -> AssistantToolConfirmation
     ): AssistantConversationResult {
         val registrations = buildList {
+            if (enableSharedCapabilityTools) {
+                addAll(
+                    IrminsulCapabilityToolRegistry(
+                        memoryRepository = memoryRepository,
+                        knowledgeGraphRepository = knowledgeGraphRepository,
+                        projectRepository = projectRepository,
+                        vaultRepository = vaultRepository,
+                        clock = clock
+                    ).registrations()
+                )
+            }
             if (records.isNotEmpty()) {
                 val definition = AssistantToolDefinition(
                     id = MEMORY_SEARCH_TOOL_ID,
@@ -454,6 +460,10 @@ class AssistantConversationServiceImpl(
                 add(AssistantToolRegistration(definition, handler))
             }
         }
+        if (registrations.isEmpty()) {
+            return sendWithoutTools(transport, history, latestMessage, context)
+        }
+
         val dispatcher = AssistantToolDispatcher(
             AssistantToolRegistry(registrations),
             clock
