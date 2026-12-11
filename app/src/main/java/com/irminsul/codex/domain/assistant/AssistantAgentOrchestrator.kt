@@ -157,7 +157,7 @@ class AssistantAgentOrchestrator(
                             )
                         }
 
-                        val initialResult = dispatcher.dispatch(
+                        val initialResult = dispatcher.dispatchAsync(
                             call = call,
                             policy = request.actionPolicy
                         )
@@ -173,7 +173,7 @@ class AssistantAgentOrchestrator(
                                     executedToolCalls
                                 )
                             }
-                            dispatcher.dispatch(
+                            dispatcher.dispatchAsync(
                                 call = call,
                                 policy = request.actionPolicy,
                                 confirmation = confirmation
