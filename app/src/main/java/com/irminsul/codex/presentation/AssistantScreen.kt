@@ -65,6 +65,7 @@ fun AssistantScreen(
         verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
     ) {
         Text("Assistant", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Text("Shared Irminsul tools can create memories, graph proposals, projects, tasks, and vault notes. Every change or local-content share requires your approval.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (state.isHistoryEnabled) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
