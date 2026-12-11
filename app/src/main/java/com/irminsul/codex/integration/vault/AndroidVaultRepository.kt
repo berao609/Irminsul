@@ -35,12 +35,18 @@ class AndroidVaultRepository(
 ) : VaultRepository {
     private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     private val indexCache = AndroidVaultIndexCache(context)
+    private val offlineContentCache = AndroidVaultOfflineContentCache(context)
 
     override suspend fun currentVault(): VaultLocation? = withContext(ioDispatcher) {
         val raw = preferences.getString(KEY_TREE_URI, null) ?: return@withContext null
         val uri = Uri.parse(raw)
         val read = hasPersistedPermission(uri, write = false)
-        if (!read) return@withContext VaultLocation(raw, "Selected vault", false, false)
+        if (!read) return@withContext VaultLocation(
+            raw,
+            preferences.getString(KEY_TREE_DISPLAY_NAME, null) ?: "Selected vault",
+            false,
+            false
+        )
         val write = hasPersistedPermission(uri, write = true)
         // New installs use the saved label/capability. Existing installs perform
         // this provider metadata lookup once, then retain it for later launches.
@@ -78,6 +84,18 @@ class AndroidVaultRepository(
     override suspend fun clearCachedIndex(treeUri: String) =
         indexCache.clear(treeUri)
 
+    override suspend fun cacheOfflineMarkdown(treeUri: String, note: VaultNote) =
+        offlineContentCache.write(treeUri, note)
+
+    override suspend fun readOfflineMarkdown(treeUri: String, file: VaultFile): VaultNote? =
+        offlineContentCache.read(treeUri, file)
+
+    override suspend fun hasOfflineMarkdown(treeUri: String, file: VaultFile): Boolean =
+        offlineContentCache.has(treeUri, file)
+
+    override suspend fun removeOfflineMarkdown(treeUri: String, file: VaultFile) =
+        offlineContentCache.remove(treeUri, file)
+
     override suspend fun selectVault(treeUri: String) = withContext(ioDispatcher) {
         val uri = requireTreeUri(treeUri)
         if (!hasPersistedPermission(uri, write = false)) {
@@ -104,7 +122,10 @@ class AndroidVaultRepository(
             .remove(KEY_TREE_DISPLAY_NAME)
             .remove(KEY_TREE_CAN_CREATE)
             .commit()
-        if (oldTree != null) indexCache.clear(oldTree)
+        if (oldTree != null) {
+            indexCache.clear(oldTree)
+            offlineContentCache.clearTree(oldTree)
+        }
         Unit
     }
 
@@ -209,6 +230,7 @@ class AndroidVaultRepository(
         val savedText = decodeUtf8(savedBytes)
         val updatedMetadata = queryMetadata(documentUri)
             ?: throw VaultStorageException("The note was saved, but its metadata could not be refreshed.")
+        runCatching { offlineContentCache.remove(tree.toString(), file) }
         VaultNote(
             file = VaultFile(
                 file.documentId, updatedMetadata.name, file.relativePath,
@@ -222,6 +244,7 @@ class AndroidVaultRepository(
     /** Creates a note in an existing vault folder. Existing files are never opened for overwrite. */
     override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile = withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
+        indexCache.clear(tree.toString())
         val safeName = VaultFileName.validate(name)
         val bytes = content.toByteArray(StandardCharsets.UTF_8)
         if (bytes.size > MAX_NOTE_BYTES) throw VaultStorageException("Notes are limited to 2 MiB.")
@@ -260,6 +283,7 @@ class AndroidVaultRepository(
         newName: String
     ): VaultFile = withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
+        indexCache.clear(tree.toString())
         requireSafeDocumentId(file.documentId)
         val safeName = VaultFileName.validate(newName)
         val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
@@ -297,11 +321,13 @@ class AndroidVaultRepository(
         }
         val newId = DocumentsContract.getDocumentId(renamedUri)
         val newPath = if (parentPath.isEmpty()) renamed.name else "$parentPath/${renamed.name}"
+        runCatching { offlineContentCache.remove(tree.toString(), file) }
         VaultFile(newId, renamed.name, newPath, renamed.size, renamed.modified, renamed.writable)
     }
 
     override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
+        indexCache.clear(tree.toString())
         requireSafeDocumentId(file.documentId)
         val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
         val metadata = queryMetadata(sourceUri)
@@ -314,6 +340,7 @@ class AndroidVaultRepository(
         if (!DocumentsContract.deleteDocument(resolver, sourceUri)) {
             throw VaultStorageException("The storage provider did not confirm deletion.")
         }
+        runCatching { offlineContentCache.remove(tree.toString(), file) }
         Unit
     }
 

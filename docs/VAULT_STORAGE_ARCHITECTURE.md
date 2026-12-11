@@ -85,8 +85,12 @@ Never label a replica as a backup unless it has independent retention or version
 - Compare provider document IDs, paths, names, sizes, and modification times before reusing the cached graph. If a provider omits reliable size or modification metadata, rebuild instead of assuming the cache is current.
 - Rebuild the graph when the live listing changes. A failed provider scan must not silently promote cached data to canonical or authorize edits against stale revisions.
 - Encrypt cache contents with an Android Keystore AES-GCM key and bind ciphertext to the selected tree URI. Treat a missing key, invalid ciphertext, or schema mismatch as a cache miss.
-- Cache files must be safe to delete. Never store canonical Markdown bodies, provider credentials, or permission grants in this cache.
-- Opening and saving notes must continue to read and validate the live provider source. Cache availability does not bypass source revision checks.
+- The startup index cache stores metadata and graph relationships only. It does not make Markdown bodies available offline.
+- A separate offline-content cache stores only notes the user explicitly selects. Each copy is AES-GCM encrypted with Android Keystore, authenticated to its vault/document identity, and bounded to 2 MiB per note and 20 MiB per vault.
+- Offline copies are read-only. They retain the source revision and are labelled as potentially stale. They never authorize edits, rename, delete, or AI writes.
+- After a canonical update, rename, or delete is verified, Irminsul removes the matching offline copy. A failed or interrupted mutation does not discard the user's last explicitly saved copy. Any surviving copy remains read-only and is labelled as potentially stale. Clearing a vault removes its local offline copies.
+- Missing keys, invalid ciphertext, revision mismatch, or schema mismatch make an offline copy unavailable; the app must not silently regenerate it from stale metadata.
+- Live note opening always prefers the provider. Offline content is a fallback only after a live read fails. Cache availability does not bypass source revision checks.
 - Invalidate the derived cache before in-app note create, edit, rename, or delete operations so a process interruption cannot leave a stale graph marked reusable.
 - Provide stage timings for cache restore, provider traversal, note reads, graph parsing/resolution, and cache writes. Logs must not include note names, paths, contents, or tree URIs.
 
@@ -183,6 +187,8 @@ Each stage must be independently useful. Do not implement cloud sync before file
 - Reads preserve source text and are limited to 2 MiB of UTF-8.
 - Users can create Markdown notes in the current folder when the provider grants write and directory-create capability. The browser exposes nested and empty folders. Note rename and deletion require a writable provider and a matching source revision.
 - The selected tree URI is stored locally; provider document IDs remain opaque and scoped to that tree.
+- The UI distinguishes permission availability, a responding provider, an unavailable provider, a current index, and a stale cached index. A cached listing is never presented as proof that the provider is live.
+- Users can explicitly save selected Markdown notes as encrypted, bounded offline copies. Offline copies are read-only and cannot become canonical edit sources.
 - Existing-note editing now uses a SHA-256 content revision, checks the source again immediately before writing, and verifies the resulting bytes after saving.
 - This detects many external edits but cannot guarantee atomic compare-and-swap on arbitrary SAF providers.
 - Opening a note also exposes a read-only parsed view of common YAML frontmatter, title fallback, aliases, tags, headings, wikilinks, embeds, local Markdown links, and classified attachment references; parsed values are never written back.
@@ -197,4 +203,5 @@ Each stage must be independently useful. Do not implement cloud sync before file
 - The current Markdown parser is intentionally partial and read-only, not a full YAML parser or complete Obsidian compatibility layer.
 - Link resolution and backlinks use a bounded per-note scan of up to 100 notes and 8 MiB of source text. An encrypted, disposable startup cache stores the listing and derived graph so unchanged vaults can display immediately while the provider is checked in the background.
 - USB and cloud-backed providers may be accessible through SAF, but actual device/provider behavior has not yet been verified on physical hardware.
+- Explicit offline copies support read-only access to selected Markdown notes when the provider is unavailable. Search across the offline cache, offline edits, and multi-device reconciliation are not implemented.
 - The separate document-import path still copies bounded UTF-8 plain-text and Markdown into encrypted application storage.

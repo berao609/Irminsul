@@ -33,8 +33,15 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Job
 
+enum class VaultProviderStatus { NOT_CONNECTED, CHECKING, AVAILABLE, ACCESS_REQUIRED, UNAVAILABLE }
+enum class VaultIndexFreshness { NONE, STALE, CURRENT }
+
 data class VaultUiState(
     val vault: VaultLocation? = null,
+    val providerStatus: VaultProviderStatus = VaultProviderStatus.NOT_CONNECTED,
+    val indexFreshness: VaultIndexFreshness = VaultIndexFreshness.NONE,
+    val selectedNoteIsOfflineCopy: Boolean = false,
+    val selectedNoteHasOfflineCopy: Boolean = false,
     val files: List<VaultFile> = emptyList(),
     val folders: List<VaultFolder> = emptyList(),
     val attachments: List<VaultAttachment> = emptyList(),
@@ -83,6 +90,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
             it.copy(
                 isLoading = it.graph == null && it.files.isEmpty(),
                 isRefreshing = true,
+                providerStatus = VaultProviderStatus.CHECKING,
                 error = null,
                 graphError = null
             )
@@ -92,11 +100,17 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 val vaultStarted = SystemClock.elapsedRealtime()
                 val vault = repository.currentVault()
                 logPerformance("current-vault", vaultStarted)
-                val cached = if (vault?.isAvailable == true) {
+                val cached = if (vault != null) {
                     val cacheStarted = SystemClock.elapsedRealtime()
-                    runCatching { repository.readCachedIndex(vault.treeUri) }.getOrNull()
-                        .also { logPerformance("cache-restore", cacheStarted) }
+                    try {
+                        repository.readCachedIndex(vault.treeUri)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }.also { logPerformance("cache-restore", cacheStarted) }
                 } else null
+                val hasPriorSnapshot = cached != null || _uiState.value.graph != null || _uiState.value.files.isNotEmpty()
 
                 if (cached != null) {
                     _uiState.update {
@@ -106,25 +120,74 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                             folders = cached.listing.folders,
                             attachments = cached.listing.attachments,
                             graph = cached.graph,
+                            indexFreshness = VaultIndexFreshness.STALE,
+                            providerStatus = if (vault?.isAvailable == true) VaultProviderStatus.CHECKING
+                                else VaultProviderStatus.ACCESS_REQUIRED,
                             isLoading = false,
                             isBuildingGraph = false,
                             isRefreshing = true
                         )
                     }
                 } else {
-                    _uiState.update { it.copy(vault = vault) }
+                    _uiState.update {
+                        it.copy(
+                            vault = vault,
+                            indexFreshness = if (hasPriorSnapshot) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
+                            providerStatus = if (vault == null) VaultProviderStatus.NOT_CONNECTED
+                                else if (vault.isAvailable) VaultProviderStatus.CHECKING
+                                else VaultProviderStatus.ACCESS_REQUIRED
+                        )
+                    }
+                }
+
+                if (vault == null) {
+                    _uiState.update {
+                        it.copy(isLoading = false, isRefreshing = false,
+                            providerStatus = VaultProviderStatus.NOT_CONNECTED,
+                            indexFreshness = if (hasPriorSnapshot) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE)
+                    }
+                    return@launch
+                }
+                if (!vault.isAvailable) {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            providerStatus = VaultProviderStatus.ACCESS_REQUIRED,
+                            indexFreshness = if (hasPriorSnapshot) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
+                            error = "Folder permission is unavailable. Reconnect the folder to verify or edit its contents."
+                        )
+                    }
+                    return@launch
                 }
 
                 val listingStarted = SystemClock.elapsedRealtime()
-                val listing = if (vault?.isAvailable == true) repository.listSnapshot() else null
-                logPerformance(
-                    "provider-scan files=${listing?.files?.size ?: 0} folders=${listing?.folders?.size ?: 0} attachments=${listing?.attachments?.size ?: 0}",
-                    listingStarted
-                )
-                val liveListing = listing ?: VaultListing(emptyList(), emptyList(), emptyList())
-                val reuseGraph = !forceRebuild && cached != null &&
-                    cached.vaultTreeUri == vault?.treeUri && cacheMatches(cached.listing, liveListing)
+                val liveListing = try {
+                    repository.listSnapshot().also {
+                        logPerformance(
+                            "provider-scan files=${it.files.size} folders=${it.folders.size} attachments=${it.attachments.size}",
+                            listingStarted
+                        )
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (providerError: Exception) {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            providerStatus = VaultProviderStatus.UNAVAILABLE,
+                            indexFreshness = if (hasPriorSnapshot) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
+                            error = if (hasPriorSnapshot)
+                                "Storage provider unavailable. Showing the last cached listing; it may be out of date. Note content is available only when an encrypted offline copy exists."
+                            else providerError.message ?: "Storage provider unavailable. Reconnect or try again."
+                        )
+                    }
+                    return@launch
+                }
 
+                val reuseGraph = !forceRebuild && cached != null &&
+                    cached.vaultTreeUri == vault.treeUri && cacheMatches(cached.listing, liveListing)
                 _uiState.update {
                     it.copy(
                         vault = vault,
@@ -133,25 +196,42 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                         attachments = liveListing.attachments,
                         isLoading = false,
                         isRefreshing = false,
-                        isBuildingGraph = vault?.isAvailable == true && !reuseGraph,
-                        graph = cached?.graph ?: it.graph
+                        providerStatus = VaultProviderStatus.AVAILABLE,
+                        isBuildingGraph = !reuseGraph,
+                        indexFreshness = if (reuseGraph) VaultIndexFreshness.CURRENT else
+                            if (cached != null) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
+                        graph = cached?.graph ?: it.graph,
+                        error = null
                     )
                 }
 
-                if (vault?.isAvailable == true) {
+                try {
                     val graph = if (reuseGraph) cached!!.graph else buildGraphFor(liveListing.files)
                     _uiState.update {
-                        it.copy(graph = graph, isBuildingGraph = false, graphError = null)
+                        it.copy(graph = graph, isBuildingGraph = false,
+                            indexFreshness = VaultIndexFreshness.CURRENT, graphError = null)
                     }
                     val cacheWriteStarted = SystemClock.elapsedRealtime()
-                    runCatching {
+                    try {
                         repository.writeCachedIndex(
                             VaultCachedIndex(vault.treeUri, liveListing, graph, System.currentTimeMillis())
                         )
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // The live graph remains usable; the disposable cache can be rebuilt later.
                     }
                     logPerformance("cache-write", cacheWriteStarted)
-                } else {
-                    _uiState.update { it.copy(graph = null, isBuildingGraph = false) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (graphError: Exception) {
+                    _uiState.update {
+                        it.copy(
+                            isBuildingGraph = false,
+                            indexFreshness = if (hasPriorSnapshot) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
+                            graphError = graphError.message ?: "Could not refresh the vault graph."
+                        )
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -160,7 +240,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                     it.copy(
                         isLoading = false,
                         isRefreshing = false,
-                        isBuildingGraph = false,
+                        providerStatus = VaultProviderStatus.UNAVAILABLE,
+                        indexFreshness = if (it.graph != null || it.files.isNotEmpty()) VaultIndexFreshness.STALE else it.indexFreshness,
                         error = error.message ?: "Could not read the selected vault."
                     )
                 }
@@ -259,6 +340,10 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 isRefreshing = false,
                 error = null,
                 message = null,
+                providerStatus = VaultProviderStatus.CHECKING,
+                indexFreshness = VaultIndexFreshness.NONE,
+                selectedNoteIsOfflineCopy = false,
+                selectedNoteHasOfflineCopy = false,
                 graph = null,
                 isBuildingGraph = false,
                 graphError = null,
@@ -291,6 +376,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(isLoading = false, isRefreshing = false,
+                        providerStatus = VaultProviderStatus.UNAVAILABLE,
+                        indexFreshness = if (it.graph != null || it.files.isNotEmpty()) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
                         error = error.message ?: "Could not connect this vault.")
                 }
             }
@@ -309,6 +396,11 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         if (normalized.isBlank()) {
             _uiState.update { it.copy(searchQuery = query, searchResults = emptyList(), searchCoverage = null,
                 isSearching = false, searchError = null) }
+            return
+        }
+        if (_uiState.value.providerStatus != VaultProviderStatus.AVAILABLE) {
+            _uiState.update { it.copy(searchQuery = query, searchResults = emptyList(), searchCoverage = null,
+                isSearching = false, searchError = "Search requires a live vault connection. Cached listings do not contain note text.") }
             return
         }
         val files = _uiState.value.files
@@ -368,7 +460,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     fun buildGraph() {
         val snapshot = _uiState.value
         val vault = snapshot.vault
-        if (vault?.isAvailable != true || snapshot.isBuildingGraph) return
+        if (vault?.isAvailable != true || snapshot.providerStatus != VaultProviderStatus.AVAILABLE || snapshot.isBuildingGraph) return
         graphJob?.cancel()
         _uiState.update { it.copy(isBuildingGraph = true, graphError = null) }
         graphJob = viewModelScope.launch {
@@ -412,7 +504,34 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         noteIndexJob?.cancel()
         openNoteJob = viewModelScope.launch {
             try {
-                val note = repository.readMarkdown(file)
+                val treeUri = _uiState.value.vault?.treeUri
+                val note = try {
+                    repository.readMarkdown(file)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (providerError: Exception) {
+                    val offline = treeUri?.let { repository.readOfflineMarkdown(it, file) }
+                    if (offline != null) {
+                        val document = withContext(Dispatchers.Default) {
+                            VaultMarkdownParser.parse(offline.content, offline.file.displayName)
+                        }
+                        _uiState.update {
+                            it.copy(
+                                selectedNote = offline,
+                                selectedDocument = document,
+                                linkIndex = null,
+                                selectedNoteIsOfflineCopy = true,
+                                selectedNoteHasOfflineCopy = true,
+                                isMutating = false,
+                                error = null,
+                                message = "Opened an encrypted offline copy. It may be out of date and is read-only."
+                            )
+                        }
+                        return@launch
+                    }
+                    throw providerError
+                }
+                val hasOfflineCopy = treeUri?.let { repository.hasOfflineMarkdown(it, file) } == true
                 val document = withContext(Dispatchers.Default) {
                     VaultMarkdownParser.parse(note.content, note.file.displayName)
                 }
@@ -421,6 +540,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                     it.copy(
                         selectedNote = note,
                         selectedDocument = document,
+                        selectedNoteIsOfflineCopy = false,
+                        selectedNoteHasOfflineCopy = hasOfflineCopy,
                         linkIndex = null,
                         isMutating = false,
                         error = null,
@@ -505,10 +626,67 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     fun closeNote() {
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
-        _uiState.update { it.copy(selectedNote = null, selectedDocument = null, linkIndex = null, error = null, message = null) }
+        _uiState.update { it.copy(selectedNote = null, selectedDocument = null, linkIndex = null,
+            selectedNoteIsOfflineCopy = false, selectedNoteHasOfflineCopy = false, error = null, message = null) }
+    }
+
+    fun cacheSelectedNoteOffline() {
+        val state = _uiState.value
+        val note = state.selectedNote ?: return
+        val treeUri = state.vault?.treeUri ?: return
+        if (state.selectedNoteIsOfflineCopy || state.providerStatus != VaultProviderStatus.AVAILABLE) return
+        viewModelScope.launch {
+            try {
+                val latest = repository.readMarkdown(note.file)
+                if (latest.revision != note.revision) {
+                    throw com.irminsul.codex.domain.vault.VaultConflictException(
+                        "This note changed after it was opened. Reload it before saving an offline copy."
+                    )
+                }
+                repository.cacheOfflineMarkdown(treeUri, latest)
+                _uiState.update { it.copy(selectedNoteHasOfflineCopy = true,
+                    message = "Encrypted offline copy saved on this device. It is read-only when used offline.") }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                _uiState.update { it.copy(error = error.message ?: "Could not save an offline copy.") }
+            }
+        }
+    }
+
+    fun removeSelectedOfflineCopy() {
+        val state = _uiState.value
+        val note = state.selectedNote ?: return
+        val treeUri = state.vault?.treeUri ?: return
+        viewModelScope.launch {
+            try {
+                repository.removeOfflineMarkdown(treeUri, note.file)
+                if (state.selectedNoteIsOfflineCopy) {
+                    _uiState.update {
+                        it.copy(
+                            selectedNote = null,
+                            selectedDocument = null,
+                            linkIndex = null,
+                            selectedNoteIsOfflineCopy = false,
+                            selectedNoteHasOfflineCopy = false,
+                            message = "Encrypted offline copy removed. The original vault note was not changed."
+                        )
+                    }
+                } else {
+                    _uiState.update { it.copy(selectedNoteHasOfflineCopy = false,
+                        message = "Encrypted offline copy removed. The original vault note was not changed.") }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                _uiState.update { it.copy(error = error.message ?: "Could not remove the offline copy.") }
+            }
+        }
     }
 
     fun saveNote(content: String) {
+        if (_uiState.value.selectedNoteIsOfflineCopy) {
+            _uiState.update { it.copy(error = "Offline copies are read-only. Reconnect the original vault before editing.") }
+            return
+        }
         val note = _uiState.value.selectedNote ?: return
         if (_uiState.value.isSaving) return
         graphJob?.cancel()
@@ -560,6 +738,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     }
 
     fun renameSelectedNote(newName: String) {
+        if (_uiState.value.selectedNoteIsOfflineCopy) return
         val note = _uiState.value.selectedNote ?: return
         if (_uiState.value.isMutating) return
         graphJob?.cancel()
@@ -583,6 +762,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     }
 
     fun deleteSelectedNote() {
+        if (_uiState.value.selectedNoteIsOfflineCopy) return
         val note = _uiState.value.selectedNote ?: return
         if (_uiState.value.isMutating) return
         graphJob?.cancel()
