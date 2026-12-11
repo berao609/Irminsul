@@ -35,21 +35,21 @@ object AssistantProviderRegistry {
     private val providers = listOf(
         AssistantProviderDescriptor(
             id = AssistantProviderConfiguration.PROVIDER_ID,
-            displayName = "OpenAI-compatible (custom)",
+            displayName = "Custom OpenAI-compatible",
             defaultEndpoint = AssistantProviderConfiguration.DEFAULT_ENDPOINT,
             transportKind = AssistantProviderTransportKind.OPENAI_COMPATIBLE,
             capabilities = standardCapabilities
         ),
         AssistantProviderDescriptor(
             id = "openai",
-            displayName = "OpenAI",
+            displayName = "OpenAI API (ChatGPT models)",
             defaultEndpoint = "https://api.openai.com/v1",
             transportKind = AssistantProviderTransportKind.OPENAI_COMPATIBLE,
             capabilities = standardCapabilities
         ),
         AssistantProviderDescriptor(
             id = "gemini",
-            displayName = "Google Gemini",
+            displayName = "Google Gemini API",
             defaultEndpoint = "https://generativelanguage.googleapis.com/v1beta/openai",
             transportKind = AssistantProviderTransportKind.OPENAI_COMPATIBLE,
             capabilities = standardCapabilities
@@ -70,7 +70,7 @@ object AssistantProviderRegistry {
         ),
         AssistantProviderDescriptor(
             id = "claude",
-            displayName = "Anthropic Claude",
+            displayName = "Anthropic Claude API",
             defaultEndpoint = "https://api.anthropic.com/v1",
             transportKind = AssistantProviderTransportKind.ANTHROPIC_NATIVE,
             capabilities = standardCapabilities

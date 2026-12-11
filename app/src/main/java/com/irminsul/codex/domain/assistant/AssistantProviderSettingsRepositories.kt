@@ -16,3 +16,14 @@ interface AssistantProviderCredentialRepository {
     suspend fun saveApiKey(providerId: String, apiKey: String)
     suspend fun clearApiKey(providerId: String)
 }
+
+
+/** Provider model catalogue access. Network implementations live in the integration layer. */
+data class AssistantProviderModel(
+    val id: String,
+    val displayName: String
+)
+
+interface AssistantProviderModelCatalog {
+    suspend fun loadModels(providerId: String, endpoint: String, apiKey: String): List<AssistantProviderModel>
+}

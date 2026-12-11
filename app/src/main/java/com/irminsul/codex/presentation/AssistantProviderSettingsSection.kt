@@ -1,6 +1,7 @@
 package com.irminsul.codex.presentation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,22 +10,26 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.irminsul.codex.domain.assistant.AssistantProviderRegistry
 import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 
 @Composable
@@ -32,6 +37,10 @@ fun AssistantProviderSettingsSection(viewModel: AssistantProviderSettingsViewMod
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var apiKey by remember { mutableStateOf("") }
     var consentAccepted by remember { mutableStateOf(false) }
+    var providerMenuExpanded by remember { mutableStateOf(false) }
+    var modelMenuExpanded by remember { mutableStateOf(false) }
+
+    val selectedProvider = AssistantProviderRegistry.get(state.providerId)
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -43,43 +52,130 @@ fun AssistantProviderSettingsSection(viewModel: AssistantProviderSettingsViewMod
         ) {
             Text("AI provider", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Configure a supported AI provider. The API key is encrypted with Android Keystore and is never included in assistant context.",
+                "Choose an AI service, then load the models available to your API account. ChatGPT, Claude, and Gemini subscriptions are separate from their API services; Irminsul needs an API key and API billing where applicable.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            OutlinedTextField(
-                value = state.endpoint,
-                onValueChange = viewModel::updateEndpoint,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("HTTPS endpoint") },
-                singleLine = true,
-                enabled = !state.isSaving
-            )
-            OutlinedTextField(
-                value = state.model,
-                onValueChange = viewModel::updateModel,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Model identifier") },
-                singleLine = true,
-                enabled = !state.isSaving
-            )
+
+            Text("Provider", style = MaterialTheme.typography.labelLarge)
+            Box {
+                OutlinedButton(
+                    onClick = { providerMenuExpanded = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.isSaving
+                ) {
+                    Text(selectedProvider?.displayName ?: "Choose provider")
+                }
+                DropdownMenu(
+                    expanded = providerMenuExpanded,
+                    onDismissRequest = { providerMenuExpanded = false }
+                ) {
+                    state.providers.forEach { provider ->
+                        DropdownMenuItem(
+                            text = { Text(provider.displayName) },
+                            onClick = {
+                                providerMenuExpanded = false
+                                apiKey = ""
+                                viewModel.selectProvider(provider.id)
+                            }
+                        )
+                    }
+                }
+            }
+
             OutlinedTextField(
                 value = apiKey,
                 onValueChange = { apiKey = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(if (state.hasApiKey) "Replace API key (optional)" else "API key") },
+                label = { Text(if (state.hasApiKey) "API key (leave blank to keep saved key)" else "API key") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 enabled = !state.isSaving
             )
             Text(
-                if (state.hasApiKey) "An API key is stored securely on this device." else "No provider API key is stored.",
+                if (state.hasApiKey) "An API key for this provider is already encrypted on this device." else "Your API key is used only for provider requests and is encrypted when saved.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            Button(
+                onClick = { viewModel.loadModels(apiKey) },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !state.isSaving && !state.isLoadingModels && (apiKey.isNotBlank() || state.hasApiKey)
+            ) {
+                Text(if (state.isLoadingModels) "Loading models..." else "Load available models")
+            }
+
+            Text("Model", style = MaterialTheme.typography.labelLarge)
+            if (state.models.isNotEmpty()) {
+                Box {
+                    OutlinedButton(
+                        onClick = { modelMenuExpanded = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !state.isSaving
+                    ) {
+                        Text(state.models.firstOrNull { it.id == state.model }?.displayName ?: state.model.ifBlank { "Choose a model" })
+                    }
+                    DropdownMenu(
+                        expanded = modelMenuExpanded,
+                        onDismissRequest = { modelMenuExpanded = false }
+                    ) {
+                        state.models.forEach { model ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(model.displayName)
+                                        if (model.displayName != model.id) {
+                                            Text(model.id, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    modelMenuExpanded = false
+                                    viewModel.updateModel(model.id)
+                                }
+                            )
+                        }
+                    }
+                }
+                TextButton(onClick = { viewModel.updateModel("") }) {
+                    Text("Clear selection to enter a model ID manually")
+                }
+            }
+            if (state.models.isEmpty() || state.model.isBlank()) {
+                OutlinedTextField(
+                    value = state.model,
+                    onValueChange = viewModel::updateModel,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Model ID") },
+                    placeholder = { Text("Load models above, or enter a model ID") },
+                    singleLine = true,
+                    enabled = !state.isSaving
+                )
+            }
+
+            TextButton(onClick = viewModel::toggleAdvancedEndpoint) {
+                Text(if (state.showAdvancedEndpoint) "Hide advanced endpoint" else "Advanced: custom endpoint")
+            }
+            if (state.showAdvancedEndpoint) {
+                OutlinedTextField(
+                    value = state.endpoint,
+                    onValueChange = viewModel::updateEndpoint,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("HTTPS API endpoint") },
+                    singleLine = true,
+                    enabled = !state.isSaving
+                )
+                Text(
+                    "Standard providers use their built-in endpoint. Change this only for a compatible proxy or self-hosted service.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             Text(
                 if (state.consentGranted) {
-                    "Consent is currently saved for the stored provider endpoint and model. Saving changed settings requires fresh consent."
+                    "Consent is saved for the stored provider, endpoint, and model. Changing these settings requires fresh consent."
                 } else {
                     "No current data-use consent is saved for this provider."
                 },
@@ -108,11 +204,7 @@ fun AssistantProviderSettingsSection(viewModel: AssistantProviderSettingsViewMod
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Checkbox(
-                    checked = consentAccepted,
-                    onCheckedChange = null,
-                    enabled = !state.isSaving
-                )
+                Checkbox(checked = consentAccepted, onCheckedChange = null, enabled = !state.isSaving)
                 Text(
                     "I understand and consent to sending the relevant assistant context to this provider when I invoke AI.",
                     modifier = Modifier.weight(1f).padding(start = 8.dp),
@@ -140,7 +232,7 @@ fun AssistantProviderSettingsSection(viewModel: AssistantProviderSettingsViewMod
                     onClick = viewModel::clearApiKey,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !state.isSaving
-                ) { Text("Clear saved API key") }
+                ) { Text("Clear saved API key for this provider") }
             }
             state.message?.let {
                 Text(
