@@ -820,19 +820,28 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Review frame pacing, battery use, touch interaction, and reduced-motion behavior on a physical Android device. CI does not establish visual or performance acceptance.
 
 
-## Milestone 32 — Restore dashboard and add graph/matrix views
+## Milestone 32 — Home graph, encrypted startup index cache, and quick capture
 
-**Status:** Implementation prepared in PR; exact-head CI and physical-device review pending.
+**Status:** Merged in PR #103 as `2ba94f0c6af57833c2d215d2cd05c3622e40816f`. Exact PR-head Android build and CodeQL passed. Post-merge CodeQL was queued at the time of this update. Physical-device acceptance remains outstanding.
 
 **Delivered scope:**
-- Restore the prior Home dashboard and persistent primary navigation.
-- Keep the folder-first vault browser in Library.
-- Add a static, labeled node-and-edge graph to Home using uniquely resolved Markdown links.
-- Add a directed adjacency matrix with notes as rows and columns; filled cells represent actual source-to-target links.
-- Support opening notes from graph nodes and matrix entries/row labels.
-- Remove the rejected floating simulation and its tests. Calculate graph layout off the UI thread.
+- Preserve the Home dashboard and persistent primary navigation; keep the folder-first vault browser in Library.
+- Replace the temporary static graph/matrix direction with one deterministic volumetric 3D network of Markdown notes and uniquely resolved directed links. The central sphere is anchored at the graph's world-space origin.
+- Support one-finger camera orbit, cumulative pinch zoom, and node-only selection. Remove the matrix view and its unnecessary second visualization.
+- Add an encrypted, Android Keystore AES-GCM, atomic, disposable cache of vault listing and derived graph metadata. Restore it before the live SAF scan, then refresh in the background.
+- Reuse cached graph data only when provider metadata matches. Explicit Refresh forces a rebuild; note reads and edits still validate against the live provider.
+- Keep canonical Markdown bodies and provider grants out of the cache. Invalidate derived metadata before in-app note mutations.
+- Add title plus multiline Markdown Quick note capture in the current writable folder.
+- Reduce cold-start work by deferring destination ViewModel creation and avoiding a recurring startup provider metadata query.
+- Route manual Agent runs through the shared Assistant conversation/tool-calling service. Each run can separately opt in to local-memory and knowledge-graph retrieval; tool confirmations are bound to the exact call and arguments. The registered tools remain read-only.
 
-**Verification focus:**
-- Test graph layout determinism and bounds, plus matrix direction and unresolved-link exclusion.
-- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
-- Review dashboard fit, matrix scrolling, graph labels, and note-opening behavior on a physical Android device. CI does not establish visual acceptance.
+**Data and safety boundaries:**
+- The selected SAF folder remains canonical. The encrypted cache contains only rebuildable metadata and graph projections; it is not a backup or a canonical note store.
+- Cache availability does not establish that note content can be read offline. If the provider is unavailable, cached listing/graph information must be presented as stale/unverified, not live canonical content.
+- No persistent graph coordinates, plaintext graph index, automatic synchronization, or vault mutation tools are introduced.
+- Agent runs do not gain unrestricted app access or autonomous background execution.
+
+**Verification:**
+- Exact PR-head Android build (including lint, unit/instrumentation tests, APK packaging/signature checks) and CodeQL passed on `825680607bbfdb9419dc6460e8f550df6da2bce9`.
+- Post-merge CodeQL and any remaining main-branch checks must be tracked separately.
+- Review graph orbit/pinch/selection, dense graph readability, startup latency, provider failure presentation, Quick note capture, and Agent approval behavior on a physical device. CI does not establish visual or provider acceptance.

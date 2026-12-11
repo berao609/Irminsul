@@ -67,11 +67,13 @@ These are product goals. They are not claims that every capability is implemente
 - The tool runtime supports risk-based, per-action approval bound to the exact call and arguments, with state and provider authorization rechecked after approval.
 - Denial or dismissal fails closed.
 - No persistent, destructive, or external action tool is currently registered; the available memory search remains read-only.
-- The knowledge graph now supports encrypted entity and relationship storage with a native browsing/search surface.
+- The knowledge graph supports encrypted entity and relationship storage with a native browsing/search surface. The Home vault graph is a derived, deterministic 3D spatial view of uniquely resolved Markdown links; it is not canonical storage.
+- The Home graph can restore an encrypted, disposable listing/relationship snapshot before refreshing the selected SAF provider. Cache reuse requires matching provider metadata; canonical note reads and edits still validate against the live provider. This cache does not make note bodies available offline.
 - Projects and tasks have encrypted local persistence and a native workspace for task creation, editing, due dates, priorities, subtasks, and progress.
 - The Agents destination supports encrypted agent profiles and persisted run history.
-- Users can define a role and operating instructions, then manually run a read-only single-turn task through the configured provider.
-- Runs do not attach local memory or enable app tools; interrupted runs are marked failed when the workspace reopens.
+- Users can define a role and operating instructions, then manually run a focused task through the shared provider-neutral conversation and tool-calling service.
+- Each run separately opts in to local-memory and knowledge-graph retrieval. Registered tools remain read-only, and each tool call is confirmed or denied against its exact call identity and arguments.
+- Interrupted runs are marked failed when the workspace reopens; agents do not become always-running Android services.
 - A self-hostable FastAPI service provides interval schedules and event-trigger definitions, durable run queueing, worker leases, bounded retries, cancellation, and digest-bound approval hand-offs.
 - Event ingestion is authenticated, idempotent, payload-bounded, and creates encrypted durable runs from exact trigger matches.
 - Its separate worker executes one bounded, read-only OpenAI-compatible provider turn per run; it has no tools, app-memory context, or external integration access.
@@ -90,7 +92,7 @@ The current application ID and signing configuration are retained during the ini
 | Android | Kotlin, Jetpack Compose, MVVM, StateFlow |
 | Local persistence | Room-backed AES-GCM encrypted memory, knowledge, project/task, and agent/run records |
 | Local search | Bounded decrypted scan of the newest 100 records; no plaintext index |
-| Vault | Android SAF folder vault: bounded Markdown browse/read/create/edit, read-only metadata parsing, bounded links/backlinks, and attachment discovery are on main. PR #73 adds bounded lexical retrieval and has passing exact-head CI; it is not yet merged. Persistent indexing, semantic retrieval, sync, backup, and full Obsidian compatibility remain future work |
+| Vault | Android SAF folder vault: bounded Markdown browse/read/create/edit, read-only metadata parsing, bounded links/backlinks, attachment discovery, and consent-gated bounded lexical retrieval are merged to main (PRs #70–#75). Persistent full-vault indexing, semantic retrieval, sync, independent backup, and full Obsidian compatibility remain future work |
 | External storage | User-selected SAF document trees can be used when the provider exposes them; USB, cloud-provider, and NAS behavior still requires device/provider-specific verification |
 | Secure credentials | Android Keystore |
 | Background Android work | WorkManager for bounded jobs and synchronization |
