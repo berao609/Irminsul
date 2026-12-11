@@ -460,6 +460,10 @@ class AssistantConversationServiceImpl(
                 add(AssistantToolRegistration(definition, handler))
             }
         }
+        if (registrations.isEmpty()) {
+            return sendWithoutTools(transport, history, latestMessage, context)
+        }
+
         val dispatcher = AssistantToolDispatcher(
             AssistantToolRegistry(registrations),
             clock
@@ -1199,7 +1203,7 @@ class AssistantConversationServiceImpl(
         private const val MEMORY_TOOL_RESULT_LIMIT = 5
         private const val MAX_QUERY_CHARS = 200
         private const val MAX_RECORD_CHARS = 1200
-        private const val MAX_TOOL_CALLS = 5
+        private const val MAX_TOOL_CALLS = 3
         private const val MEMORY_SEARCH_TOOL_ID = "memory.search"
         private const val KNOWLEDGE_SEARCH_TOOL_ID = "knowledge.search"
     }
