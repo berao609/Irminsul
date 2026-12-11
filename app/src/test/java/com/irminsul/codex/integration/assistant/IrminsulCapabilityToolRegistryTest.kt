@@ -1,0 +1,177 @@
+package com.irminsul.codex.integration.assistant
+
+import com.irminsul.codex.domain.assistant.AssistantToolCall
+import com.irminsul.codex.domain.assistant.AssistantToolConfirmation
+import com.irminsul.codex.domain.assistant.AssistantToolDispatcher
+import com.irminsul.codex.domain.assistant.AssistantToolDispatchStatus
+import com.irminsul.codex.domain.assistant.AssistantToolExecutionPolicy
+import com.irminsul.codex.domain.assistant.AssistantToolRegistry
+import com.irminsul.codex.domain.memory.MemoryRecord
+import com.irminsul.codex.domain.memory.MemoryRepository
+import com.irminsul.codex.domain.memory.MemoryProvenance
+import com.irminsul.codex.domain.project.Project
+import com.irminsul.codex.domain.project.ProjectRepository
+import com.irminsul.codex.domain.project.ProjectTask
+import com.irminsul.codex.domain.project.ProjectTaskStatus
+import com.irminsul.codex.domain.model.StructuredData
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class IrminsulCapabilityToolRegistryTest {
+    private val clock = Clock.fixed(Instant.ofEpochMilli(10_000), ZoneOffset.UTC)
+
+    @Test
+    fun projectCreationRequiresConfirmationAndWritesToCanonicalRepository() = runTest {
+        val projects = FakeProjectRepository()
+        val dispatcher = dispatcher(projects)
+        val call = call(
+            "project.create",
+            "name" to text("Research workspace"),
+            "description" to text("A local project")
+        )
+
+        val preview = dispatcher.dispatchAsync(call, allowedPolicy())
+        assertEquals(AssistantToolDispatchStatus.CONFIRMATION_REQUIRED, preview.status)
+        assertTrue(preview.confirmationSummary.orEmpty().contains("Research workspace"))
+        assertTrue(projects.projects.isEmpty())
+
+        val result = dispatcher.dispatchAsync(
+            call,
+            allowedPolicy(),
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        )
+
+        assertEquals(AssistantToolDispatchStatus.SUCCESS, result.status)
+        assertEquals(1, projects.projects.size)
+        assertEquals("Research workspace", projects.projects.values.single().name)
+    }
+
+    @Test
+    fun taskCreationChecksProjectAndTaskStatusUsesOptimisticRevision() = runTest {
+        val projects = FakeProjectRepository()
+        val project = Project("project-1", "Workspace", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        projects.createProject(project)
+        val dispatcher = dispatcher(projects)
+
+        val create = call(
+            "project.task.create",
+            "project_id" to text(project.id),
+            "title" to text("Implement tool registry"),
+            "priority" to text("HIGH")
+        )
+        val createResult = dispatcher.dispatchAsync(
+            create, allowedPolicy(),
+            AssistantToolConfirmation.Approved(create.callId, create.arguments)
+        )
+        assertEquals(AssistantToolDispatchStatus.SUCCESS, createResult.status)
+        val task = projects.tasks.values.single()
+        assertEquals("Implement tool registry", task.title)
+        assertEquals("HIGH", task.priority.name)
+
+        val update = call(
+            "project.task.update_status",
+            "task_id" to text(task.id),
+            "expected_updated_at_epoch_ms" to number(task.updatedAtEpochMillis.toString()),
+            "status" to text("COMPLETED")
+        )
+        val updateResult = dispatcher.dispatchAsync(
+            update, allowedPolicy(),
+            AssistantToolConfirmation.Approved(update.callId, update.arguments)
+        )
+        assertEquals(AssistantToolDispatchStatus.SUCCESS, updateResult.status)
+        assertEquals(ProjectTaskStatus.COMPLETED, projects.tasks.getValue(task.id).status)
+        assertNotNull(projects.tasks.getValue(task.id).completedAtEpochMillis)
+
+        val stale = update.copy(
+            callId = "stale-call",
+            arguments = objectValue(
+                "task_id" to text(task.id),
+                "expected_updated_at_epoch_ms" to number("1"),
+                "status" to text("IN_PROGRESS")
+            )
+        )
+        val staleResult = dispatcher.dispatchAsync(
+            stale, allowedPolicy(),
+            AssistantToolConfirmation.Approved(stale.callId, stale.arguments)
+        )
+        assertEquals(AssistantToolDispatchStatus.EXECUTION_FAILED, staleResult.status)
+        assertEquals(ProjectTaskStatus.COMPLETED, projects.tasks.getValue(task.id).status)
+    }
+
+    @Test
+    fun registryExposesOnlyCapabilitiesWhoseRepositoriesAreWired() {
+        val registry = IrminsulCapabilityToolRegistry(
+            memoryRepository = FakeMemoryRepository(),
+            knowledgeGraphRepository = null,
+            projectRepository = null,
+            vaultRepository = null,
+            clock = clock
+        )
+        assertEquals(listOf("memory.capture"), registry.registrations().map { it.definition.id })
+    }
+
+    private fun dispatcher(projects: ProjectRepository) = AssistantToolDispatcher(
+        AssistantToolRegistry(
+            IrminsulCapabilityToolRegistry(
+                memoryRepository = FakeMemoryRepository(),
+                knowledgeGraphRepository = null,
+                projectRepository = projects,
+                vaultRepository = null,
+                clock = clock
+            ).registrations()
+        ),
+        clock
+    )
+
+    private fun call(toolId: String, vararg fields: Pair<String, StructuredData>) =
+        AssistantToolCall("call-${toolId.replace('.', '-')}", toolId, objectValue(*fields))
+
+    private fun allowedPolicy() = AssistantToolExecutionPolicy(canExecuteActions = true)
+    private fun objectValue(vararg fields: Pair<String, StructuredData>) = StructuredData.ObjectValue(fields.toMap())
+    private fun text(value: String) = StructuredData.StringValue(value)
+    private fun number(value: String) = StructuredData.NumberValue(value)
+
+    private class FakeProjectRepository : ProjectRepository {
+        val projects = linkedMapOf<String, Project>()
+        val tasks = linkedMapOf<String, ProjectTask>()
+        override suspend fun createProject(project: Project) { projects[project.id] = project }
+        override suspend fun updateProject(project: Project) { projects[project.id] = project }
+        override suspend fun getProject(id: String) = projects[id]
+        override suspend fun recentProjects(limit: Int) = projects.values.take(limit)
+        override suspend fun deleteProject(id: String) { projects.remove(id) }
+        override suspend fun createTask(task: ProjectTask) { tasks[task.id] = task }
+        override suspend fun updateTask(task: ProjectTask) { tasks[task.id] = task }
+        override suspend fun getTask(id: String) = tasks[id]
+        override suspend fun tasksForProject(projectId: String, limit: Int) =
+            tasks.values.filter { it.projectId == projectId }.take(limit)
+        override suspend fun deleteTask(id: String) { tasks.remove(id) }
+    }
+
+    private class FakeMemoryRepository : MemoryRepository {
+        private val records = linkedMapOf<String, MemoryRecord>()
+        override suspend fun create(record: MemoryRecord) { records[record.id] = record }
+        override suspend fun get(id: String) = records[id]
+        override suspend fun recent(limit: Int) = records.values.take(limit)
+        override suspend fun search(query: String, limit: Int) = records.values.filter { it.content.contains(query, true) }.take(limit)
+        override suspend fun exportAll() = records.values.toList()
+        override suspend fun importAll(records: List<MemoryRecord>) { records.forEach { this.records[it.id] = it } }
+        override suspend fun appendRevision(
+            id: String,
+            expectedRevision: Int,
+            content: String,
+            recordedAtEpochMillis: Long,
+            provenance: MemoryProvenance
+        ): MemoryRecord {
+            val current = records.getValue(id)
+            val updated = current.appendRevision(content, recordedAtEpochMillis, provenance)
+            records[id] = updated
+            return updated
+        }
+    }
+}
