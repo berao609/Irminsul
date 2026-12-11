@@ -92,7 +92,8 @@ class AssistantConversationServiceImpl(
     private val knowledgeGraphRepository: KnowledgeGraphRepository? = null,
     private val retrievalService: RetrievalService? = null,
     private val projectRepository: com.irminsul.codex.domain.project.ProjectRepository? = null,
-    private val vaultRepository: com.irminsul.codex.domain.vault.VaultRepository? = null
+    private val vaultRepository: com.irminsul.codex.domain.vault.VaultRepository? = null,
+    private val enableSharedCapabilityTools: Boolean = false
 ) : AssistantConversationService {
 
     override suspend fun send(
@@ -348,15 +349,17 @@ class AssistantConversationServiceImpl(
         ) -> AssistantToolConfirmation
     ): AssistantConversationResult {
         val registrations = buildList {
-            addAll(
-                IrminsulCapabilityToolRegistry(
-                    memoryRepository = memoryRepository,
-                    knowledgeGraphRepository = knowledgeGraphRepository,
-                    projectRepository = projectRepository,
-                    vaultRepository = vaultRepository,
-                    clock = clock
-                ).registrations()
-            )
+            if (enableSharedCapabilityTools) {
+                addAll(
+                    IrminsulCapabilityToolRegistry(
+                        memoryRepository = memoryRepository,
+                        knowledgeGraphRepository = knowledgeGraphRepository,
+                        projectRepository = projectRepository,
+                        vaultRepository = vaultRepository,
+                        clock = clock
+                    ).registrations()
+                )
+            }
             if (records.isNotEmpty()) {
                 val definition = AssistantToolDefinition(
                     id = MEMORY_SEARCH_TOOL_ID,
