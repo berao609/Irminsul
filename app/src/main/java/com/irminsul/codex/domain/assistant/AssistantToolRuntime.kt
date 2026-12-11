@@ -129,6 +129,18 @@ interface AssistantToolHandler {
     fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome
 }
 
+/**
+ * Suspendable app-owned handler for capabilities backed by coroutine repositories.
+ * It shares the same schema, authorization, confirmation, and trace boundary as
+ * synchronous handlers without blocking the Android main thread.
+ */
+interface AssistantAsyncToolHandler : AssistantToolHandler {
+    suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome
+
+    override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome =
+        AssistantToolExecutionOutcome.Failure("This capability requires asynchronous execution.")
+}
+
 data class AssistantToolRegistration(
     val definition: AssistantToolDefinition,
     val handler: AssistantToolHandler
@@ -263,6 +275,61 @@ class AssistantToolDispatcher(
                 AssistantToolDispatchStatus.EXECUTION_FAILED,
                 "The action failed unexpectedly."
             )
+        }
+    }
+
+    /**
+     * Coroutine-aware dispatch used by the agent loop. Synchronous handlers retain
+     * their existing behavior; repository-backed handlers execute without runBlocking.
+     */
+    suspend fun dispatchAsync(
+        call: AssistantToolCall,
+        policy: AssistantToolExecutionPolicy,
+        confirmation: AssistantToolConfirmation = AssistantToolConfirmation.NotProvided
+    ): AssistantToolDispatchResult {
+        val registration = registry.find(call.toolId)
+            ?: return result(call, AssistantToolDispatchStatus.UNKNOWN_TOOL, "The requested tool is not registered.")
+        val handler = registration.handler
+        if (handler !is AssistantAsyncToolHandler) return dispatch(call, policy, confirmation)
+
+        val argumentError = validateArguments(registration.definition, call.arguments)
+        if (argumentError != null) return result(call, AssistantToolDispatchStatus.INVALID_ARGUMENTS, argumentError)
+        if (!policy.canExecuteActions) {
+            return result(call, AssistantToolDispatchStatus.PERMISSION_DENIED, "The app has not granted permission to execute assistant actions.")
+        }
+        stateFailure(call, handler.validateCurrentState(call.arguments))?.let { return it }
+
+        if (registration.definition.risk.requiresConfirmation) {
+            when (confirmation) {
+                AssistantToolConfirmation.NotProvided -> {
+                    val summary = handler.confirmationSummary(call.arguments)?.takeIf(String::isNotBlank)
+                        ?: return result(call, AssistantToolDispatchStatus.INVALID_TOOL_CONFIGURATION,
+                            "This tool cannot run because it did not provide a clear confirmation summary.")
+                    return result(call, AssistantToolDispatchStatus.CONFIRMATION_REQUIRED,
+                        "Review and confirm this action before it can run.", confirmationSummary = summary)
+                }
+                is AssistantToolConfirmation.Denied -> {
+                    if (!confirmation.matches(call)) return confirmationMismatch(call)
+                    return result(call, AssistantToolDispatchStatus.CONFIRMATION_DENIED, "The action was not approved.")
+                }
+                is AssistantToolConfirmation.Approved -> {
+                    if (!confirmation.matches(call)) return confirmationMismatch(call)
+                }
+            }
+        }
+
+        stateFailure(call, handler.validateCurrentState(call.arguments))?.let { return it }
+        return try {
+            when (val outcome = handler.executeAsync(call.arguments)) {
+                is AssistantToolExecutionOutcome.Success -> result(call, AssistantToolDispatchStatus.SUCCESS,
+                    outcome.message, output = outcome.data)
+                is AssistantToolExecutionOutcome.Failure -> result(call, AssistantToolDispatchStatus.EXECUTION_FAILED,
+                    outcome.message)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            result(call, AssistantToolDispatchStatus.EXECUTION_FAILED, "The action failed unexpectedly.")
         }
     }
 
