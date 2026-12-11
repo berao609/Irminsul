@@ -339,6 +339,10 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 isRefreshing = false,
                 error = null,
                 message = null,
+                providerStatus = VaultProviderStatus.CHECKING,
+                indexFreshness = VaultIndexFreshness.NONE,
+                selectedNoteIsOfflineCopy = false,
+                selectedNoteHasOfflineCopy = false,
                 graph = null,
                 isBuildingGraph = false,
                 graphError = null,
@@ -630,7 +634,13 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         if (state.selectedNoteIsOfflineCopy || state.providerStatus != VaultProviderStatus.AVAILABLE) return
         viewModelScope.launch {
             try {
-                repository.cacheOfflineMarkdown(treeUri, note)
+                val latest = repository.readMarkdown(note.file)
+                if (latest.revision != note.revision) {
+                    throw com.irminsul.codex.domain.vault.VaultConflictException(
+                        "This note changed after it was opened. Reload it before saving an offline copy."
+                    )
+                }
+                repository.cacheOfflineMarkdown(treeUri, latest)
                 _uiState.update { it.copy(selectedNoteHasOfflineCopy = true,
                     message = "Encrypted offline copy saved on this device. It is read-only when used offline.") }
             } catch (cancelled: CancellationException) { throw cancelled }

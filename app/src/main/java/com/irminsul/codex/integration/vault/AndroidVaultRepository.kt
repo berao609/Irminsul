@@ -184,7 +184,6 @@ class AndroidVaultRepository(
     ): VaultNote = withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
         indexCache.clear(tree.toString())
-        offlineContentCache.remove(tree.toString(), file)
         requireSafeDocumentId(file.documentId)
         val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
         val metadata = queryMetadata(documentUri)
@@ -200,6 +199,7 @@ class AndroidVaultRepository(
         // Re-read immediately before opening the destructive output stream to narrow the external-edit race window.
         val latestBytes = readDocumentBytes(documentUri)
         if (VaultContentRevision.from(latestBytes) != expectedRevision) throw VaultConflictException()
+        offlineContentCache.remove(tree.toString(), file)
 
         try {
             resolver.openOutputStream(documentUri, "wt")?.use { output ->
@@ -284,7 +284,6 @@ class AndroidVaultRepository(
     ): VaultFile = withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
         indexCache.clear(tree.toString())
-        offlineContentCache.remove(tree.toString(), file)
         requireSafeDocumentId(file.documentId)
         val safeName = VaultFileName.validate(newName)
         val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
@@ -313,6 +312,7 @@ class AndroidVaultRepository(
         if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
             throw VaultConflictException()
         }
+        offlineContentCache.remove(tree.toString(), file)
         val renamedUri = DocumentsContract.renameDocument(resolver, sourceUri, safeName)
             ?: throw VaultStorageException("The storage provider could not rename this note.")
         val renamed = queryMetadata(renamedUri)
@@ -328,7 +328,6 @@ class AndroidVaultRepository(
     override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
         indexCache.clear(tree.toString())
-        offlineContentCache.remove(tree.toString(), file)
         requireSafeDocumentId(file.documentId)
         val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
         val metadata = queryMetadata(sourceUri)
@@ -338,6 +337,7 @@ class AndroidVaultRepository(
         if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
             throw VaultConflictException()
         }
+        offlineContentCache.remove(tree.toString(), file)
         if (!DocumentsContract.deleteDocument(resolver, sourceUri)) {
             throw VaultStorageException("The storage provider did not confirm deletion.")
         }
