@@ -49,6 +49,7 @@ class AssistantProviderSettingsViewModelTest {
             endpoint = "https://api.anthropic.com/v1",
             model = "claude-sonnet"
         )
+        settings.consentedConfiguration = settings.configuration
         credentials.keys["claude"] = "saved-claude-key"
 
         viewModel = AssistantProviderSettingsViewModel(settings, credentials, catalog)
