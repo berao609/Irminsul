@@ -657,12 +657,24 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         val state = _uiState.value
         val note = state.selectedNote ?: return
         val treeUri = state.vault?.treeUri ?: return
-        if (state.selectedNoteIsOfflineCopy) return
         viewModelScope.launch {
             try {
                 repository.removeOfflineMarkdown(treeUri, note.file)
-                _uiState.update { it.copy(selectedNoteHasOfflineCopy = false,
-                    message = "Encrypted offline copy removed. The original vault note was not changed.") }
+                if (state.selectedNoteIsOfflineCopy) {
+                    _uiState.update {
+                        it.copy(
+                            selectedNote = null,
+                            selectedDocument = null,
+                            linkIndex = null,
+                            selectedNoteIsOfflineCopy = false,
+                            selectedNoteHasOfflineCopy = false,
+                            message = "Encrypted offline copy removed. The original vault note was not changed."
+                        )
+                    }
+                } else {
+                    _uiState.update { it.copy(selectedNoteHasOfflineCopy = false,
+                        message = "Encrypted offline copy removed. The original vault note was not changed.") }
+                }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 _uiState.update { it.copy(error = error.message ?: "Could not remove the offline copy.") }
