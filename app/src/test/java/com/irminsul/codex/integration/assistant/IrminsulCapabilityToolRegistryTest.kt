@@ -139,6 +139,41 @@ class IrminsulCapabilityToolRegistryTest {
     }
 
     @Test
+    fun projectListRequiresApprovalBeforeSharingLocalProjectAndTaskDetails() = runTest {
+        val projects = FakeProjectRepository()
+        projects.createProject(Project("project-list", "Private workspace", createdAtEpochMillis = 1, updatedAtEpochMillis = 1))
+        projects.createTask(
+            ProjectTask(
+                id = "task-list",
+                projectId = "project-list",
+                title = "Confidential task",
+                createdAtEpochMillis = 1,
+                updatedAtEpochMillis = 1
+            )
+        )
+        val dispatcher = dispatcher(projects)
+        val call = call("project.list")
+
+        val preview = dispatcher.dispatchAsync(call, allowedPolicy())
+        assertEquals(AssistantToolDispatchStatus.CONFIRMATION_REQUIRED, preview.status)
+        assertTrue(preview.confirmationSummary.orEmpty().contains("20 local projects"))
+        val result = dispatcher.dispatchAsync(
+            call, allowedPolicy(),
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        )
+
+        assertEquals(AssistantToolDispatchStatus.SUCCESS, result.status)
+        val projectsValue = result.output?.fields?.get("projects") as StructuredData.ArrayValue
+        val firstProject = projectsValue.items.single() as StructuredData.ObjectValue
+        assertEquals(text("Private workspace"), firstProject.fields["name"])
+        val tasks = firstProject.fields["tasks"] as StructuredData.ArrayValue
+        assertEquals(1, tasks.items.size)
+        val firstTask = tasks.items.single() as StructuredData.ObjectValue
+        assertEquals(text("Confidential task"), firstTask.fields["title"])
+        assertNotNull(firstTask.fields["updated_at_epoch_ms"])
+    }
+
+    @Test
     fun registryExposesOnlyCapabilitiesWhoseRepositoriesAreWired() {
         val registry = IrminsulCapabilityToolRegistry(
             memoryRepository = FakeMemoryRepository(),
