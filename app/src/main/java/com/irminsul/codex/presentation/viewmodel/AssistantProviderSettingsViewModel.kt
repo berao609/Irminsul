@@ -5,29 +5,22 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.assistant.AssistantProviderConfiguration
 import com.irminsul.codex.domain.assistant.AssistantProviderCredentialRepository
+import com.irminsul.codex.domain.assistant.AssistantProviderModel
+import com.irminsul.codex.domain.assistant.AssistantProviderModelCatalog
 import com.irminsul.codex.domain.assistant.AssistantProviderRegistry
 import com.irminsul.codex.domain.assistant.AssistantProviderSettingsRepository
-import com.irminsul.codex.domain.assistant.AssistantProviderTransportKind
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONObject
-import java.util.concurrent.TimeUnit
-
-data class AssistantModelOption(val id: String, val displayName: String)
 
 data class AssistantProviderSettingsUiState(
     val providerId: String = AssistantProviderConfiguration.PROVIDER_ID,
     val endpoint: String = AssistantProviderConfiguration.DEFAULT_ENDPOINT,
     val model: String = "",
-    val models: List<AssistantModelOption> = emptyList(),
+    val models: List<AssistantProviderModel> = emptyList(),
     val hasApiKey: Boolean = false,
     val consentGranted: Boolean = false,
     val isSaving: Boolean = false,
@@ -43,11 +36,7 @@ data class AssistantProviderSettingsUiState(
 class AssistantProviderSettingsViewModel(
     private val settingsRepository: AssistantProviderSettingsRepository,
     private val credentialRepository: AssistantProviderCredentialRepository,
-    private val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .callTimeout(25, TimeUnit.SECONDS)
-        .build()
+    private val modelCatalog: AssistantProviderModelCatalog
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(AssistantProviderSettingsUiState())
     val uiState: StateFlow<AssistantProviderSettingsUiState> = _uiState.asStateFlow()
@@ -85,49 +74,11 @@ class AssistantProviderSettingsViewModel(
                     credentialRepository.getApiKey(current.providerId).orEmpty()
                 }
                 check(key.isNotBlank()) { "Enter this provider's API key to load its models." }
-                val models = withContext(Dispatchers.IO) {
-                    val base = current.endpoint.trim().trimEnd('/')
-                    val url = when (descriptor.transportKind) {
-                        AssistantProviderTransportKind.ANTHROPIC_NATIVE -> "$base/models?limit=1000"
-                        AssistantProviderTransportKind.OPENAI_COMPATIBLE -> "$base/models"
-                    }
-                    val builder = Request.Builder().url(url).get()
-                    when (descriptor.transportKind) {
-                        AssistantProviderTransportKind.ANTHROPIC_NATIVE -> builder
-                            .header("x-api-key", key)
-                            .header("anthropic-version", "2023-06-01")
-                        AssistantProviderTransportKind.OPENAI_COMPATIBLE -> builder
-                            .header("Authorization", "Bearer $key")
-                    }
-                    httpClient.newCall(builder.build()).execute().use { response ->
-                        if (!response.isSuccessful) {
-                            throw IllegalStateException(
-                                when (response.code) {
-                                    401, 403 -> "The API key was rejected. Check the key and provider."
-                                    404 -> "This provider does not expose a model list at this endpoint. You can enter a model ID manually."
-                                    else -> "Model lookup failed (HTTP ${response.code}). Check the provider and endpoint."
-                                }
-                            )
-                        }
-                        val body = response.body?.string().orEmpty()
-                        val root = JSONObject(body)
-                        val data = root.optJSONArray("data")
-                            ?: root.optJSONArray("models")
-                            ?: throw IllegalStateException("The provider returned an unrecognized model catalogue.")
-                        buildList {
-                            for (index in 0 until data.length()) {
-                                val item = data.optJSONObject(index) ?: continue
-                                val id = item.optString("id").takeIf { it.isNotBlank() }
-                                    ?: item.optString("name").takeIf { it.isNotBlank() }
-                                    ?: continue
-                                val name = item.optString("display_name").takeIf { it.isNotBlank() }
-                                    ?: item.optString("name").takeIf { it.isNotBlank() && it != id }
-                                    ?: id
-                                add(AssistantModelOption(id, name))
-                            }
-                        }.distinctBy { it.id }.sortedBy { it.displayName.lowercase() }
-                    }
-                }
+                val models = modelCatalog.loadModels(
+                    providerId = current.providerId,
+                    endpoint = current.endpoint,
+                    apiKey = key
+                )
                 _uiState.update {
                     it.copy(
                         models = models,
@@ -256,14 +207,15 @@ class AssistantProviderSettingsViewModel(
 
     class Factory(
         private val settingsRepository: AssistantProviderSettingsRepository,
-        private val credentialRepository: AssistantProviderCredentialRepository
+        private val credentialRepository: AssistantProviderCredentialRepository,
+        private val modelCatalog: AssistantProviderModelCatalog
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(AssistantProviderSettingsViewModel::class.java)) {
                 "Unknown ViewModel class: ${modelClass.name}"
             }
-            return AssistantProviderSettingsViewModel(settingsRepository, credentialRepository) as T
+            return AssistantProviderSettingsViewModel(settingsRepository, credentialRepository, modelCatalog) as T
         }
     }
 }
