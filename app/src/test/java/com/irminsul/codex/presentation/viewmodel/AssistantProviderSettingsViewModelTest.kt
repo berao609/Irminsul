@@ -51,7 +51,7 @@ class AssistantProviderSettingsViewModelTest {
         )
         credentials.keys["claude"] = "saved-claude-key"
 
-        viewModel.refreshForTest()
+        viewModel = AssistantProviderSettingsViewModel(settings, credentials, catalog)
         advanceUntilIdle()
 
         assertEquals("claude", viewModel.uiState.value.providerId)
