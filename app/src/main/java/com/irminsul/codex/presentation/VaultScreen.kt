@@ -109,11 +109,11 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                     }
                 }) { Text("Back to vault") }
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
-                    if (!state.selectedNoteIsOfflineCopy && !isEditing && note.file.isWritable && state.vault?.isWritable == true) {
+                    if (!state.selectedNoteIsOfflineCopy && !isEditing && state.providerStatus == VaultProviderStatus.AVAILABLE && note.file.isWritable && state.vault?.isWritable == true) {
                         TextButton(enabled = !state.isMutating, onClick = { renameValue = note.file.displayName; showRenameDialog = true }) { Text("Rename") }
                         TextButton(enabled = !state.isMutating, onClick = { showDeleteDialog = true }) { Text("Delete") }
                     }
-                    if (!state.selectedNoteIsOfflineCopy && note.file.isWritable && state.vault?.isWritable == true) {
+                    if (!state.selectedNoteIsOfflineCopy && state.providerStatus == VaultProviderStatus.AVAILABLE && note.file.isWritable && state.vault?.isWritable == true) {
                         TextButton(enabled = !state.isMutating && !state.isSaving, onClick = {
                             if (isEditing && draft != note.content) { closeAfterDiscard = false; showDiscardDialog = true }
                             else {

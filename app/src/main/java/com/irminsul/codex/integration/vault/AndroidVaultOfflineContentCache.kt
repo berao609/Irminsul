@@ -36,9 +36,6 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
             val file = atomicFile(treeUri, note.file.documentId)
             val directory = file.baseFile.parentFile ?: error("Offline cache directory is unavailable.")
             val used = directory.listFiles().orEmpty().filter { it != file.baseFile }.sumOf { it.length() }
-            require(used + plaintext.size + IV_BYTES + TAG_BYTES <= MAX_VAULT_BYTES) {
-                "The offline-copy limit for this vault is 20 MiB. Remove an older copy first."
-            }
             val payload = JSONObject()
                 .put("version", VERSION)
                 .put("treeUri", treeUri)
@@ -50,6 +47,9 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
                 .put("revision", note.revision)
                 .put("content", note.content)
                 .toString().toByteArray(StandardCharsets.UTF_8)
+            require(used + payload.size + IV_BYTES + TAG_BYTES <= MAX_VAULT_BYTES) {
+                "The offline-copy limit for this vault is 20 MiB. Remove an older copy first."
+            }
             require(payload.size <= MAX_NOTE_BYTES + MAX_METADATA_BYTES) {
                 "The encrypted offline copy exceeds its storage limit."
             }
@@ -74,7 +74,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
             val atomic = atomicFile(treeUri, file.documentId)
             try {
                 val stored = atomic.openRead().use { it.readBytes() }
-                if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > MAX_NOTE_BYTES + MAX_METADATA_BYTES) {
+                if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > MAX_NOTE_BYTES + MAX_METADATA_BYTES + IV_BYTES + TAG_BYTES) {
                     atomic.delete()
                     return@synchronized null
                 }
@@ -161,6 +161,9 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
     private fun getOrCreateKey(): SecretKey {
         val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        if (store.containsAlias(KEY_ALIAS)) {
+            throw IllegalStateException("Offline vault encryption key is invalid. Existing offline copies were not replaced.")
+        }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         generator.init(
             KeyGenParameterSpec.Builder(

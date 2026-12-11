@@ -41,7 +41,12 @@ class AndroidVaultRepository(
         val raw = preferences.getString(KEY_TREE_URI, null) ?: return@withContext null
         val uri = Uri.parse(raw)
         val read = hasPersistedPermission(uri, write = false)
-        if (!read) return@withContext VaultLocation(raw, "Selected vault", false, false)
+        if (!read) return@withContext VaultLocation(
+            raw,
+            preferences.getString(KEY_TREE_DISPLAY_NAME, null) ?: "Selected vault",
+            false,
+            false
+        )
         val write = hasPersistedPermission(uri, write = true)
         // New installs use the saved label/capability. Existing installs perform
         // this provider metadata lookup once, then retain it for later launches.

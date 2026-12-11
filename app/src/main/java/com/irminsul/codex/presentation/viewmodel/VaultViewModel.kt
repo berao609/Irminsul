@@ -102,8 +102,13 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 logPerformance("current-vault", vaultStarted)
                 val cached = if (vault != null) {
                     val cacheStarted = SystemClock.elapsedRealtime()
-                    runCatching { repository.readCachedIndex(vault.treeUri) }.getOrNull()
-                        .also { logPerformance("cache-restore", cacheStarted) }
+                    try {
+                        repository.readCachedIndex(vault.treeUri)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }.also { logPerformance("cache-restore", cacheStarted) }
                 } else null
 
                 if (cached != null) {
@@ -206,10 +211,14 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                             indexFreshness = VaultIndexFreshness.CURRENT, graphError = null)
                     }
                     val cacheWriteStarted = SystemClock.elapsedRealtime()
-                    runCatching {
+                    try {
                         repository.writeCachedIndex(
                             VaultCachedIndex(vault.treeUri, liveListing, graph, System.currentTimeMillis())
                         )
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // The live graph remains usable; the disposable cache can be rebuilt later.
                     }
                     logPerformance("cache-write", cacheWriteStarted)
                 } catch (cancelled: CancellationException) {
