@@ -85,7 +85,9 @@ class MainActivity : ComponentActivity() {
                                 settingsRepository,
                                 container.memoryRepository,
                                 knowledgeGraphRepository = container.knowledgeGraphRepository,
-                                retrievalService = container.retrievalService
+                                retrievalService = container.retrievalService,
+                                projectRepository = container.projectRepository,
+                                vaultRepository = container.vaultRepository
                             )
                         }
                     }
