@@ -292,3 +292,34 @@ Use these references to clarify the volumetric network and data-transfer metapho
 - Animate a forward pass from input toward output, then animate a return pass from output toward input with a backpropagation-style motion. The return pass is a visual effect only: it does not create reverse Markdown links, change note data, or claim that Irminsul is training a neural network.
 - Keep nodes selectable to open their Markdown notes. Support horizontal and vertical scrolling when the workspace exceeds the available phone viewport.
 - Use the app's AMOLED and mint visual system. Keep the diagram legible, restrained, and performant. Do not fabricate weights, activations, training metrics, or model computations.
+
+
+## 14. shadcn/ui component and interaction reference
+
+**Status:** User-approved additional reference (2026-12-11).
+
+Use [shadcn/ui](https://ui.shadcn.com/) as an additional design and component-pattern reference for Irminsul. It complements UI/UX Pro Max; it does not replace the native Android implementation authority.
+
+### Reference responsibilities
+
+- **Official Android / Material 3 / Jetpack Compose:** authoritative for native implementation, platform behavior, accessibility, lifecycle, and Android conventions.
+- **UI/UX Pro Max:** design research and critique for visual direction, design systems, typography, color, product patterns, usability, and accessibility.
+- **shadcn/ui:** practical reference for component composition, visual hierarchy, interaction states, information density, and reusable interface patterns. Relevant examples include sidebars, command/search interfaces, dialogs, menus, forms, tables, cards, charts, tabs, tooltips, and AI-oriented workspace layouts.
+- **Google Android reference applications:** source-level examples for native Compose architecture and implementation.
+
+### Native translation rules
+
+- Irminsul remains a native Kotlin and Jetpack Compose application.
+- Treat shadcn/ui as a reference to study and translate, not a dependency to install in the Android app.
+- Do not introduce React, Next.js, Tailwind CSS, Radix UI, JavaScript UI runtimes, or WebViews solely to reproduce a shadcn/ui component.
+- Recreate suitable patterns with native Compose and Material 3 APIs, shared Irminsul design tokens, and accessible semantics.
+- Adapt each pattern to Irminsul's phone-first workspace, AMOLED visual system, slide-out primary navigation, and contextual side-panel model. Do not copy desktop layouts literally when they do not work on a phone.
+- Preserve Irminsul's existing product constraints, real-data requirements, privacy boundaries, and performance requirements. A reference pattern never justifies fabricated data or extra persistent chrome.
+- Use shadcn/ui examples to inform component behavior and composition, not to override Android Back behavior, system insets, touch ergonomics, adaptive layouts, or accessibility.
+- Before copying any code, assets, icons, fonts, or substantial source material, verify the exact license and comply with its terms. Prefer independently implementing the pattern with platform components; record attribution when required.
+
+### Required use during UI work
+
+For substantial redesigns, select relevant shadcn/ui examples when they add value and record the exact component or pattern reviewed. State what is adopted, adapted, or rejected. Review relevant interaction states and responsive behavior, then implement and test the native Compose equivalent.
+
+Do not force a shadcn/ui reference into every screen. Use it when it improves clarity, consistency, usability, or implementation quality.
