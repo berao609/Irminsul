@@ -78,14 +78,13 @@ class AssistantProviderSettingsViewModel(
     fun loadModels(apiKey: String) {
         val current = _uiState.value
         val descriptor = AssistantProviderRegistry.get(current.providerId) ?: return
-        val key = apiKey.trim()
-        if (key.isBlank()) {
-            _uiState.update { it.copy(message = "Enter this provider's API key to load its models.", isError = true) }
-            return
-        }
         _uiState.update { it.copy(isLoadingModels = true, message = null, isError = false) }
         viewModelScope.launch {
             try {
+                val key = apiKey.trim().ifBlank {
+                    credentialRepository.getApiKey(current.providerId).orEmpty()
+                }
+                check(key.isNotBlank()) { "Enter this provider's API key to load its models." }
                 val models = withContext(Dispatchers.IO) {
                     val base = current.endpoint.trim().trimEnd('/')
                     val url = when (descriptor.transportKind) {
@@ -174,7 +173,7 @@ class AssistantProviderSettingsViewModel(
                 settingsRepository.saveConfiguration(configuration)
                 settingsRepository.grantConsent(configuration)
                 refresh()
-                _uiState.update { it.copy(message = "Provider settings saved. Model discovery also verified that the provider API key can access its model catalogue.", isError = false) }
+                _uiState.update { it.copy(message = "Provider settings saved. The selected provider and model are ready for assistant requests.", isError = false) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
