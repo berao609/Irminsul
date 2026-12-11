@@ -323,3 +323,78 @@ Use [shadcn/ui](https://ui.shadcn.com/) as an additional design and component-pa
 For substantial redesigns, select relevant shadcn/ui examples when they add value and record the exact component or pattern reviewed. State what is adopted, adapted, or rejected. Review relevant interaction states and responsive behavior, then implement and test the native Compose equivalent.
 
 Do not force a shadcn/ui reference into every screen. Use it when it improves clarity, consistency, usability, or implementation quality.
+
+
+## 15. Native workspace design and component reference ecosystem
+
+**Status:** User-approved reference adoption (2026-12-11).
+
+Irminsul should look and behave like a professional knowledge-work workspace, not like a conventional Android utility app. Adopt the repositories below as a curated design and engineering reference ecosystem. Their visual patterns must be translated into Irminsul's own design language; do not reproduce their default branding or make the app look like a gallery of library components.
+
+### Product visual principle
+
+- **Professional workspace first; mobile-native second.** The information architecture, hierarchy, density, and visual restraint should evoke a polished desktop knowledge workspace, intelligently adapted to phone-sized screens.
+- Material 3 is the native implementation and accessibility foundation, not a mandate to use default-looking Material screens everywhere.
+- Preserve the approved Irminsul visual identity: true-black AMOLED canvas, layered charcoal-green surfaces, restrained mint accent, warm off-white text, purposeful typography, subtle separators, and restrained motion (Section 11).
+- Prefer spacious work areas, strong content hierarchy, compact purposeful controls, precise alignment, and contextual tools. Avoid excessive rounded cards, oversized pill controls, stacked app bars, decorative gradients, heavy shadows, and unnecessary bottom navigation.
+- Use cards only when grouping or hierarchy benefits from them. A workspace may use flat surfaces, split panes, tables, inline metadata, toolbars, and contextual panels instead.
+- On phones, adapt desktop patterns through drawers, responsive side panels, progressive disclosure, and focused full-screen work areas. Do not shrink a desktop interface until it becomes cramped.
+- Maintain consistency across destinations without forcing every destination into an identical layout.
+
+### Curated repositories
+
+These are approved references to evaluate and selectively use. Approval as a reference does not automatically approve adding a runtime dependency.
+
+| Repository | Intended use in Irminsul | Adoption status |
+|---|---|---|
+| [KomoUI](https://github.com/derangga/komoui) | Closest Compose-oriented analogue to shadcn/ui; study reusable component APIs, customization, and interaction patterns. | High-priority evaluation; verify current maintenance, API stability, Compose/Kotlin compatibility, and license before any dependency use. |
+| [Komposto](https://github.com/Trendyol/komposto) | Study production design-system practices, tokens, component documentation, accessibility, RTL support, and screenshot testing. | Design/engineering reference first; selectively evaluate components only if they fit Irminsul's visual system. |
+| [Compose Rich Editor](https://github.com/MohamedRejeb/compose-rich-editor) | Evaluate native rich-text editing, Markdown/HTML interoperability, formatting, selection, and undo/redo for the note editor. | Feature-level technical evaluation; do not adopt as canonical storage until round-trip fidelity and vault compatibility are proven. |
+| [Multiplatform Markdown Renderer](https://github.com/mikepenz/multiplatform-markdown-renderer) | Evaluate native Markdown reading and rendering, including GitHub-flavored Markdown and customizable rendering. | High-priority feature evaluation for the reading surface; keep Markdown files as the canonical source. |
+| [Vico](https://github.com/patrykandpatrick/vico) | Evaluate native Compose charts for real workspace activity, storage, indexing, and project analytics. | Feature-level evaluation; use only where real data supports a meaningful chart. |
+| [Charty](https://github.com/hi-manshu/charty) | Compare chart composition and visualization options, including experimental capabilities. | Secondary research reference; do not select over a more stable option without a concrete requirement. |
+| [Kuiver](https://github.com/justdeko/kuiver) | Study graph layout, hierarchy, node/edge rendering, and graph interaction implementation. | Research reference only for the current 3D graph; do not replace its fixed-origin camera and interaction model with incompatible pan/drag behavior. |
+| [KmpGraphine](https://github.com/KarpiLabs/kmp-graphine) | Study graph and hierarchy visualization, minimaps, path highlighting, layouts, and large-canvas techniques. | Research reference only; validate interaction and performance fit before considering reuse. |
+| [Now in Android](https://github.com/android/nowinandroid) | Continue using as a native Compose reference for architecture, adaptive behavior, navigation, accessibility, and testing. | Existing authoritative implementation reference; not a visual template to copy. |
+
+### Reference use by product area
+
+- **Workspace shell and navigation:** study shadcn/ui and KomoUI for sidebar composition, command/search, menus, dialogs, toolbars, contextual actions, and component states. Retain Irminsul's agreed navigation drawer and contextual side panels.
+- **Design-system implementation:** use KomoUI and Komposto to inform reusable Compose components, tokens, accessibility, and component testing. Keep Irminsul's own semantic tokens and visual identity authoritative.
+- **Markdown reading and editing:** evaluate Multiplatform Markdown Renderer for display and Compose Rich Editor for editing. These solve different problems and must be assessed separately.
+- **Analytics:** compare Vico and Charty against actual analytics requirements. No fabricated metrics, decorative charts, or sample data in production screens.
+- **Knowledge graph and matrix:** use Kuiver and KmpGraphine to study algorithms and rendering techniques only where relevant. Preserve the user-approved volumetric graph, fixed world-space origin, no-pan gesture model, and linear knowledge matrix specification in Sections 12–13.
+
+### Dependency adoption gate
+
+Before adding any repository as an application dependency:
+
+1. Confirm the project is active enough for the required use case and inspect recent releases, issues, and known limitations.
+2. Verify its exact license, transitive dependencies, security posture, and maintenance ownership.
+3. Confirm compatibility with the repository's current Kotlin, Compose, Android Gradle Plugin, and minimum Android versions.
+4. Build a small isolated proof of concept and measure startup cost, binary size, runtime performance, accessibility, and behavior on supported screen sizes.
+5. Test integration with the selected-folder Markdown vault, SAF permissions, encrypted local metadata, and existing architecture where relevant.
+6. Compare the rendered result with Irminsul's approved professional workspace direction. Reject dependencies whose default styling makes the app look generic or overly Android-like unless they can be cleanly themed or wrapped.
+7. Record the decision as **adopt**, **adapt**, or **reference only**, with a concrete reason. Avoid adding a library merely because it is available.
+
+### Data and portability safeguards
+
+- Markdown files remain the canonical note content. Do not silently migrate the vault to a proprietary rich-text document format.
+- Rich-text editing must preserve frontmatter, Markdown syntax, wikilinks and ordinary links, attachments, code blocks, tables, task lists, and unsupported syntax. Unknown content must not be silently discarded.
+- Validate edits by round-trip tests: parse, edit, serialize, reopen, and compare the preserved content and metadata.
+- Rendering and chart libraries must not become sources of truth for vault or workspace data.
+- Graph libraries must not write visual layout coordinates into Markdown notes unless a separately approved feature explicitly requires it.
+- Optional visual libraries must not delay startup, vault access, note opening, or core workspace interactions.
+
+### Visual acceptance
+
+A screen is not accepted merely because it uses Compose or passes compilation. Review the actual rendered UI and ask:
+
+- Does it look like a cohesive professional workspace rather than a default Android app?
+- Is the content the visual focus, with controls available when needed?
+- Are typography, alignment, spacing, density, and surface contrast intentional?
+- Does the phone layout preserve the clarity of the desktop-inspired design without becoming cramped?
+- Are selected, focused, hover/pressed, disabled, loading, empty, error, and destructive states coherent?
+- Does it remain consistent with the AMOLED palette and Graphify-inspired workspace composition?
+
+The goal is a distinctive Irminsul workspace built with native Android technology—not an Android-themed clone of any reference repository.
