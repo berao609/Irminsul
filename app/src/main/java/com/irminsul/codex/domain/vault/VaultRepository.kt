@@ -13,6 +13,14 @@ interface VaultRepository {
     suspend fun listSnapshot(): VaultListing =
         VaultListing(listMarkdownFiles(), listFolders(), listAttachments())
 
+    /** Returns a private, rebuildable snapshot for instant stale-while-refresh startup. */
+    suspend fun readCachedIndex(treeUri: String): VaultCachedIndex? = null
+
+    /** Stores derived metadata only; canonical note contents remain in the selected vault. */
+    suspend fun writeCachedIndex(index: VaultCachedIndex) = Unit
+
+    suspend fun clearCachedIndex(treeUri: String) = Unit
+
     suspend fun readMarkdown(file: VaultFile): VaultNote
 
     /** Reads a note with an explicit byte ceiling when a caller needs a tighter budget. */
@@ -141,3 +149,12 @@ object VaultFileName {
         return if (name.endsWith(".md", ignoreCase = true) || name.endsWith(".markdown", ignoreCase = true)) name else "$name.md"
     }
 }
+
+
+/** Rebuildable, encrypted local cache of a vault listing and its derived link graph. */
+data class VaultCachedIndex(
+    val vaultTreeUri: String,
+    val listing: VaultListing,
+    val graph: VaultGraphIndex,
+    val cachedAtMillis: Long
+)

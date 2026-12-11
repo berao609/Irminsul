@@ -73,6 +73,32 @@ class AgentViewModelTest {
     }
 
     @Test
+    fun agentCanExplicitlyEnableLocalMemoryForToolCalling() = runTest {
+        val repository = FakeAgentRepository()
+        var memoryWasIncluded: Boolean? = null
+        val service = AssistantConversationService { _, includeMemory ->
+            memoryWasIncluded = includeMemory
+            AssistantConversationResult.Success(
+                listOf(AssistantConversationMessage.Assistant("Used the approved local search tool."))
+            )
+        }
+        val viewModel = AgentViewModel(repository, service)
+        advanceUntilIdle()
+        viewModel.createAgent("Research", "Researcher", "Use local evidence when allowed.")
+        advanceUntilIdle()
+
+        viewModel.runAgent(
+            viewModel.uiState.value.agents.single(),
+            "Find my earlier notes.",
+            includeRelevantLocalMemory = true
+        )
+        advanceUntilIdle()
+
+        assertEquals(true, memoryWasIncluded)
+        assertEquals(AgentRunStatus.COMPLETED, viewModel.uiState.value.runs.single().status)
+    }
+
+    @Test
     fun disabledAgentCannotStartRun() = runTest {
         val repository = FakeAgentRepository()
         val viewModel = AgentViewModel(repository, successfulService())

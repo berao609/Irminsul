@@ -56,14 +56,16 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(Unit) {
                     try {
-                        withContext(Dispatchers.IO) {
-                            LegacyAccountDataCleanup(applicationContext).runIfNeeded()
-                        }
+                        // Render the app shell first. The one-time legacy cleanup must
+                        // not gate the first usable frame on every cold process start.
                         appContainer = application as IrminsulApplication
                         providerRepository = AssistantProviderSettingsRepositoryImpl(
                             AssistantProviderSettingsStore(applicationContext),
                             AssistantProviderCredentialStore(applicationContext)
                         )
+                        withContext(Dispatchers.IO) {
+                            LegacyAccountDataCleanup(applicationContext).runIfNeeded()
+                        }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {

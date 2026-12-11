@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import com.irminsul.codex.domain.vault.VaultCachedIndex
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolder
 import com.irminsul.codex.domain.vault.VaultFolderTree
@@ -33,6 +34,7 @@ class AndroidVaultRepository(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : VaultRepository {
     private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+    private val indexCache = AndroidVaultIndexCache(context)
 
     override suspend fun currentVault(): VaultLocation? = withContext(ioDispatcher) {
         val raw = preferences.getString(KEY_TREE_URI, null) ?: return@withContext null
@@ -40,12 +42,41 @@ class AndroidVaultRepository(
         val read = hasPersistedPermission(uri, write = false)
         if (!read) return@withContext VaultLocation(raw, "Selected vault", false, false)
         val write = hasPersistedPermission(uri, write = true)
-        val rootId = DocumentsContract.getTreeDocumentId(uri)
-        val rootUri = DocumentsContract.buildDocumentUriUsingTree(uri, rootId)
-        val name = queryDisplayName(rootUri) ?: "Selected vault"
-        val canCreate = runCatching { queryMetadata(rootUri)?.canCreate == true }.getOrDefault(false)
+        // New installs use the saved label/capability. Existing installs perform
+        // this provider metadata lookup once, then retain it for later launches.
+        val needsMetadataMigration = !preferences.contains(KEY_TREE_DISPLAY_NAME) ||
+            !preferences.contains(KEY_TREE_CAN_CREATE)
+        val rootMetadata = if (needsMetadataMigration) {
+            val rootUri = DocumentsContract.buildDocumentUriUsingTree(
+                uri, DocumentsContract.getTreeDocumentId(uri)
+            )
+            runCatching { queryMetadata(rootUri) }.getOrNull()
+        } else null
+        val name = preferences.getString(KEY_TREE_DISPLAY_NAME, null)
+            ?: rootMetadata?.name
+            ?: "Selected vault"
+        val canCreate = if (preferences.contains(KEY_TREE_CAN_CREATE)) {
+            preferences.getBoolean(KEY_TREE_CAN_CREATE, false)
+        } else {
+            rootMetadata?.canCreate == true
+        }
+        if (needsMetadataMigration && rootMetadata != null) {
+            preferences.edit()
+                .putString(KEY_TREE_DISPLAY_NAME, name)
+                .putBoolean(KEY_TREE_CAN_CREATE, canCreate)
+                .apply()
+        }
         VaultLocation(raw, name, true, write && canCreate)
     }
+
+    override suspend fun readCachedIndex(treeUri: String): VaultCachedIndex? =
+        indexCache.read(treeUri)
+
+    override suspend fun writeCachedIndex(index: VaultCachedIndex) =
+        indexCache.write(index)
+
+    override suspend fun clearCachedIndex(treeUri: String) =
+        indexCache.clear(treeUri)
 
     override suspend fun selectVault(treeUri: String) = withContext(ioDispatcher) {
         val uri = requireTreeUri(treeUri)
@@ -55,14 +86,25 @@ class AndroidVaultRepository(
         val rootUri = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
         val name = queryDisplayName(rootUri)
             ?: throw VaultStorageException("The selected folder is unavailable.")
-        if (!preferences.edit().putString(KEY_TREE_URI, uri.toString()).commit()) {
+        val canCreate = runCatching { queryMetadata(rootUri)?.canCreate == true }.getOrDefault(false)
+        if (!preferences.edit()
+                .putString(KEY_TREE_URI, uri.toString())
+                .putString(KEY_TREE_DISPLAY_NAME, name)
+                .putBoolean(KEY_TREE_CAN_CREATE, canCreate)
+                .commit()) {
             throw VaultStorageException("The selected vault could not be saved.")
         }
         Unit
     }
 
     override suspend fun clearVault() = withContext(ioDispatcher) {
-        preferences.edit().remove(KEY_TREE_URI).commit()
+        val oldTree = preferences.getString(KEY_TREE_URI, null)
+        preferences.edit()
+            .remove(KEY_TREE_URI)
+            .remove(KEY_TREE_DISPLAY_NAME)
+            .remove(KEY_TREE_CAN_CREATE)
+            .commit()
+        if (oldTree != null) indexCache.clear(oldTree)
         Unit
     }
 
@@ -120,6 +162,7 @@ class AndroidVaultRepository(
         content: String
     ): VaultNote = withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
+        indexCache.clear(tree.toString())
         requireSafeDocumentId(file.documentId)
         val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
         val metadata = queryMetadata(documentUri)
@@ -331,7 +374,7 @@ class AndroidVaultRepository(
                 val uri = DocumentsContract.buildDocumentUriUsingTree(tree, child.id)
                 attachments += VaultAttachment(
                     child.id, child.name, path, child.size,
-                    runCatching { resolver.getType(uri) }.getOrNull()?.takeIf { it in ALLOWED_ATTACHMENT_MIME_TYPES } ?: mime,
+                    child.mimeType.takeIf { it in ALLOWED_ATTACHMENT_MIME_TYPES } ?: mime,
                     uri.toString()
                 )
             }
@@ -360,7 +403,7 @@ class AndroidVaultRepository(
                     val flags = if (flagsIndex >= 0 && !cursor.isNull(flagsIndex)) cursor.getInt(flagsIndex) else 0
                     add(
                         Child(
-                            id, name, mime == Document.MIME_TYPE_DIR,
+                            id, name, mime == Document.MIME_TYPE_DIR, mime,
                             if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else null,
                             if (modifiedIndex >= 0 && !cursor.isNull(modifiedIndex)) cursor.getLong(modifiedIndex) else null,
                             flags and Document.FLAG_SUPPORTS_WRITE != 0,
@@ -387,7 +430,7 @@ class AndroidVaultRepository(
             val flagsIndex = cursor.getColumnIndex(Document.COLUMN_FLAGS)
             val flags = if (flagsIndex >= 0 && !cursor.isNull(flagsIndex)) cursor.getInt(flagsIndex) else 0
             Child(
-                id, name, mime == Document.MIME_TYPE_DIR,
+                id, name, mime == Document.MIME_TYPE_DIR, mime,
                 if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else null,
                 if (modifiedIndex >= 0 && !cursor.isNull(modifiedIndex)) cursor.getLong(modifiedIndex) else null,
                 flags and Document.FLAG_SUPPORTS_WRITE != 0,
@@ -456,13 +499,15 @@ class AndroidVaultRepository(
     }
 
     private data class Child(
-        val id: String, val name: String, val directory: Boolean,
+        val id: String, val name: String, val directory: Boolean, val mimeType: String,
         val size: Long?, val modified: Long?, val writable: Boolean, val canCreate: Boolean = false
     )
 
     companion object {
         private const val PREFERENCES = "vault_preferences"
         private const val KEY_TREE_URI = "selected_vault_tree_uri"
+        private const val KEY_TREE_DISPLAY_NAME = "selected_vault_display_name"
+        private const val KEY_TREE_CAN_CREATE = "selected_vault_can_create"
         private const val MAX_DEPTH = 8
         private const val MAX_FILES = 500
         private const val MAX_ATTACHMENTS = 500

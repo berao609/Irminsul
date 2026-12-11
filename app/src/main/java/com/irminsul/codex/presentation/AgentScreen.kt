@@ -43,7 +43,7 @@ fun AgentScreen(viewModel: AgentViewModel, automationViewModel: AutomationViewMo
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)) {
         Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
             Text("Agents", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Text("Create focused assistants with clear roles and operating instructions. Runs use your configured provider and are read-only.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Create focused assistants with clear roles and operating instructions. Agents use the configured provider and can call approved Irminsul tools when you enable local sources for a run.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
@@ -109,10 +109,26 @@ fun AgentScreen(viewModel: AgentViewModel, automationViewModel: AutomationViewMo
         )
     }
     runningAgent?.let { agent ->
-        AgentRunDialog(agent, state.runningAgentId == agent.id, onDismiss = { runningAgent = null }) { prompt ->
-            viewModel.runAgent(agent, prompt)
+        AgentRunDialog(agent, state.runningAgentId == agent.id, onDismiss = { runningAgent = null }) { prompt, includeMemory, includeKnowledge ->
+            viewModel.runAgent(agent, prompt, includeMemory, includeKnowledge)
             runningAgent = null
         }
+    }
+    state.pendingToolConfirmation?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { viewModel.respondToToolConfirmation(false) },
+            title = { Text("Agent tool approval") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                    Text("${pending.toolId} is requesting permission to run.", fontWeight = FontWeight.SemiBold)
+                    Text(pending.summary)
+                    Text("The agent will continue only after you approve or deny this exact request.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { TextButton(onClick = { viewModel.respondToToolConfirmation(true) }) { Text("Approve") } },
+            dismissButton = { TextButton(onClick = { viewModel.respondToToolConfirmation(false) }) { Text("Deny") } }
+        )
     }
 }
 
@@ -197,20 +213,36 @@ private fun AgentRunDialog(
     agent: AgentProfile,
     running: Boolean,
     onDismiss: () -> Unit,
-    onRun: (String) -> Unit
+    onRun: (String, Boolean, Boolean) -> Unit
 ) {
     var prompt by rememberSaveable(agent.id) { mutableStateOf("") }
+    var includeMemory by rememberSaveable(agent.id) { mutableStateOf(false) }
+    var includeKnowledge by rememberSaveable(agent.id) { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Run ${agent.name}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
-                Text("This run sends your task and the agent instructions to the configured AI provider. Local memory is not attached. No app actions or external tools are enabled.")
+                Text("This run sends your task and the agent instructions to the configured AI provider. Local sources stay off unless you enable them. The agent can then call the corresponding read-only search tools.")
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(checked = includeMemory, onCheckedChange = { includeMemory = it }, enabled = !running)
+                    Column(Modifier.weight(1f)) {
+                        Text("Allow local memory search", style = MaterialTheme.typography.labelLarge)
+                        Text("Shares matching encrypted memories with the provider for this run.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(checked = includeKnowledge, onCheckedChange = { includeKnowledge = it }, enabled = !running)
+                    Column(Modifier.weight(1f)) {
+                        Text("Allow knowledge graph search", style = MaterialTheme.typography.labelLarge)
+                        Text("Shares matching entities and relationships with provenance for this run.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 OutlinedTextField(prompt, { prompt = it.take(AgentRun.MAX_PROMPT_CHARS) }, label = { Text("Task") }, minLines = 3)
             }
         },
         confirmButton = {
-            TextButton(onClick = { onRun(prompt) }, enabled = !running && prompt.isNotBlank()) { Text("Run") }
+            TextButton(onClick = { onRun(prompt, includeMemory, includeKnowledge) }, enabled = !running && prompt.isNotBlank()) { Text("Run") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

@@ -95,19 +95,17 @@ Use reference repositories for ideas and implementation patterns. Before copying
 
 The Home dashboard contains two complementary views of the selected Markdown vault's real link structure.
 
-- **Graph view:** render the knowledge graph as one shared, rotating 3D particle network. Individual notes are small, simple dots within that network. They are not miniature spheres, particle clusters, or independently rotating objects.
-- The graph's nodes and real Markdown-link edges share one global 3D rotation and perspective transform. The relative positions of nodes and edges remain fixed within the graph; they must not orbit or drift independently.
-- Place one solid-looking but translucent sphere at the centre of the shared graph. It is the common core that gives the network a physical reference, like a planet beneath rings or the core of a Dyson-sphere structure. Keep it softly lit, glass-like, and visible behind the nodes and links.
-- Make individual notes very small dots and keep connection lines thin and restrained. Use subtle depth shading to preserve legibility.
-- Do not draw a separate spherical shell, constellation filaments, or radial orb around each note. The central sphere belongs to the graph as a whole, never to an individual node.
+- **Graph view:** render notes as small interactive satellites distributed through a volumetric 3D space. Do not constrain them to a ring, ellipse, or flat orbital plane.
+- Use a deterministic 3D distribution so nodes occupy all directions around the shared origin, including front/back depth. Apply perspective and restrained continuous 3D motion to communicate spatial depth.
+- Keep one central sphere at the world-space origin of the graph. It is the spatial anchor of the network, not a screen overlay. It must remain at the centre of the 3D coordinate system as the scene is rendered.
+- Do not translate or pan the graph. A one-finger drag on empty canvas orbits the camera around the fixed world-space origin, changing yaw and pitch without moving the central sphere. Horizontal and vertical drags must both move the scene in the direction of the finger; do not invert vertical drag. Two-finger pinch changes zoom only; ignore pinch-centroid movement so it never pans or orbits. A stationary tap on an individual note node opens its Markdown note.
+- Keep touch hit areas large enough for reliable node selection even when the visible dots are small.
 - Draw an edge only for each uniquely resolved Markdown link. Unresolved and ambiguous links must not appear as confirmed edges.
-- **Matrix view:** show a directed adjacency matrix. Rows are source notes, columns are target notes, and a filled cell means the source note links to the target note.
 - Both views are derived, read-only projections. They must not write graph data or coordinates into Markdown files.
-- Tapping a graph dot or matrix row opens the corresponding note. Keep the graph and matrix within the normal Home dashboard layout and preserve the existing app navigation.
-- Bound matrix dimensions and keep horizontal/vertical scrolling usable on phone-sized screens. The graph must retain readable labels, pan, and zoom.
-- Compute expensive layout work away from the UI thread. Do not recompute graph layout every frame. Animate only the shared graph transform, not individual note nodes.
+- Compute expensive layout work away from the UI thread. Do not recompute graph layout every frame. Animate only the shared 3D scene transform and connection packets, not expensive per-node physics.
+- Keep the graph within the normal Home dashboard layout and preserve existing app navigation.
 
-**Correction to the earlier particle-orb implementation:** the user's supplied video `77011.mp4` is a reference for the graph as a whole. The earlier implementation incorrectly applied the 3D particle sphere to every note node. That per-node orb treatment is rejected and must not be reintroduced. The correct visual is one rotating graph containing simple note dots and their real connections, arranged around one shared translucent spherical core.
+
 
 ## 9. Home dashboard — professional finance / fintech visual direction
 
@@ -205,10 +203,11 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 - Use layered charcoal-green surfaces for cards and panels. Keep elevation visible through small tonal steps, not heavy shadows or bright borders.
 - Use soft mint as the primary accent for active controls, focus, graph nodes, and important actions. Use muted sage and cool blue only for secondary information.
 - Use warm off-white for primary text and muted sage-grey for secondary text. Keep normal text contrast at or above 4.5:1 and secondary text at or above 3:1.
-- Keep the central reactor sphere fixed at the exact centre and smaller than the orbital network. Place interactive note satellites around its perimeter on one shared orbital path.
-- Keep orbit guides and relationship links thin. Animate a restrained mint data packet and short trail along each real Markdown link so connections visibly transfer from one satellite to another.
-- Preserve a shared network rotation, but never independently move the central sphere or invent graph edges.
-- Avoid large white surfaces, bright gradients, neon overload, and glow effects that compete with content.
+- Keep the central reactor sphere at the world-space origin of the 3D graph. It must not be independently dragged, animated away from the origin, or pinned as a separate screen overlay.
+- Distribute interactive note satellites throughout the surrounding 3D volume in every direction, not on a ring or single orbital perimeter. Use depth and perspective to make the spatial arrangement legible.
+- Do not allow gestures to translate or pan the graph. One-finger drag orbits the camera around the fixed world-space origin. Two-finger pinch zooms around that origin without changing the camera angle. Note nodes remain individually selectable.
+- Keep relationship links visually absent at rest. Show only moving, fine mint data streaks along real Markdown connections, with small packets and no glow.
+- Avoid large white surfaces, bright gradients, neon overload, and decorative glow effects that compete with content. The graph's central sun is an intentional, restrained glow focal point.
 - Use semantic Material 3 color roles across all screens. Do not add page-specific hardcoded colors where a theme role exists.
 - System status and navigation bars must use light icons over the dark app surface. Dialogs, navigation drawers, text fields, selection states, and loading/error surfaces must follow the same palette.
 
@@ -238,40 +237,58 @@ Use an OLED-first dark interface across Home, Assistant, Library/Vault, Memory, 
 - Do not reintroduce an automatic light/dark switch. The app uses the approved AMOLED dark appearance as its default visual system.
 
 
-## 12. Orbital satellite knowledge graph
+## 12. Volumetric 3D knowledge graph
 
-**Status:** User-directed implementation specification (2026-12-10). This section refines the graph treatment in Section 11.
+**Status:** User-directed implementation specification (2026-12-10). This section supersedes the ring-orbit and graph-viewport gesture rules in earlier sections.
 
-### Visual metaphor
+### Spatial composition
 
-Treat the graph as a compact sci-fi orbital communications system:
+- Treat the graph as a sci-fi volumetric network, not a flat orbital diagram.
+- Distribute note nodes throughout a 3D volume around the central origin. Nodes must occupy different directions and depths; do not arrange them on a circular ring, ellipse, or single plane.
+- Use a deterministic, evenly distributed 3D point layout as the starting arrangement. Apply perspective projection and slow shared 3D motion so the cloud reads as a volume.
+- The central sphere is the origin of the 3D coordinate system. Keep it anchored in world space at (0, 0, 0), with satellites distributed around it.
+- The core must not be an independently movable object or a screen-fixed overlay. Its centre is the projected origin of the graph's 3D space.
+- Render rear nodes and their moving traffic before the central sphere, then render foreground nodes and traffic above it. The sphere must visibly occlude objects behind it when their projected positions overlap.
+- Give the central sphere a warm, layered solar glow with a luminous surface. Keep the glow local to the core; do not add halos to nodes or packets.
+- Do not translate or pan the graph. One-finger drag orbits the camera around the fixed world-space origin; two-finger pinch zooms without changing the camera angle.
+- Only note nodes are interactive. Tapping a node opens the corresponding Markdown note. Keep a finger-friendly invisible hit area around each visible dot.
+- Preserve the matrix view as an alternate read-only way to inspect real link relationships.
 
-- The central sphere is a stationary reactor/core. It stays anchored at the exact visual centre and does not orbit, drift, pulse position, or respond to drag independently.
-- Markdown notes are small, individually interactive satellites. Distribute them around one elliptical perimeter, with enough spacing to tap each node.
-- Keep the core visibly smaller than the satellite orbit. It is an anchor, not the main object.
-- Rotate the satellite network as one coherent system. Do not use independent node wandering, force-directed drift, or separate miniature spheres.
-- Draw only resolved Markdown links. A connection line represents an actual relationship in the vault.
+### Animated connections
 
-### Animated data transfer
+- Draw no persistent base line or inactive connection shadow. A link is visible only while its packet and short trail are moving.
+- Animate narrow streaks in the actual source-to-target direction of each uniquely resolved Markdown link.
+- Keep approximately 50% of all uniquely resolved directed Markdown links active at the same time. Use the integer floor for odd link counts, with one packet when exactly one valid link exists. Scale concurrency with the available link count; do not use a fixed packet cap.
+- Keep packets and trails small and thin. Remove node halos, packet glow, and decorative connection highlights.
+- Cycle through the real resolved links in a deterministic sequence. Do not fire packets randomly or imply bidirectional transfer unless the underlying Markdown links are bidirectional.
 
-- Keep a faint static link to show that a relationship exists.
-- Animate a small luminous packet from the source satellite toward the target satellite along that link.
-- Give the packet a short fading trail. Offset packet timing per connection so all links do not flash in sync.
-- Use mint/near-white for the packet and a restrained glow. The packet must be visible on AMOLED black without turning the whole graph into a neon web.
-- Make direction clear: source to target. Do not imply bidirectional transfer unless the underlying links are bidirectional.
-- Keep animation smooth and lightweight. Avoid expensive per-node physics and avoid delaying vault reading or note opening.
+### Performance and accessibility
 
-### Interaction
-
-- Tapping a satellite opens its corresponding Markdown note.
-- Keep pinch zoom and pan for the graph workspace. These gestures move the graph viewport, not the core independently.
-- Maintain reliable touch hit areas even when the satellite dots remain visually small.
-- Preserve the existing matrix view as an alternate way to inspect actual link relationships.
+- Use a deterministic spatial layout and avoid per-frame graph reconstruction or force-directed physics. Support one-finger camera orbit and two-finger pinch zoom while keeping the 3D origin centred; do not add translation or panning.
+- Keep continuous motion lightweight. Node hit testing must use the same current 3D projection as rendering.
+- Maintain readable labels and reliable node touch targets across different graph sizes.
+- Do not allow graph animation to delay vault reading, note opening, or app startup.
+- Restore the encrypted local vault listing and derived graph cache immediately, then refresh SAF metadata in the background. Keep the last cached graph visible during refresh and clearly distinguish it from a completed live refresh.
+- Reuse the graph only when provider document IDs, paths, names, sizes, and modification times still match. If the provider omits reliable change metadata, rebuild rather than assume freshness.
+- Keep note content and edits canonical in the selected vault. Opening and saving a note must always validate the live source revision; cached graph metadata is never an edit source.
+- Avoid per-attachment metadata round trips when the SAF child cursor already supplies the MIME type.
+- Measure cache restore, provider traversal, note reads, graph resolution, and cache writes. The opt-in `IrminsulStartup` verbose log tag must contain durations and counts only, never note paths or contents. Enable it with `adb shell setprop log.tag.IrminsulStartup VERBOSE` and read it with `adb logcat -s IrminsulStartup:V`.
 
 ### Reference material
 
-- [CGI Hologram: Orbit Visualisation](https://www.cgi.com/sites/default/files/2021-11/cgi-hologram-orbital-visualisation-brochure.pdf) — orbital satellite paths and 3D system visualization.
-- [Contact Plan Designer](https://contact-plan-designer.space/) — communication links that illuminate and sweep from transmitter to receiver.
+- [CGI Hologram: Orbit Visualisation](https://www.cgi.com/sites/default/files/2021-11/cgi-hologram-orbital-visualisation-brochure.pdf) — 3D orbital and satellite visualization as a spatial reference, not a requirement to arrange nodes on rings.
+- [Contact Plan Designer](https://contact-plan-designer.space/) — directional communication links and animated transfer cues.
 - [SCENESCAPES](https://uispace.org/index.html) — cinematic sci-fi interface mood and restrained reactor-console visual language.
 
-Use these references to clarify the orbital and data-transfer metaphor. Do not copy their layouts literally or introduce decorative telemetry that does not come from Irminsul data.
+Use these references to clarify the volumetric network and data-transfer metaphor. Do not copy their layouts literally or introduce decorative telemetry that does not come from Irminsul data.
+
+## 13. Linear knowledge matrix and neural-flow animation
+
+**Status:** User-directed visual update (2026-12-10).
+
+- Replace the square adjacency-cell grid with a left-to-right, column-based network view inspired by neural-network and AI-engineering visualizations.
+- Arrange source notes in the input column, then connected notes in successive processing columns, ending at output notes. Keep the arrangement based on real, uniquely resolved Markdown links. Disconnected or cyclic components must still appear; do not drop notes to make the diagram look cleaner.
+- Draw actual directed note links between their source and target nodes. Keep inactive links subdued and make the active data packet clearly travel from one column to the next.
+- Animate a forward pass from input toward output, then animate a return pass from output toward input with a backpropagation-style motion. The return pass is a visual effect only: it does not create reverse Markdown links, change note data, or claim that Irminsul is training a neural network.
+- Keep nodes selectable to open their Markdown notes. Support horizontal and vertical scrolling when the workspace exceeds the available phone viewport.
+- Use the app's AMOLED and mint visual system. Keep the diagram legible, restrained, and performant. Do not fabricate weights, activations, training metrics, or model computations.

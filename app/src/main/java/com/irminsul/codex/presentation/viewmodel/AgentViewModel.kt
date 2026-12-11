@@ -10,7 +10,11 @@ import com.irminsul.codex.domain.agent.AgentRunStatus
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.AssistantConversationService
+import com.irminsul.codex.domain.assistant.AssistantToolCall
+import com.irminsul.codex.domain.assistant.AssistantToolConfirmation
+import com.irminsul.codex.domain.assistant.AssistantToolDispatchResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,13 +29,20 @@ data class AgentUiState(
     val isSaving: Boolean = false,
     val runningAgentId: String? = null,
     val error: String? = null,
-    val message: String? = null
+    val message: String? = null,
+    val pendingToolConfirmation: AssistantToolConfirmationPrompt? = null
 )
 
 class AgentViewModel(
     private val repository: AgentRepository,
     private val conversationService: AssistantConversationService
 ) : ViewModel() {
+    private data class PendingToolConfirmation(
+        val call: AssistantToolCall,
+        val result: CompletableDeferred<AssistantToolConfirmation>
+    )
+
+    private var pendingToolConfirmation: PendingToolConfirmation? = null
     private val _uiState = MutableStateFlow(AgentUiState(isLoading = true))
     val uiState: StateFlow<AgentUiState> = _uiState.asStateFlow()
 
@@ -105,7 +116,12 @@ class AgentViewModel(
         }
     }
 
-    fun runAgent(agent: AgentProfile, prompt: String) {
+    fun runAgent(
+        agent: AgentProfile,
+        prompt: String,
+        includeRelevantLocalMemory: Boolean = false,
+        includeRelevantKnowledge: Boolean = false
+    ) {
         val cleanPrompt = prompt.trim()
         if (!agent.enabled || cleanPrompt.isBlank() || cleanPrompt.length > AgentRun.MAX_PROMPT_CHARS ||
             _uiState.value.runningAgentId != null || !beginSaving()) return
@@ -130,9 +146,11 @@ class AgentViewModel(
                     User task:
                     $cleanPrompt
                 """.trimIndent()
-                val result = conversationService.send(
+                val result = conversationService.sendWithConfirmation(
                     listOf(AssistantConversationMessage.User(request)),
-                    includeRelevantLocalMemory = false
+                    includeRelevantLocalMemory = includeRelevantLocalMemory,
+                    includeRelevantKnowledge = includeRelevantKnowledge,
+                    confirmationProvider = ::awaitToolConfirmation
                 )
                 val finishedAt = System.currentTimeMillis()
                 val terminal = when (result) {
@@ -171,10 +189,48 @@ class AgentViewModel(
                 } catch (_: Exception) { }
                 _uiState.update { it.copy(error = "Agent run could not be completed or saved.") }
             } finally {
-                _uiState.update { it.copy(runningAgentId = null, isSaving = false) }
+                pendingToolConfirmation?.result?.cancel()
+                pendingToolConfirmation = null
+                _uiState.update { it.copy(runningAgentId = null, isSaving = false, pendingToolConfirmation = null) }
                 refresh()
             }
         }
+    }
+
+    private suspend fun awaitToolConfirmation(
+        call: AssistantToolCall,
+        preview: AssistantToolDispatchResult
+    ): AssistantToolConfirmation {
+        val summary = preview.confirmationSummary?.takeIf(String::isNotBlank)
+            ?: return AssistantToolConfirmation.NotProvided
+        val deferred = CompletableDeferred<AssistantToolConfirmation>()
+        val pending = PendingToolConfirmation(call, deferred)
+        pendingToolConfirmation = pending
+        _uiState.update {
+            it.copy(pendingToolConfirmation = AssistantToolConfirmationPrompt(
+                toolId = call.toolId,
+                summary = summary
+            ))
+        }
+        return try {
+            deferred.await()
+        } finally {
+            if (pendingToolConfirmation === pending) {
+                pendingToolConfirmation = null
+                _uiState.update { it.copy(pendingToolConfirmation = null) }
+            }
+        }
+    }
+
+    /** Approval is bound to the exact call and arguments shown in the confirmation dialog. */
+    fun respondToToolConfirmation(approved: Boolean) {
+        val pending = pendingToolConfirmation ?: return
+        val confirmation = if (approved) {
+            AssistantToolConfirmation.Approved(pending.call.callId, pending.call.arguments)
+        } else {
+            AssistantToolConfirmation.Denied(pending.call.callId, pending.call.arguments)
+        }
+        pending.result.complete(confirmation)
     }
 
     private suspend fun reload() {
