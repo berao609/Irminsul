@@ -117,7 +117,7 @@ The roadmap supplements this specification. It does not claim that proposed eval
 - The shared capability catalog includes confirmed local operations for candidate memory capture, AI-inferred knowledge entity proposals, project/task workflows, and Markdown note read/create/update in the selected writable vault.
 - Repository-backed tools use coroutine execution; mutations require approval bound to the exact tool call and arguments. Task status updates require a last-seen update timestamp to avoid overwriting a newer task revision.
 - AI-created memory and knowledge entities retain `AI_INFERENCE` provenance. Captured memories remain `CANDIDATE` until the user reviews them. These tools do not silently convert model output into confirmed facts.
-- Capability availability follows dependency wiring: a tool is not advertised when its required local repository is unavailable. Vault note creation also checks the current provider's availability and write access immediately before writing.
+- Capability availability follows dependency wiring: a tool is not advertised when its required local repository is unavailable. Vault note creation and update recheck the current provider's availability, write access, and source revision immediately before writing.
 - Conversation titles and message bodies are encrypted with a dedicated Android Keystore AES-GCM key and persisted in Room.
 - Database version 2 adds conversation and message tables through a non-destructive migration that preserves the existing memory tables.
 - Conversation deletion cascades only to its messages.
@@ -138,7 +138,7 @@ The roadmap supplements this specification. It does not claim that proposed eval
 - SQLite FTS5 for local full-text search.
 - WorkManager for bounded synchronization and background work.
 - Android speech APIs for initial speech input/output.
-- The implemented native Compose volumetric graph renderer with anchored core, camera orbit, cumulative pinch zoom, and node-only selection.
+- Further graph-renderer changes should follow physical-device validation of the current anchored-core, camera-orbit, cumulative-pinch-zoom, node-only interaction model.
 
 Do not add a dependency or replace an existing component without a measured benefit and compatibility review.
 
