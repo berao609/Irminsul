@@ -33,6 +33,7 @@ data class AssistantProviderSettingsUiState(
     val isSaving: Boolean = false,
     val isLoadingModels: Boolean = false,
     val isTestingConnection: Boolean = false,
+    val connectionTestResponse: String = "",
     val showAdvancedEndpoint: Boolean = false,
     val message: String? = null,
     val isError: Boolean = false
@@ -111,13 +112,17 @@ class AssistantProviderSettingsViewModel(
 
     fun testConnection() {
         val current = _uiState.value
+        if (current.isTestingConnection) return
         val descriptor = AssistantProviderRegistry.get(current.providerId)
         if (descriptor == null || current.model.isBlank() || !current.hasApiKey || !current.consentGranted) {
             _uiState.update { it.copy(message = "Save a provider, model, API key, and consent before testing the connection.", isError = true) }
             return
         }
-        _uiState.update { it.copy(isTestingConnection = true, message = null, isError = false) }
+        _uiState.update {
+            it.copy(isTestingConnection = true, connectionTestResponse = "", message = null, isError = false)
+        }
         viewModelScope.launch {
+            val streamedText = StringBuilder()
             try {
                 val saved = settingsRepository.loadConfiguration()
                     ?: error("Save provider settings before testing the connection.")
@@ -141,7 +146,7 @@ class AssistantProviderSettingsViewModel(
                 }
                 val transport = requireNotNull(transportFactory) { "Provider connection testing is unavailable in this configuration." }
                     .create(descriptor, settingsRepository, credentialRepository, authorizer)
-                when (val result = transport.send(
+                when (val result = transport.sendStreaming(
                     AssistantTransportRequest(
                         messages = listOf(AssistantConversationMessage.User(
                             "Reply with a brief confirmation that the Irminsul provider connection works."
@@ -151,16 +156,26 @@ class AssistantProviderSettingsViewModel(
                         maxToolCalls = 0,
                         maxCompletionTokens = CONNECTION_TEST_MAX_TOKENS
                     )
-                )) {
+                ) { delta ->
+                    if (delta.isNotEmpty()) {
+                        streamedText.append(delta)
+                        val preview = streamedText.toString().takeLast(MAX_CONNECTION_TEST_PREVIEW_CHARS)
+                        _uiState.update { it.copy(connectionTestResponse = preview) }
+                    }
+                }) {
                     is AssistantTransportResult.Success -> {
                         val response = result.response.assistantMessage
                         check(response.text.isNotBlank() && response.toolCalls.isEmpty()) {
                             "The model did not return a normal text response. Check model compatibility."
                         }
+                        check(streamedText.isNotEmpty() && streamedText.toString() == response.text) {
+                            "The provider did not complete a valid streaming text response. Check streaming support for this model."
+                        }
                         _uiState.update {
                             it.copy(
                                 isTestingConnection = false,
-                                message = "Connection successful. ${descriptor.displayName} returned a response from ${current.model}.",
+                                connectionTestResponse = response.text.takeLast(MAX_CONNECTION_TEST_PREVIEW_CHARS),
+                                message = "Connection successful. ${descriptor.displayName} streamed a response from ${current.model}.",
                                 isError = false
                             )
                         }
@@ -168,6 +183,7 @@ class AssistantProviderSettingsViewModel(
                     is AssistantTransportResult.Failure -> error(result.failure.message)
                 }
             } catch (cancelled: CancellationException) {
+                _uiState.update { it.copy(isTestingConnection = false) }
                 throw cancelled
             } catch (failure: Exception) {
                 _uiState.update {
@@ -283,7 +299,10 @@ class AssistantProviderSettingsViewModel(
         }
     }
 
-    companion object { private const val CONNECTION_TEST_MAX_TOKENS = 32 }
+    companion object {
+        private const val CONNECTION_TEST_MAX_TOKENS = 32
+        private const val MAX_CONNECTION_TEST_PREVIEW_CHARS = 4_096
+    }
 
     class Factory(
         private val settingsRepository: AssistantProviderSettingsRepository,
