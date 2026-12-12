@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.backdropBlur
-import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
@@ -330,7 +328,6 @@ private fun LibraryScreen(
 @Composable
 private fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape): Modifier =
     this
-        .backdropBlur(18.dp, BlurredEdgeTreatment(shape))
         .border(
             width = 1.dp,
             brush = Brush.linearGradient(
@@ -349,6 +346,7 @@ private fun ScrollReactiveNavigationDock(
     selectedDestination: IrminsulDestination,
     onSelect: (IrminsulDestination) -> Unit
 ) {
+    val dockColor = Color(0xB8171B25)
     val inactiveColor = Color(0xFFE4D7CE)
     val activeColor = Color(0xFF3F2B22)
     val activeFill = Color(0xFFC99A7A)
