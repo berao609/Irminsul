@@ -46,6 +46,8 @@ import com.irminsul.codex.domain.assistant.StoredAssistantConversation
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
 import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
 import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
+import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsUiState
+import kotlinx.coroutines.flow.MutableStateFlow
 
 @Composable
 fun AssistantScreen(
@@ -55,8 +57,9 @@ fun AssistantScreen(
     onOpenProviderSettings: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val providerState by providerViewModel?.uiState?.collectAsStateWithLifecycle()
-        ?: remember { mutableStateOf(null) }
+    val providerStateFlow = providerViewModel?.uiState
+        ?: remember { MutableStateFlow<AssistantProviderSettingsUiState?>(null) }
+    val providerState by providerStateFlow.collectAsStateWithLifecycle()
     val providerDescriptor = providerState?.let { AssistantProviderRegistry.get(it.providerId) }
     val providerReady = providerState?.let {
         it.hasApiKey && it.consentGranted && it.model.isNotBlank()
