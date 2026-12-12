@@ -72,19 +72,30 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
     suspend fun read(treeUri: String, file: VaultFile): VaultNote? = withContext(Dispatchers.IO) {
         synchronized(LOCK) {
             val atomic = atomicFile(treeUri, file.documentId)
+            val stored = try {
+                atomic.openRead().use { it.readBytes() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                runCatching { atomic.delete() }
+                return@synchronized null
+            }
+            if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > MAX_NOTE_BYTES + MAX_METADATA_BYTES + IV_BYTES + TAG_BYTES) {
+                atomic.delete()
+                return@synchronized null
+            }
+
+            // Key retrieval and cipher initialization stay outside the corruption cleanup
+            // handler. Keystore access failure is not evidence that the ciphertext is corrupt.
+            val key = getExistingKey()
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                key,
+                GCMParameterSpec(TAG_BITS, stored.copyOfRange(0, IV_BYTES))
+            )
+            cipher.updateAAD(associatedData(treeUri, file.documentId))
             try {
-                val stored = atomic.openRead().use { it.readBytes() }
-                if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > MAX_NOTE_BYTES + MAX_METADATA_BYTES + IV_BYTES + TAG_BYTES) {
-                    atomic.delete()
-                    return@synchronized null
-                }
-                val cipher = Cipher.getInstance(TRANSFORMATION)
-                cipher.init(
-                    Cipher.DECRYPT_MODE,
-                    getExistingKey(),
-                    GCMParameterSpec(TAG_BITS, stored.copyOfRange(0, IV_BYTES))
-                )
-                cipher.updateAAD(associatedData(treeUri, file.documentId))
                 val json = JSONObject(String(
                     cipher.doFinal(stored.copyOfRange(IV_BYTES, stored.size)),
                     StandardCharsets.UTF_8

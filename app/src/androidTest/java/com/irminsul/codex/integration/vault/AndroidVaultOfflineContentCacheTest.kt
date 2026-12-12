@@ -15,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -59,6 +60,19 @@ class AndroidVaultOfflineContentCacheTest {
         cache.write(treeUri, note())
 
         assertNull(cache.read("content://another-provider/tree/vault", file))
+    }
+
+    @Test
+    fun unavailableKeystoreKeyDoesNotDeleteEncryptedOfflineCopy() = runBlocking {
+        cache.write(treeUri, note())
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        store.deleteEntry("irminsul_vault_offline_content_aes_gcm_v1")
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { cache.read(treeUri, file) }
+        }
+        assertEquals(true, cache.has(treeUri, file))
+        assertTrue(offlineFile().isFile)
     }
 
     @Test
