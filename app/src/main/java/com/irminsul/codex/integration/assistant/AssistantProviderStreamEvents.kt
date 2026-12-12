@@ -3,6 +3,8 @@ package com.irminsul.codex.integration.assistant
 import org.json.JSONException
 import org.json.JSONObject
 
+internal class AssistantMalformedStreamException(cause: Throwable) : Exception("Malformed provider stream.", cause)
+
 /** A fully assembled provider tool proposal. Arguments are still untrusted until validated. */
 internal data class AssistantStreamToolCall(
     val id: String,
@@ -146,9 +148,9 @@ internal class AnthropicStreamAccumulator {
         if (!completed) throw IllegalStateException("The provider stream did not complete.")
         if (blocks.size > 8) throw JSONException("Too many tool calls.")
         return blocks.values.map { block ->
-            if (block.input.isEmpty()) throw JSONException("Incomplete tool-call payload.")
-            JSONObject(block.input.toString())
-            AssistantStreamToolCall(block.id, block.name, block.input.toString())
+            val arguments = block.input.toString().ifEmpty { "{}" }
+            JSONObject(arguments)
+            AssistantStreamToolCall(block.id, block.name, arguments)
         }
     }
 

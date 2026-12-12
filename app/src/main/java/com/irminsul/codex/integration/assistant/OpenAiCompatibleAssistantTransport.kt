@@ -144,6 +144,8 @@ class OpenAiCompatibleAssistantTransport(
             if (onTextDelta == null) execute(httpRequest) else executeStreaming(httpRequest, request.tools, onTextDelta)
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: AssistantMalformedStreamException) {
+            return failure(AssistantTransportFailureKind.MALFORMED_RESPONSE, "The AI provider returned an invalid stream.")
         } catch (_: SocketTimeoutException) {
             return failure(AssistantTransportFailureKind.TIMEOUT, "The AI provider request timed out.")
         } catch (_: IOException) {
@@ -246,8 +248,10 @@ class OpenAiCompatibleAssistantTransport(
                             Result.success(HttpResult(it.code, "", finalResult))
                         }
                     }
-                } catch (error: Exception) {
+                } catch (error: IOException) {
                     Result.failure(error)
+                } catch (error: Exception) {
+                    Result.failure(AssistantMalformedStreamException(error))
                 }
                 if (continuation.isActive) continuation.resume(result)
             }

@@ -78,7 +78,7 @@ class AssistantProviderStreamEventsTest {
             "content_block_start"
         ))
         incomplete.accept(event("{}", "message_stop"))
-        assertThrows(JSONException::class.java) { incomplete.finish() }
+        assertEquals("{}", incomplete.finish().single().argumentsJson)
 
         val failed = AnthropicStreamAccumulator()
         assertThrows(JSONException::class.java) { failed.accept(event("""{"error":{"type":"overloaded"}}""", "error")) }

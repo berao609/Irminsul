@@ -83,6 +83,7 @@ class AnthropicAssistantTransport(
             .post(payload.toString().toByteArray(StandardCharsets.UTF_8).toRequestBody(JSON_MEDIA_TYPE)).build()
         val response = try { if (onTextDelta == null) execute(httpRequest) else executeStreaming(httpRequest, request.tools, onTextDelta) }
         catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: AssistantMalformedStreamException) { return failure(AssistantTransportFailureKind.MALFORMED_RESPONSE, "The AI provider returned an invalid stream.") }
         catch (_: SocketTimeoutException) { return failure(AssistantTransportFailureKind.TIMEOUT, "The AI provider request timed out.") }
         catch (_: IOException) { return failure(AssistantTransportFailureKind.NETWORK, "The AI provider could not be reached.") }
         catch (_: Exception) { return failure(AssistantTransportFailureKind.NETWORK, "The AI provider request failed.") }
@@ -177,8 +178,10 @@ class AnthropicAssistantTransport(
                             Result.success(HttpResult(it.code, "", finalResult))
                         }
                     }
-                } catch (error: Exception) {
+                } catch (error: IOException) {
                     Result.failure(error)
+                } catch (error: Exception) {
+                    Result.failure(AssistantMalformedStreamException(error))
                 }
                 if (continuation.isActive) continuation.resume(result)
             }
