@@ -114,10 +114,15 @@ class OpenAiCompatibleAssistantTransportTest {
         server.enqueue(MockResponse()
             .setHeader("Content-Type", "text/event-stream")
             .setBody(
-                "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-1\",\"function\":{\"name\":\"tool_0\",\"arguments\":\"{\\\\\"item_id\\\\\":\"}}]}}]}\n\n" +
-                    "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\\\"42\\\\\"}\"}}]}}]}\n\n" +
-                    "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n" +
-                    "data: [DONE]\n\n"
+                """data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call-1","function":{"name":"tool_0","arguments":"{\"item_id\":"}}]}}]}
+
+data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"42\"}"}}]}}]}
+
+data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}
+
+data: [DONE]
+
+"""
             ))
         val result = transport.sendStreaming(request(), {})
         assertTrue(result is AssistantTransportResult.Success)

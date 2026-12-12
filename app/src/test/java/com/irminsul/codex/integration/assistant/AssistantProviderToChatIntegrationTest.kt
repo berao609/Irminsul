@@ -91,9 +91,17 @@ class AssistantProviderToChatIntegrationTest {
     @Test
     fun providerResponseTravelsThroughHttpConversationServiceIntoChatUiState() = runBlocking {
         server.enqueue(
-            MockResponse().setBody(
-                """{"choices":[{"message":{"role":"assistant","content":"The mock provider connection works."},"finish_reason":"stop"}]}"""
-            )
+            MockResponse()
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(
+                    """data: {"choices":[{"delta":{"content":"The mock provider "}}]}
+
+data: {"choices":[{"delta":{"content":"connection works."},"finish_reason":"stop"}]}
+
+data: [DONE]
+
+"""
+                )
         )
 
         viewModel.updateDraft("Please verify the AI connection.")

@@ -84,14 +84,22 @@ class AnthropicAssistantTransportTest {
         server.enqueue(MockResponse()
             .setHeader("Content-Type", "text/event-stream")
             .setBody(
-                "event: content_block_start\n" +
-                    "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu-1\",\"name\":\"tool_0\",\"input\":{}}}\n\n" +
-                    "event: content_block_delta\n" +
-                    "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\\\"item_id\\\\\":\\\\\"42\\\\\"}\"}}\n\n" +
-                    "event: message_delta\n" +
-                    "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"}}\n\n" +
-                    "event: message_stop\n" +
-                    "data: {\"type\":\"message_stop\"}\n\n"
+                """event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu-1","name":"tool_0","input":{}}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"item_id\":"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"\"42\"}"}}
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
+
+event: message_stop
+data: {"type":"message_stop"}
+
+"""
             ))
         val result = transport.sendStreaming(request(), {})
         assertTrue(result is AssistantTransportResult.Success)
