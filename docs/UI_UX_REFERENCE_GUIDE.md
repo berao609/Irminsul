@@ -539,3 +539,39 @@ Implement related work in coherent batches rather than one tiny transition per c
 - Rendered behavior is inspected on a phone-sized Android device. CI alone does not establish visual or interaction acceptance.
 
 The video is a reference for interaction ideas only. Irminsul should adapt these patterns to its own professional workspace, AMOLED palette, native Compose implementation, accessibility requirements, and data-integrity rules—not copy its visuals or add all twenty effects indiscriminately.
+
+## 15. Approved external UI/UX research sources
+
+**Status:** User-approved research sources (2026-12-13).  
+**Purpose:** Expand the design-research toolkit for real application flows, interface patterns, interaction behavior, motion, typography, iconography, and visual direction. These are references to investigate—not authorities that override Irminsul's product requirements or this guide.
+
+### Source catalogue
+
+| Source | Primary research use | How to apply it to Irminsul | Limitations and safeguards |
+|---|---|---|---|
+| [ScreensDesign](https://screensdesign.com/) | Real mobile-app screens, product patterns, and end-to-end user flows. | Study how established apps structure onboarding, navigation, settings, search, forms, empty states, and multi-step tasks. Prefer complete flows over isolated screenshots when evaluating UX. | A screen capture does not reveal the full implementation, accessibility behavior, business rules, or whether a pattern is appropriate for Irminsul. Verify the context before adopting it. |
+| [Collect UI](https://collectui.com/) | UI concepts and component-level visual patterns across common interface categories. | Explore alternative treatments for dashboards, cards, forms, controls, data presentation, and other discrete interface problems. Use it to widen the solution space before choosing a native design. | Treat submissions as inspiration, not proof of production usability. Do not copy a visual treatment without checking its interaction, responsive behavior, and accessibility. |
+| [Bencho](https://bencho.dev/) | Interactive component examples and micro-interaction behavior. | Inspect timing, feedback, state changes, control affordances, and interaction details. Translate useful behavior into native Jetpack Compose components and the shared motion language in Section 14. | Web/React examples are not implementation instructions for Android. Rebuild with native Compose and validate touch, keyboard, TalkBack, lifecycle, and performance behavior. |
+| [MotionSites](https://www.motionsites.ai/) | Motion-led web experiences, animated treatments, and visual effects. | Discover restrained motion ideas for transitions, active states, and visual hierarchy. Use only effects that communicate state or improve task comprehension. | Web and 3D effects may be unsuitable for a phone workspace. Avoid expensive effects, decorative motion, and patterns that impair readability, battery life, or responsiveness. |
+| [Arcotype](https://www.arcoty.pe/) | Typeface discovery and typography exploration. | Compare type families, weights, and pairing ideas for hierarchy, readability, dense workspace content, and the Irminsul identity. Evaluate font coverage and legibility at real Android sizes. | Do not introduce a typeface until its license, language coverage, rendering quality, file size, and Android integration are checked. Typography must remain accessible at larger font scales. |
+| [Iconly](https://iconly.design/) | App-icon and icon-identity inspiration. | Study visual consistency, silhouette, color, and recognizability when refining Irminsul's app identity or evaluating icon directions. | Reference imagery is not an asset license. Verify ownership and licensing before using any icon artwork; prefer a coherent, legally usable icon set for in-app controls. |
+| [Inspora](https://www.inspora.design/) | Broad visual inspiration across product, web, branding, motion, illustration, and 3D work. | Use for visual exploration and mood-board research when a screen or feature needs a fresh direction. Extract principles such as hierarchy, composition, contrast, and restraint rather than reproducing a reference. | Broad inspiration can be visually attractive but functionally untested. Check every proposed pattern against real workspace tasks and the established design system. |
+
+### Research workflow
+
+1. **Start from a user problem.** Identify the screen, task, friction, and relevant state before browsing. Do not collect references without a design question.
+2. **Choose the right source.** Use ScreensDesign for real mobile flows; Collect UI for component alternatives; Bencho and MotionSites for interaction and motion; Arcotype for typography; Iconly for icon identity; and Inspora for broad visual exploration.
+3. **Capture the useful principle.** Record the problem solved, interaction model, hierarchy, state behavior, and what makes the reference effective. Avoid treating a screenshot as a complete specification.
+4. **Adapt to Irminsul.** Preserve the native Android/Kotlin/Jetpack Compose baseline, the current product visual direction, the information architecture, the shared motion rules in Section 14, and the accessibility, privacy, data-integrity, and performance requirements in this guide.
+5. **Validate before adoption.** Check the pattern in its real task context, including loading, empty, stale, offline, error, success, focus, disabled, and destructive states where relevant. Review phone-sized layouts, large font scales, touch targets, TalkBack, and reduced motion.
+6. **Record decisions centrally.** Add durable design decisions and accepted patterns to this guide. Keep this document as the single UI/UX authority; do not create separate reference catalogues for individual websites or design categories.
+
+### Adoption rules
+
+- These sources are approved for research, not blanket approval to copy their designs, source code, assets, or interaction behavior.
+- Irminsul's product requirements, native Android conventions, and existing accessibility, privacy, security, and performance standards take precedence over any external reference.
+- Prefer patterns demonstrated in real applications when evaluating usability. Use concept galleries and motion showcases to explore options, then validate the chosen approach independently.
+- Do not translate a web effect literally when a native interaction is clearer, faster, more accessible, or more familiar.
+- Do not add a dependency, font, icon pack, asset, or external service merely because a reference uses it. Follow the dependency and licensing checks already defined in this guide.
+- Keep the interface cohesive. A reference is useful only when its contribution fits Irminsul's visual identity and improves a real user task.
+
