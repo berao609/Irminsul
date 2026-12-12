@@ -120,6 +120,7 @@ class AssistantProviderSettingsViewModel(
         viewModelScope.launch {
             try {
                 val saved = settingsRepository.loadConfiguration()
+                    ?: error("Save provider settings before testing the connection.")
                 check(saved == AssistantProviderConfiguration(current.providerId, current.endpoint.trim(), current.model.trim())) {
                     "Save the current provider and model settings before testing the connection."
                 }
