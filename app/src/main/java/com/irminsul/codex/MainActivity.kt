@@ -14,6 +14,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import com.irminsul.codex.integration.assistant.AssistantConversationServiceImpl
 import com.irminsul.codex.integration.assistant.AssistantProviderSettingsRepositoryImpl
+import com.irminsul.codex.integration.assistant.DefaultAssistantTransportFactory
 import com.irminsul.codex.integration.assistant.AssistantProviderModelCatalogImpl
 import com.irminsul.codex.integration.assistant.AssistantProviderSettingsStore
 import com.irminsul.codex.integration.migration.LegacyAccountDataCleanup
@@ -97,7 +98,7 @@ class MainActivity : ComponentActivity() {
                         getAssistantProviderSettingsViewModel = {
                             ViewModelProvider(
                                 this@MainActivity,
-                                AssistantProviderSettingsViewModel.Factory(settingsRepository, settingsRepository, AssistantProviderModelCatalogImpl())
+                                AssistantProviderSettingsViewModel.Factory(settingsRepository, settingsRepository, AssistantProviderModelCatalogImpl(), DefaultAssistantTransportFactory)
                             )[AssistantProviderSettingsViewModel::class.java]
                         },
                         getMemoryViewModel = {
