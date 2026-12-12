@@ -140,7 +140,7 @@
 **Current UI audit — PR #39:**
 - Audited the existing Compose shell, Home, Assistant, Library/Memory, provider settings, design tokens, navigation, and system insets against the reference guide.
 - Implemented a compact 64dp bottom destination row with navigation inset handling, a task-led Home screen, aligned/constrained chat bubbles, shorter per-turn memory disclosure, accessible full-row consent toggles, lazy keyed memory records, and secondary/collapsed backup controls.
-- Removed unused duplicate typography roles and recorded contrast checks plus remaining device acceptance in `docs/UI_UX_AUDIT.md`.
+- Removed unused duplicate typography roles and recorded contrast checks plus remaining device acceptance in `docs/UI_UX_REFERENCE_GUIDE.md`.
 - CI pending.
 
 **Acceptance still outstanding:** PR #37 post-merge verification; PR #39 CI and rendered-screen/device verification; physical-device provider, memory-search, conversation lifecycle, confirmation-dialog, navigation, keyboard, and large-font checks.
@@ -970,8 +970,8 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Preserve canonical data, provenance, encryption, user consent, offline behavior, and recovery semantics.
 
 **Reference documents:**
-- [Performance Reference Guide](PERFORMANCE_REFERENCE_GUIDE.md)
-- [Performance Engineering Roadmap](PERFORMANCE_ENGINEERING_ROADMAP.md)
-- [Engineering Reference Guide](ENGINEERING_REFERENCE_GUIDE.md)
+- [Performance Reference Guide](ENGINEERING_ARCHITECTURE.md)
+- [Performance Engineering Roadmap](ENGINEERING_ARCHITECTURE.md)
+- [Engineering Reference Guide](ENGINEERING_ARCHITECTURE.md)
 
 **Exit criteria:** A reproducible bottleneck report, verified Kotlin-first optimizations with before/after evidence, and a documented decision on whether a Rust prototype is justified. No Rust adoption is required if evidence does not support it.
