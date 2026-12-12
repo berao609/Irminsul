@@ -72,11 +72,11 @@ class AssistantAgentOrchestrator(
 ) {
     suspend fun run(
         request: AssistantAgentRequest,
+        onTextDelta: (String) -> Unit = {},
         confirmationProvider: suspend (
             call: AssistantToolCall,
             preview: AssistantToolDispatchResult
-        ) -> AssistantToolConfirmation = { _, _ -> AssistantToolConfirmation.NotProvided },
-        onTextDelta: (String) -> Unit = {}
+        ) -> AssistantToolConfirmation = { _, _ -> AssistantToolConfirmation.NotProvided }
     ): AssistantAgentOutcome {
         val conversation = request.history.toMutableList().apply {
             add(AssistantConversationMessage.User(request.userMessage))
