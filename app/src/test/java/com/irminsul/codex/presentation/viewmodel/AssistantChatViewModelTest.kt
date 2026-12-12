@@ -47,6 +47,32 @@ class AssistantChatViewModelTest {
     }
 
     @Test
+    fun streamingDeltasAppearDuringRequestAndAreReplacedByFinalMessage() = runTest(dispatcher) {
+        service.streamDeltas = listOf("The answer ", "is forty-two.")
+        service.responseGate = CompletableDeferred()
+        viewModel.updateDraft("What is the answer?")
+        viewModel.send()
+        runCurrent()
+
+        assertEquals("The answer is forty-two.", viewModel.uiState.value.streamingText)
+        assertEquals(1, viewModel.uiState.value.messages.size)
+
+        service.responseGate?.complete(
+            AssistantConversationResult.Success(
+                listOf(AssistantConversationMessage.Assistant("The answer is forty-two."))
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals("", viewModel.uiState.value.streamingText)
+        assertEquals(2, viewModel.uiState.value.messages.size)
+        assertEquals(
+            "The answer is forty-two.",
+            (viewModel.uiState.value.messages.last() as AssistantConversationMessage.Assistant).text
+        )
+    }
+
+    @Test
     fun successfulTurnAppendsAssistantResponseAndClearsDraft() = runTest(dispatcher) {
         viewModel.updateDraft("  Hello Irminsul  ")
         viewModel.send()
@@ -295,6 +321,33 @@ class AssistantChatViewModelTest {
         var confirmationPreview: AssistantToolDispatchResult? = null
         var lastConfirmation: AssistantToolConfirmation? = null
         var responseGate: CompletableDeferred<AssistantConversationResult>? = null
+        var streamDeltas: List<String> = emptyList()
+
+        override suspend fun sendWithConfirmationStreaming(
+            messages: List<AssistantConversationMessage>,
+            includeRelevantLocalMemory: Boolean,
+            includeRelevantKnowledge: Boolean,
+            includeRelevantProjects: Boolean,
+            includeRelevantDocuments: Boolean,
+            includeRelevantConversations: Boolean,
+            includeRelevantVault: Boolean,
+            onTextDelta: (String) -> Unit,
+            confirmationProvider: suspend (
+                call: AssistantToolCall,
+                preview: AssistantToolDispatchResult
+            ) -> AssistantToolConfirmation
+        ): AssistantConversationResult {
+            streamDeltas.forEach(onTextDelta)
+            return sendWithConfirmation(
+                messages,
+                includeRelevantLocalMemory,
+                includeRelevantKnowledge,
+                includeRelevantProjects,
+                includeRelevantDocuments,
+                includeRelevantConversations,
+                confirmationProvider
+            )
+        }
 
         override suspend fun sendWithConfirmation(
             messages: List<AssistantConversationMessage>,

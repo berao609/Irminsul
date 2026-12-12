@@ -130,4 +130,14 @@ sealed interface AssistantTransportResult {
  */
 fun interface AssistantTransport {
     suspend fun send(request: AssistantTransportRequest): AssistantTransportResult
+
+    /**
+     * Emits only provider text deltas. Tool-call fragments remain inside the transport until
+     * the provider has completed the response and the full proposal can be validated.
+     * Existing transports remain source-compatible until their streaming implementation lands.
+     */
+    suspend fun sendStreaming(
+        request: AssistantTransportRequest,
+        onTextDelta: (String) -> Unit
+    ): AssistantTransportResult = send(request)
 }

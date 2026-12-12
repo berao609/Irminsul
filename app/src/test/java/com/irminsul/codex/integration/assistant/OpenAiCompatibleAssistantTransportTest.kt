@@ -88,6 +88,72 @@ class OpenAiCompatibleAssistantTransportTest {
     }
 
     @Test
+    fun streamsIncrementalTextAndReturnsCompletedAssistantMessage() = runBlocking {
+        server.enqueue(MockResponse()
+            .setHeader("Content-Type", "text/event-stream")
+            .setBody(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"Hello \"}}]}\n\n" +
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"world\"},\"finish_reason\":\"stop\"}]}\n\n" +
+                    "data: [DONE]\n\n"
+            ))
+        val deltas = mutableListOf<String>()
+
+        val result = transport.sendStreaming(request(), deltas::add)
+
+        assertTrue(result is AssistantTransportResult.Success)
+        val response = (result as AssistantTransportResult.Success).response
+        assertEquals("Hello world", response.assistantMessage.text)
+        assertEquals(listOf("Hello ", "world"), deltas)
+        val recorded = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("text/event-stream", recorded.getHeader("Accept"))
+        assertTrue(JSONObject(recorded.body.readUtf8()).getBoolean("stream"))
+    }
+
+    @Test
+    fun streamedToolArgumentsAreParsedOnlyAfterDone() = runBlocking {
+        server.enqueue(MockResponse()
+            .setHeader("Content-Type", "text/event-stream")
+            .setBody(
+                """data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call-1","function":{"name":"tool_0","arguments":"{\"item_id\":"}}]}}]}
+
+data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"42\"}"}}]}}]}
+
+data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}
+
+data: [DONE]
+
+"""
+            ))
+        val result = transport.sendStreaming(request(), {})
+        assertTrue(result is AssistantTransportResult.Success)
+        val call = (result as AssistantTransportResult.Success).response.assistantMessage.toolCalls.single()
+        assertEquals("test.action", call.toolId)
+        assertEquals(StructuredData.StringValue("42"), call.arguments.fields["item_id"])
+    }
+
+    @Test
+    fun streamingWithoutProviderCompletionIsRejected() = runBlocking {
+        server.enqueue(MockResponse()
+            .setHeader("Content-Type", "text/event-stream")
+            .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n"))
+        val result = transport.sendStreaming(request(), {})
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(
+            AssistantTransportFailureKind.MALFORMED_RESPONSE,
+            (result as AssistantTransportResult.Failure).failure.kind
+        )
+    }
+
+    @Test
+    fun streamingCancellationCancelsInFlightHttpCall() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val pending = async(Dispatchers.IO) { transport.sendStreaming(request()) {} }
+        assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+        pending.cancelAndJoin()
+        assertTrue(pending.isCancelled)
+    }
+
+    @Test
     fun refusesNativeProviderOnOpenAiCompatibleTransport() = runBlocking {
         settings.configuration = configuration().copy(providerId = "claude")
         val result = transport.send(request())

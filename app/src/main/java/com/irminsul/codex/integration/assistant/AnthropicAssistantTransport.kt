@@ -34,7 +34,17 @@ class AnthropicAssistantTransport(
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS).callTimeout(75, TimeUnit.SECONDS).build()
 
-    override suspend fun send(request: AssistantTransportRequest): AssistantTransportResult {
+    override suspend fun send(request: AssistantTransportRequest): AssistantTransportResult = sendInternal(request, null)
+
+    override suspend fun sendStreaming(
+        request: AssistantTransportRequest,
+        onTextDelta: (String) -> Unit
+    ): AssistantTransportResult = sendInternal(request, onTextDelta)
+
+    private suspend fun sendInternal(
+        request: AssistantTransportRequest,
+        onTextDelta: ((String) -> Unit)?
+    ): AssistantTransportResult {
         try {
             if (authorizer.authorize() !is AssistantExecutionAuthorization.Allowed) {
                 return failure(AssistantTransportFailureKind.AUTHENTICATION, "AI provider configuration, credentials, or consent are not valid.")
@@ -60,7 +70,7 @@ class AnthropicAssistantTransport(
         if (key.isBlank()) return failure(AssistantTransportFailureKind.AUTHENTICATION, "The saved AI provider credential is unavailable.")
 
         val endpoint = resolveEndpoint(config) ?: return failure(AssistantTransportFailureKind.PROVIDER_ERROR, "The configured Anthropic endpoint is invalid.")
-        val payload = try { buildBody(config, request) }
+        val payload = try { buildBody(config, request).apply { if (onTextDelta != null) put("stream", true) } }
         catch (_: Exception) { return failure(AssistantTransportFailureKind.MALFORMED_RESPONSE, "The assistant request could not be prepared.") }
         val bytes = payload.toString().toByteArray(StandardCharsets.UTF_8)
         if (bytes.size > MAX_REQUEST_BYTES) return failure(AssistantTransportFailureKind.CONTEXT_LIMIT, "The assistant context and conversation exceed the request size limit.")
@@ -69,9 +79,11 @@ class AnthropicAssistantTransport(
             .header("x-api-key", key)
             .header("anthropic-version", API_VERSION)
             .header("content-type", "application/json")
-            .post(bytes.toRequestBody(JSON_MEDIA_TYPE)).build()
-        val response = try { execute(httpRequest) }
+            .header("accept", if (onTextDelta == null) "application/json" else "text/event-stream")
+            .post(payload.toString().toByteArray(StandardCharsets.UTF_8).toRequestBody(JSON_MEDIA_TYPE)).build()
+        val response = try { if (onTextDelta == null) execute(httpRequest) else executeStreaming(httpRequest, request.tools, onTextDelta) }
         catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: AssistantMalformedStreamException) { return failure(AssistantTransportFailureKind.MALFORMED_RESPONSE, "The AI provider returned an invalid stream.") }
         catch (_: SocketTimeoutException) { return failure(AssistantTransportFailureKind.TIMEOUT, "The AI provider request timed out.") }
         catch (_: IOException) { return failure(AssistantTransportFailureKind.NETWORK, "The AI provider could not be reached.") }
         catch (_: Exception) { return failure(AssistantTransportFailureKind.NETWORK, "The AI provider request failed.") }
@@ -95,10 +107,86 @@ class AnthropicAssistantTransport(
             }
             return failure(kind, safeMessage)
         }
-        return try { parseResponse(response.body, request.tools) }
+        return try { response.streamedResult ?: parseResponse(response.body, request.tools) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { failure(AssistantTransportFailureKind.MALFORMED_RESPONSE, "The AI provider returned an invalid response.") }
     }
+
+
+    private suspend fun executeStreaming(
+        request: Request,
+        registeredTools: List<AssistantToolDefinition>,
+        onTextDelta: (String) -> Unit
+    ): HttpResult = suspendCancellableCoroutine { continuation ->
+        val call = httpClient.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (continuation.isActive) continuation.resume(Result.failure(e))
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val result = try {
+                    response.use {
+                        if (it.code !in 200..299) {
+                            Result.success(HttpResult(it.code, readBounded(it)))
+                        } else {
+                            val body = it.body ?: throw IOException("Missing stream body.")
+                            val decoder = ServerSentEventDecoder()
+                            val accumulator = AnthropicStreamAccumulator()
+                            val reader = body.charStream()
+                            val chunk = CharArray(4096)
+                            var totalCharacters = 0L
+                            fun consume(events: List<ServerSentEventDecoder.Event>) {
+                                events.forEach { event ->
+                                    val update = accumulator.accept(event)
+                                    if (update.textDelta.isNotEmpty()) onTextDelta(update.textDelta)
+                                }
+                            }
+                            while (true) {
+                                val count = reader.read(chunk)
+                                if (count == -1) break
+                                totalCharacters += count
+                                if (totalCharacters > MAX_RESPONSE_BYTES) throw IOException("Stream response too large.")
+                                consume(decoder.append(String(chunk, 0, count)))
+                            }
+                            consume(decoder.finish())
+                            val toolCalls = accumulator.finish().map { proposal ->
+                                val index = proposal.name.removePrefix(TOOL_PREFIX).toIntOrNull()
+                                    ?.takeIf { it in registeredTools.indices }
+                                AssistantToolCall(
+                                    callId = proposal.id,
+                                    toolId = index?.let { registeredTools[it].id } ?: UNKNOWN_TOOL_ID,
+                                    arguments = jsonObject(JSONObject(proposal.argumentsJson))
+                                )
+                            }
+                            if (accumulator.fullText().isBlank() && toolCalls.isEmpty()) {
+                                throw JSONException("Empty streamed response.")
+                            }
+                            val finishReason = when (accumulator.finishReason()) {
+                                "tool_use" -> AssistantTransportFinishReason.TOOL_CALLS
+                                "max_tokens" -> AssistantTransportFinishReason.MAX_TOKENS
+                                "end_turn" -> AssistantTransportFinishReason.COMPLETED
+                                else -> AssistantTransportFinishReason.INTERRUPTED
+                            }
+                            val finalResult = AssistantTransportResult.Success(
+                                AssistantTransportResponse(
+                                    AssistantConversationMessage.Assistant(accumulator.fullText(), toolCalls),
+                                    finishReason
+                                )
+                            )
+                            Result.success(HttpResult(it.code, "", finalResult))
+                        }
+                    }
+                } catch (error: IOException) {
+                    Result.failure(error)
+                } catch (error: Exception) {
+                    Result.failure(AssistantMalformedStreamException(error))
+                }
+                if (continuation.isActive) continuation.resume(result)
+            }
+        })
+    }.getOrThrow()
 
     private suspend fun execute(request: Request): HttpResult = suspendCancellableCoroutine { continuation ->
         val call = httpClient.newCall(request)
@@ -267,7 +355,11 @@ class AnthropicAssistantTransport(
     }
     private fun toolName(index: Int) = if (index >= 0) TOOL_PREFIX + index else UNKNOWN_TOOL_NAME
     private fun failure(kind: AssistantTransportFailureKind, message: String) = AssistantTransportResult.Failure(AssistantTransportFailure(kind, message))
-    private data class HttpResult(val code: Int, val body: String)
+    private data class HttpResult(
+        val code: Int,
+        val body: String,
+        val streamedResult: AssistantTransportResult? = null
+    )
 
     companion object {
         private const val CLAUDE_PROVIDER_ID = "claude"
