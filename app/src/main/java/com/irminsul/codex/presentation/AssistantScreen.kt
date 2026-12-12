@@ -23,6 +23,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -424,11 +425,17 @@ fun AssistantScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
         ) {
-            Button(
-                onClick = viewModel::send,
-                enabled = providerReady && !state.isSending && !state.isLoadingHistory && state.draft.isNotBlank()
-            ) {
-                Text(if (state.isSending) "Sending…" else if (!providerReady) "Set up provider" else "Send")
+            if (state.isSending) {
+                OutlinedButton(onClick = viewModel::cancelSend) {
+                    Text("Stop")
+                }
+            } else {
+                Button(
+                    onClick = viewModel::send,
+                    enabled = providerReady && !state.isLoadingHistory && state.draft.isNotBlank()
+                ) {
+                    Text(if (!providerReady) "Set up provider" else "Send")
+                }
             }
         }
     }
