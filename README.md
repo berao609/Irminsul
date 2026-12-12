@@ -90,6 +90,7 @@ The current application ID and signing configuration are retained during the ini
 | Area | Current or candidate direction |
 |---|---|
 | Android | Kotlin, Jetpack Compose, MVVM, StateFlow |
+| Native computation | Rust is a proposed Native Core for profiled, portable compute-heavy logic; no production Rust crate is adopted yet |
 | Local persistence | Room-backed AES-GCM encrypted memory, knowledge, project/task, and agent/run records |
 | Local search | Bounded decrypted scan of the newest 100 records; no plaintext index |
 | Vault | Android SAF folder vault: bounded Markdown browse/read/create/edit, read-only metadata parsing, bounded links/backlinks, attachment discovery, consent-gated lexical retrieval, encrypted startup index cache, and explicitly saved encrypted offline note copies. Full-vault persistent indexing, semantic retrieval, conflict-aware sync, independent vault backup, and full Obsidian compatibility remain future work |
@@ -102,7 +103,7 @@ The current application ID and signing configuration are retained during the ini
 | Integrations | MCP and explicit service adapters |
 | Knowledge graph | Structured entity/relationship storage first; visualization approach to be evaluated |
 
-Candidate technologies are not locked decisions. Validate current compatibility, security, licensing, maintenance, and operating cost before adoption.
+Candidate technologies are not locked decisions. Validate current compatibility, security, licensing, maintenance, and operating cost before adoption. Rust adoption is gated on Kotlin-vs-Rust parity tests, end-to-end benchmarks, Android ABI packaging, and maintenance/security review; Kotlin remains the Android application baseline.
 
 ## Build and run
 
