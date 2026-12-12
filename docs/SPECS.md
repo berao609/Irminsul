@@ -114,7 +114,7 @@ The roadmap supplements this specification. It does not claim that proposed eval
 - That opt-in also exposes a bounded read-only `memory.search` tool over the 100 most recent encrypted local records; each call returns at most five matches, and no more than three calls are permitted in one turn.
 - Matching content and provenance are shared with the selected provider only for that turn.
 - The provider-neutral tool dispatcher is shared by Assistant chat and internal agent runs through one application-owned conversation service.
-- The shared capability catalog now includes confirmed writes for candidate memory capture, AI-inferred knowledge entity proposals, project creation, task creation/status updates, and Markdown note creation in the selected writable vault.
+- The shared capability catalog includes confirmed local operations for candidate memory capture, AI-inferred knowledge entity proposals, project/task workflows, and Markdown note read/create/update in the selected writable vault.
 - Repository-backed tools use coroutine execution; mutations require approval bound to the exact tool call and arguments. Task status updates require a last-seen update timestamp to avoid overwriting a newer task revision.
 - AI-created memory and knowledge entities retain `AI_INFERENCE` provenance. Captured memories remain `CANDIDATE` until the user reviews them. These tools do not silently convert model output into confirmed facts.
 - Capability availability follows dependency wiring: a tool is not advertised when its required local repository is unavailable. Vault note creation also checks the current provider's availability and write access immediately before writing.
@@ -130,7 +130,7 @@ The roadmap supplements this specification. It does not claim that proposed eval
 - The shared capability registry exposes approval-gated local operations for candidate memory capture, proposed AI-inferred graph entities, project/task workflows, and Markdown note read/create/update. Each mutation is confirmed against the exact call and arguments; AI-derived records retain candidate/inference provenance. Destructive and external consequential actions are not registered.
 - The Agents destination now supports encrypted local agent profiles and persisted run history.
 - A user can define an agent role and instructions, launch a single-turn task through the configured provider, and review completed or failed output.
-- Agent runs do not attach local memory or enable app tools; interrupted runs are marked failed on the next workspace load.
+- Agent runs can separately opt in to local-memory and knowledge-graph retrieval and use the same approval-gated capability registry as Assistant chat; interrupted runs are marked failed on the next workspace load.
 - This is a manually invoked agent foundation with shared, approval-gated local capabilities—not unrestricted autonomous delegation or Android background execution. Scheduled work remains in the separate backend control plane.
 - Physical-device verification remains outstanding.
 
@@ -138,7 +138,7 @@ The roadmap supplements this specification. It does not claim that proposed eval
 - SQLite FTS5 for local full-text search.
 - WorkManager for bounded synchronization and background work.
 - Android speech APIs for initial speech input/output.
-- A native Compose graph renderer after interaction requirements are validated.
+- The implemented native Compose volumetric graph renderer with anchored core, camera orbit, cumulative pinch zoom, and node-only selection.
 
 Do not add a dependency or replace an existing component without a measured benefit and compatibility review.
 
