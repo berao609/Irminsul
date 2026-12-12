@@ -140,7 +140,7 @@
 **Current UI audit — PR #39:**
 - Audited the existing Compose shell, Home, Assistant, Library/Memory, provider settings, design tokens, navigation, and system insets against the reference guide.
 - Implemented a compact 64dp bottom destination row with navigation inset handling, a task-led Home screen, aligned/constrained chat bubbles, shorter per-turn memory disclosure, accessible full-row consent toggles, lazy keyed memory records, and secondary/collapsed backup controls.
-- Removed unused duplicate typography roles and recorded contrast checks plus remaining device acceptance in `docs/UI_UX_AUDIT.md`.
+- Removed unused duplicate typography roles and recorded contrast checks plus remaining device acceptance in `docs/UI_UX_REFERENCE_GUIDE.md`.
 - CI pending.
 
 **Acceptance still outstanding:** PR #37 post-merge verification; PR #39 CI and rendered-screen/device verification; physical-device provider, memory-search, conversation lifecycle, confirmation-dialog, navigation, keyboard, and large-font checks.
@@ -918,3 +918,57 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Add an Android instrumentation regression test that writes an encrypted note, removes the test Keystore alias, attempts to read the note, and verifies the encrypted file remains present.
 
 **Safety boundary:** loss of access to an encryption key is not proof that the encrypted user data is corrupt. Preserve the ciphertext and surface the read failure; do not fall back to plaintext or silently replace the canonical vault note.
+
+
+## Milestone 38 — Rust Native Core feasibility assessment
+
+**Status:** Proposed. Rust is now part of the long-term architecture vision, but no production Rust crate, native dependency, or Kotlin migration has been introduced.
+
+**Purpose:** Determine whether a small, portable Rust computation core provides measurable value while keeping Irminsul's Kotlin Android application and existing data/security boundaries intact.
+
+**Assessment scope:**
+- Compare UniFFI-generated Kotlin bindings, direct JNI, and Gobley for the actual Android build and maintenance requirements. UniFFI is the initial candidate, not a locked choice.
+- Prototype one deterministic, pure computation with equivalent Kotlin and Rust implementations. Markdown parsing/link resolution or a bounded graph operation are candidate workloads; select only after profiling the current implementation.
+- Measure representative end-to-end latency, allocations/memory, APK/native-library size, build time, and FFI serialization overhead.
+- Verify Android NDK builds and packaging for every supported ABI, minimum API compatibility, app startup/load behavior, cancellation, and error/panic containment.
+- Add parity, malformed-input, bounds, and deterministic-output tests. Keep fixtures synthetic.
+- Review dependency licenses and maintenance, native crash diagnostics, supply-chain exposure, and CodeQL Rust analysis.
+- Document the benchmark method, hardware/runtime, toolchain versions, results, and a go/no-go decision.
+
+**Architecture boundaries:**
+- Kotlin retains Compose UI, Android lifecycle, SAF/provider access, Android Keystore ownership, credentials, permissions, account/device isolation, and application orchestration.
+- Rust receives bounded inputs only after Kotlin/domain authorization and returns typed deterministic results. It does not become canonical storage or an independent authority for consent, provenance, temporal validity, or user identity.
+- Do not pass Android Keystore key material into Rust. Do not move encryption, persistence, provider transports, or consequential tool execution in the first experiment.
+- Keep canonical Markdown and user records unchanged. Rust indexes and projections remain derived and rebuildable.
+- No production Rust dependency is added until all feasibility gates pass and a specific component is approved for migration.
+
+**Decision rule:** adopt Rust only when end-to-end measurements or concrete cross-platform reuse justify the additional toolchain, binary size, debugging, and maintenance costs. Otherwise retain the architecture direction as an evaluated option and continue with Kotlin.
+
+**Verification:** this milestone is an investigation and prototype proposal. Its completion requires reproducible benchmark evidence, Android ABI/build checks, Kotlin/Rust parity tests, security and dependency review, and a documented go/no-go recommendation. It does not claim that Rust has been integrated into the application.
+
+
+
+## Milestone 39 — Performance engineering baseline and optimization program
+
+**Status:** Agreed future implementation roadmap. No new performance baseline or optimization result is claimed by this documentation change.
+
+**Purpose:** Address user-reported sluggishness through repeatable measurement and targeted engineering before considering additional native complexity.
+
+**Delivery phases:**
+1. Establish a reproducible baseline for cold/warm/hot startup, interactive readiness, encrypted cache restore, SAF traversal, Markdown parsing, graph construction/rendering, navigation, local retrieval, and Assistant request preparation.
+2. Trace bottlenecks with Macrobenchmark, Perfetto, CPU/memory profiling, and Compose diagnostics as compatible with the current project toolchain.
+3. Optimize the existing Kotlin implementation first: remove duplicate work, reduce main-thread blocking and repeated I/O, make derived work incremental, improve database access, control recomposition, and use caches only with explicit invalidation and privacy safeguards.
+4. Re-measure equivalent workloads and add stable performance regression coverage.
+5. Evaluate one Rust prototype only if profiling identifies a CPU-bound workload whose end-to-end improvement can justify FFI and native build costs. Use Milestone 38 for Rust feasibility gates.
+
+**Acceptance and reporting:**
+- Record device, Android version, build, toolchain, fixture version/size, iteration count, and P50/P90/P95/P99 where supported.
+- Separate local processing from SAF/provider and network/provider latency.
+- Use synthetic, deterministic fixtures; do not commit private vault or account data.
+- Prefer physical-device performance acceptance. Emulator results do not establish real-device performance.
+- Define numeric budgets only after stable baseline measurements.
+- Preserve canonical data, provenance, encryption, user consent, offline behavior, and recovery semantics.
+
+**Reference:** [Engineering Architecture — Performance Engineering Roadmap](ENGINEERING_ARCHITECTURE.md#performance-engineering-roadmap).
+
+**Exit criteria:** A reproducible bottleneck report, verified Kotlin-first optimizations with before/after evidence, and a documented decision on whether a Rust prototype is justified. No Rust adoption is required if evidence does not support it.

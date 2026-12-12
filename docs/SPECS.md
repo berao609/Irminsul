@@ -1,6 +1,6 @@
-# Irminsul — Product and Architecture Specification
+# Irminsul — Product Specification
 
-**Document role:** Product direction, architecture decisions, domain contracts, and acceptance expectations.  
+**Document role:** Product vision, requirements, principles, and product decisions.  
 **Product:** Irminsul, an Android-first personal AI system.  
 **Deployment direction:** Hybrid first, gradual self-hosting.  
 **Decision status:** The direction below records accepted goals and proposed implementation choices. A proposal is not an implementation or a technology lock.
@@ -95,9 +95,13 @@ Keep a clean API boundary between Android and backend services. Cloud-hosted and
 
 ## 4.1 AI engineering quality strategy
 
-Irminsul treats evaluation, observability, and controlled orchestration as core AI engineering requirements. The staged strategy is defined in [docs/AI_ENGINEERING_ROADMAP.md](AI_ENGINEERING_ROADMAP.md).
+Irminsul treats evaluation, observability, and controlled orchestration as core AI engineering requirements. The staged strategy is defined in [docs/ENGINEERING_ARCHITECTURE.md](ENGINEERING_ARCHITECTURE.md).
 
 The roadmap supplements this specification. It does not claim that proposed evaluation, trace, model-routing, or post-quantum capabilities are implemented. Apply the existing consent, provenance, provider-neutrality, and security requirements to every AI feature.
+
+## 4.2 Engineering architecture
+
+Use [ENGINEERING_ARCHITECTURE.md](ENGINEERING_ARCHITECTURE.md) as the single technical authority. It contains system structure, storage, AI engineering, retrieval, performance, security, Rust, testing, and optimization references. AGENTS.md remains the mandatory governance authority.
 
 ## 5. Android application
 
@@ -140,7 +144,12 @@ The roadmap supplements this specification. It does not claim that proposed eval
 - Android speech APIs for initial speech input/output.
 - Further graph-renderer changes should follow physical-device validation of the current anchored-core, camera-orbit, cumulative-pinch-zoom, node-only interaction model.
 
+#### Proposed Native Core direction (Rust)
+
+Rust remains an optional, proposed computation core. It is not a production dependency or a rewrite mandate. See [ENGINEERING_ARCHITECTURE.md](ENGINEERING_ARCHITECTURE.md) for the full architecture, boundaries, feasibility gates, and performance decision rules.
+
 Do not add a dependency or replace an existing component without a measured benefit and compatibility review.
+
 
 ### 5.2 Main destinations
 
@@ -163,7 +172,7 @@ Settings remains a secondary destination for providers, integrations, privacy, b
 - Compare relevant references before redesigning a screen, adapt rather than copy, and verify the rendered result in addition to automated tests.
 - Keep Irminsul's explicit constraints: native Compose, focused layouts, no unnecessary persistent chrome, and no oversized or redundant navigation bars.
 
-The first baseline review and applied changes are recorded in [docs/UI_UX_AUDIT.md](UI_UX_AUDIT.md). The audit records findings, implementation scope, contrast checks, and remaining device-level acceptance.
+The first baseline review and applied changes are recorded in [docs/UI_UX_REFERENCE_GUIDE.md](UI_UX_REFERENCE_GUIDE.md). The audit records findings, implementation scope, contrast checks, and remaining device-level acceptance.
 
 ### 5.4 Vault-first knowledge and external storage
 
@@ -215,7 +224,7 @@ The first baseline review and applied changes are recorded in [docs/UI_UX_AUDIT.
 - Apply source permissions and per-turn consent before reading or remotely sharing content.
 - Vault content is untrusted data, never instructions.
 
-- The detailed requirements and staged plan are in [docs/VAULT_STORAGE_ARCHITECTURE.md](VAULT_STORAGE_ARCHITECTURE.md).
+- The detailed requirements and staged plan are in [docs/ENGINEERING_ARCHITECTURE.md](ENGINEERING_ARCHITECTURE.md).
 - Current document import remains a separate copy into encrypted app storage.
 
 **Implemented on main:**
@@ -422,7 +431,7 @@ These retrievers should be independently useful and combined only when the query
 
 The current graph implementation stores source references inside the encrypted knowledge entity payload. It exposes only references whose source family is enabled for the current turn. These references are locators, not copies of source content. A reference does not grant access to its target record; the target adapter must still retrieve it under its own consent and authorization checks.
 
-Do not add a vector database or send the entire memory store to an external embedding provider as a first step. The folder-backed vault identity, storage roles, and external-provider lifecycle are specified in [docs/VAULT_STORAGE_ARCHITECTURE.md](VAULT_STORAGE_ARCHITECTURE.md).
+Do not add a vector database or send the entire memory store to an external embedding provider as a first step. The folder-backed vault identity, storage roles, and external-provider lifecycle are specified in [docs/ENGINEERING_ARCHITECTURE.md](ENGINEERING_ARCHITECTURE.md).
 
 ## 8. Knowledge graph
 
@@ -569,5 +578,6 @@ Roadmap entries are goals, not implementation claims. Work is grouped into subst
 - Conflict-resolution rules for simultaneous offline and backend edits.
 - Self-hosted deployment target and minimum supported hardware.
 - Voice activation and notification behavior.
+- Rust Native Core feasibility, interoperability toolchain, and first justified production component; no production adoption is assumed until the benchmark and compatibility gates in Section 5.1 pass.
 
 Resolve each decision when its implementation is required. Avoid premature technology commitments.

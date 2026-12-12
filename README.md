@@ -32,7 +32,7 @@ These are product goals. They are not claims that every capability is implemente
 - These are product targets, not claims of current integration.
 - Primary vault, offline cache, synchronization, and backup are separate roles.
 - Sync must preserve concurrent edits and deletions safely; it is not a substitute for versioned backup.
-- See [docs/VAULT_STORAGE_ARCHITECTURE.md](docs/VAULT_STORAGE_ARCHITECTURE.md) for the detailed contract and staged delivery plan.
+- See [docs/ENGINEERING_ARCHITECTURE.md](docs/ENGINEERING_ARCHITECTURE.md) for the detailed storage contract and staged delivery plan.
 
 ## Architecture principles
 
@@ -90,6 +90,7 @@ The current application ID and signing configuration are retained during the ini
 | Area | Current or candidate direction |
 |---|---|
 | Android | Kotlin, Jetpack Compose, MVVM, StateFlow |
+| Native computation | Rust is a proposed Native Core for profiled, portable compute-heavy logic; no production Rust crate is adopted yet |
 | Local persistence | Room-backed AES-GCM encrypted memory, knowledge, project/task, and agent/run records |
 | Local search | Bounded decrypted scan of the newest 100 records; no plaintext index |
 | Vault | Android SAF folder vault: bounded Markdown browse/read/create/edit, read-only metadata parsing, bounded links/backlinks, attachment discovery, consent-gated lexical retrieval, encrypted startup index cache, and explicitly saved encrypted offline note copies. Full-vault persistent indexing, semantic retrieval, conflict-aware sync, independent vault backup, and full Obsidian compatibility remain future work |
@@ -102,7 +103,7 @@ The current application ID and signing configuration are retained during the ini
 | Integrations | MCP and explicit service adapters |
 | Knowledge graph | Structured entity/relationship storage first; visualization approach to be evaluated |
 
-Candidate technologies are not locked decisions. Validate current compatibility, security, licensing, maintenance, and operating cost before adoption.
+Candidate technologies are not locked decisions. Validate current compatibility, security, licensing, maintenance, and operating cost before adoption. Rust adoption is gated on Kotlin-vs-Rust parity tests, end-to-end benchmarks, Android ABI packaging, and maintenance/security review; Kotlin remains the Android application baseline.
 
 ## Build and run
 
@@ -128,11 +129,11 @@ app/build/outputs/apk/debug/app-debug.apk
 
 | Document | Purpose |
 |---|---|
-| [AGENTS.md](AGENTS.md) | Engineering discipline, security, testing, and workflow |
-| [docs/SPECS.md](docs/SPECS.md) | Product vision, architecture, and decisions |
-| [docs/AI_ENGINEERING_ROADMAP.md](docs/AI_ENGINEERING_ROADMAP.md) | AI evaluation, observability, orchestration, and staged engineering roadmap |
-| [docs/VAULT_STORAGE_ARCHITECTURE.md](docs/VAULT_STORAGE_ARCHITECTURE.md) | Vault-first knowledge model, external storage roles, safety, and delivery sequence |
-| [docs/PROGRESS_MILESTONES.md](docs/PROGRESS_MILESTONES.md) | Active milestones and verified outcomes |
+| [AGENTS.md](AGENTS.md) | Mandatory governance, security, testing, and workflow rules |
+| [docs/SPECS.md](docs/SPECS.md) | Product vision and requirements |
+| [docs/PROGRESS_MILESTONES.md](docs/PROGRESS_MILESTONES.md) | Implementation progress and verified outcomes |
+| [docs/UI_UX_REFERENCE_GUIDE.md](docs/UI_UX_REFERENCE_GUIDE.md) | Central UI/UX references, design systems, plans, and preferences |
+| [docs/ENGINEERING_ARCHITECTURE.md](docs/ENGINEERING_ARCHITECTURE.md) | Central technical architecture, performance, security, storage, AI, retrieval, testing, and optimization |
 | [RELEASE_PROCESS.md](RELEASE_PROCESS.md) | Android versioning, signing, and release procedure |
 | [backend/README.md](backend/README.md) | Self-hosted automation service setup, security, and worker contract |
 | [archive/genshin-legacy/README.md](archive/genshin-legacy/README.md) | Historical Irminsul Codex Genshin-era identity, features, and development record |
