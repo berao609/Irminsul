@@ -32,7 +32,7 @@ These are product goals. They are not claims that every capability is implemente
 - These are product targets, not claims of current integration.
 - Primary vault, offline cache, synchronization, and backup are separate roles.
 - Sync must preserve concurrent edits and deletions safely; it is not a substitute for versioned backup.
-- See [docs/VAULT_STORAGE_ARCHITECTURE.md](docs/VAULT_STORAGE_ARCHITECTURE.md) for the detailed contract and staged delivery plan.
+- See [docs/ENGINEERING_ARCHITECTURE.md](docs/ENGINEERING_ARCHITECTURE.md) for the detailed storage contract and staged delivery plan.
 
 ## Architecture principles
 
