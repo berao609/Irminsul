@@ -56,8 +56,8 @@ These are product goals. They are not claims that every capability is implemente
 - The durable-memory foundation includes typed records, provenance, revision history, AES-GCM-encrypted Room persistence with optimistic concurrency, capture/review UI, and bounded local search over the newest 100 records.
 - Search decrypts records in memory and does not create a plaintext index.
 - Portable backup and restore use a versioned authenticated archive, a user-controlled recovery key, Android document-provider file access, and atomic no-overwrite import.
-- The assistant conversation surface routes text turns through replaceable provider adapters and can include up to five matching local memories only when explicitly enabled for that turn.
-- The same per-turn opt-in exposes a bounded read-only `memory.search` tool: up to three searches across the 100 most recent encrypted local records, with at most five matching results per call.
+- The assistant conversation surface routes text turns through replaceable provider adapters. Provider selection includes OpenAI, Gemini, DeepSeek, OpenRouter, Anthropic Claude, and a custom OpenAI-compatible endpoint. Authenticated model discovery is available where the provider exposes a catalogue; manual model IDs remain available as a fallback. Local-memory context is shared only when explicitly enabled for that turn.
+- The same per-turn opt-in exposes bounded read-only `memory.search` over the 100 most recent encrypted local records; each call returns at most five matches, with no more than three calls per turn. The separate shared capability registry also provides approval-gated local operations for candidate memory capture, AI-inferred knowledge entities, project/task workflows, and Markdown note read/create/update.
 - Matching content and provenance are shared with the selected provider only for that turn.
 - Conversation titles and message bodies are encrypted with a dedicated Android Keystore AES-GCM key and saved in Room.
 - A versioned database migration adds conversation tables without replacing existing memory records.
@@ -66,13 +66,13 @@ These are product goals. They are not claims that every capability is implemente
 - Restored activity remains local and is never forwarded as assistant dialogue to an AI provider.
 - The tool runtime supports risk-based, per-action approval bound to the exact call and arguments, with state and provider authorization rechecked after approval.
 - Denial or dismissal fails closed.
-- No persistent, destructive, or external action tool is currently registered; the available memory search remains read-only.
+- Shared local write tools require exact-call approval and revalidate authorization at execution. AI-created memory remains CANDIDATE with AI_INFERENCE provenance; proposed graph entities retain AI_INFERENCE provenance. The registry does not grant deletion, publishing, messaging, payment, or unrestricted external actions.
 - The knowledge graph supports encrypted entity and relationship storage with a native browsing/search surface. The Home vault graph is a derived, deterministic 3D spatial view of uniquely resolved Markdown links; it is not canonical storage.
-- The Home graph can restore an encrypted, disposable listing/relationship snapshot before refreshing the selected SAF provider. Cache reuse requires matching provider metadata; canonical note reads and edits still validate against the live provider. This cache does not make note bodies available offline.
+- The Home graph can restore an encrypted, disposable listing/relationship snapshot before refreshing the selected SAF provider. Separately, users can explicitly save selected Markdown notes as encrypted, read-only offline copies (2 MiB per note, 20 MiB per vault), bound to the selected tree and opaque document ID. These copies are not canonical edit sources or backups.
 - Projects and tasks have encrypted local persistence and a native workspace for task creation, editing, due dates, priorities, subtasks, and progress.
 - The Agents destination supports encrypted agent profiles and persisted run history.
 - Users can define a role and operating instructions, then manually run a focused task through the shared provider-neutral conversation and tool-calling service.
-- Each run separately opts in to local-memory and knowledge-graph retrieval. Registered tools remain read-only, and each tool call is confirmed or denied against its exact call identity and arguments.
+- Each run separately opts in to local-memory and knowledge-graph retrieval. Assistant chat and internal Agents use the same capability registry and provider-neutral tool dispatcher. Local writes require exact-call confirmation; candidate and inferred records retain their provenance and review state.
 - Interrupted runs are marked failed when the workspace reopens; agents do not become always-running Android services.
 - A self-hostable FastAPI service provides interval schedules and event-trigger definitions, durable run queueing, worker leases, bounded retries, cancellation, and digest-bound approval hand-offs.
 - Event ingestion is authenticated, idempotent, payload-bounded, and creates encrypted durable runs from exact trigger matches.
@@ -92,7 +92,7 @@ The current application ID and signing configuration are retained during the ini
 | Android | Kotlin, Jetpack Compose, MVVM, StateFlow |
 | Local persistence | Room-backed AES-GCM encrypted memory, knowledge, project/task, and agent/run records |
 | Local search | Bounded decrypted scan of the newest 100 records; no plaintext index |
-| Vault | Android SAF folder vault: bounded Markdown browse/read/create/edit, read-only metadata parsing, bounded links/backlinks, attachment discovery, and consent-gated bounded lexical retrieval are merged to main (PRs #70–#75). Persistent full-vault indexing, semantic retrieval, sync, independent backup, and full Obsidian compatibility remain future work |
+| Vault | Android SAF folder vault: bounded Markdown browse/read/create/edit, read-only metadata parsing, bounded links/backlinks, attachment discovery, consent-gated lexical retrieval, encrypted startup index cache, and explicitly saved encrypted offline note copies. Full-vault persistent indexing, semantic retrieval, conflict-aware sync, independent vault backup, and full Obsidian compatibility remain future work |
 | External storage | User-selected SAF document trees can be used when the provider exposes them; USB, cloud-provider, and NAS behavior still requires device/provider-specific verification |
 | Secure credentials | Android Keystore |
 | Background Android work | WorkManager for bounded jobs and synchronization |
