@@ -5,7 +5,6 @@ import com.irminsul.codex.domain.assistant.AssistantExecutionAuthorization
 import com.irminsul.codex.domain.assistant.AssistantProviderConfiguration
 import com.irminsul.codex.domain.assistant.AssistantProviderCredentialRepository
 import com.irminsul.codex.domain.assistant.AssistantProviderSettingsRepository
-import com.irminsul.codex.domain.assistant.AssistantTransportFactory
 import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.domain.memory.MemoryRepository
 import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
