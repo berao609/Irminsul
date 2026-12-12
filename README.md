@@ -131,7 +131,7 @@ app/build/outputs/apk/debug/app-debug.apk
 |---|---|
 | [AGENTS.md](AGENTS.md) | Engineering discipline, security, testing, and workflow |
 | [docs/SPECS.md](docs/SPECS.md) | Product vision, architecture, and decisions |
-| [docs/AI_ENGINEERING_ROADMAP.md](docs/AI_ENGINEERING_ROADMAP.md) | AI evaluation, observability, orchestration, and staged engineering roadmap |
+| [docs/ENGINEERING_REFERENCE_GUIDE.md](docs/ENGINEERING_REFERENCE_GUIDE.md) | Unified engineering principles, platform references, architecture, testing, and technology adoption standards |\n| [docs/PERFORMANCE_REFERENCE_GUIDE.md](docs/PERFORMANCE_REFERENCE_GUIDE.md) | Android profiling tools, benchmark methods, workload catalogue, and performance regression controls |\n| [docs/PERFORMANCE_ENGINEERING_ROADMAP.md](docs/PERFORMANCE_ENGINEERING_ROADMAP.md) | Staged performance audit, Kotlin-first optimization, and measured Rust evaluation |\n| [docs/AI_ENGINEERING_ROADMAP.md](docs/AI_ENGINEERING_ROADMAP.md) | AI evaluation, observability, orchestration, and staged engineering roadmap |
 | [docs/VAULT_STORAGE_ARCHITECTURE.md](docs/VAULT_STORAGE_ARCHITECTURE.md) | Vault-first knowledge model, external storage roles, safety, and delivery sequence |
 | [docs/PROGRESS_MILESTONES.md](docs/PROGRESS_MILESTONES.md) | Active milestones and verified outcomes |
 | [RELEASE_PROCESS.md](RELEASE_PROCESS.md) | Android versioning, signing, and release procedure |
