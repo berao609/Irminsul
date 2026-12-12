@@ -193,6 +193,25 @@ class AssistantConversationServiceImpl(
             call: AssistantToolCall,
             preview: AssistantToolDispatchResult
         ) -> AssistantToolConfirmation
+    ): AssistantConversationResult = sendWithConfirmationStreaming(
+        messages, includeRelevantLocalMemory, includeRelevantKnowledge,
+        includeRelevantProjects, includeRelevantDocuments, includeRelevantConversations,
+        includeRelevantVault, {}, confirmationProvider
+    )
+
+    override suspend fun sendWithConfirmationStreaming(
+        messages: List<AssistantConversationMessage>,
+        includeRelevantLocalMemory: Boolean,
+        includeRelevantKnowledge: Boolean,
+        includeRelevantProjects: Boolean,
+        includeRelevantDocuments: Boolean,
+        includeRelevantConversations: Boolean,
+        includeRelevantVault: Boolean,
+        onTextDelta: (String) -> Unit,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
     ): AssistantConversationResult {
         val latestMessage = messages.lastOrNull()
         if (messages.isEmpty() || messages.size > AssistantTransportRequest.MAX_MESSAGES ||
@@ -282,6 +301,7 @@ class AssistantConversationServiceImpl(
                 records = recentRecords,
                 knowledgeEntities = recentKnowledge,
                 knowledgeRelationships = recentKnowledgeRelationships,
+                onTextDelta = onTextDelta,
                 confirmationProvider = confirmationProvider
             )
         } catch (cancelled: CancellationException) {
@@ -295,16 +315,18 @@ class AssistantConversationServiceImpl(
         transport: AssistantTransport,
         history: List<AssistantConversationMessage>,
         latestMessage: AssistantConversationMessage.User,
-        context: AssistantContextEnvelope? = null
+        context: AssistantContextEnvelope? = null,
+        onTextDelta: (String) -> Unit = {}
     ): AssistantConversationResult {
         return when (
-            val result = transport.send(
+            val result = transport.sendStreaming(
                 AssistantTransportRequest(
                     messages = history + latestMessage,
                     context = context,
                     tools = emptyList(),
                     maxToolCalls = 0
-                )
+                ),
+                onTextDelta
             )
         ) {
             is AssistantTransportResult.Failure ->
@@ -335,6 +357,7 @@ class AssistantConversationServiceImpl(
         records: List<MemoryRecord>,
         knowledgeEntities: List<KnowledgeEntity>,
         knowledgeRelationships: List<KnowledgeRelationship>,
+        onTextDelta: (String) -> Unit,
         confirmationProvider: suspend (
             call: AssistantToolCall,
             preview: AssistantToolDispatchResult
@@ -453,7 +476,7 @@ class AssistantConversationServiceImpl(
             }
         }
         if (registrations.isEmpty()) {
-            return sendWithoutTools(transport, history, latestMessage, context)
+            return sendWithoutTools(transport, history, latestMessage, context, onTextDelta)
         }
 
         val dispatcher = AssistantToolDispatcher(
@@ -471,6 +494,7 @@ class AssistantConversationServiceImpl(
                     actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
                     maxToolCalls = MAX_TOOL_CALLS
                 ),
+                onTextDelta = onTextDelta,
                 confirmationProvider = confirmationProvider
             )
         ) {

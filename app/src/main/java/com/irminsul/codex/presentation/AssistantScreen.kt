@@ -66,8 +66,11 @@ fun AssistantScreen(
     val listState = rememberLazyListState()
     var conversationPendingDeletion by remember { mutableStateOf<StoredAssistantConversation?>(null) }
 
-    LaunchedEffect(state.messages.size) {
-        if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.lastIndex)
+    LaunchedEffect(state.messages.size, state.streamingText) {
+        if (state.messages.isNotEmpty()) {
+            val lastIndex = state.messages.size + if (state.streamingText.isNotBlank() || state.isSending) 0 else -1
+            listState.animateScrollToItem(lastIndex.coerceAtLeast(0))
+        }
     }
 
     Column(
@@ -393,8 +396,17 @@ fun AssistantScreen(
                         )
                     }
                 }
-                if (state.isSending) {
-                    item {
+                if (state.streamingText.isNotBlank()) {
+                    item(key = "assistant-streaming") {
+                        MessageCard(
+                            label = "Irminsul",
+                            content = state.streamingText,
+                            isUser = false,
+                            statusLabel = "Streaming"
+                        )
+                    }
+                } else if (state.isSending) {
+                    item(key = "assistant-thinking") {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.xs),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
