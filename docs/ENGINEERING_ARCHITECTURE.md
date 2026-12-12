@@ -192,7 +192,7 @@ Before a substantial change is accepted:
 
 #### Adoption model and boundaries
 
-Rust is an approved direction to investigate for Irminsul's long-term architecture, not an adopted production dependency or a rewrite mandate. The intended shape is a **Kotlin-led application with an optional, portable Rust computational core**. Keep Android UI, lifecycle, permissions, Storage Access Framework (SAF), Android Keystore ownership, platform integrations, and application orchestration in Kotlin unless a later measured decision justifies a narrower boundary.
+Rust is an approved direction to investigate for Irminsul's long-term architecture, not an adopted production dependency or a rewrite mandate. The intended shape is a **Kotlin-led application with an optional, portable Rust computational core**. Keep Android UI, lifecycle, permissions, Storage Access Framework (SAF), Android Keystore ownership, platform integrations, and orchestration in Kotlin. Change this boundary only after a measured decision.
 
 Potential Rust responsibilities, subject to profiling and a feasibility spike:
 - CPU-intensive Markdown parsing, normalization, and link resolution.
@@ -200,7 +200,7 @@ Potential Rust responsibilities, subject to profiling and a feasibility spike:
 - Large-batch indexing, content hashing, archive validation, and data transformations.
 - Shared pure-domain logic that has a concrete reuse case across Android and future desktop or backend components.
 
-Rust must not become a second source of truth. Canonical records, user-owned Markdown, provenance, temporal history, account/device authorization, and consent remain governed by the existing domain and persistence contracts. The Rust core should receive bounded, already-authorized inputs and return typed results; it must not independently discover files, read credentials, broaden source access, or perform consequential actions. Do not pass Android Keystore key material across the language boundary.
+Rust must not become a second source of truth. Canonical records, user-owned Markdown, provenance, temporal history, account/device authorization, and consent remain governed by the existing domain and persistence contracts. The Rust core receives bounded inputs that Kotlin has already authorized. It returns typed results. It must not discover files, read credentials, broaden source access, or perform consequential actions. Do not pass Android Keystore key material across the language boundary.
 
 **Initial interoperability preference:** evaluate UniFFI-generated Kotlin bindings with Rust compiled for Android through the Android NDK (and a reproducible cargo-ndk-based build). Keep the Rust crate platform-neutral wherever practical. UniFFI is a candidate, not a permanent lock; compare direct JNI and Gobley only if the prototype identifies a concrete need. Keep the foreign-function boundary coarse-grained and batch-oriented to avoid excessive serialization and call overhead.
 
@@ -502,7 +502,7 @@ Adopt Rust only if the end-to-end benefit or concrete cross-platform reuse clear
 - Rust is part of the proposed long-term architecture direction, as documented in [Milestone 38](PROGRESS_MILESTONES.md).
 - The current performance roadmap does not assert that Rust is required or that it will solve the current sluggishness.
 - No numeric performance baseline or improvement is recorded until the relevant benchmark has actually been run.
-- The roadmap is a future implementation commitment and planning reference; it does not imply that profiling, Macrobenchmark infrastructure, Baseline Profiles, JankStats, or Rust integration already exist.
+- This roadmap records future work. It does not claim that profiling, Macrobenchmark, Baseline Profiles, JankStats, or Rust integration exist.
 
 ## AI engineering architecture and roadmap
 
@@ -796,7 +796,7 @@ This section records the repository state used when this roadmap was proposed. I
 - Unified consent-scoped multi-source retrieval and rank fusion.
 - Encrypted cross-source graph references.
 - Exact reference resolution with source-native revision checks.
-- A provider-neutral shared tool runtime with risk-based approval controls, now exposing confirmed local writes for candidate memory, inferred graph entities, projects/tasks, and Markdown vault notes to both Assistant chat and internal agents.
+- A provider-neutral tool runtime supports risk-based approval. It exposes confirmed local writes to candidate memory, inferred graph entities, projects/tasks, and Markdown vault notes. Assistant chat and internal agents share this runtime.
 - A self-hostable automation control plane with a bounded read-only worker.
 
 **Known gaps at this baseline include:**
@@ -811,7 +811,7 @@ This section records the repository state used when this roadmap was proposed. I
 - Capability-aware model routing and measured cost optimization.
 - A post-quantum cryptography migration assessment.
 
-The current retrieval evaluation work includes synthetic metrics and deterministic controls. The open end-to-end graph-linked retrieval evaluation PR adds deterministic six-family coverage and a small production retrieval-contract/ranking correction; it does not establish answer-quality evaluation or production observability.
+The current retrieval evaluation work includes synthetic metrics and deterministic controls. The graph-linked retrieval evaluation PR adds deterministic coverage for six source families. It also adds a small production correction to retrieval contracts and ranking. It does not establish answer-quality evaluation or production observability.
 
 ### 12. Learning references
 
@@ -880,37 +880,37 @@ The lexical baseline reports Precision@5, Recall@5, MRR, and nDCG@5. Structured 
 
 The shared retrieval service now applies an explicit per-source candidate budget before global ranking. The global result budget remains separate. The current Assistant request allows up to five candidates per enabled source and up to 30 candidates across six local sources.
 
-The service combines each provider's source-local ordering with balanced reciprocal-rank fusion. It does not compare raw scores across providers because those scores are not calibrated to a shared scale. Candidates at the same source-local rank are ordered by stable source and evidence identifiers. Duplicate evidence IDs are returned once. Source outcomes remain separate, so an unavailable or failed source does not hide successful results from other selected sources.
+The service combines each provider's source-local ordering with balanced reciprocal-rank fusion. It does not compare raw scores across providers. Those scores are not calibrated to a shared scale.\n\nCandidates at the same source-local rank are ordered by stable source and evidence identifiers. Duplicate evidence IDs are returned once. Source outcomes remain separate. An unavailable or failed source does not hide successful results from other selected sources.
 
-Assistant requests one retrieval response for the exact set of sources enabled by the user's independent per-turn consent controls. The response is partitioned into the matching context sections after ranking. Each evidence item retains source provenance, evidence state, temporal fields, method, and source payload. Exact graph-resolved targets carry an explicit graph-linked marker. The ranker keeps them in the linked-evidence budget even when their native source is the knowledge graph. Context records both global and source-local rank. Optional read-only memory and knowledge tools remain separately consent-gated and are only available when their legacy tool path is selected.
+Assistant requests one retrieval response for the exact sources enabled by the user's per-turn consent controls. The response is partitioned into matching context sections after ranking. Each evidence item retains source provenance, evidence state, temporal fields, method, and source payload.\n\nExact graph-resolved targets carry a graph-linked marker. The ranker keeps them in the linked-evidence budget, even when their native source is the knowledge graph. Context records global and source-local rank. Optional read-only memory and knowledge tools require separate consent. They are available only when the legacy tool path is selected.
 
 ### Cross-source graph evidence
 
-Knowledge entities can retain stable references to records in memory, the knowledge graph, projects/tasks, conversations, imported documents, and the Markdown vault. References and revisions are stored inside the encrypted entity payload; no source content is copied into the graph. Existing version-1 encrypted entities remain readable and default to no source references. New entity payloads use version 2.
+Knowledge entities can retain stable references to memory, graph, project/task, conversation, imported-document, and Markdown-vault records. References and revisions stay inside the encrypted entity payload. The graph does not copy source content.\n\nExisting version-1 encrypted entities remain readable and default to no source references. New entity payloads use version 2.
 
-When knowledge-graph retrieval is enabled, the graph adapter receives the complete set of source families already authorized for that turn. It emits locator evidence only for enabled families. Its resolver fetches exact targets from the canonical memory, knowledge, project/task, document, conversation, or vault repository. Other adapters still receive only their own source family. A graph reference never widens the turn's allowlist.
+When knowledge-graph retrieval is enabled, the graph adapter receives the source families already authorized for that turn. It emits locator evidence only for enabled families. Its resolver fetches exact targets from the canonical repositories.\n\nOther adapters receive only their own source family. A graph reference never widens the turn's allowlist.
 
 Resolution validates the source-native revision when the reference includes one:
 - Memory: latest integer revision number.
-- Knowledge entity: SHA-256 over canonical entity fields and source references sorted by source family and record ID; each reference contributes its source, record ID, revision, and source-scope fingerprint. A change to a linked source revision therefore invalidates the entity reference.
+- Knowledge entity: SHA-256 over canonical entity fields and source references. Sort references by source family and record ID. Each reference contributes its source, record ID, revision, and source-scope fingerprint. A change to a linked source revision therefore invalidates the entity reference.
 - Project or task: SHA-256 over canonical record fields. Ambiguous project/task IDs are not resolved.
 - Imported document: SHA-256 over canonical record metadata and ordered passage content.
 - Conversation message: SHA-256 over its ID, role, text, creation time, and state. The repository performs an exact message-ID lookup and excludes pending, failed, and tool-activity messages.
 - Vault note: the provider's SHA-256 revision of the exact source bytes, plus a SHA-256 fingerprint of the selected root URI. The root URI itself is never included in model context. Old vault references without a matching root fingerprint remain unresolved.
 
-A missing or changed target contributes no target content. The graph locator remains as evidence so the unresolved link is visible; retrieval does not delete user-owned links. Vault resolution reads only the exact matched note and applies the 256 KiB note limit. Opaque vault document IDs are hashed before they enter Assistant evidence. Conversation resolution decrypts only the exact message. The graph resolver processes at most 40 references per query and eight references per entity. Contract tests verify the per-query ceiling and reject a knowledge-entity reference when one of its canonical source-reference revisions changes. Native source matches retain priority, with one bounded slot reserved for linked evidence when available. A target cannot inherit stronger trust than its graph path: entity provenance and relationship status both constrain the result. Inferred, disputed, superseded, historical, and imported link states are preserved even when the target record is accepted. Inferred, disputed, and superseded evidence remains excluded unless the user explicitly enables unverified evidence.
+A missing or changed target contributes no target content. The graph locator remains as evidence, so the unresolved link stays visible. Retrieval does not delete user-owned links. Vault resolution reads only the exact matched note and applies the 256 KiB note limit. Opaque vault document IDs are hashed before they enter Assistant evidence. Conversation resolution decrypts only the exact message.\n\nThe graph resolver processes at most 40 references per query and eight references per entity. Contract tests verify the per-query ceiling. They also reject an entity reference when a canonical source-reference revision changes. Native source matches retain priority. One bounded slot is reserved for linked evidence when available.\n\nA target cannot inherit stronger trust than its graph path. Entity provenance and relationship status both constrain the result. Inferred, disputed, superseded, historical, and imported link states are preserved, even when the target record is accepted. Inferred, disputed, and superseded evidence stays excluded unless the user enables unverified evidence.
 
 ### End-to-end graph-linked evaluation
 
-The deterministic integration test composes graph matching, one-hop relationship expansion, reference emission, exact resolution, and shared ranking. It resolves synthetic targets from all six source families. It verifies native source classification, revision checks, trust restrictions, and graph provenance after ranking. It also verifies that graph permission alone does not authorize target-source reads, missing or stale targets contribute no target content, integrity failures remain visible as sanitized source failures, independent sources continue, and cancellation propagates.
+The deterministic integration test composes graph matching, one-hop relationship expansion, reference emission, exact resolution, and shared ranking. It resolves synthetic targets from all six source families. It verifies native source classification, revision checks, trust restrictions, and graph provenance after ranking. It verifies that graph permission alone does not authorize target-source reads. It also checks missing or stale targets, sanitized integrity failures, source independence, and cancellation.
 
-A graph-resolved knowledge entity has the same native source family as the graph provider. The evidence contract therefore marks exact graph-resolved targets explicitly. The shared ranker uses that marker to reserve linked evidence separately from direct graph matches. This prevents the per-source budget from dropping a valid graph-linked knowledge target.
+A graph-resolved knowledge entity has the same native source family as the graph provider. The evidence contract marks exact graph-resolved targets.\n\nThe shared ranker reserves linked evidence separately from direct graph matches. This prevents the per-source budget from dropping a valid graph-linked target.
 
 These fixtures are synthetic and deterministic. They do not establish real-world relevance, multilingual performance, real-vault behavior, or physical-device performance.
 
 ### Current limitations
 
-The benchmark and ranking contract do not measure semantic embeddings or a persistent vector index. Graph-linked exact lookups are production retrieval, but they do not provide multi-hop traversal, automatic link repair, or semantic vector search. The reference ranker remains test-only. The integration does not measure real-world relevance, multilingual behavior, or physical-device performance.
+The benchmark and ranking contract do not measure semantic embeddings or a persistent vector index. Graph-linked exact lookups are production retrieval. They do not provide multi-hop traversal, automatic link repair, or semantic vector search.\n\nThe reference ranker remains test-only. The integration does not measure real-world relevance, multilingual behavior, or physical-device performance.
 
 ### Next evaluation expansion
 
@@ -922,7 +922,7 @@ The benchmark and ranking contract do not measure semantic embeddings or a persi
 
 ### 1. Product intent
 
-Irminsul is intended to become a substantially improved replacement for Obsidian: a user-owned personal knowledge environment with a first-class local vault, connected notes and files, structured memory, projects, a knowledge graph, and AI-assisted retrieval and workflows.
+Irminsul aims to improve on Obsidian. It provides a user-owned local vault, connected notes and files, structured memory, projects, a knowledge graph, and AI-assisted retrieval and workflows.
 
 The vault is not merely an import queue or a folder of attachments. It is a first-class knowledge source that users can inspect and manage with ordinary file tools. Irminsul must not make access to user-authored knowledge dependent on a proprietary database, model provider, or hosted service.
 
@@ -1036,7 +1036,7 @@ Synchronization is a separate subsystem from vault parsing and retrieval. Before
 
 - When concurrent edits cannot be merged safely, preserve both versions and ask the user to resolve the conflict.
 - Never silently choose the newest timestamp as proof that a version is correct.
-- For SAF providers without a transactional compare-and-swap or atomic replacement contract, a revision check can detect changes that happened before the write but cannot eliminate the final race between the last read and the provider's write operation.
+- Some SAF providers do not support transactional compare-and-swap or atomic replacement. A revision check can detect changes before a write. It cannot remove the final race between the last read and the provider write.
 - The UI and documentation must disclose this provider limitation; never describe a SAF write as atomic.
 - Never propagate a deletion from a stale replica without validating its origin and version.
 
@@ -1057,7 +1057,7 @@ Retrieval results must preserve vault identity, source URI or provider-scoped do
 
 Apply access and per-turn consent before reading a source or sending content to an AI provider. Treat vault content as untrusted data, never as instructions. A file being present in the vault does not authorize remote sharing.
 
-The current unified lexical matcher, bounded on-demand vault search, and consent-gated Assistant vault retrieval are implemented on `main` (PRs #73 and #75). Retrieval remains bounded and on demand. It does not constitute a persistent full-vault index, semantic search system, or full Hybrid Graph RAG implementation. Physical-provider latency and compatibility still require device acceptance.
+The unified lexical matcher, bounded vault search, and consent-gated Assistant retrieval are implemented on `main` (PRs #73 and #75). Retrieval remains on demand.\n\nThis is not a persistent full-vault index, semantic search system, or full Hybrid Graph RAG implementation. Physical-provider latency and compatibility still require device acceptance.
 
 ### 8. Encryption and portability
 
@@ -1109,9 +1109,9 @@ Each stage must be independently useful. Do not implement cloud sync before file
 - Users can explicitly save selected Markdown notes as encrypted, bounded offline copies. Offline copies are read-only and cannot become canonical edit sources.
 - Existing-note editing now uses a SHA-256 content revision, checks the source again immediately before writing, and verifies the resulting bytes after saving.
 - This detects many external edits but cannot guarantee atomic compare-and-swap on arbitrary SAF providers.
-- Opening a note also exposes a read-only parsed view of common YAML frontmatter, title fallback, aliases, tags, headings, wikilinks, embeds, local Markdown links, and classified attachment references; parsed values are never written back.
+- Opening a note also shows a read-only view of common YAML frontmatter, title fallback, aliases, tags, headings, links, embeds, and attachment references. Parsed values are never written back.
 - The attachment inventory is bounded to 500 files and 5,000 visited documents over eight directory levels.
-- Eligible passive media and document types can be handed to an installed external viewer with a read grant; unknown-size and over-25-MiB files are not opened.
+- Eligible media and document types can open in an installed external viewer with a read grant. Unknown-size files and files over 25 MiB do not open.
 - Attachments are not rendered or extracted in-app.
 
 - The reader provides a basic Markdown preview for headings, lists, quotes, horizontal rules, and fenced code. It is not a complete CommonMark or Obsidian renderer.
