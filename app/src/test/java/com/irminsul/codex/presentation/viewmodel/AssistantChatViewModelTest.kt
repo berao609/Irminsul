@@ -318,7 +318,7 @@ class AssistantChatViewModelTest {
             if (call != null) {
                 lastConfirmation = confirmationProvider(call, requireNotNull(confirmationPreview))
             }
-            return result
+            return responseGate?.await() ?: result
         }
 
         override suspend fun sendWithConfirmation(
