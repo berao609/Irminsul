@@ -11,7 +11,7 @@ import com.irminsul.codex.domain.assistant.AssistantTransportRequest
 import com.irminsul.codex.domain.assistant.AssistantTransportResponse
 import com.irminsul.codex.domain.assistant.AssistantTransportFinishReason
 import com.irminsul.codex.domain.assistant.AssistantTransportResult
-import com.irminsul.codex.integration.assistant.AssistantTransportFactory
+import com.irminsul.codex.domain.assistant.AssistantTransportFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
