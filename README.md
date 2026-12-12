@@ -129,11 +129,11 @@ app/build/outputs/apk/debug/app-debug.apk
 
 | Document | Purpose |
 |---|---|
-| [AGENTS.md](AGENTS.md) | Engineering discipline, security, testing, and workflow |
-| [docs/SPECS.md](docs/SPECS.md) | Product vision, architecture, and decisions |
-| [docs/ENGINEERING_REFERENCE_GUIDE.md](docs/ENGINEERING_REFERENCE_GUIDE.md) | Unified engineering principles, platform references, architecture, testing, and technology adoption standards |\n| [docs/PERFORMANCE_REFERENCE_GUIDE.md](docs/PERFORMANCE_REFERENCE_GUIDE.md) | Android profiling tools, benchmark methods, workload catalogue, and performance regression controls |\n| [docs/PERFORMANCE_ENGINEERING_ROADMAP.md](docs/PERFORMANCE_ENGINEERING_ROADMAP.md) | Staged performance audit, Kotlin-first optimization, and measured Rust evaluation |\n| [docs/AI_ENGINEERING_ROADMAP.md](docs/AI_ENGINEERING_ROADMAP.md) | AI evaluation, observability, orchestration, and staged engineering roadmap |
-| [docs/VAULT_STORAGE_ARCHITECTURE.md](docs/VAULT_STORAGE_ARCHITECTURE.md) | Vault-first knowledge model, external storage roles, safety, and delivery sequence |
-| [docs/PROGRESS_MILESTONES.md](docs/PROGRESS_MILESTONES.md) | Active milestones and verified outcomes |
+| [AGENTS.md](AGENTS.md) | Mandatory governance, security, testing, and workflow rules |
+| [docs/SPECS.md](docs/SPECS.md) | Product vision and requirements |
+| [docs/PROGRESS_MILESTONES.md](docs/PROGRESS_MILESTONES.md) | Implementation progress and verified outcomes |
+| [docs/UI_UX_REFERENCE_GUIDE.md](docs/UI_UX_REFERENCE_GUIDE.md) | Central UI/UX references, design systems, plans, and preferences |
+| [docs/ENGINEERING_ARCHITECTURE.md](docs/ENGINEERING_ARCHITECTURE.md) | Central technical architecture, performance, security, storage, AI, retrieval, testing, and optimization |
 | [RELEASE_PROCESS.md](RELEASE_PROCESS.md) | Android versioning, signing, and release procedure |
 | [backend/README.md](backend/README.md) | Self-hosted automation service setup, security, and worker contract |
 | [archive/genshin-legacy/README.md](archive/genshin-legacy/README.md) | Historical Irminsul Codex Genshin-era identity, features, and development record |
