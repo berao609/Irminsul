@@ -896,12 +896,25 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 36 — Provider-to-chat and capability execution integration coverage
 
-**Status:** Partially complete. PR #109 was merged as `95f56cbf8cb2f668a6b9671f823090f931e841b8`; PR #110 is merged as `b9bf7e0f99583cd1479c9dfbf99c146544bbe3d2`. Their exact-head Android build and CodeQL checks passed. PR #111 adds a local-TLS provider-to-chat composition test; its corrected head is awaiting CI.
+**Status:** Complete. PR #109 was merged as `95f56cbf8cb2f668a6b9671f823090f931e841b8`, PR #110 as `b9bf7e0f99583cd1479c9dfbf99c146544bbe3d2`, and PR #111 as `97280225440ba65960791ba962ac92f55bc70d27`. Exact-head Android build and CodeQL checks passed for the covered changes.
 
 **Delivered coverage:**
 - Verify a proposed project write is previewed, requires exact approval, executes once, and returns a correlated result to the provider.
 - Verify denial is returned to the provider without mutating the project repository.
 - Verify provider execution authorization is composed through the real orchestration path.
 - Exercise the production OpenAI-compatible transport, conversation service, and Assistant chat ViewModel against a local TLS mock server without contacting a real provider.
+- Exercise provider model discovery contracts for OpenAI-compatible catalogues and native Anthropic Claude discovery, including authentication, normalization, malformed responses, and provider errors. PR #114 was merged as `ca3269f3f4ba7aa5365f82b8636328085101e860`; exact-head Android build and CodeQL checks passed.
 
-**Remaining acceptance:** complete PR #111's exact-head CI, then perform a user-configured provider connection test on a physical device. Mock-server integration tests do not establish external provider availability or credential correctness.
+**Remaining acceptance:** perform a user-configured provider connection test on a physical device. Mock-server integration tests do not establish external provider availability or credential correctness.
+
+## Milestone 37 — Preserve encrypted offline notes during Keystore failure
+
+**Status:** Merged in PR #113 as `56a4d185605fdfe7b3b455f060447ebed3bafd24`. Exact PR-head Android build and CodeQL passed; post-merge verification is tracked separately.
+
+**Delivered scope:**
+- Separate offline-cache file-read failures and authenticated-ciphertext corruption from Android Keystore key retrieval and cipher initialization.
+- Do not delete the encrypted note copy when its Keystore key is unavailable or invalidated.
+- Continue to reject and remove ciphertext that fails authentication or payload validation.
+- Add an Android instrumentation regression test that writes an encrypted note, removes the test Keystore alias, attempts to read the note, and verifies the encrypted file remains present.
+
+**Safety boundary:** loss of access to an encryption key is not proof that the encrypted user data is corrupt. Preserve the ciphertext and surface the read failure; do not fall back to plaintext or silently replace the canonical vault note.
