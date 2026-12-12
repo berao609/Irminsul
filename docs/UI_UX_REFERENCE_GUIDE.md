@@ -458,3 +458,84 @@ The palette is retained rather than changed for novelty. Dynamic/dark theme work
 - Confirm TalkBack can identify and toggle the two consent controls and operate all five destinations.
 - Add paging at the repository layer if memory records become very large. LazyColumn prevents eager UI composition. It does not change the current repository's `recent()` retrieval contract.
 
+## 14. App-wide interaction and motion language
+
+**Status:** User-approved direction (2026-12-12).  
+**Reference:** User-supplied TikTok video, “20 High Craft Transitions AI Won't Do Unless You Ask (In under 30 seconds).” The video demonstrates twenty short UI transitions and micro-interactions. Use it as interaction inspiration, not as an asset source or a requirement to reproduce every effect literally.
+
+### Design objective
+
+Make Irminsul feel responsive, precise, and professionally finished through consistent feedback. Motion must clarify state, acknowledge input, reveal hierarchy, or explain a transition. It must not become decoration that competes with the workspace, slow down core tasks, or make an operation appear successful before it has actually succeeded.
+
+This interaction language applies across Home, Assistant, Library/Vault, Memory, Knowledge, Documents, Projects, Agents, settings, dialogs, contextual panels, and reusable controls. It complements the AMOLED visual system and Graphify-inspired workspace composition; it does not replace either.
+
+### Interaction pattern catalogue
+
+| Reference transition | Irminsul adaptation |
+|---|---|
+| 3D tilt | Restrained depth response for selected or pressed workspace elements where it adds spatial clarity. Never attach it to the knowledge graph canvas or interfere with orbit, pinch, and node-selection gestures. |
+| Number pop-in | Animate real metric/count changes with restrained emphasis. Do not animate fabricated values or imply a trend that the data does not support. |
+| Text state swap | Smoothly transition concise status labels such as Saving, Saved, Failed, Connected, or Disconnected. Keep the current state understandable to assistive technology. |
+| Confetti burst | Reserve brief celebratory feedback for meaningful user milestones. Do not use it for routine saves, navigation, or background events. |
+| Gooey plus reveal | Use a refined expansion for the create/quick-action control where it improves discoverability. Keep the action label and touch target clear. |
+| Icon swap | Animate semantically related icon changes such as play/pause, open/close, show/hide, and start/stop. Preserve stable semantics and accessible labels. |
+| Success check | Use a restrained check-draw or confirmation transition after the underlying operation reports success. |
+| Avatar group hover | Adapt the participant/agent preview to touch through a deliberate press or focus interaction. Only show real participants or agents. |
+| Card stack hover | Use subtle elevation, scale, or depth feedback on press/focus for interactive cards. Avoid hover-only affordances and avoid making every content group a card. |
+| Error state shake | Use a small, brief error nudge for a directly invalid control when it helps locate the problem. Pair it with persistent, readable error text; never use motion as the only error signal. |
+| Input clear dissolve | Give search and clearable text fields a brief, unobtrusive clear transition. Do not delay input or erase content without the user's action. |
+| Skeleton loader and reveal | Use content-shaped placeholders for loading states where the expected layout is known, then transition to real content. Keep empty, unavailable, stale, and failed states distinct from loading. |
+| Text reveal | Reveal newly received assistant content progressively only when the response stream actually arrives. Avoid replaying long text animations on history restoration or navigation. |
+| Shimmer text | Use restrained emphasis for an active AI operation only when it communicates current activity. It must not suggest that the model is thinking when no request is running. |
+| Organic shimmer | Use a subtle, low-cost loading treatment when a skeleton is unsuitable. Avoid broad, high-contrast, or continuous shimmer across the workspace. |
+| Dropdown menu morph | Animate selectors and contextual menus between closed and open states with consistent geometry and clear focus/selection behavior. |
+| Toast open/close | Use a shared notification pattern for concise success, warning, and error feedback. Important or actionable errors must remain available in the relevant screen; a transient toast is not the sole record. |
+| Like-button interaction | Adapt the feedback to actual Irminsul toggles such as bookmark, favorite, or pin. Do not introduce a social-like feature solely to imitate the reference. |
+| Learn-more hover | Translate hover feedback into touch-pressed, keyboard-focus, and selected states for secondary actions and disclosure links. |
+| Checkbox check | Animate the checkmark and state change while preserving immediate, predictable toggle behavior and accessible checked state. |
+
+### Shared motion system
+
+- Define reusable semantic motion tokens for duration, easing, and transition patterns. Use a small coherent set rather than scattered screen-specific animation constants.
+- Prefer short, purposeful transitions for control feedback. Longer transitions require a clear navigation or content-hierarchy reason.
+- Use native Compose animation APIs and shared components. Keep animation state in the UI layer; do not place persistence, network, provider, or domain operations inside animation callbacks.
+- Keep state transitions driven by actual application state. A loading indicator starts when work starts and stops when the operation reaches a real terminal state.
+- Do not animate every recomposition or repeatedly replay entrance effects when returning to an existing screen.
+- Avoid expensive blur, particle systems, large-area shimmer, continuous tilt, and per-item animation across large lazy lists unless profiling demonstrates acceptable cost.
+- Preserve stable list keys and avoid animation patterns that cause content to jump, lose scroll position, or trigger unnecessary recomposition.
+- Provide touch, keyboard, focus, and accessibility behavior. Hover is an enhancement, never the only way to discover or operate a control.
+- Respect Android animator duration/system animation preferences and reduced-motion settings where supported. Provide a reduced-motion path that preserves state clarity and task completion.
+- Keep graph-specific camera and node gestures authoritative. General card/depth effects must never capture or alter graph gestures.
+
+### Feedback and truthfulness requirements
+
+- Never show success animation, success toast, completed check, or positive state swap before the underlying operation confirms success.
+- On failure, retain user input and last-known-good content where safe. Show a clear explanation and a usable recovery path.
+- Distinguish loading, streaming, stale, empty, unavailable, failed, and completed states. Do not use shimmer or skeletons to conceal an error or unavailable provider.
+- Do not expose private content, credentials, or sensitive context through previews, notifications, or animation labels.
+- Motion must not block typing, scrolling, navigation, cancellation, approval, or other primary interactions.
+- Keep the interface legible without motion. Color, iconography, text, and semantic state must carry the same meaning when animations are disabled.
+
+### Implementation sequence
+
+1. **Shared motion foundation:** inspect the current Compose theme/component structure; define motion tokens and a small reusable set of state/feedback transitions.
+2. **Core workspace feedback:** apply state swaps, icon transitions, loading placeholders, toasts, checkbox feedback, selector transitions, and input clearing to existing shared components.
+3. **Assistant experience:** add accurate streaming text presentation and active-operation feedback, including tool execution and approval states.
+4. **Workspace polish:** apply restrained metric, card, quick-action, and contextual-panel interactions where they improve usability.
+5. **Finishing and verification:** consider rare milestone celebrations and depth effects only after the shared patterns are stable; test reduced motion, accessibility, performance, and real-device behavior.
+
+Implement related work in coherent batches rather than one tiny transition per change. Reuse existing components and avoid adding a dependency solely for these effects.
+
+### Acceptance checklist
+
+- Motion tokens and reusable patterns are centralized and consistently applied.
+- Every animated state is backed by real application state and has a clear non-animated equivalent.
+- No success feedback precedes confirmed operation success.
+- Touch, keyboard/focus, TalkBack semantics, and reduced-motion behavior remain usable.
+- Graph orbit, pinch, and node selection are unchanged.
+- Loading, empty, stale, unavailable, error, and success states remain distinguishable.
+- No measurable regression to startup, scrolling, typing, navigation, or large-list performance is introduced.
+- Build, lint, relevant unit/UI tests, and screenshot/semantics checks pass.
+- Rendered behavior is inspected on a phone-sized Android device. CI alone does not establish visual or interaction acceptance.
+
+The video is a reference for interaction ideas only. Irminsul should adapt these patterns to its own professional workspace, AMOLED palette, native Compose implementation, accessibility requirements, and data-integrity rules—not copy its visuals or add all twenty effects indiscriminately.
