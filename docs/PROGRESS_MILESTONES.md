@@ -972,3 +972,18 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Reference:** [Engineering Architecture — Performance Engineering Roadmap](ENGINEERING_ARCHITECTURE.md#performance-engineering-roadmap).
 
 **Exit criteria:** A reproducible bottleneck report, verified Kotlin-first optimizations with before/after evidence, and a documented decision on whether a Rust prototype is justified. No Rust adoption is required if evidence does not support it.
+
+
+## Milestone 40 — Streaming-aware provider connection verification
+
+**Status:** Implemented in the current feature branch. Exact-head CI and review are pending.
+
+**Delivered scope:**
+- Make the Settings connection test use the same streaming transport path as Assistant chat.
+- Keep the test request isolated: one short prompt, no retrieved context, no tools, and a 32-token completion limit.
+- Require a completed text response and verify that streamed deltas match the final provider response.
+- Show a bounded response preview in Settings so the user can confirm that real text arrived.
+- Prevent duplicate connection-test starts and clear the in-progress state when the operation is cancelled.
+- Add regression coverage proving that the connection test calls the streaming interface rather than the non-streaming fallback.
+
+**Acceptance:** pass Android lint, unit and instrumentation tests, APK packaging/signature verification, and CodeQL on the exact PR head. Then verify the Settings flow with a real configured provider on a physical Android device. A passing mock test or CI run does not establish real-provider readiness.
