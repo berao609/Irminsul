@@ -16,7 +16,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.backdropBlur
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -147,6 +146,7 @@ fun IrminsulScreen(
             },
             topBar = {
                 TopAppBar(
+                    modifier = Modifier.liquidGlass(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)),
                     title = {
                         Text(
                             if (settingsOpen) "Settings" else if (destination == IrminsulDestination.HOME) "Irminsul" else destination.label,
@@ -170,7 +170,7 @@ fun IrminsulScreen(
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xC91A202B))
                 )
             }
         ) { padding ->
@@ -349,7 +349,6 @@ private fun ScrollReactiveNavigationDock(
     selectedDestination: IrminsulDestination,
     onSelect: (IrminsulDestination) -> Unit
 ) {
-    val dockColor = Color(0xE8171B25)
     val inactiveColor = Color(0xFFE4D7CE)
     val activeColor = Color(0xFF3F2B22)
     val activeFill = Color(0xFFC99A7A)
