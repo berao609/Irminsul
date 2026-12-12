@@ -945,3 +945,33 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Decision rule:** adopt Rust only when end-to-end measurements or concrete cross-platform reuse justify the additional toolchain, binary size, debugging, and maintenance costs. Otherwise retain the architecture direction as an evaluated option and continue with Kotlin.
 
 **Verification:** this milestone is an investigation and prototype proposal. Its completion requires reproducible benchmark evidence, Android ABI/build checks, Kotlin/Rust parity tests, security and dependency review, and a documented go/no-go recommendation. It does not claim that Rust has been integrated into the application.
+
+
+
+## Milestone 39 — Performance engineering baseline and optimization program
+
+**Status:** Agreed future implementation roadmap. No new performance baseline or optimization result is claimed by this documentation change.
+
+**Purpose:** Address user-reported sluggishness through repeatable measurement and targeted engineering before considering additional native complexity.
+
+**Delivery phases:**
+1. Establish a reproducible baseline for cold/warm/hot startup, interactive readiness, encrypted cache restore, SAF traversal, Markdown parsing, graph construction/rendering, navigation, local retrieval, and Assistant request preparation.
+2. Trace bottlenecks with Macrobenchmark, Perfetto, CPU/memory profiling, and Compose diagnostics as compatible with the current project toolchain.
+3. Optimize the existing Kotlin implementation first: remove duplicate work, reduce main-thread blocking and repeated I/O, make derived work incremental, improve database access, control recomposition, and use caches only with explicit invalidation and privacy safeguards.
+4. Re-measure equivalent workloads and add stable performance regression coverage.
+5. Evaluate one Rust prototype only if profiling identifies a CPU-bound workload whose end-to-end improvement can justify FFI and native build costs. Use Milestone 38 for Rust feasibility gates.
+
+**Acceptance and reporting:**
+- Record device, Android version, build, toolchain, fixture version/size, iteration count, and P50/P90/P95/P99 where supported.
+- Separate local processing from SAF/provider and network/provider latency.
+- Use synthetic, deterministic fixtures; do not commit private vault or account data.
+- Prefer physical-device performance acceptance. Emulator results do not establish real-device performance.
+- Define numeric budgets only after stable baseline measurements.
+- Preserve canonical data, provenance, encryption, user consent, offline behavior, and recovery semantics.
+
+**Reference documents:**
+- [Performance Reference Guide](PERFORMANCE_REFERENCE_GUIDE.md)
+- [Performance Engineering Roadmap](PERFORMANCE_ENGINEERING_ROADMAP.md)
+- [Engineering Reference Guide](ENGINEERING_REFERENCE_GUIDE.md)
+
+**Exit criteria:** A reproducible bottleneck report, verified Kotlin-first optimizations with before/after evidence, and a documented decision on whether a Rust prototype is justified. No Rust adoption is required if evidence does not support it.
