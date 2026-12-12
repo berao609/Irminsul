@@ -52,6 +52,34 @@ class AnthropicAssistantTransportTest {
         assertTrue(body.getJSONArray("tools").getJSONObject(0).has("input_schema"))
     }
 
+    @Test fun streamsAnthropicTextUntilMessageStop() = runBlocking {
+        server.enqueue(MockResponse()
+            .setHeader("Content-Type", "text/event-stream")
+            .setBody(
+                "event: content_block_start\n" +
+                    "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n" +
+                    "event: content_block_delta\n" +
+                    "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hello from \"}}\n\n" +
+                    "event: content_block_delta\n" +
+                    "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Claude\"}}\n\n" +
+                    "event: message_delta\n" +
+                    "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\n" +
+                    "event: message_stop\n" +
+                    "data: {\"type\":\"message_stop\"}\n\n"
+            ))
+        val deltas = mutableListOf<String>()
+
+        val result = transport.sendStreaming(request(), deltas::add)
+
+        assertTrue(result is AssistantTransportResult.Success)
+        val response = (result as AssistantTransportResult.Success).response
+        assertEquals("Hello from Claude", response.assistantMessage.text)
+        assertEquals(listOf("Hello from ", "Claude"), deltas)
+        val recorded = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("text/event-stream", recorded.getHeader("accept"))
+        assertTrue(JSONObject(recorded.body.readUtf8()).getBoolean("stream"))
+    }
+
     @Test fun refusesNonClaudeProviderWithoutRequest() = runBlocking {
         settings.configuration = config().copy(providerId = "openai")
         val result = transport.send(request())
