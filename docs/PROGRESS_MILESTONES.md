@@ -918,3 +918,30 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Add an Android instrumentation regression test that writes an encrypted note, removes the test Keystore alias, attempts to read the note, and verifies the encrypted file remains present.
 
 **Safety boundary:** loss of access to an encryption key is not proof that the encrypted user data is corrupt. Preserve the ciphertext and surface the read failure; do not fall back to plaintext or silently replace the canonical vault note.
+
+
+## Milestone 38 — Rust Native Core feasibility assessment
+
+**Status:** Proposed. Rust is now part of the long-term architecture vision, but no production Rust crate, native dependency, or Kotlin migration has been introduced.
+
+**Purpose:** Determine whether a small, portable Rust computation core provides measurable value while keeping Irminsul's Kotlin Android application and existing data/security boundaries intact.
+
+**Assessment scope:**
+- Compare UniFFI-generated Kotlin bindings, direct JNI, and Gobley for the actual Android build and maintenance requirements. UniFFI is the initial candidate, not a locked choice.
+- Prototype one deterministic, pure computation with equivalent Kotlin and Rust implementations. Markdown parsing/link resolution or a bounded graph operation are candidate workloads; select only after profiling the current implementation.
+- Measure representative end-to-end latency, allocations/memory, APK/native-library size, build time, and FFI serialization overhead.
+- Verify Android NDK builds and packaging for every supported ABI, minimum API compatibility, app startup/load behavior, cancellation, and error/panic containment.
+- Add parity, malformed-input, bounds, and deterministic-output tests. Keep fixtures synthetic.
+- Review dependency licenses and maintenance, native crash diagnostics, supply-chain exposure, and CodeQL Rust analysis.
+- Document the benchmark method, hardware/runtime, toolchain versions, results, and a go/no-go decision.
+
+**Architecture boundaries:**
+- Kotlin retains Compose UI, Android lifecycle, SAF/provider access, Android Keystore ownership, credentials, permissions, account/device isolation, and application orchestration.
+- Rust receives bounded inputs only after Kotlin/domain authorization and returns typed deterministic results. It does not become canonical storage or an independent authority for consent, provenance, temporal validity, or user identity.
+- Do not pass Android Keystore key material into Rust. Do not move encryption, persistence, provider transports, or consequential tool execution in the first experiment.
+- Keep canonical Markdown and user records unchanged. Rust indexes and projections remain derived and rebuildable.
+- No production Rust dependency is added until all feasibility gates pass and a specific component is approved for migration.
+
+**Decision rule:** adopt Rust only when end-to-end measurements or concrete cross-platform reuse justify the additional toolchain, binary size, debugging, and maintenance costs. Otherwise retain the architecture direction as an evaluated option and continue with Kotlin.
+
+**Verification:** this milestone is an investigation and prototype proposal. Its completion requires reproducible benchmark evidence, Android ABI/build checks, Kotlin/Rust parity tests, security and dependency review, and a documented go/no-go recommendation. It does not claim that Rust has been integrated into the application.
