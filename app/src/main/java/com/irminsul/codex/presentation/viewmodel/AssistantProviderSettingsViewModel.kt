@@ -38,6 +38,7 @@ data class AssistantProviderSettingsUiState(
     val isError: Boolean = false
 ) {
     val providers get() = AssistantProviderRegistry.all()
+    val isReadyForChat get() = hasApiKey && consentGranted && model.isNotBlank()
 }
 
 /** Owns provider selection, live model discovery, and secret-store operations. */
