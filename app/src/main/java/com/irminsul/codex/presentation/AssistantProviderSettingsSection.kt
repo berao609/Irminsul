@@ -174,7 +174,15 @@ fun AssistantProviderSettingsSection(viewModel: AssistantProviderSettingsViewMod
             }
 
             Text(
-                Text(
+                if (state.consentGranted) {
+                    "Consent is saved for the stored provider, endpoint, and model. Changing these settings requires fresh consent."
+                } else {
+                    "No current data-use consent is saved for this provider."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
                 "Connection test sends one short prompt directly to the selected provider. It does not use local memories, documents, tools, or save a chat. The provider may charge for this API request; the test limits the response to 32 tokens.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -187,14 +195,6 @@ fun AssistantProviderSettingsSection(viewModel: AssistantProviderSettingsViewMod
             ) {
                 Text(if (state.isTestingConnection) "Testing provider connection..." else "Test provider connection")
             }
-            if (state.consentGranted) {
-                    "Consent is saved for the stored provider, endpoint, and model. Changing these settings requires fresh consent."
-                } else {
-                    "No current data-use consent is saved for this provider."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
             Text("Before enabling AI, review what leaves this device:", style = MaterialTheme.typography.labelLarge)
             Text(
                 "When you invoke the assistant, your message and selected context may be sent to the configured provider for processing. Irminsul must send only the information required for the active request.",
