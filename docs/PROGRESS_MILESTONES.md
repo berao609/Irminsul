@@ -969,9 +969,6 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Define numeric budgets only after stable baseline measurements.
 - Preserve canonical data, provenance, encryption, user consent, offline behavior, and recovery semantics.
 
-**Reference documents:**
-- [Performance Reference Guide](ENGINEERING_ARCHITECTURE.md)
-- [Performance Engineering Roadmap](ENGINEERING_ARCHITECTURE.md)
-- [Engineering Reference Guide](ENGINEERING_ARCHITECTURE.md)
+**Reference:** [Engineering Architecture — Performance Engineering Roadmap](ENGINEERING_ARCHITECTURE.md#performance-engineering-roadmap).
 
 **Exit criteria:** A reproducible bottleneck report, verified Kotlin-first optimizations with before/after evidence, and a documented decision on whether a Rust prototype is justified. No Rust adoption is required if evidence does not support it.
