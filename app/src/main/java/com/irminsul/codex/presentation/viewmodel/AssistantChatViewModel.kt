@@ -17,11 +17,14 @@ import com.irminsul.codex.domain.assistant.StoredAssistantMessageRole
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 data class AssistantChatUiState(
@@ -64,6 +67,7 @@ class AssistantChatViewModel(
     )
 
     private var pendingToolConfirmation: PendingToolConfirmation? = null
+    private var activeRequestJob: Job? = null
 
     init {
         refreshConversations()
@@ -105,6 +109,24 @@ class AssistantChatViewModel(
                 val conversations = repository.list()
                 _uiState.update { it.copy(conversations = conversations) }
             } catch (cancelled: CancellationException) {
+                withContext(NonCancellable) {
+                    activeConversationId?.let { id ->
+                        try {
+                            repository?.updateMessageState(
+                                id,
+                                userMessageId,
+                                StoredAssistantMessageState.FAILED,
+                                System.currentTimeMillis()
+                            )
+                        } catch (_: Exception) {
+                            // Keep cancellation responsive even if persistence is unavailable.
+                        }
+                    }
+                    updateLastMessageState(StoredAssistantMessageState.FAILED)
+                    _uiState.update {
+                        it.copy(error = "Request stopped. The provider may already have received it; retry only if needed.")
+                    }
+                }
                 throw cancelled
             } catch (_: Exception) {
                 _uiState.update { it.copy(error = "Saved conversations could not be loaded.") }
@@ -199,6 +221,11 @@ class AssistantChatViewModel(
         }
     }
 
+    /** Cancels the active provider request and keeps the user message visible for retry. */
+    fun cancelSend() {
+        activeRequestJob?.cancel(CancellationException("Assistant request cancelled by the user."))
+    }
+
     fun send() {
         val current = _uiState.value
         val text = current.draft.trim()
@@ -224,7 +251,7 @@ class AssistantChatViewModel(
                 error = null
             )
         }
-        viewModelScope.launch {
+        activeRequestJob = viewModelScope.launch {
             var activeConversationId = current.conversationId
             val repository = conversationRepository
             try {
@@ -329,6 +356,7 @@ class AssistantChatViewModel(
             } finally {
                 pendingToolConfirmation?.result?.cancel()
                 pendingToolConfirmation = null
+                activeRequestJob = null
                 _uiState.update { it.copy(isSending = false, pendingToolConfirmation = null) }
                 refreshConversations()
             }
