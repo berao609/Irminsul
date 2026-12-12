@@ -50,6 +50,20 @@ class AssistantProviderSettingsViewModelTest {
     }
 
     @Test
+    fun chatReadinessRequiresSavedKeyConsentAndModel() {
+        assertFalse(AssistantProviderSettingsUiState(hasApiKey = true, consentGranted = true).isReadyForChat)
+        assertFalse(AssistantProviderSettingsUiState(hasApiKey = true, model = "test-model").isReadyForChat)
+        assertFalse(AssistantProviderSettingsUiState(consentGranted = true, model = "test-model").isReadyForChat)
+        assertTrue(
+            AssistantProviderSettingsUiState(
+                hasApiKey = true,
+                consentGranted = true,
+                model = "test-model"
+            ).isReadyForChat
+        )
+    }
+
+    @Test
     fun restoresSavedProviderAndItsProviderScopedCredentialState() = runTest(dispatcher) {
         settings.configuration = AssistantProviderConfiguration(
             providerId = "claude",
