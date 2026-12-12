@@ -478,7 +478,7 @@ Record the actor, action, target, time, permission basis, result, and relevant s
 - The Android agent workspace stores profile instructions and run history locally with Android Keystore-backed AES-GCM encryption.
 - A manual run uses the shared provider-neutral Assistant conversation and tool-calling service.
 - Each run separately opts in to bounded local-memory and knowledge-graph retrieval. Assistant chat and internal Agents share the same capability registry and provider-neutral dispatcher. Local mutations require confirmation bound to the exact tool call and arguments, and inferred/candidate provenance is preserved.
-- Agents do not mutate projects, memory, or vault files, do not schedule themselves, and do not continue after Android process termination.
+- Agents can perform only the bounded local operations exposed by the shared registry after exact-call approval; candidate and inferred records retain their provenance. Agents cannot delete user data, invoke unregistered external actions, schedule themselves, or continue after Android process termination.
 - Interrupted runs are recorded as failed and can be retried by the user.
 
 - The backend service stores interval schedules and event-trigger definitions, durable run queue state, authenticated worker leases, retries, cancellation, and digest-bound approval hand-offs.
