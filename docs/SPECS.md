@@ -99,7 +99,11 @@ Irminsul treats evaluation, observability, and controlled orchestration as core 
 
 The roadmap supplements this specification. It does not claim that proposed evaluation, trace, model-routing, or post-quantum capabilities are implemented. Apply the existing consent, provenance, provider-neutrality, and security requirements to every AI feature.
 
-## 4.2 Engineering and performance references\n\n- Repository-wide implementation, security, testing, and workflow rules remain authoritative in [AGENTS.md](../AGENTS.md).\n- Use [docs/ENGINEERING_REFERENCE_GUIDE.md](ENGINEERING_REFERENCE_GUIDE.md) as the unified engineering reference index and decision framework.\n- Use [docs/PERFORMANCE_REFERENCE_GUIDE.md](PERFORMANCE_REFERENCE_GUIDE.md) for Android profiling, repeatable benchmarks, and performance regression controls.\n- Follow [docs/PERFORMANCE_ENGINEERING_ROADMAP.md](PERFORMANCE_ENGINEERING_ROADMAP.md) for the staged performance initiative. The roadmap is planned work, not a claim that measurements or optimizations have already been completed.\n\n## 5. Android application
+## 4.2 Engineering architecture
+
+Use [ENGINEERING_ARCHITECTURE.md](ENGINEERING_ARCHITECTURE.md) as the single technical authority. It contains system structure, storage, AI engineering, retrieval, performance, security, Rust, testing, and optimization references. AGENTS.md remains the mandatory governance authority.
+
+## 5. Android application
 
 ### 5.1 Technology baseline
 
@@ -142,29 +146,10 @@ The roadmap supplements this specification. It does not claim that proposed eval
 
 #### Proposed Native Core direction (Rust)
 
-Rust is an approved direction to investigate for Irminsul's long-term architecture, not an adopted production dependency or a rewrite mandate. The intended shape is a **Kotlin-led application with an optional, portable Rust computational core**. Keep Android UI, lifecycle, permissions, Storage Access Framework (SAF), Android Keystore ownership, platform integrations, and application orchestration in Kotlin unless a later measured decision justifies a narrower boundary.
-
-Potential Rust responsibilities, subject to profiling and a feasibility spike:
-- CPU-intensive Markdown parsing, normalization, and link resolution.
-- Deterministic graph algorithms, traversal, ranking, and bounded retrieval primitives.
-- Large-batch indexing, content hashing, archive validation, and data transformations.
-- Shared pure-domain logic that has a concrete reuse case across Android and future desktop or backend components.
-
-Rust must not become a second source of truth. Canonical records, user-owned Markdown, provenance, temporal history, account/device authorization, and consent remain governed by the existing domain and persistence contracts. The Rust core should receive bounded, already-authorized inputs and return typed results; it must not independently discover files, read credentials, broaden source access, or perform consequential actions. Do not pass Android Keystore key material across the language boundary.
-
-**Initial interoperability preference:** evaluate UniFFI-generated Kotlin bindings with Rust compiled for Android through the Android NDK (and a reproducible cargo-ndk-based build). Keep the Rust crate platform-neutral wherever practical. UniFFI is a candidate, not a permanent lock; compare direct JNI and Gobley only if the prototype identifies a concrete need. Keep the foreign-function boundary coarse-grained and batch-oriented to avoid excessive serialization and call overhead.
-
-**Adoption gates:**
-1. Establish a Kotlin baseline using representative, deterministic workloads and record latency, allocations/memory, APK/native-library size, and build time.
-2. Prototype one isolated, pure computation with equivalent Kotlin and Rust implementations and parity tests.
-3. Build and load the native library for every supported Android ABI; verify packaging, minimum-API compatibility, app startup, cancellation, and failure behavior.
-4. Measure end-to-end improvement, including serialization and FFI overhead. Do not use microbenchmarks alone to justify migration.
-5. Review crate maintenance, dependency licenses, supply-chain risk, panic/error boundaries, native crash diagnostics, and CodeQL Rust coverage.
-6. Adopt Rust in production only when the measured benefit or cross-platform reuse clearly outweighs build, debugging, binary-size, and maintenance costs. Retain a Kotlin fallback until the replacement is verified.
-
-Do not migrate encryption, canonical persistence, provider transports, Android platform access, or orchestration as the first Rust experiment. Do not add Rust to production builds before the feasibility milestone passes.
+Rust remains an optional, proposed computation core. It is not a production dependency or a rewrite mandate. See [ENGINEERING_ARCHITECTURE.md](ENGINEERING_ARCHITECTURE.md) for the full architecture, boundaries, feasibility gates, and performance decision rules.
 
 Do not add a dependency or replace an existing component without a measured benefit and compatibility review.
+
 
 ### 5.2 Main destinations
 
