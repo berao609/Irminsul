@@ -68,6 +68,24 @@ class ServerSentEventDecoderTest {
     }
 
     @Test
+    fun supportsCarriageReturnOnlyLineEndingsAndCrLfSplitAcrossChunks() {
+        val decoder = ServerSentEventDecoder()
+        val events = buildList {
+            addAll(decoder.append("data: first\\rdata: second\\r"))
+            addAll(decoder.append("\\nevent: done\\rdata: final\\r\\n\\r"))
+            addAll(decoder.append("\\n"))
+        }
+
+        assertEquals(
+            listOf(
+                ServerSentEventDecoder.Event("message", "first\\nsecond", null),
+                ServerSentEventDecoder.Event("done", "final", null)
+            ),
+            events
+        )
+    }
+
+    @Test
     fun emptyDataEventIsNotDispatched() {
         val decoder = ServerSentEventDecoder()
         assertEquals(emptyList<ServerSentEventDecoder.Event>(), decoder.append("event: ping\n\n"))

@@ -20,6 +20,7 @@ internal class ServerSentEventDecoder(
     private var eventType: String? = null
     private var eventId: String? = null
     private var eventCharacters = 0
+    private var skipLineFeed = false
 
     init {
         require(maxEventCharacters > 0) { "Event size limit must be positive." }
@@ -29,14 +30,25 @@ internal class ServerSentEventDecoder(
         if (chunk.isEmpty()) return emptyList()
         val events = mutableListOf<Event>()
         chunk.forEach { character ->
-            if (character == '\n') {
-                if (lineBuffer.endsWith("\r")) lineBuffer.setLength(lineBuffer.length - 1)
-                processLine(lineBuffer.toString(), events)
-                lineBuffer.setLength(0)
-            } else {
-                lineBuffer.append(character)
-                if (lineBuffer.length > maxEventCharacters) {
-                    throw IllegalArgumentException("SSE line exceeds the configured size limit.")
+            if (skipLineFeed) {
+                skipLineFeed = false
+                if (character == '\n') return@forEach
+            }
+            when (character) {
+                '\r' -> {
+                    processLine(lineBuffer.toString(), events)
+                    lineBuffer.setLength(0)
+                    skipLineFeed = true
+                }
+                '\n' -> {
+                    processLine(lineBuffer.toString(), events)
+                    lineBuffer.setLength(0)
+                }
+                else -> {
+                    lineBuffer.append(character)
+                    if (lineBuffer.length > maxEventCharacters) {
+                        throw IllegalArgumentException("SSE line exceeds the configured size limit.")
+                    }
                 }
             }
         }
@@ -46,10 +58,10 @@ internal class ServerSentEventDecoder(
     fun finish(): List<Event> {
         val events = mutableListOf<Event>()
         if (lineBuffer.isNotEmpty()) {
-            if (lineBuffer.endsWith("\r")) lineBuffer.setLength(lineBuffer.length - 1)
             processLine(lineBuffer.toString(), events)
             lineBuffer.setLength(0)
         }
+        skipLineFeed = false
         dispatch(events)
         return events
     }
