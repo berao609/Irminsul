@@ -130,7 +130,7 @@ class AssistantProviderSettingsViewModelTest {
 
     @Test
     fun connectionTestUsesMinimalPromptWithoutContextOrToolsAndReportsSuccess() = runTest(dispatcher) {
-        val saved = AssistantProviderConfiguration(model = "test-model")
+        val saved = AssistantProviderConfiguration(endpoint = AssistantProviderConfiguration.DEFAULT_ENDPOINT, model = "test-model")
         settings.configuration = saved
         settings.consentedConfiguration = saved
         credentials.keys[saved.providerId] = "saved-key"
@@ -165,7 +165,7 @@ class AssistantProviderSettingsViewModelTest {
 
     @Test
     fun connectionTestDoesNotSendWhenSavedSettingsDifferFromCurrentSelection() = runTest(dispatcher) {
-        val saved = AssistantProviderConfiguration(model = "saved-model")
+        val saved = AssistantProviderConfiguration(endpoint = AssistantProviderConfiguration.DEFAULT_ENDPOINT, model = "saved-model")
         settings.configuration = saved
         settings.consentedConfiguration = saved
         credentials.keys[saved.providerId] = "saved-key"
