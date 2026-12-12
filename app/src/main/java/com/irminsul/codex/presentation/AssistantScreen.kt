@@ -41,16 +41,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
+import com.irminsul.codex.domain.assistant.AssistantProviderRegistry
 import com.irminsul.codex.domain.assistant.StoredAssistantConversation
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
 import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
+import com.irminsul.codex.presentation.viewmodel.AssistantProviderSettingsViewModel
 
 @Composable
 fun AssistantScreen(
     viewModel: AssistantChatViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    providerViewModel: AssistantProviderSettingsViewModel? = null,
+    onOpenProviderSettings: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val providerState by providerViewModel?.uiState?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(null) }
+    val providerDescriptor = providerState?.let { AssistantProviderRegistry.get(it.providerId) }
+    val providerReady = providerState?.let {
+        it.hasApiKey && it.consentGranted && it.model.isNotBlank()
+    } ?: true
     val listState = rememberLazyListState()
     var conversationPendingDeletion by remember { mutableStateOf<StoredAssistantConversation?>(null) }
 
@@ -65,6 +75,36 @@ fun AssistantScreen(
         verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
     ) {
         Text("Assistant", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        if (providerState != null) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (providerReady) MaterialTheme.colorScheme.surfaceContainer
+                    else MaterialTheme.colorScheme.secondaryContainer
+                )
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            if (providerReady) "AI provider ready" else "Finish AI provider setup",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            if (providerReady) "${providerDescriptor?.displayName ?: "Selected provider"} · ${providerState?.model}"
+                            else "Choose a provider, select a model, save an API key, and accept the data-use notice.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = onOpenProviderSettings) { Text("Settings") }
+                }
+            }
+        }
         Text("Shared Irminsul tools can create memories, graph proposals, projects, tasks, and vault notes. Every change or local-content share requires your approval.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (state.isHistoryEnabled) {
             Row(
@@ -385,9 +425,9 @@ fun AssistantScreen(
         ) {
             Button(
                 onClick = viewModel::send,
-                enabled = !state.isSending && !state.isLoadingHistory && state.draft.isNotBlank()
+                enabled = providerReady && !state.isSending && !state.isLoadingHistory && state.draft.isNotBlank()
             ) {
-                Text(if (state.isSending) "Sending…" else "Send")
+                Text(if (state.isSending) "Sending…" else if (!providerReady) "Set up provider" else "Send")
             }
         }
     }
