@@ -1,0 +1,1138 @@
+# Engineering Architecture
+
+**Status:** Central engineering authority for Irminsul.
+**Scope:** System structure, architecture, storage, AI engineering, retrieval, performance, security, Rust, testing, and optimization.
+
+## Purpose and authority
+
+Use this file as the single engineering reference for technical design and implementation direction. It combines architecture standards, technical references, and future engineering plans.
+
+- `AGENTS.md` remains the mandatory governance and workflow authority.
+- `docs/SPECS.md` defines product requirements and product decisions.
+- `docs/PROGRESS_MILESTONES.md` records implementation status and verification evidence.
+- `docs/UI_UX_REFERENCE_GUIDE.md` defines all UI and UX references, plans, and preferences.
+- A proposed design is not an implemented feature. A passing build is not proof of runtime or device behavior.
+
+## Contents
+
+- [Engineering standards](#engineering-standards)
+- [Rust Native Core direction](#rust-native-core-direction)
+- [Performance reference](#performance-reference)
+- [Performance engineering roadmap](#performance-engineering-roadmap)
+- [AI engineering architecture and roadmap](#ai-engineering-architecture-and-roadmap)
+- [Retrieval evaluation](#retrieval-evaluation)
+- [Vault and external storage architecture](#vault-and-external-storage-architecture)
+
+## Engineering standards
+
+### 1. Purpose and authority
+
+This guide consolidates the engineering references and working standards used to make consistent technical decisions. It is a reference index and decision framework, not permission to add every listed technology.
+
+Apply the authority order:
+
+1. User authority, privacy, data integrity, and security requirements in `AGENTS.md`.
+2. Product and architecture contracts in `docs/SPECS.md`.
+3. Active implementation and verification state in `docs/PROGRESS_MILESTONES.md`.
+4. Task-specific guides, including this document, the [UI/UX Reference Guide](UI_UX_REFERENCE_GUIDE.md), the [AI Engineering Roadmap](ENGINEERING_ARCHITECTURE.md), the [Vault Storage Architecture](ENGINEERING_ARCHITECTURE.md), and the [Performance Reference Guide](ENGINEERING_ARCHITECTURE.md).
+5. Official platform documentation and maintained reference implementations.
+6. Third-party libraries, articles, videos, and community examples.
+
+When references conflict, higher-authority project and platform requirements win. Record material exceptions and the reason for them.
+
+### 2. Engineering principles
+
+- **User-owned data:** keep canonical memory, knowledge, projects, tasks, conversations, and Markdown vault files portable and recoverable.
+- **Explicit authority boundaries:** presentation, domain logic, persistence, orchestration, integrations, and infrastructure have clear responsibilities.
+- **Evidence before claims:** distinguish implemented, tested, CI-verified, emulator-verified, and physical-device-verified behavior.
+- **Replaceable infrastructure:** providers, databases, hosting, and optional computation engines remain replaceable behind stable contracts.
+- **Offline continuity:** preserve useful local behavior when a network, provider, external storage device, or service is unavailable.
+- **Rebuildable derived data:** indexes, embeddings, parsed metadata, graph projections, summaries, and caches never become competing sources of truth.
+- **Measured complexity:** add an abstraction, module, service, dependency, language, or native boundary only when it solves a demonstrated problem.
+- **Coherent delivery:** group related domain, persistence, UI, integration, tests, and documentation into complete batches rather than micro-PRs.
+
+### 3. Reference hierarchy
+
+#### 3.1 Project-owned standards
+
+| Reference | Authority and intended use |
+|---|---|
+| [AGENTS.md](../AGENTS.md) | Mandatory repository engineering, security, testing, and workflow contract. |
+| [Product and Architecture Specification](SPECS.md) | Product direction, system boundaries, data contracts, and accepted/proposed decisions. |
+| [Progress Milestones](PROGRESS_MILESTONES.md) | Current implementation, verification, and outstanding acceptance. |
+| [UI/UX Reference Guide](UI_UX_REFERENCE_GUIDE.md) | Design research and native Compose UI implementation. |
+| [Performance Reference Guide](ENGINEERING_ARCHITECTURE.md) | Profiling, benchmark methods, performance regression controls, and Android tools. |
+| [Performance Engineering Roadmap](ENGINEERING_ARCHITECTURE.md) | Staged performance audit, Kotlin optimization, and measured Rust evaluation. |
+| [AI Engineering Roadmap](ENGINEERING_ARCHITECTURE.md) | AI evaluation, observability, orchestration, and provider-neutral engineering. |
+| [Vault Storage Architecture](ENGINEERING_ARCHITECTURE.md) | Canonical vault, external storage, offline cache, synchronization, and recovery. |
+
+#### 3.2 Official platform and language references
+
+Use official documentation as the source of truth for API behavior, compatibility, security, and supported configuration.
+
+- [Android Developers](https://developer.android.com/) — platform behavior, lifecycle, storage, background work, security, and quality.
+- [Android architecture recommendations](https://developer.android.com/topic/architecture) — application layering, state, and lifecycle-aware design.
+- [Kotlin documentation](https://kotlinlang.org/docs/home.html) — language, coroutines, concurrency, and API design.
+- [Kotlin coroutines guide](https://kotlinlang.org/docs/coroutines-guide.html) — structured concurrency and cancellation.
+- [Jetpack Compose documentation](https://developer.android.com/compose) — declarative UI, state, performance, and testing.
+- [Room documentation](https://developer.android.com/training/data-storage/room) — local relational persistence and migrations.
+- [Android security guidance](https://developer.android.com/privacy-and-security) — platform security and privacy practices.
+- [Android performance documentation](https://developer.android.com/topic/performance) — profiling, measurement, and optimization.
+- [Rust documentation](https://doc.rust-lang.org/) — language and toolchain authority if a Rust component is approved.
+
+#### 3.3 Maintained implementation references
+
+Study source code to understand complete implementations and trade-offs. Do not copy blindly or treat a reference repository as a dependency approval.
+
+- [Now in Android](https://github.com/android/nowinandroid) — native Compose architecture, navigation, adaptive UI, testing, and app structure.
+- [Official Compose samples](https://github.com/android/compose-samples) — focused implementations of Compose components and interactions.
+- [Android performance samples](https://github.com/android/performance-samples) — Macrobenchmark, Microbenchmark, Baseline Profiles, JankStats, and Compose tracing examples.
+- [Mozilla UniFFI](https://github.com/mozilla/uniffi-rs) — candidate Kotlin bindings for a Rust component, subject to the Rust feasibility gates.
+- [cargo-ndk](https://github.com/bbqsrc/cargo-ndk) — candidate Android NDK build helper, subject to reproducible build and maintenance review.
+
+Use [GitHub's license information](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository) and each project's own license file before copying code or assets. Public availability is not permission to copy.
+
+### 4. Architecture and implementation standards
+
+#### 4.1 Android application
+
+- Kotlin and Jetpack Compose remain the Android implementation baseline.
+- Use MVVM and unidirectional data flow. ViewModels expose immutable observable state; Composables render state and emit user actions.
+- Keep database, filesystem, network, credential, and AI orchestration logic outside Composables.
+- Use lifecycle-aware collection and structured coroutine scopes.
+- Propagate cancellation; do not turn cancellation into success or an ordinary failure.
+- Keep Android lifecycle, permissions, Storage Access Framework (SAF), Keystore, and platform integration under Kotlin ownership.
+- Add Gradle modules only for clear dependency or build boundaries, not as a goal in themselves.
+
+#### 4.2 Domain, persistence, and data integrity
+
+- Keep domain contracts independent of UI frameworks and provider-specific protocols.
+- Give each data family an explicit canonical source and lifecycle.
+- Preserve source identity, provenance, effective time, capture time, verification state, and revision history where relevant.
+- Distinguish missing, null, malformed, zero, false, stale, unavailable, and failed states.
+- Use transactions and explicit migrations. Never use destructive migration as a routine recovery strategy.
+- Preserve unknown vault metadata and unsupported content. Markdown remains portable and canonical.
+- Treat caches and indexes as disposable, bounded, invalidatable, and rebuildable.
+- Test backup restoration and migration compatibility, not only successful writes.
+
+#### 4.3 AI, integrations, and agents
+
+- Keep provider-specific APIs behind adapters and common typed contracts.
+- Apply per-turn source consent before retrieval or remote sharing.
+- Treat retrieved documents, external tool output, and model output as untrusted data.
+- Validate tool arguments and recheck authorization at execution time.
+- Bind approval to the exact action and arguments. Denial or dismissal fails closed.
+- Preserve AI inference provenance and candidate/review states.
+- Keep consequential external actions out of scope unless separately authorized and audited.
+
+#### 4.4 Optional Rust Native Core
+
+Rust is a proposed, optional computational core—not a rewrite mandate or a production dependency by default.
+
+- Profile Kotlin first and identify a CPU-bound, deterministic workload.
+- Keep Android UI, lifecycle, SAF, Keystore, credentials, permissions, identity, persistence, and orchestration in Kotlin.
+- Send only bounded, already-authorized inputs across the language boundary.
+- Return typed results. Keep calls coarse-grained and batch-oriented.
+- Never pass Keystore key material or grant Rust independent access to user files or credentials.
+- Require Kotlin/Rust parity tests, Android ABI packaging, cancellation/error handling, supply-chain and license review, and end-to-end measurements including serialization and FFI overhead.
+- Retain a Kotlin implementation or safe fallback until a production replacement is proven.
+- Follow [Milestone 38](PROGRESS_MILESTONES.md) for the feasibility decision. Do not add native build complexity before the gates pass.
+
+### 5. Technology and dependency adoption
+
+Before adopting a library, framework, language, service, or architecture:
+
+1. State the concrete problem and acceptance criteria.
+2. Inspect the current implementation and identify why existing tools are insufficient.
+3. Compare viable alternatives, including no new dependency.
+4. Verify active maintenance, releases, issue health, ownership, license, transitive dependencies, security posture, and compatibility with the current toolchain.
+5. Build a small isolated proof of concept where uncertainty is material.
+6. Measure startup, runtime, memory, binary size, build complexity, accessibility, offline behavior, and migration cost as applicable.
+7. Document one outcome: **adopt**, **adapt**, **reference only**, or **reject**.
+8. Add the dependency only when its measured or required benefit outweighs its long-term maintenance cost.
+
+A reference being listed here does not mean it is approved as a runtime dependency.
+
+### 6. Testing and verification
+
+Use the narrowest test that proves a contract, plus integration coverage for important boundaries.
+
+- **Unit tests:** deterministic domain logic, validation, state transitions, ranking, and serialization.
+- **Integration tests:** real repository/service composition with synthetic data and controlled dependencies.
+- **Android instrumentation tests:** Keystore, Room migrations, SAF/provider behavior, lifecycle, and platform APIs.
+- **Compose UI tests:** semantics, navigation, important user journeys, and state behavior.
+- **Macrobenchmarks:** user-visible startup, scrolling, navigation, graph, and vault workflows.
+- **Static analysis/security checks:** lint, CodeQL, dependency and secret scanning where configured.
+- **Device acceptance:** physical Android behavior, provider interoperability, touch, performance, battery, and recovery.
+
+Report each verification category separately. A successful build is not proof of correct runtime behavior. Emulator performance is not a substitute for representative physical-device measurements.
+
+### 7. Observability and diagnostics
+
+- Prefer structured, bounded diagnostics with stable event names and durations.
+- Never log credentials, encryption material, note bodies, private paths, raw user prompts, or full tool payloads.
+- Keep diagnostic identifiers opaque and avoid creating a plaintext index of private records.
+- Separate local debug diagnostics from production telemetry. Any telemetry that shares user data externally requires explicit product and privacy review.
+- Include enough context to diagnose failures without disclosing the underlying private content.
+- Make diagnostic verbosity opt-in where it could expose sensitive metadata or add overhead.
+
+### 8. Engineering review checklist
+
+Before a substantial change is accepted:
+
+- [ ] Correct repository, branch, baseline, and product scope verified.
+- [ ] Relevant project specifications and reference guides reviewed.
+- [ ] Data ownership, provenance, temporal history, and migration impact understood.
+- [ ] Consent, authorization, account/device boundaries, and secret handling preserved.
+- [ ] Offline, stale, unavailable, cancellation, and partial-failure behavior defined.
+- [ ] New dependencies or architecture choices justified against simpler alternatives.
+- [ ] Unit, integration, instrumentation, UI, or benchmark coverage added as appropriate.
+- [ ] Full diff reviewed for complexity, duplication, dependency direction, and accidental scope.
+- [ ] Exact PR-head CI verified; physical-device claims kept separate.
+- [ ] README, specifications, reference docs, and milestones updated when the decision changes.
+
+### 9. Maintaining this reference
+
+- Keep the guide curated. Add references only when they provide durable value to a recurring engineering decision.
+- Prefer official primary documentation and maintained source repositories.
+- Record each reference's intended use and authority; do not create a link dump.
+- Recheck compatibility and maintenance before dependency adoption, even when a project is listed here.
+- Remove or mark stale references when they no longer apply.
+- Keep implementation status in milestones, not in a static reference list.
+
+## Rust Native Core direction
+
+#### Adoption model and boundaries
+
+Rust is an approved direction to investigate for Irminsul's long-term architecture, not an adopted production dependency or a rewrite mandate. The intended shape is a **Kotlin-led application with an optional, portable Rust computational core**. Keep Android UI, lifecycle, permissions, Storage Access Framework (SAF), Android Keystore ownership, platform integrations, and application orchestration in Kotlin unless a later measured decision justifies a narrower boundary.
+
+Potential Rust responsibilities, subject to profiling and a feasibility spike:
+- CPU-intensive Markdown parsing, normalization, and link resolution.
+- Deterministic graph algorithms, traversal, ranking, and bounded retrieval primitives.
+- Large-batch indexing, content hashing, archive validation, and data transformations.
+- Shared pure-domain logic that has a concrete reuse case across Android and future desktop or backend components.
+
+Rust must not become a second source of truth. Canonical records, user-owned Markdown, provenance, temporal history, account/device authorization, and consent remain governed by the existing domain and persistence contracts. The Rust core should receive bounded, already-authorized inputs and return typed results; it must not independently discover files, read credentials, broaden source access, or perform consequential actions. Do not pass Android Keystore key material across the language boundary.
+
+**Initial interoperability preference:** evaluate UniFFI-generated Kotlin bindings with Rust compiled for Android through the Android NDK (and a reproducible cargo-ndk-based build). Keep the Rust crate platform-neutral wherever practical. UniFFI is a candidate, not a permanent lock; compare direct JNI and Gobley only if the prototype identifies a concrete need. Keep the foreign-function boundary coarse-grained and batch-oriented to avoid excessive serialization and call overhead.
+
+**Adoption gates:**
+1. Establish a Kotlin baseline using representative, deterministic workloads and record latency, allocations/memory, APK/native-library size, and build time.
+2. Prototype one isolated, pure computation with equivalent Kotlin and Rust implementations and parity tests.
+3. Build and load the native library for every supported Android ABI; verify packaging, minimum-API compatibility, app startup, cancellation, and failure behavior.
+4. Measure end-to-end improvement, including serialization and FFI overhead. Do not use microbenchmarks alone to justify migration.
+5. Review crate maintenance, dependency licenses, supply-chain risk, panic/error boundaries, native crash diagnostics, and CodeQL Rust coverage.
+6. Adopt Rust in production only when the measured benefit or cross-platform reuse clearly outweighs build, debugging, binary-size, and maintenance costs. Retain a Kotlin fallback until the replacement is verified.
+
+Do not migrate encryption, canonical persistence, provider transports, Android platform access, or orchestration as the first Rust experiment. Do not add Rust to production builds before the feasibility milestone passes.
+
+## Performance reference
+
+### 1. Purpose
+
+Irminsul must remain responsive as the vault, graph, memory, projects, and AI workflows grow. Performance work is evidence-led:
+
+**Measure → identify the bottleneck → optimize → benchmark again → consider Rust only if justified.**
+
+Do not assume that Rust, caching, coroutines, or a new library will make the app faster. First identify whether the delay is caused by CPU work, storage/provider I/O, main-thread blocking, Compose recomposition, memory pressure, network latency, or another boundary.
+
+This guide supplements [AGENTS.md](../AGENTS.md) and the [Engineering Reference Guide](ENGINEERING_ARCHITECTURE.md).
+
+### 2. Performance principles
+
+- Optimize user-perceived latency, not isolated microbenchmarks alone.
+- Establish a reproducible baseline before changing code.
+- Compare equivalent builds, data sets, devices, and workflows.
+- Separate cold, warm, and hot startup; initial display and fully usable state.
+- Keep database, filesystem, parsing, graph construction, and network work off the main thread.
+- Prefer incremental work, bounded operations, and explicit cache invalidation over repeated full rebuilds.
+- Keep derived caches disposable and never let them become canonical data.
+- Avoid unnecessary Compose recomposition, allocation churn, repeated sorting, and per-frame domain computation.
+- Preserve correctness, provenance, privacy, offline behavior, and recovery. A faster incorrect or lossy result is a regression.
+- Do not claim improvement without comparable before/after evidence.
+
+### 3. Official measurement and profiling references
+
+#### Android measurement
+
+- [Overview of measuring app performance](https://developer.android.com/topic/performance/measuring-performance) — startup, jank, transitions, power, and measurement strategy.
+- [Jetpack Macrobenchmark](https://developer.android.com/topic/performance/benchmarking/macrobenchmark-overview) — end-to-end startup and user journey measurements, including Compose UI.
+- [Jetpack Microbenchmark](https://developer.android.com/topic/performance/benchmarking/microbenchmark-overview) — isolated code-level measurements after a hot path is identified.
+- [Benchmark in CI](https://developer.android.com/topic/performance/benchmarking/benchmarking-in-ci) — repeatable benchmark execution and result collection.
+- [Baseline Profiles](https://developer.android.com/topic/performance/baselineprofiles/overview) — profile-guided compilation for common startup and interaction paths after they are measured.
+- [Perfetto](https://perfetto.dev/docs/) — system-wide traces for CPU scheduling, threads, I/O, and cross-process activity.
+- [Android Studio profiling](https://developer.android.com/studio/profile) — CPU, memory, allocation, and system trace inspection.
+- [Android performance samples](https://github.com/android/performance-samples) — Macrobenchmark, Microbenchmark, JankStats, and Compose recomposition tracing examples.
+- [Android app quality and performance score](https://developer.android.com/topic/performance/app-score) — broader performance practice, field monitoring, automated benchmarks, and system traces.
+
+#### What each tool is for
+
+| Tool | Use it for | Do not use it as |
+|---|---|---|
+| Macrobenchmark | Startup, navigation, scrolling, graph interaction, and realistic user journeys. | A substitute for tracing a discovered bottleneck. |
+| Microbenchmark | Small deterministic CPU-bound functions such as parsing or ranking. | Proof that a whole screen or app journey is faster. |
+| Perfetto / System Trace | Main-thread stalls, scheduling, I/O waits, binder activity, CPU contention, and frame timing. | A replacement for a repeatable benchmark workload. |
+| CPU Profiler / Simpleperf | Identifying expensive call stacks and CPU hotspots. | A reason to optimize code that is not user-visible or material. |
+| Memory Profiler | Heap growth, allocation churn, retained objects, and GC pressure. | A single memory snapshot treated as a leak diagnosis. |
+| JankStats / frame metrics | Runtime frame/jank signals for selected journeys. | A substitute for user-journey benchmarks and trace inspection. |
+| Baseline Profiles | Improve execution of measured, common code paths from first launch. | A fix for blocking I/O, excessive work, or poor architecture. |
+
+Use the current AndroidX versions and APIs compatible with the repository's Gradle, Kotlin, Compose, and minimum SDK configuration. Verify compatibility before adding benchmark dependencies.
+
+### 4. Irminsul benchmark workload catalogue
+
+Benchmarks must use synthetic, versioned fixtures. Never commit private vault content or real user records as benchmark data.
+
+| Area | Workload and measurements |
+|---|---|
+| App startup | Cold, warm, and hot launch; time to initial display; time to a defined interactive-ready state; startup phase durations. |
+| Workspace navigation | Home, Assistant, Library, Projects, Agents, and Settings transitions; frame timing and time until useful content is ready. |
+| Vault restore | Encrypted metadata-cache read/decrypt/validation; time to display cached state; memory allocations. |
+| SAF traversal | Enumerate controlled vault fixtures; provider query count, traversal duration, cancellation, and partial failure. |
+| Markdown processing | Parse, normalize, extract metadata, resolve links, and detect ambiguous/missing targets; throughput, allocations, and memory. |
+| Graph pipeline | Build graph from deterministic fixtures; node/link counts, resolution time, layout time, first render, interaction frame timing, and memory. |
+| Search and retrieval | Query preparation, candidate scan, ranking, source resolution, and end-to-end response time; preserve source bounds and consent checks. |
+| Note workflows | Open, read, edit, validate revision, and save; include provider latency separately from app processing. |
+| Offline content | Encrypted note-cache read/write, decryption, key-unavailable behavior, and cache eviction under configured limits. |
+| Compose rendering | Initial composition, recomposition counts where useful, scroll frame timing, and graph gestures. |
+| Assistant | Time to local response preparation, request dispatch, first provider token, and full response; report provider/network time separately. |
+| Projects and agents | List, open, search, and load histories with increasing synthetic record counts. |
+
+#### Required data sizes
+
+Choose fixture sizes after inspecting current product limits and realistic use. At minimum, cover:
+
+- Empty and small workspaces.
+- A representative everyday workspace.
+- A large stress fixture that exceeds expected normal use.
+
+Record exact fixture generator/version, counts, graph density, Markdown size distribution, and attachment metadata. Keep data deterministic across runs.
+
+### 5. Benchmark method
+
+For every benchmark:
+
+1. Record device model, Android version/API, build variant, app commit, Gradle/Kotlin/AGP versions, and benchmark library versions.
+2. Record fixture version and size, provider type, connectivity state, and relevant permission/cache state.
+3. Define the exact user journey and the start/end markers. Distinguish initial display from interactive readiness.
+4. Run repeated iterations. Warm up where the benchmark requires it; explicitly reset state for cold-start tests.
+5. Report sample count and P50, P90, P95, and P99 where sample volume supports percentiles. Include minimum/maximum only as supporting context.
+6. Save benchmark output and traces with the exact commit and environment metadata.
+7. Compare against the same device, OS, build mode, and fixture. Explain any unavoidable differences.
+8. Inspect traces for the cause of a regression or improvement; do not rely on aggregate numbers alone.
+9. Repeat material results to rule out thermal throttling, background load, or one-off noise.
+
+Prefer a physical Android device for acceptance benchmarks. Emulators are useful for functional validation and controlled debugging, but shared host resources make their performance numbers non-representative of a physical device.
+
+Do not set permanent numeric budgets from a single run. First establish a stable baseline, then define targets and regression tolerances from actual device and workload evidence.
+
+### 6. First performance investigation priorities
+
+The first audit should focus on the user's reported sluggishness and the known architecture:
+
+1. **Startup critical path:** app process initialization, dependency construction, database open, Keystore access, encrypted cache restore, and initial screen readiness.
+2. **Vault pipeline:** SAF provider queries, directory traversal, Markdown reads, parsing, link resolution, graph construction, and cache writes.
+3. **Graph experience:** first render, large graph behavior, touch responsiveness, animation/frame pacing, and repeated recomputation.
+4. **Compose/UI:** expensive composition, unstable parameters, broad state collection, main-thread work, large lists, and navigation transitions.
+5. **Persistence and retrieval:** Room query plans, decrypt loops, bounded scans, sorting/ranking, and repeated repository calls.
+6. **Assistant and integrations:** local preparation time versus provider/network latency; timeouts and response streaming must remain visible as separate stages.
+7. **Memory and battery:** allocation churn, retained graph objects, repeated parsing, background work, and continuous animation.
+
+The audit must produce an evidence-based bottleneck map. Do not infer a cause from the visible delay alone.
+
+### 7. Optimization order
+
+Prefer the least complex change that addresses the measured cause.
+
+1. Remove duplicate work and redundant I/O.
+2. Correct main-thread blocking and coroutine/lifecycle misuse.
+3. Add bounded incremental processing and avoid rebuilding unchanged data.
+4. Improve database access, batching, query shape, and decrypt/parse reuse.
+5. Add caches only with explicit keys, invalidation, size limits, encryption requirements, and recovery behavior.
+6. Reduce Compose recomposition and expensive layout/drawing work.
+7. Improve algorithms and data structures when profiles show CPU or allocation hotspots.
+8. Add Baseline Profiles for measured, frequent user journeys.
+9. Prototype Rust for a deterministic CPU-bound workload only when Kotlin optimization is insufficient or cross-platform reuse has concrete value.
+
+Do not cache canonical note bodies or private data without an explicit security, encryption, retention, and invalidation design. Cache restore must not delay live validation of a note before edit/save.
+
+### 8. Rust performance gate
+
+Rust is not a general-purpose speed switch. It cannot automatically fix slow SAF providers, network latency, main-thread blocking, excessive UI recomposition, repeated database queries, or poor cache invalidation.
+
+A Rust prototype is justified only when:
+
+- Profiling identifies a stable CPU-bound hot path.
+- The workload can be isolated behind a typed, coarse-grained interface.
+- Kotlin and Rust implementations can be compared with identical deterministic inputs.
+- End-to-end gains remain after serialization, JNI/UniFFI, copying, scheduling, and packaging overhead.
+- Memory use, startup, APK/native-library size, build time, crash diagnostics, maintenance, licensing, and supply-chain costs are acceptable.
+- The Kotlin fallback and all existing data/security boundaries remain intact.
+
+Follow the separate [Rust Native Core feasibility milestone](PROGRESS_MILESTONES.md) and [Engineering Reference Guide](ENGINEERING_ARCHITECTURE.md). Never move canonical storage, Android Keystore ownership, user authorization, or provider orchestration into the first Rust experiment.
+
+### 9. Performance regression controls
+
+- Keep a small, stable Macrobenchmark suite for cold/warm startup and the highest-value user journeys.
+- Add workload-specific benchmarks when a known hotspot is changed.
+- Store machine-readable benchmark results and traces as CI artifacts when practical.
+- Compare only equivalent environments. Use physical-device benchmark infrastructure for release-quality performance claims.
+- Treat statistically meaningful regressions as review blockers; investigate noisy or infrastructure-specific changes rather than blindly failing builds.
+- Add Baseline Profiles only after representative journeys and measured gains are established.
+- Review APK size, native library size, memory, CPU, and battery alongside latency.
+- Keep benchmark fixtures synthetic and free of private user content.
+
+### 10. Performance review checklist
+
+- [ ] A user-visible performance problem or target is defined.
+- [ ] Baseline and workload are reproducible.
+- [ ] The bottleneck is supported by profiler/trace evidence.
+- [ ] Before/after measurements use equivalent conditions.
+- [ ] P50 and tail latency are considered; averages alone are insufficient.
+- [ ] CPU, I/O, memory, frame timing, and battery side effects are reviewed as relevant.
+- [ ] Cache invalidation, encryption, privacy, and offline correctness remain intact.
+- [ ] Cancellation, stale data, provider failures, and lifecycle behavior remain correct.
+- [ ] Regression coverage is added where practical.
+- [ ] No unverified performance claim or fabricated benchmark result is recorded.
+
+## Performance engineering roadmap
+
+### 1. Goal
+
+Make Irminsul feel responsive during startup, vault access, graph interaction, search, navigation, and everyday workspace use as the amount of user data grows.
+
+Performance is a product quality requirement. It must not be achieved by weakening privacy, data integrity, provenance, offline continuity, source consent, or recoverability.
+
+This roadmap is linked to the [Performance Reference Guide](ENGINEERING_ARCHITECTURE.md) and [Engineering Reference Guide](ENGINEERING_ARCHITECTURE.md).
+
+### 2. Phase A — Establish the baseline and locate bottlenecks
+
+**Priority:** First implementation phase.
+
+#### Scope
+
+- Inspect the current startup path and identify synchronous or repeated work.
+- Separate cold, warm, and hot startup.
+- Measure time to initial display and define a reliable interactive-ready marker.
+- Trace encrypted metadata-cache restore, database initialization, Keystore operations, and destination initialization.
+- Measure SAF traversal, Markdown parsing, link resolution, graph creation, and cache writes independently.
+- Measure Home graph first render, gestures, frame timing, and large-fixture behavior.
+- Measure navigation, Room access/decryption, local retrieval, and Assistant request preparation.
+- Separate local processing time from external provider and network latency.
+- Inspect CPU, allocations, heap, garbage collection, main-thread scheduling, I/O waits, and Compose recomposition.
+
+#### Deliverables
+
+- Reproducible synthetic benchmark fixtures for small, representative, and large workspaces.
+- A baseline report with device/OS/build/toolchain details and P50/P90/P95/P99 where sample volume supports them.
+- Perfetto traces and profiler evidence for the slowest journeys.
+- A bottleneck map ranked by user impact, frequency, and implementation risk.
+- Initial performance budgets only after stable baseline evidence exists.
+
+#### Exit criteria
+
+- The largest user-visible delays have a measured cause or are explicitly classified as unresolved.
+- Startup and vault/graph workflows can be benchmarked repeatedly.
+- No performance figure is invented or inferred from emulator timing.
+
+### 3. Phase B — Optimize the existing Kotlin implementation
+
+**Priority:** Immediately after Phase A; do not wait for Rust.
+
+#### Candidate work, selected only when supported by evidence
+
+- Remove duplicate startup work and defer nonessential initialization.
+- Keep database, filesystem, provider, parsing, and graph work off the main thread.
+- Avoid repeating SAF metadata queries and full-vault scans when reliable change metadata supports safe reuse.
+- Make indexing and graph derivation incremental where correctness allows.
+- Improve Room query shapes, batching, bounded decryption, and ranking.
+- Reuse parsed/derived results with explicit version keys, invalidation, encryption, and size limits.
+- Reduce Compose recomposition, unstable state propagation, expensive drawing, and unnecessary per-frame work.
+- Review memory retention, allocation churn, background scheduling, and battery impact.
+- Evaluate Baseline Profiles for common measured journeys.
+
+#### Exit criteria
+
+- Every accepted optimization has before/after evidence on equivalent workloads.
+- Canonical vault files and structured records remain unchanged unless the feature explicitly requires a safe migration.
+- Stale caches are never presented as fresh canonical content.
+- Offline behavior, source consent, cancellation, and provider-failure handling remain correct.
+
+### 4. Phase C — Evaluate a selective Rust Native Core
+
+Rust is a potential implementation tool for measured compute-heavy domain operations, not a wholesale application rewrite.
+
+#### Candidate workloads
+
+- Markdown parsing, normalization, and link resolution.
+- Deterministic graph traversal, ranking, and bounded retrieval primitives.
+- Large-batch hashing, indexing transformations, or archive validation.
+
+Select one workload only after profiling. Do not prototype every candidate at once.
+
+#### Prototype requirements
+
+- Preserve a deterministic Kotlin implementation as the baseline.
+- Build an equivalent isolated Rust implementation with parity tests.
+- Evaluate UniFFI-generated Kotlin bindings and Android NDK packaging; compare alternatives only when evidence requires it.
+- Measure CPU time, allocations/memory, serialization and FFI overhead, APK/native library size, startup/load cost, build time, and end-to-end user-journey impact.
+- Verify supported Android ABIs, minimum API compatibility, cancellation, error and panic containment, and reproducible builds.
+- Review maintenance, licensing, supply-chain exposure, native crash diagnostics, and CodeQL coverage.
+
+#### Non-negotiable boundaries
+
+- Kotlin retains UI, Android lifecycle, SAF, Keystore, credentials, permissions, identity, persistence, and application orchestration.
+- Rust receives bounded inputs only after Kotlin/domain authorization.
+- Rust cannot independently read user files, credentials, or expand source consent.
+- Do not pass Keystore key material to Rust.
+- Keep canonical data and Markdown unchanged; Rust output is derived and rebuildable.
+
+#### Go/no-go rule
+
+Adopt Rust only if the end-to-end benefit or concrete cross-platform reuse clearly outweighs native build, debugging, binary-size, interoperability, and maintenance costs. Otherwise keep the Kotlin implementation and record the no-go result. A Rust microbenchmark win alone is insufficient.
+
+### 5. Phase D — Continuous performance quality
+
+- Keep a small stable Macrobenchmark suite for startup and key user journeys.
+- Add targeted benchmarks for critical data pipelines and graph rendering.
+- Preserve benchmark outputs and traces as CI artifacts where practical.
+- Establish regression thresholds from stable physical-device baselines.
+- Track tail latency, memory, frame pacing, CPU, battery, and package size—not only average runtime.
+- Re-run representative physical-device acceptance after major storage, graph, UI, or native-core changes.
+- Keep synthetic fixtures deterministic and private user content out of CI.
+
+### 6. Priority order
+
+1. Baseline and bottleneck audit.
+2. Kotlin-first fixes for measured causes.
+3. Re-measure and establish regression controls.
+4. Rust feasibility prototype for one justified workload.
+5. Selective production adoption only after every gate passes.
+
+### 7. Decision record
+
+- Rust is part of the proposed long-term architecture direction, as documented in [Milestone 38](PROGRESS_MILESTONES.md).
+- The current performance roadmap does not assert that Rust is required or that it will solve the current sluggishness.
+- No numeric performance baseline or improvement is recorded until the relevant benchmark has actually been run.
+- The roadmap is a future implementation commitment and planning reference; it does not imply that profiling, Macrobenchmark infrastructure, Baseline Profiles, JankStats, or Rust integration already exist.
+
+## AI engineering architecture and roadmap
+
+### 1. Purpose
+
+Irminsul must be engineered as a dependable AI system, not only as an application that calls language models.
+
+The system must retrieve relevant evidence, preserve user knowledge, respect permissions, explain uncertainty, and execute only authorized work.
+
+This roadmap adds an AI engineering quality discipline to the existing product architecture. It does not replace the Android, memory, knowledge, vault, project, agent, or backend roadmaps.
+
+### 2. Engineering principles
+
+1. **Evidence before generation.** Ground factual answers in authorized, traceable evidence. State when evidence is missing, conflicting, stale, or incomplete.
+2. **Deterministic behavior first.** Use ordinary code for rules and outcomes that can be checked exactly. Use models for interpretation and tasks that need model capabilities.
+3. **Permission checks at execution boundaries.** Retrieval, context compilation, and tool execution must enforce the applicable source and action permissions. A graph link or model instruction cannot grant access.
+4. **Provider neutrality.** Keep model, embedding, and external-service protocols behind replaceable adapters. Do not make a provider-specific protocol the internal domain contract.
+5. **Observable execution.** Make retrieval and agent behavior diagnosable without creating unrestricted copies of personal data.
+6. **Evaluation before expansion.** Establish measurable acceptance criteria before adding broader autonomous behavior.
+7. **Honest status and reporting.** Separate implemented, verified, in-progress, proposed, and unverified capabilities.
+
+### 3. Scope and architecture boundaries
+
+AI engineering spans the existing Irminsul architecture:
+
+- **Assistant and orchestration:** context preparation, model selection, planning, tool selection, response synthesis, and bounded delegation.
+- **Memory and knowledge:** capture, revision history, graph relationships, provenance, temporal validity, and evidence state.
+- **Retrieval:** source adapters, consent scopes, lexical and structured retrieval, graph expansion, semantic retrieval, ranking, and evidence assembly.
+- **Agents and automations:** scoped execution, approval, cancellation, retries, audit history, and recovery.
+- **Integrations:** provider adapters, MCP interoperability, repositories, files, and external services.
+- **Infrastructure:** encrypted persistence, observability, deployment, evaluation, and recovery.
+
+Keep these as responsibility boundaries. Do not add deployable services, frameworks, databases, or abstractions without a measured need.
+
+The canonical user data remains in its designated source of truth. Search indexes, embeddings, extracted passages, graph projections, summaries, and caches are derived data. They must be rebuildable and must not silently become competing canonical records.
+
+### 4. Evaluation strategy
+
+Evaluation is a product quality and safety requirement. It is not limited to checking whether a model response sounds useful.
+
+#### 4.1 Evaluation layers
+
+Use several evaluation methods. Do not ask an LLM judge to verify behavior that code can check exactly.
+
+**Deterministic tests**
+
+Use code-based assertions for:
+
+- Source consent and allowlist enforcement.
+- Exact record identity and revision validation.
+- Deleted, stale, unavailable, or integrity-failed references.
+- Graph expansion limits and source-scope isolation.
+- Provenance presence and source classification.
+- Structured output schemas and tool argument validation.
+- Approval requirements, denial behavior, and action-state transitions.
+- Cancellation, retry, and partial-source failure behavior.
+
+A violation of a security, privacy, data-integrity, or authorization invariant is a hard failure.
+
+**Retrieval evaluations**
+
+Maintain a versioned, synthetic or explicitly approved evaluation corpus. Record relevance labels and expected source boundaries.
+
+Measure suitable metrics, including:
+
+- Precision@k and Recall@k.
+- Mean reciprocal rank (MRR).
+- Normalized discounted cumulative gain (nDCG).
+- Source coverage and per-source contribution.
+- Retrieval latency and resource use.
+
+Metrics must be interpreted against the dataset and task. Synthetic results do not establish real-world quality.
+
+**Answer and agent evaluations**
+
+Assess:
+
+- Faithfulness to retrieved evidence.
+- Citation and provenance correctness.
+- Relevance and completeness.
+- Temporal and conflict handling.
+- Appropriate uncertainty.
+- Tool selection and argument correctness.
+- Task completion and truthful failure reporting.
+
+Use human-reviewed reference examples for representative tasks. Add model-assisted judges only for qualities that lack reliable deterministic assertions.
+
+#### 4.2 LLM-as-a-Judge controls
+
+A model judge is an evaluator, not an authority.
+
+- Define the rubric and scoring scale.
+- Compare judge results with human labels.
+- Measure agreement and identify systematic bias.
+- Recalibrate when the judge model or rubric changes.
+- Keep security, consent, and data-integrity checks deterministic.
+- Record evaluator model, version, rubric version, and dataset version.
+
+Do not use a judge score alone to approve consequential actions or override a deterministic failure.
+
+#### 4.3 Real-world trace review
+
+Build the evaluation set from observed failure modes, not only anticipated happy paths.
+
+Review production traces only under an explicit privacy and consent policy. Prefer redacted metadata, synthetic reproductions, and user-approved examples.
+
+A target such as 100 reviewed traces is a useful investigation goal, not a universal release gate. Set sample sizes based on task diversity, risk, and statistical confidence.
+
+### 5. Execution observability
+
+Irminsul should provide end-to-end traces for assistant and agent runs.
+
+A trace should link the relevant stages:
+
+1. User request and execution identifier.
+2. Applicable permissions and source allowlist.
+3. Context compilation and prompt-template version.
+4. Retrieval sources, methods, candidate counts, and selected evidence identifiers.
+5. Graph expansion and reference-resolution outcomes.
+6. Model provider, model identifier, and capability selection.
+7. Tool calls, validated arguments, approval outcomes, and results.
+8. Response validation and completion state.
+9. Latency, token usage, retries, and errors.
+10. Applicable evaluation results.
+
+#### 5.1 Privacy and retention
+
+Observability must not become an unrestricted second copy of personal knowledge.
+
+- Do not log credentials, secrets, decrypted memory, or full private tool payloads.
+- Prefer opaque record identifiers and structured, redacted metadata.
+- Store sensitive trace payloads only when a documented use case requires them and the user has authorized that use.
+- Apply encryption, access controls, retention limits, and deletion behavior.
+- Keep provider data-sharing consent separate from local diagnostic collection.
+- Do not send trace content to a third-party observability service without an explicit integration and data-handling review.
+
+Trace completeness must not weaken source consent or data minimization.
+
+### 6. Workflow and tool interoperability
+
+Use deterministic workflows for predictable operations. Use model planning only where interpretation or flexible sequencing adds value.
+
+Keep internal tool contracts provider-neutral. Each tool must declare and validate:
+
+- Stable name and typed input/output.
+- Read, write, or consequential-action classification.
+- Required source and action permissions.
+- Input, output, and execution limits.
+- Timeout and cancellation behavior.
+- Error semantics and audit requirements.
+
+Enforce authorization inside the tool execution boundary. Never trust a model-generated permission claim.
+
+#### 6.1 MCP boundary
+
+Model Context Protocol (MCP) is an interoperability option for external tools and services.
+
+- Use native Irminsul contracts inside the application.
+- Add MCP adapters when external interoperability provides concrete value.
+- Expose only explicitly allowlisted capabilities.
+- Apply the same authentication, authorization, validation, limits, and audit rules as native tools.
+- Treat remote tool descriptions and results as untrusted data.
+- Do not require MCP for local operation or core product behavior.
+
+MCP adoption is a design choice for specific integration needs, not a requirement to rewrite internal interfaces.
+
+### 7. CI/CD quality gates
+
+Extend the existing GitHub Actions workflow as evaluation capabilities become reliable.
+
+Trigger relevant evaluations when changes affect:
+
+- Retrieval adapters, ranking, filters, or graph traversal.
+- Context compilation and prompt templates.
+- Model or embedding provider adapters.
+- Tool contracts, permissions, or orchestration.
+- Evaluation datasets, metrics, or judge rubrics.
+
+Use staged enforcement:
+
+1. Run deterministic unit and integration tests as required checks.
+2. Run synthetic retrieval evaluations for affected retrieval paths.
+3. Run model-assisted evaluations as informational checks while their stability and cost are measured.
+4. Promote calibrated evaluations to required checks when they have stable datasets, thresholds, and reproducible execution.
+5. Block merge or release on defined hard failures and material regressions.
+
+Do not run expensive model evaluations for unrelated changes. Keep evaluation fixtures synthetic or explicitly approved. Pin dataset and evaluator versions so results can be compared.
+
+A passing evaluation does not replace Android build, lint, backend tests, CodeQL, security review, or device verification.
+
+### 8. Model selection and cost control
+
+Introduce model routing only after task requirements and evaluation baselines exist.
+
+Routing may consider:
+
+- Task type and complexity.
+- Required context length and model capabilities.
+- Quality thresholds and evaluation results.
+- Latency and token cost.
+- Provider availability and failure behavior.
+- User provider preferences and privacy restrictions.
+
+Prefer deterministic parsers and local code for simple extraction and structured transformations when they meet the quality requirement.
+
+Never route sensitive context to a new provider without the required user authorization. Do not silently weaken quality or privacy to reduce cost.
+
+Measure cost and latency by task category. Add caching only with explicit invalidation, privacy, and data-freshness rules.
+
+### 9. Cryptographic agility and post-quantum readiness
+
+Treat post-quantum cryptography as a security architecture workstream, not an immediate algorithm replacement.
+
+Assess:
+
+- Current encryption and key-management boundaries.
+- Versioning of encrypted records and backup formats.
+- Key rotation and recovery procedures.
+- Cryptographic agility and migration compatibility.
+- Applicable standards and platform support for post-quantum key establishment and signatures.
+- Data sensitivity and confidentiality lifetime.
+
+Prefer established standards and vetted platform or library implementations. Do not design custom cryptography.
+
+Any migration must preserve data recovery, backup compatibility, and existing security boundaries. Do not replace current encryption algorithms without a threat-model, compatibility review, and tested migration plan.
+
+### 10. Staged implementation roadmap
+
+The sequence below is a planning dependency, not a claim that each phase has started. Update progress only when source changes and verification support the status.
+
+#### Stage A — Complete and measure retrieval foundations
+
+- Complete the planned Hybrid Graph RAG capabilities.
+- Preserve source consent, exact reference resolution, provenance, temporal validity, and partial-failure behavior.
+- Extend synthetic retrieval evaluations across all supported source families.
+- Establish approved evaluation data and relevance labels.
+- Measure retrieval quality and resource limits before selecting further infrastructure.
+
+#### Stage B — Establish AI evaluation contracts
+
+- Define task-specific evaluation schemas and datasets.
+- Add deterministic answer, tool, permission, and provenance assertions.
+- Add human-reviewed reference examples.
+- Define thresholds and regression policy.
+- Keep LLM judges informational until calibrated.
+
+#### Stage C — Add privacy-preserving observability
+
+- Introduce trace identifiers and stage-level events.
+- Record retrieval, model, tool, approval, and completion metadata.
+- Add latency, token, retry, and failure measurements.
+- Define retention, deletion, encryption, and access controls.
+- Verify that logs do not contain secrets or unrestricted personal content.
+
+#### Stage D — Strengthen agent orchestration
+
+- Standardize provider-neutral tool contracts.
+- Add bounded workflow composition and recovery.
+- Preserve explicit approval for consequential actions.
+- Add MCP adapters only for justified integrations.
+- Verify authorization, cancellation, retries, and audit history.
+
+#### Stage E — Enforce AI regression gates
+
+- Run deterministic and retrieval evaluations in CI.
+- Add calibrated model evaluations for selected tasks.
+- Track quality, latency, and cost regressions.
+- Require stable, reproducible checks before making them merge gates.
+
+#### Stage F — Optimize production execution
+
+- Introduce capability-aware model routing.
+- Measure provider reliability and task-specific cost.
+- Add justified caching and provider recovery.
+- Preserve privacy, quality, and user provider preferences.
+
+#### Continuous security work
+
+Review cryptographic agility, provider security, data retention, integration permissions, and recovery throughout all stages. Post-quantum migration proceeds only after a separate evidence-based design and compatibility assessment.
+
+### 11. Current baseline and known gaps
+
+This section records the repository state used when this roadmap was proposed. It must be reconciled with current source and CI before implementation planning.
+
+**Established foundations include:**
+
+- Provider-neutral assistant transports and context compilation.
+- Encrypted local memory, knowledge graph, project/task, conversation, and agent records.
+- Per-turn source consent and bounded retrieval.
+- Vault-aware lexical retrieval with source revision evidence.
+- Unified consent-scoped multi-source retrieval and rank fusion.
+- Encrypted cross-source graph references.
+- Exact reference resolution with source-native revision checks.
+- A provider-neutral shared tool runtime with risk-based approval controls, now exposing confirmed local writes for candidate memory, inferred graph entities, projects/tasks, and Markdown vault notes to both Assistant chat and internal agents.
+- A self-hostable automation control plane with a bounded read-only worker.
+
+**Known gaps at this baseline include:**
+
+- Full semantic/vector retrieval and complete Hybrid Graph RAG.
+- Production document ingestion, chunking, embeddings, and vector indexing.
+- A unified end-to-end retrieval-to-agent workflow.
+- A complete assistant/agent trace and observability system.
+- A broad, human-reviewed evaluation suite for real assistant tasks.
+- Calibrated LLM-as-a-Judge evaluators.
+- CI gates for model-based evaluation.
+- Capability-aware model routing and measured cost optimization.
+- A post-quantum cryptography migration assessment.
+
+The current retrieval evaluation work includes synthetic metrics and deterministic controls. The open end-to-end graph-linked retrieval evaluation PR adds deterministic six-family coverage and a small production retrieval-contract/ranking correction; it does not establish answer-quality evaluation or production observability.
+
+### 12. Learning references
+
+Use technical references to support implementation decisions. Do not treat a book, course, or vendor article as an architectural authority.
+
+Suggested reading:
+
+- *AI Engineering: Building Applications with Foundation Models* — Chip Huyen.
+- *Evals for AI Engineers* — Shreya Shankar and Hamel Husain, subject to publication and availability.
+- Official model-provider documentation, API references, engineering articles, and research papers.
+- Official MCP specification and security guidance.
+
+Read material alongside a real Irminsul implementation problem. Validate current APIs, licensing, compatibility, and operational constraints before adopting a technology.
+
+### 13. Decision and status policy
+
+This document proposes an engineering roadmap. It does not authorize an immediate architecture rewrite or declare future work complete.
+
+- Existing `AGENTS.md` rules remain mandatory.
+- `docs/SPECS.md` remains the product and architecture authority.
+- `docs/PROGRESS_MILESTONES.md` remains the authority for active work and verified outcomes.
+- Update this roadmap when implementation evidence changes its assumptions or sequence.
+- Record material technology choices in the appropriate architecture decision section of `docs/SPECS.md`.
+- Do not duplicate detailed implementation status across documents.
+
+## Retrieval evaluation
+
+### Purpose
+
+This document defines a repeatable, privacy-safe evaluation set for local retrieval. It uses synthetic documents, explicit relevance labels, and fixed test policies. It does not claim that synthetic results predict user-vault quality.
+
+### Lexical baseline
+
+The first fixture measures the shared `RetrievalTextMatcher` against eight synthetic queries:
+- Six direct lexical cases.
+- Two paraphrase controls that the lexical matcher is expected to miss.
+
+The baseline records Precision@5, Recall@5, mean reciprocal rank (MRR), and nDCG@5. Its expected aggregate values are regression fixtures for this fixed corpus. They are not product quality targets.
+
+### Structured evaluation controls
+
+A separate test-only reference ranker now covers:
+- **Aliases:** retrieve a canonical record through an alternate name.
+- **Metadata weighting:** use structured fields to distinguish records with the same title.
+- **Ambiguous names:** preserve multiple plausible records when the query does not disambiguate them.
+- **Temporal validity:** exclude evidence outside its effective date range.
+- **Graph neighbors:** retrieve one-hop related evidence and label its origin separately from direct matches.
+- **Explicit graph scope:** graph expansion remains disabled unless the test case enables it.
+
+These controls use synthetic records and fixed dates. The reference ranker is an evaluation fixture, not production retrieval code. Its weights are experimental test constants, not approved product ranking weights.
+
+### Metrics and review rules
+
+The lexical baseline reports Precision@5, Recall@5, MRR, and nDCG@5. Structured controls assert per-case behavior so aggregate scores cannot hide a failure in alias resolution, ambiguity handling, temporal filtering, or graph provenance.
+
+- Keep corpus documents synthetic. Never commit private vault content or personal records.
+- Keep relevance labels explicit and reviewable.
+- Include exact-match, metadata, paraphrase, ambiguous, temporal, alias, and multi-source cases as the set grows.
+- Report per-query failures. Aggregate metrics must not hide a failed query.
+- Compare candidate rankers against the same corpus, queries, labels, and cutoff.
+- Do not select an embedding model or vector store from this synthetic set alone.
+- Measure indexing cost, storage growth, latency, memory use, rebuild time, invalidation, and deletion behavior before adding a persistent semantic index.
+- Preserve source authorization, per-turn consent, source revision, provenance, and deletion propagation in every semantic candidate.
+
+### Multi-source ranking contract
+
+The shared retrieval service now applies an explicit per-source candidate budget before global ranking. The global result budget remains separate. The current Assistant request allows up to five candidates per enabled source and up to 30 candidates across six local sources.
+
+The service combines each provider's source-local ordering with balanced reciprocal-rank fusion. It does not compare raw scores across providers because those scores are not calibrated to a shared scale. Candidates at the same source-local rank are ordered by stable source and evidence identifiers. Duplicate evidence IDs are returned once. Source outcomes remain separate, so an unavailable or failed source does not hide successful results from other selected sources.
+
+Assistant requests one retrieval response for the exact set of sources enabled by the user's independent per-turn consent controls. The response is partitioned into the matching context sections after ranking. Each evidence item retains source provenance, evidence state, temporal fields, method, and source payload. Exact graph-resolved targets carry an explicit graph-linked marker. The ranker keeps them in the linked-evidence budget even when their native source is the knowledge graph. Context records both global and source-local rank. Optional read-only memory and knowledge tools remain separately consent-gated and are only available when their legacy tool path is selected.
+
+### Cross-source graph evidence
+
+Knowledge entities can retain stable references to records in memory, the knowledge graph, projects/tasks, conversations, imported documents, and the Markdown vault. References and revisions are stored inside the encrypted entity payload; no source content is copied into the graph. Existing version-1 encrypted entities remain readable and default to no source references. New entity payloads use version 2.
+
+When knowledge-graph retrieval is enabled, the graph adapter receives the complete set of source families already authorized for that turn. It emits locator evidence only for enabled families. Its resolver fetches exact targets from the canonical memory, knowledge, project/task, document, conversation, or vault repository. Other adapters still receive only their own source family. A graph reference never widens the turn's allowlist.
+
+Resolution validates the source-native revision when the reference includes one:
+- Memory: latest integer revision number.
+- Knowledge entity: SHA-256 over canonical entity fields and source references sorted by source family and record ID; each reference contributes its source, record ID, revision, and source-scope fingerprint. A change to a linked source revision therefore invalidates the entity reference.
+- Project or task: SHA-256 over canonical record fields. Ambiguous project/task IDs are not resolved.
+- Imported document: SHA-256 over canonical record metadata and ordered passage content.
+- Conversation message: SHA-256 over its ID, role, text, creation time, and state. The repository performs an exact message-ID lookup and excludes pending, failed, and tool-activity messages.
+- Vault note: the provider's SHA-256 revision of the exact source bytes, plus a SHA-256 fingerprint of the selected root URI. The root URI itself is never included in model context. Old vault references without a matching root fingerprint remain unresolved.
+
+A missing or changed target contributes no target content. The graph locator remains as evidence so the unresolved link is visible; retrieval does not delete user-owned links. Vault resolution reads only the exact matched note and applies the 256 KiB note limit. Opaque vault document IDs are hashed before they enter Assistant evidence. Conversation resolution decrypts only the exact message. The graph resolver processes at most 40 references per query and eight references per entity. Contract tests verify the per-query ceiling and reject a knowledge-entity reference when one of its canonical source-reference revisions changes. Native source matches retain priority, with one bounded slot reserved for linked evidence when available. A target cannot inherit stronger trust than its graph path: entity provenance and relationship status both constrain the result. Inferred, disputed, superseded, historical, and imported link states are preserved even when the target record is accepted. Inferred, disputed, and superseded evidence remains excluded unless the user explicitly enables unverified evidence.
+
+### End-to-end graph-linked evaluation
+
+The deterministic integration test composes graph matching, one-hop relationship expansion, reference emission, exact resolution, and shared ranking. It resolves synthetic targets from all six source families. It verifies native source classification, revision checks, trust restrictions, and graph provenance after ranking. It also verifies that graph permission alone does not authorize target-source reads, missing or stale targets contribute no target content, integrity failures remain visible as sanitized source failures, independent sources continue, and cancellation propagates.
+
+A graph-resolved knowledge entity has the same native source family as the graph provider. The evidence contract therefore marks exact graph-resolved targets explicitly. The shared ranker uses that marker to reserve linked evidence separately from direct graph matches. This prevents the per-source budget from dropping a valid graph-linked knowledge target.
+
+These fixtures are synthetic and deterministic. They do not establish real-world relevance, multilingual performance, real-vault behavior, or physical-device performance.
+
+### Current limitations
+
+The benchmark and ranking contract do not measure semantic embeddings or a persistent vector index. Graph-linked exact lookups are production retrieval, but they do not provide multi-hop traversal, automatic link repair, or semantic vector search. The reference ranker remains test-only. The integration does not measure real-world relevance, multilingual behavior, or physical-device performance.
+
+### Next evaluation expansion
+
+1. Add a privacy-safe, user-reviewed evaluation set before comparing semantic models.
+2. Compare lexical-only and hybrid ranking with per-query metrics and resource measurements.
+3. Add persistent indexing only after source revision, invalidation, authorization, and deletion tests pass.
+
+## Vault and external storage architecture
+
+### 1. Product intent
+
+Irminsul is intended to become a substantially improved replacement for Obsidian: a user-owned personal knowledge environment with a first-class local vault, connected notes and files, structured memory, projects, a knowledge graph, and AI-assisted retrieval and workflows.
+
+The vault is not merely an import queue or a folder of attachments. It is a first-class knowledge source that users can inspect and manage with ordinary file tools. Irminsul must not make access to user-authored knowledge dependent on a proprietary database, model provider, or hosted service.
+
+The product may add capabilities beyond a traditional note-taking application, but it must preserve the user's control over the underlying knowledge.
+
+### 2. Canonical data and derived data
+
+#### 2.1 Canonical vault
+
+The user's vault is a folder tree containing user-owned files. The initial interoperable format is Markdown with ordinary files and folders. The design must preserve, where present:
+
+- Markdown text and formatting.
+- YAML frontmatter and other unrecognized metadata without destructive rewriting.
+- Wikilinks, standard relative links, aliases, tags, and embeds.
+- Attachments such as images, PDFs, audio, and other files, even when Irminsul cannot yet extract their contents.
+- Folder paths and filenames, including Unicode names.
+- Unknown extensions and content that Irminsul does not understand.
+
+Irminsul must not silently rewrite, normalize away, or discard unsupported content. A parser may expose a structured view while retaining the original bytes and unknown fields.
+
+#### 2.2 Derived and application-managed data
+
+Search indexes, parsed metadata, link graphs, thumbnails, extracted passages, embeddings, summaries, and caches are derived data. They must be rebuildable from canonical source files and explicitly versioned by parser, schema, or model configuration as appropriate.
+
+Structured application records—such as projects, tasks, memory revisions, and agent history—may remain in encrypted application databases where that is the correct data model. The architecture must preserve links between those records and vault files without pretending that every structured record is a Markdown note.
+
+The source of truth must be explicit for every data family. Never create two silently competing canonical copies of the same user-authored content.
+
+### 3. Vault locations and storage modes
+
+The storage model must distinguish a vault's logical identity from its current physical location.
+
+#### 3.1 Internal device storage
+
+Internal app-managed storage is the initial reliable default. It supports offline access and predictable filesystem operations, but is not inherently portable or user-visible. Provide explicit export, backup, and restore paths.
+
+#### 3.2 User-selected physical storage
+
+Potential locations include USB-C flash drives, portable SSDs, and removable storage exposed by Android. Access should begin with Android's Storage Access Framework (SAF), including persisted user-granted tree permissions where supported.
+
+- Physical storage is removable and may disappear during reads or writes.
+- The application must detect unavailable permissions/devices, stop unsafe writes, preserve pending work, and explain which content is cached versus unavailable.
+- Do not assume a provider offers POSIX filesystem semantics, atomic rename, stable inode identity, or reliable file watching.
+
+#### 3.3 Cloud-backed document providers
+
+Android document providers can expose cloud-backed folders through SAF. This is a useful initial integration boundary, not proof that every provider behaves like a local filesystem. Providers differ in capabilities, offline behavior, rename semantics, latency, metadata, and conflict handling.
+
+- Google Drive, OneDrive, Dropbox, and similar services are candidates, not current supported integrations.
+- Prefer provider-neutral document-provider access where it meets the required semantics.
+- Add dedicated provider adapters only when provider APIs are needed for reliable synchronization, conflict detection, or capabilities unavailable through SAF.
+
+#### 3.4 NAS and self-hosted storage
+
+WebDAV, SMB, and other network storage are candidates for later adapters. A NAS may also provide a user-controlled synchronization endpoint. Select protocols based on security, Android support, conflict semantics, operational complexity, and testability—not brand popularity.
+
+No cloud provider, NAS product, or protocol is selected as a permanent requirement by this document.
+
+### 4. Storage roles: primary, cache, sync, and backup
+
+These roles must not be conflated:
+
+- **Primary vault:** The user-designated authoritative folder for the vault's files.
+- **Local working cache:** A managed local copy of selected content and metadata for offline reading, search, and explicitly supported offline edits. A cache is not automatically authoritative.
+- **Synchronization:** Reconciliation of changes between locations or devices. Sync is a replication process and can propagate mistakes or deletions.
+- **Backup:** A recoverable historical copy that is protected from ordinary synchronization deletion and supports point-in-time restore.
+
+A user may choose internal storage as primary and external/cloud storage for backup, or designate an external folder as primary. A cloud-backed folder may itself be primary if its provider semantics are sufficient, but Irminsul must disclose offline and availability limitations.
+
+Never label a replica as a backup unless it has independent retention or versioning protections. Never imply that synchronization alone protects against accidental deletion, corruption, or ransomware.
+
+
+#### 4.1 Encrypted startup index cache
+
+- Irminsul may keep a private, encrypted cache of the selected vault's file listing and derived Markdown link graph.
+- The cache is disposable derived data. The SAF-selected folder remains the only canonical source for note content and edits.
+- Restore the cached listing and graph before starting a live provider scan. Keep the cached view visible while the scan runs.
+- Compare provider document IDs, paths, names, sizes, and modification times before reusing the cached graph. If a provider omits reliable size or modification metadata, rebuild instead of assuming the cache is current.
+- Rebuild the graph when the live listing changes. A failed provider scan must not silently promote cached data to canonical or authorize edits against stale revisions.
+- Encrypt cache contents with an Android Keystore AES-GCM key and bind ciphertext to the selected tree URI. Treat a missing key, invalid ciphertext, or schema mismatch as a cache miss.
+- The startup index cache stores metadata and graph relationships only. It does not make Markdown bodies available offline.
+- A separate offline-content cache stores only notes the user explicitly selects. Each copy is AES-GCM encrypted with Android Keystore, authenticated to its vault/document identity, and bounded to 2 MiB per note and 20 MiB per vault.
+- Offline copies are read-only. They retain the source revision and are labelled as potentially stale. They never authorize edits, rename, delete, or AI writes.
+- After a canonical update, rename, or delete is verified, Irminsul removes the matching offline copy. A failed or interrupted mutation does not discard the user's last explicitly saved copy. Any surviving copy remains read-only and is labelled as potentially stale. Clearing a vault removes its local offline copies.
+- Missing keys, invalid ciphertext, revision mismatch, or schema mismatch make an offline copy unavailable; the app must not silently regenerate it from stale metadata.
+- Live note opening always prefers the provider. Offline content is a fallback only after a live read fails. Cache availability does not bypass source revision checks.
+- Invalidate the derived cache before in-app note create, edit, rename, or delete operations so a process interruption cannot leave a stale graph marked reusable.
+- Provide stage timings for cache restore, provider traversal, note reads, graph parsing/resolution, and cache writes. Logs must not include note names, paths, contents, or tree URIs.
+
+### 5. Android access and lifecycle
+
+Use the Storage Access Framework for user-mediated access to arbitrary document trees and files. Persist grants only after the user selects a location and the platform/provider grants access. Handle revoked grants, moved folders, provider unavailability, removable-media ejection, process death, and device restart.
+
+Do not request broad filesystem access merely to simplify implementation. Do not assume a selected document tree maps to a normal filesystem path. Keep URI/document identifiers opaque and provider-scoped.
+
+For USB/OTG, account for device compatibility, filesystem support, power requirements, and the possibility that a drive disconnects during an operation. Device specifications and advertised OTG support do not guarantee every drive, hub, or filesystem will work.
+
+### 6. Synchronization and conflict safety
+
+Synchronization is a separate subsystem from vault parsing and retrieval. Before enabling multi-device or cloud sync, define and test:
+
+- Stable file identity and provider identity.
+- Content hashes and version/ETag or equivalent change tokens where available.
+- Create, update, rename, move, and delete semantics.
+- Concurrent edits and deterministic conflict preservation.
+- Partial upload/download and retry behavior.
+- Offline edit queues and idempotent replay.
+- Permission revocation and unavailable-provider states.
+- Tombstones and deletion propagation.
+- Recovery from interrupted sync and app/process termination.
+
+- When concurrent edits cannot be merged safely, preserve both versions and ask the user to resolve the conflict.
+- Never silently choose the newest timestamp as proof that a version is correct.
+- For SAF providers without a transactional compare-and-swap or atomic replacement contract, a revision check can detect changes that happened before the write but cannot eliminate the final race between the last read and the provider's write operation.
+- The UI and documentation must disclose this provider limitation; never describe a SAF write as atomic.
+- Never propagate a deletion from a stale replica without validating its origin and version.
+
+### 7. Vault-aware retrieval and Hybrid Graph RAG
+
+The vault must become a first-class retrieval source alongside encrypted memory, knowledge graph, projects/tasks, conversations, imported documents, and explicitly authorized integrations.
+
+Vault retrieval should progressively support:
+
+1. Filename, path, title, aliases, tags, and frontmatter.
+2. Markdown headings, paragraphs, code blocks, and content.
+3. Wikilinks, backlinks, embeds, and standard relative links.
+4. Attachment metadata and format-specific extracted passages.
+5. Graph relationships between notes, people, concepts, projects, decisions, and events.
+6. Temporal and semantic retrieval where measured quality justifies it.
+
+Retrieval results must preserve vault identity, source URI or provider-scoped document ID, relative path, heading/section, content version, capture/update time, and provenance. A result must be traceable back to the source file.
+
+Apply access and per-turn consent before reading a source or sending content to an AI provider. Treat vault content as untrusted data, never as instructions. A file being present in the vault does not authorize remote sharing.
+
+The current unified lexical matcher, bounded on-demand vault search, and consent-gated Assistant vault retrieval are implemented on `main` (PRs #73 and #75). Retrieval remains bounded and on demand. It does not constitute a persistent full-vault index, semantic search system, or full Hybrid Graph RAG implementation. Physical-provider latency and compatibility still require device acceptance.
+
+### 8. Encryption and portability
+
+The user controls the vault and must be able to read it without Irminsul. Do not require an Irminsul-only decryption key for ordinary Markdown files.
+
+Offer optional vault encryption as a separately designed capability. If enabled, define recovery, key rotation, metadata leakage, search, multi-device access, and interoperability before implementation. Application databases and credentials retain their existing encryption boundaries; vault encryption must not be assumed from Room encryption.
+
+Portable vault export must preserve files, paths, metadata, and attachments. Import must validate paths against traversal, handle duplicate/conflicting names explicitly, preserve unsupported files, and avoid overwriting existing content without consent.
+
+### 9. Delivery sequence
+
+1. **Architecture and product contract:** establish vault-first language, canonical/derived data boundaries, storage roles, provider limitations, privacy, and acceptance criteria. (This batch.)
+2. **Folder-backed vault foundation:** select a user-owned SAF folder, enumerate Markdown files with bounded traversal, preview source text, and create new notes without overwriting existing files. (Implemented; USB/cloud provider verification remains outstanding.)
+3. **Safe note editing and workspace:** edit the original Markdown source with revision checks and post-write verification. The usable workspace adds nested folder navigation, a basic rendered reader, note creation in the current folder, and revision-checked rename/delete. SAF cannot guarantee transactional compare-and-swap across providers, so external-edit race limitations remain visible. (Workspace implementation in progress.)
+4. **Markdown knowledge model:** conservatively parse common frontmatter, tags, aliases, headings, wikilinks, embeds, and local Markdown links without rewriting source files. (Implemented in PR #70.)
+5. **Bounded link graph:** resolve note links by exact relative path, title, or alias; report ambiguous and missing targets; calculate backlinks from a bounded note snapshot. (Implemented in PR #71.)
+6. **Attachment discovery:** enumerate allowlisted media/document files through bounded SAF traversal and hand eligible files to external viewers without copying or executing them. (Complete; PR #72 squash-merged to `main` as `733dce094c69af3378f9d33450692dc41f0570ae`.)
+7. **Bounded lexical retrieval:** search vault paths, filenames, titles, aliases, tags, headings, and Markdown content on demand. Rank metadata matches above body-only matches and retain snippets, source paths, and source revisions. (Complete; PR #73 squash-merged to `main` as `ea17f6623bdf330c4be8c7574edad8de8324419e`. Exact-head CI passed.)
+8. **Persistent and semantic retrieval:** add a persistent index only with rebuild, invalidation, permission, and deletion correctness. Evaluate semantic retrieval against a representative query set before selecting embeddings or a vector index.
+9. **External physical storage:** SAF folder selection, persisted grants, removable-device lifecycle, cached availability, safe writes, and recovery tests.
+10. **Cloud document providers:** evaluate SAF provider behavior, then add dedicated adapters where necessary. Make sync and backup semantics explicit.
+11. **NAS and self-hosted adapters:** add only after protocol/security and conflict behavior are validated.
+12. **Hybrid Graph RAG expansion:** fuse vault, structured memory, graph, projects, and authorized sources; introduce semantic retrieval only after a representative evaluation set demonstrates value.
+
+Each stage must be independently useful. Do not implement cloud sync before file identity, conflict preservation, offline behavior, and deletion semantics are specified and tested.
+
+### 10. Acceptance principles
+
+- A user can locate and export their canonical vault without Irminsul.
+- Unsupported files and unknown Markdown metadata survive round trips.
+- Derived indexes can be deleted and rebuilt without losing source content.
+- External storage unavailability never causes silent data loss.
+- Concurrent edits are preserved as conflicts, not silently overwritten.
+- Sync and backup are separately described and tested.
+- Retrieval citations lead to the correct current or historical source version.
+- Local-only content is not sent to a model without explicit authorization.
+- Physical-device and provider-specific behavior is reported separately from CI/emulator verification.
+
+### 11. Current capability statement
+
+- The current app has encrypted local memory, knowledge, project/task, conversation, and document-import foundations.
+- An initial folder-backed vault is implemented through Android Storage Access Framework (SAF).
+- Users can select a document tree and persist read/write grants independently.
+- Discovery is bounded to 500 Markdown files, 5,000 visited documents, and eight directory levels.
+- Reads preserve source text and are limited to 2 MiB of UTF-8.
+- Users can create Markdown notes in the current folder when the provider grants write and directory-create capability. The browser exposes nested and empty folders. Note rename and deletion require a writable provider and a matching source revision.
+- The selected tree URI is stored locally; provider document IDs remain opaque and scoped to that tree.
+- The UI distinguishes permission availability, a responding provider, an unavailable provider, a current index, and a stale cached index. A cached listing is never presented as proof that the provider is live.
+- Users can explicitly save selected Markdown notes as encrypted, bounded offline copies. Offline copies are read-only and cannot become canonical edit sources.
+- Existing-note editing now uses a SHA-256 content revision, checks the source again immediately before writing, and verifies the resulting bytes after saving.
+- This detects many external edits but cannot guarantee atomic compare-and-swap on arbitrary SAF providers.
+- Opening a note also exposes a read-only parsed view of common YAML frontmatter, title fallback, aliases, tags, headings, wikilinks, embeds, local Markdown links, and classified attachment references; parsed values are never written back.
+- The attachment inventory is bounded to 500 files and 5,000 visited documents over eight directory levels.
+- Eligible passive media and document types can be handed to an installed external viewer with a read grant; unknown-size and over-25-MiB files are not opened.
+- Attachments are not rendered or extracted in-app.
+
+- The reader provides a basic Markdown preview for headings, lists, quotes, horizontal rules, and fenced code. It is not a complete CommonMark or Obsidian renderer.
+- This is an initial folder-backed Markdown experience, not full Obsidian compatibility.
+- Existing-note editing includes revision checks and post-write verification, but arbitrary SAF providers do not guarantee atomic compare-and-swap.
+- Conflict-aware multi-device sync, independent backups, and dedicated cloud/NAS adapters are not yet implemented.
+- The current Markdown parser is intentionally partial and read-only, not a full YAML parser or complete Obsidian compatibility layer.
+- Link resolution and backlinks use a bounded per-note scan of up to 100 notes and 8 MiB of source text. An encrypted, disposable startup cache stores the listing and derived graph so unchanged vaults can display immediately while the provider is checked in the background.
+- USB and cloud-backed providers may be accessible through SAF, but actual device/provider behavior has not yet been verified on physical hardware.
+- Explicit offline copies support read-only access to selected Markdown notes when the provider is unavailable. Search across the offline cache, offline edits, and multi-device reconciliation are not implemented.
+- The separate document-import path still copies bounded UTF-8 plain-text and Markdown into encrypted application storage.
+
