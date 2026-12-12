@@ -13,6 +13,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.backdropBlur
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -80,7 +85,11 @@ fun IrminsulScreen(
         drawerState = drawerState,
         gesturesEnabled = !settingsOpen,
         drawerContent = {
-            ModalDrawerSheet(modifier = Modifier.widthIn(max = 340.dp)) {
+            ModalDrawerSheet(
+                modifier = Modifier.widthIn(max = 340.dp)
+                    .liquidGlass(RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)),
+                drawerContainerColor = Color(0xD91A202B)
+            ) {
                 Column(
                     Modifier.fillMaxHeight().navigationBarsPadding()
                         .padding(horizontal = IrminsulSpacing.md, vertical = IrminsulSpacing.lg)
@@ -317,6 +326,23 @@ private fun LibraryScreen(
 }
 
 
+
+@Composable
+private fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape): Modifier =
+    this
+        .backdropBlur(18.dp, BlurredEdgeTreatment(shape))
+        .border(
+            width = 1.dp,
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.30f),
+                    Color.White.copy(alpha = 0.08f),
+                    Color(0xFFC99A7A).copy(alpha = 0.16f)
+                )
+            ),
+            shape = shape
+        )
+
 @Composable
 private fun ScrollReactiveNavigationDock(
     expanded: Boolean,
@@ -346,11 +372,12 @@ private fun ScrollReactiveNavigationDock(
         ) { showExpanded ->
             if (showExpanded) {
                 Surface(
-                    color = dockColor,
+                    color = Color(0xB8171B25),
                     contentColor = inactiveColor,
                     shape = RoundedCornerShape(40.dp),
                     shadowElevation = 12.dp,
                     modifier = Modifier.widthIn(min = 300.dp, max = 440.dp).fillMaxWidth()
+                        .liquidGlass(RoundedCornerShape(40.dp))
                 ) {
                     Row(Modifier.padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         DockItem("Home", R.drawable.lucide_ic_house, selectedDestination == IrminsulDestination.HOME, activeFill, activeColor, inactiveColor, Modifier.weight(1f)) {
@@ -369,7 +396,8 @@ private fun ScrollReactiveNavigationDock(
                     color = dockColor,
                     contentColor = inactiveColor,
                     shape = RoundedCornerShape(32.dp),
-                    shadowElevation = 12.dp
+                    shadowElevation = 12.dp,
+                    modifier = Modifier.liquidGlass(RoundedCornerShape(32.dp))
                 ) {
                     Row(
                         Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
