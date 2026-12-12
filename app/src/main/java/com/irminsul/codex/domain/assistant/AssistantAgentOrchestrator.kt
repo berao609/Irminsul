@@ -75,7 +75,8 @@ class AssistantAgentOrchestrator(
         confirmationProvider: suspend (
             call: AssistantToolCall,
             preview: AssistantToolDispatchResult
-        ) -> AssistantToolConfirmation = { _, _ -> AssistantToolConfirmation.NotProvided }
+        ) -> AssistantToolConfirmation = { _, _ -> AssistantToolConfirmation.NotProvided },
+        onTextDelta: (String) -> Unit = {}
     ): AssistantAgentOutcome {
         val conversation = request.history.toMutableList().apply {
             add(AssistantConversationMessage.User(request.userMessage))
@@ -93,13 +94,14 @@ class AssistantAgentOrchestrator(
                 )
             }
             val remainingCalls = request.maxToolCalls - executedToolCalls
-            val transportResult = transport.send(
+            val transportResult = transport.sendStreaming(
                 AssistantTransportRequest(
                     messages = conversation.toList(),
                     context = request.context,
                     tools = definitions,
                     maxToolCalls = remainingCalls
-                )
+                ),
+                onTextDelta
             )
 
             when (transportResult) {
