@@ -72,6 +72,10 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
     suspend fun read(treeUri: String, file: VaultFile): VaultNote? = withContext(Dispatchers.IO) {
         synchronized(LOCK) {
             val atomic = atomicFile(treeUri, file.documentId)
+            // Resolve the Keystore key before entering the corruption-cleanup block.
+            // A missing or invalidated key must not be mistaken for corrupt ciphertext:
+            // preserve the encrypted copy so a transient Keystore failure cannot delete it.
+            val key = getExistingKey()
             try {
                 val stored = atomic.openRead().use { it.readBytes() }
                 if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > MAX_NOTE_BYTES + MAX_METADATA_BYTES + IV_BYTES + TAG_BYTES) {
@@ -81,7 +85,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
                 val cipher = Cipher.getInstance(TRANSFORMATION)
                 cipher.init(
                     Cipher.DECRYPT_MODE,
-                    getExistingKey(),
+                    key,
                     GCMParameterSpec(TAG_BITS, stored.copyOfRange(0, IV_BYTES))
                 )
                 cipher.updateAAD(associatedData(treeUri, file.documentId))
