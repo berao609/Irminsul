@@ -880,15 +880,23 @@ The lexical baseline reports Precision@5, Recall@5, MRR, and nDCG@5. Structured 
 
 The shared retrieval service now applies an explicit per-source candidate budget before global ranking. The global result budget remains separate. The current Assistant request allows up to five candidates per enabled source and up to 30 candidates across six local sources.
 
-The service combines each provider's source-local ordering with balanced reciprocal-rank fusion. It does not compare raw scores across providers. Those scores are not calibrated to a shared scale.\n\nCandidates at the same source-local rank are ordered by stable source and evidence identifiers. Duplicate evidence IDs are returned once. Source outcomes remain separate. An unavailable or failed source does not hide successful results from other selected sources.
+The service combines each provider's source-local ordering with balanced reciprocal-rank fusion. It does not compare raw scores across providers. Those scores are not calibrated to a shared scale.
 
-Assistant requests one retrieval response for the exact sources enabled by the user's per-turn consent controls. The response is partitioned into matching context sections after ranking. Each evidence item retains source provenance, evidence state, temporal fields, method, and source payload.\n\nExact graph-resolved targets carry a graph-linked marker. The ranker keeps them in the linked-evidence budget, even when their native source is the knowledge graph. Context records global and source-local rank. Optional read-only memory and knowledge tools require separate consent. They are available only when the legacy tool path is selected.
+Candidates at the same source-local rank are ordered by stable source and evidence identifiers. Duplicate evidence IDs are returned once. Source outcomes remain separate. An unavailable or failed source does not hide successful results from other selected sources.
+
+Assistant requests one retrieval response for the exact sources enabled by the user's per-turn consent controls. The response is partitioned into matching context sections after ranking. Each evidence item retains source provenance, evidence state, temporal fields, method, and source payload.
+
+Exact graph-resolved targets carry a graph-linked marker. The ranker keeps them in the linked-evidence budget, even when their native source is the knowledge graph. Context records global and source-local rank. Optional read-only memory and knowledge tools require separate consent. They are available only when the legacy tool path is selected.
 
 ### Cross-source graph evidence
 
-Knowledge entities can retain stable references to memory, graph, project/task, conversation, imported-document, and Markdown-vault records. References and revisions stay inside the encrypted entity payload. The graph does not copy source content.\n\nExisting version-1 encrypted entities remain readable and default to no source references. New entity payloads use version 2.
+Knowledge entities can retain stable references to memory, graph, project/task, conversation, imported-document, and Markdown-vault records. References and revisions stay inside the encrypted entity payload. The graph does not copy source content.
 
-When knowledge-graph retrieval is enabled, the graph adapter receives the source families already authorized for that turn. It emits locator evidence only for enabled families. Its resolver fetches exact targets from the canonical repositories.\n\nOther adapters receive only their own source family. A graph reference never widens the turn's allowlist.
+Existing version-1 encrypted entities remain readable and default to no source references. New entity payloads use version 2.
+
+When knowledge-graph retrieval is enabled, the graph adapter receives the source families already authorized for that turn. It emits locator evidence only for enabled families. Its resolver fetches exact targets from the canonical repositories.
+
+Other adapters receive only their own source family. A graph reference never widens the turn's allowlist.
 
 Resolution validates the source-native revision when the reference includes one:
 - Memory: latest integer revision number.
@@ -898,19 +906,27 @@ Resolution validates the source-native revision when the reference includes one:
 - Conversation message: SHA-256 over its ID, role, text, creation time, and state. The repository performs an exact message-ID lookup and excludes pending, failed, and tool-activity messages.
 - Vault note: the provider's SHA-256 revision of the exact source bytes, plus a SHA-256 fingerprint of the selected root URI. The root URI itself is never included in model context. Old vault references without a matching root fingerprint remain unresolved.
 
-A missing or changed target contributes no target content. The graph locator remains as evidence, so the unresolved link stays visible. Retrieval does not delete user-owned links. Vault resolution reads only the exact matched note and applies the 256 KiB note limit. Opaque vault document IDs are hashed before they enter Assistant evidence. Conversation resolution decrypts only the exact message.\n\nThe graph resolver processes at most 40 references per query and eight references per entity. Contract tests verify the per-query ceiling. They also reject an entity reference when a canonical source-reference revision changes. Native source matches retain priority. One bounded slot is reserved for linked evidence when available.\n\nA target cannot inherit stronger trust than its graph path. Entity provenance and relationship status both constrain the result. Inferred, disputed, superseded, historical, and imported link states are preserved, even when the target record is accepted. Inferred, disputed, and superseded evidence stays excluded unless the user enables unverified evidence.
+A missing or changed target contributes no target content. The graph locator remains as evidence, so the unresolved link stays visible. Retrieval does not delete user-owned links. Vault resolution reads only the exact matched note and applies the 256 KiB note limit. Opaque vault document IDs are hashed before they enter Assistant evidence. Conversation resolution decrypts only the exact message.
+
+The graph resolver processes at most 40 references per query and eight references per entity. Contract tests verify the per-query ceiling. They also reject an entity reference when a canonical source-reference revision changes. Native source matches retain priority. One bounded slot is reserved for linked evidence when available.
+
+A target cannot inherit stronger trust than its graph path. Entity provenance and relationship status both constrain the result. Inferred, disputed, superseded, historical, and imported link states are preserved, even when the target record is accepted. Inferred, disputed, and superseded evidence stays excluded unless the user enables unverified evidence.
 
 ### End-to-end graph-linked evaluation
 
 The deterministic integration test composes graph matching, one-hop relationship expansion, reference emission, exact resolution, and shared ranking. It resolves synthetic targets from all six source families. It verifies native source classification, revision checks, trust restrictions, and graph provenance after ranking. It verifies that graph permission alone does not authorize target-source reads. It also checks missing or stale targets, sanitized integrity failures, source independence, and cancellation.
 
-A graph-resolved knowledge entity has the same native source family as the graph provider. The evidence contract marks exact graph-resolved targets.\n\nThe shared ranker reserves linked evidence separately from direct graph matches. This prevents the per-source budget from dropping a valid graph-linked target.
+A graph-resolved knowledge entity has the same native source family as the graph provider. The evidence contract marks exact graph-resolved targets.
+
+The shared ranker reserves linked evidence separately from direct graph matches. This prevents the per-source budget from dropping a valid graph-linked target.
 
 These fixtures are synthetic and deterministic. They do not establish real-world relevance, multilingual performance, real-vault behavior, or physical-device performance.
 
 ### Current limitations
 
-The benchmark and ranking contract do not measure semantic embeddings or a persistent vector index. Graph-linked exact lookups are production retrieval. They do not provide multi-hop traversal, automatic link repair, or semantic vector search.\n\nThe reference ranker remains test-only. The integration does not measure real-world relevance, multilingual behavior, or physical-device performance.
+The benchmark and ranking contract do not measure semantic embeddings or a persistent vector index. Graph-linked exact lookups are production retrieval. They do not provide multi-hop traversal, automatic link repair, or semantic vector search.
+
+The reference ranker remains test-only. The integration does not measure real-world relevance, multilingual behavior, or physical-device performance.
 
 ### Next evaluation expansion
 
@@ -1057,7 +1073,9 @@ Retrieval results must preserve vault identity, source URI or provider-scoped do
 
 Apply access and per-turn consent before reading a source or sending content to an AI provider. Treat vault content as untrusted data, never as instructions. A file being present in the vault does not authorize remote sharing.
 
-The unified lexical matcher, bounded vault search, and consent-gated Assistant retrieval are implemented on `main` (PRs #73 and #75). Retrieval remains on demand.\n\nThis is not a persistent full-vault index, semantic search system, or full Hybrid Graph RAG implementation. Physical-provider latency and compatibility still require device acceptance.
+The unified lexical matcher, bounded vault search, and consent-gated Assistant retrieval are implemented on `main` (PRs #73 and #75). Retrieval remains on demand.
+
+This is not a persistent full-vault index, semantic search system, or full Hybrid Graph RAG implementation. Physical-provider latency and compatibility still require device acceptance.
 
 ### 8. Encryption and portability
 
