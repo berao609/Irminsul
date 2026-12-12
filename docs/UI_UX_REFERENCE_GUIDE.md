@@ -21,12 +21,12 @@ Use the following sources, in this order:
    - [Material 3 for Compose](https://developer.android.com/develop/ui/compose/designsystems/material3)
 
 2. **Google / Android reference implementations — source-level examples**
-   - [Now in Android](https://github.com/android/nowinandroid): a complete Kotlin and Compose application, including navigation, adaptive UI, theming, architecture, and screenshot testing.
+   - [Now in Android](https://github.com/android/nowinandroid): a complete Kotlin and Compose application. It covers navigation, adaptive UI, theming, architecture, and screenshot testing.
    - [Official Jetpack Compose samples](https://github.com/android/compose-samples): focused examples for chat, custom layouts, animations, Material components, and adaptive experiences.
    - [Material Compose Catalog](https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/integration-tests/material-catalog): implementation and behavior examples for Compose Material components.
 
 3. **UI/UX Pro Max — design research and critique**
-   - [UI/UX Pro Max skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill): searchable design styles, product patterns, color palettes, typography, UX guidelines, accessibility rules, and stack-specific guidance, including Jetpack Compose.
+   - [UI/UX Pro Max skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill): searchable design styles, product patterns, palettes, and typography. It also includes UX, accessibility, and Jetpack Compose guidance.
    - Use its design-system and stack guidance when selecting or reviewing a visual direction. Validate recommendations against current Android APIs and official platform guidance.
 
 4. **Other high-quality references**
@@ -88,7 +88,7 @@ Before merging meaningful UI changes, confirm:
 
 ## 7. Licensing and provenance
 
-Use reference repositories for ideas and implementation patterns. Before copying code, assets, fonts, or other substantial material, verify the source license and comply with its terms. Record attribution where required. Do not copy proprietary assets or assume that a public repository has no reuse restrictions.
+Use reference repositories for ideas and implementation patterns. Verify the source license before copying code, assets, fonts, or other substantial material. Follow its terms and record required attribution. Do not copy proprietary assets. Public availability does not remove reuse restrictions.
 
 
 ## 8. Knowledge graph and matrix
@@ -118,7 +118,7 @@ The Home dashboard should adopt the visual quality and information hierarchy of 
 - [UI/UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) — design-system research covering styles, product patterns, palettes, typography, UX guidance, accessibility, and stack-specific recommendations, including Jetpack Compose. Use it as a structured design-research and critique reference, not as an unquestioned authority.
 - [Material Design 3](https://m3.material.io/) and [Material 3 for Compose](https://developer.android.com/develop/ui/compose/designsystems/material3) — authoritative guidance for native Android components, behavior, accessibility, and theming.
 - [Now in Android](https://github.com/android/nowinandroid) — native Compose implementation reference for app structure, navigation, adaptive layouts, and UI quality.
-- [User-approved visual category: professional fintech / portfolio dashboards](https://www.google.com/search?q=professional+fintech+mobile+dashboard+portfolio+analytics+UI) — use as visual research for clear metric hierarchy, restrained chart presentation, aligned numerical data, compact controls, and polished information density. This is a category reference, not a specific product to clone.
+- [User-approved visual category: professional fintech / portfolio dashboards](https://www.google.com/search?q=professional+fintech+mobile+dashboard+portfolio+analytics+UI) — use for clear metric hierarchy and restrained charts. Also study aligned numbers, compact controls, and information density. This is a category reference, not a specific product to clone.
 
 ### Agreed visual characteristics
 
@@ -289,7 +289,7 @@ Use these references to clarify the volumetric network and data-transfer metapho
 - Replace the square adjacency-cell grid with a left-to-right, column-based network view inspired by neural-network and AI-engineering visualizations.
 - Arrange source notes in the input column, then connected notes in successive processing columns, ending at output notes. Keep the arrangement based on real, uniquely resolved Markdown links. Disconnected or cyclic components must still appear; do not drop notes to make the diagram look cleaner.
 - Draw actual directed note links between their source and target nodes. Keep inactive links subdued and make the active data packet clearly travel from one column to the next.
-- Animate a forward pass from input toward output, then animate a return pass from output toward input with a backpropagation-style motion. The return pass is a visual effect only: it does not create reverse Markdown links, change note data, or claim that Irminsul is training a neural network.
+- Animate a forward pass from input toward output, then animate a return pass from output toward input with a backpropagation-style motion. The return pass is a visual effect only. It does not create reverse Markdown links or change note data. It does not mean Irminsul trains a neural network.
 - Keep nodes selectable to open their Markdown notes. Support horizontal and vertical scrolling when the workspace exceeds the available phone viewport.
 - Use the app's AMOLED and mint visual system. Keep the diagram legible, restrained, and performant. Do not fabricate weights, activations, training metrics, or model computations.
 
@@ -329,13 +329,13 @@ Do not force a shadcn/ui reference into every screen. Use it when it improves cl
 
 **Status:** User-approved reference adoption (2026-12-11).
 
-Irminsul should look and behave like a professional knowledge-work workspace, not like a conventional Android utility app. Adopt the repositories below as a curated design and engineering reference ecosystem. Their visual patterns must be translated into Irminsul's own design language; do not reproduce their default branding or make the app look like a gallery of library components.
+Irminsul should look and behave like a professional knowledge-work workspace, not like a conventional Android utility app. Adopt the repositories below as a curated design and engineering reference ecosystem. Translate their visual patterns into Irminsul's design language. Do not reproduce their default branding or make the app look like a component gallery.
 
 ### Product visual principle
 
-- **Professional workspace first; mobile-native second.** The information architecture, hierarchy, density, and visual restraint should evoke a polished desktop knowledge workspace, intelligently adapted to phone-sized screens.
+- **Professional workspace first; mobile-native second.** Use the hierarchy, density, and restraint of a polished desktop knowledge workspace. Adapt it to phone-sized screens.
 - Material 3 is the native implementation and accessibility foundation, not a mandate to use default-looking Material screens everywhere.
-- Preserve the approved Irminsul visual identity: true-black AMOLED canvas, layered charcoal-green surfaces, restrained mint accent, warm off-white text, purposeful typography, subtle separators, and restrained motion (Section 11).
+- Preserve the approved Irminsul visual identity: true-black AMOLED canvas, charcoal-green surfaces, mint accents, warm off-white text, clear typography, subtle separators, and restrained motion (Section 11).
 - Prefer spacious work areas, strong content hierarchy, compact purposeful controls, precise alignment, and contextual tools. Avoid excessive rounded cards, oversized pill controls, stacked app bars, decorative gradients, heavy shadows, and unnecessary bottom navigation.
 - Use cards only when grouping or hierarchy benefits from them. A workspace may use flat surfaces, split panes, tables, inline metadata, toolbars, and contextual panels instead.
 - On phones, adapt desktop patterns through drawers, responsive side panels, progressive disclosure, and focused full-screen work areas. Do not shrink a desktop interface until it becomes cramped.
@@ -405,7 +405,7 @@ The goal is a distinctive Irminsul workspace built with native Android technolog
 
 ### References applied
 
-- [UI/UX Pro Max skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill), including its current [Jetpack Compose stack rules](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/.claude/skills/ui-ux-pro-max/data/stacks/jetpack-compose.csv) and [UX guideline catalog](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/.claude/skills/ui-ux-pro-max/data/ux-guidelines.csv). Relevant checks: single-responsibility/stateless composables, StateFlow as the UI source of truth, lifecycle-aware collection, consistent semantic tokens, minimum 48dp Android touch targets, active navigation state, clear async feedback, and stable lazy-list keys.
+- [UI/UX Pro Max skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill), including its current [Jetpack Compose stack rules](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/.claude/skills/ui-ux-pro-max/data/stacks/jetpack-compose.csv) and [UX guideline catalog](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/.claude/skills/ui-ux-pro-max/data/ux-guidelines.csv). Relevant checks include single-responsibility and stateless composables. Use StateFlow as the UI source of truth and collect state with lifecycle awareness. Keep semantic tokens consistent. Use touch targets of at least 48dp, active navigation state, clear async feedback, and stable lazy-list keys.
 - [Google Now in Android](https://github.com/android/nowinandroid), a production Compose app built around Material 3, adaptive UI, and a coherent design system.
 - [Android accessibility guidance](https://developer.android.com/guide/topics/ui/accessibility/apps): interactive controls should provide at least 48dp touch targets.
 - [Compose lazy-list guidance](https://developer.android.com/develop/ui/compose/lists): use lazy layouts for large data sets and stable keys for state preservation.
@@ -445,7 +445,7 @@ The palette is retained rather than changed for novelty. Dynamic/dark theme work
 
 - Screen state is collected from ViewModels with `collectAsStateWithLifecycle`.
 - Destination and Library section selection use `rememberSaveable` and saveable state holders.
-- Assistant and Memory use lazy containers for their potentially growing content. Memory records and saved conversations use stable domain IDs; assistant messages are append-only within a conversation and have no persisted message ID in the current domain contract.
+- Assistant and Memory use lazy containers for their potentially growing content. Memory records and saved conversations use stable domain IDs. Assistant messages are append-only within a conversation. The current domain contract does not assign persisted message IDs to them.
 - The navigation bar keeps labels visible and uses the destination label as the accessible name for its icon.
 - System bars remain transparent and edge-to-edge. The compact bottom destination row applies navigation-bar padding instead of drawing interactive items underneath the gesture area.
 - Provider credentials, consent state, action confirmation, encrypted history, and memory persistence behavior are not changed by this visual work.
@@ -456,5 +456,5 @@ The palette is retained rather than changed for novelty. Dynamic/dark theme work
 - Rendered-screen inspection on an emulator or physical Android device is still required. A passing build is not visual acceptance.
 - Confirm compact navigation at gesture and three-button navigation modes, large font scale, narrow width, and keyboard-open states.
 - Confirm TalkBack can identify and toggle the two consent controls and operate all five destinations.
-- If memory record counts become very large, add paging at the repository layer; LazyColumn prevents eager UI composition but does not change the current repository's `recent()` retrieval contract.
+- Add paging at the repository layer if memory records become very large. LazyColumn prevents eager UI composition. It does not change the current repository's `recent()` retrieval contract.
 
