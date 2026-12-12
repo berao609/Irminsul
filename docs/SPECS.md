@@ -1,6 +1,6 @@
-# Irminsul — Product and Architecture Specification
+# Irminsul — Product Specification
 
-**Document role:** Product direction, architecture decisions, domain contracts, and acceptance expectations.  
+**Document role:** Product vision, requirements, principles, and product decisions.  
 **Product:** Irminsul, an Android-first personal AI system.  
 **Deployment direction:** Hybrid first, gradual self-hosting.  
 **Decision status:** The direction below records accepted goals and proposed implementation choices. A proposal is not an implementation or a technology lock.
