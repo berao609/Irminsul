@@ -61,7 +61,17 @@ class OpenAiCompatibleAssistantTransport(
         .callTimeout(75, TimeUnit.SECONDS)
         .build()
 
-    override suspend fun send(request: AssistantTransportRequest): AssistantTransportResult {
+    override suspend fun send(request: AssistantTransportRequest): AssistantTransportResult = sendInternal(request, null)
+
+    override suspend fun sendStreaming(
+        request: AssistantTransportRequest,
+        onTextDelta: (String) -> Unit
+    ): AssistantTransportResult = sendInternal(request, onTextDelta)
+
+    private suspend fun sendInternal(
+        request: AssistantTransportRequest,
+        onTextDelta: ((String) -> Unit)?
+    ): AssistantTransportResult {
         val authorization = try {
             authorizer.authorize()
         } catch (cancelled: CancellationException) {
@@ -115,7 +125,7 @@ class OpenAiCompatibleAssistantTransport(
         val endpoint = resolveEndpoint(configuration)
             ?: return failure(AssistantTransportFailureKind.PROVIDER_ERROR, "The configured AI endpoint is invalid.")
         val body = try {
-            buildRequestBody(configuration, request).toString()
+            buildRequestBody(configuration, request).apply { if (onTextDelta != null) put("stream", true) }.toString()
         } catch (_: Exception) {
             return failure(AssistantTransportFailureKind.MALFORMED_RESPONSE, "The assistant request could not be prepared.")
         }
@@ -126,13 +136,16 @@ class OpenAiCompatibleAssistantTransport(
             .url(endpoint)
             .header("Authorization", "Bearer " + apiKey)
             .header("Content-Type", "application/json")
+            .header("Accept", if (onTextDelta == null) "application/json" else "text/event-stream")
             .post(body.toRequestBody(JSON_MEDIA_TYPE))
             .build()
 
         val httpResponse = try {
-            execute(httpRequest)
+            if (onTextDelta == null) execute(httpRequest) else executeStreaming(httpRequest, request.tools, onTextDelta)
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: AssistantMalformedStreamException) {
+            return failure(AssistantTransportFailureKind.MALFORMED_RESPONSE, "The AI provider returned an invalid stream.")
         } catch (_: SocketTimeoutException) {
             return failure(AssistantTransportFailureKind.TIMEOUT, "The AI provider request timed out.")
         } catch (_: IOException) {
@@ -161,13 +174,89 @@ class OpenAiCompatibleAssistantTransport(
         }
 
         return try {
-            parseResponse(httpResponse.body, request.tools)
+            httpResponse.streamedResult ?: parseResponse(httpResponse.body, request.tools)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             failure(AssistantTransportFailureKind.MALFORMED_RESPONSE, "The AI provider returned an invalid response.")
         }
     }
+
+
+    private suspend fun executeStreaming(
+        request: Request,
+        registeredTools: List<AssistantToolDefinition>,
+        onTextDelta: (String) -> Unit
+    ): HttpResult = suspendCancellableCoroutine { continuation ->
+        val call = httpClient.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (continuation.isActive) continuation.resume(Result.failure(e))
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val result = try {
+                    response.use {
+                        if (it.code !in 200..299) {
+                            Result.success(HttpResult(it.code, readBoundedBody(it)))
+                        } else {
+                            val body = it.body ?: throw IOException("Missing stream body.")
+                            val decoder = ServerSentEventDecoder()
+                            val accumulator = OpenAiCompatibleStreamAccumulator()
+                            val reader = body.charStream()
+                            val chunk = CharArray(4096)
+                            var totalCharacters = 0L
+                            fun consume(events: List<ServerSentEventDecoder.Event>) {
+                                events.forEach { event ->
+                                    val update = accumulator.accept(event)
+                                    if (update.textDelta.isNotEmpty()) onTextDelta(update.textDelta)
+                                }
+                            }
+                            while (true) {
+                                val count = reader.read(chunk)
+                                if (count == -1) break
+                                totalCharacters += count
+                                if (totalCharacters > MAX_RESPONSE_BYTES) throw IOException("Stream response too large.")
+                                consume(decoder.append(String(chunk, 0, count)))
+                            }
+                            consume(decoder.finish())
+                            val toolCalls = accumulator.finish().map { proposal ->
+                                val index = proposal.name.removePrefix(TOOL_NAME_PREFIX).toIntOrNull()
+                                    ?.takeIf { it in registeredTools.indices }
+                                AssistantToolCall(
+                                    callId = proposal.id,
+                                    toolId = index?.let { registeredTools[it].id } ?: UNREGISTERED_TOOL_ID,
+                                    arguments = jsonObjectToStructured(JSONObject(proposal.argumentsJson))
+                                )
+                            }
+                            if (accumulator.fullText().isBlank() && toolCalls.isEmpty()) {
+                                throw JSONException("Empty streamed response.")
+                            }
+                            val finishReason = when (accumulator.finishReason()) {
+                                "tool_calls", "function_call" -> AssistantTransportFinishReason.TOOL_CALLS
+                                "length" -> AssistantTransportFinishReason.MAX_TOKENS
+                                "stop" -> AssistantTransportFinishReason.COMPLETED
+                                else -> AssistantTransportFinishReason.INTERRUPTED
+                            }
+                            val finalResult = AssistantTransportResult.Success(
+                                AssistantTransportResponse(
+                                    AssistantConversationMessage.Assistant(accumulator.fullText(), toolCalls),
+                                    finishReason
+                                )
+                            )
+                            Result.success(HttpResult(it.code, "", finalResult))
+                        }
+                    }
+                } catch (error: IOException) {
+                    Result.failure(error)
+                } catch (error: Exception) {
+                    Result.failure(AssistantMalformedStreamException(error))
+                }
+                if (continuation.isActive) continuation.resume(result)
+            }
+        })
+    }.getOrThrow()
 
     private suspend fun execute(request: Request): HttpResult =
         suspendCancellableCoroutine { continuation ->
@@ -415,7 +504,11 @@ class OpenAiCompatibleAssistantTransport(
     private fun failure(kind: AssistantTransportFailureKind, message: String) =
         AssistantTransportResult.Failure(AssistantTransportFailure(kind, message))
 
-    private data class HttpResult(val code: Int, val body: String)
+    private data class HttpResult(
+        val code: Int,
+        val body: String,
+        val streamedResult: AssistantTransportResult? = null
+    )
 
     companion object {
         const val MAX_REQUEST_BYTES = 262_144

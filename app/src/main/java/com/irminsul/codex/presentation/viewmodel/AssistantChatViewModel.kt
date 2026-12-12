@@ -38,6 +38,7 @@ data class AssistantChatUiState(
     val includeRelevantConversations: Boolean = false,
     val includeRelevantVault: Boolean = false,
     val isSending: Boolean = false,
+    val streamingText: String = "",
     val error: String? = null,
     val conversationId: String? = null,
     val conversations: List<StoredAssistantConversation> = emptyList(),
@@ -123,6 +124,7 @@ class AssistantChatViewModel(
             it.copy(
                 messages = emptyList(),
                 messageStates = emptyList(),
+                streamingText = "",
                 draft = "",
                 includeRelevantLocalMemory = false,
                 includeRelevantKnowledge = false,
@@ -230,6 +232,7 @@ class AssistantChatViewModel(
                 includeRelevantConversations = false,
                 includeRelevantVault = false,
                 isSending = true,
+                streamingText = "",
                 error = null
             )
         }
@@ -256,7 +259,7 @@ class AssistantChatViewModel(
                     )
                 }
 
-                when (val result = conversationService.sendWithConfirmation(
+                when (val result = conversationService.sendWithConfirmationStreaming(
                     messages,
                     current.includeRelevantLocalMemory,
                     current.includeRelevantKnowledge,
@@ -264,7 +267,14 @@ class AssistantChatViewModel(
                     current.includeRelevantDocuments,
                     current.includeRelevantConversations,
                     current.includeRelevantVault,
-                    ::awaitToolConfirmation
+                    onTextDelta = { delta ->
+                        if (delta.isNotEmpty()) {
+                            _uiState.update { state ->
+                                state.copy(streamingText = (state.streamingText + delta).take(MAX_STREAMING_CHARS))
+                            }
+                        }
+                    },
+                    confirmationProvider = ::awaitToolConfirmation
                 )) {
                     is AssistantConversationResult.Failure -> {
                         activeConversationId?.let { id ->
@@ -332,7 +342,7 @@ class AssistantChatViewModel(
                     }
                     updateLastMessageState(StoredAssistantMessageState.FAILED)
                     _uiState.update {
-                        it.copy(error = "Request stopped. The provider may already have received it; retry only if needed.")
+                        it.copy(streamingText = "", error = "Request stopped. The provider may already have received it; retry only if needed.")
                     }
                 }
                 throw cancelled
@@ -351,13 +361,13 @@ class AssistantChatViewModel(
                 }
                 updateLastMessageState(StoredAssistantMessageState.FAILED)
                 _uiState.update {
-                    it.copy(error = "The assistant request could not be completed. Your message remains visible here, but its saved status may be uncertain.")
+                    it.copy(streamingText = "", error = "The assistant request could not be completed. Your message remains visible here, but its saved status may be uncertain.")
                 }
             } finally {
                 pendingToolConfirmation?.result?.cancel()
                 pendingToolConfirmation = null
                 activeRequestJob = null
-                _uiState.update { it.copy(isSending = false, pendingToolConfirmation = null) }
+                _uiState.update { it.copy(isSending = false, streamingText = "", pendingToolConfirmation = null) }
                 refreshConversations()
             }
         }
@@ -406,6 +416,7 @@ class AssistantChatViewModel(
         if (messages.isEmpty()) return
         _uiState.update { current ->
             current.copy(
+                streamingText = "",
                 messages = current.messages + messages,
                 messageStates = current.messageStates + List(messages.size) { null },
             )
@@ -501,5 +512,6 @@ class AssistantChatViewModel(
         const val MAX_MESSAGE_CHARS = 8_000
         const val MAX_TITLE_CHARS = 80
         const val MAX_ACTIVITY_CHARS = 500
+        const val MAX_STREAMING_CHARS = 64_000
     }
 }

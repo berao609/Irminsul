@@ -72,6 +72,7 @@ class AssistantAgentOrchestrator(
 ) {
     suspend fun run(
         request: AssistantAgentRequest,
+        onTextDelta: (String) -> Unit = {},
         confirmationProvider: suspend (
             call: AssistantToolCall,
             preview: AssistantToolDispatchResult
@@ -93,13 +94,14 @@ class AssistantAgentOrchestrator(
                 )
             }
             val remainingCalls = request.maxToolCalls - executedToolCalls
-            val transportResult = transport.send(
+            val transportResult = transport.sendStreaming(
                 AssistantTransportRequest(
                     messages = conversation.toList(),
                     context = request.context,
                     tools = definitions,
                     maxToolCalls = remainingCalls
-                )
+                ),
+                onTextDelta
             )
 
             when (transportResult) {
