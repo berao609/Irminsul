@@ -1,9 +1,23 @@
 package com.irminsul.codex.presentation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -41,6 +55,22 @@ fun IrminsulScreen(
     val stateHolder = rememberSaveableStateHolder()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    var dockExpanded by rememberSaveable { mutableStateOf(true) }
+    val dockScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                when {
+                    consumed.y < -1f -> dockExpanded = false
+                    consumed.y > 1f -> dockExpanded = true
+                }
+                return Offset.Zero
+            }
+        }
+    }
 
     BackHandler(enabled = settingsOpen || optionsOpen) {
         if (optionsOpen) optionsOpen = false else settingsOpen = false
@@ -96,6 +126,16 @@ fun IrminsulScreen(
         }
     ) {
         Scaffold(
+            modifier = Modifier.nestedScroll(dockScrollConnection),
+            bottomBar = {
+                if (!settingsOpen) {
+                    ScrollReactiveNavigationDock(
+                        expanded = dockExpanded,
+                        selectedDestination = destination,
+                        onSelect = { selectedDestination = it.name }
+                    )
+                }
+            },
             topBar = {
                 TopAppBar(
                     title = {
@@ -214,7 +254,7 @@ private fun DestinationContent(
 ) {
     when (destination) {
         IrminsulDestination.ASSISTANT -> AssistantScreen(remember { getAssistantChatViewModel() }, Modifier.fillMaxSize().padding(padding))
-        IrminsulDestination.LIBRARY -> LibraryScreen(getMemoryViewModel, getKnowledgeViewModel, getDocumentViewModel, getVaultViewModel, Modifier.fillMaxSize().padding(padding))
+        IrminsulDestination.LIBRARY -> LibraryScreen(getMemoryViewModel, getKnowledgeViewModel, getDocumentViewModel, getVaultViewModel, Modifier.fillMaxSize().padding(padding), LibrarySection.KNOWLEDGE)
         IrminsulDestination.PROJECTS -> ProjectScreen(remember { getProjectViewModel() }, Modifier.fillMaxSize().padding(padding))
         else -> Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)
@@ -253,9 +293,10 @@ private fun LibraryScreen(
     getKnowledgeViewModel: () -> KnowledgeViewModel,
     getDocumentViewModel: () -> DocumentViewModel,
     getVaultViewModel: () -> VaultViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialSection: LibrarySection = LibrarySection.VAULT
 ) {
-    var sectionName by rememberSaveable { mutableStateOf(LibrarySection.VAULT.name) }
+    var sectionName by rememberSaveable { mutableStateOf(initialSection.name) }
     val section = LibrarySection.valueOf(sectionName)
     val stateHolder = rememberSaveableStateHolder()
     Column(modifier.fillMaxSize()) {
@@ -271,6 +312,106 @@ private fun LibraryScreen(
                 LibrarySection.DOCUMENTS -> DocumentScreen(remember { getDocumentViewModel() }, Modifier.fillMaxSize())
                 LibrarySection.VAULT -> VaultScreen(remember { getVaultViewModel() }, Modifier.fillMaxSize())
             }
+        }
+    }
+}
+
+
+@Composable
+private fun ScrollReactiveNavigationDock(
+    expanded: Boolean,
+    selectedDestination: IrminsulDestination,
+    onSelect: (IrminsulDestination) -> Unit
+) {
+    val dockColor = Color(0xE8171B25)
+    val inactiveColor = Color(0xFFE4D7CE)
+    val activeColor = Color(0xFF3F2B22)
+    val activeFill = Color(0xFFC99A7A)
+    Box(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(
+            start = IrminsulSpacing.md,
+            end = IrminsulSpacing.md,
+            bottom = IrminsulSpacing.sm,
+            top = IrminsulSpacing.xs
+        ),
+        contentAlignment = if (expanded) Alignment.BottomCenter else Alignment.BottomEnd
+    ) {
+        AnimatedContent(
+            targetState = expanded,
+            transitionSpec = {
+                (fadeIn() + slideInVertically { it / 2 }) togetherWith
+                    (fadeOut() + slideOutVertically { it / 2 })
+            },
+            label = "navigation-dock-transition"
+        ) { showExpanded ->
+            if (showExpanded) {
+                Surface(
+                    color = dockColor,
+                    contentColor = inactiveColor,
+                    shape = RoundedCornerShape(40.dp),
+                    shadowElevation = 12.dp,
+                    modifier = Modifier.widthIn(min = 300.dp, max = 440.dp).fillMaxWidth()
+                ) {
+                    Row(Modifier.padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        DockItem("Home", R.drawable.lucide_ic_house, selectedDestination == IrminsulDestination.HOME, activeFill, activeColor, inactiveColor, Modifier.weight(1f)) {
+                            onSelect(IrminsulDestination.HOME)
+                        }
+                        DockItem("Knowledge", R.drawable.lucide_ic_book_open, selectedDestination == IrminsulDestination.LIBRARY, activeFill, activeColor, inactiveColor, Modifier.weight(1f)) {
+                            onSelect(IrminsulDestination.LIBRARY)
+                        }
+                        DockItem("Workspace", R.drawable.lucide_ic_folder, selectedDestination == IrminsulDestination.PROJECTS, activeFill, activeColor, inactiveColor, Modifier.weight(1f)) {
+                            onSelect(IrminsulDestination.PROJECTS)
+                        }
+                    }
+                }
+            } else {
+                Surface(
+                    color = dockColor,
+                    contentColor = inactiveColor,
+                    shape = RoundedCornerShape(32.dp),
+                    shadowElevation = 12.dp
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        IconButton(onClick = { onSelect(IrminsulDestination.ASSISTANT) }) {
+                            Icon(painterResource(R.drawable.lucide_ic_bot), contentDescription = "Open assistant")
+                        }
+                        Box(Modifier.size(11.dp).clip(CircleShape).background(Color(0xFF8BC6A0)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockItem(
+    label: String,
+    iconRes: Int,
+    selected: Boolean,
+    activeFill: Color,
+    activeColor: Color,
+    inactiveColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(36.dp),
+        color = if (selected) activeFill else Color.Transparent,
+        contentColor = if (selected) activeColor else inactiveColor
+    ) {
+        Column(
+            Modifier.padding(horizontal = 7.dp, vertical = 9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(21.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
         }
     }
 }
