@@ -1,5 +1,7 @@
 package com.irminsul.codex.integration.assistant
 
+import com.irminsul.codex.domain.assistant.AssistantTransportFactory
+
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantProviderConfiguration
 import com.irminsul.codex.domain.assistant.AssistantProviderCredentialRepository
