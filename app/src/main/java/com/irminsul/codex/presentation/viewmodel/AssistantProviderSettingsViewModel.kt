@@ -15,8 +15,7 @@ import com.irminsul.codex.domain.assistant.AssistantExecutionBlockReason
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantTransportRequest
 import com.irminsul.codex.domain.assistant.AssistantTransportResult
-import com.irminsul.codex.integration.assistant.AssistantTransportFactory
-import com.irminsul.codex.integration.assistant.DefaultAssistantTransportFactory
+import com.irminsul.codex.domain.assistant.AssistantTransportFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,7 +45,7 @@ class AssistantProviderSettingsViewModel(
     private val settingsRepository: AssistantProviderSettingsRepository,
     private val credentialRepository: AssistantProviderCredentialRepository,
     private val modelCatalog: AssistantProviderModelCatalog,
-    private val transportFactory: AssistantTransportFactory = DefaultAssistantTransportFactory
+    private val transportFactory: AssistantTransportFactory? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(AssistantProviderSettingsUiState())
     val uiState: StateFlow<AssistantProviderSettingsUiState> = _uiState.asStateFlow()
@@ -139,7 +138,8 @@ class AssistantProviderSettingsViewModel(
                         AssistantExecutionAuthorization.Blocked(AssistantExecutionBlockReason.CONSENT_REQUIRED)
                     }
                 }
-                val transport = transportFactory.create(descriptor, settingsRepository, credentialRepository, authorizer)
+                val transport = requireNotNull(transportFactory) { "Provider connection testing is unavailable in this configuration." }
+                    .create(descriptor, settingsRepository, credentialRepository, authorizer)
                 when (val result = transport.send(
                     AssistantTransportRequest(
                         messages = listOf(AssistantConversationMessage.User(
@@ -288,7 +288,7 @@ class AssistantProviderSettingsViewModel(
         private val settingsRepository: AssistantProviderSettingsRepository,
         private val credentialRepository: AssistantProviderCredentialRepository,
         private val modelCatalog: AssistantProviderModelCatalog,
-        private val transportFactory: AssistantTransportFactory = DefaultAssistantTransportFactory
+        private val transportFactory: AssistantTransportFactory? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
