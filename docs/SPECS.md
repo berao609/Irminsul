@@ -99,7 +99,7 @@ Irminsul treats evaluation, observability, and controlled orchestration as core 
 
 The roadmap supplements this specification. It does not claim that proposed evaluation, trace, model-routing, or post-quantum capabilities are implemented. Apply the existing consent, provenance, provider-neutrality, and security requirements to every AI feature.
 
-## 5. Android application
+## 4.2 Engineering and performance references\n\n- Repository-wide implementation, security, testing, and workflow rules remain authoritative in [AGENTS.md](../AGENTS.md).\n- Use [docs/ENGINEERING_REFERENCE_GUIDE.md](ENGINEERING_REFERENCE_GUIDE.md) as the unified engineering reference index and decision framework.\n- Use [docs/PERFORMANCE_REFERENCE_GUIDE.md](PERFORMANCE_REFERENCE_GUIDE.md) for Android profiling, repeatable benchmarks, and performance regression controls.\n- Follow [docs/PERFORMANCE_ENGINEERING_ROADMAP.md](PERFORMANCE_ENGINEERING_ROADMAP.md) for the staged performance initiative. The roadmap is planned work, not a claim that measurements or optimizations have already been completed.\n\n## 5. Android application
 
 ### 5.1 Technology baseline
 
