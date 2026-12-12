@@ -34,7 +34,7 @@ Apply the authority order:
 1. User authority, privacy, data integrity, and security requirements in `AGENTS.md`.
 2. Product and architecture contracts in `docs/SPECS.md`.
 3. Active implementation and verification state in `docs/PROGRESS_MILESTONES.md`.
-4. Task-specific guides, including this document, the [UI/UX Reference Guide](UI_UX_REFERENCE_GUIDE.md), the [AI Engineering Roadmap](ENGINEERING_ARCHITECTURE.md), the [Vault Storage Architecture](ENGINEERING_ARCHITECTURE.md), and the [Performance Reference Guide](ENGINEERING_ARCHITECTURE.md).
+4. Task-specific guides, including this document, the [UI/UX Reference Guide](UI_UX_REFERENCE_GUIDE.md), the [AI Engineering Roadmap](ENGINEERING_ARCHITECTURE.md), the [Vault Storage Architecture](ENGINEERING_ARCHITECTURE.md), and the [Performance reference](ENGINEERING_ARCHITECTURE.md).
 5. Official platform documentation and maintained reference implementations.
 6. Third-party libraries, articles, videos, and community examples.
 
@@ -61,8 +61,8 @@ When references conflict, higher-authority project and platform requirements win
 | [Product and Architecture Specification](SPECS.md) | Product direction, system boundaries, data contracts, and accepted/proposed decisions. |
 | [Progress Milestones](PROGRESS_MILESTONES.md) | Current implementation, verification, and outstanding acceptance. |
 | [UI/UX Reference Guide](UI_UX_REFERENCE_GUIDE.md) | Design research and native Compose UI implementation. |
-| [Performance Reference Guide](ENGINEERING_ARCHITECTURE.md) | Profiling, benchmark methods, performance regression controls, and Android tools. |
-| [Performance Engineering Roadmap](ENGINEERING_ARCHITECTURE.md) | Staged performance audit, Kotlin optimization, and measured Rust evaluation. |
+| [Performance reference](ENGINEERING_ARCHITECTURE.md) | Profiling, benchmark methods, performance regression controls, and Android tools. |
+| [Performance engineering roadmap](ENGINEERING_ARCHITECTURE.md) | Staged performance audit, Kotlin optimization, and measured Rust evaluation. |
 | [AI Engineering Roadmap](ENGINEERING_ARCHITECTURE.md) | AI evaluation, observability, orchestration, and provider-neutral engineering. |
 | [Vault Storage Architecture](ENGINEERING_ARCHITECTURE.md) | Canonical vault, external storage, offline cache, synchronization, and recovery. |
 
@@ -125,18 +125,6 @@ Use [GitHub's license information](https://docs.github.com/en/repositories/manag
 - Preserve AI inference provenance and candidate/review states.
 - Keep consequential external actions out of scope unless separately authorized and audited.
 
-#### 4.4 Optional Rust Native Core
-
-Rust is a proposed, optional computational core—not a rewrite mandate or a production dependency by default.
-
-- Profile Kotlin first and identify a CPU-bound, deterministic workload.
-- Keep Android UI, lifecycle, SAF, Keystore, credentials, permissions, identity, persistence, and orchestration in Kotlin.
-- Send only bounded, already-authorized inputs across the language boundary.
-- Return typed results. Keep calls coarse-grained and batch-oriented.
-- Never pass Keystore key material or grant Rust independent access to user files or credentials.
-- Require Kotlin/Rust parity tests, Android ABI packaging, cancellation/error handling, supply-chain and license review, and end-to-end measurements including serialization and FFI overhead.
-- Retain a Kotlin implementation or safe fallback until a production replacement is proven.
-- Follow [Milestone 38](PROGRESS_MILESTONES.md) for the feasibility decision. Do not add native build complexity before the gates pass.
 
 ### 5. Technology and dependency adoption
 
@@ -236,7 +224,7 @@ Irminsul must remain responsive as the vault, graph, memory, projects, and AI wo
 
 Do not assume that Rust, caching, coroutines, or a new library will make the app faster. First identify whether the delay is caused by CPU work, storage/provider I/O, main-thread blocking, Compose recomposition, memory pressure, network latency, or another boundary.
 
-This guide supplements [AGENTS.md](../AGENTS.md) and the [Engineering Reference Guide](ENGINEERING_ARCHITECTURE.md).
+This guide supplements [AGENTS.md](../AGENTS.md) and the [Engineering Architecture](ENGINEERING_ARCHITECTURE.md).
 
 ### 2. Performance principles
 
@@ -369,7 +357,7 @@ A Rust prototype is justified only when:
 - Memory use, startup, APK/native-library size, build time, crash diagnostics, maintenance, licensing, and supply-chain costs are acceptable.
 - The Kotlin fallback and all existing data/security boundaries remain intact.
 
-Follow the separate [Rust Native Core feasibility milestone](PROGRESS_MILESTONES.md) and [Engineering Reference Guide](ENGINEERING_ARCHITECTURE.md). Never move canonical storage, Android Keystore ownership, user authorization, or provider orchestration into the first Rust experiment.
+Follow the separate [Rust Native Core feasibility milestone](PROGRESS_MILESTONES.md) and [Engineering Architecture](ENGINEERING_ARCHITECTURE.md). Never move canonical storage, Android Keystore ownership, user authorization, or provider orchestration into the first Rust experiment.
 
 ### 9. Performance regression controls
 
@@ -403,7 +391,7 @@ Make Irminsul feel responsive during startup, vault access, graph interaction, s
 
 Performance is a product quality requirement. It must not be achieved by weakening privacy, data integrity, provenance, offline continuity, source consent, or recoverability.
 
-This roadmap is linked to the [Performance Reference Guide](ENGINEERING_ARCHITECTURE.md) and [Engineering Reference Guide](ENGINEERING_ARCHITECTURE.md).
+This roadmap is linked to the [Performance reference](ENGINEERING_ARCHITECTURE.md) and [Engineering Architecture](ENGINEERING_ARCHITECTURE.md).
 
 ### 2. Phase A — Establish the baseline and locate bottlenecks
 
