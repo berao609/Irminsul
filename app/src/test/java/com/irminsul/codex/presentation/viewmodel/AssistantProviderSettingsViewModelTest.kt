@@ -5,6 +5,13 @@ import com.irminsul.codex.domain.assistant.AssistantProviderCredentialRepository
 import com.irminsul.codex.domain.assistant.AssistantProviderModel
 import com.irminsul.codex.domain.assistant.AssistantProviderModelCatalog
 import com.irminsul.codex.domain.assistant.AssistantProviderSettingsRepository
+import com.irminsul.codex.domain.assistant.AssistantConversationMessage
+import com.irminsul.codex.domain.assistant.AssistantTransport
+import com.irminsul.codex.domain.assistant.AssistantTransportRequest
+import com.irminsul.codex.domain.assistant.AssistantTransportResponse
+import com.irminsul.codex.domain.assistant.AssistantTransportFinishReason
+import com.irminsul.codex.domain.assistant.AssistantTransportResult
+import com.irminsul.codex.integration.assistant.AssistantTransportFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -119,6 +126,71 @@ class AssistantProviderSettingsViewModelTest {
         assertEquals("API key rejected", viewModel.uiState.value.message)
         assertTrue(viewModel.uiState.value.isError)
         assertFalse(viewModel.uiState.value.isLoadingModels)
+    }
+
+    @Test
+    fun connectionTestUsesMinimalPromptWithoutContextOrToolsAndReportsSuccess() = runTest(dispatcher) {
+        val saved = AssistantProviderConfiguration(model = "test-model")
+        settings.configuration = saved
+        settings.consentedConfiguration = saved
+        credentials.keys[saved.providerId] = "saved-key"
+        var capturedRequest: AssistantTransportRequest? = null
+        val factory = AssistantTransportFactory { _, _, _, _ ->
+            AssistantTransport { request ->
+                capturedRequest = request
+                AssistantTransportResult.Success(
+                    AssistantTransportResponse(
+                        AssistantConversationMessage.Assistant("Connected."),
+                        AssistantTransportFinishReason.COMPLETED
+                    )
+                )
+            }
+        }
+        viewModel = AssistantProviderSettingsViewModel(settings, credentials, catalog, factory)
+        advanceUntilIdle()
+
+        viewModel.testConnection()
+        advanceUntilIdle()
+
+        val request = requireNotNull(capturedRequest)
+        assertEquals(null, request.context)
+        assertTrue(request.tools.isEmpty())
+        assertEquals(0, request.maxToolCalls)
+        assertEquals(32, request.maxCompletionTokens)
+        assertTrue(request.messages.single() is AssistantConversationMessage.User)
+        assertTrue(viewModel.uiState.value.message.orEmpty().contains("Connection successful"))
+        assertFalse(viewModel.uiState.value.isError)
+        assertFalse(viewModel.uiState.value.isTestingConnection)
+    }
+
+    @Test
+    fun connectionTestDoesNotSendWhenSavedSettingsDifferFromCurrentSelection() = runTest(dispatcher) {
+        val saved = AssistantProviderConfiguration(model = "saved-model")
+        settings.configuration = saved
+        settings.consentedConfiguration = saved
+        credentials.keys[saved.providerId] = "saved-key"
+        var transportInvoked = false
+        val factory = AssistantTransportFactory { _, _, _, _ ->
+            AssistantTransport {
+                transportInvoked = true
+                AssistantTransportResult.Failure(
+                    com.irminsul.codex.domain.assistant.AssistantTransportFailure(
+                        com.irminsul.codex.domain.assistant.AssistantTransportFailureKind.NETWORK,
+                        "unexpected"
+                    )
+                )
+            }
+        }
+        viewModel = AssistantProviderSettingsViewModel(settings, credentials, catalog, factory)
+        advanceUntilIdle()
+        viewModel.updateModel("unsaved-model")
+
+        viewModel.testConnection()
+        advanceUntilIdle()
+
+        assertFalse(transportInvoked)
+        assertTrue(viewModel.uiState.value.isError)
+        assertTrue(viewModel.uiState.value.message.orEmpty().contains("Save the current"))
     }
 
     @Test
