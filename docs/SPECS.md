@@ -127,11 +127,11 @@ The roadmap supplements this specification. It does not claim that proposed eval
 - The tool dispatcher supports risk-based confirmation for consequential, persistent, and destructive actions.
 - The assistant can pause for an explicit per-action approval, display the handler-provided summary, bind approval to the exact call and arguments, and revalidate current state plus provider authorization after the approval wait.
 - Dismissal or denial does not execute the action.
-- No persistent, destructive, or external action tool is currently registered; the active `memory.search` tool remains read-only.
+- The shared capability registry exposes approval-gated local operations for candidate memory capture, proposed AI-inferred graph entities, project/task workflows, and Markdown note read/create/update. Each mutation is confirmed against the exact call and arguments; AI-derived records retain candidate/inference provenance. Destructive and external consequential actions are not registered.
 - The Agents destination now supports encrypted local agent profiles and persisted run history.
 - A user can define an agent role and instructions, launch a single-turn task through the configured provider, and review completed or failed output.
 - Agent runs do not attach local memory or enable app tools; interrupted runs are marked failed on the next workspace load.
-- This is a manually invoked, read-only agent foundation—not autonomous delegation, background execution, or scheduled automation.
+- This is a manually invoked agent foundation with shared, approval-gated local capabilities—not unrestricted autonomous delegation or Android background execution. Scheduled work remains in the separate backend control plane.
 - Physical-device verification remains outstanding.
 
 **Proposed supporting components:**
@@ -173,7 +173,7 @@ The first baseline review and applied changes are recorded in [docs/UI_UX_AUDIT.
 - Protect existing-note saves with SHA-256 revision checks and post-write verification.
 - Parse common Markdown metadata without rewriting source files.
 - Resolve links, report ambiguous or missing targets, and calculate bounded backlinks.
-- Build a bounded, read-only graph projection from uniquely resolved Markdown links. Show it inside the restored Home dashboard, not as a full-screen replacement for the app shell. Provide a conventional static node-and-edge graph and a directed adjacency matrix. Both views use actual resolved Markdown relationships, support opening notes, and remain derived views that never change vault files.
+- Build a bounded, derived 3D spatial graph from uniquely resolved Markdown links. Show it inside the restored Home dashboard, not as a full-screen replacement for the app shell. Anchor the central sphere at world-space origin; support camera orbit, cumulative pinch zoom, and node-only selection. The graph remains a derived view and never changes vault files.
 - Discover a bounded inventory of allowlisted attachments. Eligible files can open in an external viewer with a read grant.
 - Search vault paths, filenames, titles, aliases, tags, headings, and Markdown content through bounded on-demand lexical retrieval.
 - Rank metadata matches above body-only matches and retain snippets, source paths, and source revisions.
@@ -477,7 +477,7 @@ Record the actor, action, target, time, permission basis, result, and relevant s
 
 - The Android agent workspace stores profile instructions and run history locally with Android Keystore-backed AES-GCM encryption.
 - A manual run uses the shared provider-neutral Assistant conversation and tool-calling service.
-- Each run separately opts in to bounded local-memory and knowledge-graph retrieval. The registered tool set remains read-only; the Agent workspace presents confirmation bound to the exact tool call and arguments.
+- Each run separately opts in to bounded local-memory and knowledge-graph retrieval. Assistant chat and internal Agents share the same capability registry and provider-neutral dispatcher. Local mutations require confirmation bound to the exact tool call and arguments, and inferred/candidate provenance is preserved.
 - Agents do not mutate projects, memory, or vault files, do not schedule themselves, and do not continue after Android process termination.
 - Interrupted runs are recorded as failed and can be retried by the user.
 
