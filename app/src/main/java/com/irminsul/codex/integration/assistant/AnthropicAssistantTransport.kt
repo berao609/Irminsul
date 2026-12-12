@@ -169,7 +169,7 @@ class AnthropicAssistantTransport(
                     throw IllegalArgumentException("Local-only tool activity cannot be sent to a provider.")
             }
         }
-        val body = JSONObject().put("model", config.model).put("max_tokens", MAX_TOKENS).put("messages", messages)
+        val body = JSONObject().put("model", config.model).put("max_tokens", request.maxCompletionTokens).put("messages", messages)
         if (systemParts.isNotEmpty()) body.put("system", systemParts.joinToString("\n\n"))
         if (request.tools.isNotEmpty()) {
             body.put("tools", JSONArray().apply {

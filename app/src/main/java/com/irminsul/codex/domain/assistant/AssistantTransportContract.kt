@@ -47,11 +47,13 @@ data class AssistantTransportRequest(
     val messages: List<AssistantConversationMessage>,
     val context: AssistantContextEnvelope? = null,
     val tools: List<AssistantToolDefinition> = emptyList(),
-    val maxToolCalls: Int = DEFAULT_MAX_TOOL_CALLS
+    val maxToolCalls: Int = DEFAULT_MAX_TOOL_CALLS,
+    val maxCompletionTokens: Int = DEFAULT_MAX_COMPLETION_TOKENS
 ) {
     init {
         require(messages.isNotEmpty()) { "Transport request must include conversation messages." }
         require(messages.size <= MAX_MESSAGES) { "Conversation exceeds the message limit." }
+        require(maxCompletionTokens in 1..MAX_COMPLETION_TOKENS) { "Completion token limit is outside the supported range." }
         require(maxToolCalls in 0..MAX_MAX_TOOL_CALLS) { "Tool call limit is outside the supported range." }
         require(tools.map { it.id }.distinct().size == tools.size) { "Tool IDs must be unique." }
         val containsToolCalls = messages.any {
@@ -73,6 +75,8 @@ data class AssistantTransportRequest(
         const val MAX_MESSAGES = 50
         const val DEFAULT_MAX_TOOL_CALLS = 5
         const val MAX_MAX_TOOL_CALLS = 10
+        const val DEFAULT_MAX_COMPLETION_TOKENS = 2048
+        const val MAX_COMPLETION_TOKENS = 2048
     }
 }
 

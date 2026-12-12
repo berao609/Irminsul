@@ -182,6 +182,19 @@ fun AssistantProviderSettingsSection(viewModel: AssistantProviderSettingsViewMod
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Text(
+                "Connection test sends one short prompt directly to the selected provider. It does not use local memories, documents, tools, or save a chat. The provider may charge for this API request; the test limits the response to 32 tokens.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedButton(
+                onClick = viewModel::testConnection,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !state.isSaving && !state.isLoadingModels && !state.isTestingConnection &&
+                    state.consentGranted && state.hasApiKey && state.model.isNotBlank()
+            ) {
+                Text(if (state.isTestingConnection) "Testing provider connection..." else "Test provider connection")
+            }
             Text("Before enabling AI, review what leaves this device:", style = MaterialTheme.typography.labelLarge)
             Text(
                 "When you invoke the assistant, your message and selected context may be sent to the configured provider for processing. Irminsul must send only the information required for the active request.",

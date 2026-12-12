@@ -9,6 +9,13 @@ import com.irminsul.codex.domain.assistant.AssistantProviderModel
 import com.irminsul.codex.domain.assistant.AssistantProviderModelCatalog
 import com.irminsul.codex.domain.assistant.AssistantProviderRegistry
 import com.irminsul.codex.domain.assistant.AssistantProviderSettingsRepository
+import com.irminsul.codex.domain.assistant.AssistantExecutionAuthorizer
+import com.irminsul.codex.domain.assistant.AssistantExecutionAuthorization
+import com.irminsul.codex.domain.assistant.AssistantExecutionBlockReason
+import com.irminsul.codex.domain.assistant.AssistantConversationMessage
+import com.irminsul.codex.domain.assistant.AssistantTransportRequest
+import com.irminsul.codex.domain.assistant.AssistantTransportResult
+import com.irminsul.codex.domain.assistant.AssistantTransportFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +32,7 @@ data class AssistantProviderSettingsUiState(
     val consentGranted: Boolean = false,
     val isSaving: Boolean = false,
     val isLoadingModels: Boolean = false,
+    val isTestingConnection: Boolean = false,
     val showAdvancedEndpoint: Boolean = false,
     val message: String? = null,
     val isError: Boolean = false
@@ -36,7 +44,8 @@ data class AssistantProviderSettingsUiState(
 class AssistantProviderSettingsViewModel(
     private val settingsRepository: AssistantProviderSettingsRepository,
     private val credentialRepository: AssistantProviderCredentialRepository,
-    private val modelCatalog: AssistantProviderModelCatalog
+    private val modelCatalog: AssistantProviderModelCatalog,
+    private val transportFactory: AssistantTransportFactory? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(AssistantProviderSettingsUiState())
     val uiState: StateFlow<AssistantProviderSettingsUiState> = _uiState.asStateFlow()
@@ -94,6 +103,74 @@ class AssistantProviderSettingsViewModel(
             } catch (failure: Exception) {
                 _uiState.update {
                     it.copy(isLoadingModels = false, message = failure.message ?: "Could not load models.", isError = true)
+                }
+            }
+        }
+    }
+
+    fun testConnection() {
+        val current = _uiState.value
+        val descriptor = AssistantProviderRegistry.get(current.providerId)
+        if (descriptor == null || current.model.isBlank() || !current.hasApiKey || !current.consentGranted) {
+            _uiState.update { it.copy(message = "Save a provider, model, API key, and consent before testing the connection.", isError = true) }
+            return
+        }
+        _uiState.update { it.copy(isTestingConnection = true, message = null, isError = false) }
+        viewModelScope.launch {
+            try {
+                val saved = settingsRepository.loadConfiguration()
+                    ?: error("Save provider settings before testing the connection.")
+                check(saved == AssistantProviderConfiguration(current.providerId, current.endpoint.trim(), current.model.trim())) {
+                    "Save the current provider and model settings before testing the connection."
+                }
+                check(settingsRepository.hasCurrentConsent(saved)) {
+                    "Current AI data-use consent is required before testing."
+                }
+                check(credentialRepository.hasApiKey(saved.providerId)) {
+                    "The saved API key is unavailable. Save it again before testing."
+                }
+                val authorizer = AssistantExecutionAuthorizer {
+                    val config = settingsRepository.loadConfiguration()
+                    if (config == saved && settingsRepository.hasCurrentConsent(saved) &&
+                        credentialRepository.hasApiKey(saved.providerId)) {
+                        AssistantExecutionAuthorization.Allowed
+                    } else {
+                        AssistantExecutionAuthorization.Blocked(AssistantExecutionBlockReason.CONSENT_REQUIRED)
+                    }
+                }
+                val transport = requireNotNull(transportFactory) { "Provider connection testing is unavailable in this configuration." }
+                    .create(descriptor, settingsRepository, credentialRepository, authorizer)
+                when (val result = transport.send(
+                    AssistantTransportRequest(
+                        messages = listOf(AssistantConversationMessage.User(
+                            "Reply with a brief confirmation that the Irminsul provider connection works."
+                        )),
+                        context = null,
+                        tools = emptyList(),
+                        maxToolCalls = 0,
+                        maxCompletionTokens = CONNECTION_TEST_MAX_TOKENS
+                    )
+                )) {
+                    is AssistantTransportResult.Success -> {
+                        val response = result.response.assistantMessage
+                        check(response.text.isNotBlank() && response.toolCalls.isEmpty()) {
+                            "The model did not return a normal text response. Check model compatibility."
+                        }
+                        _uiState.update {
+                            it.copy(
+                                isTestingConnection = false,
+                                message = "Connection successful. ${descriptor.displayName} returned a response from ${current.model}.",
+                                isError = false
+                            )
+                        }
+                    }
+                    is AssistantTransportResult.Failure -> error(result.failure.message)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                _uiState.update {
+                    it.copy(isTestingConnection = false, message = failure.message ?: "The provider connection test failed.", isError = true)
                 }
             }
         }
@@ -205,17 +282,20 @@ class AssistantProviderSettingsViewModel(
         }
     }
 
+    companion object { private const val CONNECTION_TEST_MAX_TOKENS = 32 }
+
     class Factory(
         private val settingsRepository: AssistantProviderSettingsRepository,
         private val credentialRepository: AssistantProviderCredentialRepository,
-        private val modelCatalog: AssistantProviderModelCatalog
+        private val modelCatalog: AssistantProviderModelCatalog,
+        private val transportFactory: AssistantTransportFactory? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(AssistantProviderSettingsViewModel::class.java)) {
                 "Unknown ViewModel class: ${modelClass.name}"
             }
-            return AssistantProviderSettingsViewModel(settingsRepository, credentialRepository, modelCatalog) as T
+            return AssistantProviderSettingsViewModel(settingsRepository, credentialRepository, modelCatalog, transportFactory) as T
         }
     }
 }
