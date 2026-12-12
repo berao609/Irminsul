@@ -62,6 +62,19 @@ class AndroidVaultOfflineContentCacheTest {
     }
 
     @Test
+    fun unavailableKeystoreKeyDoesNotDeleteEncryptedOfflineCopy() = runBlocking {
+        cache.write(treeUri, note())
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        store.deleteEntry("irminsul_vault_offline_content_aes_gcm_v1")
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { cache.read(treeUri, file) }
+        }
+        assertEquals(true, cache.has(treeUri, file))
+        assertTrue(offlineFile().isFile)
+    }
+
+    @Test
     fun modifiedCiphertextIsRejectedAndRemoved() = runBlocking {
         cache.write(treeUri, note())
         val storedFile = offlineFile()
