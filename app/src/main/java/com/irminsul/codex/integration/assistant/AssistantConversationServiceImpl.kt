@@ -38,6 +38,7 @@ import com.irminsul.codex.domain.assistant.AssistantToolRisk
 import com.irminsul.codex.domain.assistant.AssistantToolStateValidation
 import com.irminsul.codex.domain.assistant.AssistantToolValueType
 import com.irminsul.codex.domain.assistant.AssistantTransport
+import com.irminsul.codex.domain.assistant.AssistantTransportFactory
 import com.irminsul.codex.domain.assistant.AssistantTransportRequest
 import com.irminsul.codex.domain.assistant.AssistantTransportResult
 import com.irminsul.codex.domain.memory.MemoryRepository
@@ -54,15 +55,6 @@ import kotlinx.coroutines.CancellationException
 import java.time.Clock
 import java.time.Instant
 import java.util.Locale
-
-fun interface AssistantTransportFactory {
-    fun create(
-        descriptor: AssistantProviderDescriptor,
-        settingsRepository: AssistantProviderSettingsRepository,
-        credentialRepository: AssistantProviderCredentialRepository,
-        authorizer: AssistantExecutionAuthorizer
-    ): AssistantTransport
-}
 
 object DefaultAssistantTransportFactory : AssistantTransportFactory {
     override fun create(
