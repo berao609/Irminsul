@@ -48,11 +48,20 @@ fun IrminsulScreen(
     getVaultViewModel: () -> VaultViewModel,
     getProjectViewModel: () -> ProjectViewModel,
     getAgentViewModel: () -> AgentViewModel,
-    getAutomationViewModel: () -> AutomationViewModel
+    getAutomationViewModel: () -> AutomationViewModel,
+    initialWallpaper: String = IrminsulWallpaper.AURORA.name,
+    saveWallpaper: (String) -> Unit = {}
 ) {
     var selectedDestination by rememberSaveable { mutableStateOf(IrminsulDestination.HOME.name) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var optionsOpen by rememberSaveable { mutableStateOf(false) }
+    var wallpaperOpen by rememberSaveable { mutableStateOf(false) }
+    var selectedWallpaperName by rememberSaveable { mutableStateOf(initialWallpaper) }
+    var draftWallpaperName by rememberSaveable { mutableStateOf(selectedWallpaperName) }
+    val selectedWallpaper = IrminsulWallpaper.values()
+        .firstOrNull { it.name == selectedWallpaperName } ?: IrminsulWallpaper.AURORA
+    val draftWallpaper = IrminsulWallpaper.values()
+        .firstOrNull { it.name == draftWallpaperName } ?: selectedWallpaper
     val destination = IrminsulDestination.valueOf(selectedDestination)
     val stateHolder = rememberSaveableStateHolder()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -74,11 +83,17 @@ fun IrminsulScreen(
         }
     }
 
-    BackHandler(enabled = settingsOpen || optionsOpen) {
-        if (optionsOpen) optionsOpen = false else settingsOpen = false
+    BackHandler(enabled = settingsOpen || optionsOpen || wallpaperOpen) {
+        when {
+            wallpaperOpen -> wallpaperOpen = false
+            optionsOpen -> optionsOpen = false
+            else -> settingsOpen = false
+        }
     }
 
-    ModalNavigationDrawer(
+    Box(Modifier.fillMaxSize()) {
+        IrminsulWallpaperLayer(if (wallpaperOpen) draftWallpaper else selectedWallpaper)
+        ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = !settingsOpen,
         drawerContent = {
@@ -118,6 +133,17 @@ fun IrminsulScreen(
                     }
                     HorizontalDivider()
                     NavigationDrawerItem(
+                        label = { Text("Appearance & wallpaper") },
+                        icon = { Icon(painterResource(R.drawable.lucide_ic_palette), contentDescription = null) },
+                        selected = wallpaperOpen,
+                        onClick = {
+                            draftWallpaperName = selectedWallpaperName
+                            wallpaperOpen = true
+                            scope.launch { drawerState.close() }
+                        },
+                        modifier = Modifier.padding(top = IrminsulSpacing.md)
+                    )
+                    NavigationDrawerItem(
                         label = { Text("AI provider settings") },
                         icon = { Icon(painterResource(R.drawable.lucide_ic_settings), contentDescription = null) },
                         selected = settingsOpen,
@@ -132,6 +158,7 @@ fun IrminsulScreen(
         }
     ) {
         Scaffold(
+            containerColor = Color.Transparent,
             modifier = Modifier.nestedScroll(dockScrollConnection),
             bottomBar = {
                 if (!settingsOpen) {
@@ -199,6 +226,20 @@ fun IrminsulScreen(
                 }
             }
         }
+        }
+    }
+
+    if (wallpaperOpen) {
+        WallpaperPickerDialog(
+            selected = draftWallpaper,
+            onSelect = { draftWallpaperName = it.name },
+            onDismiss = { wallpaperOpen = false },
+            onApply = {
+                selectedWallpaperName = draftWallpaperName
+                saveWallpaper(selectedWallpaperName)
+                wallpaperOpen = false
+            }
+        )
     }
 
     if (optionsOpen) {

@@ -94,7 +94,14 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                    val appearancePreferences = remember(applicationContext) {
+                        applicationContext.getSharedPreferences("irminsul_appearance", MODE_PRIVATE)
+                    }
                     IrminsulScreen(
+                        initialWallpaper = appearancePreferences.getString("wallpaper", "AURORA") ?: "AURORA",
+                        saveWallpaper = { value ->
+                            appearancePreferences.edit().putString("wallpaper", value).apply()
+                        },
                         getAssistantProviderSettingsViewModel = {
                             ViewModelProvider(
                                 this@MainActivity,
