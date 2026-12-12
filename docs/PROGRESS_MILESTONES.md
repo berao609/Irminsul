@@ -845,3 +845,63 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Exact PR-head Android build (including lint, unit/instrumentation tests, APK packaging/signature checks) and CodeQL passed on `825680607bbfdb9419dc6460e8f550df6da2bce9`.
 - Post-merge CodeQL and any remaining main-branch checks must be tracked separately.
 - Review graph orbit/pinch/selection, dense graph readability, startup latency, provider failure presentation, Quick note capture, and Agent approval behavior on a physical device. CI does not establish visual or provider acceptance.
+
+
+## Milestone 33 — Explicit encrypted offline Markdown copies
+
+**Status:** Complete. PR #105 was merged as `999fca03d1109d0e041d7f4faead24cb738182a4`. Exact main-commit Android build and CodeQL passed. Physical-provider acceptance remains outstanding.
+
+**Delivered scope:**
+- Add explicit user-controlled offline copies for selected Markdown notes.
+- Encrypt each copy with AES-GCM using an Android Keystore key and authenticate it with vault-tree/document identity.
+- Preserve source revision, display metadata, and relative path in the encrypted payload.
+- Use atomic file replacement and bounded storage: 2 MiB per note and 20 MiB per selected vault.
+- Keep offline copies read-only. They never become canonical edit sources.
+- Surface whether a selected note is an offline copy or has a saved offline copy.
+
+**Safety boundaries:**
+- The selected SAF provider remains canonical.
+- Offline copies are not backups and do not imply synchronization.
+- Provider loss does not silently promote stale copies to canonical content.
+- A missing or invalid encryption key does not trigger plaintext fallback.
+
+**Verification:** Android build and CodeQL passed on the merged main commit. The Android instrumentation test for offline content cache behavior is included. Physical USB/cloud-provider behavior remains unverified.
+
+## Milestone 34 — Shared Assistant and Agent capability registry
+
+**Status:** Complete. PR #106 was merged as `36ac47585164748017106c30a55f22dd75622110`. Exact main-commit Android build and CodeQL passed.
+
+**Delivered scope:**
+- Expose one application-owned registry to Assistant chat and internal Agent runs.
+- Add bounded local operations for candidate memory capture, proposed graph entities, project/task workflows, and Markdown note read/create/update.
+- Require exact-call approval for local mutations and sensitive local data sharing.
+- Revalidate authorization at the execution boundary.
+- Preserve AI_INFERENCE provenance and candidate/review state for AI-created records.
+- Keep destructive and external consequential actions outside the registered capability set.
+
+**Verification:** Registry tests and exact-head Android build/CodeQL passed. PRs #109 and #110 add orchestration and authorization composition coverage; PR #109 is now merged to main.
+
+## Milestone 35 — Provider and model selection
+
+**Status:** Complete. PR #107 was merged as `88466b2248b60a706a648ae4fa34f7f791515f13`; PR #108 added provider selector and chat-routing tests. Exact main-commit Android build and CodeQL passed for both commits.
+
+**Delivered scope:**
+- Add provider selection for OpenAI, Google Gemini, DeepSeek, OpenRouter, Anthropic Claude, and custom OpenAI-compatible endpoints.
+- Keep provider transport differences behind replaceable adapters.
+- Add authenticated model-catalog discovery for providers that expose a compatible endpoint.
+- Keep manual model-ID entry as a fallback when model discovery is unsupported or unavailable.
+- Keep credentials in the existing protected credential store; do not expose them in model context or logs.
+
+**Boundary:** A provider appearing in the selector does not mean its account is configured, funded, or currently reachable. Actual connectivity depends on the user's endpoint, credential, model availability, and provider authorization.
+
+## Milestone 36 — Provider-to-chat and capability execution integration coverage
+
+**Status:** Partially complete. PR #109 was merged as `95f56cbf8cb2f668a6b9671f823090f931e841b8`; PR #110 is merged as `b9bf7e0f99583cd1479c9dfbf99c146544bbe3d2`. Their exact-head Android build and CodeQL checks passed. PR #111 adds a local-TLS provider-to-chat composition test; its corrected head is awaiting CI.
+
+**Delivered coverage:**
+- Verify a proposed project write is previewed, requires exact approval, executes once, and returns a correlated result to the provider.
+- Verify denial is returned to the provider without mutating the project repository.
+- Verify provider execution authorization is composed through the real orchestration path.
+- Exercise the production OpenAI-compatible transport, conversation service, and Assistant chat ViewModel against a local TLS mock server without contacting a real provider.
+
+**Remaining acceptance:** complete PR #111's exact-head CI, then perform a user-configured provider connection test on a physical device. Mock-server integration tests do not establish external provider availability or credential correctness.
