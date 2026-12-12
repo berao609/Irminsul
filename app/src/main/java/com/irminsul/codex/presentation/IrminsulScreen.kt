@@ -170,8 +170,11 @@ fun IrminsulScreen(
                 }
             },
             topBar = {
+                val topBarShape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
                 TopAppBar(
-                    modifier = Modifier.liquidGlass(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)),
+                    modifier = Modifier
+                        .clip(topBarShape)
+                        .liquidGlass(topBarShape),
                     title = {
                         Text(
                             if (settingsOpen) "Settings" else if (destination == IrminsulDestination.HOME) "Irminsul" else destination.label,
