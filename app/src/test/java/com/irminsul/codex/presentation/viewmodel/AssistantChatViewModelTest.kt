@@ -10,6 +10,7 @@ import com.irminsul.codex.domain.assistant.AssistantToolDispatchStatus
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionTrace
 import com.irminsul.codex.domain.assistant.AssistantTransportRequest
 import com.irminsul.codex.domain.model.StructuredData
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -133,6 +134,27 @@ class AssistantChatViewModelTest {
         assertFalse(viewModel.uiState.value.includeRelevantKnowledge)
         assertFalse(viewModel.uiState.value.includeRelevantProjects)
         assertFalse(viewModel.uiState.value.includeRelevantDocuments)
+    }
+
+    @Test
+    fun cancellingActiveRequestStopsSendingAndPreservesUserMessage() = runTest(dispatcher) {
+        service.responseGate = CompletableDeferred()
+        viewModel.updateDraft("Please stop this request")
+        viewModel.send()
+        runCurrent()
+
+        assertTrue(viewModel.uiState.value.isSending)
+        assertEquals(
+            "Please stop this request",
+            (viewModel.uiState.value.messages.single() as AssistantConversationMessage.User).text
+        )
+
+        viewModel.cancelSend()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isSending)
+        assertEquals(1, viewModel.uiState.value.messages.size)
+        assertTrue(viewModel.uiState.value.error.orEmpty().contains("Request stopped"))
     }
 
     @Test
@@ -272,6 +294,7 @@ class AssistantChatViewModelTest {
         var confirmationCall: AssistantToolCall? = null
         var confirmationPreview: AssistantToolDispatchResult? = null
         var lastConfirmation: AssistantToolConfirmation? = null
+        var responseGate: CompletableDeferred<AssistantConversationResult>? = null
 
         override suspend fun sendWithConfirmation(
             messages: List<AssistantConversationMessage>,
@@ -339,7 +362,7 @@ class AssistantChatViewModelTest {
             if (call != null) {
                 lastConfirmation = confirmationProvider(call, requireNotNull(confirmationPreview))
             }
-            return result
+            return responseGate?.await() ?: result
         }
 
         override suspend fun sendWithConfirmation(
