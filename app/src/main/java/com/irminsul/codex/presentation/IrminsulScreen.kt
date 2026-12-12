@@ -43,6 +43,8 @@ fun IrminsulScreen(
     getAssistantProviderSettingsViewModel: () -> AssistantProviderSettingsViewModel,
     getMemoryViewModel: () -> MemoryViewModel,
     getAssistantChatViewModel: () -> AssistantChatViewModel,
+    getAssistantProviderSettingsViewModel: () -> AssistantProviderSettingsViewModel,
+    onOpenProviderSettings: () -> Unit,
     getKnowledgeViewModel: () -> KnowledgeViewModel,
     getDocumentViewModel: () -> DocumentViewModel,
     getVaultViewModel: () -> VaultViewModel,
@@ -216,6 +218,8 @@ fun IrminsulScreen(
                         onNavigate = { selectedDestination = it.name },
                         getMemoryViewModel = getMemoryViewModel,
                         getAssistantChatViewModel = getAssistantChatViewModel,
+                        getAssistantProviderSettingsViewModel = getAssistantProviderSettingsViewModel,
+                        onOpenProviderSettings = { settingsOpen = true },
                         getKnowledgeViewModel = getKnowledgeViewModel,
                         getDocumentViewModel = getDocumentViewModel,
                         getVaultViewModel = getVaultViewModel,
@@ -301,7 +305,12 @@ private fun DestinationContent(
     getAutomationViewModel: () -> AutomationViewModel
 ) {
     when (destination) {
-        IrminsulDestination.ASSISTANT -> AssistantScreen(remember { getAssistantChatViewModel() }, Modifier.fillMaxSize().padding(padding))
+        IrminsulDestination.ASSISTANT -> AssistantScreen(
+            viewModel = remember { getAssistantChatViewModel() },
+            modifier = Modifier.fillMaxSize().padding(padding),
+            providerViewModel = remember { getAssistantProviderSettingsViewModel() },
+            onOpenProviderSettings = onOpenProviderSettings
+        )
         IrminsulDestination.LIBRARY -> LibraryScreen(getMemoryViewModel, getKnowledgeViewModel, getDocumentViewModel, getVaultViewModel, Modifier.fillMaxSize().padding(padding), LibrarySection.KNOWLEDGE)
         IrminsulDestination.PROJECTS -> ProjectScreen(remember { getProjectViewModel() }, Modifier.fillMaxSize().padding(padding))
         else -> Column(
