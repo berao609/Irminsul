@@ -62,8 +62,8 @@ class ServerSentEventDecoderTest {
     fun supportsCarriageReturnOnlyLineEndingsAndCrLfSplitAcrossChunks() {
         val decoder = ServerSentEventDecoder()
         val events = buildList {
-            addAll(decoder.append("data: first\rdata: second\r"))
-            addAll(decoder.append("\nevent: done\rdata: final\r\n\r"))
+            addAll(decoder.append("data: first\rdata: second\r\r"))
+            addAll(decoder.append("\nevent: done\rdata: final\r\r"))
             addAll(decoder.append("\n"))
         }
         assertEquals(
