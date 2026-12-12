@@ -109,24 +109,6 @@ class AssistantChatViewModel(
                 val conversations = repository.list()
                 _uiState.update { it.copy(conversations = conversations) }
             } catch (cancelled: CancellationException) {
-                withContext(NonCancellable) {
-                    activeConversationId?.let { id ->
-                        try {
-                            repository?.updateMessageState(
-                                id,
-                                userMessageId,
-                                StoredAssistantMessageState.FAILED,
-                                System.currentTimeMillis()
-                            )
-                        } catch (_: Exception) {
-                            // Keep cancellation responsive even if persistence is unavailable.
-                        }
-                    }
-                    updateLastMessageState(StoredAssistantMessageState.FAILED)
-                    _uiState.update {
-                        it.copy(error = "Request stopped. The provider may already have received it; retry only if needed.")
-                    }
-                }
                 throw cancelled
             } catch (_: Exception) {
                 _uiState.update { it.copy(error = "Saved conversations could not be loaded.") }
@@ -335,6 +317,24 @@ class AssistantChatViewModel(
                     }
                 }
             } catch (cancelled: CancellationException) {
+                withContext(NonCancellable) {
+                    activeConversationId?.let { id ->
+                        try {
+                            repository?.updateMessageState(
+                                id,
+                                userMessageId,
+                                StoredAssistantMessageState.FAILED,
+                                System.currentTimeMillis()
+                            )
+                        } catch (_: Exception) {
+                            // Keep cancellation responsive even if persistence is unavailable.
+                        }
+                    }
+                    updateLastMessageState(StoredAssistantMessageState.FAILED)
+                    _uiState.update {
+                        it.copy(error = "Request stopped. The provider may already have received it; retry only if needed.")
+                    }
+                }
                 throw cancelled
             } catch (_: Exception) {
                 activeConversationId?.let { id ->
