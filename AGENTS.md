@@ -13,7 +13,7 @@ This file is the repository-wide engineering contract. Read it before inspecting
 5. **Maintainability:** Prefer clear responsibility boundaries and the smallest complete solution.
 6. **Evidence:** Report only changes and verification supported by source, tests, CI, or device evidence.
 
-AGENTS.md defines engineering rules. docs/SPECS.md defines product and architecture. docs/PROGRESS_MILESTONES.md is the active progress and verification authority. README.md is the public project overview.
+AGENTS.md defines engineering rules. docs/SPECS.md defines product and architecture. docs/PROGRESS_MILESTONES.md is the active progress and verification authority. README.md is the public project overview. The supporting docs/ENGINEERING_REFERENCE_GUIDE.md, docs/PERFORMANCE_REFERENCE_GUIDE.md, and docs/PERFORMANCE_ENGINEERING_ROADMAP.md consolidate technical references and planned performance work; they do not override this file.
 
 ## 2. Repository identity and isolation
 
