@@ -61,9 +61,7 @@ fun AssistantScreen(
         ?: remember { MutableStateFlow<AssistantProviderSettingsUiState?>(null) }
     val providerState by providerStateFlow.collectAsStateWithLifecycle()
     val providerDescriptor = providerState?.let { AssistantProviderRegistry.get(it.providerId) }
-    val providerReady = providerState?.let {
-        it.hasApiKey && it.consentGranted && it.model.isNotBlank()
-    } ?: true
+    val providerReady = providerState?.isReadyForChat ?: true
     val listState = rememberLazyListState()
     var conversationPendingDeletion by remember { mutableStateOf<StoredAssistantConversation?>(null) }
 
