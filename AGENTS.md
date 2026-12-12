@@ -13,7 +13,7 @@ This file is the repository-wide engineering contract. Read it before inspecting
 5. **Maintainability:** Prefer clear responsibility boundaries and the smallest complete solution.
 6. **Evidence:** Report only changes and verification supported by source, tests, CI, or device evidence.
 
-AGENTS.md defines engineering rules. docs/SPECS.md defines product and architecture. docs/PROGRESS_MILESTONES.md is the active progress and verification authority. README.md is the public project overview. The supporting docs/ENGINEERING_REFERENCE_GUIDE.md, docs/PERFORMANCE_REFERENCE_GUIDE.md, and docs/PERFORMANCE_ENGINEERING_ROADMAP.md consolidate technical references and planned performance work; they do not override this file.
+AGENTS.md defines mandatory governance and workflow. docs/SPECS.md defines product requirements. docs/PROGRESS_MILESTONES.md records progress and verification. docs/UI_UX_REFERENCE_GUIDE.md is the only UI/UX authority. docs/ENGINEERING_ARCHITECTURE.md is the only technical architecture and engineering reference. README.md is the public project overview.
 
 ## 2. Repository identity and isolation
 
@@ -240,12 +240,13 @@ Do not use documentation as a substitute for an available deterministic guard.
 
 ## 14. Documentation and licensing
 
-Keep one authority for each purpose:
-- AGENTS.md: engineering rules and workflow.
-- docs/SPECS.md: product direction and architecture.
+Keep exactly four Markdown files in docs/. Do not add another document there. Add new material to the correct existing authority:
+- docs/SPECS.md: product vision, requirements, and product decisions.
 - docs/PROGRESS_MILESTONES.md: meaningful progress and verification.
-- README.md: public overview, setup, and limitations.
-- Focused design/technical documents: detailed evidence for their own subject.
+- docs/UI_UX_REFERENCE_GUIDE.md: every UI/UX reference, design system, screen plan, and user interface preference.
+- docs/ENGINEERING_ARCHITECTURE.md: every technical architecture, structure plan, performance, security, storage, AI engineering, retrieval, testing, and optimization reference.
+
+Do not split one factor across multiple files. Consolidate new material into its existing authority. Keep README.md as the public overview.
 
 Use the **Hybrid ASD-STE100 writing rules** below for all maintained project documentation. These rules are inspired by ASD-STE100; they do not claim full standard compliance.
 
@@ -279,7 +280,7 @@ Before submitting a documentation change:
 
 A sentence may exceed the preferred length when an exact API contract, code identifier, or technical condition requires it. Record the exception through clear structure, not by removing detail.
 
-Create a milestone only for an independently meaningful product, architecture, or verification outcome. Group related work. Do not create one for every commit, CI attempt, or documentation edit. Keep active milestones current and concise.
+Keep docs/ limited to the four files listed above. Do not create a new file for a subtopic, roadmap, audit, benchmark, or reference list. Add it to the relevant central document. Create a milestone only for an independently meaningful product, architecture, or verification outcome. Group related work. Do not create one for every commit, CI attempt, or documentation edit. Keep active milestones current and concise.
 
 For implementation milestones, use only the fields that add useful information:
 - **Status:** current state and evidence.
