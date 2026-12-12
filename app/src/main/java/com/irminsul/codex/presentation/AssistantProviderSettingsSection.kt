@@ -328,6 +328,12 @@ fun AssistantProviderSettingsSection(viewModel: AssistantProviderSettingsViewMod
             ) {
                 Text(if (state.isTestingConnection) "Testing connection..." else "Test provider connection")
             }
+            if (state.connectionTestResponse.isNotBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Provider response", style = MaterialTheme.typography.labelMedium, color = muted)
+                    Text(state.connectionTestResponse, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             state.message?.let {
                 Text(
                     it,
