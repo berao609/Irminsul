@@ -256,7 +256,7 @@ class OpenAiCompatibleAssistantTransport(
         val result = JSONObject()
             .put("model", configuration.model)
             .put("messages", messages)
-            .put("max_tokens", MAX_COMPLETION_TOKENS)
+            .put("max_tokens", request.maxCompletionTokens)
         if (request.tools.isNotEmpty()) {
             val tools = JSONArray()
             request.tools.forEachIndexed { index, definition ->
