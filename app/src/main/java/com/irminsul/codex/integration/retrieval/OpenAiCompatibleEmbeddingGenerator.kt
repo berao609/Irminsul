@@ -23,7 +23,7 @@ data class EmbeddingEndpointConfiguration(
     init {
         require(endpoint.startsWith("https://") && endpoint.length <= 2048)
         require(modelId.isNotBlank() && modelId.length <= 128)
-        require(apiKey.isNotBlank() && apiKey.length <= 8192)
+        require(apiKey.isNotBlank() && apiKey.length <= 8192 && apiKey.none(Char::isISOControl))
     }
 }
 
@@ -64,7 +64,10 @@ class OpenAiCompatibleEmbeddingGenerator(
                 if (!response.isSuccessful) throw IOException("Embedding provider request failed.")
                 val body = response.body ?: throw IOException("Embedding provider returned no response body.")
                 if (body.contentLength() > MAX_RESPONSE_BYTES) throw IOException("Embedding response exceeds the size limit.")
-                val json = JSONObject(body.string())
+                val source = body.source()
+                source.request(MAX_RESPONSE_BYTES.toLong() + 1)
+                if (source.buffer.size > MAX_RESPONSE_BYTES) throw IOException("Embedding response exceeds the size limit.")
+                val json = JSONObject(source.readUtf8())
                 val data = json.getJSONArray("data")
                 require(data.length() == texts.size) { "Embedding provider returned an unexpected vector count." }
                 val ordered = (0 until data.length()).map { data.getJSONObject(it) }
