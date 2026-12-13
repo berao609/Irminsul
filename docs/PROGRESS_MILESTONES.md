@@ -1033,3 +1033,6 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Confirm original Markdown bytes remain unchanged for every failed or conflicted operation.
 
 **Safety:** The selected vault remains canonical. The index cache is encrypted and disposable. The encrypted write-recovery journal is retained until the provider content is verified; disconnecting a vault does not discard an unresolved journal. Irminsul does not rewrite Markdown syntax, frontmatter, line endings, or source content during indexing.
+
+
+- Vault reconciliation: post-create/post-rename duplicate-name checks and rollback verification added. Instrumentation tests cover partial provider writes, exact restoration, failed restoration, retained recovery records, and fail-closed reads. Physical SAF-provider acceptance remains pending.
