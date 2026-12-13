@@ -35,11 +35,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.composables.icons.lucide.R
 import com.irminsul.codex.presentation.viewmodel.*
+import com.irminsul.codex.integration.retrieval.AndroidEmbeddingSettingsStore
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IrminsulScreen(
+    embeddingSettingsStore: AndroidEmbeddingSettingsStore,
     getAssistantProviderSettingsViewModel: () -> AssistantProviderSettingsViewModel,
     getMemoryViewModel: () -> MemoryViewModel,
     getAssistantChatViewModel: () -> AssistantChatViewModel,
@@ -212,6 +214,7 @@ fun IrminsulScreen(
                 ) {
                     Text("Configure the AI provider used by the assistant.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     AssistantProviderSettingsSection(remember { getAssistantProviderSettingsViewModel() })
+                    SemanticEmbeddingSettingsSection(embeddingSettingsStore)
                 }
             } else {
                 stateHolder.SaveableStateProvider(destination.name) {
