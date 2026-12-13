@@ -197,11 +197,19 @@ class AssistantChatViewModel(
                     ))
                     servers.save(server.copy(enabled = true))
                 } else {
-                    // Cancel any in-flight network action before completing revocation.
+                    // Revoke at the turn boundary as well as the transport boundary. A
+                    // provider may already have received this server's tool result and
+                    // could otherwise continue the same turn with another registered call.
+                    activeRequestJob?.cancel(
+                        CancellationException("MCP capability '$serverId' was revoked.")
+                    )
+                    pendingToolConfirmation?.result?.cancel()
                     runCatching { mcpServerTransport?.disconnect(serverId) }
                     grants.revoke(capabilityId)
                     servers.save(server.copy(enabled = false))
-                    _uiState.update { it.copy(mcpConnectionStates = it.mcpConnectionStates + (serverId to "Disconnected")) }
+                    _uiState.update {
+                        it.copy(mcpConnectionStates = it.mcpConnectionStates + (serverId to "Disconnected"))
+                    }
                 }
                 refreshMcpServers()
             } catch (cancelled: CancellationException) {
@@ -298,6 +306,10 @@ class AssistantChatViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isUpdatingMcpServers = true, error = null) }
             try {
+                activeRequestJob?.cancel(
+                    CancellationException("MCP capability '$serverId' was removed.")
+                )
+                pendingToolConfirmation?.result?.cancel()
                 mcpServerTransport?.disconnect(serverId)
                 capabilityGrantRepository?.revoke("mcp.$serverId")
                 _uiState.value.mcpServers.firstOrNull { it.serverId == serverId }?.credentialReference?.let {
