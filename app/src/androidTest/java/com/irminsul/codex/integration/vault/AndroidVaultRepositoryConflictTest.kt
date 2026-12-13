@@ -96,7 +96,7 @@ class AndroidVaultRepositoryConflictTest {
                 DocumentsContract.Document.COLUMN_FLAGS
             )
             return MatrixCursor(columns).apply {
-                addRow(arrayOf(
+                addRow(arrayOf<Any?>(
                     DOCUMENT_ID,
                     "note.md",
                     "text/markdown",
