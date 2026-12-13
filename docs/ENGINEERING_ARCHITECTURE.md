@@ -1142,3 +1142,191 @@ Each stage must be independently useful. Do not implement cloud sync before file
 - Explicit offline copies support read-only access to selected Markdown notes when the provider is unavailable. Search across the offline cache, offline edits, and multi-device reconciliation are not implemented.
 - The separate document-import path still copies bounded UTF-8 plain-text and Markdown into encrypted application storage.
 
+
+
+## Noura source-level comparison and adoption decisions
+
+### 1. Audit baseline and scope
+
+This audit compares the public `main` branches inspected on 2026-12-13:
+
+| Repository | Inspected commit | Product and implementation |
+|---|---|---|
+| [lobbystack/noura](https://github.com/lobbystack/noura) | `b8e05e3169469e6816a7aa37b74f537d929e64c9` | Rust desktop workspace, local core, Wasmtime plugins, MCP, AI runtime, and optional encrypted sync. |
+| [berao609/Irminsul](https://github.com/berao609/Irminsul) | `d6667040520887cc54a5218d5908e332ffe2598d` | Kotlin/Jetpack Compose Android application, encrypted local records, SAF vault, provider-neutral assistant, agents, and a self-hostable automation service. |
+
+The review inspected repository instructions, licenses, architecture documents, implementation files, test modules, and the latest workflow results. It did not execute either repository's full test suite.
+
+**Important correction:** Noura's inspected `main` is a Rust desktop application. Its current structure is not the older Svelte/Tauri architecture described by some earlier material. Its main product crates include `app-core`, `app-ui`, `local-core`, `workspace-format`, `plugin-host`, `plugin-sdk`, and `mcp-server`.
+
+### 2. Implementation comparison
+
+| Area | Noura on inspected `main` | Irminsul on inspected `main` | Assessment |
+|---|---|---|---|
+| Primary platform | Native desktop application | Native Android application | Different platform goals. Do not transplant the shell. |
+| Canonical vault files | Markdown and ordinary files | User-selected SAF folder; original Markdown remains canonical | Both are file-first for user-authored notes. Noura has a more complete desktop filesystem engine. |
+| Workspace format | Manifest, managed frontmatter, stable ULID object IDs, canonical serializer | Provider-scoped document IDs, exact-byte content revisions, conservative Markdown parsing | Study Noura's format rules. Do not impose its frontmatter on arbitrary Obsidian vaults. |
+| File operations | Shared Rust engine, atomic filesystem writes, cross-process locking, watcher and reconciliation | Android `DocumentsContract` operations through SAF, bounded traversal, revision checks, post-write verification | Noura is more mature for ordinary local files. Irminsul correctly avoids assuming POSIX semantics. |
+| External edits | Watcher, own-write journal, incremental reconciliation, conflict handling | Re-read and revision checks on mutation; encrypted derived cache; no equivalent general watcher/reconciliation engine | High-value Irminsul improvement area. |
+| Derived indexes | SQLite full-text index and metadata cache; rebuild from files | Encrypted vault listing/link cache; bounded local retrieval; encrypted memory is searched without a plaintext index | Both preserve canonical sources. Noura has more complete filesystem index recovery. |
+| Assistant and tools | One run state machine and driver for chats and Orbs | Shared provider-neutral orchestrator and dispatcher for Assistant and internal agents | Irminsul has the right shared boundary. Noura has stronger durable execution recovery. |
+| Tool authorization | Typed capabilities, approval policy, read-only declarations, plus device/plugin approvals | Typed schemas, separate action permission, exact call-and-argument confirmation, state and authorization rechecks | Irminsul's confirmation policy is stricter for local writes. Preserve it. |
+| Agent recovery | Durable chat/run steps, call keys, replay classification, interrupted-run handling | Encrypted run summary and terminal status; queued/running runs become failed on reopen | Noura has a meaningful execution-recovery advantage. |
+| Plugin isolation | Wasmtime component sandbox and WIT interfaces | App-owned capability registry; no third-party executable plugin sandbox | Noura is more modular. Irminsul does not yet need a Wasmtime runtime. |
+| Sync | Optional end-to-end encrypted sync with protocol and server implementations | Backup/restore exists; vault synchronization remains future work | Study Noura's protocol and tests. Do not port it without a separate protocol review. |
+| Credentials | OS credential store | Android Keystore-backed secrets | Keep the platform-native implementation in each product. |
+
+### 3. Noura implementation evidence
+
+The following are implemented source paths, not only design statements:
+
+- `crates/workspace-format/src/lib.rs` defines platform-independent parsing, validation, revisions, and path rules. It has no filesystem, database, or credential dependency.
+- `crates/local-core/src/engine.rs` composes the workspace engine. Its modules separate object operations, raw Markdown, durable writes, indexing, scanning, and reconciliation.
+- `crates/local-core/src/path.rs` rejects absolute paths, traversal components, reserved directories, and symlink traversal for mutations.
+- `crates/local-core/src/engine/durable.rs` uses atomic replacement, expected-revision checks, and filesystem synchronization where supported.
+- `crates/app-core/src/ai/run/machine.rs` implements a pure `advance(state, event) -> (state, effects)` state machine. It has no provider or I/O dependency.
+- `crates/app-core/src/ai/run/driver.rs` executes effects and writes each durable checkpoint before the next effect.
+- `crates/plugin-host/src/runtime.rs` blocks direct WASI filesystem, socket, and HTTP imports. It applies memory and execution limits to plugin stores.
+- `crates/plugin-host/src/host.rs` inspects and compiles plugin components before installation and execution.
+
+Noura's workspace engine writes canonical files before it updates the derived index. An index failure returns a repair-pending result. Reconciliation can rebuild the index from files.
+
+Its raw Markdown save path checks the expected content revision. It also preserves unchanged line endings and a byte-order mark. Its watcher treats filesystem events as hints and reconciles actual file state.
+
+Noura's AI driver records run steps and tool-call state. Calls that can change data receive idempotency keys. Recovery distinguishes a completed call, a call that never started, and a call whose outcome is uncertain. It does not blindly repeat an uncertain side effect.
+
+### 4. Irminsul implementation evidence
+
+The following current source paths establish the implemented baseline:
+
+- `app/src/main/java/com/irminsul/codex/domain/vault/VaultRepository.kt` defines provider-neutral vault operations. Document IDs are opaque and scoped to the selected tree.
+- `app/src/main/java/com/irminsul/codex/integration/vault/AndroidVaultRepository.kt` implements SAF traversal and mutations. It bounds traversal to depth 8 and 5,000 visited documents, with limits on files, folders, attachments, and note size.
+- The SAF update path checks the source revision twice before opening a destructive output stream. It verifies the saved bytes after the write and attempts to restore the original bytes after a write failure.
+- `app/src/main/java/com/irminsul/codex/integration/assistant/AssistantConversationServiceImpl.kt` shares the provider-neutral conversation service and capability dispatcher.
+- `app/src/main/java/com/irminsul/codex/domain/assistant/AssistantAgentOrchestrator.kt` validates provider tool calls and routes them through the shared dispatcher. It checks authorization before requests and tool calls, and again after an approval delay.
+- `app/src/main/java/com/irminsul/codex/domain/assistant/AssistantToolRuntime.kt` validates arguments, checks action permission, binds confirmation to the exact call ID and arguments, and revalidates target state before execution.
+- `app/src/main/java/com/irminsul/codex/integration/assistant/IrminsulCapabilityToolRegistry.kt` exposes app-owned memory, graph, project/task, and vault operations to chat and agents.
+- `app/src/main/java/com/irminsul/codex/integration/memory/RoomMemoryRepository.kt` encrypts record and revision payloads and checks optimistic revision numbers.
+- `app/src/main/java/com/irminsul/codex/presentation/viewmodel/AgentViewModel.kt` persists a run as queued, running, and terminal. On startup it marks unfinished runs failed and asks the user to retry.
+
+Irminsul's SAF implementation is provider-aware. It does not claim atomic replacement or compare-and-swap. A race remains possible between the last revision read and a provider's write. The architecture already documents this limitation. Physical-provider acceptance is still outstanding.
+
+Irminsul's agent history currently stores the prompt, status, result, and timestamps. It does not persist a durable per-step tool execution journal with idempotency keys. A process restart marks an unfinished run failed rather than reconstructing and resuming its tool sequence.
+
+### 5. Security boundary comparison
+
+| Boundary | Noura | Irminsul decision |
+|---|---|---|
+| Canonical file access | Central path resolver rejects traversal and symlink escapes. | Keep provider-scoped SAF identifiers and validate every operation. Do not translate document IDs into filesystem paths. |
+| External content | Workspace and tool results are treated as untrusted data. | Preserve this rule for vault content, retrieval results, MCP output, and model output. |
+| Tool arguments | Plugin tool schemas are validated by the host. | Keep typed schema validation in the shared dispatcher. |
+| Write approval | In-app chat normally asks before a changing tool. Read-only tools can run without prompts. Orbs run only their file-declared tools without per-call prompts. | Keep exact-call approval for local writes. Do not copy Orb's no-prompt write policy. |
+| MCP | External MCP operations do not use the same per-call confirmation prompt as in-app chat. | Treat external MCP as a separate trust boundary. Require scoped authorization, user-visible consent, and approval for consequential writes. |
+| Plugin isolation | Wasmtime limits guest memory and execution and does not expose direct filesystem or network WASI imports. | Use as a reference only. Do not add a native plugin runtime until Irminsul has a real third-party plugin requirement. |
+| Credentials | Provider keys use the operating system credential store. | Keep Android Keystore as the Android secret boundary. |
+| Personal data | Workspace files are ordinary readable files; encrypted sync is optional. | Keep structured memory, graph, conversations, and agent records encrypted at rest. Do not turn the vault into a plaintext copy of encrypted records. |
+| Recovery | File-first state and run journals support rebuild and recovery. | Add encrypted execution checkpoints without logging raw private tool payloads or weakening existing consent. |
+
+**Do not adopt Noura's MCP approval defaults.** Its own README says external MCP actions run without per-call prompts. This is a deliberate difference from Irminsul's exact-action approval policy.
+
+### 6. Test and maturity comparison
+
+**Noura test structure**
+
+Noura has broad unit, integration, and platform tests. The reviewed integration test registries include:
+
+- `crates/local-core/tests/it`: raw Markdown, typed objects, file versions, external edits, index rebuild, recovery, and sync cases.
+- `crates/app-core/tests/it`: AI chat, AI recovery, approvals, tool calls, plugin capabilities, Orbs, and workspace behavior.
+- `crates/app-core/tests/it/ai_chat_recovery.rs` launches a separate process, stops it during a stream or tool prompt, and checks recovery after relaunch.
+- `crates/app-core/tests/it/plugin_capabilities.rs` exercises plugin behavior, capability revocation, loops, and execution limits.
+- `crates/app-core/tests/it/ai_tools.rs` checks tool execution, correlated results, and refusals for tools the run did not receive.
+
+Its contributor guide requires formatting, Clippy, workspace tests, dependency/license checks, and targeted tests for malformed files, external edits, stale indexes, interrupted writes, duplicate IDs, path traversal, and rebuilds. CI has platform-specific test shards and additional sandbox checks.
+
+**Irminsul test structure**
+
+The reviewed source includes focused tests for:
+
+- `AssistantToolRuntimeTest`: tool schemas, permissions, confirmation, and dispatch behavior.
+- `IrminsulCapabilityToolRegistryTest`: confirmed project/task operations, stale revisions, and candidate memory provenance.
+- `AssistantChatViewModelTest`: streaming, cancellation, and independent per-turn source consent.
+- `AgentViewModelTest`: agent lifecycle, run status, and tool confirmation.
+- Room instrumentation tests for encrypted persistence, migrations, and conversation storage.
+- Vault parser, filename, attachment, link-resolution, and graph-projection tests.
+
+The latest inspected Irminsul head had successful **Build Debug APK** and **CodeQL Advanced** workflow results. This does not prove physical-device SAF behavior or a real-provider AI test.
+
+The latest inspected Noura head's **CI** workflow was still in progress. Its source and test structure are substantial, but this audit does not claim that the current Noura head passed CI. Noura's README identifies the product as an early/local alpha and advises users to keep backups.
+
+Neither repository's complete test suite was executed during this source audit.
+
+### 7. License and code reuse
+
+Noura's root `LICENSE` is MIT and requires preservation of its copyright and permission notices. Irminsul is GPL-3.0-or-later. MIT code can generally be incorporated into GPL software when the MIT notices and applicable obligations are preserved.
+
+This does not approve copying every file or dependency. Before any code reuse:
+
+1. Inspect the source file's applicable license and copyright notices.
+2. Review `THIRD_PARTY_NOTICES.md` and the dependency's own license.
+3. Check maintenance, security advisories, platform compatibility, and transitive dependencies.
+4. Record the source commit and the changes made.
+5. Keep attribution and license notices with the reused code.
+
+No Noura source code or runtime dependency is introduced by this reconciliation.
+
+### 8. Adoption decisions
+
+| Noura idea | Decision | Irminsul direction |
+|---|---|---|
+| Files as canonical source for user-authored notes | **Adopt** | Keep Markdown and ordinary vault files canonical. Keep encrypted structured records as separate canonical data families. |
+| Stable workspace and object identity | **Adapt** | Keep provider-scoped SAF document IDs and source revisions. Evaluate an optional Irminsul workspace manifest later. Do not inject IDs into existing notes by default. |
+| Platform-independent workspace format crate | **Reference** | Preserve Kotlin domain contracts. Consider a shared format only if another client or backend must consume it. |
+| Shared file-operation core | **Adopt the boundary; independently implement** | Keep all vault operations behind `VaultRepository`. Add provider-aware mutation, conflict, and recovery contracts. |
+| Rebuildable search/index projection | **Adopt** | Keep caches encrypted, disposable, revision-bound, and rebuildable from authorized canonical sources. |
+| Watcher and external-change reconciliation | **Adapt; high priority** | Add provider-aware refresh and change reconciliation. SAF may offer no watcher or reliable modification metadata. |
+| Pure AI run state machine and effect driver | **Adapt; high priority** | Introduce durable, encrypted run-step checkpoints and explicit recovery rules for tool calls. |
+| Idempotency keys for side-effecting calls | **Adopt the principle** | Use stable run/step/call identifiers and execution-state checks. Never repeat an uncertain write automatically. |
+| Capability-based plugins | **Reference** | Evolve the existing app-owned capability registry first. Do not add Wasmtime yet. |
+| Encrypted sync protocol | **Reference only** | Study its threat model and tests when Irminsul begins sync design. Do not port the protocol in this batch. |
+| OS credential-store abstraction | **Platform equivalent already exists** | Retain Android Keystore and the existing credential repositories. |
+
+### 9. Reconciliation and implementation order
+
+The audit changes the priority of the earlier three-batch proposal. File safety and durable agent execution are the two most valuable gaps. Plugin runtime work is not a current priority.
+
+**Batch 1 — Vault integrity and external-change reconciliation**
+
+- Review every SAF mutation against provider capability and failure behavior.
+- Preserve the existing source-revision checks and post-write verification.
+- Add explicit conflict outcomes and recovery behavior for interrupted or partial provider writes.
+- Reconcile external edits, moves, deletions, and unavailable providers without treating timestamps as proof of identity.
+- Add provider-fake tests for stale revisions, partial writes, failed restoration, duplicate names, permission revocation, and process interruption.
+- Keep the current 2 MiB note limit and bounded traversal until measured acceptance justifies a change.
+
+**Batch 2 — Durable AI and agent execution**
+
+- Keep the existing provider-neutral orchestrator and shared capability dispatcher.
+- Define a deterministic run state machine with explicit request, approval, execution, result, cancellation, and terminal states.
+- Persist encrypted run and tool-call checkpoints before and after each side effect.
+- Bind each approval to the exact call ID and arguments. Revalidate authorization and target revision at execution.
+- Add stable idempotency keys and safe recovery for calls that never started, completed, or have an uncertain outcome.
+- Preserve privacy by storing only the minimum encrypted execution data required for recovery and audit.
+
+**Batch 3 — Capability modularity and interoperability**
+
+- Keep the app-owned registry as the first capability system.
+- Define plugin or connector contracts only when a real integration needs them.
+- Apply the same authentication, source consent, argument validation, limits, audit, and action approval to MCP.
+- Reconsider Wasmtime only if Irminsul needs untrusted third-party executable plugins.
+- Evaluate encrypted sync separately, with protocol, conflict, deletion, restore, and multi-device tests.
+
+### 10. Acceptance gates
+
+Do not mark a batch complete because its source compiles or its documentation is updated.
+
+- **Vault:** demonstrate preservation of original bytes, conflict detection, bounded provider behavior, safe partial-failure recovery, and physical-device behavior with representative SAF providers.
+- **AI execution:** demonstrate process-kill recovery at each run phase, exact-call approval, no duplicate side effects, cancellation, and encrypted durable records.
+- **Capabilities:** demonstrate that unavailable or disabled capabilities are not advertised or executable, and that MCP cannot bypass native authorization.
+- **Verification:** report Android lint, unit/instrumentation tests, backend tests when affected, APK packaging, CodeQL, CI, and physical-device checks separately.
+
+The preferred architecture remains a Kotlin-led Android application with provider-neutral domain contracts. Noura is a source-level reference, not a replacement architecture or a production dependency.
