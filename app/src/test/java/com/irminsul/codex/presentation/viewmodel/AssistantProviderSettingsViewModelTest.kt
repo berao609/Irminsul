@@ -143,21 +143,34 @@ class AssistantProviderSettingsViewModelTest {
     }
 
     @Test
-    fun connectionTestUsesMinimalPromptWithoutContextOrToolsAndReportsSuccess() = runTest(dispatcher) {
+    fun connectionTestUsesStreamingWithMinimalPromptWithoutContextOrToolsAndReportsSuccess() = runTest(dispatcher) {
         val saved = AssistantProviderConfiguration(endpoint = AssistantProviderConfiguration.DEFAULT_ENDPOINT, model = "test-model")
         settings.configuration = saved
         settings.consentedConfiguration = saved
         credentials.keys[saved.providerId] = "saved-key"
         var capturedRequest: AssistantTransportRequest? = null
+        var capturedDeltas = ""
         val factory = AssistantTransportFactory { _, _, _, _ ->
-            AssistantTransport { request ->
-                capturedRequest = request
-                AssistantTransportResult.Success(
-                    AssistantTransportResponse(
-                        AssistantConversationMessage.Assistant("Connected."),
-                        AssistantTransportFinishReason.COMPLETED
+            object : AssistantTransport {
+                override suspend fun send(request: AssistantTransportRequest): AssistantTransportResult {
+                    error("Connection test must use the streaming transport path.")
+                }
+
+                override suspend fun sendStreaming(
+                    request: AssistantTransportRequest,
+                    onTextDelta: (String) -> Unit
+                ): AssistantTransportResult {
+                    capturedRequest = request
+                    onTextDelta("Connected ")
+                    onTextDelta("through streaming.")
+                    capturedDeltas = "Connected through streaming."
+                    return AssistantTransportResult.Success(
+                        AssistantTransportResponse(
+                            AssistantConversationMessage.Assistant(capturedDeltas),
+                            AssistantTransportFinishReason.COMPLETED
+                        )
                     )
-                )
+                }
             }
         }
         viewModel = AssistantProviderSettingsViewModel(settings, credentials, catalog, factory)
@@ -172,7 +185,8 @@ class AssistantProviderSettingsViewModelTest {
         assertEquals(0, request.maxToolCalls)
         assertEquals(32, request.maxCompletionTokens)
         assertTrue(request.messages.single() is AssistantConversationMessage.User)
-        assertTrue(viewModel.uiState.value.message.orEmpty().contains("Connection successful"))
+        assertEquals(capturedDeltas, viewModel.uiState.value.connectionTestResponse)
+        assertTrue(viewModel.uiState.value.message.orEmpty().contains("streamed a response"))
         assertFalse(viewModel.uiState.value.isError)
         assertFalse(viewModel.uiState.value.isTestingConnection)
     }
