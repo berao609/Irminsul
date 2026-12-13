@@ -161,7 +161,9 @@ fun IrminsulScreen(
             containerColor = Color.Transparent,
             modifier = Modifier.nestedScroll(dockScrollConnection),
             bottomBar = {
-                if (!settingsOpen) {
+                // Assistant is an immersive workspace. Keep global navigation in
+                // the drawer so the chat and composer retain the full screen height.
+                if (!settingsOpen && destination != IrminsulDestination.ASSISTANT) {
                     ScrollReactiveNavigationDock(
                         expanded = dockExpanded,
                         selectedDestination = destination,
