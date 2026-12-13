@@ -24,9 +24,11 @@ class OkHttpAssistantMcpServerTransportTest {
         ))
         server.start()
         try {
-            val transport = OkHttpAssistantMcpServerTransport { reference ->
-                if (reference == "credential-test") "test-token" else null
-            }
+            val transport = OkHttpAssistantMcpServerTransport(
+                credentialResolver = { reference ->
+                    if (reference == "credential-test") "test-token" else null
+                }
+            )
             val configuration = AssistantMcpServerConfiguration.create(
                 serverId = "research",
                 displayName = "Research",
@@ -34,7 +36,7 @@ class OkHttpAssistantMcpServerTransportTest {
                 enabled = true,
                 credentialReference = "credential-test"
             )
-            assertTrue(transport.connect(configuration) is AssistantMcpConnectionResult.Connected)
+            assertTrue(kotlinx.coroutines.runBlocking { transport.connect(configuration) } is AssistantMcpConnectionResult.Connected)
             val tools = kotlinx.coroutines.runBlocking { transport.listTools("research") }
             assertEquals("lookup", tools.single().name)
             val result = kotlinx.coroutines.runBlocking {
