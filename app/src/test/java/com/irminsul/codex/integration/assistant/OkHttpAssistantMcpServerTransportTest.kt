@@ -138,7 +138,7 @@ class OkHttpAssistantMcpServerTransportTest {
         server.enqueue(json("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}""")
             .addHeader("Mcp-Session-Id", "session-malformed"))
         server.enqueue(MockResponse().setResponseCode(202))
-        server.enqueue(json("""{"jsonrpc":"2.0","id":3,"error":{"code":-32603,"message":"internal"}}"""))
+        server.enqueue(json("""{"jsonrpc":"2.0","id":2,"error":{"code":-32603,"message":"internal"}}"""))
         server.start()
         try {
             val transport = OkHttpAssistantMcpServerTransport()
