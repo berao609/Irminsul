@@ -1012,3 +1012,20 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Reference:** [Engineering Architecture — Noura source-level comparison and adoption decisions](ENGINEERING_ARCHITECTURE.md#noura-source-level-comparison-and-adoption-decisions).
 
 **Remaining work:** Implement the vault integrity and agent execution batches defined in the architecture. Physical-provider acceptance and a real-provider AI test remain separate verification requirements.
+
+
+## Milestone 42 — Hybrid Graph RAG vector and ranking foundation
+
+**Status:** In progress on `feat/hybrid-graph-rag`. The domain contracts and initial tests are authored; exact-head CI and production integration are not yet verified.
+
+**Delivered in this batch so far:**
+- Add provider-neutral embedding contracts with model identity, finite-value, non-zero-vector, and dimension validation.
+- Add a bounded vector-index contract and a process-local implementation for deterministic tests.
+- Add atomic source/model snapshot replacement. A failed embedding rebuild leaves the previous index snapshot intact; a successful rebuild removes stale entries from that source snapshot.
+- Restrict semantic index search to explicitly allowed source families and the selected embedding model.
+- Add reciprocal-rank fusion across retrieval methods without comparing their raw scores.
+- Add synthetic tests for cosine ranking, source isolation, stale-vector replacement, failed rebuild recovery, model mismatch, and hybrid ranking.
+
+**Not yet delivered:** a production embedding adapter, encrypted durable vector storage, application wiring, automated source-change indexing, or full semantic retrieval evaluation. The process-local index is not production persistence. Do not describe this milestone as live semantic search.
+
+**Acceptance still required:** run Android lint, unit and instrumentation tests, APK packaging/signature verification, and CodeQL on the exact PR head. Then implement and verify the production embedding and encrypted-index path before treating Hybrid Graph RAG as complete.

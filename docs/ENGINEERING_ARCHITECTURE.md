@@ -539,6 +539,18 @@ Keep these as responsibility boundaries. Do not add deployable services, framewo
 
 The canonical user data remains in its designated source of truth. Search indexes, embeddings, extracted passages, graph projections, summaries, and caches are derived data. They must be rebuildable and must not silently become competing canonical records.
 
+#### 3.1 Hybrid Graph RAG implementation boundary
+
+Hybrid retrieval combines independent lexical, structured, graph, temporal, and semantic rankings. Use reciprocal-rank fusion or another evaluated rank-fusion method; do not compare raw scores from unrelated retrieval methods or providers.
+
+Embedding contracts must include the embedding model identity and vector dimensions. A query vector can only be compared with vectors from the same model and dimension. Index records must retain canonical source identity and source revision. Rebuilding a source snapshot must replace its old derived vectors atomically, so deleted or replaced source records do not remain searchable.
+
+Every semantic query must receive the same explicit per-turn source allowlist as lexical and graph retrieval. Graph links do not grant permission to retrieve a target source. Indexing must be limited to sources that the user has authorized for the applicable indexing policy. Retrieval must retain evidence state, provenance, temporal validity, and revision identity.
+
+An in-memory vector index is a test and development implementation only. It does not satisfy durable production indexing. A production index must use encrypted storage, bounded rebuilds, source-change invalidation, crash-safe replacement, and a documented deletion path. A production embedding adapter must be provider-neutral at the domain boundary and must not send private source text to a remote service without the required provider consent and source authorization.
+
+Do not claim semantic retrieval is active merely because embedding contracts or vector-index tests exist. Production readiness requires a real embedding implementation, durable encrypted index, application wiring, source-specific indexing and invalidation, and evaluation against paraphrase and exact-match cases.
+
 ### 4. Evaluation strategy
 
 Evaluation is a product quality and safety requirement. It is not limited to checking whether a model response sounds useful.
@@ -735,7 +747,7 @@ The sequence below is a planning dependency, not a claim that each phase has sta
 
 #### Stage A — Complete and measure retrieval foundations
 
-- Complete the planned Hybrid Graph RAG capabilities.
+- Complete the planned Hybrid Graph RAG capabilities, including production embedding generation, encrypted durable vector indexing, source-revision reconciliation, and evaluated hybrid ranking.
 - Preserve source consent, exact reference resolution, provenance, temporal validity, and partial-failure behavior.
 - Extend synthetic retrieval evaluations across all supported source families.
 - Establish approved evaluation data and relevance labels.

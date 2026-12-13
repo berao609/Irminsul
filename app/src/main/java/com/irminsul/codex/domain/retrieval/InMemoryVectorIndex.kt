@@ -1,0 +1,118 @@
+package com.irminsul.codex.domain.retrieval
+
+/**
+ * Bounded, rebuildable vector-index implementation for tests and process-local
+ * experiments. It is not durable storage and must not be treated as the
+ * production encrypted index.
+ */
+class InMemoryVectorIndex(
+    private val maxEntries: Int = DEFAULT_MAX_ENTRIES
+) : VectorIndex {
+    private val lock = Any()
+    private val records = linkedMapOf<String, VectorIndexRecord>()
+
+    init {
+        require(maxEntries in 1..MAX_ALLOWED_ENTRIES)
+    }
+
+    override suspend fun replaceSourceSnapshot(
+        source: RetrievalSource,
+        modelId: String,
+        records: List<VectorIndexRecord>
+    ) {
+        require(modelId.isNotBlank())
+        require(records.size <= maxEntries)
+        require(records.all { it.evidence.source == source && it.embedding.modelId == modelId }) {
+            "Vector snapshot contains a record outside its source or model scope."
+        }
+        require(records.map { it.evidence.id }.distinct().size == records.size) {
+            "Vector snapshot contains duplicate evidence IDs."
+        }
+        val dimensions = records.map { it.embedding.values.size }.distinct()
+        require(dimensions.size <= 1) { "Vector snapshot contains mixed embedding dimensions." }
+
+        synchronized(lock) {
+            val retained = this.records.filterValues {
+                it.evidence.source != source || it.embedding.modelId != modelId
+            }
+            require(retained.size + records.size <= maxEntries) {
+                "Vector index capacity would be exceeded."
+            }
+            this.records.clear()
+            this.records.putAll(retained)
+            records.forEach { record ->
+                this.records[key(record.evidence.source, modelId, record.evidence.id)] = record
+            }
+        }
+    }
+
+    override suspend fun search(request: VectorSearchRequest): List<RetrievalEvidence> {
+        if (request.allowedSources.isEmpty()) return emptyList()
+        val snapshot = synchronized(lock) { records.values.toList() }
+        return snapshot.asSequence()
+            .filter { it.embedding.modelId == request.modelId }
+            .filter { it.evidence.source in request.allowedSources }
+            .filter { it.embedding.values.size == request.queryEmbedding.values.size }
+            .mapNotNull { record ->
+                val similarity = request.queryEmbedding.cosineSimilarity(record.embedding)
+                    .coerceAtLeast(0f)
+                if (similarity <= 0f) null
+                else record.evidence.copy(method = RetrievalMethod.SEMANTIC, score = similarity)
+            }
+            .sortedWith(
+                compareByDescending<RetrievalEvidence> { it.score }
+                    .thenBy { it.source.ordinal }
+                    .thenBy { it.id }
+            )
+            .take(request.limit)
+            .toList()
+    }
+
+    override suspend fun removeSource(source: RetrievalSource, modelId: String) {
+        synchronized(lock) {
+            val retained = records.filterValues {
+                it.evidence.source != source || it.embedding.modelId != modelId
+            }
+            records.clear()
+            records.putAll(retained)
+        }
+    }
+
+    fun size(): Int = synchronized(lock) { records.size }
+
+    private fun key(source: RetrievalSource, modelId: String, evidenceId: String) =
+        "${source.name}:$modelId:$evidenceId"
+
+    companion object {
+        const val DEFAULT_MAX_ENTRIES = 2_000
+        const val MAX_ALLOWED_ENTRIES = 20_000
+    }
+}
+
+/** A source-specific adapter over the shared, permission-filtered vector index. */
+class SemanticRetrievalProvider(
+    override val source: RetrievalSource,
+    private val embedder: EmbeddingGenerator,
+    private val index: VectorIndex,
+    private val modelId: String
+) : RetrievalProvider {
+    init {
+        require(modelId.isNotBlank())
+    }
+
+    override suspend fun retrieve(query: RetrievalQuery): List<RetrievalEvidence> {
+        if (source !in query.allowedSources) return emptyList()
+        val vectors = embedder.embed(listOf(query.text), modelId)
+        require(vectors.size == 1 && vectors.single().modelId == modelId) {
+            "Embedding provider returned an invalid query vector."
+        }
+        return index.search(
+            VectorSearchRequest(
+                queryEmbedding = vectors.single(),
+                modelId = modelId,
+                allowedSources = setOf(source),
+                limit = query.limit
+            )
+        )
+    }
+}
