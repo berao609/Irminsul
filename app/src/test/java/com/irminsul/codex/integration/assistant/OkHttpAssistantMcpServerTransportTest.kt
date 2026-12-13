@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
 import org.junit.Test
 
 class OkHttpAssistantMcpServerTransportTest {
@@ -93,6 +94,67 @@ class OkHttpAssistantMcpServerTransportTest {
             transport.disconnect("cancel")
             val outcome = withTimeout(2_000) { pending.await() }
             assertTrue("Disconnect must cancel the active HTTP request.", outcome.isFailure)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun callTimeoutBoundsAStalledMcpServer() = kotlinx.coroutines.runBlocking {
+        val server = MockWebServer()
+        server.enqueue(json("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}""")
+            .addHeader("Mcp-Session-Id", "session-timeout"))
+        server.enqueue(MockResponse().setResponseCode(202))
+        server.enqueue(json("""{"jsonrpc":"2.0","id":2,"result":{"content":[]}}""")
+            .setBodyDelay(3, TimeUnit.SECONDS))
+        server.start()
+        try {
+            val client = OkHttpClient.Builder().callTimeout(150, TimeUnit.MILLISECONDS).build()
+            val transport = OkHttpAssistantMcpServerTransport(client = client)
+            val configuration = AssistantMcpServerConfiguration.create(
+                serverId = "timeout",
+                displayName = "Timeout test",
+                endpoint = server.url("/mcp").toString(),
+                enabled = true
+            )
+            assertTrue(transport.connect(configuration) is AssistantMcpConnectionResult.Connected)
+            server.takeRequest(2, TimeUnit.SECONDS)
+            server.takeRequest(2, TimeUnit.SECONDS)
+            val started = System.nanoTime()
+            val failure = runCatching {
+                transport.callTool("timeout", "slow", StructuredData.ObjectValue(emptyMap()))
+            }
+            val elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+            assertTrue(failure.isFailure)
+            assertTrue("Configured timeout should stop a stalled MCP call promptly.", elapsedMillis < 1_500)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun malformedJsonRpcToolResultFailsClosed() = kotlinx.coroutines.runBlocking {
+        val server = MockWebServer()
+        server.enqueue(json("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}""")
+            .addHeader("Mcp-Session-Id", "session-malformed"))
+        server.enqueue(MockResponse().setResponseCode(202))
+        server.enqueue(json("""{"jsonrpc":"2.0","id":3,"error":{"code":-32603,"message":"internal"}}"""))
+        server.start()
+        try {
+            val transport = OkHttpAssistantMcpServerTransport()
+            val configuration = AssistantMcpServerConfiguration.create(
+                serverId = "malformed",
+                displayName = "Malformed test",
+                endpoint = server.url("/mcp").toString(),
+                enabled = true
+            )
+            assertTrue(transport.connect(configuration) is AssistantMcpConnectionResult.Connected)
+            server.takeRequest(2, TimeUnit.SECONDS)
+            server.takeRequest(2, TimeUnit.SECONDS)
+            val failed = runCatching {
+                transport.callTool("malformed", "lookup", StructuredData.ObjectValue(emptyMap()))
+            }
+            assertTrue(failed.isFailure)
         } finally {
             server.shutdown()
         }
