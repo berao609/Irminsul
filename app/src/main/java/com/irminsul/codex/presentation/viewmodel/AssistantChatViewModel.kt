@@ -8,6 +8,7 @@ import com.irminsul.codex.domain.assistant.AssistantCapabilityGrantRepository
 import com.irminsul.codex.domain.assistant.AssistantCapabilityPermission
 import com.irminsul.codex.domain.assistant.AssistantMcpServerConfiguration
 import com.irminsul.codex.domain.assistant.AssistantMcpServerRepository
+import com.irminsul.codex.domain.assistant.AssistantMcpCredentialStore
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.assistant.AssistantConversationService
@@ -67,7 +68,8 @@ class AssistantChatViewModel(
     private val conversationService: AssistantConversationService,
     private val conversationRepository: AssistantConversationRepository? = null,
     private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
-    private val mcpServerRepository: AssistantMcpServerRepository? = null
+    private val mcpServerRepository: AssistantMcpServerRepository? = null,
+    private val mcpCredentialStore: AssistantMcpCredentialStore? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         AssistantChatUiState(isHistoryEnabled = conversationRepository != null)
@@ -199,6 +201,50 @@ class AssistantChatViewModel(
                 throw cancelled
             } catch (_: Exception) {
                 _uiState.update { it.copy(error = "MCP server permissions could not be updated.") }
+            } finally {
+                _uiState.update { it.copy(isUpdatingMcpServers = false) }
+            }
+        }
+    }
+
+    /** Saves a bearer token only in the protected credential store; the catalogue receives an opaque reference. */
+    fun saveMcpCredential(serverId: String, bearerToken: String) {
+        val store = mcpCredentialStore ?: return
+        val servers = mcpServerRepository ?: return
+        val server = _uiState.value.mcpServers.firstOrNull { it.serverId == serverId } ?: return
+        if (_uiState.value.isUpdatingMcpServers) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUpdatingMcpServers = true, error = null) }
+            try {
+                val reference = "mcp.$serverId"
+                store.save(reference, bearerToken)
+                servers.save(server.copy(credentialReference = reference))
+                refreshMcpServers()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(error = "The MCP credential could not be stored securely.") }
+            } finally {
+                _uiState.update { it.copy(isUpdatingMcpServers = false) }
+            }
+        }
+    }
+
+    fun clearMcpCredential(serverId: String) {
+        val store = mcpCredentialStore ?: return
+        val servers = mcpServerRepository ?: return
+        val server = _uiState.value.mcpServers.firstOrNull { it.serverId == serverId } ?: return
+        if (_uiState.value.isUpdatingMcpServers) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUpdatingMcpServers = true, error = null) }
+            try {
+                server.credentialReference?.let(store::delete)
+                servers.save(server.copy(credentialReference = null))
+                refreshMcpServers()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(error = "The MCP credential could not be removed.") }
             } finally {
                 _uiState.update { it.copy(isUpdatingMcpServers = false) }
             }
@@ -649,14 +695,15 @@ class AssistantChatViewModel(
         private val conversationService: AssistantConversationService,
         private val conversationRepository: AssistantConversationRepository? = null,
         private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
-        private val mcpServerRepository: AssistantMcpServerRepository? = null
+        private val mcpServerRepository: AssistantMcpServerRepository? = null,
+        private val mcpCredentialStore: AssistantMcpCredentialStore? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(AssistantChatViewModel::class.java)) {
                 "Unknown ViewModel class: ${modelClass.name}"
             }
-            return AssistantChatViewModel(conversationService, conversationRepository, capabilityGrantRepository, mcpServerRepository) as T
+            return AssistantChatViewModel(conversationService, conversationRepository, capabilityGrantRepository, mcpServerRepository, mcpCredentialStore) as T
         }
     }
 
