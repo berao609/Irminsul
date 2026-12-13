@@ -43,6 +43,7 @@ class OkHttpAssistantMcpServerTransport(
     private val sessions = ConcurrentHashMap<String, Session>()
     private val pendingSessionIds = ConcurrentHashMap<String, String>()
     private val activeCalls = ConcurrentHashMap<String, MutableSet<Call>>()
+    private val lifecycleLocks = ConcurrentHashMap<String, Any>()
     private val serverEpochs = ConcurrentHashMap<String, Long>()
     private val ids = AtomicLong()
 
@@ -75,11 +76,14 @@ class OkHttpAssistantMcpServerTransport(
         }
 
     override suspend fun disconnect(serverId: String) {
-        serverEpochs.merge(serverId, 1L, Long::plus)
-        sessions.remove(serverId)
-        pendingSessionIds.remove(serverId)
-        // Revocation/removal must cancel remote operations already in flight.
-        activeCalls.remove(serverId)?.forEach(Call::cancel)
+        val lock = lifecycleLocks.computeIfAbsent(serverId) { Any() }
+        synchronized(lock) {
+            serverEpochs.merge(serverId, 1L, Long::plus)
+            sessions.remove(serverId)
+            pendingSessionIds.remove(serverId)
+            // Serialize revocation with call registration so no request can escape cancellation.
+            activeCalls.remove(serverId)?.forEach(Call::cancel)
+        }
     }
 
     override suspend fun listTools(serverId: String): List<AssistantMcpRemoteTool> = withContext(Dispatchers.IO) {
@@ -152,7 +156,13 @@ class OkHttpAssistantMcpServerTransport(
         if (session != null && sessions[configuration.serverId] !== session) {
             throw IOException("MCP server connection is no longer active.")
         }
-        val epoch = serverEpochs[configuration.serverId] ?: 0L
+        val lock = lifecycleLocks.computeIfAbsent(configuration.serverId) { Any() }
+        val epoch = synchronized(lock) {
+            if (session != null && sessions[configuration.serverId] !== session) {
+                throw IOException("MCP server connection is no longer active.")
+            }
+            serverEpochs[configuration.serverId] ?: 0L
+        }
         val endpoint = configuration.endpoint.toHttpUrl()
         val request = Request.Builder().url(endpoint)
             .header("Accept", "application/json, text/event-stream")
@@ -171,13 +181,19 @@ class OkHttpAssistantMcpServerTransport(
             .dns(SafeDns(allowLoopback = !endpoint.isHttps && endpoint.host in LOOPBACK))
             .followRedirects(false).followSslRedirects(false).build()
         val call = safeClient.newCall(request)
-        val callsForServer = activeCalls.computeIfAbsent(configuration.serverId) {
-            ConcurrentHashMap.newKeySet<Call>()
+        val callsForServer = synchronized(lock) {
+            val calls = activeCalls.computeIfAbsent(configuration.serverId) {
+                ConcurrentHashMap.newKeySet<Call>()
+            }
+            if ((serverEpochs[configuration.serverId] ?: 0L) != epoch ||
+                (session != null && sessions[configuration.serverId] !== session)
+            ) {
+                call.cancel()
+            } else {
+                calls.add(call)
+            }
+            calls
         }
-        callsForServer.add(call)
-        if ((serverEpochs[configuration.serverId] ?: 0L) != epoch ||
-            (session != null && sessions[configuration.serverId] !== session)
-        ) call.cancel()
         try {
             call.execute().use { response ->
             if (response.code in 300..399) throw IOException("MCP redirects are disabled.")
@@ -202,8 +218,10 @@ class OkHttpAssistantMcpServerTransport(
             } else JSONObject(body)
             }
         } finally {
-            callsForServer.remove(call)
-            if (callsForServer.isEmpty()) activeCalls.remove(configuration.serverId, callsForServer)
+            synchronized(lock) {
+                callsForServer.remove(call)
+                if (callsForServer.isEmpty()) activeCalls.remove(configuration.serverId, callsForServer)
+            }
         }
     }
 
