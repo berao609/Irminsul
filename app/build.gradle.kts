@@ -48,6 +48,10 @@ val debugKeyPassword = providers.environmentVariable("DEBUG_KEY_PASSWORD").orNul
 
 android {
     namespace = "com.irminsul.codex"
+
+    // Android instrumentation tests use the platform MockContentResolver to
+    // exercise provider failure and conflict behavior without a real vault.
+    useLibrary("android.test.mock")
     compileSdk {
         version = release(37) {
             minorApiLevel = 1
