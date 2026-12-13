@@ -1,0 +1,148 @@
+package com.irminsul.codex.integration.retrieval
+
+import com.irminsul.codex.domain.retrieval.EmbeddingEndpointConfiguration
+import com.irminsul.codex.domain.retrieval.EmbeddingGenerator
+import com.irminsul.codex.domain.retrieval.HybridRetrievalRanker
+import com.irminsul.codex.domain.retrieval.RetrievalEvidence
+import com.irminsul.codex.domain.retrieval.RetrievalService
+import com.irminsul.codex.domain.retrieval.RetrievalSource
+import com.irminsul.codex.domain.retrieval.RetrievalSourceOutcome
+import com.irminsul.codex.domain.retrieval.RetrievalSourceState
+import com.irminsul.codex.domain.retrieval.RetrievalResponse
+import com.irminsul.codex.domain.retrieval.RetrievalQuery
+import com.irminsul.codex.domain.retrieval.RevisionAwareVectorIndex
+import com.irminsul.codex.domain.retrieval.SemanticIndexingService
+import com.irminsul.codex.domain.retrieval.VectorSearchRequest
+import kotlinx.coroutines.CancellationException
+import java.time.Clock
+
+/**
+ * Reconciles opted-in canonical sources before semantic search, then fuses fresh
+ * semantic hits with the existing lexical/structured/graph retrieval response.
+ */
+class HybridGraphRetrievalService(
+    private val lexical: RetrievalService,
+    private val embedder: EmbeddingGenerator,
+    private val index: RevisionAwareVectorIndex,
+    private val indexing: CanonicalSemanticIndexCoordinator,
+    private val configuration: suspend () -> EmbeddingEndpointConfiguration?,
+    private val clock: Clock = Clock.systemUTC()
+) : RetrievalService {
+    override suspend fun retrieve(query: RetrievalQuery): RetrievalResponse {
+        val lexicalResponse = lexical.retrieve(query)
+        if (query.allowedSources.isEmpty()) return lexicalResponse
+        val config = try {
+            configuration()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        } ?: return lexicalResponse
+
+        val semantic = try {
+            indexing.reconcile(query.allowedSources, config.modelId)
+            val vectors = embedder.embed(listOf(query.text), config.modelId)
+            require(vectors.size == 1 && vectors.single().modelId == config.modelId)
+            index.searchRecords(
+                VectorSearchRequest(
+                    queryEmbedding = vectors.single(),
+                    modelId = config.modelId,
+                    allowedSources = query.allowedSources,
+                    limit = RetrievalQuery.MAX_LIMIT
+                )
+            ).filter { record ->
+                val evidence = record.evidence
+                if (evidence.source !in query.allowedSources) return@filter false
+                val inTimeRange = if (evidence.hasValidityInterval) {
+                    query.timeRange.overlaps(evidence.effectiveAt ?: evidence.capturedAt, evidence.validUntil)
+                } else {
+                    query.timeRange.contains(evidence.effectiveAt ?: evidence.capturedAt)
+                }
+                if (!inTimeRange) return@filter false
+                if (!query.includeUnverified && evidence.state !in TRUSTED_STATES) return@filter false
+                indexing.currentRevision(evidence.source, evidence.sourceRecordId) == record.sourceRevision
+            }.map { it.evidence }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Semantic indexing is derived and optional. A provider/index outage
+            // must never make the canonical lexical retrieval unavailable.
+            emptyList()
+        }
+
+        val rankedBySource = query.allowedSources.sortedBy { it.ordinal }.flatMap { source ->
+            val candidates = lexicalResponse.evidence.filter { it.source == source }
+                .sortedByDescending { it.score } +
+                semantic.filter { it.source == source }.sortedByDescending { it.score }
+            HybridRetrievalRanker.rank(candidates)
+                .take(query.perSourceLimit)
+                .mapIndexed { index, evidence ->
+                    RankedEvidence(
+                        evidence = evidence,
+                        fusionScore = (RRF_CONSTANT + 1f) / (RRF_CONSTANT + index + 1f)
+                    )
+                }
+        }
+        val fused = rankedBySource
+            .sortedWith(
+                compareByDescending<RankedEvidence> { it.fusionScore }
+                    .thenBy { it.evidence.source.ordinal }
+                    .thenBy { it.evidence.id }
+            )
+            .distinctBy { it.evidence.id }
+            .take(query.limit)
+        val counts = fused.groupingBy { it.evidence.source }.eachCount()
+        val outcomes = lexicalResponse.sourceOutcomes.map { outcome ->
+            if (outcome.state == RetrievalSourceState.SEARCHED) {
+                outcome.copy(resultCount = counts[outcome.source] ?: 0)
+            } else outcome
+        }
+        return RetrievalResponse(
+            query = lexicalResponse.query,
+            generatedAt = clock.instant(),
+            evidence = fused.map { it.evidence },
+            sourceOutcomes = outcomes
+        )
+    }
+
+    private data class RankedEvidence(
+        val evidence: RetrievalEvidence,
+        val fusionScore: Float
+    )
+
+    private companion object {
+        const val RRF_CONSTANT = 60
+        val TRUSTED_STATES = setOf(
+            com.irminsul.codex.domain.retrieval.RetrievalEvidenceState.USER_CONFIRMED,
+            com.irminsul.codex.domain.retrieval.RetrievalEvidenceState.ACCEPTED,
+            com.irminsul.codex.domain.retrieval.RetrievalEvidenceState.IMPORTED
+        )
+    }
+}
+
+class CanonicalSemanticIndexCoordinator(
+    sources: Iterable<CanonicalSemanticIndexSource>,
+    embedder: EmbeddingGenerator,
+    private val index: RevisionAwareVectorIndex
+) {
+    private val sourcesByType = sources.associateBy { it.source }.also {
+        require(it.size == sources.count()) { "Only one canonical semantic source may be registered per source family." }
+    }
+    private val indexingService = SemanticIndexingService(embedder, index)
+
+    suspend fun reconcile(allowedSources: Set<RetrievalSource>, modelId: String) {
+        allowedSources.sortedBy { it.ordinal }.forEach { source ->
+            val adapter = sourcesByType[source] ?: return@forEach
+            try {
+                indexingService.rebuildIncrementally(source, modelId, adapter.snapshot())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // A failed source rebuild leaves its previous atomic snapshot intact.
+            }
+        }
+    }
+
+    suspend fun currentRevision(source: RetrievalSource, sourceRecordId: String): String? =
+        sourcesByType[source]?.currentRevision(sourceRecordId)
+}
