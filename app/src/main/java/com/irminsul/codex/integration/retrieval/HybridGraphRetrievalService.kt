@@ -1,6 +1,5 @@
 package com.irminsul.codex.integration.retrieval
 
-import com.irminsul.codex.domain.retrieval.EmbeddingEndpointConfiguration
 import com.irminsul.codex.domain.retrieval.EmbeddingGenerator
 import com.irminsul.codex.domain.retrieval.HybridRetrievalRanker
 import com.irminsul.codex.domain.retrieval.RetrievalEvidence
