@@ -9,6 +9,7 @@ import com.irminsul.codex.domain.model.StructuredData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Dns
+import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -41,6 +42,7 @@ class OkHttpAssistantMcpServerTransport(
 
     private val sessions = ConcurrentHashMap<String, Session>()
     private val pendingSessionIds = ConcurrentHashMap<String, String>()
+    private val activeCalls = ConcurrentHashMap<String, MutableSet<Call>>()
     private val ids = AtomicLong()
 
     override suspend fun connect(configuration: AssistantMcpServerConfiguration): AssistantMcpConnectionResult =
@@ -72,6 +74,8 @@ class OkHttpAssistantMcpServerTransport(
     override suspend fun disconnect(serverId: String) {
         sessions.remove(serverId)
         pendingSessionIds.remove(serverId)
+        // Revocation/removal must cancel remote operations already in flight.
+        activeCalls.remove(serverId)?.forEach(Call::cancel)
     }
 
     override suspend fun listTools(serverId: String): List<AssistantMcpRemoteTool> = withContext(Dispatchers.IO) {
@@ -158,7 +162,13 @@ class OkHttpAssistantMcpServerTransport(
         val safeClient = client.newBuilder()
             .dns(SafeDns(allowLoopback = !endpoint.isHttps && endpoint.host in LOOPBACK))
             .followRedirects(false).followSslRedirects(false).build()
-        safeClient.newCall(request).execute().use { response ->
+        val call = safeClient.newCall(request)
+        val callsForServer = activeCalls.computeIfAbsent(configuration.serverId) {
+            ConcurrentHashMap.newKeySet<Call>()
+        }
+        callsForServer.add(call)
+        try {
+            call.execute().use { response ->
             if (response.code in 300..399) throw IOException("MCP redirects are disabled.")
             if (!response.isSuccessful) throw IOException("MCP HTTP request failed.")
             response.header(SESSION_HEADER)?.let { pendingSessionIds[configuration.serverId] = it }
@@ -179,6 +189,10 @@ class OkHttpAssistantMcpServerTransport(
                     .map { it.removePrefix("data:").trim() }.lastOrNull { it.isNotBlank() }
                     ?.let(::JSONObject) ?: throw IOException("MCP event stream has no JSON result.")
             } else JSONObject(body)
+            }
+        } finally {
+            callsForServer.remove(call)
+            if (callsForServer.isEmpty()) activeCalls.remove(configuration.serverId, callsForServer)
         }
     }
 
