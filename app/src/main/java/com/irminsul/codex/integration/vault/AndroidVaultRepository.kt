@@ -132,7 +132,8 @@ class AndroidVaultRepository(
         if (oldTree != null) {
             indexCache.clear(oldTree)
             offlineContentCache.clearTree(oldTree)
-            writeRecoveryJournal.clearTree(oldTree)
+            // Keep unresolved write-ahead records. Disconnecting a vault does not resolve
+            // a partial provider write; the journal is needed if the same vault is reselected.
         }
         Unit
     }
@@ -515,14 +516,18 @@ class AndroidVaultRepository(
             val sizeIndex = cursor.getColumnIndex(Document.COLUMN_SIZE)
             val modifiedIndex = cursor.getColumnIndex(Document.COLUMN_LAST_MODIFIED)
             val flagsIndex = cursor.getColumnIndex(Document.COLUMN_FLAGS)
+            if (idIndex < 0 || nameIndex < 0 || mimeIndex < 0) {
+                throw VaultStorageException("The storage provider omitted required directory entry fields.")
+            }
             buildList {
                 while (cursor.moveToNext()) {
                     if (size >= MAX_FILES) {
                         throw VaultStorageException("A folder exceeds the safe per-directory listing limit. No partial listing was accepted.")
                     }
-                    if (idIndex < 0 || nameIndex < 0 || mimeIndex < 0) continue
-                    val id = cursor.getString(idIndex) ?: continue
-                    val name = cursor.getString(nameIndex)?.takeIf { it.isNotBlank() } ?: continue
+                    val id = cursor.getString(idIndex)?.takeIf { it.isNotBlank() }
+                        ?: throw VaultStorageException("The storage provider returned an entry without a document ID.")
+                    val name = cursor.getString(nameIndex)?.takeIf { it.isNotBlank() }
+                        ?: throw VaultStorageException("The storage provider returned an entry without a filename.")
                     val mime = cursor.getString(mimeIndex).orEmpty()
                     val flags = if (flagsIndex >= 0 && !cursor.isNull(flagsIndex)) cursor.getInt(flagsIndex) else 0
                     add(

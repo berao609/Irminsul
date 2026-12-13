@@ -97,13 +97,6 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
         synchronized(LOCK) { atomicFile(treeUri, documentId).delete() }
     }
 
-    suspend fun clearTree(treeUri: String) = withContext(Dispatchers.IO) {
-        synchronized(LOCK) {
-            val prefix = "${sha256(treeUri)}-"
-            root.listFiles().orEmpty().filter { it.name.startsWith(prefix) }.forEach { it.delete() }
-        }
-    }
-
     private fun atomicFile(treeUri: String, documentId: String): AtomicFile =
         AtomicFile(File(root, "${sha256(treeUri)}-${sha256(documentId)}.write"))
 

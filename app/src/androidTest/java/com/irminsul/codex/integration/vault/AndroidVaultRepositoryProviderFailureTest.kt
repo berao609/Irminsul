@@ -39,6 +39,27 @@ class AndroidVaultRepositoryProviderFailureTest {
     }
 
     @Test
+    fun missingRequiredDirectoryColumnsAreRejected() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val resolver = MockContentResolver(context).apply {
+            addProvider(AUTHORITY, MissingColumnsProvider())
+        }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit()
+            .putString("selected_vault_tree_uri", "content://$AUTHORITY/tree/root")
+            .apply()
+        val repository = AndroidVaultRepository(
+            context = context,
+            resolver = resolver,
+            permissionChecker = { _, _ -> true }
+        )
+
+        assertThrows(VaultStorageException::class.java) {
+            runBlocking { repository.listSnapshot() }
+        }
+    }
+
+    @Test
     fun providerSecurityFailureIsNotConvertedIntoAnEmptyVault() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val resolver = MockContentResolver(context).apply {
@@ -68,6 +89,13 @@ class AndroidVaultRepositoryProviderFailureTest {
         override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
         override fun update(uri: Uri, values: ContentValues?, selection: String?,
             selectionArgs: Array<out String>?): Int = 0
+    }
+
+    private class MissingColumnsProvider : NullCursorProvider() {
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
+            selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
+            return android.database.MatrixCursor(arrayOf("unexpected_column"))
+        }
     }
 
     private class DeniedQueryProvider : NullCursorProvider() {
