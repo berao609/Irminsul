@@ -185,6 +185,12 @@ class ProjectSemanticIndexSource(
         return documents
     }
 
+    private fun projectRevision(value: com.irminsul.codex.domain.project.Project) =
+        digest("${value.id}\n${value.name}\n${value.description}\n${value.status}\n${value.updatedAtEpochMillis}")
+
+    private fun taskRevision(value: com.irminsul.codex.domain.project.ProjectTask) =
+        digest("${value.id}\n${value.projectId}\n${value.title}\n${value.description}\n${value.status}\n${value.priority}\n${value.dueAtEpochMillis}\n${value.updatedAtEpochMillis}")
+
     override suspend fun currentRevision(sourceRecordId: String): String? = when {
         sourceRecordId.startsWith("project:") ->
             repository.getProject(sourceRecordId.removePrefix("project:"))?.let(::projectRevision)
