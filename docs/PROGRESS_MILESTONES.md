@@ -1049,3 +1049,6 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Add endpoint-policy unit tests and Android persistence tests for create/update/delete, corruption, and catalogue bounds.
 
 **Transport boundary still not accepted:** the URL validator is structural and does not by itself prevent DNS rebinding or unsafe redirects. No MCP network transport is enabled by this change. A concrete transport must validate resolved peer addresses, revalidate redirects, enforce authenticated TLS and timeouts, support cancellation, bound protocol messages, and expose connection health before any server can be enabled for assistant execution.
+
+
+- MCP capability security: encrypted per-server bearer credentials and Assistant entry/clear controls added. Connection health, reconnect, disconnect, active-call cancellation on revocation, timeout and malformed-response tests added. Exact-head CI verification pending.
