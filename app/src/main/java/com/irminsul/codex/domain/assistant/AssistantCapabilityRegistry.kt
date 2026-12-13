@@ -99,7 +99,6 @@ class AssistantCapabilityRegistry(
     manifests: Iterable<AssistantCapabilityManifest>,
     grants: Iterable<AssistantCapabilityGrant>
 ) {
-    private val manifestsById: Map<String, AssistantCapabilityManifest>
     private val grantsById: Map<String, AssistantCapabilityGrant>
     private val enabledToolRegistry: AssistantToolRegistry
     val statuses: List<AssistantCapabilityStatus>
@@ -113,7 +112,6 @@ class AssistantCapabilityRegistry(
         require(grantList.map { it.capabilityId }.distinct().size == grantList.size) {
             "A capability can have only one active grant."
         }
-        manifestsById = manifestList.associateBy { it.id }
         grantsById = grantList.associateBy { it.capabilityId }
 
         val activeRegistrations = mutableListOf<AssistantToolRegistration>()
