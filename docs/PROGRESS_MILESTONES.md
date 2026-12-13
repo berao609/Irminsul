@@ -1034,3 +1034,8 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Add tests for grant revocation, manifest replacement, duplicate remote tool names, malformed schemas/results, and adapter failures.
 - Pass lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL on the exact PR head.
 - Keep MCP disabled unless a user explicitly configures and grants a server/capability.
+
+
+**Runtime integration update:** Durable grants are now reloaded before every Assistant turn. Built-in workspace tools are default-deny and appear only with an exact-version grant containing their required scopes. Assistant chat context settings expose an explicit local-workspace permission toggle. Revocation is allowed during an active turn and is checked both after user confirmation and immediately before handler execution. Integration tests cover no-grant behavior, revocation between turns, and revocation while a confirmation is pending.
+
+**Still not accepted:** Full capability inventory/management for separately installed modules; MCP server registration and real transport lifecycle; authenticated TLS connection handling, endpoint/redirect policy, and connection-health UX; malformed remote-result and cancellation/timeout coverage; physical-provider validation where relevant; exact-head lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL.
