@@ -1012,3 +1012,23 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Reference:** [Engineering Architecture — Noura source-level comparison and adoption decisions](ENGINEERING_ARCHITECTURE.md#noura-source-level-comparison-and-adoption-decisions).
 
 **Remaining work:** Implement the vault integrity and agent execution batches defined in the architecture. Physical-provider acceptance and a real-provider AI test remain separate verification requirements.
+
+
+## Milestone 42 — Capability modularity and MCP security
+
+**Status:** In progress on `feat/capability-modularity-mcp-security`. This milestone is not complete until the integration, revocation, execution-boundary, and CI acceptance checks pass.
+
+**Delivered so far:**
+- Add immutable capability manifests with stable IDs, versions, origins, and per-tool permission scopes.
+- Require explicit grants for the exact manifest version; missing permissions and version changes fail closed.
+- Build the assistant tool registry only from enabled capabilities. Unknown grants cannot create tools.
+- Allow the existing dispatcher to consume the granted capability registry while retaining its normal per-call validation and approval checks.
+- Add tests for no-grant defaults, complete grants, version changes, missing permissions, duplicate IDs, MCP namespace validation, unknown grants, and dispatcher rejection of ungranted tools.
+
+**Remaining acceptance:**
+- Integrate capability registry construction and revocation into application lifecycle so stale grants cannot remain active.
+- Add MCP adapter contracts and enforce untrusted metadata/result handling, payload limits, timeouts, and permission mapping.
+- Verify per-call exact approval remains mandatory for consequential MCP operations.
+- Add tests for grant revocation, manifest replacement, duplicate remote tool names, malformed schemas/results, and adapter failures.
+- Pass lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL on the exact PR head.
+- Keep MCP disabled unless a user explicitly configures and grants a server/capability.
