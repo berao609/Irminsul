@@ -1352,3 +1352,14 @@ The OpenAI-compatible embedding adapter is an explicit-config transport seam. Th
 
 
 The encrypted index now exposes source revisions alongside semantic hits. Semantic retrieval requires a canonical revision resolver and rejects changed or deleted records instead of serving stale indexed evidence. The in-memory and encrypted indexes share this revision-aware contract. Tests cover stale and deleted source rejection, source/model isolation, snapshot replacement, and failed rebuild preservation.
+
+
+### Opt-in Hybrid Graph RAG runtime integration
+
+The application composes the canonical lexical/structured retrieval service with a semantic retrieval layer. The semantic layer is inert unless the user explicitly enables embedding consent in Settings and provides an HTTPS-compatible endpoint, model ID, and API key. The API key is stored through the Android Keystore-backed assistant credential store; the semantic settings file stores only endpoint, model, and consent metadata. Chat-provider consent is not reused as embedding consent.
+
+Canonical adapters build bounded snapshots from the existing repositories: memory, knowledge entities and relationships, projects and tasks, imported documents, recent conversation messages, and Markdown files in the selected vault. Every indexed item carries a source revision. Reconciliation compares canonical revisions with the encrypted index, reuses unchanged vectors, embeds only changed records, and atomically replaces each selected source/model snapshot so deletions are removed. Endpoint and model identity are hashed into a separate index namespace so changing providers cannot silently mix incompatible vector spaces.
+
+Hybrid retrieval first obtains the existing canonical retrieval response. When embedding consent and configuration are available, it reconciles only the source families explicitly selected for that turn, embeds the query, filters semantic candidates against current canonical revisions, and fuses semantic ranks with the existing lexical/structured/graph ranks. Any embedding, index, or source failure falls back to the canonical retrieval response; semantic failure does not make local retrieval unavailable.
+
+This is demand-driven reconciliation before retrieval, not a background watcher. Source families are bounded by their repository page limits; vault indexing currently considers at most 500 Markdown files and skips notes larger than 64 KiB. Semantic quality and external-provider behavior still require a real configured endpoint and physical-device acceptance.
