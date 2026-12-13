@@ -309,7 +309,34 @@ class AssistantConversationServiceImpl(
                 knowledgeEntities = recentKnowledge,
                 knowledgeRelationships = recentKnowledgeRelationships,
                 onTextDelta = onTextDelta,
-                confirmationProvider = confirmationProvider
+                confirmationProvider = { call, preview ->
+                    val decision = confirmationProvider(call, preview)
+                    if (call.toolId.startsWith("memory.") ||
+                        call.toolId.startsWith("knowledge.") ||
+                        call.toolId.startsWith("project.") ||
+                        call.toolId.startsWith("vault.")
+                    ) {
+                        val currentGrants = try {
+                            capabilityGrantRepository?.loadAll().orEmpty()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                        val stillGranted = currentGrants.any {
+                            it.capabilityId == CORE_CAPABILITY_ID &&
+                                it.manifestVersion == CORE_CAPABILITY_VERSION &&
+                                it.permissions.containsAll(CORE_CAPABILITY_PERMISSIONS_FOR_TOOL(call.toolId))
+                        }
+                        if (!stillGranted && decision is AssistantToolConfirmation.Approved) {
+                            AssistantToolConfirmation.Denied(call.callId, call.arguments)
+                        } else {
+                            decision
+                        }
+                    } else {
+                        decision
+                    }
+                }
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -1253,6 +1280,12 @@ class AssistantConversationServiceImpl(
         private const val MAX_QUERY_CHARS = 200
         private const val MAX_RECORD_CHARS = 1200
         private const val MAX_TOOL_CALLS = 3
+        private fun CORE_CAPABILITY_PERMISSIONS_FOR_TOOL(toolId: String) =
+            if (toolId == "project.list" || toolId == "vault.note.read") {
+                setOf(AssistantCapabilityPermission.LOCAL_READ)
+            } else {
+                setOf(AssistantCapabilityPermission.LOCAL_WRITE)
+            }
         private const val CORE_CAPABILITY_ID = "builtin.irminsul-core"
         private const val CORE_CAPABILITY_VERSION = "1"
         private const val MEMORY_SEARCH_TOOL_ID = "memory.search"
