@@ -75,7 +75,7 @@ class KnowledgeGraphSemanticIndexSource(
                 source = source,
                 title = entity.name,
                 text = listOfNotNull(entity.name, entity.description, entity.type.name).joinToString("\n"),
-                revision = entity.updatedAtEpochMillis.toString(),
+                revision = entityRevision(entity),
                 capturedAt = entity.provenance.capturedAtEpochMillis,
                 updatedAt = entity.updatedAtEpochMillis,
                 state = when (entity.provenance.sourceType.name) {
@@ -123,14 +123,17 @@ class KnowledgeGraphSemanticIndexSource(
 
     override suspend fun currentRevision(sourceRecordId: String): String? = when {
         sourceRecordId.startsWith("entity:") ->
-            repository.getEntity(sourceRecordId.removePrefix("entity:"))?.updatedAtEpochMillis?.toString()
+            repository.getEntity(sourceRecordId.removePrefix("entity:"))?.let(::entityRevision)
         sourceRecordId.startsWith("relationship:") ->
             repository.getRelationship(sourceRecordId.removePrefix("relationship:"))?.let(::relationshipRevision)
         else -> null
     }
 
+    private fun entityRevision(value: com.irminsul.codex.domain.knowledge.KnowledgeEntity) =
+        digest("${value.id}\n${value.type}\n${value.name}\n${value.description}\n${value.updatedAtEpochMillis}\n${value.provenance}")
+
     private fun relationshipRevision(value: KnowledgeRelationship) =
-        "${value.recordedAtEpochMillis}:${value.status.name}:${value.validFromEpochMillis}:${value.validUntilEpochMillis ?: ""}"
+        digest("${value.id}\n${value.fromEntityId}\n${value.toEntityId}\n${value.type}\n${value.status}\n${value.recordedAtEpochMillis}\n${value.validFromEpochMillis}\n${value.validUntilEpochMillis}\n${value.provenance}")
 }
 
 class ProjectSemanticIndexSource(
@@ -147,7 +150,7 @@ class ProjectSemanticIndexSource(
                 source = source,
                 title = project.name,
                 text = listOfNotNull(project.name, project.description, project.status.name).joinToString("\n"),
-                revision = project.updatedAtEpochMillis.toString(),
+                revision = projectRevision(project),
                 capturedAt = project.createdAtEpochMillis,
                 updatedAt = project.updatedAtEpochMillis,
                 state = if (project.status.name == "ARCHIVED") RetrievalEvidenceState.HISTORICAL else RetrievalEvidenceState.ACCEPTED,
@@ -160,7 +163,7 @@ class ProjectSemanticIndexSource(
                     source = source,
                     title = task.title,
                     text = listOfNotNull(task.title, task.description, task.status.name, task.priority.name).joinToString("\n"),
-                    revision = task.updatedAtEpochMillis.toString(),
+                    revision = taskRevision(task),
                     capturedAt = task.createdAtEpochMillis,
                     updatedAt = task.updatedAtEpochMillis,
                     state = if (task.status.name == "CANCELLED") RetrievalEvidenceState.HISTORICAL else RetrievalEvidenceState.ACCEPTED,
@@ -171,11 +174,17 @@ class ProjectSemanticIndexSource(
         return documents.take(MAX_SOURCE_RECORDS)
     }
 
+    private fun projectRevision(value: com.irminsul.codex.domain.project.Project) =
+        digest("${value.id}\n${value.name}\n${value.description}\n${value.status}\n${value.updatedAtEpochMillis}")
+
+    private fun taskRevision(value: com.irminsul.codex.domain.project.ProjectTask) =
+        digest("${value.id}\n${value.projectId}\n${value.title}\n${value.description}\n${value.status}\n${value.priority}\n${value.dueAtEpochMillis}\n${value.updatedAtEpochMillis}")
+
     override suspend fun currentRevision(sourceRecordId: String): String? = when {
         sourceRecordId.startsWith("project:") ->
-            repository.getProject(sourceRecordId.removePrefix("project:"))?.updatedAtEpochMillis?.toString()
+            repository.getProject(sourceRecordId.removePrefix("project:"))?.let(::projectRevision)
         sourceRecordId.startsWith("task:") ->
-            repository.getTask(sourceRecordId.removePrefix("task:"))?.updatedAtEpochMillis?.toString()
+            repository.getTask(sourceRecordId.removePrefix("task:"))?.let(::taskRevision)
         else -> null
     }
 }
