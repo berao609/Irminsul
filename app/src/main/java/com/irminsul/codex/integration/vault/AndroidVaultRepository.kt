@@ -11,6 +11,7 @@ import com.irminsul.codex.domain.vault.VaultFolder
 import com.irminsul.codex.domain.vault.VaultFolderTree
 import com.irminsul.codex.domain.vault.VaultFileName
 import com.irminsul.codex.domain.vault.VaultNameCollisionPolicy
+import com.irminsul.codex.domain.vault.VaultNameCollisionException
 import com.irminsul.codex.domain.vault.VaultSiblingName
 import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultAttachmentPolicy
@@ -287,7 +288,7 @@ class AndroidVaultRepository(
                 safeName,
                 queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) }
             )
-        } catch (_: IllegalStateException) {
+        } catch (_: VaultNameCollisionException) {
             throw VaultStorageException("A note with that name already exists. Existing files are never overwritten.")
         }
         val created = try {
