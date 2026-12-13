@@ -1361,3 +1361,10 @@ MCP servers are optional, user-configured external capabilities. Their endpoint 
 - MCP descriptions and returned content are untrusted data. They cannot set permission scopes, lower tool risk, or override application instructions. Remote tools always require network and external-side-effect grants plus exact-call confirmation.
 
 The current implementation provides the endpoint catalogue, persistence contract, and lifecycle/transport interfaces. It does not yet provide a production MCP protocol client or enable remote execution.
+
+
+### MCP credentials and connection lifecycle
+
+MCP bearer tokens are entered in the Assistant capability settings and stored only as AES-GCM ciphertext in app-private preferences under an Android Keystore key. The server catalogue stores an opaque credential reference, never the token. Credentials can be replaced or cleared; removing a server also clears its stored credential. The UI exposes connection status, a test/reconnect action, and disconnect.
+
+The transport tracks active OkHttp calls by server and uses a per-server lifecycle epoch to close the disconnect/request-registration race. Revocation and removal cancel active requests. Reconnection first tears down the old session. Instrumentation coverage verifies encrypted credential persistence and AAD isolation; transport tests cover active-call cancellation, bounded timeout, malformed JSON-RPC results, and redirect rejection. MCP remains opt-in and requires explicit versioned grants.
