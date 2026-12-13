@@ -21,6 +21,8 @@ import com.irminsul.codex.domain.automation.AutomationRepository
 import com.irminsul.codex.integration.automation.AutomationServiceRepository
 import com.irminsul.codex.integration.security.AutomationConnectionStore
 import com.irminsul.codex.integration.assistant.RoomAssistantConversationRepository
+import com.irminsul.codex.domain.assistant.AssistantCapabilityGrantRepository
+import com.irminsul.codex.integration.assistant.SharedPreferencesAssistantCapabilityGrantRepository
 import com.irminsul.codex.integration.memory.AndroidMemoryArchiveFileStore
 import com.irminsul.codex.integration.memory.EncryptedMemoryArchiveService
 import com.irminsul.codex.integration.memory.MemoryArchiveCodec
@@ -108,6 +110,10 @@ class IrminsulApplication : Application() {
 
     val automationRepository: AutomationRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AutomationServiceRepository(AutomationConnectionStore(this))
+    }
+
+    val assistantCapabilityGrantRepository: AssistantCapabilityGrantRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        SharedPreferencesAssistantCapabilityGrantRepository(this)
     }
 
     val assistantConversationRepository: AssistantConversationRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
