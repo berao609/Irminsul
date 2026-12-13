@@ -34,7 +34,9 @@ object AssistantMcpCapabilityFactory {
     const val MAX_DESCRIPTION_CHARS = 4_096
     const val MAX_RESULT_BLOCKS = 32
     const val MAX_RESULT_BLOCK_CHARS = 16_384
-    const val MAX_RESULT_TOTAL_CHARS = 65_536\n    const val MAX_ARGUMENT_STRING_CHARS = 8_192\n    const val TOOL_CALL_TIMEOUT_MILLIS = 30_000L
+    const val MAX_RESULT_TOTAL_CHARS = 65_536
+    const val MAX_ARGUMENT_STRING_CHARS = 8_192
+    const val TOOL_CALL_TIMEOUT_MILLIS = 30_000L
 
     fun create(
         serverId: String,
