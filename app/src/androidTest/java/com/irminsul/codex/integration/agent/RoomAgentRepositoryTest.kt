@@ -23,12 +23,14 @@ import java.security.GeneralSecurityException
 class RoomAgentRepositoryTest {
     private lateinit var database: IrminsulDatabase
     private lateinit var repository: RoomAgentRepository
+    private lateinit var cipher: AgentCipher
 
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         database = Room.inMemoryDatabaseBuilder(context, IrminsulDatabase::class.java).build()
-        repository = RoomAgentRepository(database.agentDao(), AgentCipher(context))
+        cipher = AgentCipher(context)
+        repository = RoomAgentRepository(database.agentDao(), cipher)
     }
 
     @After
@@ -208,6 +210,49 @@ class RoomAgentRepositoryTest {
         assertEquals(AgentExecutionStepStatus.CANCELLED, recovered[1].status)
         assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, recovered[2].status)
         assertFalse(recovered[2].failureReason.isNullOrBlank())
+    }
+
+    @Test
+    fun staleCheckpointCompareAndSetCannotOverwriteAWinningUpdate() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-cas", agentId = agent.id, prompt = "Concurrent checkpoint updates.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val prepared = executionStep().copy(id = "step-cas", runId = "run-cas")
+        repository.createStep(prepared)
+        val winning = prepared.copy(
+            status = AgentExecutionStepStatus.AWAITING_APPROVAL,
+            updatedAtEpochMillis = 301
+        )
+        val stale = prepared.copy(
+            status = AgentExecutionStepStatus.CANCELLED,
+            updatedAtEpochMillis = 302
+        )
+
+        val firstUpdate = database.agentDao().updateExecutionStepIfStatus(
+            id = prepared.id,
+            runId = prepared.runId,
+            idempotencyKey = prepared.idempotencyKey,
+            expectedStatus = AgentExecutionStepStatus.PREPARED.name,
+            newStatus = winning.status.name,
+            updatedAtEpochMillis = winning.updatedAtEpochMillis,
+            encryptedPayload = cipher.encryptExecutionStep(winning)
+        )
+        val staleUpdate = database.agentDao().updateExecutionStepIfStatus(
+            id = prepared.id,
+            runId = prepared.runId,
+            idempotencyKey = prepared.idempotencyKey,
+            expectedStatus = AgentExecutionStepStatus.PREPARED.name,
+            newStatus = stale.status.name,
+            updatedAtEpochMillis = stale.updatedAtEpochMillis,
+            encryptedPayload = cipher.encryptExecutionStep(stale)
+        )
+
+        assertEquals(1, firstUpdate)
+        assertEquals(0, staleUpdate)
+        assertEquals(winning, repository.getStep(prepared.id))
     }
 
     @Test
