@@ -273,7 +273,8 @@ class VaultSemanticIndexSource(
     override val source = RetrievalSource.VAULT
 
     override suspend fun snapshot(): List<SemanticIndexDocument> {
-        val vault = repository.currentVault()?.takeIf { it.isAvailable } ?: return emptyList()
+        val vault = repository.currentVault() ?: return emptyList()
+        check(vault.isAvailable) { "The selected vault provider is temporarily unavailable." }
         val scope = digest(vault.treeUri)
         val result = mutableListOf<SemanticIndexDocument>()
         repository.listMarkdownFiles().take(MAX_VAULT_FILES).forEach { file ->
