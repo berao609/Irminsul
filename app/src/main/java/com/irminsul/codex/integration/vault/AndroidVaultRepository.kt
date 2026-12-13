@@ -466,19 +466,25 @@ class AndroidVaultRepository(
             visitedDocuments[0]++
             val path = if (parentPath.isEmpty()) child.name else "$parentPath/${child.name}"
             if (child.directory) {
-                if (folders.size < MAX_FOLDERS && child.name.isNotBlank() &&
-                    !child.name.contains('/') && child.name != "." && child.name != ".." &&
-                    child.name.none { it.isISOControl() }
+                if (folders.size >= MAX_FOLDERS) {
+                    throw VaultStorageException("The vault exceeds the safe folder limit. No partial listing was accepted.")
+                }
+                if (child.name.isNotBlank() && !child.name.contains('/') &&
+                    child.name != "." && child.name != ".." && child.name.none { it.isISOControl() }
                 ) {
                     folders += VaultFolder(path, child.name)
                 }
                 walkSnapshot(tree, child.id, path, depth + 1, files, folders, attachments, visitedDocuments)
             } else if (isMarkdown(child.name)) {
-                if (files.size < MAX_FILES) {
-                    files += VaultFile(child.id, child.name, path, child.size, child.modified, child.writable)
+                if (files.size >= MAX_FILES) {
+                    throw VaultStorageException("The vault exceeds the safe Markdown note limit. No partial listing was accepted.")
                 }
-            } else if (attachments.size < MAX_ATTACHMENTS) {
+                files += VaultFile(child.id, child.name, path, child.size, child.modified, child.writable)
+            } else {
                 val mime = VaultAttachmentPolicy.mimeType(child.name) ?: return@forEach
+                if (attachments.size >= MAX_ATTACHMENTS) {
+                    throw VaultStorageException("The vault exceeds the safe attachment limit. No partial listing was accepted.")
+                }
                 val uri = DocumentsContract.buildDocumentUriUsingTree(tree, child.id)
                 attachments += VaultAttachment(
                     child.id, child.name, path, child.size,
@@ -525,7 +531,7 @@ class AndroidVaultRepository(
                     )
                 }
             }
-        } ?: emptyList()
+        }
     }
 
     private fun queryMetadata(uri: Uri): Child? {
