@@ -12,6 +12,12 @@ import com.irminsul.codex.domain.assistant.AssistantContextRequest
 import com.irminsul.codex.domain.assistant.AssistantContextSection
 import com.irminsul.codex.domain.assistant.AssistantContextSource
 import com.irminsul.codex.domain.assistant.AssistantContextSourceKind
+import com.irminsul.codex.domain.assistant.AssistantCapabilityGrantRepository
+import com.irminsul.codex.domain.assistant.AssistantCapabilityManifest
+import com.irminsul.codex.domain.assistant.AssistantCapabilityOrigin
+import com.irminsul.codex.domain.assistant.AssistantCapabilityPermission
+import com.irminsul.codex.domain.assistant.AssistantCapabilityRegistry
+import com.irminsul.codex.domain.assistant.AssistantCapabilityTool
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.AssistantConversationService
@@ -85,7 +91,8 @@ class AssistantConversationServiceImpl(
     private val retrievalService: RetrievalService? = null,
     private val projectRepository: com.irminsul.codex.domain.project.ProjectRepository? = null,
     private val vaultRepository: com.irminsul.codex.domain.vault.VaultRepository? = null,
-    private val enableSharedCapabilityTools: Boolean = false
+    private val enableSharedCapabilityTools: Boolean = false,
+    private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null
 ) : AssistantConversationService {
 
     override suspend fun send(
@@ -365,15 +372,41 @@ class AssistantConversationServiceImpl(
     ): AssistantConversationResult {
         val registrations = buildList {
             if (enableSharedCapabilityTools) {
-                addAll(
-                    IrminsulCapabilityToolRegistry(
-                        memoryRepository = memoryRepository,
-                        knowledgeGraphRepository = knowledgeGraphRepository,
-                        projectRepository = projectRepository,
-                        vaultRepository = vaultRepository,
-                        clock = clock
-                    ).registrations()
+                val moduleRegistrations = IrminsulCapabilityToolRegistry(
+                    memoryRepository = memoryRepository,
+                    knowledgeGraphRepository = knowledgeGraphRepository,
+                    projectRepository = projectRepository,
+                    vaultRepository = vaultRepository,
+                    clock = clock
+                ).registrations()
+                val manifest = AssistantCapabilityManifest(
+                    id = CORE_CAPABILITY_ID,
+                    displayName = "Irminsul core tools",
+                    version = CORE_CAPABILITY_VERSION,
+                    origin = AssistantCapabilityOrigin.BUILT_IN,
+                    tools = moduleRegistrations.map { registration ->
+                        AssistantCapabilityTool(
+                            registration = registration,
+                            requiredPermissions = when (registration.definition.id) {
+                                "project.list", "vault.note.read" ->
+                                    setOf(AssistantCapabilityPermission.LOCAL_READ)
+                                else -> setOf(AssistantCapabilityPermission.LOCAL_WRITE)
+                            }
+                        )
+                    }
                 )
+                // Reload grants on every turn so revocation and corrupt storage take effect
+                // before any new tool registry is exposed to the provider.
+                val grants = try {
+                    capabilityGrantRepository?.loadAll().orEmpty()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val capabilityRegistry = AssistantCapabilityRegistry(listOf(manifest), grants)
+                val enabledToolIds = capabilityRegistry.tools().definitions().mapTo(mutableSetOf()) { it.id }
+                addAll(moduleRegistrations.filter { it.definition.id in enabledToolIds })
             }
             if (records.isNotEmpty()) {
                 val definition = AssistantToolDefinition(
@@ -1220,6 +1253,8 @@ class AssistantConversationServiceImpl(
         private const val MAX_QUERY_CHARS = 200
         private const val MAX_RECORD_CHARS = 1200
         private const val MAX_TOOL_CALLS = 3
+        private const val CORE_CAPABILITY_ID = "builtin.irminsul-core"
+        private const val CORE_CAPABILITY_VERSION = "1"
         private const val MEMORY_SEARCH_TOOL_ID = "memory.search"
         private const val KNOWLEDGE_SEARCH_TOOL_ID = "knowledge.search"
     }
