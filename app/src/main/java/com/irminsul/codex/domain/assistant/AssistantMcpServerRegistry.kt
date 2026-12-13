@@ -57,7 +57,7 @@ fun normalizeEndpoint(rawEndpoint: String): String {
     require(rawEndpoint.isNotBlank() && rawEndpoint.length <= 2_048) {
         "MCP endpoint is empty or too long."
     }
-    require(rawEndpoint.none { it.isWhitespace() || it.isISOControl() || it == '\\\\' }) {
+    require(rawEndpoint.none { it.isWhitespace() || it.isISOControl() || it == '\\' }) {
         "MCP endpoint contains invalid characters."
     }
     val uri = try {
