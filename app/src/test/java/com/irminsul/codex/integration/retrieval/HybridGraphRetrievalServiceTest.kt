@@ -34,7 +34,7 @@ class HybridGraphRetrievalServiceTest {
             apiKey = "test-key"
         )
         val service = HybridGraphRetrievalService(
-            lexical = RetrievalService { query ->
+            lexical = lexicalService { query ->
                 RetrievalResponse(
                     query = query.text,
                     generatedAt = Instant.EPOCH,
@@ -126,6 +126,13 @@ class HybridGraphRetrievalServiceTest {
         )
         assertTrue(first.indexModelId != otherEndpoint.indexModelId)
         assertTrue(first.indexModelId != otherModel.indexModelId)
+    }
+
+
+    private fun lexicalService(
+        block: suspend (RetrievalQuery) -> RetrievalResponse
+    ): RetrievalService = object : RetrievalService {
+        override suspend fun retrieve(query: RetrievalQuery): RetrievalResponse = block(query)
     }
 
     private class RecordingEmbedder : EmbeddingGenerator {
