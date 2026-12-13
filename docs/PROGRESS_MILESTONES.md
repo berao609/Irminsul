@@ -1039,3 +1039,13 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Runtime integration update:** Durable grants are now reloaded before every Assistant turn. Built-in workspace tools are default-deny and appear only with an exact-version grant containing their required scopes. Assistant chat context settings expose an explicit local-workspace permission toggle. Revocation is allowed during an active turn and is checked both after user confirmation and immediately before handler execution. Integration tests cover no-grant behavior, revocation between turns, and revocation while a confirmation is pending.
 
 **Still not accepted:** Full capability inventory/management for separately installed modules; MCP server registration and real transport lifecycle; authenticated TLS connection handling, endpoint/redirect policy, and connection-health UX; malformed remote-result and cancellation/timeout coverage; physical-provider validation where relevant; exact-head lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL.
+
+
+**MCP registration and lifecycle foundation (implementation in progress):**
+- Add a bounded server catalogue with stable user-defined IDs, display names, validated endpoint URIs, an explicit disabled-by-default flag, and opaque credential references only.
+- Persist endpoint metadata in an application-owned repository. Never persist credential material in the server catalogue. Catalogue corruption fails closed rather than silently dropping entries.
+- Require HTTPS for remote endpoints. Permit plaintext HTTP only for loopback development endpoints. Reject embedded credentials, query strings, fragments, malformed ports, invalid characters, and path traversal.
+- Define explicit connection status and transport contracts so UI, lifecycle orchestration, and MCP protocol transport remain replaceable and testable.
+- Add endpoint-policy unit tests and Android persistence tests for create/update/delete, corruption, and catalogue bounds.
+
+**Transport boundary still not accepted:** the URL validator is structural and does not by itself prevent DNS rebinding or unsafe redirects. No MCP network transport is enabled by this change. A concrete transport must validate resolved peer addresses, revalidate redirects, enforce authenticated TLS and timeouts, support cancellation, bound protocol messages, and expose connection health before any server can be enabled for assistant execution.
