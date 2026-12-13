@@ -115,6 +115,7 @@ class AndroidVaultRepositoryWriteFailureTest {
                 return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
             }
             if (mode == "wt" || mode == "w") {
+                writer?.join(5_000)
                 writeAttempts++
                 val pipe = ParcelFileDescriptor.createReliablePipe()
                 val readEnd = pipe[0]
