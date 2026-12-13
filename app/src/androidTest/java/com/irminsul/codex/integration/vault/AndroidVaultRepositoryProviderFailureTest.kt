@@ -58,6 +58,7 @@ class AndroidVaultRepositoryProviderFailureTest {
         assertThrows(VaultStorageException::class.java) {
             runBlocking { repository.listSnapshot() }
         }
+        Unit
     }
 
     @Test
