@@ -1,28 +1,23 @@
 package com.irminsul.codex.integration.retrieval
 
 import android.content.Context
+import com.irminsul.codex.domain.retrieval.EmbeddingSettingsRepository
+import com.irminsul.codex.domain.retrieval.EmbeddingSettingsSnapshot
 import com.irminsul.codex.integration.security.AssistantProviderCredentialStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
-data class EmbeddingSettingsSnapshot(
-    val endpoint: String,
-    val modelId: String,
-    val consented: Boolean,
-    val hasApiKey: Boolean
-)
-
 /**
  * Explicit opt-in settings for semantic embeddings. Endpoint/model metadata is
  * local preference data; the API key is encrypted by Android Keystore separately.
  */
-class AndroidEmbeddingSettingsStore(context: Context) {
+class AndroidEmbeddingSettingsStore(context: Context) : EmbeddingSettingsRepository {
     private val appContext = context.applicationContext
     private val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     private val credentials = AssistantProviderCredentialStore(appContext)
 
-    suspend fun load(): EmbeddingSettingsSnapshot = withContext(Dispatchers.IO) {
+    override suspend fun load(): EmbeddingSettingsSnapshot = withContext(Dispatchers.IO) {
         EmbeddingSettingsSnapshot(
             endpoint = preferences.getString(KEY_ENDPOINT, DEFAULT_ENDPOINT).orEmpty(),
             modelId = preferences.getString(KEY_MODEL, DEFAULT_MODEL).orEmpty(),
@@ -31,7 +26,7 @@ class AndroidEmbeddingSettingsStore(context: Context) {
         )
     }
 
-    suspend fun save(
+    override suspend fun save(
         endpoint: String,
         modelId: String,
         apiKey: String,
@@ -60,13 +55,13 @@ class AndroidEmbeddingSettingsStore(context: Context) {
         EmbeddingSettingsSnapshot(normalizedEndpoint, normalizedModel, consented, hasKey)
     }
 
-    suspend fun revokeConsent() = withContext(Dispatchers.IO) {
+    override suspend fun revokeConsent() = withContext(Dispatchers.IO) {
         check(preferences.edit().putBoolean(KEY_CONSENT, false).commit()) {
             "Semantic embedding consent could not be revoked."
         }
     }
 
-    suspend fun clearApiKey() = withContext(Dispatchers.IO) {
+    override suspend fun clearApiKey() = withContext(Dispatchers.IO) {
         credentials.clearApiKey(CREDENTIAL_ID)
         check(preferences.edit().putBoolean(KEY_CONSENT, false).commit()) {
             "Semantic embedding consent could not be revoked."
