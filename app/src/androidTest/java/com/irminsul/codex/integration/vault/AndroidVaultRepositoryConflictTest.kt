@@ -69,6 +69,7 @@ class AndroidVaultRepositoryConflictTest {
         assertArrayEquals(external, backingFile.readBytes())
         assertEquals(2, provider.readCount)
         backingFile.delete()
+        Unit
     }
 
     private class RevisionChangingProvider(
