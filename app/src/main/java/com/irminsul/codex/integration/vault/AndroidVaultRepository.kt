@@ -397,7 +397,7 @@ class AndroidVaultRepository(
                 queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) },
                 excludingDocumentId = newId
             )
-        } catch (_: IllegalStateException) {
+        } catch (_: VaultNameCollisionException) {
             val rollbackUri = runCatching {
                 DocumentsContract.renameDocument(resolver, renamedUri, metadata.name)
             }.getOrNull()
