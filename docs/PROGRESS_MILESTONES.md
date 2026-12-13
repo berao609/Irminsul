@@ -976,7 +976,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 40 — Streaming-aware provider connection verification
 
-**Status:** Implemented in the current feature branch. Exact-head CI and review are pending.
+**Status:** Merged to `main` at `d6667040520887cc54a5218d5908e332ffe2598d`. The Build Debug APK and CodeQL Advanced workflows passed. Real-provider physical-device acceptance remains outstanding.
 
 **Delivered scope:**
 - Make the Settings connection test use the same streaming transport path as Assistant chat.
@@ -987,3 +987,28 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Add regression coverage proving that the connection test calls the streaming interface rather than the non-streaming fallback.
 
 **Acceptance:** pass Android lint, unit and instrumentation tests, APK packaging/signature verification, and CodeQL on the exact PR head. Then verify the Settings flow with a real configured provider on a physical Android device. A passing mock test or CI run does not establish real-provider readiness.
+
+
+## Milestone 41 — Noura source-level architecture audit and reconciliation
+
+**Status:** Source audit complete. Engineering architecture reconciled on `main`. No Noura code or runtime dependency was copied.
+
+**Audit baseline:**
+- Noura: `lobbystack/noura` `main` at `b8e05e3169469e6816a7aa37b74f537d929e64c9`.
+- Irminsul: `berao609/Irminsul` `main` at `d6667040520887cc54a5218d5908e332ffe2598d`.
+- Reviewed implementation, repository instructions, license files, architecture documents, tests, and workflow state.
+- Noura's current CI was still running during the audit. Irminsul's Build Debug APK and CodeQL Advanced workflows passed for the inspected head.
+- Neither repository's complete test suite was executed as part of this audit.
+
+**Reconciled decisions:**
+- Keep user-authored Markdown and ordinary vault files canonical. Keep encrypted structured memory, graph, conversation, project/task, and agent records as separate canonical data families.
+- Preserve provider-aware SAF access and do not assume filesystem atomicity, stable paths, or reliable watchers.
+- Prioritize provider-aware external-change reconciliation and safe partial-write recovery.
+- Keep the shared provider-neutral capability dispatcher and exact-call approval policy.
+- Adapt Noura's deterministic run state machine, durable execution checkpoints, and idempotent side-effect recovery for Irminsul's encrypted agent history.
+- Keep Wasmtime plugins and Noura's sync protocol as references only. Do not add either dependency in this batch.
+- Preserve MIT notices and review third-party licenses before any future code reuse.
+
+**Reference:** [Engineering Architecture — Noura source-level comparison and adoption decisions](ENGINEERING_ARCHITECTURE.md#noura-source-level-comparison-and-adoption-decisions).
+
+**Remaining work:** Implement the vault integrity and agent execution batches defined in the architecture. Physical-provider acceptance and a real-provider AI test remain separate verification requirements.
