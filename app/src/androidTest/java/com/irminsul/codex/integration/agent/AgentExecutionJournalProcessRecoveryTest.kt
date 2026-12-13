@@ -6,6 +6,11 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.irminsul.codex.data.memory.IrminsulDatabase
 import com.irminsul.codex.domain.agent.*
+import com.irminsul.codex.domain.assistant.AssistantConversationResult
+import com.irminsul.codex.domain.assistant.AssistantConversationService
+import com.irminsul.codex.presentation.viewmodel.AgentViewModel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import com.irminsul.codex.integration.security.AgentCipher
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -75,13 +80,18 @@ class AgentExecutionJournalProcessRecoveryTest {
         val reopenedDatabase = Room.databaseBuilder(context, IrminsulDatabase::class.java, databaseName).build()
         try {
             val reopenedRepository = RoomAgentRepository(reopenedDatabase.agentDao(), AgentCipher(context))
-            val persisted = reopenedRepository.listSteps("run-process")
-            assertEquals(
-                listOf(AgentExecutionStepStatus.PREPARED, AgentExecutionStepStatus.EXECUTING),
-                persisted.map { it.status }
-            )
+            var providerCalls = 0
+            val service = AssistantConversationService { _, _ ->
+                providerCalls++
+                AssistantConversationResult.Failure("The startup recovery test must not execute a provider request.")
+            }
 
-            reopenedRepository.recoverInterruptedSteps("run-process", System.currentTimeMillis() + 10_000)
+            // AgentViewModel performs the same recovery pass used when the app
+            // reconstructs its workspace after Android has recreated the process.
+            val viewModel = AgentViewModel(reopenedRepository, service)
+            val state = withTimeout(10_000) { viewModel.uiState.first { !it.isLoading } }
+            assertEquals(null, state.error)
+            assertEquals(AgentRunStatus.FAILED, state.runs.single { it.id == "run-process" }.status)
 
             val recovered = reopenedRepository.listSteps("run-process")
             assertEquals(
@@ -90,6 +100,7 @@ class AgentExecutionJournalProcessRecoveryTest {
             )
             assertEquals("call-executing", recovered[1].toolCallId)
             assertEquals(true, recovered[1].failureReason.orEmpty().contains("interrupted"))
+            assertEquals("Uncertain side effects must never be replayed during startup recovery.", 0, providerCalls)
         } finally {
             reopenedDatabase.close()
             context.deleteDatabase(databaseName)
