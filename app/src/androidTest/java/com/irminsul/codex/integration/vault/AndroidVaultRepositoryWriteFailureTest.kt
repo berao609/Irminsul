@@ -32,7 +32,8 @@ class AndroidVaultRepositoryWriteFailureTest {
     @Test fun partialProviderWriteIsRestoredAndVerifiedBeforeFailureIsReported() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val original = "Original vault note. Keep every byte.\n".toByteArray()
-        val replacement = "Replacement text which is longer than the original.".toByteArray()
+        // Exceed the pipe buffer so the provider closes the read end while the caller is still writing.
+        val replacement = "Replacement text which is longer than the original.".repeat(8_192).toByteArray()
         val file = File.createTempFile("vault-partial-write-", ".md", context.cacheDir).apply { writeBytes(original) }
         val tree = "content://$AUTHORITY/tree/root"
         AndroidVaultWriteRecoveryJournal(context).clear(tree, DOCUMENT_ID)
