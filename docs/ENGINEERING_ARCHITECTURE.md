@@ -1339,3 +1339,10 @@ Capability modules are optional, independently registered units. A manifest decl
 Capability grants are not action approvals. Every invocation still passes through the shared tool dispatcher for schema validation, current-state checks, global action permission, and exact-call confirmation for consequential, persistent, or destructive actions. Revocation takes effect when the active capability registry is rebuilt; callers must not retain a stale registry across permission changes.
 
 MCP is an interoperability transport, not a trust elevation. MCP-provided names, descriptions, schemas, and results are untrusted input. An MCP adapter must map remote tools into the same local capability contract, require explicit scopes, bound payloads and execution, and use the existing dispatcher. It must not create direct access to repositories, credentials, or arbitrary application state. MCP tools cannot bypass source consent, exact-call approval, audit, or user/account boundaries. No arbitrary executable plugin runtime is introduced by this design.
+
+
+### Runtime grant enforcement
+
+The Assistant service reloads the durable capability grant repository for each turn before exposing built-in capability tools. The initial registry is default-deny. The chat context settings provide an explicit user control for the local workspace capability, covering local read and write scopes. Revocation remains available while a turn is active: the service rechecks the grant after a confirmation decision and the guarded async handler checks it again at the final execution boundary. Storage errors and unknown permission values fail closed. The active tool set is never retained across turns.
+
+The current MCP work is an adapter/security contract only. It does not yet establish remote server connections or claim transport security. Server registration, authentication, endpoint policy, TLS/redirect handling, connection health, and lifecycle UI remain acceptance work before MCP can be enabled in production.
