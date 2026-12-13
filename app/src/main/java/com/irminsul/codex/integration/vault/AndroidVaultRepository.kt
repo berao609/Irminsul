@@ -13,6 +13,7 @@ import com.irminsul.codex.domain.vault.VaultFileName
 import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultAttachmentPolicy
 import com.irminsul.codex.domain.vault.VaultContentRevision
+import com.irminsul.codex.domain.vault.VaultWriteRecoveryPolicy
 import com.irminsul.codex.domain.vault.VaultConflictException
 import com.irminsul.codex.domain.vault.VaultLocation
 import com.irminsul.codex.domain.vault.VaultListing
@@ -36,6 +37,7 @@ class AndroidVaultRepository(
     private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     private val indexCache = AndroidVaultIndexCache(context)
     private val offlineContentCache = AndroidVaultOfflineContentCache(context)
+    private val writeRecoveryJournal = AndroidVaultWriteRecoveryJournal(context)
 
     override suspend fun currentVault(): VaultLocation? = withContext(ioDispatcher) {
         val raw = preferences.getString(KEY_TREE_URI, null) ?: return@withContext null
@@ -158,6 +160,7 @@ class AndroidVaultRepository(
         val tree = selectedTree(write = false)
         requireSafeDocumentId(file.documentId)
         val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+        recoverInterruptedWrite(tree.toString(), file.documentId, documentUri)
         val metadata = queryMetadata(documentUri)
             ?: throw VaultStorageException("This note is no longer available in the selected vault.")
         if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be opened.")
@@ -200,6 +203,17 @@ class AndroidVaultRepository(
         val latestBytes = readDocumentBytes(documentUri)
         if (VaultContentRevision.from(latestBytes) != expectedRevision) throw VaultConflictException()
 
+        writeRecoveryJournal.write(
+            tree.toString(),
+            file.documentId,
+            VaultWriteRecoveryRecord(
+                expectedRevision = expectedRevision,
+                replacementRevision = VaultContentRevision.from(replacementBytes),
+                originalBytes = originalBytes,
+                replacementBytes = replacementBytes
+            )
+        )
+
         try {
             resolver.openOutputStream(documentUri, "wt")?.use { output ->
                 output.write(replacementBytes)
@@ -214,6 +228,7 @@ class AndroidVaultRepository(
                 VaultContentRevision.from(readDocumentBytes(documentUri)) == expectedRevision
             }.getOrDefault(false)
             if (restored) {
+                writeRecoveryJournal.clear(tree.toString(), file.documentId)
                 throw VaultStorageException("The save failed. Irminsul restored and verified the original note content.")
             }
             throw VaultStorageException(
@@ -227,6 +242,7 @@ class AndroidVaultRepository(
         if (savedRevision != expectedSavedRevision) {
             throw VaultStorageException("The provider could not verify the saved content. Reopen the note before making another change.")
         }
+        writeRecoveryJournal.clear(tree.toString(), file.documentId)
         val savedText = decodeUtf8(savedBytes)
         val updatedMetadata = queryMetadata(documentUri)
             ?: throw VaultStorageException("The note was saved, but its metadata could not be refreshed.")
@@ -342,6 +358,43 @@ class AndroidVaultRepository(
         }
         runCatching { offlineContentCache.remove(tree.toString(), file) }
         Unit
+    }
+
+    private suspend fun recoverInterruptedWrite(treeUri: String, documentId: String, documentUri: Uri) {
+        val record = writeRecoveryJournal.read(treeUri, documentId) ?: return
+        val currentBytes = try {
+            readDocumentBytes(documentUri)
+        } catch (_: Exception) {
+            throw VaultStorageException(
+                "An interrupted note save needs recovery, but the provider cannot read the note. No content was changed."
+            )
+        }
+        when (VaultWriteRecoveryPolicy.decide(currentBytes, record.originalBytes, record.replacementBytes)) {
+            VaultWriteRecoveryPolicy.Decision.ALREADY_COMPLETE,
+            VaultWriteRecoveryPolicy.Decision.ORIGINAL_INTACT -> {
+                writeRecoveryJournal.clear(treeUri, documentId)
+            }
+            VaultWriteRecoveryPolicy.Decision.RESTORE_ORIGINAL -> {
+                try {
+                    resolver.openOutputStream(documentUri, "wt")?.use { output ->
+                        output.write(record.originalBytes)
+                        output.flush()
+                    } ?: throw VaultStorageException("The provider did not open the note for recovery.")
+                    val restored = VaultContentRevision.from(readDocumentBytes(documentUri)) == record.expectedRevision
+                    if (!restored) throw VaultStorageException("The restored note did not match its original revision.")
+                    writeRecoveryJournal.clear(treeUri, documentId)
+                } catch (_: Exception) {
+                    throw VaultStorageException(
+                        "An interrupted save left partial content. Automatic recovery could not verify the original note; inspect the file in the storage provider before editing."
+                    )
+                }
+            }
+            VaultWriteRecoveryPolicy.Decision.CONFLICT -> {
+                throw VaultStorageException(
+                    "An interrupted save left content that does not match the original or intended revision. Irminsul did not overwrite it; inspect the note in the storage provider."
+                )
+            }
+        }
     }
 
     private fun resolveDirectory(tree: Uri, relativePath: String): Uri {

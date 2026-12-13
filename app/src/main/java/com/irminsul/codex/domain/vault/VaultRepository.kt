@@ -148,6 +148,21 @@ object VaultContentRevision {
         .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
 }
 
+/** Classifies an interrupted overwrite without guessing whether unknown bytes belong to the user. */
+object VaultWriteRecoveryPolicy {
+    enum class Decision { ALREADY_COMPLETE, ORIGINAL_INTACT, RESTORE_ORIGINAL, CONFLICT }
+
+    fun decide(currentBytes: ByteArray, originalBytes: ByteArray, replacementBytes: ByteArray): Decision {
+        if (currentBytes.contentEquals(replacementBytes)) return Decision.ALREADY_COMPLETE
+        if (currentBytes.contentEquals(originalBytes)) return Decision.ORIGINAL_INTACT
+        if (currentBytes.isEmpty() ||
+            (currentBytes.size < replacementBytes.size &&
+                replacementBytes.copyOfRange(0, currentBytes.size).contentEquals(currentBytes))
+        ) return Decision.RESTORE_ORIGINAL
+        return Decision.CONFLICT
+    }
+}
+
 object VaultFileName {
     fun validate(value: String): String {
         val name = value.trim()
