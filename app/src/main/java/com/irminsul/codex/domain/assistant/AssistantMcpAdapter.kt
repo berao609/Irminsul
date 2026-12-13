@@ -146,7 +146,11 @@ object AssistantMcpCapabilityFactory {
             require(field.fields["enum"] == null || type == AssistantToolValueType.STRING) {
                 "MCP enum constraints are supported only for string parameters."
             }
-            val allowedValues = (field.fields["enum"] as? StructuredData.ArrayValue)
+            val enumField = field.fields["enum"]
+            require(enumField == null || enumField is StructuredData.ArrayValue) {
+                "MCP enum must be an array."
+            }
+            val allowedValues = (enumField as? StructuredData.ArrayValue)
                 ?.items
                 ?.also { require(it.size <= 64) { "MCP string enum has too many values." } }
                 ?.map {
