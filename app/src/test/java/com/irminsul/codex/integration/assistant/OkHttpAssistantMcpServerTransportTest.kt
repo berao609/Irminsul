@@ -77,11 +77,14 @@ class OkHttpAssistantMcpServerTransportTest {
                 endpoint = server.url("/mcp").toString(),
                 enabled = true
             )
+            System.err.println("MCP_CANCEL_TEST: connecting")
             assertTrue("MCP test server should connect before cancellation is tested.",
                 transport.connect(configuration) is AssistantMcpConnectionResult.Connected)
+            System.err.println("MCP_CANCEL_TEST: connected")
             // Drain initialization and notifications before observing the tool call.
             assertTrue("Initialization request should reach MockWebServer.", server.takeRequest(2, TimeUnit.SECONDS) != null)
             assertTrue("Initialized notification should reach MockWebServer.", server.takeRequest(2, TimeUnit.SECONDS) != null)
+            System.err.println("MCP_CANCEL_TEST: initialization requests drained")
             val pending = async {
                 runCatching {
                     transport.callTool(
@@ -91,9 +94,12 @@ class OkHttpAssistantMcpServerTransportTest {
                     )
                 }
             }
+            System.err.println("MCP_CANCEL_TEST: waiting for tool request")
             assertTrue("Remote tool request should be in flight before disconnect.",
                 server.takeRequest(2, TimeUnit.SECONDS) != null)
+            System.err.println("MCP_CANCEL_TEST: request reached server, disconnecting")
             transport.disconnect("cancel")
+            System.err.println("MCP_CANCEL_TEST: disconnected, awaiting cancelled call")
             val outcome = withTimeout(2_000) { pending.await() }
             assertTrue("Disconnect must cancel the active HTTP request.", outcome.isFailure)
         } finally {
