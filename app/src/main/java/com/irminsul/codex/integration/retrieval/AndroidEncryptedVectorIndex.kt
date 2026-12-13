@@ -77,7 +77,7 @@ class AndroidEncryptedVectorIndex(
         withContext(Dispatchers.IO) {
             synchronized(LOCK) {
                 val file = snapshotFile(source, modelId)
-                if (!file.exists()) emptyList() else readSnapshot(file).third
+                if (!file.exists() && !File(file.path + ".bak").exists()) emptyList() else readSnapshot(file).third
             }
         }
 
