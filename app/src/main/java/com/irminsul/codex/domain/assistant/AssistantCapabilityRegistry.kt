@@ -63,6 +63,10 @@ data class AssistantCapabilityManifest(
             }) {
                 "MCP tools must require network and external-action grants plus per-call confirmation."
             }
+        } else {
+            require(id.startsWith("builtin.")) {
+                "Built-in capability IDs must use the builtin. namespace."
+            }
         }
     }
 }
@@ -74,8 +78,12 @@ data class AssistantCapabilityGrant(
     val permissions: Set<AssistantCapabilityPermission>
 ) {
     init {
-        require(capabilityId.isNotBlank())
-        require(manifestVersion.isNotBlank())
+        require(capabilityId.matches(Regex("[a-z][a-z0-9_.-]{1,127}"))) {
+            "Invalid capability ID."
+        }
+        require(manifestVersion.matches(Regex("[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}"))) {
+            "Invalid capability version."
+        }
         require(permissions.isNotEmpty())
     }
 }
