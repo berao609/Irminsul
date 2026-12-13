@@ -1368,3 +1368,8 @@ The current implementation provides the endpoint catalogue, persistence contract
 MCP bearer tokens are entered in the Assistant capability settings and stored only as AES-GCM ciphertext in app-private preferences under an Android Keystore key. The server catalogue stores an opaque credential reference, never the token. Credentials can be replaced or cleared; removing a server also clears its stored credential. The UI exposes connection status, a test/reconnect action, and disconnect.
 
 The transport tracks active OkHttp calls by server and uses a per-server lifecycle epoch to close the disconnect/request-registration race. Revocation and removal cancel active requests. Reconnection first tears down the old session. Instrumentation coverage verifies encrypted credential persistence and AAD isolation; transport tests cover active-call cancellation, bounded timeout, malformed JSON-RPC results, and redirect rejection. MCP remains opt-in and requires explicit versioned grants.
+
+
+### MCP revocation during an active assistant turn
+
+Disabling or removing an MCP capability now cancels the active assistant request and any pending tool confirmation before disconnecting its transport, revoking its durable grant, and disabling/removing the server configuration. This intentionally cancels the whole turn: after one capability is revoked, the provider must not continue using other tool registrations retained by that in-flight turn. The view-model regression test verifies turn cancellation, transport disconnect, durable grant revocation, and disabled server state before the revocation operation completes. Transport-level tests separately verify cancellation of the active HTTP call.
