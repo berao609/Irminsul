@@ -198,7 +198,7 @@ class AssistantChatViewModel(
                     servers.save(server.copy(enabled = true))
                 } else {
                     // Cancel any in-flight network action before completing revocation.
-                    mcpServerTransport?.disconnect(serverId)
+                    runCatching { mcpServerTransport?.disconnect(serverId) }
                     grants.revoke(capabilityId)
                     servers.save(server.copy(enabled = false))
                     _uiState.update { it.copy(mcpConnectionStates = it.mcpConnectionStates + (serverId to "Disconnected")) }
