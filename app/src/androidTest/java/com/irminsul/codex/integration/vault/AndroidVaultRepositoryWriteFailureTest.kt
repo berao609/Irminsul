@@ -81,6 +81,39 @@ class AndroidVaultRepositoryWriteFailureTest {
         file.delete()
     }
 
+    @Test fun repositoryRecreationRestoresAnInterruptedPartialReplacementFromTheEncryptedJournal() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val original = "Canonical note before interrupted save.\n".toByteArray()
+        val replacement = "A replacement that was interrupted after a partial write.".toByteArray()
+        val file = File.createTempFile("vault-process-recovery-", ".md", context.cacheDir)
+        file.writeBytes(replacement.copyOfRange(0, 5))
+        val tree = "content://$AUTHORITY/tree/root"
+        val journal = AndroidVaultWriteRecoveryJournal(context)
+        journal.clear(tree, DOCUMENT_ID)
+        journal.write(
+            tree,
+            DOCUMENT_ID,
+            VaultWriteRecoveryRecord(
+                expectedRevision = VaultContentRevision.from(original),
+                replacementRevision = VaultContentRevision.from(replacement),
+                originalBytes = original,
+                replacementBytes = replacement
+            )
+        )
+        val provider = PartialWriteProvider(file, failAttempts = emptySet())
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE).edit()
+            .putString("selected_vault_tree_uri", tree).commit()
+        val repository = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
+
+        val restored = repository.readMarkdown(vaultFile(original.size))
+        assertArrayEquals(original, file.readBytes())
+        assertEquals(String(original), restored.content)
+        assertTrue(journal.read(tree, DOCUMENT_ID) == null)
+        file.delete()
+    }
+
     private class PartialWriteProvider(
         private val file: File,
         private val failAttempts: Set<Int>
