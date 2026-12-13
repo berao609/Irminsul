@@ -89,7 +89,7 @@ class HybridGraphRetrievalServiceTest {
             provenance = "LOCAL_TEST"
         )
         val service = HybridGraphRetrievalService(
-            lexical = RetrievalService { query ->
+            lexical = lexicalService { query ->
                 RetrievalResponse(
                     query = query.text,
                     generatedAt = Instant.EPOCH,
