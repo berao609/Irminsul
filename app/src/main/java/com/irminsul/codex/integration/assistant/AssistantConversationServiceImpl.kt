@@ -19,6 +19,10 @@ import com.irminsul.codex.domain.assistant.AssistantCapabilityOrigin
 import com.irminsul.codex.domain.assistant.AssistantCapabilityPermission
 import com.irminsul.codex.domain.assistant.AssistantCapabilityRegistry
 import com.irminsul.codex.domain.assistant.AssistantCapabilityTool
+import com.irminsul.codex.domain.assistant.AssistantMcpCapabilityFactory
+import com.irminsul.codex.domain.assistant.AssistantMcpConnectionResult
+import com.irminsul.codex.domain.assistant.AssistantMcpServerRepository
+import com.irminsul.codex.domain.assistant.AssistantMcpServerTransport
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.AssistantConversationService
@@ -93,7 +97,9 @@ class AssistantConversationServiceImpl(
     private val projectRepository: com.irminsul.codex.domain.project.ProjectRepository? = null,
     private val vaultRepository: com.irminsul.codex.domain.vault.VaultRepository? = null,
     private val enableSharedCapabilityTools: Boolean = false,
-    private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null
+    private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
+    private val mcpServerRepository: AssistantMcpServerRepository? = null,
+    private val mcpServerTransport: AssistantMcpServerTransport? = null
 ) : AssistantConversationService {
 
     override suspend fun send(
@@ -383,6 +389,114 @@ class AssistantConversationServiceImpl(
         }
     }
 
+    /**
+     * Loads only explicitly granted MCP servers for this turn. The manifest and tool
+     * metadata are rebuilt from the live server response; execution rechecks the grant.
+     */
+    private suspend fun buildMcpRegistrations(): List<AssistantToolRegistration> {
+        val repository = mcpServerRepository ?: return emptyList()
+        val transport = mcpServerTransport ?: return emptyList()
+        val grants = try {
+            capabilityGrantRepository?.loadAll().orEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val configurations = try {
+            repository.list()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        val registrations = mutableListOf<AssistantToolRegistration>()
+        val required = setOf(
+            AssistantCapabilityPermission.NETWORK_ACCESS,
+            AssistantCapabilityPermission.EXTERNAL_SIDE_EFFECT
+        )
+        for (configuration in configurations) {
+            if (!configuration.enabled) continue
+            val capabilityId = "mcp.${configuration.serverId}"
+            val version = MCP_CAPABILITY_VERSION
+            if (grants.none {
+                it.capabilityId == capabilityId && it.manifestVersion == version &&
+                    it.permissions.containsAll(required)
+            }) continue
+            try {
+                if (transport.connect(configuration) !is AssistantMcpConnectionResult.Connected) continue
+                val remoteTools = transport.listTools(configuration.serverId)
+                if (remoteTools.isEmpty()) continue
+                val manifest = AssistantMcpCapabilityFactory.create(
+                    serverId = configuration.serverId,
+                    displayName = configuration.displayName,
+                    version = version,
+                    remoteTools = remoteTools,
+                    invoker = com.irminsul.codex.domain.assistant.AssistantMcpToolInvoker(
+                        transport::callTool
+                    )
+                )
+                val enabledIds = AssistantCapabilityRegistry(listOf(manifest), grants)
+                    .tools().definitions().mapTo(mutableSetOf()) { it.id }
+                registrations += manifest.tools
+                    .filter { it.registration.definition.id in enabledIds }
+                    .map { tool ->
+                        guardMcpCapabilityRegistration(
+                            tool.registration,
+                            capabilityId,
+                            version,
+                            tool.requiredPermissions
+                        )
+                    }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                runCatching { transport.disconnect(configuration.serverId) }
+            }
+        }
+        return registrations
+    }
+
+    private fun guardMcpCapabilityRegistration(
+        registration: AssistantToolRegistration,
+        capabilityId: String,
+        manifestVersion: String,
+        requiredPermissions: Set<AssistantCapabilityPermission>
+    ): AssistantToolRegistration {
+        val delegate = registration.handler as? AssistantAsyncToolHandler
+            ?: throw IllegalStateException("MCP tools must use the guarded asynchronous handler.")
+        return registration.copy(handler = object : AssistantAsyncToolHandler {
+            override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                delegate.validateCurrentState(arguments)
+
+            override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
+                delegate.confirmationSummary(arguments)
+
+            override suspend fun validateCurrentStateAsync(arguments: StructuredData.ObjectValue) =
+                delegate.validateCurrentStateAsync(arguments)
+
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                val stillGranted = try {
+                    capabilityGrantRepository?.loadAll()?.any {
+                        it.capabilityId == capabilityId &&
+                            it.manifestVersion == manifestVersion &&
+                            it.permissions.containsAll(requiredPermissions)
+                    } == true
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    false
+                }
+                if (!stillGranted) {
+                    return AssistantToolExecutionOutcome.Failure(
+                        "The MCP capability permission is no longer active. Re-enable it before retrying."
+                    )
+                }
+                return delegate.executeAsync(arguments)
+            }
+        })
+    }
+
     private fun guardCapabilityRegistration(
         registration: AssistantToolRegistration,
         requiredPermissions: Set<AssistantCapabilityPermission>
@@ -438,7 +552,9 @@ class AssistantConversationServiceImpl(
             preview: AssistantToolDispatchResult
         ) -> AssistantToolConfirmation
     ): AssistantConversationResult {
+        val mcpRegistrations = buildMcpRegistrations()
         val registrations = buildList {
+            addAll(mcpRegistrations)
             if (enableSharedCapabilityTools) {
                 val moduleRegistrations = IrminsulCapabilityToolRegistry(
                     memoryRepository = memoryRepository,

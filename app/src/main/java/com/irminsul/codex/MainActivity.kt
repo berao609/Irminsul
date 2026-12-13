@@ -91,7 +91,9 @@ class MainActivity : ComponentActivity() {
                                 projectRepository = container.projectRepository,
                                 vaultRepository = container.vaultRepository,
                                 enableSharedCapabilityTools = true,
-                                capabilityGrantRepository = container.assistantCapabilityGrantRepository
+                                capabilityGrantRepository = container.assistantCapabilityGrantRepository,
+                                mcpServerRepository = container.assistantMcpServerRepository,
+                                mcpServerTransport = container.assistantMcpServerTransport
                             )
                         }
                     }
