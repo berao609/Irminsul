@@ -14,10 +14,11 @@ class AndroidEncryptedVectorIndexTest {
     @Test fun encryptedSnapshotSurvivesRecreationAndRespectsSourceAndModelScopes() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val index = AndroidEncryptedVectorIndex(context)
+        val modelId = "embed-v1-${System.nanoTime()}"
         val evidence = evidence()
-        val record = VectorIndexRecord(evidence, "revision-1", EmbeddingVector("embed-v1", listOf(1f, 0f)))
+        val record = VectorIndexRecord(evidence, "revision-1", EmbeddingVector(modelId, listOf(1f, 0f)))
         kotlinx.coroutines.runBlocking {
-            index.replaceSourceSnapshot(RetrievalSource.MEMORY, "embed-v1", listOf(record))
+            index.replaceSourceSnapshot(RetrievalSource.MEMORY, modelId, listOf(record))
         }
         val files = context.noBackupFilesDir.resolve("semantic-vector-index").listFiles().orEmpty()
         assertEquals(1, files.size)
@@ -26,14 +27,14 @@ class AndroidEncryptedVectorIndexTest {
         val reopened = AndroidEncryptedVectorIndex(context)
         val result = kotlinx.coroutines.runBlocking {
             reopened.search(VectorSearchRequest(
-                EmbeddingVector("embed-v1", listOf(1f, 0f)), "embed-v1",
+                EmbeddingVector(modelId, listOf(1f, 0f)), modelId,
                 setOf(RetrievalSource.MEMORY), 10
             ))
         }
         assertEquals(listOf(evidence.id), result.map { it.id })
         val denied = kotlinx.coroutines.runBlocking {
             reopened.search(VectorSearchRequest(
-                EmbeddingVector("embed-v1", listOf(1f, 0f)), "embed-v1",
+                EmbeddingVector(modelId, listOf(1f, 0f)), modelId,
                 setOf(RetrievalSource.DOCUMENTS), 10
             ))
         }
@@ -49,12 +50,13 @@ class AndroidEncryptedVectorIndexTest {
 
     @Test fun emptyReplacementAndRemovalDeleteOnlyTheSelectedSnapshot() {
         val index = AndroidEncryptedVectorIndex(ApplicationProvider.getApplicationContext())
+        val modelId = "model-a-${System.nanoTime()}"
         kotlinx.coroutines.runBlocking {
-            index.replaceSourceSnapshot(RetrievalSource.MEMORY, "model-a",
-                listOf(VectorIndexRecord(evidence(), "rev", EmbeddingVector("model-a", listOf(1f, 0f)))))
-            index.replaceSourceSnapshot(RetrievalSource.DOCUMENTS, "model-a",
-                listOf(VectorIndexRecord(evidence().copy(id="doc-1", source=RetrievalSource.DOCUMENTS), "rev", EmbeddingVector("model-a", listOf(1f, 0f)))))
-            index.removeSource(RetrievalSource.MEMORY, "model-a")
+            index.replaceSourceSnapshot(RetrievalSource.MEMORY, modelId,
+                listOf(VectorIndexRecord(evidence(), "rev", EmbeddingVector(modelId, listOf(1f, 0f)))))
+            index.replaceSourceSnapshot(RetrievalSource.DOCUMENTS, modelId,
+                listOf(VectorIndexRecord(evidence().copy(id="doc-1", source=RetrievalSource.DOCUMENTS), "rev", EmbeddingVector(modelId, listOf(1f, 0f)))))
+            index.removeSource(RetrievalSource.MEMORY, modelId)
             assertEquals(1, ApplicationProvider.getApplicationContext<Context>()
                 .noBackupFilesDir.resolve("semantic-vector-index").listFiles().orEmpty().size)
         }
