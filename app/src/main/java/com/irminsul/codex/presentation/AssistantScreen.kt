@@ -244,6 +244,11 @@ fun AssistantScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(server.displayName, style = MaterialTheme.typography.bodyMedium)
                     Text(
+                        state.mcpConnectionStates[server.serverId] ?: if (server.serverId in state.mcpEnabledServerIds) "Enabled · not connected" else "Disabled",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
                         server.endpoint,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -255,6 +260,18 @@ fun AssistantScreen(
                     onClick = { viewModel.removeMcpServer(server.serverId) },
                     enabled = !state.isUpdatingMcpServers
                 ) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            }
+            if (server.serverId in state.mcpEnabledServerIds) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = { viewModel.testMcpConnection(server.serverId) },
+                        enabled = !state.isUpdatingMcpServers
+                    ) { Text("Test / reconnect") }
+                    TextButton(
+                        onClick = { viewModel.disconnectMcpServer(server.serverId) },
+                        enabled = !state.isUpdatingMcpServers
+                    ) { Text("Disconnect") }
+                }
             }
             OutlinedTextField(
                 value = bearerTokenDraft,
