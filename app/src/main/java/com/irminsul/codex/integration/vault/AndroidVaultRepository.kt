@@ -189,6 +189,7 @@ class AndroidVaultRepository(
         indexCache.clear(tree.toString())
         requireSafeDocumentId(file.documentId)
         val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+        recoverInterruptedWrite(tree.toString(), file.documentId, documentUri)
         val metadata = queryMetadata(documentUri)
             ?: throw VaultStorageException("This note is no longer available in the selected vault.")
         if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be edited.")
@@ -279,14 +280,31 @@ class AndroidVaultRepository(
             if (actualName != null && !actualName.equals(safeName, ignoreCase = true)) {
                 throw VaultStorageException("The storage provider changed the requested filename. No content was written.")
             }
+            val id = DocumentsContract.getDocumentId(created)
+            writeRecoveryJournal.write(
+                tree.toString(),
+                id,
+                VaultWriteRecoveryRecord(
+                    expectedRevision = VaultContentRevision.from(byteArrayOf()),
+                    replacementRevision = VaultContentRevision.from(bytes),
+                    originalBytes = byteArrayOf(),
+                    replacementBytes = bytes
+                )
+            )
             resolver.openOutputStream(created, "w")?.use { output ->
                 output.write(bytes)
                 output.flush()
             } ?: throw VaultStorageException("The storage provider did not open the new note for writing.")
+            if (VaultContentRevision.from(readDocumentBytes(created)) != VaultContentRevision.from(bytes)) {
+                throw VaultStorageException("The provider could not verify the new note content.")
+            }
+            writeRecoveryJournal.clear(tree.toString(), id)
         } catch (error: Exception) {
-            runCatching { DocumentsContract.deleteDocument(resolver, created) }
+            val id = runCatching { DocumentsContract.getDocumentId(created) }.getOrNull()
+            val deleted = runCatching { DocumentsContract.deleteDocument(resolver, created) }.getOrDefault(false)
+            if (deleted && id != null) runCatching { writeRecoveryJournal.clear(tree.toString(), id) }
             if (error is VaultStorageException) throw error
-            throw VaultStorageException("The new note could not be written. The incomplete file was removed where supported.")
+            throw VaultStorageException("The new note could not be written or verified. The incomplete file was removed where supported.")
         }
         val id = DocumentsContract.getDocumentId(created)
         val relativePath = if (parentPath.isEmpty()) safeName else "$parentPath/$safeName"
@@ -484,7 +502,10 @@ class AndroidVaultRepository(
             val modifiedIndex = cursor.getColumnIndex(Document.COLUMN_LAST_MODIFIED)
             val flagsIndex = cursor.getColumnIndex(Document.COLUMN_FLAGS)
             buildList {
-                while (cursor.moveToNext() && size < MAX_FILES) {
+                while (cursor.moveToNext()) {
+                    if (size >= MAX_FILES) {
+                        throw VaultStorageException("A folder exceeds the safe per-directory listing limit. No partial listing was accepted.")
+                    }
                     if (idIndex < 0 || nameIndex < 0 || mimeIndex < 0) continue
                     val id = cursor.getString(idIndex) ?: continue
                     val name = cursor.getString(nameIndex)?.takeIf { it.isNotBlank() } ?: continue

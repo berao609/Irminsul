@@ -211,6 +211,12 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                     // SAF metadata is not a reliable content revision. Read exact bytes and
                     // compare SHA-256 before reusing a cached graph.
                     val snapshot = readGraphSourceSnapshot(liveListing.files)
+                    val verifiedListing = repository.listSnapshot()
+                    if (verifiedListing != liveListing) {
+                        throw VaultIndexReadException(
+                            "The vault changed while Irminsul was indexing it. The previous graph was kept; refresh again."
+                        )
+                    }
                     val reuseGraph = !forceRebuild && cached != null &&
                         cached.vaultTreeUri == vault.treeUri &&
                         VaultIndexReconciliation.isCurrent(cached, liveListing, snapshot.contentRevisions)
