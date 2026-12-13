@@ -7,6 +7,9 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.TimeUnit
 import org.junit.Test
 
 class OkHttpAssistantMcpServerTransportTest {
@@ -51,6 +54,45 @@ class OkHttpAssistantMcpServerTransportTest {
             assertEquals("session-test", server.takeRequest().getHeader("Mcp-Session-Id"))
             assertEquals("session-test", server.takeRequest().getHeader("Mcp-Session-Id"))
             kotlinx.coroutines.runBlocking { transport.disconnect("research") }
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun disconnectCancelsAnInFlightRemoteToolRequest() = kotlinx.coroutines.runBlocking {
+        val server = MockWebServer()
+        server.enqueue(json("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}""")
+            .addHeader("Mcp-Session-Id", "session-cancel"))
+        server.enqueue(MockResponse().setResponseCode(202))
+        server.enqueue(json("""{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"late"}]}}""")
+            .setBodyDelay(5, TimeUnit.SECONDS))
+        server.start()
+        try {
+            val transport = OkHttpAssistantMcpServerTransport()
+            val configuration = AssistantMcpServerConfiguration.create(
+                serverId = "cancel",
+                displayName = "Cancellation test",
+                endpoint = server.url("/mcp").toString(),
+                enabled = true
+            )
+            assertTrue(transport.connect(configuration) is AssistantMcpConnectionResult.Connected)
+            // Drain initialization and notifications before observing the tool call.
+            server.takeRequest(2, TimeUnit.SECONDS)
+            server.takeRequest(2, TimeUnit.SECONDS)
+            val pending = async {
+                runCatching {
+                    transport.callTool(
+                        "cancel",
+                        "slow",
+                        StructuredData.ObjectValue(emptyMap())
+                    )
+                }
+            }
+            assertTrue(server.takeRequest(2, TimeUnit.SECONDS) != null)
+            transport.disconnect("cancel")
+            val outcome = withTimeout(2_000) { pending.await() }
+            assertTrue("Disconnect must cancel the active HTTP request.", outcome.isFailure)
         } finally {
             server.shutdown()
         }
