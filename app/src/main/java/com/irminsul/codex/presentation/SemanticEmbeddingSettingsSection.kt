@@ -23,12 +23,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.irminsul.codex.integration.retrieval.AndroidEmbeddingSettingsStore
+import com.irminsul.codex.domain.retrieval.EmbeddingSettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-fun SemanticEmbeddingSettingsSection(store: AndroidEmbeddingSettingsStore) {
+fun SemanticEmbeddingSettingsSection(store: EmbeddingSettingsRepository) {
     val scope = rememberCoroutineScope()
     var endpoint by remember { mutableStateOf("https://api.openai.com/v1") }
     var modelId by remember { mutableStateOf("text-embedding-3-small") }
