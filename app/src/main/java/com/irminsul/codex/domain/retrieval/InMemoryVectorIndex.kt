@@ -46,6 +46,11 @@ class InMemoryVectorIndex(
         }
     }
 
+    override suspend fun readSourceSnapshot(source: RetrievalSource, modelId: String): List<VectorIndexRecord> =
+        synchronized(lock) {
+            records.values.filter { it.evidence.source == source && it.embedding.modelId == modelId }
+        }
+
     override suspend fun search(request: VectorSearchRequest): List<RetrievalEvidence> =
         searchRecords(request).map { it.evidence }
 
