@@ -1027,7 +1027,8 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 **Remaining acceptance:**
 - Integrate capability registry construction and revocation into application lifecycle so stale grants cannot remain active.
-- Add MCP adapter contracts and enforce untrusted metadata/result handling, payload limits, timeouts, and permission mapping.
+- Add an MCP adapter boundary that validates a bounded JSON Schema subset, namespaces remote tool IDs, applies fixed network/external-action scopes, and requires consequential per-call confirmation.
+- Bound remote tool count, parameter count, description size, argument strings, result blocks, result size, and call duration. Label returned content as untrusted.
 - Verify per-call exact approval remains mandatory for consequential MCP operations.
 - Add tests for grant revocation, manifest replacement, duplicate remote tool names, malformed schemas/results, and adapter failures.
 - Pass lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL on the exact PR head.
