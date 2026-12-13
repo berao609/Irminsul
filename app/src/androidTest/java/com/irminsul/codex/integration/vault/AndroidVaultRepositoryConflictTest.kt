@@ -3,6 +3,7 @@ package com.irminsul.codex.integration.vault
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
@@ -36,6 +37,7 @@ class AndroidVaultRepositoryConflictTest {
             writeBytes(original)
         }
         val provider = RevisionChangingProvider(backingFile, external)
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
         val resolver = MockContentResolver(context).apply {
             addProvider(AUTHORITY, provider)
         }
