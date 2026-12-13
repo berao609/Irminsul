@@ -65,6 +65,7 @@ fun AssistantScreen(
     val providerReady = providerState?.isReadyForChat ?: true
     val listState = rememberLazyListState()
     var conversationPendingDeletion by remember { mutableStateOf<StoredAssistantConversation?>(null) }
+    var showContextSettings by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.messages.size, state.streamingText) {
         if (state.messages.isNotEmpty()) {
@@ -79,7 +80,6 @@ fun AssistantScreen(
             .padding(horizontal = IrminsulSpacing.md, vertical = IrminsulSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
     ) {
-        Text("Assistant", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         if (providerState != null) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -167,13 +167,90 @@ fun AssistantScreen(
             }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 180.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    if (providerReady) "Connected" else "Provider setup required",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (providerReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (providerState != null) {
+                    Text(
+                        "${providerDescriptor?.displayName ?: "Selected provider"} · ${providerState?.model}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            TextButton(onClick = onOpenProviderSettings) { Text("Settings") }
+            TextButton(onClick = { showContextSettings = true }) { Text("Context") }
+        }
+        if (state.isHistoryEnabled) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Chats", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                TextButton(
+                    onClick = viewModel::startNewConversation,
+                    enabled = !state.isSending && !state.isLoadingHistory
+                ) { Text("New chat") }
+            }
+            if (state.conversations.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(state.conversations, key = { it.id }) { conversation ->
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (conversation.id == state.conversationId) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else MaterialTheme.colorScheme.surfaceContainer
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 8.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(
+                                    onClick = { viewModel.openConversation(conversation.id) },
+                                    modifier = Modifier.widthIn(max = 180.dp),
+                                    enabled = !state.isSending && !state.isLoadingHistory
+                                ) {
+                                    Text(conversation.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                TextButton(
+                                    onClick = { conversationPendingDeletion = conversation },
+                                    enabled = !state.isSending && !state.isLoadingHistory
+                                ) { Text("×", color = MaterialTheme.colorScheme.error) }
+                            }
+                        }
+                    }
+                }
+            } else if (state.isLoadingHistory) {
+                Text("Loading chats…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (showContextSettings) {
+            AlertDialog(
+                onDismissRequest = { showContextSettings = false },
+                title = { Text("Turn context") },
+                text = {
+                    Column(
+                        modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "Choose what Irminsul may retrieve and share with your selected provider for this turn. All options are off by default.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -328,30 +405,27 @@ fun AssistantScreen(
                 )
             }
         }
-
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showContextSettings = false }) { Text("Done") }
+                }
+            )
         }
 
         if (state.messages.isEmpty()) {
-            Card(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(20.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(20.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("Start a conversation", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (state.isHistoryEnabled) {
-                            "Conversations are encrypted and saved on this device. You can delete them at any time."
-                        } else {
-                            "Your messages stay in this screen's memory for now. Conversation history is not yet saved."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text("What can I help you with?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (state.isHistoryEnabled) "Your conversations are encrypted and stored on this device."
+                    else "Conversation history is not enabled. This chat stays in memory while the screen is open.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         } else {
             LazyColumn(
