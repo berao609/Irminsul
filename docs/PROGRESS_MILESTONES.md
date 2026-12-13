@@ -1029,3 +1029,8 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Not yet delivered:** a production embedding adapter, encrypted durable vector storage, application wiring, automated source-change indexing, or full semantic retrieval evaluation. The process-local index is not production persistence. Do not describe this milestone as live semantic search.
 
 **Acceptance still required:** run Android lint, unit and instrumentation tests, APK packaging/signature verification, and CodeQL on the exact PR head. Then implement and verify the production embedding and encrypted-index path before treating Hybrid Graph RAG as complete.
+ 
+
+## Hybrid Graph RAG production storage and embedding adapter
+
+The production foundation now includes an encrypted Android Keystore-backed vector snapshot store, atomic per-source/model replacement, source/model isolation, and an OpenAI-compatible embedding adapter that requires explicit caller-supplied configuration. It does not reuse chat-provider consent as consent to send source text for embeddings. The app container exposes the encrypted index. Full automatic source-change indexing and user-facing embedding consent/configuration remain required before semantic retrieval is enabled by default.
