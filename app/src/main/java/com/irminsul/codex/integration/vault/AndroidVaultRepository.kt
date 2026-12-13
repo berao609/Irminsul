@@ -379,9 +379,16 @@ class AndroidVaultRepository(
         attachments: MutableList<VaultAttachment>,
         visitedDocuments: IntArray
     ) {
-        if (depth > MAX_DEPTH || visitedDocuments[0] >= MAX_VISITED_DOCUMENTS) return
+        if (depth > MAX_DEPTH) {
+            throw VaultStorageException("The vault contains folders deeper than the supported scan limit.")
+        }
+        if (visitedDocuments[0] >= MAX_VISITED_DOCUMENTS) {
+            throw VaultStorageException("The vault exceeds the safe document scan limit. No partial listing was accepted.")
+        }
         queryChildren(tree, parentId).forEach { child ->
-            if (visitedDocuments[0] >= MAX_VISITED_DOCUMENTS) return
+            if (visitedDocuments[0] >= MAX_VISITED_DOCUMENTS) {
+                throw VaultStorageException("The vault exceeds the safe document scan limit. No partial listing was accepted.")
+            }
             visitedDocuments[0]++
             val path = if (parentPath.isEmpty()) child.name else "$parentPath/${child.name}"
             if (child.directory) {
@@ -414,7 +421,9 @@ class AndroidVaultRepository(
             Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
             Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED, Document.COLUMN_FLAGS
         )
-        return resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+        val cursor = resolver.query(childrenUri, projection, null, null, null)
+            ?: throw VaultStorageException("The storage provider did not return a directory listing.")
+        return cursor.use { cursor ->
             val idIndex = cursor.getColumnIndex(Document.COLUMN_DOCUMENT_ID)
             val nameIndex = cursor.getColumnIndex(Document.COLUMN_DISPLAY_NAME)
             val mimeIndex = cursor.getColumnIndex(Document.COLUMN_MIME_TYPE)
@@ -447,7 +456,9 @@ class AndroidVaultRepository(
             Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
             Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED, Document.COLUMN_FLAGS
         )
-        return resolver.query(uri, projection, null, null, null)?.use { cursor ->
+        val cursor = resolver.query(uri, projection, null, null, null)
+            ?: throw VaultStorageException("The storage provider could not verify document metadata.")
+        return cursor.use { cursor ->
             if (!cursor.moveToFirst()) return@use null
             val id = cursor.getString(cursor.getColumnIndexOrThrow(Document.COLUMN_DOCUMENT_ID))
             val name = cursor.getString(cursor.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME))

@@ -18,6 +18,8 @@ import com.irminsul.codex.domain.vault.VaultLinkResolver
 import com.irminsul.codex.domain.vault.VaultMarkdownDocument
 import com.irminsul.codex.domain.vault.VaultMarkdownParser
 import com.irminsul.codex.domain.vault.VaultRepository
+import com.irminsul.codex.domain.vault.VaultNote
+import com.irminsul.codex.domain.vault.VaultIndexReconciliation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +37,9 @@ import kotlinx.coroutines.Job
 
 enum class VaultProviderStatus { NOT_CONNECTED, CHECKING, AVAILABLE, ACCESS_REQUIRED, UNAVAILABLE }
 enum class VaultIndexFreshness { NONE, STALE, CURRENT }
+
+private class VaultIndexReadException(message: String, cause: Throwable? = null) :
+    IllegalStateException(message, cause)
 
 data class VaultUiState(
     val vault: VaultLocation? = null,
@@ -186,8 +191,6 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                     return@launch
                 }
 
-                val reuseGraph = !forceRebuild && cached != null &&
-                    cached.vaultTreeUri == vault.treeUri && cacheMatches(cached.listing, liveListing)
                 _uiState.update {
                     it.copy(
                         vault = vault,
@@ -197,16 +200,21 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                         isLoading = false,
                         isRefreshing = false,
                         providerStatus = VaultProviderStatus.AVAILABLE,
-                        isBuildingGraph = !reuseGraph,
-                        indexFreshness = if (reuseGraph) VaultIndexFreshness.CURRENT else
-                            if (cached != null) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
+                        isBuildingGraph = true,
+                        indexFreshness = if (cached != null) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
                         graph = cached?.graph ?: it.graph,
                         error = null
                     )
                 }
 
                 try {
-                    val graph = if (reuseGraph) cached!!.graph else buildGraphFor(liveListing.files)
+                    // SAF metadata is not a reliable content revision. Read exact bytes and
+                    // compare SHA-256 before reusing a cached graph.
+                    val snapshot = readGraphSourceSnapshot(liveListing.files)
+                    val reuseGraph = !forceRebuild && cached != null &&
+                        cached.vaultTreeUri == vault.treeUri &&
+                        VaultIndexReconciliation.isCurrent(cached, liveListing, snapshot.contentRevisions)
+                    val graph = if (reuseGraph) cached!!.graph else buildGraphFor(liveListing.files, snapshot)
                     _uiState.update {
                         it.copy(graph = graph, isBuildingGraph = false,
                             indexFreshness = VaultIndexFreshness.CURRENT, graphError = null)
@@ -214,12 +222,16 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                     val cacheWriteStarted = SystemClock.elapsedRealtime()
                     try {
                         repository.writeCachedIndex(
-                            VaultCachedIndex(vault.treeUri, liveListing, graph, System.currentTimeMillis())
+                            VaultCachedIndex(
+                                vault.treeUri, liveListing, graph, System.currentTimeMillis(),
+                                snapshot.contentRevisions
+                            )
                         )
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        // The live graph remains usable; the disposable cache can be rebuilt later.
+                        // Keep the previous durable cache. A cache write failure never invalidates
+                        // the live graph and the next refresh will verify source bytes again.
                     }
                     logPerformance("cache-write", cacheWriteStarted)
                 } catch (cancelled: CancellationException) {
@@ -249,26 +261,13 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         }
     }
 
-    private fun cacheMatches(cached: VaultListing, live: VaultListing): Boolean {
-        if (cached.files.size != live.files.size ||
-            cached.folders.toSet() != live.folders.toSet() ||
-            cached.attachments.toSet() != live.attachments.toSet()
-        ) return false
+    private data class GraphSourceSnapshot(
+        val notes: Map<String, VaultNote>,
+        val contentRevisions: Map<String, String>,
+        val skippedNoteCount: Int
+    )
 
-        val previous = cached.files.associateBy { it.documentId }
-        return live.files.all { file ->
-            val old = previous[file.documentId] ?: return@all false
-            // Providers that omit metadata cannot safely validate a cached graph.
-            file.sizeBytes != null && file.lastModifiedMillis != null && file.lastModifiedMillis > 0L &&
-                old.sizeBytes == file.sizeBytes &&
-                old.lastModifiedMillis == file.lastModifiedMillis &&
-                old.relativePath == file.relativePath &&
-                old.displayName == file.displayName &&
-                old.isWritable == file.isWritable
-        }
-    }
-
-    private suspend fun buildGraphFor(files: List<VaultFile>): VaultGraphIndex {
+    private suspend fun readGraphSourceSnapshot(files: List<VaultFile>): GraphSourceSnapshot {
         val started = SystemClock.elapsedRealtime()
         val candidates = files.take(MAX_GRAPH_NOTES)
         var estimatedBytes = 0L
@@ -290,23 +289,70 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
             eligible.map { file ->
                 async(Dispatchers.IO) {
                     readLimit.withPermit {
-                        try {
-                            file.documentId to repository.readMarkdown(file, MAX_GRAPH_NOTE_BYTES)
+                        val note = try {
+                            repository.readMarkdown(file, MAX_GRAPH_NOTE_BYTES)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
-                        } catch (_: Exception) {
-                            null
+                        } catch (error: Exception) {
+                            throw VaultIndexReadException(
+                                "Could not verify '${file.relativePath}'. The previous graph was kept; retry after the provider is available.",
+                                error
+                            )
+                        }
+                        if (note.revision.isBlank()) {
+                            throw VaultIndexReadException(
+                                "The provider returned no content revision for '${file.relativePath}'."
+                            )
+                        }
+                        file.documentId to note
+                    }
+                }
+            }.awaitAll()
+        }.toMap()
+
+        // Re-read each eligible document after the scan. SAF has no transaction spanning
+        // a folder, so this detects edits made while the snapshot was being collected.
+        val verified = coroutineScope {
+            eligible.map { file ->
+                async(Dispatchers.IO) {
+                    readLimit.withPermit {
+                        val current = try {
+                            repository.readMarkdown(file, MAX_GRAPH_NOTE_BYTES)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            throw VaultIndexReadException(
+                                "Could not verify that '${file.relativePath}' stayed unchanged during indexing.",
+                                error
+                            )
+                        }
+                        if (notes[file.documentId]?.revision != current.revision) {
+                            throw VaultIndexReadException(
+                                "'${file.relativePath}' changed while Irminsul was indexing it. Refresh again."
+                            )
                         }
                     }
                 }
             }.awaitAll()
         }
-        val readFinished = SystemClock.elapsedRealtime()
-        logPerformance("graph-note-reads count=${notes.count { it != null }}", started)
+        logPerformance("graph-note-reads count=${notes.size} verified=${verified.size}", started)
+        return GraphSourceSnapshot(
+            notes = notes,
+            contentRevisions = notes.mapValues { it.value.revision },
+            skippedNoteCount = skipped
+        )
+    }
+
+    private suspend fun buildGraphFor(
+        files: List<VaultFile>,
+        snapshot: GraphSourceSnapshot
+    ): VaultGraphIndex {
+        val started = SystemClock.elapsedRealtime()
         val graph = withContext(Dispatchers.Default) {
             val documents = linkedMapOf<String, VaultMarkdownDocument>()
             var actualBytes = 0L
-            notes.filterNotNull().forEach { (documentId, note) ->
+            var skipped = snapshot.skippedNoteCount
+            snapshot.notes.forEach { (documentId, note) ->
                 val size = note.content.toByteArray(Charsets.UTF_8).size.toLong()
                 if (size <= MAX_GRAPH_NOTE_BYTES && actualBytes + size <= MAX_GRAPH_BYTES) {
                     documents[documentId] = VaultMarkdownParser.parse(note.content, note.file.displayName)
@@ -319,7 +365,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 it.copy(skippedNoteCount = skipped)
             }
         }
-        logPerformance("graph-parse-resolve nodes=${graph.nodes.size} links=${graph.edges.size}", readFinished)
+        logPerformance("graph-parse-resolve nodes=${graph.nodes.size} links=${graph.edges.size}", started)
         return graph
     }
 

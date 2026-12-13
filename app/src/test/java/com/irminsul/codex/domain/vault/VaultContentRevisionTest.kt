@@ -25,6 +25,18 @@ class VaultContentRevisionTest {
     }
 
     @Test
+    fun sameLengthExternalEditProducesDifferentRevisionEvenWhenMetadataCouldMatch() {
+        val original = "alpha".toByteArray(StandardCharsets.UTF_8)
+        val replacement = "bravo".toByteArray(StandardCharsets.UTF_8)
+
+        assertEquals(original.size, replacement.size)
+        assertNotEquals(
+            VaultContentRevision.from(original),
+            VaultContentRevision.from(replacement)
+        )
+    }
+
+    @Test
     fun revisionIsAFullSha256HexDigest() {
         val revision = VaultContentRevision.from(byteArrayOf())
 
