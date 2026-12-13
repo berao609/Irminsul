@@ -166,6 +166,28 @@ fun AssistantScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = state.coreCapabilitiesEnabled,
+                                onCheckedChange = viewModel::setCoreCapabilitiesEnabled,
+                                enabled = !state.isSending && !state.isUpdatingCapabilities
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Local workspace tools", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "Allow the assistant to read or modify Irminsul memories, projects, knowledge graph, and vault notes. Changes apply to the next tool dispatch.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (state.isUpdatingCapabilities) {
+                            Text("Updating capability permissions…", style = MaterialTheme.typography.bodySmall)
+                        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
