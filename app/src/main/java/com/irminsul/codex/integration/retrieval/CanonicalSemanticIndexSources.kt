@@ -3,7 +3,6 @@ package com.irminsul.codex.integration.retrieval
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageRole
 import com.irminsul.codex.domain.document.DocumentRepository
-import com.irminsul.codex.domain.knowledge.KnowledgeEntity
 import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationship
 import com.irminsul.codex.domain.memory.MemoryRepository
@@ -15,7 +14,6 @@ import com.irminsul.codex.domain.retrieval.RetrievalEvidenceState
 import com.irminsul.codex.domain.retrieval.RetrievalMethod
 import com.irminsul.codex.domain.retrieval.RetrievalSource
 import com.irminsul.codex.domain.retrieval.SemanticIndexDocument
-import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultRepository
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -40,7 +38,7 @@ class MemorySemanticIndexSource(
                 id = "memory:${record.id}",
                 sourceRecordId = record.id,
                 source = source,
-                title = record.category.name.lowercase().replace('_', ' ').replaceFirstChar(Char::uppercase) ,
+                title = record.category.name,
                 text = record.content,
                 revision = revision,
                 capturedAt = record.provenance.capturedAtEpochMillis,
@@ -80,7 +78,13 @@ class KnowledgeGraphSemanticIndexSource(
                 revision = entity.updatedAtEpochMillis.toString(),
                 capturedAt = entity.provenance.capturedAtEpochMillis,
                 updatedAt = entity.updatedAtEpochMillis,
-                state = RetrievalEvidenceState.ACCEPTED,
+                state = when (entity.provenance.sourceType.name) {
+                    "USER_CONFIRMED" -> RetrievalEvidenceState.USER_CONFIRMED
+                    "IMPORTED", "EXTERNAL_REFERENCE" -> RetrievalEvidenceState.IMPORTED
+                    "DETERMINISTIC_RESULT" -> RetrievalEvidenceState.ACCEPTED
+                    "AI_INFERENCE" -> RetrievalEvidenceState.INFERRED
+                    else -> RetrievalEvidenceState.UNKNOWN
+                },
                 provenance = entity.provenance.sourceType.name
             )
         }
@@ -98,11 +102,18 @@ class KnowledgeGraphSemanticIndexSource(
                     revision = relationshipRevision(relationship),
                     capturedAt = relationship.provenance.capturedAtEpochMillis,
                     updatedAt = relationship.recordedAtEpochMillis,
-                    state = when (relationship.status.name) {
-                        "ACTIVE" -> RetrievalEvidenceState.ACCEPTED
-                        "DISPUTED" -> RetrievalEvidenceState.DISPUTED
-                        "SUPERSEDED", "ARCHIVED" -> RetrievalEvidenceState.SUPERSEDED
-                        else -> RetrievalEvidenceState.UNKNOWN
+                    state = when {
+                        relationship.status.name == "DISPUTED" -> RetrievalEvidenceState.DISPUTED
+                        relationship.status.name == "SUPERSEDED" || relationship.status.name == "ARCHIVED" ->
+                            RetrievalEvidenceState.SUPERSEDED
+                        relationship.provenance.sourceType.name == "AI_INFERENCE" ->
+                            RetrievalEvidenceState.INFERRED
+                        relationship.provenance.sourceType.name == "USER_CONFIRMED" ->
+                            RetrievalEvidenceState.USER_CONFIRMED
+                        relationship.provenance.sourceType.name == "IMPORTED" ||
+                            relationship.provenance.sourceType.name == "EXTERNAL_REFERENCE" ->
+                            RetrievalEvidenceState.IMPORTED
+                        else -> RetrievalEvidenceState.ACCEPTED
                     },
                     provenance = relationship.provenance.sourceType.name
                 )
