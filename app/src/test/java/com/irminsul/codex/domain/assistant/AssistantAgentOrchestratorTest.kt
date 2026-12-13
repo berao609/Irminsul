@@ -411,7 +411,16 @@ class AssistantAgentOrchestratorTest {
             )
         )
         val journal = FakeExecutionJournal()
-        val definition = toolDefinition()
+        // Keep the test payload schema-valid: dispatcher validation rejects undeclared fields.
+        val definition = AssistantToolDefinition(
+            id = "test.select",
+            description = "Select a supported item.",
+            parameters = listOf(
+                AssistantToolParameter("a", AssistantToolValueType.NUMBER),
+                AssistantToolParameter("z", AssistantToolValueType.STRING)
+            ),
+            risk = AssistantToolRisk.REVERSIBLE
+        )
         val dispatcher = AssistantToolDispatcher(
             AssistantToolRegistry(
                 listOf(
