@@ -157,6 +157,8 @@ class AssistantCapabilityRegistry(
         statuses.firstOrNull { it.capabilityId == capabilityId }
 
     /** Unknown grants are intentionally ignored; they cannot register tools. */
-    fun registeredCapabilityIds(): Set<String> = manifestsById.keys
-        .filterTo(linkedSetOf()) { grantsById.containsKey(it) }
+    fun registeredCapabilityIds(): Set<String> = statuses
+        .asSequence()
+        .filter { it.availability == AssistantCapabilityAvailability.ENABLED }
+        .mapTo(linkedSetOf()) { it.capabilityId }
 }
