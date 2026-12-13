@@ -202,6 +202,12 @@ class AssistantToolDispatcher(
     private val registry: AssistantToolRegistry,
     private val clock: Clock = Clock.systemUTC()
 ) {
+    /** Capability grants filter the registry before the normal per-call dispatch gate. */
+    constructor(
+        capabilityRegistry: AssistantCapabilityRegistry,
+        clock: Clock = Clock.systemUTC()
+    ) : this(capabilityRegistry.tools(), clock)
+
     /** Exposes only registered tool metadata; handlers remain private to the dispatcher. */
     fun definitions(): List<AssistantToolDefinition> = registry.definitions()
 
