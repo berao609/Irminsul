@@ -78,6 +78,11 @@ data class VectorSearchRequest(
     }
 }
 
+/** Vector indexes that expose canonical source revisions for stale-record rejection. */
+interface RevisionAwareVectorIndex : VectorIndex {
+    suspend fun searchRecords(request: VectorSearchRequest): List<VectorIndexRecord>
+}
+
 interface VectorIndex {
     /**
      * Atomically replaces one source/model snapshot. An empty list clears it.
