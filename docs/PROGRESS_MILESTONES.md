@@ -1034,3 +1034,6 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 ## Hybrid Graph RAG production storage and embedding adapter
 
 The production foundation now includes an encrypted Android Keystore-backed vector snapshot store, atomic per-source/model replacement, source/model isolation, and an OpenAI-compatible embedding adapter that requires explicit caller-supplied configuration. It does not reuse chat-provider consent as consent to send source text for embeddings. The app container exposes the encrypted index. Full automatic source-change indexing and user-facing embedding consent/configuration remain required before semantic retrieval is enabled by default.
+
+
+- Hybrid Graph RAG: encrypted durable vector snapshots, explicit-config OpenAI-compatible embeddings, app-container index exposure, and revision-aware stale-hit rejection added. User-facing embedding consent/configuration and automatic indexing hooks for every canonical source remain to be integrated before enabling semantic retrieval by default.
