@@ -27,6 +27,8 @@ import com.irminsul.codex.domain.assistant.AssistantMcpServerRepository
 import com.irminsul.codex.integration.assistant.SharedPreferencesAssistantMcpServerRepository
 import com.irminsul.codex.integration.assistant.OkHttpAssistantMcpServerTransport
 import com.irminsul.codex.domain.assistant.AssistantMcpServerTransport
+import com.irminsul.codex.domain.assistant.AssistantMcpCredentialStore
+import com.irminsul.codex.integration.assistant.AndroidAssistantMcpCredentialStore
 import com.irminsul.codex.integration.memory.AndroidMemoryArchiveFileStore
 import com.irminsul.codex.integration.memory.EncryptedMemoryArchiveService
 import com.irminsul.codex.integration.memory.MemoryArchiveCodec
@@ -124,8 +126,12 @@ class IrminsulApplication : Application() {
         SharedPreferencesAssistantMcpServerRepository(this)
     }
 
+    val assistantMcpCredentialStore: AssistantMcpCredentialStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        AndroidAssistantMcpCredentialStore(this)
+    }
+
     val assistantMcpServerTransport: AssistantMcpServerTransport by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        OkHttpAssistantMcpServerTransport()
+        OkHttpAssistantMcpServerTransport(credentialResolver = assistantMcpCredentialStore::resolve)
     }
 
     val assistantConversationRepository: AssistantConversationRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
