@@ -1012,3 +1012,23 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Reference:** [Engineering Architecture — Noura source-level comparison and adoption decisions](ENGINEERING_ARCHITECTURE.md#noura-source-level-comparison-and-adoption-decisions).
 
 **Remaining work:** Implement the vault integrity and agent execution batches defined in the architecture. Physical-provider acceptance and a real-provider AI test remain separate verification requirements.
+
+## Milestone 45 — Vault integrity and external-change reconciliation
+
+**Status:** Implementation in progress on the isolated `feat/vault-integrity-reconciliation` branch. Not ready to merge.
+
+**Implemented so far:**
+- Persist SHA-256 revisions for the exact UTF-8 bytes used to build the graph. Cache reuse now requires the live listing and exact content revisions to match.
+- Detect external edits, moves, renames, replacements, and deletions through document identity, path/listing comparison, and source-content revisions. SAF size and modification time are not treated as proof of unchanged content.
+- Re-read eligible notes and re-scan the provider listing after graph collection. If content changes during indexing, keep the prior graph and report a stale result.
+- Reject null provider cursors and scan-limit truncation instead of interpreting an incomplete directory as an empty or complete vault.
+- Add an encrypted Android Keystore-backed write-ahead journal for Markdown create/update operations. On reopen, reconcile the exact original and replacement bytes. Restore only a recognized partial replacement; preserve and report unknown content rather than overwriting it.
+- Add domain tests for same-size external edits, listing changes, interrupted-write classification, and encrypted-journal persistence across repository recreation.
+
+**Remaining acceptance work:**
+- Add provider-fake tests for query failures, permission revocation, stale revision conflicts, partial writes, failed restoration, duplicate names, and process interruption.
+- Verify cache migration/invalidation and recovery behavior on representative SAF providers.
+- Run Android lint, unit/instrumentation tests, Debug APK packaging/signature verification, CodeQL, and exact-head CI.
+- Confirm original Markdown bytes remain unchanged for every failed or conflicted operation.
+
+**Safety:** The selected vault remains canonical. The local cache and recovery journal are encrypted, private, and disposable. Irminsul does not rewrite Markdown syntax, frontmatter, line endings, or source content during indexing.

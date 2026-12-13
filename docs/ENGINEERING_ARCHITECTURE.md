@@ -1330,3 +1330,13 @@ Do not mark a batch complete because its source compiles or its documentation is
 - **Verification:** report Android lint, unit/instrumentation tests, backend tests when affected, APK packaging, CodeQL, CI, and physical-device checks separately.
 
 The preferred architecture remains a Kotlin-led Android application with provider-neutral domain contracts. Noura is a source-level reference, not a replacement architecture or a production dependency.
+
+### Current selective-adoption delivery sequence
+
+The implementation is delivered in three isolated batches. No batch is merged until all three are complete and the combined acceptance gates pass.
+
+1. **Durable agent execution — PR #125.** Encrypted execution journal, guarded run/step transitions, approval checkpoints, idempotency identity, and conservative uncertain-outcome recovery are implemented. Exact-head Build Debug APK run #3318 and CodeQL run #1883 passed. Database migration, process-kill boundary, concurrent-update, and physical-device acceptance remain open.
+2. **Vault integrity and external-change reconciliation — `feat/vault-integrity-reconciliation`.** Implementation is in progress. The current branch adds content-revision snapshots, external-change detection, strict provider-scan failure handling, and encrypted write-ahead recovery for interrupted Markdown writes. Provider-fake acceptance and representative physical SAF-provider checks remain open.
+3. **Capability modularity and interoperability.** Not started. Preserve the app-owned registry and ensure any MCP/connector surface cannot bypass native consent, exact-call approval, validation, and authorization.
+
+PR #126 (Hybrid Graph RAG retrieval foundations) is a separate ongoing workstream and is not part of this three-batch merge gate.
