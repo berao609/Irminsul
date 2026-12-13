@@ -13,6 +13,7 @@ import java.time.Instant
 class AndroidEncryptedVectorIndexTest {
     @Test fun encryptedSnapshotSurvivesRecreationAndRespectsSourceAndModelScopes() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        clearIndex(context)
         val index = AndroidEncryptedVectorIndex(context)
         val modelId = "embed-v1-${System.nanoTime()}"
         val evidence = evidence()
@@ -49,7 +50,9 @@ class AndroidEncryptedVectorIndexTest {
     }
 
     @Test fun emptyReplacementAndRemovalDeleteOnlyTheSelectedSnapshot() {
-        val index = AndroidEncryptedVectorIndex(ApplicationProvider.getApplicationContext())
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        clearIndex(context)
+        val index = AndroidEncryptedVectorIndex(context)
         val modelId = "model-a-${System.nanoTime()}"
         kotlinx.coroutines.runBlocking {
             index.replaceSourceSnapshot(RetrievalSource.MEMORY, modelId,
@@ -60,6 +63,10 @@ class AndroidEncryptedVectorIndexTest {
             assertEquals(1, ApplicationProvider.getApplicationContext<Context>()
                 .noBackupFilesDir.resolve("semantic-vector-index").listFiles().orEmpty().size)
         }
+    }
+
+    private fun clearIndex(context: Context) {
+        context.noBackupFilesDir.resolve("semantic-vector-index").listFiles().orEmpty().forEach { it.delete() }
     }
 
     private fun evidence() = RetrievalEvidence(
