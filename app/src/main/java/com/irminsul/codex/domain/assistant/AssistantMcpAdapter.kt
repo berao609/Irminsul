@@ -101,15 +101,21 @@ object AssistantMcpCapabilityFactory {
         require(schema.fields.keys.all { it in setOf("type", "properties", "required", "additionalProperties") }) {
             "MCP input schema contains unsupported keywords."
         }
-        require((schema.fields["additionalProperties"] as? StructuredData.BooleanValue)?.value != true) {
-            "MCP input schema cannot allow undeclared properties."
+        schema.fields["additionalProperties"]?.let { value ->
+            require((value as? StructuredData.BooleanValue)?.value == false) {
+                "MCP input schema must explicitly disable undeclared properties."
+            }
         }
         val properties = schema.fields["properties"] as? StructuredData.ObjectValue
             ?: throw IllegalArgumentException("MCP input schema must declare properties.")
         require(properties.fields.size <= MAX_PARAMETERS_PER_TOOL) {
             "MCP tool declares too many parameters."
         }
-        val required = (schema.fields["required"] as? StructuredData.ArrayValue)
+        val requiredField = schema.fields["required"]
+        require(requiredField == null || requiredField is StructuredData.ArrayValue) {
+            "MCP required must be an array."
+        }
+        val required = (requiredField as? StructuredData.ArrayValue)
             ?.items
             ?.map {
                 (it as? StructuredData.StringValue)?.value
