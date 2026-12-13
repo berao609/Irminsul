@@ -88,8 +88,8 @@ class AndroidVaultRepositoryNameRaceTest {
 
         override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
             return when (method) {
-                DocumentsContract.METHOD_CREATE_DOCUMENT -> {
-                    val requestedName = extras?.getString(DocumentsContract.EXTRA_DISPLAY_NAME)
+                METHOD_CREATE_DOCUMENT -> {
+                    val requestedName = extras?.getString(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                         ?: throw IllegalArgumentException("Missing display name.")
                     val newId = "new-note"
                     children[newId] = requestedName
@@ -98,17 +98,18 @@ class AndroidVaultRepositoryNameRaceTest {
                     children["race-existing"] = requestedName.uppercase()
                     Bundle().apply {
                         putParcelable(
-                            DocumentsContract.EXTRA_URI,
+                            EXTRA_URI,
                             DocumentsContract.buildDocumentUriUsingTree(treeUri, newId)
                         )
                     }
                 }
-                DocumentsContract.METHOD_DELETE_DOCUMENT -> {
-                    val id = runCatching { DocumentsContract.getDocumentId(Uri.parse(arg)) }.getOrNull()
+                METHOD_DELETE_DOCUMENT -> {
+                    val documentUri = extras?.getParcelable<Uri>(EXTRA_URI)
+                    val id = documentUri?.let { runCatching { DocumentsContract.getDocumentId(it) }.getOrNull() }
                         ?: "new-note"
                     deleteCount++
                     val removed = children.remove(id) != null
-                    Bundle().apply { putBoolean(DocumentsContract.EXTRA_RESULT, removed) }
+                    Bundle().apply { putBoolean(EXTRA_RESULT, removed) }
                 }
                 else -> super.call(method, arg, extras)
             }
@@ -136,6 +137,10 @@ class AndroidVaultRepositoryNameRaceTest {
     }
 
     private companion object {
+        const val METHOD_CREATE_DOCUMENT = "android:createDocument"
+        const val METHOD_DELETE_DOCUMENT = "android:deleteDocument"
+        const val EXTRA_URI = "uri"
+        const val EXTRA_RESULT = "result"
         const val AUTHORITY = "com.irminsul.test.vault-name-race"
         val DOCUMENT_COLUMNS = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
