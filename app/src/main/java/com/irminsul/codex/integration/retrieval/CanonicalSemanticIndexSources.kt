@@ -1,0 +1,339 @@
+package com.irminsul.codex.integration.retrieval
+
+import com.irminsul.codex.domain.assistant.AssistantConversationRepository
+import com.irminsul.codex.domain.assistant.StoredAssistantMessageRole
+import com.irminsul.codex.domain.document.DocumentRepository
+import com.irminsul.codex.domain.knowledge.KnowledgeEntity
+import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
+import com.irminsul.codex.domain.knowledge.KnowledgeRelationship
+import com.irminsul.codex.domain.memory.MemoryRepository
+import com.irminsul.codex.domain.memory.MemoryRecord
+import com.irminsul.codex.domain.memory.MemoryStatus
+import com.irminsul.codex.domain.project.ProjectRepository
+import com.irminsul.codex.domain.retrieval.RetrievalEvidence
+import com.irminsul.codex.domain.retrieval.RetrievalEvidenceState
+import com.irminsul.codex.domain.retrieval.RetrievalMethod
+import com.irminsul.codex.domain.retrieval.RetrievalSource
+import com.irminsul.codex.domain.retrieval.SemanticIndexDocument
+import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultRepository
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.time.Instant
+
+/** Canonical repository boundary used to build and validate derived semantic records. */
+interface CanonicalSemanticIndexSource {
+    val source: RetrievalSource
+    suspend fun snapshot(): List<SemanticIndexDocument>
+    suspend fun currentRevision(sourceRecordId: String): String?
+}
+
+class MemorySemanticIndexSource(
+    private val repository: MemoryRepository
+) : CanonicalSemanticIndexSource {
+    override val source = RetrievalSource.MEMORY
+
+    override suspend fun snapshot(): List<SemanticIndexDocument> =
+        repository.recent(MemoryRepository.MAX_PAGE_SIZE).map { record ->
+            val revision = memoryRevision(record)
+            semanticDocument(
+                id = "memory:${record.id}",
+                sourceRecordId = record.id,
+                source = source,
+                title = record.category.name.lowercase().replace('_', ' ').replaceFirstChar(Char::uppercase) ,
+                text = record.content,
+                revision = revision,
+                capturedAt = record.provenance.capturedAtEpochMillis,
+                updatedAt = record.updatedAtEpochMillis,
+                state = when (record.status) {
+                    MemoryStatus.ACCEPTED -> RetrievalEvidenceState.ACCEPTED
+                    MemoryStatus.DISPUTED -> RetrievalEvidenceState.DISPUTED
+                    MemoryStatus.SUPERSEDED, MemoryStatus.ARCHIVED -> RetrievalEvidenceState.SUPERSEDED
+                    MemoryStatus.CANDIDATE -> RetrievalEvidenceState.UNKNOWN
+                },
+                provenance = record.provenance.sourceType.name
+            )
+        }
+
+    override suspend fun currentRevision(sourceRecordId: String): String? =
+        repository.get(sourceRecordId)?.let(::memoryRevision)
+
+    private fun memoryRevision(record: MemoryRecord) =
+        "${record.updatedAtEpochMillis}:${record.revisions.last().revision}:${record.status.name}"
+}
+
+class KnowledgeGraphSemanticIndexSource(
+    private val repository: KnowledgeGraphRepository
+) : CanonicalSemanticIndexSource {
+    override val source = RetrievalSource.KNOWLEDGE_GRAPH
+
+    override suspend fun snapshot(): List<SemanticIndexDocument> {
+        val entities = repository.recentEntities(KnowledgeGraphRepository.MAX_PAGE_SIZE)
+        val byId = entities.associateBy { it.id }
+        val entityDocuments = entities.map { entity ->
+            semanticDocument(
+                id = "knowledge:entity:${entity.id}",
+                sourceRecordId = "entity:${entity.id}",
+                source = source,
+                title = entity.name,
+                text = listOfNotNull(entity.name, entity.description, entity.type.name).joinToString("\n"),
+                revision = entity.updatedAtEpochMillis.toString(),
+                capturedAt = entity.provenance.capturedAtEpochMillis,
+                updatedAt = entity.updatedAtEpochMillis,
+                state = RetrievalEvidenceState.ACCEPTED,
+                provenance = entity.provenance.sourceType.name
+            )
+        }
+        val relationshipDocuments = repository.recentRelationships(KnowledgeGraphRepository.MAX_PAGE_SIZE)
+            .mapNotNull { relationship ->
+                val from = byId[relationship.fromEntityId] ?: repository.getEntity(relationship.fromEntityId)
+                val to = byId[relationship.toEntityId] ?: repository.getEntity(relationship.toEntityId)
+                if (from == null || to == null) return@mapNotNull null
+                semanticDocument(
+                    id = "knowledge:relationship:${relationship.id}",
+                    sourceRecordId = "relationship:${relationship.id}",
+                    source = source,
+                    title = "${from.name} ${relationship.type.name.lowercase().replace('_', ' ')} ${to.name}",
+                    text = "${from.name}\n${relationship.type.name}\n${to.name}",
+                    revision = relationshipRevision(relationship),
+                    capturedAt = relationship.provenance.capturedAtEpochMillis,
+                    updatedAt = relationship.recordedAtEpochMillis,
+                    state = when (relationship.status.name) {
+                        "ACTIVE" -> RetrievalEvidenceState.ACCEPTED
+                        "DISPUTED" -> RetrievalEvidenceState.DISPUTED
+                        "SUPERSEDED", "ARCHIVED" -> RetrievalEvidenceState.SUPERSEDED
+                        else -> RetrievalEvidenceState.UNKNOWN
+                    },
+                    provenance = relationship.provenance.sourceType.name
+                )
+            }
+        return (entityDocuments + relationshipDocuments).take(MAX_SOURCE_RECORDS)
+    }
+
+    override suspend fun currentRevision(sourceRecordId: String): String? = when {
+        sourceRecordId.startsWith("entity:") ->
+            repository.getEntity(sourceRecordId.removePrefix("entity:"))?.updatedAtEpochMillis?.toString()
+        sourceRecordId.startsWith("relationship:") ->
+            repository.getRelationship(sourceRecordId.removePrefix("relationship:"))?.let(::relationshipRevision)
+        else -> null
+    }
+
+    private fun relationshipRevision(value: KnowledgeRelationship) =
+        "${value.recordedAtEpochMillis}:${value.status.name}:${value.validFromEpochMillis}:${value.validUntilEpochMillis ?: ""}"
+}
+
+class ProjectSemanticIndexSource(
+    private val repository: ProjectRepository
+) : CanonicalSemanticIndexSource {
+    override val source = RetrievalSource.PROJECTS
+
+    override suspend fun snapshot(): List<SemanticIndexDocument> {
+        val documents = mutableListOf<SemanticIndexDocument>()
+        repository.recentProjects(ProjectRepository.MAX_PAGE_SIZE).forEach { project ->
+            documents += semanticDocument(
+                id = "project:${project.id}",
+                sourceRecordId = "project:${project.id}",
+                source = source,
+                title = project.name,
+                text = listOfNotNull(project.name, project.description, project.status.name).joinToString("\n"),
+                revision = project.updatedAtEpochMillis.toString(),
+                capturedAt = project.createdAtEpochMillis,
+                updatedAt = project.updatedAtEpochMillis,
+                state = if (project.status.name == "ARCHIVED") RetrievalEvidenceState.HISTORICAL else RetrievalEvidenceState.ACCEPTED,
+                provenance = "LOCAL_PROJECT"
+            )
+            repository.tasksForProject(project.id, ProjectRepository.MAX_PAGE_SIZE).forEach { task ->
+                documents += semanticDocument(
+                    id = "project-task:${task.id}",
+                    sourceRecordId = "task:${task.id}",
+                    source = source,
+                    title = task.title,
+                    text = listOfNotNull(task.title, task.description, task.status.name, task.priority.name).joinToString("\n"),
+                    revision = task.updatedAtEpochMillis.toString(),
+                    capturedAt = task.createdAtEpochMillis,
+                    updatedAt = task.updatedAtEpochMillis,
+                    state = if (task.status.name == "CANCELLED") RetrievalEvidenceState.HISTORICAL else RetrievalEvidenceState.ACCEPTED,
+                    provenance = "LOCAL_PROJECT_TASK"
+                )
+            }
+        }
+        return documents.take(MAX_SOURCE_RECORDS)
+    }
+
+    override suspend fun currentRevision(sourceRecordId: String): String? = when {
+        sourceRecordId.startsWith("project:") ->
+            repository.getProject(sourceRecordId.removePrefix("project:"))?.updatedAtEpochMillis?.toString()
+        sourceRecordId.startsWith("task:") ->
+            repository.getTask(sourceRecordId.removePrefix("task:"))?.updatedAtEpochMillis?.toString()
+        else -> null
+    }
+}
+
+class DocumentSemanticIndexSource(
+    private val repository: DocumentRepository
+) : CanonicalSemanticIndexSource {
+    override val source = RetrievalSource.DOCUMENTS
+
+    override suspend fun snapshot(): List<SemanticIndexDocument> =
+        repository.recent(DocumentRepository.MAX_PAGE_SIZE).flatMap { document ->
+            val revision = digest(
+                document.title + "\n" + document.mediaType + "\n" +
+                    document.passages.joinToString("\n") { it.text }
+            )
+            document.passages.map { passage ->
+                semanticDocument(
+                    id = "document:${document.id}:${passage.ordinal}",
+                    sourceRecordId = document.id,
+                    source = source,
+                    title = document.title,
+                    text = passage.text,
+                    revision = revision,
+                    capturedAt = document.importedAtEpochMillis,
+                    updatedAt = document.importedAtEpochMillis,
+                    state = RetrievalEvidenceState.IMPORTED,
+                    provenance = document.mediaType
+                )
+            }
+        }.take(MAX_SOURCE_RECORDS)
+
+    override suspend fun currentRevision(sourceRecordId: String): String? =
+        repository.get(sourceRecordId)?.let { document ->
+            digest(document.title + "\n" + document.mediaType + "\n" +
+                document.passages.joinToString("\n") { it.text })
+        }
+}
+
+class ConversationSemanticIndexSource(
+    private val repository: AssistantConversationRepository
+) : CanonicalSemanticIndexSource {
+    override val source = RetrievalSource.CONVERSATIONS
+
+    override suspend fun snapshot(): List<SemanticIndexDocument> =
+        repository.recentMessages(AssistantConversationRepository.MAX_REFERENCE_LOOKUP_MESSAGES)
+            .map { item ->
+                val message = item.message
+                semanticDocument(
+                    id = "conversation:${item.conversationId}:${message.id}",
+                    sourceRecordId = message.id,
+                    source = source,
+                    title = item.conversationTitle,
+                    text = message.text.take(SemanticIndexDocument.MAX_DOCUMENT_TEXT_LENGTH),
+                    revision = conversationRevision(item.conversationId, item.conversationTitle, message),
+                    capturedAt = message.createdAtEpochMillis,
+                    updatedAt = message.createdAtEpochMillis,
+                    state = when (message.role) {
+                        StoredAssistantMessageRole.USER -> RetrievalEvidenceState.USER_CONFIRMED
+                        StoredAssistantMessageRole.ASSISTANT -> RetrievalEvidenceState.UNKNOWN
+                        StoredAssistantMessageRole.TOOL_ACTIVITY -> RetrievalEvidenceState.UNKNOWN
+                    },
+                    provenance = "CONVERSATION_${message.role.name}"
+                )
+            }.take(MAX_SOURCE_RECORDS)
+
+    override suspend fun currentRevision(sourceRecordId: String): String? =
+        repository.findMessage(sourceRecordId)?.let { item ->
+            conversationRevision(item.conversationId, item.conversationTitle, item.message)
+        }
+
+    private fun conversationRevision(
+        conversationId: String,
+        title: String,
+        message: com.irminsul.codex.domain.assistant.StoredAssistantMessage
+    ) = digest("$conversationId\n$title\n${message.role}\n${message.state}\n${message.createdAtEpochMillis}\n${message.text}")
+}
+
+class VaultSemanticIndexSource(
+    private val repository: VaultRepository
+) : CanonicalSemanticIndexSource {
+    override val source = RetrievalSource.VAULT
+
+    override suspend fun snapshot(): List<SemanticIndexDocument> {
+        val vault = repository.currentVault()?.takeIf { it.isAvailable } ?: return emptyList()
+        val scope = digest(vault.treeUri)
+        val result = mutableListOf<SemanticIndexDocument>()
+        repository.listMarkdownFiles().take(MAX_VAULT_FILES).forEach { file ->
+            val note = try {
+                repository.readMarkdown(file, MAX_VAULT_NOTE_BYTES.toLong())
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            } ?: return@forEach
+            val chunks = note.content.chunked(SemanticIndexDocument.MAX_DOCUMENT_TEXT_LENGTH)
+                .filter(String::isNotBlank)
+            chunks.forEachIndexed { index, chunk ->
+                result += semanticDocument(
+                    id = "vault:$scope:${file.documentId}:$index",
+                    sourceRecordId = "$scope:${file.documentId}",
+                    source = source,
+                    title = file.displayName,
+                    text = chunk,
+                    revision = note.revision,
+                    capturedAt = file.lastModifiedMillis ?: 0L,
+                    updatedAt = file.lastModifiedMillis ?: 0L,
+                    state = RetrievalEvidenceState.IMPORTED,
+                    provenance = "USER_SELECTED_VAULT"
+                )
+            }
+        }
+        return result.take(MAX_SOURCE_RECORDS)
+    }
+
+    override suspend fun currentRevision(sourceRecordId: String): String? {
+        val scope = sourceRecordId.substringBefore(':')
+        val documentId = sourceRecordId.substringAfter(':', "")
+        if (scope.length != 64 || documentId.isBlank()) return null
+        val vault = repository.currentVault()?.takeIf { it.isAvailable } ?: return null
+        if (digest(vault.treeUri) != scope) return null
+        val file = repository.listMarkdownFiles().firstOrNull { it.documentId == documentId } ?: return null
+        return try {
+            repository.readMarkdown(file, MAX_VAULT_NOTE_BYTES.toLong()).revision
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
+}
+
+private fun semanticDocument(
+    id: String,
+    sourceRecordId: String,
+    source: RetrievalSource,
+    title: String,
+    text: String,
+    revision: String,
+    capturedAt: Long,
+    updatedAt: Long,
+    state: RetrievalEvidenceState,
+    provenance: String
+): SemanticIndexDocument {
+    val boundedTitle = title.take(240).ifBlank { source.name }
+    val boundedText = text.take(SemanticIndexDocument.MAX_DOCUMENT_TEXT_LENGTH).ifBlank { boundedTitle }
+    return SemanticIndexDocument(
+        evidence = RetrievalEvidence(
+            id = id,
+            source = source,
+            sourceRecordId = sourceRecordId,
+            title = boundedTitle,
+            excerpt = boundedText.take(1_200),
+            method = RetrievalMethod.SEMANTIC,
+            score = 0f,
+            state = state,
+            capturedAt = capturedAt.takeIf { it > 0 }?.let(Instant::ofEpochMilli),
+            updatedAt = updatedAt.takeIf { it > 0 }?.let(Instant::ofEpochMilli),
+            provenance = provenance.take(240).ifBlank { "LOCAL_SOURCE" }
+        ),
+        sourceRevision = revision,
+        text = "$boundedTitle\n$boundedText".take(SemanticIndexDocument.MAX_DOCUMENT_TEXT_LENGTH)
+    )
+}
+
+private fun digest(value: String): String =
+    MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray(StandardCharsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+
+private const val MAX_SOURCE_RECORDS = 500
+private const val MAX_VAULT_FILES = 500
+private const val MAX_VAULT_NOTE_BYTES = 64 * 1024
