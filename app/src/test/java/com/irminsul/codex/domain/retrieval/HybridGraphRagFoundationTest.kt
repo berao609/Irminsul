@@ -104,6 +104,50 @@ class HybridGraphRagFoundationTest {
     }
 
     @Test
+    fun semanticProviderRejectsChangedAndDeletedCanonicalSourceRevisions() = runBlocking {
+        val index = InMemoryVectorIndex()
+        val sourceEvidence = evidence("memory:revisioned", RetrievalSource.MEMORY)
+        index.replaceSourceSnapshot(
+            RetrievalSource.MEMORY,
+            "embed-v1",
+            listOf(VectorIndexRecord(
+                sourceEvidence,
+                "revision-1",
+                EmbeddingVector("embed-v1", listOf(1f, 0f))
+            ))
+        )
+        val embedder = EmbeddingGenerator { _, model ->
+            listOf(EmbeddingVector(model, listOf(1f, 0f)))
+        }
+        val changedProvider = SemanticRetrievalProvider(
+            RetrievalSource.MEMORY,
+            embedder,
+            index,
+            "embed-v1",
+            currentRevision = { "revision-2" }
+        )
+        val deletedProvider = SemanticRetrievalProvider(
+            RetrievalSource.MEMORY,
+            embedder,
+            index,
+            "embed-v1",
+            currentRevision = { null }
+        )
+        val query = RetrievalQuery("same topic", setOf(RetrievalSource.MEMORY))
+        assertTrue(changedProvider.retrieve(query).isEmpty())
+        assertTrue(deletedProvider.retrieve(query).isEmpty())
+
+        val currentProvider = SemanticRetrievalProvider(
+            RetrievalSource.MEMORY,
+            embedder,
+            index,
+            "embed-v1",
+            currentRevision = { "revision-1" }
+        )
+        assertEquals(sourceEvidence.id, currentProvider.retrieve(query).single().id)
+    }
+
+    @Test
     fun hybridRankerCombinesMethodRankingsWithoutComparingRawScores() {
         val lexicalFirst = evidence("a", RetrievalSource.MEMORY, RetrievalMethod.LEXICAL, 0.2f)
         val semanticFirst = evidence("b", RetrievalSource.MEMORY, RetrievalMethod.SEMANTIC, 0.99f)
