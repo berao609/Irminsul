@@ -4,6 +4,7 @@ import com.irminsul.codex.domain.assistant.AssistantMcpConnectionResult
 import com.irminsul.codex.domain.assistant.AssistantMcpServerConfiguration
 import com.irminsul.codex.domain.model.StructuredData
 import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.SocketPolicy
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,8 +67,7 @@ class OkHttpAssistantMcpServerTransportTest {
         server.enqueue(json("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}""")
             .addHeader("Mcp-Session-Id", "session-cancel"))
         server.enqueue(MockResponse().setResponseCode(202))
-        server.enqueue(json("""{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"late"}]}}""")
-            .setBodyDelay(5, TimeUnit.SECONDS))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
         server.start()
         try {
             val transport = OkHttpAssistantMcpServerTransport()
@@ -77,10 +77,11 @@ class OkHttpAssistantMcpServerTransportTest {
                 endpoint = server.url("/mcp").toString(),
                 enabled = true
             )
-            assertTrue(transport.connect(configuration) is AssistantMcpConnectionResult.Connected)
+            assertTrue("MCP test server should connect before cancellation is tested.",
+                transport.connect(configuration) is AssistantMcpConnectionResult.Connected)
             // Drain initialization and notifications before observing the tool call.
-            server.takeRequest(2, TimeUnit.SECONDS)
-            server.takeRequest(2, TimeUnit.SECONDS)
+            assertTrue("Initialization request should reach MockWebServer.", server.takeRequest(2, TimeUnit.SECONDS) != null)
+            assertTrue("Initialized notification should reach MockWebServer.", server.takeRequest(2, TimeUnit.SECONDS) != null)
             val pending = async {
                 runCatching {
                     transport.callTool(
@@ -90,7 +91,8 @@ class OkHttpAssistantMcpServerTransportTest {
                     )
                 }
             }
-            assertTrue(server.takeRequest(2, TimeUnit.SECONDS) != null)
+            assertTrue("Remote tool request should be in flight before disconnect.",
+                server.takeRequest(2, TimeUnit.SECONDS) != null)
             transport.disconnect("cancel")
             val outcome = withTimeout(2_000) { pending.await() }
             assertTrue("Disconnect must cancel the active HTTP request.", outcome.isFailure)
