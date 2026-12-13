@@ -39,13 +39,13 @@ class HybridGraphRetrievalService(
         } ?: return lexicalResponse
 
         val semantic = try {
-            indexing.reconcile(query.allowedSources, config.modelId)
-            val vectors = embedder.embed(listOf(query.text), config.modelId)
-            require(vectors.size == 1 && vectors.single().modelId == config.modelId)
+            indexing.reconcile(query.allowedSources, config.indexModelId)
+            val vectors = embedder.embed(listOf(query.text), config.indexModelId)
+            require(vectors.size == 1 && vectors.single().modelId == config.indexModelId)
             index.searchRecords(
                 VectorSearchRequest(
                     queryEmbedding = vectors.single(),
-                    modelId = config.modelId,
+                    modelId = config.indexModelId,
                     allowedSources = query.allowedSources,
                     limit = RetrievalQuery.MAX_LIMIT
                 )
