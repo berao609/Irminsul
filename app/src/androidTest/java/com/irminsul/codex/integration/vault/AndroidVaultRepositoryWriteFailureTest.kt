@@ -51,6 +51,7 @@ class AndroidVaultRepositoryWriteFailureTest {
         assertArrayEquals(original, file.readBytes())
         assertTrue(AndroidVaultWriteRecoveryJournal(context).read(tree, DOCUMENT_ID) == null)
         file.delete()
+        Unit
     }
 
     @Test fun failedRestorationKeepsJournalAndBlocksSubsequentMutation() = runBlocking {
@@ -80,6 +81,7 @@ class AndroidVaultRepositoryWriteFailureTest {
         }
         assertArrayEquals(bytesAfterFailure, file.readBytes())
         file.delete()
+        Unit
     }
 
     @Test fun repositoryRecreationRestoresAnInterruptedPartialReplacementFromTheEncryptedJournal() = runBlocking {
@@ -113,6 +115,7 @@ class AndroidVaultRepositoryWriteFailureTest {
         assertEquals(String(original), restored.content)
         assertTrue(journal.read(tree, DOCUMENT_ID) == null)
         file.delete()
+        Unit
     }
 
     private class PartialWriteProvider(
