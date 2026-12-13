@@ -174,7 +174,7 @@ fun AssistantScreen(
                             Checkbox(
                                 checked = state.coreCapabilitiesEnabled,
                                 onCheckedChange = viewModel::setCoreCapabilitiesEnabled,
-                                enabled = !state.isSending && !state.isUpdatingCapabilities
+                                enabled = !state.isUpdatingCapabilities
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Local workspace tools", style = MaterialTheme.typography.bodyMedium)
