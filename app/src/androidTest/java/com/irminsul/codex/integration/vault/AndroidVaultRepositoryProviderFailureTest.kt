@@ -59,7 +59,7 @@ class AndroidVaultRepositoryProviderFailureTest {
         }
     }
 
-    private class NullCursorProvider : ContentProvider() {
+    private open class NullCursorProvider : ContentProvider() {
         override fun onCreate() = true
         override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
             selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
