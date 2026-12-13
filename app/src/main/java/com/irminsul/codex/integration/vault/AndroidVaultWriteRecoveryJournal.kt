@@ -110,6 +110,9 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
     private fun aad(treeUri: String, documentId: String) =
         "$treeUri\u0000$documentId".toByteArray(StandardCharsets.UTF_8)
 
+    private fun sha256(value: String): String =
+        sha256(value.toByteArray(StandardCharsets.UTF_8))
+
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
         .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
