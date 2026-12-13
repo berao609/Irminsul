@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import com.irminsul.codex.integration.assistant.AssistantConversationServiceImpl
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
 import com.irminsul.codex.integration.assistant.AssistantProviderSettingsRepositoryImpl
 import com.irminsul.codex.integration.assistant.DefaultAssistantTransportFactory
 import com.irminsul.codex.integration.assistant.AssistantProviderModelCatalogImpl
@@ -90,7 +91,8 @@ class MainActivity : ComponentActivity() {
                                 retrievalService = container.retrievalService,
                                 projectRepository = container.projectRepository,
                                 vaultRepository = container.vaultRepository,
-                                enableSharedCapabilityTools = true
+                                enableSharedCapabilityTools = true,
+                                executionJournal = container.agentRepository as? AgentExecutionJournal
                             )
                         }
                     }

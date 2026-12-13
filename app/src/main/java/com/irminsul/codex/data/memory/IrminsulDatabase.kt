@@ -9,6 +9,7 @@ import com.irminsul.codex.data.project.ProjectTaskRecord
 import com.irminsul.codex.data.agent.AgentDao
 import com.irminsul.codex.data.agent.AgentProfileRecord
 import com.irminsul.codex.data.agent.AgentRunRecord
+import com.irminsul.codex.data.agent.AgentExecutionStepRecord
 import com.irminsul.codex.data.document.DocumentDao
 import com.irminsul.codex.data.document.DocumentEntity
 import androidx.room.Database
@@ -29,9 +30,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ProjectTaskRecord::class,
         AgentProfileRecord::class,
         AgentRunRecord::class,
+        AgentExecutionStepRecord::class,
         DocumentEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class IrminsulDatabase : RoomDatabase() {
@@ -187,13 +189,39 @@ abstract class IrminsulDatabase : RoomDatabase() {
             }
         }
 
+
+        /** Adds encrypted per-tool execution checkpoints; existing run history is unchanged. */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS agent_execution_steps (
+                        id TEXT NOT NULL,
+                        runId TEXT NOT NULL,
+                        sequence INTEGER NOT NULL,
+                        toolCallId TEXT NOT NULL,
+                        idempotencyKey TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        createdAtEpochMillis INTEGER NOT NULL,
+                        updatedAtEpochMillis INTEGER NOT NULL,
+                        encryptedPayload TEXT NOT NULL,
+                        PRIMARY KEY(id),
+                        FOREIGN KEY(runId) REFERENCES agent_runs(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_agent_execution_steps_runId_sequence ON agent_execution_steps(runId, sequence)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_agent_execution_steps_runId_toolCallId ON agent_execution_steps(runId, toolCallId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_agent_execution_steps_idempotencyKey ON agent_execution_steps(idempotencyKey)")
+            }
+        }
+
         fun create(context: Context): IrminsulDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 IrminsulDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
     }
 }

@@ -1012,3 +1012,53 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Reference:** [Engineering Architecture — Noura source-level comparison and adoption decisions](ENGINEERING_ARCHITECTURE.md#noura-source-level-comparison-and-adoption-decisions).
 
 **Remaining work:** Implement the vault integrity and agent execution batches defined in the architecture. Physical-provider acceptance and a real-provider AI test remain separate verification requirements.
+
+
+## Milestone 42 — Selective adoption: agent run transition integrity
+
+**Status:** Implemented on the isolated feature branch; awaiting CI and review. This is the first slice of the durable agent-execution batch, not completion of its acceptance criteria.
+
+**Delivered:**
+- Add a domain-level agent-run transition policy with immutable run identity, owner, prompt, and creation time.
+- Permit only queued-to-running/failed and running-to-completed/failed transitions.
+- Treat an exact retry as a no-op and reject terminal-run mutation or reopening.
+- Replace unconditional Room run updates with a compare-and-set SQL update against the previously observed state and stable record identity.
+- Add focused unit tests for valid transitions, interruption failure, exact retry, terminal immutability, and prompt mutation.
+
+**Not yet delivered:** encrypted per-tool checkpoints, approval receipts, side-effect idempotency, uncertain-outcome recovery, vault external-change reconciliation, or physical SAF-provider acceptance. Interrupted executions remain failed and are not automatically replayed.
+
+**Acceptance:** pass Android lint, unit/instrumentation tests, APK packaging, CodeQL, and PR CI on the exact head. Add repository-level concurrency tests and process-interruption tests before declaring the full durable-execution batch complete.
+
+
+## Milestone 43 — Encrypted agent execution journal foundation
+
+**Status:** Implemented on the selective-adoption PR branch; awaiting CI and review. This completes the persistence foundation only, not end-to-end tool execution recovery.
+
+**Delivered:**
+- Add an encrypted execution-step record linked to an agent run with cascading deletion.
+- Add database version 7 migration and unique constraints for run sequence, provider tool-call ID, and idempotency key.
+- Add a separate AgentExecutionJournal contract implemented by the Room agent repository.
+- Authenticate step identity, run, sequence, idempotency key, status, and timestamps as AES-GCM associated data. Tool names, exact serialized arguments, results, and failure reasons remain encrypted.
+- Add explicit preparation, approval, execution, success, failure, cancellation, and OUTCOME_UNKNOWN states with compare-and-set updates.
+- Reject transition from OUTCOME_UNKNOWN back to EXECUTING so uncertain side effects are not automatically replayed.
+- Add domain and instrumentation coverage for encrypted persistence, valid transitions, uncertain outcomes, and duplicate idempotency keys.
+
+**Remaining before durable-execution acceptance:** Wire the journal into the assistant tool dispatcher and approval lifecycle; persist PREPARED/APPROVED/EXECUTING/outcome at the correct boundaries; classify interrupted EXECUTING steps as OUTCOME_UNKNOWN at startup; add process-kill and concurrent-update integration tests; run migration tests from version 6 and full CI. No automatic replay is permitted for uncertain side effects.
+
+
+## Milestone 44 — Agent execution journal orchestration and recovery
+
+**Status:** Implemented on the selective-adoption PR branch; awaiting full CI verification.
+
+**Delivered:**
+- Add an explicit `sendWithExecutionJournal` service entry point; ordinary chat remains unchanged unless an agent run ID is supplied.
+- Pass the persisted RUNNING agent-run ID from AgentViewModel through the assistant service into the provider-neutral orchestrator.
+- Persist exact canonicalized tool arguments and idempotency identity before dispatch.
+- Persist AWAITING_APPROVAL before displaying approval, then APPROVED and EXECUTING before a persistent action is dispatched.
+- Persist successful results; classify execution failures with potentially uncertain side effects as OUTCOME_UNKNOWN.
+- On workspace reopen, cancel work that had not started and mark interrupted EXECUTING steps OUTCOME_UNKNOWN before marking the parent run failed.
+- Add orchestrator tests for journaled tool arguments and approval-gated execution, plus Room instrumentation coverage for recovery and cascading deletion.
+
+**Safety:** Existing provider authorization, exact-call confirmation, and current-target revalidation remain the execution gates. OUTCOME_UNKNOWN is terminal and is never automatically replayed. No Noura runtime or sync code is introduced.
+
+**Remaining acceptance:** Verify database 6-to-7 migration, process-kill boundaries, Room concurrency behavior, full unit/instrumentation tests, Android lint, APK packaging, CodeQL, CI, and physical-device behavior. Vault external-change reconciliation and SAF-provider acceptance remain outstanding.

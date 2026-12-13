@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.agent.AgentProfile
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
 import com.irminsul.codex.domain.agent.AgentRepository
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
@@ -58,6 +59,8 @@ class AgentViewModel(
                 val now = System.currentTimeMillis()
                 runs.filter { it.status == AgentRunStatus.QUEUED || it.status == AgentRunStatus.RUNNING }
                     .forEach { interrupted ->
+                        (repository as? AgentExecutionJournal)
+                            ?.recoverInterruptedSteps(interrupted.id, now)
                         repository.updateRun(
                             interrupted.copy(
                                 status = AgentRunStatus.FAILED,
@@ -146,10 +149,11 @@ class AgentViewModel(
                     User task:
                     $cleanPrompt
                 """.trimIndent()
-                val result = conversationService.sendWithConfirmation(
-                    listOf(AssistantConversationMessage.User(request)),
+                val result = conversationService.sendWithExecutionJournal(
+                    messages = listOf(AssistantConversationMessage.User(request)),
                     includeRelevantLocalMemory = includeRelevantLocalMemory,
                     includeRelevantKnowledge = includeRelevantKnowledge,
+                    executionRunId = run.id,
                     confirmationProvider = ::awaitToolConfirmation
                 )
                 val finishedAt = System.currentTimeMillis()
@@ -170,6 +174,8 @@ class AgentViewModel(
                         finishedAtEpochMillis = finishedAt
                     )
                 }
+                (repository as? AgentExecutionJournal)
+                    ?.recoverInterruptedSteps(run.id, finishedAt)
                 repository.updateRun(terminal)
                 _uiState.update {
                     it.copy(message = if (terminal.status == AgentRunStatus.COMPLETED) "Agent run completed." else "Agent run failed.")
@@ -181,6 +187,8 @@ class AgentViewModel(
                     val latest = repository.listRuns(agent.id, 1).firstOrNull { it.id == run.id }
                     if (latest != null && latest.status != AgentRunStatus.COMPLETED && latest.status != AgentRunStatus.FAILED) {
                         val finishedAt = System.currentTimeMillis()
+                        (repository as? AgentExecutionJournal)
+                            ?.recoverInterruptedSteps(latest.id, finishedAt)
                         repository.updateRun(latest.copy(status = AgentRunStatus.FAILED,
                             result = "The run could not be saved or completed. Retry the task.",
                             startedAtEpochMillis = latest.startedAtEpochMillis ?: finishedAt,

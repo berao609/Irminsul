@@ -26,8 +26,55 @@ interface AgentDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertRun(run: AgentRunRecord)
 
-    @Update
-    suspend fun updateRun(run: AgentRunRecord): Int
+    @Query("""
+        UPDATE agent_runs
+        SET status = :newStatus,
+            finishedAtEpochMillis = :finishedAtEpochMillis,
+            encryptedPayload = :encryptedPayload
+        WHERE id = :id
+          AND agentId = :agentId
+          AND createdAtEpochMillis = :createdAtEpochMillis
+          AND status = :expectedStatus
+    """)
+    suspend fun updateRunIfStatus(
+        id: String,
+        agentId: String,
+        createdAtEpochMillis: Long,
+        expectedStatus: String,
+        newStatus: String,
+        finishedAtEpochMillis: Long?,
+        encryptedPayload: String
+    ): Int
+
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertExecutionStep(step: AgentExecutionStepRecord)
+
+    @Query("SELECT * FROM agent_execution_steps WHERE id = :id")
+    suspend fun getExecutionStep(id: String): AgentExecutionStepRecord?
+
+    @Query("""
+        UPDATE agent_execution_steps
+        SET status = :newStatus,
+            updatedAtEpochMillis = :updatedAtEpochMillis,
+            encryptedPayload = :encryptedPayload
+        WHERE id = :id
+          AND runId = :runId
+          AND idempotencyKey = :idempotencyKey
+          AND status = :expectedStatus
+    """)
+    suspend fun updateExecutionStepIfStatus(
+        id: String,
+        runId: String,
+        idempotencyKey: String,
+        expectedStatus: String,
+        newStatus: String,
+        updatedAtEpochMillis: Long,
+        encryptedPayload: String
+    ): Int
+
+    @Query("SELECT * FROM agent_execution_steps WHERE runId = :runId ORDER BY sequence ASC LIMIT :limit")
+    suspend fun listExecutionSteps(runId: String, limit: Int): List<AgentExecutionStepRecord>
 
     @Query("SELECT * FROM agent_runs WHERE id = :id")
     suspend fun getRun(id: String): AgentRunRecord?

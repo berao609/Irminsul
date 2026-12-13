@@ -1330,3 +1330,30 @@ Do not mark a batch complete because its source compiles or its documentation is
 - **Verification:** report Android lint, unit/instrumentation tests, backend tests when affected, APK packaging, CodeQL, CI, and physical-device checks separately.
 
 The preferred architecture remains a Kotlin-led Android application with provider-neutral domain contracts. Noura is a source-level reference, not a replacement architecture or a production dependency.
+
+
+### 11. Initial implementation status — selective adoption
+
+The first implementation slice adds an explicit AgentRunTransition policy and a Room compare-and-set update. The repository now validates immutable run identity/prompt fields, permits only QUEUED -> RUNNING|FAILED and RUNNING -> COMPLETED|FAILED, treats an exact retry as a no-op, and rejects mutation or reopening of terminal runs. The SQL update checks the previously observed status and stable record identity so a stale worker cannot overwrite a concurrent transition.
+
+This is a foundation, not completion of the durable-execution batch. It does not yet persist per-tool checkpoints, approvals, idempotency receipts, or uncertain side-effect outcomes. Interrupted runs continue to fail closed rather than being replayed. The remaining work must add encrypted step-level records and process-kill recovery before the batch can pass its acceptance gate.
+
+Vault external-change reconciliation and provider-failure recovery also remain outstanding. The existing SAF revision checks and post-write verification are retained; this PR does not claim that SAF writes are atomic or that physical-provider acceptance has been achieved.
+
+
+### 12. Durable execution journal foundation
+
+The selective-adoption branch now includes a separate AgentExecutionJournal contract and encrypted Room-backed execution-step records. Each step binds a stable step ID, run ID, sequence, provider tool-call ID, and idempotency key. Unique database indexes prevent duplicate sequence numbers or tool-call IDs within a run and prevent reuse of an idempotency key. The encrypted payload contains the tool name, exact serialized arguments, result, and failure reason; AES-GCM associated data authenticates the indexed identity and state fields.
+
+The step state machine separates preparation, approval, execution, success, failure, cancellation, and uncertain outcome. The database compare-and-set transition prevents stale updates. An EXECUTING step whose outcome cannot be proven is terminal as OUTCOME_UNKNOWN and cannot transition back to EXECUTING. This deliberately avoids blind replay of side effects.
+
+The journal is now connected to the provider-neutral assistant orchestrator through an explicit agent-run service entry point. AgentViewModel supplies the already-persisted RUNNING run ID; the orchestrator writes PREPARED, AWAITING_APPROVAL or APPROVED, EXECUTING, and the final outcome around the existing confirmation and dispatch gates. Ordinary chat remains unchanged unless a run ID is explicitly supplied. Startup recovery closes PREPARED/AWAITING_APPROVAL/APPROVED steps as CANCELLED and classifies interrupted EXECUTING steps as OUTCOME_UNKNOWN before the parent run is marked FAILED. No uncertain side effect is automatically replayed.
+
+The remaining acceptance work is process-kill testing at every checkpoint boundary, database 6-to-7 migration verification, concurrent update tests, and end-to-end provider/tool integration tests. The state machine and journal tests do not replace physical-device acceptance or real-provider testing.
+
+
+### 13. Orchestration and startup recovery integration
+
+The encrypted journal is connected to the agent-run execution path. `AgentViewModel` calls the explicit agent-run conversation entry point with the persisted RUNNING run ID. The assistant service injects the journal into the orchestrator. Each tool proposal is journaled before dispatch; persistent actions record the approval-waiting state before the confirmation UI, then record approval and EXECUTING before the handler runs. Successful results are encrypted; execution failures with potentially uncertain side effects become OUTCOME_UNKNOWN. A missing approval remains awaiting approval and is never treated as permission.
+
+When the agent workspace reopens, interrupted runs are reconciled before the parent run is failed: work that had not entered execution is CANCELLED, while EXECUTING work becomes OUTCOME_UNKNOWN. This is deliberately conservative and does not retry tool calls. Ordinary Assistant chat does not opt into agent-run journaling.

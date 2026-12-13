@@ -1,5 +1,7 @@
 package com.irminsul.codex.integration.assistant
 
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
+
 import com.irminsul.codex.domain.assistant.AssistantAgentOrchestrator
 import com.irminsul.codex.domain.assistant.AssistantAgentOutcome
 import com.irminsul.codex.domain.assistant.AssistantAgentRequest
@@ -85,7 +87,8 @@ class AssistantConversationServiceImpl(
     private val retrievalService: RetrievalService? = null,
     private val projectRepository: com.irminsul.codex.domain.project.ProjectRepository? = null,
     private val vaultRepository: com.irminsul.codex.domain.vault.VaultRepository? = null,
-    private val enableSharedCapabilityTools: Boolean = false
+    private val enableSharedCapabilityTools: Boolean = false,
+    private val executionJournal: AgentExecutionJournal? = null
 ) : AssistantConversationService {
 
     override suspend fun send(
@@ -199,6 +202,20 @@ class AssistantConversationServiceImpl(
         includeRelevantVault, {}, confirmationProvider
     )
 
+    override suspend fun sendWithExecutionJournal(
+        messages: List<AssistantConversationMessage>,
+        includeRelevantLocalMemory: Boolean,
+        includeRelevantKnowledge: Boolean,
+        executionRunId: String,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
+    ): AssistantConversationResult = sendWithConfirmationStreamingInternal(
+        messages, includeRelevantLocalMemory, includeRelevantKnowledge,
+        false, false, false, false, executionRunId, {}, confirmationProvider
+    )
+
     override suspend fun sendWithConfirmationStreaming(
         messages: List<AssistantConversationMessage>,
         includeRelevantLocalMemory: Boolean,
@@ -207,6 +224,26 @@ class AssistantConversationServiceImpl(
         includeRelevantDocuments: Boolean,
         includeRelevantConversations: Boolean,
         includeRelevantVault: Boolean,
+        onTextDelta: (String) -> Unit,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
+    ): AssistantConversationResult = sendWithConfirmationStreamingInternal(
+        messages, includeRelevantLocalMemory, includeRelevantKnowledge,
+        includeRelevantProjects, includeRelevantDocuments, includeRelevantConversations,
+        includeRelevantVault, null, onTextDelta, confirmationProvider
+    )
+
+    private suspend fun sendWithConfirmationStreamingInternal(
+        messages: List<AssistantConversationMessage>,
+        includeRelevantLocalMemory: Boolean,
+        includeRelevantKnowledge: Boolean,
+        includeRelevantProjects: Boolean,
+        includeRelevantDocuments: Boolean,
+        includeRelevantConversations: Boolean,
+        includeRelevantVault: Boolean,
+        executionRunId: String?,
         onTextDelta: (String) -> Unit,
         confirmationProvider: suspend (
             call: AssistantToolCall,
@@ -302,7 +339,8 @@ class AssistantConversationServiceImpl(
                 knowledgeEntities = recentKnowledge,
                 knowledgeRelationships = recentKnowledgeRelationships,
                 onTextDelta = onTextDelta,
-                confirmationProvider = confirmationProvider
+                confirmationProvider = confirmationProvider,
+                executionRunId = executionRunId
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -361,7 +399,8 @@ class AssistantConversationServiceImpl(
         confirmationProvider: suspend (
             call: AssistantToolCall,
             preview: AssistantToolDispatchResult
-        ) -> AssistantToolConfirmation
+        ) -> AssistantToolConfirmation,
+        executionRunId: String?
     ): AssistantConversationResult {
         val registrations = buildList {
             if (enableSharedCapabilityTools) {
@@ -483,7 +522,9 @@ class AssistantConversationServiceImpl(
             AssistantToolRegistry(registrations),
             clock
         )
-        val orchestrator = AssistantAgentOrchestrator(transport, dispatcher, authorizer)
+        val orchestrator = AssistantAgentOrchestrator(
+            transport, dispatcher, authorizer, executionJournal, clock
+        )
         val baseMessages = history + latestMessage
         return when (
             val outcome = orchestrator.run(
@@ -492,7 +533,8 @@ class AssistantConversationServiceImpl(
                     history = history,
                     context = context,
                     actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
-                    maxToolCalls = MAX_TOOL_CALLS
+                    maxToolCalls = MAX_TOOL_CALLS,
+                    executionRunId = executionRunId
                 ),
                 onTextDelta = onTextDelta,
                 confirmationProvider = confirmationProvider
