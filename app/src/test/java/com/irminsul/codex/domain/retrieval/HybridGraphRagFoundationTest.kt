@@ -76,7 +76,7 @@ class HybridGraphRagFoundationTest {
             index = index
         )
 
-        runCatching {
+        try {
             service.rebuild(
                 RetrievalSource.MEMORY,
                 "embed-v1",
@@ -88,6 +88,8 @@ class HybridGraphRagFoundationTest {
                     )
                 )
             )
+        } catch (_: IllegalStateException) {
+            // The failed provider call must not replace the existing snapshot.
         }
 
         assertEquals(1, index.size())
