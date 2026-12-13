@@ -154,13 +154,20 @@ object AssistantMcpCapabilityFactory {
                 ?.items
                 ?.also { require(it.size <= 64) { "MCP string enum has too many values." } }
                 ?.map {
-                    (it as? StructuredData.StringValue)?.value
+                    val enumValue = (it as? StructuredData.StringValue)?.value
                         ?: throw IllegalArgumentException("MCP string enum values must be strings.")
+                    require(enumValue.length <= MAX_ARGUMENT_STRING_CHARS) {
+                        "MCP enum value is too large."
+                    }
+                    enumValue
                 }
                 ?.toSet()
                 .orEmpty()
             val minLength = integerField(field, "minLength")
             val maxLength = integerField(field, "maxLength")
+            require((minLength == null && maxLength == null) || type == AssistantToolValueType.STRING) {
+                "MCP length constraints are supported only for string parameters."
+            }
             if (minLength != null) require(minLength >= 0) { "MCP minLength cannot be negative." }
             if (maxLength != null) require(maxLength > 0) { "MCP maxLength must be positive." }
             if (minLength != null && maxLength != null) require(minLength <= maxLength) {
