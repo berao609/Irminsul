@@ -458,6 +458,7 @@ class AssistantAgentOrchestratorTest {
 
         assertTrue(result is AssistantAgentOutcome.Completed)
         val step = journal.listSteps("agent-run-1").single()
+        println("JOURNAL_DIAGNOSTIC id=${step.id} runId=${step.runId} status=${step.status} toolCallId=${step.toolCallId} idempotencyKey=${step.idempotencyKey} argumentsJson=${step.argumentsJson} resultJson=${step.resultJson} createdAt=${step.createdAtEpochMillis}")
         assertEquals(AgentExecutionStepStatus.SUCCEEDED, step.status)
         assertEquals("journaled tool-call id", "provider-call-1", step.toolCallId)
         assertEquals("journaled idempotency key", "agent-run-1:0:provider-call-1", step.idempotencyKey)
