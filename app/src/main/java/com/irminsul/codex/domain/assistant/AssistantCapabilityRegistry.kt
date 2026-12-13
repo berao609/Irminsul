@@ -56,9 +56,12 @@ data class AssistantCapabilityManifest(
         }
         if (origin == AssistantCapabilityOrigin.MCP_SERVER) {
             require(id.startsWith("mcp.")) { "MCP capability IDs must use the mcp. namespace." }
-            require(tools.all { it.registration.definition.risk != AssistantToolRisk.REVERSIBLE ||
-                AssistantCapabilityPermission.LOCAL_WRITE !in it.requiredPermissions }) {
-                "MCP tools with local write access must declare write permission and a confirmable risk."
+            require(tools.all {
+                AssistantCapabilityPermission.NETWORK_ACCESS in it.requiredPermissions &&
+                    AssistantCapabilityPermission.EXTERNAL_SIDE_EFFECT in it.requiredPermissions &&
+                    it.registration.definition.risk.requiresConfirmation
+            }) {
+                "MCP tools must require network and external-action grants plus per-call confirmation."
             }
         }
     }
