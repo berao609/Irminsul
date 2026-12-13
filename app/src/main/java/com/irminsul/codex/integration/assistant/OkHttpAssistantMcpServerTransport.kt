@@ -48,6 +48,8 @@ class OkHttpAssistantMcpServerTransport(
 
     override suspend fun connect(configuration: AssistantMcpServerConfiguration): AssistantMcpConnectionResult =
         withContext(Dispatchers.IO) {
+            // Reconnect starts from a clean lifecycle and cancels stale requests.
+            disconnect(configuration.serverId)
             try {
                 require(configuration.enabled)
                 val endpoint = configuration.endpoint.toHttpUrl()
