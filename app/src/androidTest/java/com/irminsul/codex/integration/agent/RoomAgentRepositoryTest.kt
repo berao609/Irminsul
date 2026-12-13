@@ -78,7 +78,10 @@ class RoomAgentRepositoryTest {
         val run = completedRun()
         repository.createRun(run)
         val row = database.agentDao().getRun(run.id)!!
-        database.agentDao().updateRun(row.copy(status = AgentRunStatus.FAILED.name))
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_runs SET status = ? WHERE id = ?",
+            arrayOf(AgentRunStatus.FAILED.name, run.id)
+        )
 
         assertThrows(GeneralSecurityException::class.java) {
             runBlocking { repository.listRuns(agent.id) }
