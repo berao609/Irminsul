@@ -40,6 +40,8 @@ import com.irminsul.codex.integration.retrieval.DocumentRetrievalProvider
 import com.irminsul.codex.integration.retrieval.ConversationRetrievalProvider
 import com.irminsul.codex.integration.retrieval.VaultRetrievalProvider
 import com.irminsul.codex.integration.retrieval.KnowledgeGraphReferenceResolver
+import com.irminsul.codex.domain.retrieval.VectorIndex
+import com.irminsul.codex.integration.retrieval.AndroidEncryptedVectorIndex
 
 /**
  * Owns process-scoped dependencies. The database is created lazily and is not
@@ -76,6 +78,11 @@ class IrminsulApplication : Application() {
 
     val documentImportService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         DocumentImportService(documentFileStore, documentRepository)
+    }
+
+    /** Durable semantic vectors are derived data, encrypted locally, and rebuildable from canonical sources. */
+    val semanticVectorIndex: VectorIndex by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        AndroidEncryptedVectorIndex(this)
     }
 
     /** Shared retrieval is built from the canonical encrypted repositories, never a plaintext mirror. */
