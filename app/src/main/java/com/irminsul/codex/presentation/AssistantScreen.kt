@@ -109,7 +109,7 @@ fun AssistantScreen(
             TextButton(onClick = onOpenProviderSettings) { Text("Settings") }
             TextButton(onClick = { showContextSettings = true }) { Text("Context") }
         }
-        if (state.isHistoryEnabled) {
+        if (state.isHistoryEnabled && state.conversations.isNotEmpty()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -121,38 +121,36 @@ fun AssistantScreen(
                     enabled = !state.isSending && !state.isLoadingHistory
                 ) { Text("New chat") }
             }
-            if (state.conversations.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(state.conversations, key = { it.id }) { conversation ->
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (conversation.id == state.conversationId) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else MaterialTheme.colorScheme.surfaceContainer
-                            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(state.conversations, key = { it.id }) { conversation ->
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (conversation.id == state.conversationId) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else MaterialTheme.colorScheme.surfaceContainer
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 8.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(start = 8.dp, end = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            TextButton(
+                                onClick = { viewModel.openConversation(conversation.id) },
+                                modifier = Modifier.widthIn(max = 180.dp),
+                                enabled = !state.isSending && !state.isLoadingHistory
                             ) {
-                                TextButton(
-                                    onClick = { viewModel.openConversation(conversation.id) },
-                                    modifier = Modifier.widthIn(max = 180.dp),
-                                    enabled = !state.isSending && !state.isLoadingHistory
-                                ) {
-                                    Text(conversation.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                TextButton(
-                                    onClick = { conversationPendingDeletion = conversation },
-                                    enabled = !state.isSending && !state.isLoadingHistory
-                                ) { Text("×", color = MaterialTheme.colorScheme.error) }
+                                Text(conversation.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
+                            TextButton(
+                                onClick = { conversationPendingDeletion = conversation },
+                                enabled = !state.isSending && !state.isLoadingHistory
+                            ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                         }
                     }
                 }
-            } else if (state.isLoadingHistory) {
-                Text("Loading chats…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        } else if (state.isHistoryEnabled && state.isLoadingHistory) {
+            Text("Loading chats…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (showContextSettings) {
             AlertDialog(
