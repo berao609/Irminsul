@@ -1020,13 +1020,14 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 **Delivered so far:**
 - Add immutable capability manifests with stable IDs, versions, origins, and per-tool permission scopes.
+- Add a durable capability-grant repository and Android SharedPreferences implementation. Corrupt or unknown stored permissions fail closed; grants can be revoked.
 - Require explicit grants for the exact manifest version; missing permissions and version changes fail closed.
 - Build the assistant tool registry only from enabled capabilities. Unknown grants cannot create tools.
 - Allow the existing dispatcher to consume the granted capability registry while retaining its normal per-call validation and approval checks.
 - Add tests for no-grant defaults, complete grants, version changes, missing permissions, duplicate IDs, MCP namespace validation, unknown grants, and dispatcher rejection of ungranted tools.
 
 **Remaining acceptance:**
-- Integrate capability registry construction and revocation into application lifecycle so stale grants cannot remain active.
+- Connect durable grant storage to the app dependency container and integrate capability registry construction/revocation into Assistant turn setup so stale grants cannot remain active.
 - Add an MCP adapter boundary that validates a bounded JSON Schema subset, namespaces remote tool IDs, applies fixed network/external-action scopes, and requires consequential per-call confirmation.
 - Bound remote tool count, parameter count, description size, argument strings, result blocks, result size, and call duration. Label returned content as untrusted.
 - Verify per-call exact approval remains mandatory for consequential MCP operations.
