@@ -82,7 +82,7 @@ class AndroidVaultRepositoryNameRaceTest {
             val id = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
             val name = id?.let(children::get)
             if (id != null && name != null) cursor.addRow(row(id, name))
-            else if (id == "root") cursor.addRow(row("root", "Vault"))
+            else if (id == "root") cursor.addRow(row("root", "Vault", DocumentsContract.Document.MIME_TYPE_DIR, DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
             return cursor
         }
 
@@ -120,13 +120,18 @@ class AndroidVaultRepositoryNameRaceTest {
             throw FileNotFoundException("The race test must never open a file for writing.")
         }
 
-        private fun row(id: String, name: String) = arrayOf<Any?>(
+        private fun row(
+            id: String,
+            name: String,
+            mimeType: String = "text/markdown",
+            flags: Int = DocumentsContract.Document.FLAG_SUPPORTS_WRITE
+        ) = arrayOf<Any?>(
             id,
             name,
-            "text/markdown",
+            mimeType,
             0L,
             1L,
-            DocumentsContract.Document.FLAG_SUPPORTS_WRITE
+            flags
         )
 
         override fun getType(uri: Uri): String = "text/markdown"
