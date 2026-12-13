@@ -41,9 +41,9 @@ class AssistantScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("Start a conversation").fetchSemanticsNode()
+        composeRule.onNodeWithText("What can I help you with?").fetchSemanticsNode()
         composeRule.onNodeWithText(
-            "Your messages stay in this screen's memory for now. Conversation history is not yet saved."
+            "Conversation history is not enabled. This chat stays in memory while the screen is open."
         ).fetchSemanticsNode()
         composeRule.onNode(hasSetTextAction()).performTextInput("What did I decide?")
         composeRule.onNodeWithText("Send").performClick()
@@ -62,6 +62,25 @@ class AssistantScreenTest {
         )
         composeRule.onNodeWithText("A grounded answer.").fetchSemanticsNode()
         assertEquals(false, viewModel.uiState.value.includeRelevantLocalMemory)
+    }
+
+    @Test
+    fun retrievalPermissionsStayOutOfTheChatUntilContextIsOpened() {
+        val viewModel = AssistantChatViewModel(FakeConversationService())
+        composeRule.setContent {
+            MaterialTheme {
+                AssistantScreen(viewModel)
+            }
+        }
+
+        composeRule.onNodeWithText("Context").fetchSemanticsNode()
+        composeRule.onNodeWithText("Allow local memory access for this turn").assertDoesNotExist()
+        composeRule.onNodeWithText("Context").performClick()
+        composeRule.onNodeWithText("Turn context").fetchSemanticsNode()
+        composeRule.onNodeWithText("Allow local memory access for this turn").fetchSemanticsNode()
+        composeRule.onNodeWithText("Allow knowledge graph access for this turn").fetchSemanticsNode()
+        composeRule.onNodeWithText("Done").performClick()
+        composeRule.onNodeWithText("Allow local memory access for this turn").assertDoesNotExist()
     }
 
     @Test
