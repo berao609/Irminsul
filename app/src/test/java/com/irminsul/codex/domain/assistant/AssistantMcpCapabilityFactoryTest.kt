@@ -128,7 +128,7 @@ class AssistantMcpCapabilityFactoryTest {
         )
         assertEquals(AssistantToolDispatchStatus.CONFIRMATION_REQUIRED, preview.status)
         assertFalse(preview.confirmationSummary.isNullOrBlank())
-        assertTrue(preview.confirmationSummary!!.contains("query=\\"hello\\""))
+        assertTrue(preview.confirmationSummary!!.contains("query=\"hello\""))
 
         val approved = dispatcher.dispatchAsync(
             call,
