@@ -36,8 +36,9 @@ class SharedPreferencesAssistantMcpServerRepository(
 
     override suspend fun delete(serverId: String) = synchronized(lock) {
         require(serverId.matches(SERVER_ID_PATTERN)) { "Invalid MCP server ID." }
-        val current = readAll().filterNot { it.serverId == serverId }
-        if (current.size != readAll().size) persist(current)
+        val existing = readAll()
+        val current = existing.filterNot { it.serverId == serverId }
+        if (current.size != existing.size) persist(current)
     }
 
     private fun readAll(): List<AssistantMcpServerConfiguration> {
