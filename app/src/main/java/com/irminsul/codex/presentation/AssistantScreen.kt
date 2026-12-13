@@ -233,6 +233,8 @@ fun AssistantScreen(
             modifier = Modifier.fillMaxWidth()
         ) { Text("Add disabled server") }
         state.mcpServers.forEach { server ->
+            var bearerTokenDraft by remember(server.serverId) { mutableStateOf("") }
+            Column(modifier = Modifier.fillMaxWidth()) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(
                     checked = server.serverId in state.mcpEnabledServerIds,
@@ -253,6 +255,36 @@ fun AssistantScreen(
                     onClick = { viewModel.removeMcpServer(server.serverId) },
                     enabled = !state.isUpdatingMcpServers
                 ) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            }
+            OutlinedTextField(
+                value = bearerTokenDraft,
+                onValueChange = { bearerTokenDraft = it.take(8192) },
+                label = { Text(if (server.credentialReference == null) "Bearer token (optional)" else "Replace bearer token") },
+                singleLine = true,
+                enabled = !state.isUpdatingMcpServers,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    onClick = {
+                        viewModel.saveMcpCredential(server.serverId, bearerTokenDraft)
+                        bearerTokenDraft = ""
+                    },
+                    enabled = !state.isUpdatingMcpServers && bearerTokenDraft.isNotBlank()
+                ) { Text("Save credential securely") }
+                if (server.credentialReference != null) {
+                    TextButton(
+                        onClick = { viewModel.clearMcpCredential(server.serverId) },
+                        enabled = !state.isUpdatingMcpServers
+                    ) { Text("Clear credential") }
+                }
+            }
+            Text(
+                if (server.credentialReference != null) "A protected credential is configured on this device."
+                else "No credential is stored. The token is never shown again after saving.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             }
         }
         Row(
