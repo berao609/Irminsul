@@ -265,6 +265,12 @@ class AssistantChatViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isUpdatingMcpServers = true, error = null) }
             try {
+                // Replacing credentials invalidates the current session and turn.
+                activeRequestJob?.cancel(
+                    CancellationException("MCP credentials for '$serverId' were replaced.")
+                )
+                pendingToolConfirmation?.result?.cancel()
+                runCatching { mcpServerTransport?.disconnect(serverId) }
                 val reference = "mcp.$serverId"
                 store.save(reference, bearerToken)
                 servers.save(server.copy(credentialReference = reference))
@@ -287,6 +293,11 @@ class AssistantChatViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isUpdatingMcpServers = true, error = null) }
             try {
+                activeRequestJob?.cancel(
+                    CancellationException("MCP credentials for '$serverId' were cleared.")
+                )
+                pendingToolConfirmation?.result?.cancel()
+                runCatching { mcpServerTransport?.disconnect(serverId) }
                 server.credentialReference?.let(store::delete)
                 servers.save(server.copy(credentialReference = null))
                 refreshMcpServers()
@@ -310,7 +321,7 @@ class AssistantChatViewModel(
                     CancellationException("MCP capability '$serverId' was removed.")
                 )
                 pendingToolConfirmation?.result?.cancel()
-                mcpServerTransport?.disconnect(serverId)
+                runCatching { mcpServerTransport?.disconnect(serverId) }
                 capabilityGrantRepository?.revoke("mcp.$serverId")
                 _uiState.value.mcpServers.firstOrNull { it.serverId == serverId }?.credentialReference?.let {
                     mcpCredentialStore?.delete(it)
