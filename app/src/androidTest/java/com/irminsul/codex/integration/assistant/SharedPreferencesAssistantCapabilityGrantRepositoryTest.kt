@@ -47,5 +47,6 @@ class SharedPreferencesAssistantCapabilityGrantRepositoryTest {
         assertTrue(grants.none { it.capabilityId == "mcp.corrupt" })
         preferences.edit().remove("grant.mcp.corrupt.version")
             .remove("grant.mcp.corrupt.permissions").commit()
+        Unit
     }
 }
