@@ -165,6 +165,8 @@ object VaultWriteRecoveryPolicy {
 
 data class VaultSiblingName(val documentId: String, val displayName: String)
 
+class VaultNameCollisionException : IllegalStateException("A file with that name already exists in this folder.")
+
 /** Case-insensitive collision policy shared by create and rename pre/postflight checks. */
 object VaultNameCollisionPolicy {
     fun requireUnique(
@@ -175,7 +177,7 @@ object VaultNameCollisionPolicy {
         require(candidateName.isNotBlank())
         if (siblings.any { it.documentId != excludingDocumentId &&
                 it.displayName.equals(candidateName, ignoreCase = true) }) {
-            throw IllegalStateException("A file with that name already exists in this folder.")
+            throw VaultNameCollisionException()
         }
     }
 }
