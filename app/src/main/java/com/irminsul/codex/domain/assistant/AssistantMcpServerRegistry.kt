@@ -55,7 +55,7 @@ fun normalizeEndpoint(rawEndpoint: String): String {
     require(rawEndpoint.isNotBlank() && rawEndpoint.length <= 2_048) {
         "MCP endpoint is empty or too long."
     }
-    require(rawEndpoint.none { it.isWhitespace() || it.isISOControl() || it == '\\\\' }) {
+    require(rawEndpoint.none { it.isWhitespace() || it.isISOControl() || it == '\\' }) {
         "MCP endpoint contains invalid characters."
     }
     require('?' !in rawEndpoint && '#' !in rawEndpoint && '@' !in rawEndpoint.substringAfter("://", "")) {
@@ -90,11 +90,11 @@ fun normalizeEndpoint(rawEndpoint: String): String {
         host = (if (split >= 0) authority.substring(0, split) else authority).lowercase()
         portText = if (split >= 0) authority.substring(split + 1) else null
     }
-    require(host.isNotBlank() && host.matches(Regex("[a-z0-9.-]+")) || host == "[::1]") {
+    require(host.isNotBlank() && (host.matches(Regex("[a-z0-9.-]+")) || (host.startsWith("[") && host.endsWith("]") && host.substring(1, host.length - 1).matches(Regex("[0-9a-f:.]+"))))) {
         "MCP endpoint must contain a valid host."
     }
     if (portText != null) {
-        require(portText.isNotBlank() && portText.all(Char::isDigit) && portText.toIntOrNull() in 1..65_535) {
+        require(portText.isNotBlank() && portText.all(Char::isDigit) && (portText.toIntOrNull()?.let { it in 1..65_535 } == true)) {
             "MCP endpoint port is invalid."
         }
     }
