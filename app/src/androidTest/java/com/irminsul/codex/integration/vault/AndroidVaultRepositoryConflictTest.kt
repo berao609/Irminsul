@@ -57,7 +57,7 @@ class AndroidVaultRepositoryConflictTest {
             isWritable = true
         )
 
-        assertThrows(VaultConflictException::class.java) {
+        assertThrows<VaultConflictException>(VaultConflictException::class.java) {
             runBlocking {
                 repository.updateMarkdown(
                     file,
