@@ -32,7 +32,12 @@ import java.nio.charset.StandardCharsets
 class AndroidVaultRepository(
     context: Context,
     private val resolver: ContentResolver = context.contentResolver,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val permissionChecker: (Uri, Boolean) -> Boolean = { uri, write ->
+        resolver.persistedUriPermissions.any {
+            it.uri == uri && it.isReadPermission && (!write || it.isWritePermission)
+        }
+    }
 ) : VaultRepository {
     private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     private val indexCache = AndroidVaultIndexCache(context)
@@ -566,9 +571,7 @@ class AndroidVaultRepository(
         }
 
     private fun hasPersistedPermission(uri: Uri, write: Boolean): Boolean =
-        resolver.persistedUriPermissions.any {
-            it.uri == uri && it.isReadPermission && (!write || it.isWritePermission)
-        }
+        permissionChecker(uri, write)
 
     private fun requireTreeUri(value: String): Uri {
         val uri = Uri.parse(value)
