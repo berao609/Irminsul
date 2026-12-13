@@ -35,13 +35,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.composables.icons.lucide.R
 import com.irminsul.codex.presentation.viewmodel.*
-import com.irminsul.codex.integration.retrieval.AndroidEmbeddingSettingsStore
+import com.irminsul.codex.domain.retrieval.EmbeddingSettingsRepository
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IrminsulScreen(
-    embeddingSettingsStore: AndroidEmbeddingSettingsStore,
+    embeddingSettingsStore: EmbeddingSettingsRepository,
     getAssistantProviderSettingsViewModel: () -> AssistantProviderSettingsViewModel,
     getMemoryViewModel: () -> MemoryViewModel,
     getAssistantChatViewModel: () -> AssistantChatViewModel,
