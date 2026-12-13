@@ -1342,3 +1342,10 @@ Do not mark a batch complete because its source compiles or its documentation is
 - **Verification:** report Android lint, unit/instrumentation tests, backend tests when affected, APK packaging, CodeQL, CI, and physical-device checks separately.
 
 The preferred architecture remains a Kotlin-led Android application with provider-neutral domain contracts. Noura is a source-level reference, not a replacement architecture or a production dependency.
+
+
+## Durable Hybrid Graph RAG implementation
+
+The semantic vector index is an app-owned, rebuildable derived store. Source/model snapshots are encrypted with an Android Keystore AES-GCM key and written through AtomicFile. The source and model identity are authenticated with the payload and verified against the hashed filename. Snapshot replacement is atomic; a failed replacement leaves the prior snapshot intact. Search requires an explicit allowed-source set and exact embedding-model match. Empty replacement and source removal delete only the selected source/model snapshot.
+
+The OpenAI-compatible embedding adapter is an explicit-config transport seam. The caller must supply an HTTPS endpoint, model ID, and API key only after a separate embedding-data consent decision. It does not read provider settings, infer consent from chat consent, or persist credentials. It bounds batch size, text length, dimensions, response size, redirects, and request duration. The in-memory vector index remains test/development-only.
