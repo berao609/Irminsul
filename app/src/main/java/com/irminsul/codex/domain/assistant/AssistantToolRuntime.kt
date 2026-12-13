@@ -21,6 +21,7 @@ data class AssistantToolParameter(
     val allowedValues: Set<String> = emptySet(),
     val minimum: String? = null,
     val maximum: String? = null,
+    val minLength: Int? = null,
     val maxLength: Int? = null
 ) {
     init {
@@ -34,8 +35,14 @@ data class AssistantToolParameter(
         require(maximum == null || type == AssistantToolValueType.INTEGER || type == AssistantToolValueType.NUMBER) {
             "Maximum is supported only for numeric parameters."
         }
+        require(minLength == null || (type == AssistantToolValueType.STRING && minLength >= 0)) {
+            "Minimum length is supported only for strings and cannot be negative."
+        }
         require(maxLength == null || (type == AssistantToolValueType.STRING && maxLength > 0)) {
             "Maximum length is supported only for strings and must be positive."
+        }
+        require(minLength == null || maxLength == null || minLength <= maxLength) {
+            "Minimum length must not exceed maximum length."
         }
         val minValue = minimum?.toBigDecimalOrNull()
         val maxValue = maximum?.toBigDecimalOrNull()
@@ -412,6 +419,9 @@ class AssistantToolDispatcher(
             if (value is StructuredData.StringValue) {
                 if (parameter.allowedValues.isNotEmpty() && value.value !in parameter.allowedValues) {
                     return "Argument '${parameter.name}' is not an allowed value."
+                }
+                if (parameter.minLength != null && value.value.length < parameter.minLength) {
+                    return "Argument '${parameter.name}' is below its minimum length."
                 }
                 if (parameter.maxLength != null && value.value.length > parameter.maxLength) {
                     return "Argument '${parameter.name}' exceeds its maximum length."
