@@ -377,7 +377,7 @@ class AndroidVaultRepository(
                 queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) },
                 excludingDocumentId = file.documentId
             )
-        } catch (_: IllegalStateException) {
+        } catch (_: VaultNameCollisionException) {
             throw VaultStorageException("A file with that name already exists in this folder.")
         }
         if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
@@ -398,13 +398,14 @@ class AndroidVaultRepository(
                 excludingDocumentId = newId
             )
         } catch (_: IllegalStateException) {
-            val rolledBack = runCatching {
+            val rollbackUri = runCatching {
                 DocumentsContract.renameDocument(resolver, renamedUri, metadata.name)
             }.getOrNull()
-            if (rolledBack == null) {
+            val rollbackVerified = rollbackUri?.let { runCatching { queryMetadata(it)?.name == metadata.name }.getOrDefault(false) } == true
+            if (!rollbackVerified) {
                 throw VaultStorageException("A conflicting filename appeared during rename. The vault may contain a duplicate; inspect it before further changes.")
             }
-            throw VaultStorageException("A conflicting filename appeared during rename. Irminsul restored the original filename.")
+            throw VaultStorageException("A conflicting filename appeared during rename. Irminsul restored and verified the original filename.")
         }
         val newPath = if (parentPath.isEmpty()) renamed.name else "$parentPath/${renamed.name}"
         runCatching { offlineContentCache.remove(tree.toString(), file) }
