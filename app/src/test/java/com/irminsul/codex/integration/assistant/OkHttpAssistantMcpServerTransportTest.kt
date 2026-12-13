@@ -2,6 +2,7 @@ package com.irminsul.codex.integration.assistant
 
 import com.irminsul.codex.domain.assistant.AssistantMcpConnectionResult
 import com.irminsul.codex.domain.assistant.AssistantMcpServerConfiguration
+import com.irminsul.codex.domain.assistant.AssistantMcpToolResult
 import com.irminsul.codex.domain.model.StructuredData
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.SocketPolicy
