@@ -9,6 +9,8 @@ import com.irminsul.codex.domain.assistant.AssistantCapabilityPermission
 import com.irminsul.codex.domain.assistant.AssistantMcpServerConfiguration
 import com.irminsul.codex.domain.assistant.AssistantMcpServerRepository
 import com.irminsul.codex.domain.assistant.AssistantMcpCredentialStore
+import com.irminsul.codex.domain.assistant.AssistantMcpServerTransport
+import com.irminsul.codex.domain.assistant.AssistantMcpConnectionResult
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.assistant.AssistantConversationService
@@ -55,7 +57,8 @@ data class AssistantChatUiState(
     val isUpdatingCapabilities: Boolean = false,
     val mcpServers: List<AssistantMcpServerConfiguration> = emptyList(),
     val mcpEnabledServerIds: Set<String> = emptySet(),
-    val isUpdatingMcpServers: Boolean = false
+    val isUpdatingMcpServers: Boolean = false,
+    val mcpConnectionStates: Map<String, String> = emptyMap()
 )
 
 data class AssistantToolConfirmationPrompt(
@@ -69,7 +72,8 @@ class AssistantChatViewModel(
     private val conversationRepository: AssistantConversationRepository? = null,
     private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
     private val mcpServerRepository: AssistantMcpServerRepository? = null,
-    private val mcpCredentialStore: AssistantMcpCredentialStore? = null
+    private val mcpCredentialStore: AssistantMcpCredentialStore? = null,
+    private val mcpServerTransport: AssistantMcpServerTransport? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         AssistantChatUiState(isHistoryEnabled = conversationRepository != null)
@@ -193,8 +197,11 @@ class AssistantChatViewModel(
                     ))
                     servers.save(server.copy(enabled = true))
                 } else {
+                    // Cancel any in-flight network action before completing revocation.
+                    mcpServerTransport?.disconnect(serverId)
                     grants.revoke(capabilityId)
                     servers.save(server.copy(enabled = false))
+                    _uiState.update { it.copy(mcpConnectionStates = it.mcpConnectionStates + (serverId to "Disconnected")) }
                 }
                 refreshMcpServers()
             } catch (cancelled: CancellationException) {
@@ -204,6 +211,40 @@ class AssistantChatViewModel(
             } finally {
                 _uiState.update { it.copy(isUpdatingMcpServers = false) }
             }
+        }
+    }
+
+    /** Tests/re-establishes an explicitly enabled MCP connection and reports bounded health state. */
+    fun testMcpConnection(serverId: String) {
+        val transport = mcpServerTransport ?: return
+        val server = _uiState.value.mcpServers.firstOrNull { it.serverId == serverId } ?: return
+        if (!server.enabled || serverId !in _uiState.value.mcpEnabledServerIds) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(mcpConnectionStates = it.mcpConnectionStates + (serverId to "Connecting")) }
+            try {
+                when (transport.connect(server)) {
+                    AssistantMcpConnectionResult.Connected -> {
+                        val tools = transport.listTools(serverId)
+                        _uiState.update {
+                            it.copy(mcpConnectionStates = it.mcpConnectionStates + (serverId to "Connected · ${tools.size} tools"))
+                        }
+                    }
+                    is AssistantMcpConnectionResult.Failed -> {
+                        _uiState.update { it.copy(mcpConnectionStates = it.mcpConnectionStates + (serverId to "Connection failed")) }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(mcpConnectionStates = it.mcpConnectionStates + (serverId to "Connection failed")) }
+            }
+        }
+    }
+
+    fun disconnectMcpServer(serverId: String) {
+        viewModelScope.launch {
+            runCatching { mcpServerTransport?.disconnect(serverId) }
+            _uiState.update { it.copy(mcpConnectionStates = it.mcpConnectionStates + (serverId to "Disconnected")) }
         }
     }
 
@@ -257,8 +298,13 @@ class AssistantChatViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isUpdatingMcpServers = true, error = null) }
             try {
+                mcpServerTransport?.disconnect(serverId)
                 capabilityGrantRepository?.revoke("mcp.$serverId")
+                _uiState.value.mcpServers.firstOrNull { it.serverId == serverId }?.credentialReference?.let {
+                    mcpCredentialStore?.delete(it)
+                }
                 servers.delete(serverId)
+                _uiState.update { it.copy(mcpConnectionStates = it.mcpConnectionStates - serverId) }
                 refreshMcpServers()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -696,14 +742,15 @@ class AssistantChatViewModel(
         private val conversationRepository: AssistantConversationRepository? = null,
         private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
         private val mcpServerRepository: AssistantMcpServerRepository? = null,
-        private val mcpCredentialStore: AssistantMcpCredentialStore? = null
+        private val mcpCredentialStore: AssistantMcpCredentialStore? = null,
+        private val mcpServerTransport: AssistantMcpServerTransport? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(AssistantChatViewModel::class.java)) {
                 "Unknown ViewModel class: ${modelClass.name}"
             }
-            return AssistantChatViewModel(conversationService, conversationRepository, capabilityGrantRepository, mcpServerRepository, mcpCredentialStore) as T
+            return AssistantChatViewModel(conversationService, conversationRepository, capabilityGrantRepository, mcpServerRepository, mcpCredentialStore, mcpServerTransport) as T
         }
     }
 
