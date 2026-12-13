@@ -1,6 +1,7 @@
 package com.irminsul.codex.domain.assistant
 
 import com.irminsul.codex.domain.model.StructuredData
+import java.util.Locale
 
 /** Metadata received from an MCP server. Treat every field as untrusted input. */
 data class AssistantMcpRemoteTool(
@@ -51,7 +52,7 @@ object AssistantMcpCapabilityFactory {
         require(remoteTools.isNotEmpty() && remoteTools.size <= MAX_TOOLS) {
             "MCP server tool count is outside the supported limit."
         }
-        val normalizedNames = remoteTools.map { it.name.lowercase() }
+        val normalizedNames = remoteTools.map { it.name.lowercase(Locale.ROOT) }
         require(normalizedNames.distinct().size == normalizedNames.size) {
             "MCP server returned duplicate tool names."
         }
@@ -66,7 +67,7 @@ object AssistantMcpCapabilityFactory {
             }
             val parameters = parseParameters(remote.inputSchema)
             val definition = AssistantToolDefinition(
-                id = "mcp.$serverId.${remote.name.lowercase()}",
+                id = "mcp.$serverId.${remote.name.lowercase(Locale.ROOT)}",
                 description = remote.description,
                 parameters = parameters,
                 // MCP metadata cannot downgrade the risk of an external operation.
