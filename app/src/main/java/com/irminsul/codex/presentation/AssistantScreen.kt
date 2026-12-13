@@ -87,9 +87,13 @@ fun AssistantScreen(
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    if (providerReady) "Connected" else "Provider setup required",
+                    when {
+                        providerState == null -> "Provider status unavailable"
+                        providerReady -> "Connected"
+                        else -> "Provider setup required"
+                    },
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (providerReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    color = if (providerState != null && providerReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                     fontWeight = FontWeight.SemiBold
                 )
                 if (providerState != null) {
