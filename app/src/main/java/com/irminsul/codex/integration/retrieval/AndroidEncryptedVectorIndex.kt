@@ -118,7 +118,7 @@ class AndroidEncryptedVectorIndex(
         val records = (0 until array.length()).map { array.getJSONObject(it).toRecord() }
         check(records.all { it.evidence.source == source && it.embedding.modelId == model })
         check(records.map { it.evidence.id }.distinct().size == records.size)
-        Triple(source, model, records)
+        return Triple(source, model, records)
     }
 
     private fun VectorIndexRecord.toJson() = JSONObject()
