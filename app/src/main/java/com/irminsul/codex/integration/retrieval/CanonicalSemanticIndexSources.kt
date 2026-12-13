@@ -148,7 +148,8 @@ class ProjectSemanticIndexSource(
 
     override suspend fun snapshot(): List<SemanticIndexDocument> {
         val documents = mutableListOf<SemanticIndexDocument>()
-        repository.recentProjects(ProjectRepository.MAX_PAGE_SIZE).forEach { project ->
+        for (project in repository.recentProjects(ProjectRepository.MAX_PAGE_SIZE)) {
+            if (documents.size >= MAX_SOURCE_RECORDS) break
             documents += semanticDocument(
                 id = "project:${project.id}",
                 sourceRecordId = "project:${project.id}",
@@ -161,29 +162,28 @@ class ProjectSemanticIndexSource(
                 state = if (project.status.name == "ARCHIVED") RetrievalEvidenceState.HISTORICAL else RetrievalEvidenceState.ACCEPTED,
                 provenance = "LOCAL_PROJECT"
             )
-            repository.tasksForProject(project.id, ProjectRepository.MAX_PAGE_SIZE).forEach { task ->
-                documents += semanticDocument(
-                    id = "project-task:${task.id}",
-                    sourceRecordId = "task:${task.id}",
-                    source = source,
-                    title = task.title,
-                    text = listOfNotNull(task.title, task.description, task.status.name, task.priority.name).joinToString("\n"),
-                    revision = taskRevision(task),
-                    capturedAt = task.createdAtEpochMillis,
-                    updatedAt = task.updatedAtEpochMillis,
-                    state = if (task.status.name == "CANCELLED") RetrievalEvidenceState.HISTORICAL else RetrievalEvidenceState.ACCEPTED,
-                    provenance = "LOCAL_PROJECT_TASK"
-                )
-            }
+            val remaining = MAX_SOURCE_RECORDS - documents.size
+            if (remaining <= 0) break
+            repository.tasksForProject(project.id, minOf(ProjectRepository.MAX_PAGE_SIZE, remaining))
+                .forEach { task ->
+                    if (documents.size < MAX_SOURCE_RECORDS) {
+                        documents += semanticDocument(
+                            id = "project-task:${task.id}",
+                            sourceRecordId = "task:${task.id}",
+                            source = source,
+                            title = task.title,
+                            text = listOfNotNull(task.title, task.description, task.status.name, task.priority.name).joinToString("\n"),
+                            revision = taskRevision(task),
+                            capturedAt = task.createdAtEpochMillis,
+                            updatedAt = task.updatedAtEpochMillis,
+                            state = if (task.status.name == "CANCELLED") RetrievalEvidenceState.HISTORICAL else RetrievalEvidenceState.ACCEPTED,
+                            provenance = "LOCAL_PROJECT_TASK"
+                        )
+                    }
+                }
         }
-        return documents.take(MAX_SOURCE_RECORDS)
+        return documents
     }
-
-    private fun projectRevision(value: com.irminsul.codex.domain.project.Project) =
-        digest("${value.id}\n${value.name}\n${value.description}\n${value.status}\n${value.updatedAtEpochMillis}")
-
-    private fun taskRevision(value: com.irminsul.codex.domain.project.ProjectTask) =
-        digest("${value.id}\n${value.projectId}\n${value.title}\n${value.description}\n${value.status}\n${value.priority}\n${value.dueAtEpochMillis}\n${value.updatedAtEpochMillis}")
 
     override suspend fun currentRevision(sourceRecordId: String): String? = when {
         sourceRecordId.startsWith("project:") ->
