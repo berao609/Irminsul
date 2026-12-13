@@ -162,7 +162,14 @@ class OkHttpAssistantMcpServerTransport(
             if (response.code in 300..399) throw IOException("MCP redirects are disabled.")
             if (!response.isSuccessful) throw IOException("MCP HTTP request failed.")
             response.header(SESSION_HEADER)?.let { pendingSessionIds[configuration.serverId] = it }
-            val body = response.body?.string().orEmpty()
+            val responseBody = response.body ?: throw IOException("MCP response body is missing.")
+            val source = responseBody.source()
+            // Read at most one byte beyond the accepted limit before rejecting the response.
+            source.request(MAX_HTTP_RESPONSE_BYTES.toLong() + 1)
+            if (source.buffer.size > MAX_HTTP_RESPONSE_BYTES) {
+                throw IOException("MCP response exceeds the transport size limit.")
+            }
+            val body = source.readUtf8()
             if (body.isBlank()) {
                 if (allowEmpty || response.code == 202) return JSONObject()
                 throw IOException("MCP response body is empty.")
@@ -205,6 +212,7 @@ class OkHttpAssistantMcpServerTransport(
     companion object {
         private const val PROTOCOL = "2025-03-26"
         private const val SESSION_HEADER = "Mcp-Session-Id"
+        private const val MAX_HTTP_RESPONSE_BYTES = 128 * 1024
         private const val MAX_TOOLS = 64
         private const val MAX_DESCRIPTION = 4_096
         private const val MAX_RESULT_BLOCKS = 32
