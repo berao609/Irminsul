@@ -75,7 +75,7 @@ class HybridGraphRetrievalServiceTest {
     private class RecordingEmbedder : EmbeddingGenerator {
         var documentBatchCount = 0
         override suspend fun embed(texts: List<String>, modelId: String): List<EmbeddingVector> {
-            if (texts.singleOrNull()?.startsWith("query:") != true) documentBatchCount++
+            if (texts.all { it.startsWith("document:") }) documentBatchCount++
             return texts.map { EmbeddingVector(modelId, listOf(1f, 0f)) }
         }
     }
