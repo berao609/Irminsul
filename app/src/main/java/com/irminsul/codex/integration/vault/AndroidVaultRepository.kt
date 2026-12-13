@@ -210,6 +210,11 @@ class AndroidVaultRepository(
         // Re-read immediately before opening the destructive output stream to narrow the external-edit race window.
         val latestBytes = readDocumentBytes(documentUri)
         if (VaultContentRevision.from(latestBytes) != expectedRevision) throw VaultConflictException()
+        // A persisted SAF write grant can be revoked while the two revision reads are in flight.
+        // Recheck immediately before creating a recovery record or opening a destructive stream.
+        if (!hasPersistedPermission(tree, write = true)) {
+            throw VaultStorageException("Vault write permission was revoked before the save began.")
+        }
 
         writeRecoveryJournal.write(
             tree.toString(),

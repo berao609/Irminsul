@@ -74,11 +74,51 @@ class AndroidVaultRepositoryConflictTest {
         Unit
     }
 
+    @Test
+    fun revokedWritePermissionAfterRevisionReadsBlocksDestructiveMutation() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val original = "stable-source".toByteArray(StandardCharsets.UTF_8)
+        val backingFile = File.createTempFile("vault-permission-", ".md", context.cacheDir).apply {
+            writeBytes(original)
+        }
+        var writePermission = true
+        val provider = RevisionChangingProvider(
+            backingFile,
+            original,
+            onSecondRead = { writePermission = false }
+        )
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", "content://$AUTHORITY/tree/root").apply()
+        val repository = AndroidVaultRepository(
+            context = context,
+            resolver = resolver,
+            permissionChecker = { _, write -> !write || writePermission }
+        )
+        val file = VaultFile(
+            DOCUMENT_ID, "note.md", "note.md", original.size.toLong(), 1L, true
+        )
+
+        assertThrows(VaultStorageException::class.java) {
+            runBlocking {
+                repository.updateMarkdown(file, VaultContentRevision.from(original), "replacement")
+            }
+        }
+        assertArrayEquals(original, backingFile.readBytes())
+        assertEquals(0, provider.writeOpenCount)
+        backingFile.delete()
+        Unit
+    }
+
     private class RevisionChangingProvider(
         private val file: File,
-        private val externalBytes: ByteArray
+        private val externalBytes: ByteArray,
+        private val onSecondRead: () -> Unit = {}
     ) : ContentProvider() {
         var readCount: Int = 0
+            private set
+        var writeOpenCount: Int = 0
             private set
 
         override fun onCreate() = true
@@ -113,10 +153,14 @@ class AndroidVaultRepositoryConflictTest {
         override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
             if (mode == "r") {
                 readCount++
-                if (readCount == 2) file.writeBytes(externalBytes)
+                if (readCount == 2) {
+                    file.writeBytes(externalBytes)
+                    onSecondRead()
+                }
                 return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
             }
             if (mode == "wt" || mode == "w") {
+                writeOpenCount++
                 return ParcelFileDescriptor.open(
                     file,
                     ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_TRUNCATE
