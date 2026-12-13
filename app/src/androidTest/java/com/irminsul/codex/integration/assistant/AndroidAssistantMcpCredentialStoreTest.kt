@@ -13,6 +13,7 @@ import java.security.GeneralSecurityException
 class AndroidAssistantMcpCredentialStoreTest {
     @Test fun credentialsAreEncryptedAndSurviveStoreRecreation() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("irminsul_mcp_credentials", Context.MODE_PRIVATE).edit().clear().commit()
         val first: AssistantMcpCredentialStore = AndroidAssistantMcpCredentialStore(context)
         first.save("mcp.research", "secret-bearer-token")
         val raw = context.getSharedPreferences("irminsul_mcp_credentials", Context.MODE_PRIVATE)
@@ -27,6 +28,7 @@ class AndroidAssistantMcpCredentialStoreTest {
 
     @Test fun ciphertextCannotBeMovedToAnotherCredentialReference() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("irminsul_mcp_credentials", Context.MODE_PRIVATE).edit().clear().commit()
         val store = AndroidAssistantMcpCredentialStore(context)
         store.save("mcp.first", "token-one")
         val prefs = context.getSharedPreferences("irminsul_mcp_credentials", Context.MODE_PRIVATE)
