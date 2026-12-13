@@ -30,7 +30,7 @@ data class EmbeddingEndpointConfiguration(
     val indexModelId: String
         get() {
             val bytes = java.security.MessageDigest.getInstance("SHA-256")
-                .digest("$endpoint\\u0000$modelId".toByteArray(Charsets.UTF_8))
+                .digest("$endpoint|$modelId".toByteArray(Charsets.UTF_8))
             return "embedding-" + bytes.joinToString("") { "%02x".format(it) }
         }
 }
