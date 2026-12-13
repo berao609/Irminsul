@@ -36,6 +36,7 @@ class AndroidVaultRepositoryProviderFailureTest {
         assertThrows(VaultStorageException::class.java) {
             runBlocking { repository.listSnapshot() }
         }
+        Unit
     }
 
     @Test
@@ -78,6 +79,7 @@ class AndroidVaultRepositoryProviderFailureTest {
         assertThrows(SecurityException::class.java) {
             runBlocking { repository.listSnapshot() }
         }
+        Unit
     }
 
     private open class NullCursorProvider : ContentProvider() {
