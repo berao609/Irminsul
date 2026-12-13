@@ -1347,3 +1347,8 @@ PR #126 (Hybrid Graph RAG retrieval foundations) is a separate ongoing workstrea
 SAF note creation and rename now perform both preflight and post-mutation case-insensitive sibling-name checks. A create collision detected after provider creation removes only the newly created document before writing content. A rename collision attempts a rollback and verifies the restored filename; if rollback cannot be verified, the operation reports that manual inspection is required. Provider/query failures are not treated as ordinary name collisions.
 
 Instrumentation tests inject a provider that truncates and fails an output stream. They verify successful restoration is byte-exact and that failed restoration retains the encrypted recovery journal and blocks subsequent reads when current bytes cannot be safely classified. Duplicate-name policy tests cover case-insensitive collisions and excluding the renamed source. Physical SAF-provider acceptance remains required.
+
+
+### Provider-level duplicate-name race verification
+
+The vault instrumentation suite now uses a ContentProvider fake that introduces a case-insensitive sibling with the requested filename after the create preflight check but before post-create verification. The repository must reject the new note, delete only the document it just created, preserve the competing sibling, and never open the new file for content writing. This validates the create-race rollback path against Android's DocumentsContract resolver boundary. Representative physical SAF-provider acceptance remains separate.
