@@ -88,9 +88,16 @@ class AssistantConversationServiceImplTest {
         }
 
         val userMessage = listOf(AssistantConversationMessage.User("Check available actions"))
-        assertTrue(service.sendWithConfirmation(userMessage, false) is AssistantConversationResult.Success)
+        val noRetrieval = { _: com.irminsul.codex.domain.assistant.AssistantToolCall, _: com.irminsul.codex.domain.assistant.AssistantToolDispatchResult ->
+            com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided
+        }
+        assertTrue(service.sendWithConfirmation(
+            userMessage, false, false, false, false, false, false, noRetrieval
+        ) is AssistantConversationResult.Success)
         grants.revoke("builtin.irminsul-core")
-        assertTrue(service.sendWithConfirmation(userMessage, false) is AssistantConversationResult.Success)
+        assertTrue(service.sendWithConfirmation(
+            userMessage, false, false, false, false, false, false, noRetrieval
+        ) is AssistantConversationResult.Success)
 
         assertEquals(listOf(true, false), toolAvailability)
         assertEquals(2, grants.loadCount)
@@ -160,8 +167,13 @@ class AssistantConversationServiceImplTest {
 
         val result = service.sendWithConfirmation(
             listOf(AssistantConversationMessage.User("What can you do?")),
-            false
-        )
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = false,
+            includeRelevantDocuments = false,
+            includeRelevantConversations = false,
+            includeRelevantVault = false
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
 
         assertTrue(result is AssistantConversationResult.Success)
         assertEquals(listOf(false), toolAvailability)
