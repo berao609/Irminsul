@@ -43,6 +43,7 @@ class OkHttpAssistantMcpServerTransport(
     private val sessions = ConcurrentHashMap<String, Session>()
     private val pendingSessionIds = ConcurrentHashMap<String, String>()
     private val activeCalls = ConcurrentHashMap<String, MutableSet<Call>>()
+    private val serverEpochs = ConcurrentHashMap<String, Long>()
     private val ids = AtomicLong()
 
     override suspend fun connect(configuration: AssistantMcpServerConfiguration): AssistantMcpConnectionResult =
@@ -72,6 +73,7 @@ class OkHttpAssistantMcpServerTransport(
         }
 
     override suspend fun disconnect(serverId: String) {
+        serverEpochs.merge(serverId, 1L, Long::plus)
         sessions.remove(serverId)
         pendingSessionIds.remove(serverId)
         // Revocation/removal must cancel remote operations already in flight.
@@ -145,6 +147,10 @@ class OkHttpAssistantMcpServerTransport(
         payload: JSONObject,
         allowEmpty: Boolean
     ): JSONObject {
+        if (session != null && sessions[configuration.serverId] !== session) {
+            throw IOException("MCP server connection is no longer active.")
+        }
+        val epoch = serverEpochs[configuration.serverId] ?: 0L
         val endpoint = configuration.endpoint.toHttpUrl()
         val request = Request.Builder().url(endpoint)
             .header("Accept", "application/json, text/event-stream")
@@ -167,6 +173,9 @@ class OkHttpAssistantMcpServerTransport(
             ConcurrentHashMap.newKeySet<Call>()
         }
         callsForServer.add(call)
+        if ((serverEpochs[configuration.serverId] ?: 0L) != epoch ||
+            (session != null && sessions[configuration.serverId] !== session)
+        ) call.cancel()
         try {
             call.execute().use { response ->
             if (response.code in 300..399) throw IOException("MCP redirects are disabled.")
