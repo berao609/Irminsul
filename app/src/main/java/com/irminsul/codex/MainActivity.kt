@@ -90,7 +90,8 @@ class MainActivity : ComponentActivity() {
                                 retrievalService = container.retrievalService,
                                 projectRepository = container.projectRepository,
                                 vaultRepository = container.vaultRepository,
-                                enableSharedCapabilityTools = true
+                                enableSharedCapabilityTools = true,
+                                capabilityGrantRepository = container.assistantCapabilityGrantRepository
                             )
                         }
                     }
