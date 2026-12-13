@@ -198,6 +198,9 @@ private class McpRemoteToolHandler(
         arguments: StructuredData.ObjectValue
     ): AssistantToolStateValidation = AssistantToolStateValidation.Valid
 
+    override fun confirmationSummary(arguments: StructuredData.ObjectValue): String =
+        "Send this exact argument set to MCP server '$serverId' for tool '$remoteToolName'."
+
     override suspend fun executeAsync(
         arguments: StructuredData.ObjectValue
     ): AssistantToolExecutionOutcome {
