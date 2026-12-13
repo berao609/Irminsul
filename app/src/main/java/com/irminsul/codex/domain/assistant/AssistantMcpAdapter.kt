@@ -33,7 +33,7 @@ object AssistantMcpCapabilityFactory {
     const val MAX_DESCRIPTION_CHARS = 4_096
     const val MAX_RESULT_BLOCKS = 32
     const val MAX_RESULT_BLOCK_CHARS = 16_384
-    const val MAX_RESULT_TOTAL_CHARS = 65_536
+    const val MAX_RESULT_TOTAL_CHARS = 65_536\n    const val MAX_ARGUMENT_STRING_CHARS = 8_192\n    const val TOOL_CALL_TIMEOUT_MILLIS = 30_000L
 
     fun create(
         serverId: String,
@@ -97,6 +97,9 @@ object AssistantMcpCapabilityFactory {
         require((schema.fields["type"] as? StructuredData.StringValue)?.value == "object") {
             "MCP input schema must describe an object."
         }
+        require(schema.fields.keys.all { it in setOf("type", "properties", "required", "additionalProperties") }) {
+            "MCP input schema contains unsupported keywords."
+        }
         require((schema.fields["additionalProperties"] as? StructuredData.BooleanValue)?.value != true) {
             "MCP input schema cannot allow undeclared properties."
         }
@@ -123,6 +126,9 @@ object AssistantMcpCapabilityFactory {
             }
             val field = rawSchema as? StructuredData.ObjectValue
                 ?: throw IllegalArgumentException("MCP parameter schema must be an object.")
+            require(field.fields.keys.all { it in setOf("type", "enum", "minLength", "maxLength", "minimum", "maximum") }) {
+                "MCP parameter schema contains unsupported keywords."
+            }
             val type = when ((field.fields["type"] as? StructuredData.StringValue)?.value) {
                 "string" -> AssistantToolValueType.STRING
                 "integer" -> AssistantToolValueType.INTEGER
@@ -130,8 +136,12 @@ object AssistantMcpCapabilityFactory {
                 "boolean" -> AssistantToolValueType.BOOLEAN
                 else -> throw IllegalArgumentException("MCP parameter type is not supported.")
             }
+            require(field.fields["enum"] == null || type == AssistantToolValueType.STRING) {
+                "MCP enum constraints are supported only for string parameters."
+            }
             val allowedValues = (field.fields["enum"] as? StructuredData.ArrayValue)
                 ?.items
+                ?.also { require(it.size <= 64) { "MCP string enum has too many values." } }
                 ?.map {
                     (it as? StructuredData.StringValue)?.value
                         ?: throw IllegalArgumentException("MCP string enum values must be strings.")
@@ -152,7 +162,10 @@ object AssistantMcpCapabilityFactory {
                 allowedValues = allowedValues,
                 minimum = numberField(field, "minimum"),
                 maximum = numberField(field, "maximum"),
-                maxLength = if (type == AssistantToolValueType.STRING) maxLength else null
+                minLength = if (type == AssistantToolValueType.STRING) minLength else null,
+                maxLength = if (type == AssistantToolValueType.STRING) {
+                    (maxLength ?: MAX_ARGUMENT_STRING_CHARS).coerceAtMost(MAX_ARGUMENT_STRING_CHARS)
+                } else null
             )
         }
     }
@@ -169,7 +182,9 @@ object AssistantMcpCapabilityFactory {
         val value = fields.fields[name] ?: return null
         val raw = (value as? StructuredData.NumberValue)?.value
             ?: throw IllegalArgumentException("MCP $name must be numeric.")
-        require(raw.toBigDecimalOrNull() != null) { "MCP $name must be numeric." }
+        require(raw.length <= 64 && raw.toBigDecimalOrNull() != null) {
+            "MCP $name must be a bounded numeric value."
+        }
         return raw
     }
 }
@@ -187,7 +202,11 @@ private class McpRemoteToolHandler(
         arguments: StructuredData.ObjectValue
     ): AssistantToolExecutionOutcome {
         val result = try {
-            invoker.callTool(serverId, remoteToolName, arguments)
+            kotlinx.coroutines.withTimeout(AssistantMcpCapabilityFactory.TOOL_CALL_TIMEOUT_MILLIS) {
+                invoker.callTool(serverId, remoteToolName, arguments)
+            }
+        } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+            return AssistantToolExecutionOutcome.Failure("The MCP server call timed out.")
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
