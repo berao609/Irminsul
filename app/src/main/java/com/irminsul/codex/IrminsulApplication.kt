@@ -40,8 +40,19 @@ import com.irminsul.codex.integration.retrieval.DocumentRetrievalProvider
 import com.irminsul.codex.integration.retrieval.ConversationRetrievalProvider
 import com.irminsul.codex.integration.retrieval.VaultRetrievalProvider
 import com.irminsul.codex.integration.retrieval.KnowledgeGraphReferenceResolver
-import com.irminsul.codex.domain.retrieval.VectorIndex
+import com.irminsul.codex.domain.retrieval.RevisionAwareVectorIndex
+import com.irminsul.codex.domain.retrieval.EmbeddingGenerator
 import com.irminsul.codex.integration.retrieval.AndroidEncryptedVectorIndex
+import com.irminsul.codex.integration.retrieval.OpenAiCompatibleEmbeddingGenerator
+import com.irminsul.codex.integration.retrieval.AndroidEmbeddingSettingsStore
+import com.irminsul.codex.integration.retrieval.CanonicalSemanticIndexCoordinator
+import com.irminsul.codex.integration.retrieval.ConversationSemanticIndexSource
+import com.irminsul.codex.integration.retrieval.DocumentSemanticIndexSource
+import com.irminsul.codex.integration.retrieval.KnowledgeGraphSemanticIndexSource
+import com.irminsul.codex.integration.retrieval.MemorySemanticIndexSource
+import com.irminsul.codex.integration.retrieval.ProjectSemanticIndexSource
+import com.irminsul.codex.integration.retrieval.VaultSemanticIndexSource
+import com.irminsul.codex.integration.retrieval.HybridGraphRetrievalService
 
 /**
  * Owns process-scoped dependencies. The database is created lazily and is not
@@ -81,13 +92,37 @@ class IrminsulApplication : Application() {
     }
 
     /** Durable semantic vectors are derived data, encrypted locally, and rebuildable from canonical sources. */
-    val semanticVectorIndex: VectorIndex by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    val semanticVectorIndex: RevisionAwareVectorIndex by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AndroidEncryptedVectorIndex(this)
     }
 
-    /** Shared retrieval is built from the canonical encrypted repositories, never a plaintext mirror. */
+    /** Semantic indexing is disabled until the user explicitly opts in under Settings. */
+    val embeddingSettingsStore: AndroidEmbeddingSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        AndroidEmbeddingSettingsStore(this)
+    }
+
+    val semanticEmbeddingGenerator: EmbeddingGenerator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        OpenAiCompatibleEmbeddingGenerator(embeddingSettingsStore::configuration)
+    }
+
+    val semanticIndexingCoordinator: CanonicalSemanticIndexCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        CanonicalSemanticIndexCoordinator(
+            listOf(
+                MemorySemanticIndexSource(memoryRepository),
+                KnowledgeGraphSemanticIndexSource(knowledgeGraphRepository),
+                ProjectSemanticIndexSource(projectRepository),
+                DocumentSemanticIndexSource(documentRepository),
+                ConversationSemanticIndexSource(assistantConversationRepository),
+                VaultSemanticIndexSource(vaultRepository)
+            ),
+            semanticEmbeddingGenerator,
+            semanticVectorIndex
+        )
+    }
+
+    /** Hybrid retrieval keeps canonical source providers authoritative and adds fresh semantic ranks. */
     val retrievalService: RetrievalService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        DefaultRetrievalService(
+        val canonical = DefaultRetrievalService(
             listOf(
                 MemoryRetrievalProvider(memoryRepository),
                 KnowledgeGraphRetrievalProvider(
@@ -106,6 +141,13 @@ class IrminsulApplication : Application() {
                 ConversationRetrievalProvider(assistantConversationRepository),
                 VaultRetrievalProvider(vaultRepository)
             )
+        )
+        HybridGraphRetrievalService(
+            lexical = canonical,
+            embedder = semanticEmbeddingGenerator,
+            index = semanticVectorIndex,
+            indexing = semanticIndexingCoordinator,
+            configuration = embeddingSettingsStore::configuration
         )
     }
 
