@@ -251,7 +251,8 @@ class AssistantConversationServiceImplTest {
         )
         val service = createService(
             projectRepository = projects,
-            enableSharedCapabilityTools = true
+            enableSharedCapabilityTools = true,
+            capabilityGrantRepository = FakeCapabilityGrantRepository(coreGrant())
         ) { request ->
             transportRound++
             if (transportRound == 1) {
