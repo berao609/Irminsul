@@ -73,6 +73,14 @@ class AndroidEncryptedVectorIndex(
         }
     }
 
+    override suspend fun readSourceSnapshot(source: RetrievalSource, modelId: String): List<VectorIndexRecord> =
+        withContext(Dispatchers.IO) {
+            synchronized(LOCK) {
+                val file = snapshotFile(source, modelId)
+                if (!file.exists()) emptyList() else readSnapshot(file).third
+            }
+        }
+
     override suspend fun search(request: VectorSearchRequest): List<RetrievalEvidence> =
         searchRecords(request).map { it.evidence }
 
