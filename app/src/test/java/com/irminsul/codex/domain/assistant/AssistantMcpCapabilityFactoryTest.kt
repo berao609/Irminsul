@@ -166,4 +166,29 @@ class AssistantMcpCapabilityFactoryTest {
         )
         assertEquals(AssistantToolDispatchStatus.EXECUTION_FAILED, result.status)
     }
+
+    @Test
+    fun minimumStringLengthIsEnforcedBeforeApproval() = runBlocking {
+        val manifest = AssistantMcpCapabilityFactory.create(
+            "example-server", "Example server", "1", listOf(remoteTool()), invoker
+        )
+        val registry = AssistantCapabilityRegistry(
+            listOf(manifest),
+            listOf(AssistantCapabilityGrant(
+                manifest.id, manifest.version,
+                setOf(AssistantCapabilityPermission.NETWORK_ACCESS, AssistantCapabilityPermission.EXTERNAL_SIDE_EFFECT)
+            ))
+        )
+        val call = AssistantToolCall(
+            "call-short",
+            "mcp.example-server.lookup",
+            objectValue("query" to StructuredData.StringValue("x"))
+        )
+        val result = AssistantToolDispatcher(registry).dispatchAsync(
+            call,
+            AssistantToolExecutionPolicy(canExecuteActions = true)
+        )
+        assertEquals(AssistantToolDispatchStatus.INVALID_ARGUMENTS, result.status)
+    }
+
 }
