@@ -1,7 +1,5 @@
 package com.irminsul.codex.domain.assistant
 
-import java.net.URI
-import java.util.Locale
 
 /**
  * A user-configured MCP endpoint. Credentials are referenced by opaque local IDs;
@@ -57,33 +55,55 @@ fun normalizeEndpoint(rawEndpoint: String): String {
     require(rawEndpoint.isNotBlank() && rawEndpoint.length <= 2_048) {
         "MCP endpoint is empty or too long."
     }
-    require(rawEndpoint.none { it.isWhitespace() || it.isISOControl() || it == '\\' }) {
+    require(rawEndpoint.none { it.isWhitespace() || it.isISOControl() || it == '\\\\' }) {
         "MCP endpoint contains invalid characters."
     }
-    val uri = try {
-        URI(rawEndpoint).normalize()
-    } catch (_: Exception) {
-        throw IllegalArgumentException("MCP endpoint is not a valid URI.")
-    }
-    val scheme = uri.scheme?.lowercase(Locale.ROOT)
-    require(scheme == "https" || scheme == "http") { "MCP endpoint must use HTTPS." }
-    require(uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null) {
+    require('?' !in rawEndpoint && '#' !in rawEndpoint && '@' !in rawEndpoint.substringAfter("://", "")) {
         "MCP endpoint must not contain credentials, query parameters, or fragments."
     }
-    val host = uri.host?.lowercase(Locale.ROOT)
-        ?: throw IllegalArgumentException("MCP endpoint must contain a valid host.")
-    val port = uri.port
-    require(port == -1 || port in 1..65_535) { "MCP endpoint port is invalid." }
-    if (scheme == "http") {
-        require(host == "localhost" || host == "127.0.0.1" || host == "[::1]" || host == "::1") {
-            "Unencrypted MCP connections are allowed only to loopback for local development."
-        }
-    }
-    val path = uri.rawPath.orEmpty()
+
+    val schemeSeparator = rawEndpoint.indexOf("://")
+    require(schemeSeparator > 0) { "MCP endpoint must be an absolute HTTP(S) URL." }
+    val scheme = rawEndpoint.substring(0, schemeSeparator).lowercase()
+    require(scheme == "https" || scheme == "http") { "MCP endpoint must use HTTPS." }
+
+    val remainder = rawEndpoint.substring(schemeSeparator + 3)
+    val authority = remainder.substringBefore('/')
+    require(authority.isNotBlank()) { "MCP endpoint must contain a valid host." }
+    val path = remainder.substring(authority.length)
     require(!path.split('/').any { it == ".." } && !path.contains("%2e", ignoreCase = true)) {
         "MCP endpoint path must not contain traversal segments."
     }
-    return uri.toASCIIString()
+
+    val host: String
+    val portText: String?
+    if (authority.startsWith("[")) {
+        val closingBracket = authority.indexOf(']')
+        require(closingBracket > 1) { "MCP endpoint must contain a valid host." }
+        host = authority.substring(0, closingBracket + 1).lowercase()
+        val suffix = authority.substring(closingBracket + 1)
+        require(suffix.isEmpty() || suffix.startsWith(":")) { "MCP endpoint authority is invalid." }
+        portText = suffix.takeIf { it.isNotEmpty() }?.drop(1)
+    } else {
+        require(authority.count { it == ':' } <= 1) { "MCP endpoint host is invalid." }
+        val split = authority.lastIndexOf(':')
+        host = (if (split >= 0) authority.substring(0, split) else authority).lowercase()
+        portText = if (split >= 0) authority.substring(split + 1) else null
+    }
+    require(host.isNotBlank() && host.matches(Regex("[a-z0-9.-]+")) || host == "[::1]") {
+        "MCP endpoint must contain a valid host."
+    }
+    if (portText != null) {
+        require(portText.isNotBlank() && portText.all(Char::isDigit) && portText.toIntOrNull() in 1..65_535) {
+            "MCP endpoint port is invalid."
+        }
+    }
+    if (scheme == "http") {
+        require(host == "localhost" || host == "127.0.0.1" || host == "[::1]") {
+            "Unencrypted MCP connections are allowed only to loopback for local development."
+        }
+    }
+    return "$scheme://$host${portText?.let { ":$it" } ?: ""}$path"
 }
 
 interface AssistantMcpServerRepository {
