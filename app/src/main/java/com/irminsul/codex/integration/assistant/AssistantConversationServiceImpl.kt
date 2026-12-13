@@ -1,5 +1,6 @@
 package com.irminsul.codex.integration.assistant
 
+import com.irminsul.codex.domain.assistant.AssistantAsyncToolHandler
 import com.irminsul.codex.domain.assistant.AssistantAgentOrchestrator
 import com.irminsul.codex.domain.assistant.AssistantAgentOutcome
 import com.irminsul.codex.domain.assistant.AssistantAgentRequest
@@ -382,6 +383,46 @@ class AssistantConversationServiceImpl(
         }
     }
 
+    private fun guardCapabilityRegistration(
+        registration: AssistantToolRegistration,
+        requiredPermissions: Set<AssistantCapabilityPermission>
+    ): AssistantToolRegistration {
+        val delegate = registration.handler as? AssistantAsyncToolHandler
+            ?: throw IllegalStateException("Core capability tools must support guarded asynchronous execution.")
+        return registration.copy(
+            handler = object : AssistantAsyncToolHandler {
+                override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                    delegate.validateCurrentState(arguments)
+
+                override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
+                    delegate.confirmationSummary(arguments)
+
+                override suspend fun validateCurrentStateAsync(arguments: StructuredData.ObjectValue) =
+                    delegate.validateCurrentStateAsync(arguments)
+
+                override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                    val stillGranted = try {
+                        capabilityGrantRepository?.loadAll()?.any { grant ->
+                            grant.capabilityId == CORE_CAPABILITY_ID &&
+                                grant.manifestVersion == CORE_CAPABILITY_VERSION &&
+                                grant.permissions.containsAll(requiredPermissions)
+                        } == true
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        false
+                    }
+                    if (!stillGranted) {
+                        return AssistantToolExecutionOutcome.Failure(
+                            "The capability permission is no longer active. Re-enable it in turn context settings before retrying."
+                        )
+                    }
+                    return delegate.executeAsync(arguments)
+                }
+            }
+        )
+    }
+
     private suspend fun runWithSharedTools(
         transport: AssistantTransport,
         authorizer: AssistantExecutionAuthorizer,
@@ -433,7 +474,16 @@ class AssistantConversationServiceImpl(
                 }
                 val capabilityRegistry = AssistantCapabilityRegistry(listOf(manifest), grants)
                 val enabledToolIds = capabilityRegistry.tools().definitions().mapTo(mutableSetOf()) { it.id }
-                addAll(moduleRegistrations.filter { it.definition.id in enabledToolIds })
+                addAll(
+                    moduleRegistrations
+                        .filter { it.definition.id in enabledToolIds }
+                        .map { registration ->
+                            guardCapabilityRegistration(
+                                registration,
+                                CORE_CAPABILITY_PERMISSIONS_FOR_TOOL(registration.definition.id)
+                            )
+                        }
+                )
             }
             if (records.isNotEmpty()) {
                 val definition = AssistantToolDefinition(
