@@ -29,7 +29,7 @@ import javax.crypto.spec.GCMParameterSpec
 class AndroidEncryptedVectorIndex(
     context: Context,
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES
-) : VectorIndex {
+) : RevisionAwareVectorIndex {
     private val appContext = context.applicationContext
     private val root = File(appContext.noBackupFilesDir, "semantic-vector-index").apply { mkdirs() }
 
@@ -74,6 +74,9 @@ class AndroidEncryptedVectorIndex(
     }
 
     override suspend fun search(request: VectorSearchRequest): List<RetrievalEvidence> =
+        searchRecords(request).map { it.evidence }
+
+    override suspend fun searchRecords(request: VectorSearchRequest): List<VectorIndexRecord> =
         withContext(Dispatchers.IO) {
             if (request.allowedSources.isEmpty()) return@withContext emptyList()
             val snapshots = synchronized(LOCK) {
@@ -87,10 +90,10 @@ class AndroidEncryptedVectorIndex(
                 .mapNotNull { record ->
                     val similarity = request.queryEmbedding.cosineSimilarity(record.embedding).coerceAtLeast(0f)
                     if (similarity <= 0f) null
-                    else record.evidence.copy(method = RetrievalMethod.SEMANTIC, score = similarity)
+                    else record.copy(evidence = record.evidence.copy(method = RetrievalMethod.SEMANTIC, score = similarity))
                 }
-                .sortedWith(compareByDescending<RetrievalEvidence> { it.score }
-                    .thenBy { it.source.ordinal }.thenBy { it.id })
+                .sortedWith(compareByDescending<VectorIndexRecord> { it.evidence.score }
+                    .thenBy { it.evidence.source.ordinal }.thenBy { it.evidence.id })
                 .take(request.limit).toList()
         }
 
