@@ -1023,12 +1023,13 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Re-read eligible notes and re-scan the provider listing after graph collection. If content changes during indexing, keep the prior graph and report a stale result.
 - Reject null provider cursors and scan-limit truncation instead of interpreting an incomplete directory as an empty or complete vault.
 - Add an encrypted Android Keystore-backed write-ahead journal for Markdown create/update operations. On reopen, reconcile the exact original and replacement bytes. Restore only a recognized partial replacement; preserve and report unknown content rather than overwriting it.
-- Add domain tests for same-size external edits, listing changes, interrupted-write classification, and encrypted-journal persistence across repository recreation.
+- Add domain tests for same-size external edits, listing changes, and interrupted-write classification.
+- Add Android instrumentation tests for encrypted cache revision round-trips, encrypted recovery-journal persistence across repository recreation, null/denied/incomplete provider listings, and an external edit between optimistic revision reads.
 
 **Remaining acceptance work:**
-- Add provider-fake tests for query failures, permission revocation, stale revision conflicts, partial writes, failed restoration, duplicate names, and process interruption.
-- Verify cache migration/invalidation and recovery behavior on representative SAF providers.
-- Run Android lint, unit/instrumentation tests, Debug APK packaging/signature verification, CodeQL, and exact-head CI.
+- Add provider-fake mutation tests for partial writes, failed restoration, duplicate names, permission revocation, and process interruption.
+- Verify cache invalidation and recovery behavior on representative SAF providers.
+- Run exact-head Android lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL.
 - Confirm original Markdown bytes remain unchanged for every failed or conflicted operation.
 
-**Safety:** The selected vault remains canonical. The local cache and recovery journal are encrypted, private, and disposable. Irminsul does not rewrite Markdown syntax, frontmatter, line endings, or source content during indexing.
+**Safety:** The selected vault remains canonical. The index cache is encrypted and disposable. The encrypted write-recovery journal is retained until the provider content is verified; disconnecting a vault does not discard an unresolved journal. Irminsul does not rewrite Markdown syntax, frontmatter, line endings, or source content during indexing.
