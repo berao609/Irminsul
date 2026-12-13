@@ -77,13 +77,10 @@ class OkHttpAssistantMcpServerTransportTest {
                 endpoint = server.url("/mcp").toString(),
                 enabled = true
             )
-            System.err.println("MCP_CANCEL_TEST: connecting")
-            assertTrue("MCP test server should connect before cancellation is tested.",
-                transport.connect(configuration) is AssistantMcpConnectionResult.Connected)
-            System.err.println("MCP_CANCEL_TEST: connected")
+            assertMcpConnected(transport.connect(configuration))
             // Drain initialization and notifications before observing the tool call.
-            assertTrue("Initialization request should reach MockWebServer.", server.takeRequest(2, TimeUnit.SECONDS) != null)
-            assertTrue("Initialized notification should reach MockWebServer.", server.takeRequest(2, TimeUnit.SECONDS) != null)
+            assertMcpRequestReceived(server.takeRequest(2, TimeUnit.SECONDS))
+            assertMcpRequestReceived(server.takeRequest(2, TimeUnit.SECONDS))
             System.err.println("MCP_CANCEL_TEST: initialization requests drained")
             val pending = async {
                 runCatching {
@@ -94,14 +91,10 @@ class OkHttpAssistantMcpServerTransportTest {
                     )
                 }
             }
-            System.err.println("MCP_CANCEL_TEST: waiting for tool request")
-            assertTrue("Remote tool request should be in flight before disconnect.",
-                server.takeRequest(2, TimeUnit.SECONDS) != null)
-            System.err.println("MCP_CANCEL_TEST: request reached server, disconnecting")
+            assertMcpRequestReceived(server.takeRequest(2, TimeUnit.SECONDS))
             transport.disconnect("cancel")
-            System.err.println("MCP_CANCEL_TEST: disconnected, awaiting cancelled call")
             val outcome = withTimeout(2_000) { pending.await() }
-            assertTrue("Disconnect must cancel the active HTTP request.", outcome.isFailure)
+            assertMcpCallFailed(outcome)
         } finally {
             server.shutdown()
         }
@@ -188,6 +181,20 @@ class OkHttpAssistantMcpServerTransportTest {
         } finally {
             server.shutdown()
         }
+    }
+
+
+    private fun assertMcpConnected(result: AssistantMcpConnectionResult) {
+        assertTrue("MCP test server should connect before cancellation is tested.",
+            result is AssistantMcpConnectionResult.Connected)
+    }
+
+    private fun assertMcpRequestReceived(request: okhttp3.mockwebserver.RecordedRequest?) {
+        assertTrue("Expected an MCP HTTP request to reach MockWebServer.", request != null)
+    }
+
+    private fun assertMcpCallFailed(outcome: Result<AssistantMcpToolResult>) {
+        assertTrue("Disconnect must cancel the active HTTP request.", outcome.isFailure)
     }
 
     private fun json(body: String) = MockResponse()
