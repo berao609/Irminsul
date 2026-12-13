@@ -1362,3 +1362,8 @@ When the agent workspace reopens, interrupted runs are reconciled before the par
 ### Agent execution journal recovery acceptance
 
 The execution journal now has a file-backed repository-recreation instrumentation test. It persists PREPARED and EXECUTING checkpoints, closes the first database/repository instance, reopens the same database with a fresh repository and Keystore cipher, and verifies recovery closes unstarted work as CANCELLED and in-flight side effects as OUTCOME_UNKNOWN. Recovery never replays the uncertain action. The PR branch is reconciled with the current main commit. A true OS process-kill/device acceptance remains separate from this repository-recreation test.
+
+
+### Agent process-recreation recovery verification
+
+The Android instrumentation suite now reopens the file-backed Room database through a fresh repository and constructs a fresh AgentViewModel. The view model's normal startup refresh classifies PREPARED work as CANCELLED, EXECUTING work as OUTCOME_UNKNOWN, and the interrupted run as FAILED. The test asserts that startup recovery never invokes the assistant provider, so an uncertain side effect is not replayed. This exercises the app's recovery orchestration after repository/process recreation; it is not a substitute for a physical-device force-stop/process-kill acceptance run.
