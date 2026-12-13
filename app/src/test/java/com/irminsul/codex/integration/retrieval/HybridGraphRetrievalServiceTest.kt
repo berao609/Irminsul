@@ -72,9 +72,67 @@ class HybridGraphRetrievalServiceTest {
         assertTrue(index.readSourceSnapshot(RetrievalSource.MEMORY, config.indexModelId).isEmpty())
     }
 
+
+    @Test
+    fun semanticEmbeddingIsNeverCalledWithoutExplicitConsentConfiguration() = runBlocking {
+        val index = com.irminsul.codex.domain.retrieval.InMemoryVectorIndex()
+        val embedder = RecordingEmbedder()
+        val lexicalEvidence = RetrievalEvidence(
+            id = "memory:lexical",
+            source = RetrievalSource.MEMORY,
+            sourceRecordId = "lexical",
+            title = "Canonical result",
+            excerpt = "Local retrieval remains available.",
+            method = RetrievalMethod.LEXICAL,
+            score = 0.8f,
+            state = RetrievalEvidenceState.USER_CONFIRMED,
+            provenance = "LOCAL_TEST"
+        )
+        val service = HybridGraphRetrievalService(
+            lexical = RetrievalService { query ->
+                RetrievalResponse(
+                    query = query.text,
+                    generatedAt = Instant.EPOCH,
+                    evidence = listOf(lexicalEvidence),
+                    sourceOutcomes = listOf(
+                        RetrievalSourceOutcome(RetrievalSource.MEMORY, RetrievalSourceState.SEARCHED, 1)
+                    )
+                )
+            },
+            embedder = embedder,
+            index = index,
+            indexing = CanonicalSemanticIndexCoordinator(emptyList(), embedder, index),
+            configuration = { null }
+        )
+
+        val response = service.retrieve(
+            RetrievalQuery("private local question", setOf(RetrievalSource.MEMORY))
+        )
+
+        assertEquals(listOf(lexicalEvidence), response.evidence)
+        assertEquals(0, embedder.callCount)
+    }
+
+    @Test
+    fun endpointOrModelChangesUseDifferentEncryptedIndexNamespaces() {
+        val first = EmbeddingEndpointConfiguration(
+            "https://api.example.org/v1", "embedding-model-a", "test-key"
+        )
+        val otherEndpoint = EmbeddingEndpointConfiguration(
+            "https://other.example.org/v1", "embedding-model-a", "test-key"
+        )
+        val otherModel = EmbeddingEndpointConfiguration(
+            "https://api.example.org/v1", "embedding-model-b", "test-key"
+        )
+        assertTrue(first.indexModelId != otherEndpoint.indexModelId)
+        assertTrue(first.indexModelId != otherModel.indexModelId)
+    }
+
     private class RecordingEmbedder : EmbeddingGenerator {
         var documentBatchCount = 0
+        var callCount = 0
         override suspend fun embed(texts: List<String>, modelId: String): List<EmbeddingVector> {
+            callCount++
             if (texts.all { it.startsWith("document:") }) documentBatchCount++
             return texts.map { EmbeddingVector(modelId, listOf(1f, 0f)) }
         }
