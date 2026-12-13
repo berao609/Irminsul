@@ -280,8 +280,14 @@ class AndroidVaultRepository(
         val parentPath = VaultFolderTree.normalize(parentRelativePath)
         val parentUri = resolveDirectory(tree, parentPath)
         val parentId = DocumentsContract.getDocumentId(parentUri)
-        val existing = queryChildren(tree, parentId).any { it.name.equals(safeName, ignoreCase = true) }
-        if (existing) throw VaultStorageException("A note with that name already exists. Existing files are never overwritten.")
+        try {
+            VaultNameCollisionPolicy.requireUnique(
+                safeName,
+                queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) }
+            )
+        } catch (_: IllegalStateException) {
+            throw VaultStorageException("A note with that name already exists. Existing files are never overwritten.")
+        }
         val created = try {
             DocumentsContract.createDocument(resolver, parentUri, MIME_MARKDOWN, safeName)
         } catch (_: Exception) {
@@ -293,6 +299,17 @@ class AndroidVaultRepository(
                 throw VaultStorageException("The storage provider changed the requested filename. No content was written.")
             }
             val id = DocumentsContract.getDocumentId(created)
+            // Re-check after provider creation. Another process/provider client may have
+            // created the same name after the preflight query; remove only our new entry.
+            try {
+                VaultNameCollisionPolicy.requireUnique(
+                    actualName ?: safeName,
+                    queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) },
+                    excludingDocumentId = id
+                )
+            } catch (_: IllegalStateException) {
+                throw VaultStorageException("A note with that name appeared during creation. The new file was not written.")
+            }
             writeRecoveryJournal.write(
                 tree.toString(),
                 id,
@@ -351,9 +368,13 @@ class AndroidVaultRepository(
         val parentPath = file.relativePath.substringBeforeLast('/', "")
         val parentUri = resolveDirectory(tree, parentPath)
         val parentId = DocumentsContract.getDocumentId(parentUri)
-        if (queryChildren(tree, parentId).any {
-            it.id != file.documentId && it.name.equals(safeName, ignoreCase = true)
-        }) {
+        try {
+            VaultNameCollisionPolicy.requireUnique(
+                safeName,
+                queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) },
+                excludingDocumentId = file.documentId
+            )
+        } catch (_: IllegalStateException) {
             throw VaultStorageException("A file with that name already exists in this folder.")
         }
         if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
@@ -367,6 +388,21 @@ class AndroidVaultRepository(
             throw VaultStorageException("The provider changed the file type during rename.")
         }
         val newId = DocumentsContract.getDocumentId(renamedUri)
+        try {
+            VaultNameCollisionPolicy.requireUnique(
+                renamed.name,
+                queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) },
+                excludingDocumentId = newId
+            )
+        } catch (_: IllegalStateException) {
+            val rolledBack = runCatching {
+                DocumentsContract.renameDocument(resolver, renamedUri, metadata.name)
+            }.getOrNull()
+            if (rolledBack == null) {
+                throw VaultStorageException("A conflicting filename appeared during rename. The vault may contain a duplicate; inspect it before further changes.")
+            }
+            throw VaultStorageException("A conflicting filename appeared during rename. Irminsul restored the original filename.")
+        }
         val newPath = if (parentPath.isEmpty()) renamed.name else "$parentPath/${renamed.name}"
         runCatching { offlineContentCache.remove(tree.toString(), file) }
         VaultFile(newId, renamed.name, newPath, renamed.size, renamed.modified, renamed.writable)
