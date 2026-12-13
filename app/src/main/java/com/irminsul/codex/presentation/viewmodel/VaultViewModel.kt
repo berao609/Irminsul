@@ -517,15 +517,21 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         _uiState.update { it.copy(isBuildingGraph = true, graphError = null) }
         graphJob = viewModelScope.launch {
             try {
-                val graph = buildGraphFor(snapshot.files)
+                val listing = VaultListing(snapshot.files, snapshot.folders, snapshot.attachments)
+                val sourceSnapshot = readGraphSourceSnapshot(snapshot.files)
+                if (repository.listSnapshot() != listing) {
+                    throw VaultIndexReadException("The vault changed while the graph was being built. Refresh and retry.")
+                }
+                val graph = buildGraphFor(snapshot.files, sourceSnapshot)
                 _uiState.update { it.copy(graph = graph, isBuildingGraph = false, graphError = null) }
                 runCatching {
                     repository.writeCachedIndex(
                         VaultCachedIndex(
                             vault.treeUri,
-                            VaultListing(snapshot.files, snapshot.folders, snapshot.attachments),
+                            listing,
                             graph,
-                            System.currentTimeMillis()
+                            System.currentTimeMillis(),
+                            sourceSnapshot.contentRevisions
                         )
                     )
                 }

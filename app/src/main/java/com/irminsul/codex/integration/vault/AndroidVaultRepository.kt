@@ -127,6 +127,7 @@ class AndroidVaultRepository(
         if (oldTree != null) {
             indexCache.clear(oldTree)
             offlineContentCache.clearTree(oldTree)
+            writeRecoveryJournal.clearTree(oldTree)
         }
         Unit
     }
@@ -321,6 +322,7 @@ class AndroidVaultRepository(
         requireSafeDocumentId(file.documentId)
         val safeName = VaultFileName.validate(newName)
         val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+        recoverInterruptedWrite(tree.toString(), file.documentId, sourceUri)
         val metadata = queryMetadata(sourceUri)
             ?: throw VaultStorageException("This note is no longer available in the selected vault.")
         if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be renamed.")
@@ -364,6 +366,7 @@ class AndroidVaultRepository(
         indexCache.clear(tree.toString())
         requireSafeDocumentId(file.documentId)
         val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+        recoverInterruptedWrite(tree.toString(), file.documentId, sourceUri)
         val metadata = queryMetadata(sourceUri)
             ?: throw VaultStorageException("This note is no longer available in the selected vault.")
         if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be deleted.")
