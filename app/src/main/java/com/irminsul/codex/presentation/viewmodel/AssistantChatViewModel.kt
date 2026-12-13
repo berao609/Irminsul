@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.assistant.AssistantCapabilityGrant
 import com.irminsul.codex.domain.assistant.AssistantCapabilityGrantRepository
 import com.irminsul.codex.domain.assistant.AssistantCapabilityPermission
+import com.irminsul.codex.domain.assistant.AssistantMcpServerConfiguration
+import com.irminsul.codex.domain.assistant.AssistantMcpServerRepository
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.assistant.AssistantConversationService
@@ -49,7 +51,10 @@ data class AssistantChatUiState(
     val isHistoryEnabled: Boolean = false,
     val pendingToolConfirmation: AssistantToolConfirmationPrompt? = null,
     val coreCapabilitiesEnabled: Boolean = false,
-    val isUpdatingCapabilities: Boolean = false
+    val isUpdatingCapabilities: Boolean = false,
+    val mcpServers: List<AssistantMcpServerConfiguration> = emptyList(),
+    val mcpEnabledServerIds: Set<String> = emptySet(),
+    val isUpdatingMcpServers: Boolean = false
 )
 
 data class AssistantToolConfirmationPrompt(
@@ -61,7 +66,8 @@ data class AssistantToolConfirmationPrompt(
 class AssistantChatViewModel(
     private val conversationService: AssistantConversationService,
     private val conversationRepository: AssistantConversationRepository? = null,
-    private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null
+    private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
+    private val mcpServerRepository: AssistantMcpServerRepository? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         AssistantChatUiState(isHistoryEnabled = conversationRepository != null)
@@ -79,6 +85,7 @@ class AssistantChatViewModel(
     init {
         refreshConversations()
         refreshCapabilityGrant()
+        refreshMcpServers()
     }
 
     private fun refreshCapabilityGrant() {
@@ -120,6 +127,99 @@ class AssistantChatViewModel(
                 _uiState.update { it.copy(error = "Capability permissions could not be updated.") }
             } finally {
                 _uiState.update { it.copy(isUpdatingCapabilities = false) }
+            }
+        }
+    }
+
+    /** Loads server catalogue and exact-version grants; unavailable storage fails closed. */
+    fun refreshMcpServers() {
+        val repository = mcpServerRepository ?: return
+        viewModelScope.launch {
+            try {
+                val servers = repository.list()
+                val grants = capabilityGrantRepository?.loadAll().orEmpty()
+                val enabled = servers.filter { server ->
+                    server.enabled && grants.any { grant ->
+                        grant.capabilityId == "mcp.${server.serverId}" &&
+                            grant.manifestVersion == MCP_CAPABILITY_VERSION &&
+                            grant.permissions.containsAll(MCP_CAPABILITY_PERMISSIONS)
+                    }
+                }.mapTo(linkedSetOf()) { it.serverId }
+                _uiState.update { it.copy(mcpServers = servers, mcpEnabledServerIds = enabled) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(error = "MCP server settings could not be loaded.") }
+            }
+        }
+    }
+
+    /** Adding an endpoint never grants network access. */
+    fun addMcpServer(serverId: String, displayName: String, endpoint: String) {
+        val repository = mcpServerRepository ?: return
+        if (_uiState.value.isUpdatingMcpServers) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUpdatingMcpServers = true, error = null) }
+            try {
+                repository.save(AssistantMcpServerConfiguration.create(
+                    serverId = serverId, displayName = displayName, endpoint = endpoint, enabled = false
+                ))
+                refreshMcpServers()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(error = "The MCP server could not be added. Check its ID and HTTPS endpoint.") }
+            } finally {
+                _uiState.update { it.copy(isUpdatingMcpServers = false) }
+            }
+        }
+    }
+
+    /** Enabling is an explicit grant for network access and external side effects. */
+    fun setMcpServerEnabled(serverId: String, enabled: Boolean) {
+        val servers = mcpServerRepository ?: return
+        val grants = capabilityGrantRepository ?: return
+        val server = _uiState.value.mcpServers.firstOrNull { it.serverId == serverId } ?: return
+        if (_uiState.value.isUpdatingMcpServers) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUpdatingMcpServers = true, error = null) }
+            try {
+                val capabilityId = "mcp.$serverId"
+                if (enabled) {
+                    grants.save(AssistantCapabilityGrant(
+                        capabilityId, MCP_CAPABILITY_VERSION, MCP_CAPABILITY_PERMISSIONS
+                    ))
+                    servers.save(server.copy(enabled = true))
+                } else {
+                    grants.revoke(capabilityId)
+                    servers.save(server.copy(enabled = false))
+                }
+                refreshMcpServers()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(error = "MCP server permissions could not be updated.") }
+            } finally {
+                _uiState.update { it.copy(isUpdatingMcpServers = false) }
+            }
+        }
+    }
+
+    fun removeMcpServer(serverId: String) {
+        val servers = mcpServerRepository ?: return
+        if (_uiState.value.isUpdatingMcpServers) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUpdatingMcpServers = true, error = null) }
+            try {
+                capabilityGrantRepository?.revoke("mcp.$serverId")
+                servers.delete(serverId)
+                refreshMcpServers()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(error = "The MCP server could not be removed.") }
+            } finally {
+                _uiState.update { it.copy(isUpdatingMcpServers = false) }
             }
         }
     }
@@ -548,18 +648,24 @@ class AssistantChatViewModel(
     class Factory(
         private val conversationService: AssistantConversationService,
         private val conversationRepository: AssistantConversationRepository? = null,
-        private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null
+        private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
+        private val mcpServerRepository: AssistantMcpServerRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(AssistantChatViewModel::class.java)) {
                 "Unknown ViewModel class: ${modelClass.name}"
             }
-            return AssistantChatViewModel(conversationService, conversationRepository, capabilityGrantRepository) as T
+            return AssistantChatViewModel(conversationService, conversationRepository, capabilityGrantRepository, mcpServerRepository) as T
         }
     }
 
     companion object {
+        private const val MCP_CAPABILITY_VERSION = "1"
+        private val MCP_CAPABILITY_PERMISSIONS = setOf(
+            AssistantCapabilityPermission.NETWORK_ACCESS,
+            AssistantCapabilityPermission.EXTERNAL_SIDE_EFFECT
+        )
         private const val CORE_CAPABILITY_ID = "builtin.irminsul-core"
         private const val CORE_CAPABILITY_VERSION = "1"
         private val CORE_CAPABILITY_PERMISSIONS = setOf(

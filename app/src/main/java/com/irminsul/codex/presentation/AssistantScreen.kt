@@ -66,6 +66,9 @@ fun AssistantScreen(
     val listState = rememberLazyListState()
     var conversationPendingDeletion by remember { mutableStateOf<StoredAssistantConversation?>(null) }
     var showContextSettings by remember { mutableStateOf(false) }
+    var mcpDraftId by remember { mutableStateOf("") }
+    var mcpDraftName by remember { mutableStateOf("") }
+    var mcpDraftEndpoint by remember { mutableStateOf("") }
 
     LaunchedEffect(state.messages.size, state.streamingText) {
         if (state.messages.isNotEmpty()) {
@@ -188,6 +191,70 @@ fun AssistantScreen(
                         if (state.isUpdatingCapabilities) {
                             Text("Updating capability permissions…", style = MaterialTheme.typography.bodySmall)
                         }
+        Text("MCP servers", style = MaterialTheme.typography.titleSmall)
+        Text(
+            "Add a remote MCP endpoint. Servers stay disabled until you explicitly grant network access and external actions. Every tool call still requires its own confirmation.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        OutlinedTextField(
+            value = mcpDraftId,
+            onValueChange = { mcpDraftId = it.lowercase().take(48) },
+            label = { Text("Server ID") },
+            singleLine = true,
+            enabled = !state.isUpdatingMcpServers,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = mcpDraftName,
+            onValueChange = { mcpDraftName = it.take(120) },
+            label = { Text("Display name") },
+            singleLine = true,
+            enabled = !state.isUpdatingMcpServers,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = mcpDraftEndpoint,
+            onValueChange = { mcpDraftEndpoint = it.take(2048) },
+            label = { Text("HTTPS endpoint") },
+            singleLine = true,
+            enabled = !state.isUpdatingMcpServers,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(
+            onClick = {
+                viewModel.addMcpServer(mcpDraftId.trim(), mcpDraftName.trim(), mcpDraftEndpoint.trim())
+                mcpDraftId = ""
+                mcpDraftName = ""
+                mcpDraftEndpoint = ""
+            },
+            enabled = !state.isUpdatingMcpServers &&
+                mcpDraftId.isNotBlank() && mcpDraftName.isNotBlank() && mcpDraftEndpoint.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Add disabled server") }
+        state.mcpServers.forEach { server ->
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = server.serverId in state.mcpEnabledServerIds,
+                    onCheckedChange = { viewModel.setMcpServerEnabled(server.serverId, it) },
+                    enabled = !state.isUpdatingMcpServers
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(server.displayName, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        server.endpoint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                TextButton(
+                    onClick = { viewModel.removeMcpServer(server.serverId) },
+                    enabled = !state.isUpdatingMcpServers
+                ) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()

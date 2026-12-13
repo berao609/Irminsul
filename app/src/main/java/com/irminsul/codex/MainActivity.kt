@@ -127,7 +127,8 @@ class MainActivity : ComponentActivity() {
                                 AssistantChatViewModel.Factory(
                                     conversationService.value,
                                     container.assistantConversationRepository,
-                                    container.assistantCapabilityGrantRepository
+                                    container.assistantCapabilityGrantRepository,
+                                    container.assistantMcpServerRepository
                                 )
                             )[AssistantChatViewModel::class.java]
                         },

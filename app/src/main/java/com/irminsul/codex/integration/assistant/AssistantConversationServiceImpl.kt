@@ -1427,6 +1427,7 @@ class AssistantConversationServiceImpl(
         )
 
     companion object {
+        private const val MCP_CAPABILITY_VERSION = "1"
         private const val ASSISTANT_FEATURE_ID = "assistant"
         private const val ASSISTANT_DESTINATION = "assistant"
         private const val MEMORY_OWNER_ID = "local-memory"
