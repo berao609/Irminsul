@@ -78,6 +78,7 @@ class KnowledgeGraphSemanticIndexSource(
                 revision = entityRevision(entity),
                 capturedAt = entity.provenance.capturedAtEpochMillis,
                 updatedAt = entity.updatedAtEpochMillis,
+                graphLinked = true,
                 state = when (entity.provenance.sourceType.name) {
                     "USER_CONFIRMED" -> RetrievalEvidenceState.USER_CONFIRMED
                     "IMPORTED", "EXTERNAL_REFERENCE" -> RetrievalEvidenceState.IMPORTED
@@ -102,6 +103,10 @@ class KnowledgeGraphSemanticIndexSource(
                     revision = relationshipRevision(relationship),
                     capturedAt = relationship.provenance.capturedAtEpochMillis,
                     updatedAt = relationship.recordedAtEpochMillis,
+                    effectiveAt = relationship.validFromEpochMillis,
+                    validUntil = relationship.validUntilEpochMillis,
+                    hasValidityInterval = true,
+                    graphLinked = true,
                     state = when {
                         relationship.status.name == "DISPUTED" -> RetrievalEvidenceState.DISPUTED
                         relationship.status.name == "SUPERSEDED" || relationship.status.name == "ARCHIVED" ->
@@ -326,7 +331,11 @@ private fun semanticDocument(
     capturedAt: Long,
     updatedAt: Long,
     state: RetrievalEvidenceState,
-    provenance: String
+    provenance: String,
+    effectiveAt: Long? = null,
+    validUntil: Long? = null,
+    hasValidityInterval: Boolean = false,
+    graphLinked: Boolean = false
 ): SemanticIndexDocument {
     val boundedTitle = title.take(240).ifBlank { source.name }
     val boundedText = text.take(SemanticIndexDocument.MAX_DOCUMENT_TEXT_LENGTH).ifBlank { boundedTitle }
@@ -341,8 +350,12 @@ private fun semanticDocument(
             score = 0f,
             state = state,
             capturedAt = capturedAt.takeIf { it > 0 }?.let(Instant::ofEpochMilli),
+            effectiveAt = effectiveAt?.let(Instant::ofEpochMilli),
+            validUntil = validUntil?.let(Instant::ofEpochMilli),
+            hasValidityInterval = hasValidityInterval,
             updatedAt = updatedAt.takeIf { it > 0 }?.let(Instant::ofEpochMilli),
-            provenance = provenance.take(240).ifBlank { "LOCAL_SOURCE" }
+            provenance = provenance.take(240).ifBlank { "LOCAL_SOURCE" },
+            graphLinked = graphLinked
         ),
         sourceRevision = revision,
         text = "$boundedTitle\n$boundedText".take(SemanticIndexDocument.MAX_DOCUMENT_TEXT_LENGTH)
