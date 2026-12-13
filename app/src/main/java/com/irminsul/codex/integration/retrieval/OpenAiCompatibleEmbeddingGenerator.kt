@@ -25,6 +25,14 @@ data class EmbeddingEndpointConfiguration(
         require(modelId.isNotBlank() && modelId.length <= 128)
         require(apiKey.isNotBlank() && apiKey.length <= 8192 && apiKey.none(Char::isISOControl))
     }
+
+    /** Prevents vectors from different endpoints/models sharing one index namespace. */
+    val indexModelId: String
+        get() {
+            val bytes = java.security.MessageDigest.getInstance("SHA-256")
+                .digest("$endpoint\\u0000$modelId".toByteArray(Charsets.UTF_8))
+            return "embedding-" + bytes.joinToString("") { "%02x".format(it) }
+        }
 }
 
 /**
@@ -47,12 +55,12 @@ class OpenAiCompatibleEmbeddingGenerator(
             require(texts.isNotEmpty() && texts.size <= MAX_BATCH)
             require(texts.all { it.isNotBlank() && it.length <= MAX_TEXT_CHARS })
             val config = configuration() ?: throw IllegalStateException("Semantic embedding is not configured or consented.")
-            require(config.modelId == modelId) { "Requested embedding model does not match the configured model." }
+            require(config.indexModelId == modelId) { "Requested embedding index does not match the configured endpoint and model." }
             val endpoint = config.endpoint.toHttpUrl()
             require(endpoint.isHttps && endpoint.username.isEmpty() && endpoint.password.isEmpty() &&
                 endpoint.query == null && endpoint.fragment == null)
             val url = endpoint.newBuilder().addPathSegment("embeddings").build()
-            val payload = JSONObject().put("model", modelId)
+            val payload = JSONObject().put("model", config.modelId)
                 .put("input", JSONArray().apply { texts.forEach { put(it) } })
             val request = Request.Builder().url(url)
                 .header("Authorization", "Bearer ${config.apiKey}")
