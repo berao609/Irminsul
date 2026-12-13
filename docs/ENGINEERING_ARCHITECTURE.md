@@ -1340,3 +1340,10 @@ The implementation is delivered in three isolated batches. No batch is merged un
 3. **Capability modularity and interoperability.** Not started. Preserve the app-owned registry and ensure any MCP/connector surface cannot bypass native consent, exact-call approval, validation, and authorization.
 
 PR #126 (Hybrid Graph RAG retrieval foundations) is a separate ongoing workstream and is not part of this three-batch merge gate.
+
+
+### Vault write failure and filename-race hardening
+
+SAF note creation and rename now perform both preflight and post-mutation case-insensitive sibling-name checks. A create collision detected after provider creation removes only the newly created document before writing content. A rename collision attempts a rollback and verifies the restored filename; if rollback cannot be verified, the operation reports that manual inspection is required. Provider/query failures are not treated as ordinary name collisions.
+
+Instrumentation tests inject a provider that truncates and fails an output stream. They verify successful restoration is byte-exact and that failed restoration retains the encrypted recovery journal and blocks subsequent reads when current bytes cannot be safely classified. Duplicate-name policy tests cover case-insensitive collisions and excluding the renamed source. Physical SAF-provider acceptance remains required.
