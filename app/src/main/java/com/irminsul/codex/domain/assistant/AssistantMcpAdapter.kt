@@ -218,8 +218,32 @@ private class McpRemoteToolHandler(
         arguments: StructuredData.ObjectValue
     ): AssistantToolStateValidation = AssistantToolStateValidation.Valid
 
-    override fun confirmationSummary(arguments: StructuredData.ObjectValue): String =
-        "Send this exact argument set to MCP server '$serverId' for tool '$remoteToolName'."
+    override fun confirmationSummary(arguments: StructuredData.ObjectValue): String {
+        val renderedArguments = arguments.fields.toSortedMap().entries.joinToString(", ") { (name, value) ->
+            val rendered = if (SENSITIVE_ARGUMENT_NAME.containsMatchIn(name)) {
+                "<redacted>"
+            } else {
+                when (value) {
+                    is StructuredData.StringValue -> {
+                        val clipped = value.value.take(MAX_PREVIEW_VALUE_CHARS)
+                        "\"${clipped}${if (value.value.length > clipped.length) "… (truncated)" else ""}\""
+                    }
+                    is StructuredData.NumberValue -> value.value.take(64)
+                    is StructuredData.BooleanValue -> value.value.toString()
+                    StructuredData.NullValue -> "null"
+                    else -> "<structured value>"
+                }
+            }
+            "$name=$rendered"
+        }.take(MAX_PREVIEW_CHARS)
+        return "Send to MCP server '$serverId', tool '$remoteToolName', with arguments: $renderedArguments"
+    }
+
+    private companion object {
+        const val MAX_PREVIEW_VALUE_CHARS = 160
+        const val MAX_PREVIEW_CHARS = 1_000
+        val SENSITIVE_ARGUMENT_NAME = Regex("(?i)(password|token|secret|api[_-]?key|authorization|credential)")
+    }
 
     override suspend fun executeAsync(
         arguments: StructuredData.ObjectValue
