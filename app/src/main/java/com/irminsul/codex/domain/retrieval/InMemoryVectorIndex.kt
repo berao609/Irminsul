@@ -7,7 +7,7 @@ package com.irminsul.codex.domain.retrieval
  */
 class InMemoryVectorIndex(
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES
-) : VectorIndex {
+) : RevisionAwareVectorIndex {
     private val lock = Any()
     private val records = linkedMapOf<String, VectorIndexRecord>()
 
@@ -46,7 +46,10 @@ class InMemoryVectorIndex(
         }
     }
 
-    override suspend fun search(request: VectorSearchRequest): List<RetrievalEvidence> {
+    override suspend fun search(request: VectorSearchRequest): List<RetrievalEvidence> =
+        searchRecords(request).map { it.evidence }
+
+    override suspend fun searchRecords(request: VectorSearchRequest): List<VectorIndexRecord> {
         if (request.allowedSources.isEmpty()) return emptyList()
         val snapshot = synchronized(lock) { records.values.toList() }
         return snapshot.asSequence()
@@ -57,12 +60,12 @@ class InMemoryVectorIndex(
                 val similarity = request.queryEmbedding.cosineSimilarity(record.embedding)
                     .coerceAtLeast(0f)
                 if (similarity <= 0f) null
-                else record.evidence.copy(method = RetrievalMethod.SEMANTIC, score = similarity)
+                else record.copy(evidence = record.evidence.copy(method = RetrievalMethod.SEMANTIC, score = similarity))
             }
             .sortedWith(
-                compareByDescending<RetrievalEvidence> { it.score }
-                    .thenBy { it.source.ordinal }
-                    .thenBy { it.id }
+                compareByDescending<VectorIndexRecord> { it.evidence.score }
+                    .thenBy { it.evidence.source.ordinal }
+                    .thenBy { it.evidence.id }
             )
             .take(request.limit)
             .toList()
@@ -93,8 +96,10 @@ class InMemoryVectorIndex(
 class SemanticRetrievalProvider(
     override val source: RetrievalSource,
     private val embedder: EmbeddingGenerator,
-    private val index: VectorIndex,
-    private val modelId: String
+    private val index: RevisionAwareVectorIndex,
+    private val modelId: String,
+    /** Returns the current canonical revision, or null when the source record was deleted/unavailable. */
+    private val currentRevision: suspend (sourceRecordId: String) -> String?
 ) : RetrievalProvider {
     init {
         require(modelId.isNotBlank())
@@ -106,7 +111,7 @@ class SemanticRetrievalProvider(
         require(vectors.size == 1 && vectors.single().modelId == modelId) {
             "Embedding provider returned an invalid query vector."
         }
-        return index.search(
+        val candidates = index.searchRecords(
             VectorSearchRequest(
                 queryEmbedding = vectors.single(),
                 modelId = modelId,
@@ -114,5 +119,10 @@ class SemanticRetrievalProvider(
                 limit = query.limit
             )
         )
+        // A semantic hit is never served solely because it remains in the index.
+        // Deleted records and changed canonical revisions are excluded until reindexed.
+        return candidates.filter { record ->
+            currentRevision(record.evidence.sourceRecordId) == record.sourceRevision
+        }.map { it.evidence }
     }
 }
