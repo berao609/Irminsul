@@ -3,6 +3,7 @@ package com.irminsul.codex.domain.assistant
 import com.irminsul.codex.domain.model.StructuredData
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -126,7 +127,7 @@ class AssistantMcpCapabilityFactoryTest {
             AssistantToolExecutionPolicy(canExecuteActions = true)
         )
         assertEquals(AssistantToolDispatchStatus.CONFIRMATION_REQUIRED, preview.status)
-        assertTrue(preview.confirmationSummary.isNullOrBlank())
+        assertFalse(preview.confirmationSummary.isNullOrBlank())
 
         val approved = dispatcher.dispatchAsync(
             call,
