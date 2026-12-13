@@ -310,7 +310,7 @@ class AndroidVaultRepository(
                     queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) },
                     excludingDocumentId = id
                 )
-            } catch (_: IllegalStateException) {
+            } catch (_: VaultNameCollisionException) {
                 throw VaultStorageException("A note with that name appeared during creation. The new file was not written.")
             }
             writeRecoveryJournal.write(
