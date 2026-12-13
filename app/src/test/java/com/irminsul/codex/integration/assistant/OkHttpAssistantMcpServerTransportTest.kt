@@ -82,7 +82,6 @@ class OkHttpAssistantMcpServerTransportTest {
             // Drain initialization and notifications before observing the tool call.
             assertMcpRequestReceived(server.takeRequest(2, TimeUnit.SECONDS))
             assertMcpRequestReceived(server.takeRequest(2, TimeUnit.SECONDS))
-            System.err.println("MCP_CANCEL_TEST: initialization requests drained")
             // Keep the blocking MockWebServer takeRequest off runBlocking's event-loop thread.
             val pending = async(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching {
