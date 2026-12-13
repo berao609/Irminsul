@@ -1026,7 +1026,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Add reciprocal-rank fusion across retrieval methods without comparing their raw scores.
 - Add synthetic tests for cosine ranking, source isolation, stale-vector replacement, failed rebuild recovery, model mismatch, and hybrid ranking.
 
-**Not yet delivered:** a production embedding adapter, encrypted durable vector storage, application wiring, automated source-change indexing, or full semantic retrieval evaluation. The process-local index is not production persistence. Do not describe this milestone as live semantic search.
+**Delivered since the foundation:** encrypted durable vector storage; an OpenAI-compatible HTTPS embedding adapter; endpoint/model-scoped vector identity; an opt-in consent/configuration screen with Android Keystore credential storage; canonical source adapters for memory, knowledge graph, projects/tasks, imported documents, conversations, and the selected vault; incremental revision-aware reconciliation before semantic retrieval for explicitly selected source families; lexical/semantic rank fusion; and canonical revision checks that reject changed or deleted records. The in-memory index remains test-only. Semantic retrieval is optional and disabled until explicit embedding consent is saved.
 
 **Acceptance still required:** run Android lint, unit and instrumentation tests, APK packaging/signature verification, and CodeQL on the exact PR head. Then implement and verify the production embedding and encrypted-index path before treating Hybrid Graph RAG as complete.
  
@@ -1037,3 +1037,8 @@ The production foundation now includes an encrypted Android Keystore-backed vect
 
 
 - Hybrid Graph RAG: encrypted durable vector snapshots, explicit-config OpenAI-compatible embeddings, app-container index exposure, and revision-aware stale-hit rejection added. User-facing embedding consent/configuration and automatic indexing hooks for every canonical source remain to be integrated before enabling semantic retrieval by default.
+
+
+**Current integration boundary:** Reconciliation is demand-driven at retrieval time, and only for source families explicitly selected in that assistant turn. It reuses vectors for unchanged revisions, embeds changed records, and atomically removes deleted records. Snapshot traversal is bounded by each repository's existing page limits; vault indexing is limited to 500 Markdown files and skips notes larger than 64 KiB. It is not a background filesystem watcher and does not claim instant indexing before a source is selected for retrieval.
+
+**Acceptance still required:** exact-head Android lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL; then test a real configured embedding endpoint on a physical device. Verify consent revocation, endpoint/model changes, selected-source privacy, and retrieval quality with representative user-owned data.
