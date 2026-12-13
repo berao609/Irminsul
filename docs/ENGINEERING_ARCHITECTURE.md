@@ -1357,3 +1357,8 @@ The remaining acceptance work is process-kill testing at every checkpoint bounda
 The encrypted journal is connected to the agent-run execution path. `AgentViewModel` calls the explicit agent-run conversation entry point with the persisted RUNNING run ID. The assistant service injects the journal into the orchestrator. Each tool proposal is journaled before dispatch; persistent actions record the approval-waiting state before the confirmation UI, then record approval and EXECUTING before the handler runs. Successful results are encrypted; execution failures with potentially uncertain side effects become OUTCOME_UNKNOWN. A missing approval remains awaiting approval and is never treated as permission.
 
 When the agent workspace reopens, interrupted runs are reconciled before the parent run is failed: work that had not entered execution is CANCELLED, while EXECUTING work becomes OUTCOME_UNKNOWN. This is deliberately conservative and does not retry tool calls. Ordinary Assistant chat does not opt into agent-run journaling.
+
+
+### Agent execution journal recovery acceptance
+
+The execution journal now has a file-backed repository-recreation instrumentation test. It persists PREPARED and EXECUTING checkpoints, closes the first database/repository instance, reopens the same database with a fresh repository and Keystore cipher, and verifies recovery closes unstarted work as CANCELLED and in-flight side effects as OUTCOME_UNKNOWN. Recovery never replays the uncertain action. The PR branch is reconciled with the current main commit. A true OS process-kill/device acceptance remains separate from this repository-recreation test.
