@@ -1330,3 +1330,12 @@ Do not mark a batch complete because its source compiles or its documentation is
 - **Verification:** report Android lint, unit/instrumentation tests, backend tests when affected, APK packaging, CodeQL, CI, and physical-device checks separately.
 
 The preferred architecture remains a Kotlin-led Android application with provider-neutral domain contracts. Noura is a source-level reference, not a replacement architecture or a production dependency.
+
+
+## Capability modules and MCP trust boundary
+
+Capability modules are optional, independently registered units. A manifest declares a stable capability ID, version, origin, tools, and the permission scopes each tool needs. The registry exposes a tool only when the user has granted every required scope for the exact manifest version. A missing grant, permission gap, or manifest version change disables the capability. Unknown grants do not create registrations.
+
+Capability grants are not action approvals. Every invocation still passes through the shared tool dispatcher for schema validation, current-state checks, global action permission, and exact-call confirmation for consequential, persistent, or destructive actions. Revocation takes effect when the active capability registry is rebuilt; callers must not retain a stale registry across permission changes.
+
+MCP is an interoperability transport, not a trust elevation. MCP-provided names, descriptions, schemas, and results are untrusted input. An MCP adapter must map remote tools into the same local capability contract, require explicit scopes, bound payloads and execution, and use the existing dispatcher. It must not create direct access to repositories, credentials, or arbitrary application state. MCP tools cannot bypass source consent, exact-call approval, audit, or user/account boundaries. No arbitrary executable plugin runtime is introduced by this design.
