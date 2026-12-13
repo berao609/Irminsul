@@ -3,6 +3,9 @@ package com.irminsul.codex.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.irminsul.codex.domain.assistant.AssistantCapabilityGrant
+import com.irminsul.codex.domain.assistant.AssistantCapabilityGrantRepository
+import com.irminsul.codex.domain.assistant.AssistantCapabilityPermission
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.assistant.AssistantConversationService
@@ -44,7 +47,9 @@ data class AssistantChatUiState(
     val conversations: List<StoredAssistantConversation> = emptyList(),
     val isLoadingHistory: Boolean = false,
     val isHistoryEnabled: Boolean = false,
-    val pendingToolConfirmation: AssistantToolConfirmationPrompt? = null
+    val pendingToolConfirmation: AssistantToolConfirmationPrompt? = null,
+    val coreCapabilitiesEnabled: Boolean = false,
+    val isUpdatingCapabilities: Boolean = false
 )
 
 data class AssistantToolConfirmationPrompt(
@@ -55,7 +60,8 @@ data class AssistantToolConfirmationPrompt(
 /** Owns conversation state, persists turns, and prevents concurrent or unbounded provider requests. */
 class AssistantChatViewModel(
     private val conversationService: AssistantConversationService,
-    private val conversationRepository: AssistantConversationRepository? = null
+    private val conversationRepository: AssistantConversationRepository? = null,
+    private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         AssistantChatUiState(isHistoryEnabled = conversationRepository != null)
@@ -72,6 +78,50 @@ class AssistantChatViewModel(
 
     init {
         refreshConversations()
+        refreshCapabilityGrant()
+    }
+
+    private fun refreshCapabilityGrant() {
+        val repository = capabilityGrantRepository ?: return
+        viewModelScope.launch {
+            val enabled = runCatching {
+                repository.loadAll().any {
+                    it.capabilityId == CORE_CAPABILITY_ID &&
+                        it.manifestVersion == CORE_CAPABILITY_VERSION &&
+                        it.permissions.containsAll(CORE_CAPABILITY_PERMISSIONS)
+                }
+            }.getOrDefault(false)
+            _uiState.update { it.copy(coreCapabilitiesEnabled = enabled) }
+        }
+    }
+
+    /** Explicitly grants or revokes local workspace tool access. */
+    fun setCoreCapabilitiesEnabled(enabled: Boolean) {
+        val repository = capabilityGrantRepository ?: return
+        if (_uiState.value.isUpdatingCapabilities) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUpdatingCapabilities = true, error = null) }
+            try {
+                if (enabled) {
+                    repository.save(
+                        AssistantCapabilityGrant(
+                            CORE_CAPABILITY_ID,
+                            CORE_CAPABILITY_VERSION,
+                            CORE_CAPABILITY_PERMISSIONS
+                        )
+                    )
+                } else {
+                    repository.revoke(CORE_CAPABILITY_ID)
+                }
+                _uiState.update { it.copy(coreCapabilitiesEnabled = enabled) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(error = "Capability permissions could not be updated.") }
+            } finally {
+                _uiState.update { it.copy(isUpdatingCapabilities = false) }
+            }
+        }
     }
 
     fun updateDraft(value: String) {
@@ -497,18 +547,25 @@ class AssistantChatViewModel(
 
     class Factory(
         private val conversationService: AssistantConversationService,
-        private val conversationRepository: AssistantConversationRepository? = null
+        private val conversationRepository: AssistantConversationRepository? = null,
+        private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(AssistantChatViewModel::class.java)) {
                 "Unknown ViewModel class: ${modelClass.name}"
             }
-            return AssistantChatViewModel(conversationService, conversationRepository) as T
+            return AssistantChatViewModel(conversationService, conversationRepository, capabilityGrantRepository) as T
         }
     }
 
     companion object {
+        private const val CORE_CAPABILITY_ID = "builtin.irminsul-core"
+        private const val CORE_CAPABILITY_VERSION = "1"
+        private val CORE_CAPABILITY_PERMISSIONS = setOf(
+            AssistantCapabilityPermission.LOCAL_READ,
+            AssistantCapabilityPermission.LOCAL_WRITE
+        )
         const val MAX_MESSAGE_CHARS = 8_000
         const val MAX_TITLE_CHARS = 80
         const val MAX_ACTIVITY_CHARS = 500
