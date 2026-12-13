@@ -3,6 +3,7 @@ package com.irminsul.codex.integration.vault
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
@@ -21,7 +22,9 @@ class AndroidVaultRepositoryProviderFailureTest {
     fun nullDirectoryCursorIsAProviderFailureNotAnEmptyVault() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val resolver = MockContentResolver(context).apply {
-            addProvider(AUTHORITY, NullCursorProvider())
+            addProvider(AUTHORITY, NullCursorProvider().also { provider ->
+                provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+            })
         }
         context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
             .edit()
@@ -43,7 +46,9 @@ class AndroidVaultRepositoryProviderFailureTest {
     fun missingRequiredDirectoryColumnsAreRejected() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val resolver = MockContentResolver(context).apply {
-            addProvider(AUTHORITY, MissingColumnsProvider())
+            addProvider(AUTHORITY, MissingColumnsProvider().also { provider ->
+                provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+            })
         }
         context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
             .edit()
@@ -65,7 +70,9 @@ class AndroidVaultRepositoryProviderFailureTest {
     fun providerSecurityFailureIsNotConvertedIntoAnEmptyVault() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val resolver = MockContentResolver(context).apply {
-            addProvider(AUTHORITY, DeniedQueryProvider())
+            addProvider(AUTHORITY, DeniedQueryProvider().also { provider ->
+                provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+            })
         }
         context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
             .edit()
