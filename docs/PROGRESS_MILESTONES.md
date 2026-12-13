@@ -1062,3 +1062,6 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Safety:** Existing provider authorization, exact-call confirmation, and current-target revalidation remain the execution gates. OUTCOME_UNKNOWN is terminal and is never automatically replayed. No Noura runtime or sync code is introduced.
 
 **Remaining acceptance:** Verify database 6-to-7 migration, process-kill boundaries, Room concurrency behavior, full unit/instrumentation tests, Android lint, APK packaging, CodeQL, CI, and physical-device behavior. Vault external-change reconciliation and SAF-provider acceptance remain outstanding.
+
+
+- Agent execution journal: exact-head build and CodeQL pass after reconciling the branch with current main. Repository-recreation instrumentation now verifies PREPARED → CANCELLED and EXECUTING → OUTCOME_UNKNOWN without replay. True process-kill/device acceptance remains pending.
