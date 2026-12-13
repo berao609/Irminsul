@@ -97,6 +97,56 @@ class AssistantConversationServiceImplTest {
     }
 
     @Test
+    fun revocationWhileAwaitingConfirmationBlocksThePendingToolCall() = runTest {
+        val projects = RecordingProjectRepository()
+        val grants = FakeCapabilityGrantRepository(coreGrant())
+        val call = com.irminsul.codex.domain.assistant.AssistantToolCall(
+            callId = "revoked-project-create",
+            toolId = "project.create",
+            arguments = StructuredData.ObjectValue(
+                mapOf("name" to StructuredData.StringValue("Must not be created"))
+            )
+        )
+        var round = 0
+        val service = createService(
+            projectRepository = projects,
+            enableSharedCapabilityTools = true,
+            capabilityGrantRepository = grants
+        ) { request ->
+            round++
+            if (round == 1) {
+                assertTrue(request.tools.any { it.id == "project.create" })
+                AssistantTransportResult.Success(
+                    AssistantTransportResponse(
+                        AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                        AssistantTransportFinishReason.TOOL_CALLS
+                    )
+                )
+            } else {
+                val toolResult = request.messages.last() as AssistantConversationMessage.ToolResult
+                assertEquals(AssistantToolDispatchStatus.CONFIRMATION_DENIED, toolResult.outcome.status)
+                assertTrue(projects.projects.isEmpty())
+                success()
+            }
+        }
+
+        val result = service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Create a project")),
+            false
+        ) { proposed, _ ->
+            assertEquals(call, proposed)
+            grants.revoke("builtin.irminsul-core")
+            com.irminsul.codex.domain.assistant.AssistantToolConfirmation.Approved(
+                proposed.callId,
+                proposed.arguments
+            )
+        }
+
+        assertTrue(result is AssistantConversationResult.Success)
+        assertTrue(projects.projects.isEmpty())
+    }
+
+    @Test
     fun coreToolsAreUnavailableWithoutAnExplicitGrant() = runTest {
         val toolAvailability = mutableListOf<Boolean>()
         val service = createService(
