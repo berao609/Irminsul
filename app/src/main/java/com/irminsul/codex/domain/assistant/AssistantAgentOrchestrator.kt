@@ -325,10 +325,10 @@ class AssistantAgentOrchestrator(
 
     private fun encodeStructuredData(value: StructuredData): String = when (value) {
         is StructuredData.ObjectValue -> value.fields.toSortedMap().entries.joinToString(
-            prefix = "{", postfix = "}"
+            prefix = "{", postfix = "}", separator = ","
         ) { (key, item) -> "${quoteJson(key)}:${encodeStructuredData(item)}" }
         is StructuredData.ArrayValue -> value.items.joinToString(
-            prefix = "[", postfix = "]"
+            prefix = "[", postfix = "]", separator = ","
         ) { encodeStructuredData(it) }
         is StructuredData.StringValue -> quoteJson(value.value)
         is StructuredData.NumberValue -> value.value.toBigDecimalOrNull()?.toPlainString()

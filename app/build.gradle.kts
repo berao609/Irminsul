@@ -1,5 +1,4 @@
 import java.util.Properties
-import org.gradle.api.tasks.testing.Test
 
 plugins {
     alias(libs.plugins.android.application)
@@ -122,13 +121,6 @@ android {
         getByName("androidTest").assets.directories.add("$projectDir/schemas")
     }
 
-}
-
-tasks.withType<Test>().configureEach {
-    testLogging {
-        showStandardStreams = true
-        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-    }
 }
 
 ksp {
