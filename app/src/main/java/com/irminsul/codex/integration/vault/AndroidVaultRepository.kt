@@ -10,6 +10,8 @@ import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolder
 import com.irminsul.codex.domain.vault.VaultFolderTree
 import com.irminsul.codex.domain.vault.VaultFileName
+import com.irminsul.codex.domain.vault.VaultNameCollisionPolicy
+import com.irminsul.codex.domain.vault.VaultSiblingName
 import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultAttachmentPolicy
 import com.irminsul.codex.domain.vault.VaultContentRevision
