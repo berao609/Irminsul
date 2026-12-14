@@ -469,6 +469,34 @@ Make Irminsul feel responsive, precise, and professionally finished through cons
 
 This interaction language applies across Home, Assistant, Library/Vault, Memory, Knowledge, Documents, Projects, Agents, settings, dialogs, contextual panels, and reusable controls. It complements the AMOLED visual system and Graphify-inspired workspace composition; it does not replace either.
 
+### Motion quality principles
+
+The user-supplied five-part motion analysis adds a quality and evaluation layer to this interaction catalogue. It does not replace the earlier transition references or require every effect to be used.
+
+The central lesson is that motion can change perceived quality even when layout, color, typography, and components stay constant. Use controlled comparisons during design review: hold the screen, content, and state constant, then change one motion property at a time. This helps reviewers identify whether easing, timing, sequencing, feedback, or spatial origin improves the experience.
+
+Apply these principles:
+
+1. **Natural easing:** Avoid linear interpolation for ordinary interface movement when it makes an element start and stop mechanically. Use ease-out for entrances and settling, ease-in for exits, and ease-in-out for movement between established positions. Use a spring for direct press-and-release feedback when it feels controlled. Linear motion remains appropriate for genuinely linear indicators or time-based progress.
+2. **Meaningful sequence:** Stagger a small, related group only when order or hierarchy benefits from a progressive reveal. A starting offset of about 30–50 ms can work for adjacent items. Do not animate large result sets one item at a time, delay access to content, or replay entrance sequences when restoring an existing screen.
+3. **Immediate press acknowledgement:** Give touch controls an immediate pressed state. A scale near 0.96 is a useful experiment for suitable buttons and cards, not a mandatory value for every control. Keep the target's hit area stable, avoid clipping or layout shifts, and use a restrained spring or direct state return on release.
+4. **Purposeful duration:** Use short durations for direct feedback. A common transition near 200–250 ms is a useful starting point; use longer movement only when it explains a meaningful spatial or content change. A 700 ms transition is not a general-purpose premium setting. Tune by distance, complexity, interruption cost, and device performance.
+5. **Causal transform origin:** Make contextual UI appear connected to the control or object that opened it. Menus can expand from the triggering control; panels can enter from their owning screen edge; expanded cards should preserve their relationship to the source card. Use a stable fallback origin when the trigger is no longer visible.
+
+These values are starting points for visual testing, not global constants. Define semantic tokens centrally and tune them with rendered-device evidence. Do not make a transition slower merely to make it noticeable.
+
+### Starting motion ranges
+
+| Category | Initial range | Typical use |
+|---|---:|---|
+| Micro feedback | 100–160 ms | Press, icon state, checkbox, small selection acknowledgement |
+| Standard transition | 180–250 ms | Menus, popovers, concise state changes, small panels |
+| Spatial transition | 250–350 ms | Expanding cards, contextual panels, meaningful navigation |
+| Stagger offset | 30–50 ms | Small, ordered groups only |
+| Press scale | Around 0.96 | Suitable touch controls; validate by component |
+
+Choose easing by motion purpose rather than applying one curve everywhere. Respect system animation settings and reduced-motion preferences. When motion is reduced or disabled, preserve immediate feedback and clear state changes without requiring spatial movement.
+
 ### Interaction pattern catalogue
 
 | Reference transition | Irminsul adaptation |
