@@ -37,18 +37,30 @@ class VaultContentRevisionTest {
     }
 
     @Test
-    fun interruptedWritePolicyRestoresOnlyRecognizedPartialReplacement() {
+    fun interruptedWritePolicyNeverRestoresAmbiguousPartialContent() {
         val original = "original note".toByteArray(StandardCharsets.UTF_8)
         val replacement = "replacement note".toByteArray(StandardCharsets.UTF_8)
 
-        assertEquals(VaultWriteRecoveryPolicy.Decision.RESTORE_ORIGINAL,
-            VaultWriteRecoveryPolicy.decide(replacement.copyOfRange(0, 5), original, replacement))
-        assertEquals(VaultWriteRecoveryPolicy.Decision.ORIGINAL_INTACT,
-            VaultWriteRecoveryPolicy.decide(original, original, replacement))
-        assertEquals(VaultWriteRecoveryPolicy.Decision.ALREADY_COMPLETE,
-            VaultWriteRecoveryPolicy.decide(replacement, original, replacement))
-        assertEquals(VaultWriteRecoveryPolicy.Decision.CONFLICT,
-            VaultWriteRecoveryPolicy.decide("external change".toByteArray(), original, replacement))
+        assertEquals(
+            VaultWriteRecoveryPolicy.Decision.CONFLICT,
+            VaultWriteRecoveryPolicy.decide(replacement.copyOfRange(0, 5), original, replacement)
+        )
+        assertEquals(
+            VaultWriteRecoveryPolicy.Decision.CONFLICT,
+            VaultWriteRecoveryPolicy.decide(byteArrayOf(), original, replacement)
+        )
+        assertEquals(
+            VaultWriteRecoveryPolicy.Decision.ORIGINAL_INTACT,
+            VaultWriteRecoveryPolicy.decide(original, original, replacement)
+        )
+        assertEquals(
+            VaultWriteRecoveryPolicy.Decision.ALREADY_COMPLETE,
+            VaultWriteRecoveryPolicy.decide(replacement, original, replacement)
+        )
+        assertEquals(
+            VaultWriteRecoveryPolicy.Decision.CONFLICT,
+            VaultWriteRecoveryPolicy.decide("external change".toByteArray(), original, replacement)
+        )
     }
 
     @Test

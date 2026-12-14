@@ -24,13 +24,13 @@ class VaultWriteRecoveryPolicyAcceptanceTest {
     }
 
     @Test
-    fun emptyAndRecognizedReplacementPrefixesAreRestorable() {
+    fun emptyAndRecognizedReplacementPrefixesRemainConflicts() {
         assertEquals(
-            VaultWriteRecoveryPolicy.Decision.RESTORE_ORIGINAL,
+            VaultWriteRecoveryPolicy.Decision.CONFLICT,
             VaultWriteRecoveryPolicy.decide(byteArrayOf(), original, replacement)
         )
         assertEquals(
-            VaultWriteRecoveryPolicy.Decision.RESTORE_ORIGINAL,
+            VaultWriteRecoveryPolicy.Decision.CONFLICT,
             VaultWriteRecoveryPolicy.decide(replacement.copyOfRange(0, 7), original, replacement)
         )
     }
