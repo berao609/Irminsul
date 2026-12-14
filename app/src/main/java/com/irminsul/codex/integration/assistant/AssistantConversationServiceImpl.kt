@@ -1,5 +1,6 @@
 package com.irminsul.codex.integration.assistant
 
+import com.irminsul.codex.domain.assistant.AssistantAsyncToolHandler
 import com.irminsul.codex.domain.assistant.AssistantAgentOrchestrator
 import com.irminsul.codex.domain.assistant.AssistantAgentOutcome
 import com.irminsul.codex.domain.assistant.AssistantAgentRequest
@@ -12,6 +13,16 @@ import com.irminsul.codex.domain.assistant.AssistantContextRequest
 import com.irminsul.codex.domain.assistant.AssistantContextSection
 import com.irminsul.codex.domain.assistant.AssistantContextSource
 import com.irminsul.codex.domain.assistant.AssistantContextSourceKind
+import com.irminsul.codex.domain.assistant.AssistantCapabilityGrantRepository
+import com.irminsul.codex.domain.assistant.AssistantCapabilityManifest
+import com.irminsul.codex.domain.assistant.AssistantCapabilityOrigin
+import com.irminsul.codex.domain.assistant.AssistantCapabilityPermission
+import com.irminsul.codex.domain.assistant.AssistantCapabilityRegistry
+import com.irminsul.codex.domain.assistant.AssistantCapabilityTool
+import com.irminsul.codex.domain.assistant.AssistantMcpCapabilityFactory
+import com.irminsul.codex.domain.assistant.AssistantMcpConnectionResult
+import com.irminsul.codex.domain.assistant.AssistantMcpServerRepository
+import com.irminsul.codex.domain.assistant.AssistantMcpServerTransport
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.AssistantConversationService
@@ -85,7 +96,10 @@ class AssistantConversationServiceImpl(
     private val retrievalService: RetrievalService? = null,
     private val projectRepository: com.irminsul.codex.domain.project.ProjectRepository? = null,
     private val vaultRepository: com.irminsul.codex.domain.vault.VaultRepository? = null,
-    private val enableSharedCapabilityTools: Boolean = false
+    private val enableSharedCapabilityTools: Boolean = false,
+    private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
+    private val mcpServerRepository: AssistantMcpServerRepository? = null,
+    private val mcpServerTransport: AssistantMcpServerTransport? = null
 ) : AssistantConversationService {
 
     override suspend fun send(
@@ -302,7 +316,34 @@ class AssistantConversationServiceImpl(
                 knowledgeEntities = recentKnowledge,
                 knowledgeRelationships = recentKnowledgeRelationships,
                 onTextDelta = onTextDelta,
-                confirmationProvider = confirmationProvider
+                confirmationProvider = { call, preview ->
+                    val decision = confirmationProvider(call, preview)
+                    if (call.toolId.startsWith("memory.") ||
+                        call.toolId.startsWith("knowledge.") ||
+                        call.toolId.startsWith("project.") ||
+                        call.toolId.startsWith("vault.")
+                    ) {
+                        val currentGrants = try {
+                            capabilityGrantRepository?.loadAll().orEmpty()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                        val stillGranted = currentGrants.any {
+                            it.capabilityId == CORE_CAPABILITY_ID &&
+                                it.manifestVersion == CORE_CAPABILITY_VERSION &&
+                                it.permissions.containsAll(CORE_CAPABILITY_PERMISSIONS_FOR_TOOL(call.toolId))
+                        }
+                        if (!stillGranted && decision is AssistantToolConfirmation.Approved) {
+                            AssistantToolConfirmation.Denied(call.callId, call.arguments)
+                        } else {
+                            decision
+                        }
+                    } else {
+                        decision
+                    }
+                }
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -348,6 +389,154 @@ class AssistantConversationServiceImpl(
         }
     }
 
+    /**
+     * Loads only explicitly granted MCP servers for this turn. The manifest and tool
+     * metadata are rebuilt from the live server response; execution rechecks the grant.
+     */
+    private suspend fun buildMcpRegistrations(): List<AssistantToolRegistration> {
+        val repository = mcpServerRepository ?: return emptyList()
+        val transport = mcpServerTransport ?: return emptyList()
+        val grants = try {
+            capabilityGrantRepository?.loadAll().orEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val configurations = try {
+            repository.list()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        val registrations = mutableListOf<AssistantToolRegistration>()
+        val required = setOf(
+            AssistantCapabilityPermission.NETWORK_ACCESS,
+            AssistantCapabilityPermission.EXTERNAL_SIDE_EFFECT
+        )
+        for (configuration in configurations) {
+            if (!configuration.enabled) continue
+            val capabilityId = "mcp.${configuration.serverId}"
+            val version = MCP_CAPABILITY_VERSION
+            if (grants.none {
+                it.capabilityId == capabilityId && it.manifestVersion == version &&
+                    it.permissions.containsAll(required)
+            }) continue
+            try {
+                if (transport.connect(configuration) !is AssistantMcpConnectionResult.Connected) continue
+                val remoteTools = transport.listTools(configuration.serverId)
+                if (remoteTools.isEmpty()) continue
+                val manifest = AssistantMcpCapabilityFactory.create(
+                    serverId = configuration.serverId,
+                    displayName = configuration.displayName,
+                    version = version,
+                    remoteTools = remoteTools,
+                    invoker = com.irminsul.codex.domain.assistant.AssistantMcpToolInvoker(
+                        transport::callTool
+                    )
+                )
+                val enabledIds = AssistantCapabilityRegistry(listOf(manifest), grants)
+                    .tools().definitions().mapTo(mutableSetOf()) { it.id }
+                registrations += manifest.tools
+                    .filter { it.registration.definition.id in enabledIds }
+                    .map { tool ->
+                        guardMcpCapabilityRegistration(
+                            tool.registration,
+                            capabilityId,
+                            version,
+                            tool.requiredPermissions
+                        )
+                    }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                runCatching { transport.disconnect(configuration.serverId) }
+            }
+        }
+        return registrations
+    }
+
+    private fun guardMcpCapabilityRegistration(
+        registration: AssistantToolRegistration,
+        capabilityId: String,
+        manifestVersion: String,
+        requiredPermissions: Set<AssistantCapabilityPermission>
+    ): AssistantToolRegistration {
+        val delegate = registration.handler as? AssistantAsyncToolHandler
+            ?: throw IllegalStateException("MCP tools must use the guarded asynchronous handler.")
+        return registration.copy(handler = object : AssistantAsyncToolHandler {
+            override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                delegate.validateCurrentState(arguments)
+
+            override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
+                delegate.confirmationSummary(arguments)
+
+            override suspend fun validateCurrentStateAsync(arguments: StructuredData.ObjectValue) =
+                delegate.validateCurrentStateAsync(arguments)
+
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                val stillGranted = try {
+                    capabilityGrantRepository?.loadAll()?.any {
+                        it.capabilityId == capabilityId &&
+                            it.manifestVersion == manifestVersion &&
+                            it.permissions.containsAll(requiredPermissions)
+                    } == true
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    false
+                }
+                if (!stillGranted) {
+                    return AssistantToolExecutionOutcome.Failure(
+                        "The MCP capability permission is no longer active. Re-enable it before retrying."
+                    )
+                }
+                return delegate.executeAsync(arguments)
+            }
+        })
+    }
+
+    private fun guardCapabilityRegistration(
+        registration: AssistantToolRegistration,
+        requiredPermissions: Set<AssistantCapabilityPermission>
+    ): AssistantToolRegistration {
+        val delegate = registration.handler as? AssistantAsyncToolHandler
+            ?: throw IllegalStateException("Core capability tools must support guarded asynchronous execution.")
+        return registration.copy(
+            handler = object : AssistantAsyncToolHandler {
+                override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                    delegate.validateCurrentState(arguments)
+
+                override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
+                    delegate.confirmationSummary(arguments)
+
+                override suspend fun validateCurrentStateAsync(arguments: StructuredData.ObjectValue) =
+                    delegate.validateCurrentStateAsync(arguments)
+
+                override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                    val stillGranted = try {
+                        capabilityGrantRepository?.loadAll()?.any { grant ->
+                            grant.capabilityId == CORE_CAPABILITY_ID &&
+                                grant.manifestVersion == CORE_CAPABILITY_VERSION &&
+                                grant.permissions.containsAll(requiredPermissions)
+                        } == true
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        false
+                    }
+                    if (!stillGranted) {
+                        return AssistantToolExecutionOutcome.Failure(
+                            "The capability permission is no longer active. Re-enable it in turn context settings before retrying."
+                        )
+                    }
+                    return delegate.executeAsync(arguments)
+                }
+            }
+        )
+    }
+
     private suspend fun runWithSharedTools(
         transport: AssistantTransport,
         authorizer: AssistantExecutionAuthorizer,
@@ -363,16 +552,53 @@ class AssistantConversationServiceImpl(
             preview: AssistantToolDispatchResult
         ) -> AssistantToolConfirmation
     ): AssistantConversationResult {
+        val mcpRegistrations = buildMcpRegistrations()
         val registrations = buildList {
+            addAll(mcpRegistrations)
             if (enableSharedCapabilityTools) {
+                val moduleRegistrations = IrminsulCapabilityToolRegistry(
+                    memoryRepository = memoryRepository,
+                    knowledgeGraphRepository = knowledgeGraphRepository,
+                    projectRepository = projectRepository,
+                    vaultRepository = vaultRepository,
+                    clock = clock
+                ).registrations()
+                val manifest = AssistantCapabilityManifest(
+                    id = CORE_CAPABILITY_ID,
+                    displayName = "Irminsul core tools",
+                    version = CORE_CAPABILITY_VERSION,
+                    origin = AssistantCapabilityOrigin.BUILT_IN,
+                    tools = moduleRegistrations.map { registration ->
+                        AssistantCapabilityTool(
+                            registration = registration,
+                            requiredPermissions = when (registration.definition.id) {
+                                "project.list", "vault.note.read" ->
+                                    setOf(AssistantCapabilityPermission.LOCAL_READ)
+                                else -> setOf(AssistantCapabilityPermission.LOCAL_WRITE)
+                            }
+                        )
+                    }
+                )
+                // Reload grants on every turn so revocation and corrupt storage take effect
+                // before any new tool registry is exposed to the provider.
+                val grants = try {
+                    capabilityGrantRepository?.loadAll().orEmpty()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val capabilityRegistry = AssistantCapabilityRegistry(listOf(manifest), grants)
+                val enabledToolIds = capabilityRegistry.tools().definitions().mapTo(mutableSetOf()) { it.id }
                 addAll(
-                    IrminsulCapabilityToolRegistry(
-                        memoryRepository = memoryRepository,
-                        knowledgeGraphRepository = knowledgeGraphRepository,
-                        projectRepository = projectRepository,
-                        vaultRepository = vaultRepository,
-                        clock = clock
-                    ).registrations()
+                    moduleRegistrations
+                        .filter { it.definition.id in enabledToolIds }
+                        .map { registration ->
+                            guardCapabilityRegistration(
+                                registration,
+                                CORE_CAPABILITY_PERMISSIONS_FOR_TOOL(registration.definition.id)
+                            )
+                        }
                 )
             }
             if (records.isNotEmpty()) {
@@ -1201,6 +1427,7 @@ class AssistantConversationServiceImpl(
         )
 
     companion object {
+        private const val MCP_CAPABILITY_VERSION = "1"
         private const val ASSISTANT_FEATURE_ID = "assistant"
         private const val ASSISTANT_DESTINATION = "assistant"
         private const val MEMORY_OWNER_ID = "local-memory"
@@ -1220,6 +1447,14 @@ class AssistantConversationServiceImpl(
         private const val MAX_QUERY_CHARS = 200
         private const val MAX_RECORD_CHARS = 1200
         private const val MAX_TOOL_CALLS = 3
+        private fun CORE_CAPABILITY_PERMISSIONS_FOR_TOOL(toolId: String) =
+            if (toolId == "project.list" || toolId == "vault.note.read") {
+                setOf(AssistantCapabilityPermission.LOCAL_READ)
+            } else {
+                setOf(AssistantCapabilityPermission.LOCAL_WRITE)
+            }
+        private const val CORE_CAPABILITY_ID = "builtin.irminsul-core"
+        private const val CORE_CAPABILITY_VERSION = "1"
         private const val MEMORY_SEARCH_TOOL_ID = "memory.search"
         private const val KNOWLEDGE_SEARCH_TOOL_ID = "knowledge.search"
     }

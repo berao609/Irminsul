@@ -21,6 +21,14 @@ import com.irminsul.codex.domain.automation.AutomationRepository
 import com.irminsul.codex.integration.automation.AutomationServiceRepository
 import com.irminsul.codex.integration.security.AutomationConnectionStore
 import com.irminsul.codex.integration.assistant.RoomAssistantConversationRepository
+import com.irminsul.codex.domain.assistant.AssistantCapabilityGrantRepository
+import com.irminsul.codex.integration.assistant.SharedPreferencesAssistantCapabilityGrantRepository
+import com.irminsul.codex.domain.assistant.AssistantMcpServerRepository
+import com.irminsul.codex.integration.assistant.SharedPreferencesAssistantMcpServerRepository
+import com.irminsul.codex.integration.assistant.OkHttpAssistantMcpServerTransport
+import com.irminsul.codex.domain.assistant.AssistantMcpServerTransport
+import com.irminsul.codex.domain.assistant.AssistantMcpCredentialStore
+import com.irminsul.codex.integration.assistant.AndroidAssistantMcpCredentialStore
 import com.irminsul.codex.integration.memory.AndroidMemoryArchiveFileStore
 import com.irminsul.codex.integration.memory.EncryptedMemoryArchiveService
 import com.irminsul.codex.integration.memory.MemoryArchiveCodec
@@ -157,6 +165,22 @@ class IrminsulApplication : Application() {
 
     val automationRepository: AutomationRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AutomationServiceRepository(AutomationConnectionStore(this))
+    }
+
+    val assistantCapabilityGrantRepository: AssistantCapabilityGrantRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        SharedPreferencesAssistantCapabilityGrantRepository(this)
+    }
+
+    val assistantMcpServerRepository: AssistantMcpServerRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        SharedPreferencesAssistantMcpServerRepository(this)
+    }
+
+    val assistantMcpCredentialStore: AssistantMcpCredentialStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        AndroidAssistantMcpCredentialStore(this)
+    }
+
+    val assistantMcpServerTransport: AssistantMcpServerTransport by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        OkHttpAssistantMcpServerTransport(credentialResolver = assistantMcpCredentialStore::resolve)
     }
 
     val assistantConversationRepository: AssistantConversationRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
