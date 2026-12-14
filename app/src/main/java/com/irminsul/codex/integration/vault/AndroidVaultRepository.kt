@@ -329,7 +329,10 @@ class AndroidVaultRepository(
     }
 
     /** Creates a note in an existing vault folder. Existing files are never opened for overwrite. */
-    override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile = withContext(ioDispatcher) {
+    override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile {
+        mutationMutex.lock()
+        try {
+            return withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
         indexCache.clear(tree.toString())
         val safeName = VaultFileName.validate(name)
@@ -398,11 +401,19 @@ class AndroidVaultRepository(
         VaultFile(id, safeName, relativePath, bytes.size.toLong(), System.currentTimeMillis(), true)
     }
 
+        } finally {
+            mutationMutex.unlock()
+        }
+    }
+
     override suspend fun renameMarkdown(
         file: VaultFile,
         expectedRevision: String,
         newName: String
-    ): VaultFile = withContext(ioDispatcher) {
+    ): VaultFile {
+        mutationMutex.lock()
+        try {
+            return withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
         indexCache.clear(tree.toString())
         requireSafeDocumentId(file.documentId)
@@ -467,7 +478,15 @@ class AndroidVaultRepository(
         VaultFile(newId, renamed.name, newPath, renamed.size, renamed.modified, renamed.writable)
     }
 
-    override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = withContext(ioDispatcher) {
+        } finally {
+            mutationMutex.unlock()
+        }
+    }
+
+    override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) {
+        mutationMutex.lock()
+        try {
+            return withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
         indexCache.clear(tree.toString())
         requireSafeDocumentId(file.documentId)
@@ -485,6 +504,11 @@ class AndroidVaultRepository(
         }
         runCatching { offlineContentCache.remove(tree.toString(), file) }
         Unit
+    }
+
+        } finally {
+            mutationMutex.unlock()
+        }
     }
 
     private suspend fun recoverInterruptedWrite(treeUri: String, documentId: String, documentUri: Uri) {
