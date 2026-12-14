@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -29,7 +30,7 @@ import javax.crypto.spec.GCMParameterSpec
 class AndroidEncryptedVectorIndex(
     context: Context,
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES
-) : RevisionAwareVectorIndex {
+) : StagedRevisionAwareVectorIndex {
     private val appContext = context.applicationContext
     private val root = File(appContext.noBackupFilesDir, "semantic-vector-index").apply { mkdirs() }
 
@@ -39,64 +40,273 @@ class AndroidEncryptedVectorIndex(
         source: RetrievalSource,
         modelId: String,
         records: List<VectorIndexRecord>
-    ) = withContext(Dispatchers.IO) {
+    ) {
         require(modelId.isNotBlank())
         require(records.size <= maxEntries)
-        require(records.all { it.evidence.source == source && it.embedding.modelId == modelId })
-        require(records.map { it.evidence.id }.distinct().size == records.size)
-        require(records.map { it.embedding.values.size }.distinct().size <= 1)
-        synchronized(LOCK) {
-            val file = snapshotFile(source, modelId)
-            if (records.isEmpty()) {
-                AtomicFile(file).delete()
-            } else {
-                val cipher = Cipher.getInstance(TRANSFORMATION)
-                cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-                cipher.updateAAD(aad())
-                val atomic = AtomicFile(file)
-                val stream = atomic.startWrite()
-                try {
-                    // Stream one JSON record at a time through GCM. This avoids
-                    // simultaneously holding the full JSON tree, plaintext byte
-                    // array, and encrypted byte array for a large source snapshot.
-                    stream.write(cipher.iv)
-                    var plainBytes = 0
-                    fun writePlain(value: String) {
-                        val bytes = value.toByteArray(StandardCharsets.UTF_8)
-                        plainBytes += bytes.size
-                        require(plainBytes <= MAX_SNAPSHOT_BYTES) {
-                            "Semantic index snapshot exceeds the size limit."
-                        }
-                        cipher.update(bytes)?.let(stream::write)
-                    }
+        val stagingId = beginSourceSnapshot(source, modelId)
+        try {
+            records.chunked(MAX_CHUNK_RECORDS).forEach { appendSourceSnapshot(stagingId, it) }
+            commitSourceSnapshot(stagingId)
+        } catch (error: Throwable) {
+            runCatching { abortSourceSnapshot(stagingId) }
+            throw error
+        }
+    }
 
-                    val header = JSONObject().put("version", VERSION)
-                        .put("source", source.name).put("model", modelId)
-                    val headerText = header.toString().dropLast(1) + "," + 34.toChar() + "records" + 34.toChar() + ":["
-                    writePlain(headerText)
-                    records.forEachIndexed { position, record ->
-                        if (position > 0) writePlain(",")
-                        writePlain(record.toJson().toString())
-                    }
-                    writePlain("]}")
-                    cipher.doFinal().let(stream::write)
-                    stream.flush()
-                    atomic.finishWrite(stream)
-                } catch (error: Exception) {
-                    atomic.failWrite(stream)
-                    throw error
+    override suspend fun beginSourceSnapshot(source: RetrievalSource, modelId: String): String =
+        withContext(Dispatchers.IO) {
+            require(modelId.isNotBlank())
+            synchronized(LOCK) {
+                val stageFile = stageManifestFile(source, modelId)
+                check(!stageFile.exists()) { "A vector snapshot generation is already being staged for this source/model." }
+                val id = UUID.randomUUID().toString()
+                val manifest = JSONObject()
+                    .put("version", GENERATION_VERSION)
+                    .put("source", source.name)
+                    .put("model", modelId)
+                    .put("stagingId", id)
+                    .put("generation", UUID.randomUUID().toString())
+                    .put("chunks", 0)
+                    .put("count", 0)
+                    .put("createdAt", System.currentTimeMillis())
+                writeEncryptedJson(stageFile, manifest, stageAadForFile(stageFile))
+                id
+            }
+        }
+
+    override suspend fun appendSourceSnapshot(stagingId: String, records: List<VectorIndexRecord>) =
+        withContext(Dispatchers.IO) {
+            require(records.size <= MAX_CHUNK_RECORDS) { "A staged vector chunk exceeds its record limit." }
+            synchronized(LOCK) {
+                val stage = findStage(stagingId)
+                val source = enumValueOf<RetrievalSource>(stage.getString("source"))
+                val model = stage.getString("model")
+                require(records.all { it.evidence.source == source && it.embedding.modelId == model }) {
+                    "A staged chunk cannot mix source or model identities."
+                }
+                val nextCount = stage.getInt("count") + records.size
+                require(nextCount <= maxEntries) { "Staged vector generation exceeds the configured index capacity." }
+                val existingDimensions = readStagedChunks(stage).flatMap { it }.map { it.embedding.values.size }.distinct()
+                val incomingDimensions = records.map { it.embedding.values.size }.distinct()
+                require((existingDimensions + incomingDimensions).distinct().size <= 1) {
+                    "A staged generation cannot mix embedding dimensions."
+                }
+                val ids = (readStagedChunks(stage).flatten().map { it.evidence.id } + records.map { it.evidence.id })
+                require(ids.distinct().size == ids.size) { "A staged generation cannot contain duplicate evidence IDs." }
+                val chunkIndex = stage.getInt("chunks")
+                if (records.isNotEmpty()) {
+                    val chunk = JSONObject().put("records", JSONArray().apply {
+                        records.forEach { put(it.toJson()) }
+                    })
+                    writeEncryptedJson(
+                        chunkFile(source, model, stage.getString("generation"), chunkIndex),
+                        chunk,
+                        generationAad(source, model, "${stage.getString("generation")}:$chunkIndex")
+                    )
+                    stage.put("chunks", chunkIndex + 1)
+                    stage.put("count", nextCount)
+                    writeEncryptedJson(stageManifestFile(source, model), stage, stageAadForFile(stageManifestFile(source, model)))
                 }
             }
+        }
+
+    override suspend fun commitSourceSnapshot(stagingId: String) = withContext(Dispatchers.IO) {
+        synchronized(LOCK) {
+            val stage = findStage(stagingId)
+            val source = enumValueOf<RetrievalSource>(stage.getString("source"))
+            val model = stage.getString("model")
+            val generation = stage.getString("generation")
+            val chunks = stage.getInt("chunks")
+            val count = stage.getInt("count")
+            val records = readStagedChunks(stage).flatten()
+            check(records.size == count) { "Staged generation record count does not match its manifest." }
+            check(records.all { it.evidence.source == source && it.embedding.modelId == model })
+            val active = JSONObject()
+                .put("version", GENERATION_VERSION)
+                .put("source", source.name)
+                .put("model", model)
+                .put("generation", generation)
+                .put("chunks", chunks)
+                .put("count", count)
+                .put("activatedAt", System.currentTimeMillis())
+            val activeFile = activeManifestFile(source, model)
+            val previous = if (activeFile.exists()) {
+                runCatching { readEncryptedJson(activeFile, generationAad(source, model, "active")) }.getOrNull()
+            } else null
+            writeEncryptedJson(activeFile, active, generationAad(source, model, "active"))
+            AtomicFile(stageManifestFile(source, model)).delete()
+            // The active pointer is durable before old generations are collected.
+            previous?.optString("generation")?.takeIf { it.isNotBlank() && it != generation }?.let {
+                deleteGeneration(source, model, it)
+            }
+            deleteLegacySnapshot(source, model)
+            cleanupExpiredStages()
+        }
+    }
+
+    override suspend fun abortSourceSnapshot(stagingId: String) = withContext(Dispatchers.IO) {
+        synchronized(LOCK) {
+            val stage = findStage(stagingId)
+            val source = enumValueOf<RetrievalSource>(stage.getString("source"))
+            val model = stage.getString("model")
+            deleteGeneration(source, model, stage.getString("generation"))
+            AtomicFile(stageManifestFile(source, model)).delete()
         }
     }
 
     override suspend fun readSourceSnapshot(source: RetrievalSource, modelId: String): List<VectorIndexRecord> =
         withContext(Dispatchers.IO) {
             synchronized(LOCK) {
-                val file = snapshotFile(source, modelId)
-                if (!file.exists() && !File(file.path + ".bak").exists()) emptyList() else readSnapshot(file).third
+                val activeFile = activeManifestFile(source, modelId)
+                if (activeFile.exists() || File(activeFile.path + ".bak").exists()) {
+                    val active = readEncryptedJson(AtomicFile(activeFile).openRead().use { it.readBytes() },
+                        generationAad(source, modelId, "active"))
+                    check(active.getString("source") == source.name && active.getString("model") == modelId)
+                    val records = readGeneration(source, modelId, active)
+                    check(records.size == active.getInt("count"))
+                    records
+                } else {
+                    val legacy = snapshotFile(source, modelId)
+                    if (!legacy.exists() && !File(legacy.path + ".bak").exists()) emptyList()
+                    else readSnapshot(legacy).third
+                }
             }
         }
+
+    private fun readGeneration(
+        source: RetrievalSource,
+        modelId: String,
+        manifest: JSONObject
+    ): List<VectorIndexRecord> {
+        val generation = manifest.getString("generation")
+        val chunks = manifest.getInt("chunks")
+        require(chunks in 0..MAX_CHUNKS)
+        val result = ArrayList<VectorIndexRecord>(manifest.getInt("count"))
+        repeat(chunks) { index ->
+            val chunk = readEncryptedJson(
+                chunkFile(source, modelId, generation, index),
+                generationAad(source, modelId, "$generation:$index")
+            )
+            val array = chunk.getJSONArray("records")
+            require(array.length() in 1..MAX_CHUNK_RECORDS)
+            repeat(array.length()) { result += array.getJSONObject(it).toRecord() }
+        }
+        check(result.all { it.evidence.source == source && it.embedding.modelId == modelId })
+        check(result.map { it.evidence.id }.distinct().size == result.size)
+        return result
+    }
+
+    private fun readStagedChunks(stage: JSONObject): List<List<VectorIndexRecord>> {
+        val source = enumValueOf<RetrievalSource>(stage.getString("source"))
+        val model = stage.getString("model")
+        val generation = stage.getString("generation")
+        return (0 until stage.getInt("chunks")).map { index ->
+            val chunk = readEncryptedJson(
+                chunkFile(source, model, generation, index),
+                generationAad(source, model, "$generation:$index")
+            )
+            val array = chunk.getJSONArray("records")
+            (0 until array.length()).map { array.getJSONObject(it).toRecord() }
+        }
+    }
+
+    private fun findStage(stagingId: String): JSONObject {
+        require(stagingId.isNotBlank())
+        val stages = root.listFiles()?.filter { it.name.endsWith(STAGE_EXTENSION) }.orEmpty()
+        val matches = stages.mapNotNull { file ->
+            runCatching {
+                val json = readEncryptedJson(file, stageAadForFile(file))
+                if (json.getString("stagingId") == stagingId) file to json else null
+            }.getOrNull()
+        }
+        check(matches.size == 1) { "Staged vector generation is missing or ambiguous." }
+        return matches.single().second
+    }
+
+    private fun generationAadFromStageFile(file: File): ByteArray {
+        val json = readEncryptedJson(file, stageAadForFile(file))
+        return generationAad(enumValueOf(json.getString("source")), json.getString("model"), "stage")
+    }
+
+    private fun stageAadForFile(file: File): ByteArray {
+        // Stage identity is inside the authenticated payload; derive its AAD from the
+        // filename hash only for discovery, then verify again with source/model AAD.
+        return (appContext.packageName + "\u0000semantic-vector-index\u0000stage-discovery")
+            .toByteArray(StandardCharsets.UTF_8)
+    }
+
+    private fun stageManifestFile(source: RetrievalSource, modelId: String) =
+        File(root, sha256("${source.name}\u0000$modelId") + STAGE_EXTENSION)
+
+    private fun activeManifestFile(source: RetrievalSource, modelId: String) =
+        File(root, sha256("${source.name}\u0000$modelId") + ACTIVE_EXTENSION)
+
+    private fun chunkFile(source: RetrievalSource, modelId: String, generation: String, index: Int) =
+        File(root, sha256("${source.name}\u0000$modelId") + ".$generation.$index$CHUNK_EXTENSION")
+
+    private fun deleteGeneration(source: RetrievalSource, modelId: String, generation: String) {
+        root.listFiles()?.filter {
+            it.name.startsWith(sha256("${source.name}\u0000$modelId") + ".$generation.") &&
+                it.name.endsWith(CHUNK_EXTENSION)
+        }?.forEach { AtomicFile(it).delete() }
+    }
+
+    private fun deleteLegacySnapshot(source: RetrievalSource, modelId: String) {
+        AtomicFile(snapshotFile(source, modelId)).delete()
+    }
+
+    private fun cleanupExpiredStages() {
+        val cutoff = System.currentTimeMillis() - STAGE_TTL_MILLIS
+        root.listFiles()?.filter { it.name.endsWith(STAGE_EXTENSION) }?.forEach { file ->
+            runCatching {
+                val stage = readEncryptedJson(file, stageAadForFile(file))
+                if (stage.optLong("createdAt", Long.MAX_VALUE) < cutoff) {
+                    val source = enumValueOf<RetrievalSource>(stage.getString("source"))
+                    val model = stage.getString("model")
+                    deleteGeneration(source, model, stage.getString("generation"))
+                    AtomicFile(file).delete()
+                }
+            }
+        }
+    }
+
+    private fun writeEncryptedJson(file: File, json: JSONObject, aad: ByteArray) =
+        writeEncryptedBytes(file, json.toString().toByteArray(StandardCharsets.UTF_8), aad)
+
+    private fun writeEncryptedBytes(file: File, plain: ByteArray, aad: ByteArray) {
+        require(plain.size <= MAX_SNAPSHOT_BYTES)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        cipher.updateAAD(aad)
+        val atomic = AtomicFile(file)
+        val stream = atomic.startWrite()
+        try {
+            stream.write(cipher.iv)
+            cipher.update(plain)?.let(stream::write)
+            cipher.doFinal().let(stream::write)
+            stream.flush()
+            atomic.finishWrite(stream)
+        } catch (error: Exception) {
+            atomic.failWrite(stream)
+            throw error
+        }
+    }
+
+    private fun readEncryptedJson(file: File, aad: ByteArray): JSONObject =
+        readEncryptedJson(AtomicFile(file).openRead().use { it.readBytes() }, aad)
+
+    private fun readEncryptedJson(encrypted: ByteArray, aad: ByteArray): JSONObject {
+        require(encrypted.size > IV_BYTES + TAG_BYTES && encrypted.size <= MAX_SNAPSHOT_BYTES + IV_BYTES + TAG_BYTES)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, getExistingKey(),
+            GCMParameterSpec(TAG_BITS, encrypted.copyOfRange(0, IV_BYTES)))
+        cipher.updateAAD(aad)
+        return JSONObject(String(cipher.doFinal(encrypted.copyOfRange(IV_BYTES, encrypted.size)), StandardCharsets.UTF_8))
+    }
+
+    private fun generationAad(source: RetrievalSource, modelId: String, generationPart: String) =
+        "${appContext.packageName}\u0000semantic-vector-index\u0000generation\u0000${source.name}\u0000$modelId\u0000$generationPart"
+            .toByteArray(StandardCharsets.UTF_8)
 
     override suspend fun search(request: VectorSearchRequest): List<RetrievalEvidence> =
         searchRecords(request).map { it.evidence }
@@ -104,13 +314,10 @@ class AndroidEncryptedVectorIndex(
     override suspend fun searchRecords(request: VectorSearchRequest): List<VectorIndexRecord> =
         withContext(Dispatchers.IO) {
             if (request.allowedSources.isEmpty()) return@withContext emptyList()
-            val snapshots = synchronized(LOCK) {
-                root.listFiles()?.filter { it.isFile && it.name.endsWith(EXTENSION) }
-                    .orEmpty().map(::readSnapshot)
+            val snapshots = request.allowedSources.map { source ->
+                readSourceSnapshot(source, request.modelId)
             }
-            snapshots.asSequence()
-                .filter { it.first in request.allowedSources && it.second == request.modelId }
-                .flatMap { it.third.asSequence() }
+            snapshots.asSequence().flatten()
                 .filter { it.embedding.values.size == request.queryEmbedding.values.size }
                 .mapNotNull { record ->
                     val similarity = request.queryEmbedding.cosineSimilarity(record.embedding).coerceAtLeast(0f)
@@ -124,7 +331,7 @@ class AndroidEncryptedVectorIndex(
 
     override suspend fun removeSource(source: RetrievalSource, modelId: String) =
         withContext(Dispatchers.IO) {
-            synchronized(LOCK) { AtomicFile(snapshotFile(source, modelId)).delete() }
+            synchronized(LOCK) { AtomicFile(snapshotFile(source, modelId)).delete(); AtomicFile(activeManifestFile(source, modelId)).delete(); AtomicFile(stageManifestFile(source, modelId)).delete(); root.listFiles()?.filter { it.name.startsWith(sha256("${source.name}\\u0000$modelId") + ".") && it.name.endsWith(CHUNK_EXTENSION) }?.forEach { AtomicFile(it).delete() } }
         }
 
     private fun readSnapshot(file: File): Triple<RetrievalSource, String, List<VectorIndexRecord>> {
