@@ -32,7 +32,11 @@ class MemorySemanticIndexSource(
     override val source = RetrievalSource.MEMORY
 
     override suspend fun snapshot(): List<SemanticIndexDocument> =
-        repository.recent(MemoryRepository.MAX_PAGE_SIZE).map { record ->
+        repository.recent(MemoryRepository.MAX_PAGE_SIZE).also {
+            check(it.size < MemoryRepository.MAX_PAGE_SIZE) {
+                "Memory semantic scan reached its page limit; prior index must be retained."
+            }
+        }.map { record ->
             val revision = memoryRevision(record)
             semanticDocument(
                 id = "memory:${record.id}",
@@ -67,6 +71,9 @@ class KnowledgeGraphSemanticIndexSource(
 
     override suspend fun snapshot(): List<SemanticIndexDocument> {
         val entities = repository.recentEntities(KnowledgeGraphRepository.MAX_PAGE_SIZE)
+        check(entities.size < KnowledgeGraphRepository.MAX_PAGE_SIZE) {
+            "Knowledge entity scan reached its page limit; prior index must be retained."
+        }
         val byId = entities.associateBy { it.id }
         val entityDocuments = entities.map { entity ->
             semanticDocument(
@@ -89,8 +96,11 @@ class KnowledgeGraphSemanticIndexSource(
                 provenance = entity.provenance.sourceType.name
             )
         }
-        val relationshipDocuments = repository.recentRelationships(KnowledgeGraphRepository.MAX_PAGE_SIZE)
-            .mapNotNull { relationship ->
+        val relationships = repository.recentRelationships(KnowledgeGraphRepository.MAX_PAGE_SIZE)
+        check(relationships.size < KnowledgeGraphRepository.MAX_PAGE_SIZE) {
+            "Knowledge relationship scan reached its page limit; prior index must be retained."
+        }
+        val relationshipDocuments = relationships.mapNotNull { relationship ->
                 val from = byId[relationship.fromEntityId] ?: repository.getEntity(relationship.fromEntityId)
                 val to = byId[relationship.toEntityId] ?: repository.getEntity(relationship.toEntityId)
                 if (from == null || to == null) return@mapNotNull null
@@ -148,7 +158,11 @@ class ProjectSemanticIndexSource(
 
     override suspend fun snapshot(): List<SemanticIndexDocument> {
         val documents = mutableListOf<SemanticIndexDocument>()
-        for (project in repository.recentProjects(ProjectRepository.MAX_PAGE_SIZE)) {
+        val projects = repository.recentProjects(ProjectRepository.MAX_PAGE_SIZE)
+        check(projects.size < ProjectRepository.MAX_PAGE_SIZE) {
+            "Project scan reached its page limit; prior index must be retained."
+        }
+        for (project in projects) {
             if (documents.size >= MAX_SOURCE_RECORDS) break
             documents += semanticDocument(
                 id = "project:${project.id}",
@@ -164,8 +178,12 @@ class ProjectSemanticIndexSource(
             )
             val remaining = MAX_SOURCE_RECORDS - documents.size
             if (remaining <= 0) break
-            repository.tasksForProject(project.id, minOf(ProjectRepository.MAX_PAGE_SIZE, remaining))
-                .forEach { task ->
+            val taskLimit = minOf(ProjectRepository.MAX_PAGE_SIZE, remaining)
+            val tasks = repository.tasksForProject(project.id, taskLimit)
+            check(tasks.size < taskLimit) {
+                "Project task scan reached its page limit; prior index must be retained."
+            }
+            tasks.forEach { task ->
                     if (documents.size < MAX_SOURCE_RECORDS) {
                         documents += semanticDocument(
                             id = "project-task:${task.id}",
@@ -205,8 +223,12 @@ class DocumentSemanticIndexSource(
 ) : CanonicalSemanticIndexSource {
     override val source = RetrievalSource.DOCUMENTS
 
-    override suspend fun snapshot(): List<SemanticIndexDocument> =
-        repository.recent(DocumentRepository.MAX_PAGE_SIZE).flatMap { document ->
+    override suspend fun snapshot(): List<SemanticIndexDocument> {
+        val documents = repository.recent(DocumentRepository.MAX_PAGE_SIZE)
+        check(documents.size < DocumentRepository.MAX_PAGE_SIZE) {
+            "Document scan reached its page limit; prior index must be retained."
+        }
+        return documents.flatMap { document ->
             val revision = digest(
                 document.title + "\n" + document.mediaType + "\n" +
                     document.passages.joinToString("\n") { it.text }
@@ -226,6 +248,7 @@ class DocumentSemanticIndexSource(
                 )
             }
         }.take(MAX_SOURCE_RECORDS)
+    }
 
     override suspend fun currentRevision(sourceRecordId: String): String? =
         repository.get(sourceRecordId)?.let { document ->
@@ -239,9 +262,12 @@ class ConversationSemanticIndexSource(
 ) : CanonicalSemanticIndexSource {
     override val source = RetrievalSource.CONVERSATIONS
 
-    override suspend fun snapshot(): List<SemanticIndexDocument> =
-        repository.recentMessages(AssistantConversationRepository.MAX_REFERENCE_LOOKUP_MESSAGES)
-            .map { item ->
+    override suspend fun snapshot(): List<SemanticIndexDocument> {
+        val messages = repository.recentMessages(AssistantConversationRepository.MAX_REFERENCE_LOOKUP_MESSAGES)
+        check(messages.size < AssistantConversationRepository.MAX_REFERENCE_LOOKUP_MESSAGES) {
+            "Conversation scan reached its page limit; prior index must be retained."
+        }
+        return messages.map { item ->
                 val message = item.message
                 semanticDocument(
                     id = "conversation:${item.conversationId}:${message.id}",
@@ -260,6 +286,7 @@ class ConversationSemanticIndexSource(
                     provenance = "CONVERSATION_${message.role.name}"
                 )
             }.take(MAX_SOURCE_RECORDS)
+    }
 
     override suspend fun currentRevision(sourceRecordId: String): String? =
         repository.findMessage(sourceRecordId)?.let { item ->
@@ -283,14 +310,18 @@ class VaultSemanticIndexSource(
         check(vault.isAvailable) { "The selected vault provider is temporarily unavailable." }
         val scope = digest(vault.treeUri)
         val result = mutableListOf<SemanticIndexDocument>()
-        repository.listMarkdownFiles().take(MAX_VAULT_FILES).forEach { file ->
+        val files = repository.listMarkdownFiles()
+        check(files.size <= MAX_VAULT_FILES) {
+            "Vault scan exceeded its file limit; prior index must be retained."
+        }
+        files.forEach { file ->
             val note = try {
                 repository.readMarkdown(file, MAX_VAULT_NOTE_BYTES.toLong())
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                null
-            } ?: return@forEach
+            } catch (failure: Exception) {
+                throw IllegalStateException("Vault note scan incomplete; prior index must be retained.", failure)
+            }
             val chunks = note.content.chunked(SemanticIndexDocument.MAX_DOCUMENT_TEXT_LENGTH)
                 .filter(String::isNotBlank)
             chunks.forEachIndexed { index, chunk ->
@@ -308,7 +339,10 @@ class VaultSemanticIndexSource(
                 )
             }
         }
-        return result.take(MAX_SOURCE_RECORDS)
+        check(result.size < MAX_SOURCE_RECORDS) {
+            "Vault semantic scan reached its record limit; prior index must be retained."
+        }
+        return result
     }
 
     override suspend fun currentRevision(sourceRecordId: String): String? {
