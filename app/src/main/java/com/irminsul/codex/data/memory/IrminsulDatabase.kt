@@ -6,6 +6,7 @@ import com.irminsul.codex.data.knowledge.KnowledgeEntityRecord
 import com.irminsul.codex.data.knowledge.KnowledgeRelationshipRecord
 import com.irminsul.codex.data.project.ProjectRecord
 import com.irminsul.codex.data.project.ProjectTaskRecord
+import com.irminsul.codex.data.project.TaskStatusOperationReceipt
 import com.irminsul.codex.data.agent.AgentDao
 import com.irminsul.codex.data.agent.AgentProfileRecord
 import com.irminsul.codex.data.agent.AgentRunRecord
