@@ -78,7 +78,7 @@ pub enum RunCommand {
 pub enum RunEffect {
     LeaseIssued { expires_at: i64 },
     LeaseExtended { expires_at: i64 },
-    ApprovalRequested { action_digest: String },
+    ApprovalRequested { action_digest: String, requested_at: i64 },
     ApprovalGranted { action_digest: String },
     ApprovalDenied,
     RunSucceeded,
@@ -156,7 +156,7 @@ pub fn transition(current: &RunSnapshot, command: RunCommand)
             next.lease_expires_at = None;
             next.approval_digest = Some(action_digest.clone());
             next.approved_digest = None;
-            vec![RunEffect::ApprovalRequested { action_digest }]
+            vec![RunEffect::ApprovalRequested { action_digest, requested_at: now }]
         }
         RunCommand::DecideApproval { now, action_digest, approved } => {
             if next.status != RunStatus::AwaitingApproval {
