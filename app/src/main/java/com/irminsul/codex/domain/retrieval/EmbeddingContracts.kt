@@ -161,41 +161,56 @@ class SemanticIndexingService(
         validateDocuments(source, modelId, documents)
         val existing = index.readSourceSnapshot(source, modelId).associateBy { it.evidence.id }
         val changed = documents.filter { existing[it.evidence.id]?.sourceRevision != it.sourceRevision }
-        val embedded = mutableMapOf<String, VectorIndexRecord>()
-        changed.chunked(MAX_EMBEDDING_BATCH_SIZE).forEach { batch ->
-            embedBatch(batch, modelId).forEach { embedded[it.evidence.id] = it }
+        val existingDimensions = existing.values.map { it.embedding.values.size }.distinct()
+        val changedVectors = mutableMapOf<String, VectorIndexRecord>()
+        val mustRebuildAll = existingDimensions.size > 1
+
+        if (!mustRebuildAll) {
+            changed.chunked(MAX_EMBEDDING_BATCH_SIZE).forEach { batch ->
+                embedBatch(batch, modelId).forEach { changedVectors[it.evidence.id] = it }
+            }
         }
 
-        val candidate = documents.map { document ->
-            embedded[document.evidence.id] ?: existing[document.evidence.id]!!
-        }
-        val dimensions = candidate.map { it.embedding.values.size }.distinct()
-        val finalRecords = if (dimensions.size <= 1) candidate else {
-            documents.chunked(MAX_EMBEDDING_BATCH_SIZE).flatMap { embedBatch(it, modelId) }
-        }
-        replaceSnapshotInBatches(source, modelId, finalRecords)
-    }
-
-    private suspend fun replaceSnapshotInBatches(
-        source: RetrievalSource,
-        modelId: String,
-        records: List<VectorIndexRecord>
-    ) {
         val staged = index as? StagedRevisionAwareVectorIndex
-        if (staged == null) {
-            index.replaceSourceSnapshot(source, modelId, records)
+        if (staged != null) {
+            val stagingId = staged.beginSourceSnapshot(source, modelId)
+            try {
+                if (mustRebuildAll) {
+                    documents.chunked(MAX_EMBEDDING_BATCH_SIZE).forEach { batch ->
+                        staged.appendSourceSnapshot(stagingId, embedBatch(batch, modelId))
+                    }
+                } else {
+                    documents.chunked(MAX_EMBEDDING_BATCH_SIZE).forEach { batch ->
+                        val records = batch.map { document ->
+                            changedVectors[document.evidence.id]
+                                ?: existing[document.evidence.id]
+                                ?: throw IllegalStateException(
+                                    "A canonical document has no matching indexed record or replacement embedding."
+                                )
+                        }
+                        staged.appendSourceSnapshot(stagingId, records)
+                    }
+                }
+                staged.commitSourceSnapshot(stagingId)
+            } catch (error: Throwable) {
+                runCatching { staged.abortSourceSnapshot(stagingId) }
+                throw error
+            }
             return
         }
-        val stagingId = staged.beginSourceSnapshot(source, modelId)
-        try {
-            records.chunked(MAX_EMBEDDING_BATCH_SIZE).forEach { batch ->
-                staged.appendSourceSnapshot(stagingId, batch)
+
+        val finalRecords = if (mustRebuildAll) {
+            documents.chunked(MAX_EMBEDDING_BATCH_SIZE).flatMap { embedBatch(it, modelId) }
+        } else {
+            documents.map { document ->
+                changedVectors[document.evidence.id]
+                    ?: existing[document.evidence.id]
+                    ?: throw IllegalStateException(
+                        "A canonical document has no matching indexed record or replacement embedding."
+                    )
             }
-            staged.commitSourceSnapshot(stagingId)
-        } catch (error: Throwable) {
-            runCatching { staged.abortSourceSnapshot(stagingId) }
-            throw error
         }
+        index.replaceSourceSnapshot(source, modelId, finalRecords)
     }
 
     private suspend fun embedBatch(
