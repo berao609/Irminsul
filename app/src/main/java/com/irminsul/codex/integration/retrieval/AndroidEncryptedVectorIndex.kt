@@ -388,6 +388,25 @@ class AndroidEncryptedVectorIndex(
                 .take(request.limit).toList()
         }
 
+    /** Removes every encrypted semantic generation, including abandoned stages and legacy snapshots. */
+    suspend fun clearAllSnapshots() = withContext(Dispatchers.IO) {
+        synchronized(LOCK) {
+            val artifacts = root.listFiles()?.filter { file ->
+                val name = file.name.removeSuffix(".bak")
+                name.endsWith(EXTENSION) || name.endsWith(ACTIVE_EXTENSION) ||
+                    name.endsWith(STAGE_EXTENSION) || name.endsWith(CHUNK_EXTENSION)
+            }.orEmpty()
+            artifacts.map { it.name.removeSuffix(".bak") }.distinct().forEach { name ->
+                AtomicFile(File(root, name)).delete()
+            }
+            check(root.listFiles()?.none { file ->
+                val name = file.name.removeSuffix(".bak")
+                name.endsWith(EXTENSION) || name.endsWith(ACTIVE_EXTENSION) ||
+                    name.endsWith(STAGE_EXTENSION) || name.endsWith(CHUNK_EXTENSION)
+            } != false) { "Encrypted semantic index data could not be fully removed." }
+        }
+    }
+
     override suspend fun removeSource(source: RetrievalSource, modelId: String) =
         withContext(Dispatchers.IO) {
             synchronized(LOCK) {

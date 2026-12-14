@@ -12,7 +12,10 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
  * Explicit opt-in settings for semantic embeddings. Endpoint/model metadata is
  * local preference data; the API key is encrypted by Android Keystore separately.
  */
-class AndroidEmbeddingSettingsStore(context: Context) : EmbeddingSettingsRepository {
+class AndroidEmbeddingSettingsStore(
+    context: Context,
+    private val clearDerivedIndex: suspend () -> Unit = {}
+) : EmbeddingSettingsRepository {
     private val appContext = context.applicationContext
     private val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     private val credentials = AssistantProviderCredentialStore(appContext)
@@ -52,6 +55,7 @@ class AndroidEmbeddingSettingsStore(context: Context) : EmbeddingSettingsReposit
             .putString(KEY_MODEL, normalizedModel)
             .putBoolean(KEY_CONSENT, consented)
             .commit()) { "Embedding settings could not be saved." }
+        if (!consented) clearDerivedIndex()
         EmbeddingSettingsSnapshot(normalizedEndpoint, normalizedModel, consented, hasKey)
     }
 
@@ -59,6 +63,7 @@ class AndroidEmbeddingSettingsStore(context: Context) : EmbeddingSettingsReposit
         check(preferences.edit().putBoolean(KEY_CONSENT, false).commit()) {
             "Semantic embedding consent could not be revoked."
         }
+        clearDerivedIndex()
     }
 
     override suspend fun clearApiKey() = withContext(Dispatchers.IO) {
@@ -66,6 +71,7 @@ class AndroidEmbeddingSettingsStore(context: Context) : EmbeddingSettingsReposit
         check(preferences.edit().putBoolean(KEY_CONSENT, false).commit()) {
             "Semantic embedding consent could not be revoked."
         }
+        clearDerivedIndex()
     }
 
     suspend fun configuration(): EmbeddingEndpointConfiguration? = withContext(Dispatchers.IO) {

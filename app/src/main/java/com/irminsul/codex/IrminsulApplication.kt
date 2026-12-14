@@ -100,13 +100,13 @@ class IrminsulApplication : Application() {
     }
 
     /** Durable semantic vectors are derived data, encrypted locally, and rebuildable from canonical sources. */
-    val semanticVectorIndex: RevisionAwareVectorIndex by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    val semanticVectorIndex: AndroidEncryptedVectorIndex by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AndroidEncryptedVectorIndex(this)
     }
 
     /** Semantic indexing is disabled until the user explicitly opts in under Settings. */
     val embeddingSettingsStore: AndroidEmbeddingSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        AndroidEmbeddingSettingsStore(this)
+        AndroidEmbeddingSettingsStore(this) { semanticVectorIndex.clearAllSnapshots() }
     }
 
     val semanticEmbeddingGenerator: EmbeddingGenerator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {

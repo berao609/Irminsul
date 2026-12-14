@@ -113,6 +113,26 @@ class AndroidEncryptedVectorIndexTest {
         }
     }
 
+    @Test fun clearingAllSnapshotsRemovesEveryModelSourceAndUncommittedStage() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        clearIndex(context)
+        val index = AndroidEncryptedVectorIndex(context)
+        val firstModel = "purge-a-${System.nanoTime()}"
+        val secondModel = "purge-b-${System.nanoTime()}"
+        kotlinx.coroutines.runBlocking {
+            index.replaceSourceSnapshot(RetrievalSource.MEMORY, firstModel,
+                listOf(VectorIndexRecord(evidence(), "rev-a", EmbeddingVector(firstModel, listOf(1f, 0f)))))
+            index.replaceSourceSnapshot(RetrievalSource.DOCUMENTS, secondModel,
+                listOf(VectorIndexRecord(evidence().copy(id = "doc-purge", source = RetrievalSource.DOCUMENTS),
+                    "rev-b", EmbeddingVector(secondModel, listOf(1f, 0f)))))
+            index.beginSourceSnapshot(RetrievalSource.VAULT, firstModel)
+            index.clearAllSnapshots()
+            assertTrue(index.readSourceSnapshot(RetrievalSource.MEMORY, firstModel).isEmpty())
+            assertTrue(index.readSourceSnapshot(RetrievalSource.DOCUMENTS, secondModel).isEmpty())
+            assertTrue(context.noBackupFilesDir.resolve("semantic-vector-index").listFiles().orEmpty().isEmpty())
+        }
+    }
+
     @Test fun stagedChunksRejectCrossSourceAndCrossModelRecords() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         clearIndex(context)
