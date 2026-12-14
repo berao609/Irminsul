@@ -1033,12 +1033,23 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Hybrid Graph RAG production storage and embedding adapter
 
-The production foundation now includes an encrypted Android Keystore-backed vector snapshot store, atomic per-source/model replacement, source/model isolation, and an OpenAI-compatible embedding adapter that requires explicit caller-supplied configuration. It does not reuse chat-provider consent as consent to send source text for embeddings. The app container exposes the encrypted index. Full automatic source-change indexing and user-facing embedding consent/configuration remain required before semantic retrieval is enabled by default.
+The production integration now includes an encrypted Android Keystore-backed vector snapshot store, atomic per-source/model replacement, source/model isolation, an OpenAI-compatible embedding adapter, and app-container wiring for six canonical source adapters. Retrieval-time reconciliation indexes only sources explicitly selected for that assistant turn, reuses unchanged vectors, embeds changed revisions, removes deleted records, and rejects stale hits by checking the current canonical revision. Settings expose a separate explicit embedding-consent control and endpoint/model/API-key configuration; the API key uses the Android Keystore-backed credential store.
 
 
-- Hybrid Graph RAG: encrypted durable vector snapshots, explicit-config OpenAI-compatible embeddings, app-container index exposure, and revision-aware stale-hit rejection added. User-facing embedding consent/configuration and automatic indexing hooks for every canonical source remain to be integrated before enabling semantic retrieval by default.
+- Hybrid Graph RAG: encrypted durable vector snapshots, OpenAI-compatible embeddings, six canonical source adapters, app-container retrieval-coordinator wiring, explicit embedding consent/configuration, incremental source revision reconciliation, stale-hit rejection, and atomic deletion handling are integrated. Reconciliation is demand-driven at retrieval time and remains bounded by repository page limits.
 
 
 **Current integration boundary:** Reconciliation is demand-driven at retrieval time, and only for source families explicitly selected in that assistant turn. It reuses vectors for unchanged revisions, embeds changed records, and atomically removes deleted records. Snapshot traversal is bounded by each repository's existing page limits; vault indexing is limited to 500 Markdown files and skips notes larger than 64 KiB. It is not a background filesystem watcher and does not claim instant indexing before a source is selected for retrieval.
 
-**Acceptance still required:** exact-head Android lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL; then test a real configured embedding endpoint on a physical device. Verify consent revocation, endpoint/model changes, selected-source privacy, and retrieval quality with representative user-owned data.
+**Acceptance still required:** exact-head Android lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL; then test a real configured embedding endpoint on a physical device. Verify consent revocation, endpoint/model changes, and selected-source privacy. A deterministic synthetic Recall@2/MRR fixture now protects rank fusion; representative privacy-reviewed retrieval relevance evaluation remains outstanding.
+
+### Hybrid retrieval integration and evaluation update
+
+- Wire the retrieval coordinator into the application container and Assistant retrieval service.
+- Add canonical source adapters for memory, knowledge graph entities/relationships, projects/tasks, imported documents, conversations, and the selected Markdown vault.
+- Reconcile only per-turn authorized sources. Reuse unchanged vectors, re-embed changed source revisions, atomically remove deleted records, and reject stale semantic evidence by resolving the canonical revision immediately before return.
+- Add separate embedding-consent controls and endpoint/model/API-key settings. Keep the API key in the Android Keystore-backed credential store; do not reuse chat-provider consent.
+- Fix reciprocal-rank fusion so duplicate evidence IDs retain their independent rank contribution from each retrieval method.
+- Add a deterministic synthetic evaluation that compares Recall@2 and MRR for fused, lexical-only, and semantic-only rankings. No private user data or external embedding service is used by CI.
+
+**Remaining acceptance:** indexing remains demand-driven and bounded by repository page limits; it is not a background watcher or full historical pagination system. Test consent revocation and selected-source isolation with a real configured embedding endpoint on a physical device. Build a representative, privacy-reviewed relevance set before making claims about semantic model quality.
