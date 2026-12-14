@@ -114,7 +114,6 @@ class AssistantConversationServiceImpl(
     private val executionJournal: AgentExecutionJournal? = null,
     private val agentRepository: AgentRepository? = null
 ) : AssistantConversationService {
-    private val activeChatRunIds = ConcurrentHashMap.newKeySet<String>()
 
     override suspend fun send(
         messages: List<AssistantConversationMessage>,
@@ -431,7 +430,7 @@ class AssistantConversationServiceImpl(
         // A RUNNING chat run not owned by this live service instance survived an
         // earlier process/session. Reconcile its steps before admitting a new turn.
         repository.listRuns(AgentProfile.ASSISTANT_CHAT_AGENT_ID, AgentRepository.MAX_PAGE_SIZE)
-            .filter { (it.status == AgentRunStatus.RUNNING || it.status == AgentRunStatus.QUEUED) && it.id !in activeChatRunIds }
+            .filter { (it.status == AgentRunStatus.RUNNING || it.status == AgentRunStatus.QUEUED) && it.id !in ACTIVE_CHAT_RUN_IDS }
             .forEach { interrupted ->
                 executionJournal.recoverInterruptedSteps(interrupted.id, now)
                 repository.updateRun(interrupted.copy(
@@ -1608,6 +1607,7 @@ class AssistantConversationServiceImpl(
         )
 
     companion object {
+        private val ACTIVE_CHAT_RUN_IDS = ConcurrentHashMap.newKeySet<String>()
         private const val MCP_CAPABILITY_VERSION = "1"
         private const val ASSISTANT_FEATURE_ID = "assistant"
         private const val ASSISTANT_DESTINATION = "assistant"
