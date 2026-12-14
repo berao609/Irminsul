@@ -13,6 +13,8 @@ import android.provider.DocumentsContract
 import android.test.mock.MockContentResolver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.irminsul.codex.domain.vault.VaultContentRevision
+import com.irminsul.codex.domain.vault.VaultFile
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -94,10 +96,10 @@ class AndroidVaultRepositoryRenameRaceTest {
 
         override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
             if (method != METHOD_RENAME_DOCUMENT) return super.call(method, arg, extras)
-            val source = extras?.getParcelable<Uri>(DocumentsContract.EXTRA_URI)
+            val source = extras?.getParcelable<Uri>(EXTRA_URI)
                 ?: throw IllegalArgumentException("Missing source document URI.")
             val id = DocumentsContract.getDocumentId(source)
-            val requested = extras.getString(DocumentsContract.EXTRA_DISPLAY_NAME)
+            val requested = extras.getString(EXTRA_DISPLAY_NAME)
                 ?: throw IllegalArgumentException("Missing requested display name.")
             renameCount++
             children[id] = requested
@@ -145,6 +147,8 @@ class AndroidVaultRepositoryRenameRaceTest {
 
     private companion object {
         const val METHOD_RENAME_DOCUMENT = "android:renameDocument"
+        const val EXTRA_URI = "uri"
+        const val EXTRA_DISPLAY_NAME = "displayName"
         const val AUTHORITY = "com.irminsul.test.vault-rename-race"
         const val TARGET_ID = "rename-target"
         const val COMPETING_ID = "race-existing"
