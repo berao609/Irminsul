@@ -15,6 +15,30 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AndroidEmbeddingSettingsStoreTest {
     @Test
+    fun revocationAndDisabledSaveInvokeDerivedIndexPurge() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var purgeCount = 0
+        val store = AndroidEmbeddingSettingsStore(context) { purgeCount++ }
+        store.clearApiKey()
+        store.save(
+            endpoint = "https://api.example.org/v1",
+            modelId = "purge-test-model",
+            apiKey = "test-embedding-secret",
+            consented = true
+        )
+        val beforeRevoke = purgeCount
+        store.revokeConsent()
+        assertEquals(beforeRevoke + 1, purgeCount)
+        store.save(
+            endpoint = "https://api.example.org/v1",
+            modelId = "purge-test-model",
+            apiKey = "",
+            consented = false
+        )
+        assertEquals(beforeRevoke + 2, purgeCount)
+    }
+
+    @Test
     fun semanticConfigurationIsUnavailableUntilExplicitConsentAndCanBeRevoked() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = AndroidEmbeddingSettingsStore(context)
