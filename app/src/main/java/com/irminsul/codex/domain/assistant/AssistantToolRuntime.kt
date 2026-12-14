@@ -121,6 +121,7 @@ sealed interface AssistantToolExecutionOutcome {
     ) : AssistantToolExecutionOutcome
 
     data class Failure(val message: String) : AssistantToolExecutionOutcome
+    data object DurableExecutionUnsupported : AssistantToolExecutionOutcome
 }
 
 /**
@@ -141,6 +142,20 @@ interface AssistantToolHandler {
  * It shares the same schema, authorization, confirmation, and trace boundary as
  * synchronous handlers without blocking the Android main thread.
  */
+data class AssistantToolExecutionIdentity(
+    val runId: String,
+    val stepId: String,
+    val callId: String,
+    val idempotencyKey: String
+) {
+    init { require(runId.isNotBlank() && stepId.isNotBlank() && callId.isNotBlank() && idempotencyKey.isNotBlank()) }
+}
+
+/** Only handlers with real adapter-level idempotency may implement this contract. */
+interface AssistantDurableAsyncToolHandler : AssistantAsyncToolHandler {
+    suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome
+}
+
 interface AssistantAsyncToolHandler : AssistantToolHandler {
     suspend fun validateCurrentStateAsync(arguments: StructuredData.ObjectValue): AssistantToolStateValidation =
         validateCurrentState(arguments)
@@ -182,7 +197,8 @@ enum class AssistantToolDispatchStatus {
     CONFIRMATION_REQUIRED,
     CONFIRMATION_DENIED,
     CONFIRMATION_MISMATCH,
-    EXECUTION_FAILED
+    EXECUTION_FAILED,
+    DURABLE_EXECUTION_UNSUPPORTED
 }
 
 data class AssistantToolExecutionTrace(
@@ -301,11 +317,16 @@ class AssistantToolDispatcher(
     suspend fun dispatchAsync(
         call: AssistantToolCall,
         policy: AssistantToolExecutionPolicy,
-        confirmation: AssistantToolConfirmation = AssistantToolConfirmation.NotProvided
+        confirmation: AssistantToolConfirmation = AssistantToolConfirmation.NotProvided,
+        executionIdentity: AssistantToolExecutionIdentity? = null
     ): AssistantToolDispatchResult {
         val registration = registry.find(call.toolId)
             ?: return result(call, AssistantToolDispatchStatus.UNKNOWN_TOOL, "The requested tool is not registered.")
         val handler = registration.handler
+        if (executionIdentity != null && handler !is AssistantDurableAsyncToolHandler) {
+            return result(call, AssistantToolDispatchStatus.DURABLE_EXECUTION_UNSUPPORTED,
+                "This tool has no durable idempotency adapter and cannot run in a journaled execution.")
+        }
         if (handler !is AssistantAsyncToolHandler) return dispatch(call, policy, confirmation)
 
         val argumentError = validateArguments(registration.definition, call.arguments)
@@ -350,7 +371,13 @@ class AssistantToolDispatcher(
         }
         stateFailure(call, finalState)?.let { return it }
         return try {
-            when (val outcome = handler.executeAsync(call.arguments)) {
+            when (val outcome = if (executionIdentity != null) {
+                (handler as AssistantDurableAsyncToolHandler).executeAsync(call.arguments, executionIdentity)
+            } else handler.executeAsync(call.arguments)) {
+                AssistantToolExecutionOutcome.DurableExecutionUnsupported -> result(
+                    call, AssistantToolDispatchStatus.DURABLE_EXECUTION_UNSUPPORTED,
+                    "This tool's execution adapter does not support durable idempotency."
+                )
                 is AssistantToolExecutionOutcome.Success -> result(call, AssistantToolDispatchStatus.SUCCESS,
                     outcome.message, output = outcome.data)
                 is AssistantToolExecutionOutcome.Failure -> result(call, AssistantToolDispatchStatus.EXECUTION_FAILED,

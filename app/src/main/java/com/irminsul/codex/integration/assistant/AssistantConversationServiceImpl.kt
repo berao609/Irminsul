@@ -2,6 +2,8 @@ package com.irminsul.codex.integration.assistant
 
 import com.irminsul.codex.domain.agent.AgentExecutionJournal
 import com.irminsul.codex.domain.assistant.AssistantAsyncToolHandler
+import com.irminsul.codex.domain.assistant.AssistantDurableAsyncToolHandler
+import com.irminsul.codex.domain.assistant.AssistantToolExecutionIdentity
 import com.irminsul.codex.domain.assistant.AssistantAgentOrchestrator
 import com.irminsul.codex.domain.assistant.AssistantAgentOutcome
 import com.irminsul.codex.domain.assistant.AssistantAgentRequest
@@ -502,7 +504,7 @@ class AssistantConversationServiceImpl(
     ): AssistantToolRegistration {
         val delegate = registration.handler as? AssistantAsyncToolHandler
             ?: throw IllegalStateException("MCP tools must use the guarded asynchronous handler.")
-        return registration.copy(handler = object : AssistantAsyncToolHandler {
+        return registration.copy(handler = object : AssistantDurableAsyncToolHandler {
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
                 delegate.validateCurrentState(arguments)
 
@@ -531,6 +533,18 @@ class AssistantConversationServiceImpl(
                 }
                 return delegate.executeAsync(arguments)
             }
+
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome {
+                val stillGranted = try {
+                    capabilityGrantRepository?.loadAll()?.any {
+                        it.capabilityId == capabilityId && it.manifestVersion == manifestVersion &&
+                            it.permissions.containsAll(requiredPermissions)
+                    } == true
+                } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
+                if (!stillGranted) return AssistantToolExecutionOutcome.Failure("The MCP capability permission is no longer active. Re-enable it before retrying.")
+                val durable = delegate as? AssistantDurableAsyncToolHandler ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
+                return durable.executeAsync(arguments, identity)
+            }
         })
     }
 
@@ -541,7 +555,7 @@ class AssistantConversationServiceImpl(
         val delegate = registration.handler as? AssistantAsyncToolHandler
             ?: throw IllegalStateException("Core capability tools must support guarded asynchronous execution.")
         return registration.copy(
-            handler = object : AssistantAsyncToolHandler {
+            handler = object : AssistantDurableAsyncToolHandler {
                 override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
                     delegate.validateCurrentState(arguments)
 
@@ -569,6 +583,18 @@ class AssistantConversationServiceImpl(
                         )
                     }
                     return delegate.executeAsync(arguments)
+                }
+
+                override suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome {
+                    val stillGranted = try {
+                        capabilityGrantRepository?.loadAll()?.any { grant ->
+                            grant.capabilityId == CORE_CAPABILITY_ID && grant.manifestVersion == CORE_CAPABILITY_VERSION &&
+                                grant.permissions.containsAll(requiredPermissions)
+                        } == true
+                    } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
+                    if (!stillGranted) return AssistantToolExecutionOutcome.Failure("The capability permission is no longer active. Re-enable it in turn context settings before retrying.")
+                    val durable = delegate as? AssistantDurableAsyncToolHandler ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
+                    return durable.executeAsync(arguments, identity)
                 }
             }
         )

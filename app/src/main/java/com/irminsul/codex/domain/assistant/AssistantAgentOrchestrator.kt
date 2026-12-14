@@ -212,9 +212,13 @@ class AssistantAgentOrchestrator(
                             }
                         }
 
+                        val executionIdentity = checkpoint?.let { step ->
+                            AssistantToolExecutionIdentity(step.runId, step.id, step.toolCallId, step.idempotencyKey)
+                        }
                         val initialResult = dispatcher.dispatchAsync(
                             call = call,
-                            policy = request.actionPolicy
+                            policy = request.actionPolicy,
+                            executionIdentity = executionIdentity
                         )
                         val finalResult = if (
                             initialResult.status == AssistantToolDispatchStatus.CONFIRMATION_REQUIRED
@@ -244,7 +248,8 @@ class AssistantAgentOrchestrator(
                             val dispatched = dispatcher.dispatchAsync(
                                 call = call,
                                 policy = request.actionPolicy,
-                                confirmation = confirmation
+                                confirmation = confirmation,
+                                executionIdentity = executionIdentity
                             )
                             if (confirmation is AssistantToolConfirmation.Denied) {
                                 checkpoint?.let {
