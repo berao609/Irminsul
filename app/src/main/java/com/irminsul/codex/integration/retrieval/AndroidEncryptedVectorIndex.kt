@@ -468,7 +468,7 @@ class AndroidEncryptedVectorIndex(
         private const val MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024
         private const val DEFAULT_MAX_ENTRIES = 10_000
         private const val MAX_ALLOWED_ENTRIES = 50_000
-        private const val EXTENSION = ".vec"
+        private const val EXTENSION = ".vec"\n        private const val ACTIVE_EXTENSION = ".active"\n        private const val STAGE_EXTENSION = ".stage"\n        private const val CHUNK_EXTENSION = ".chunk"\n        private const val GENERATION_VERSION = 1\n        private const val MAX_CHUNK_RECORDS = 128\n        private const val MAX_CHUNKS = 400\n        private const val STAGE_TTL_MILLIS = 24L * 60L * 60L * 1000L
         private val LOCK = Any()
     }
 }
