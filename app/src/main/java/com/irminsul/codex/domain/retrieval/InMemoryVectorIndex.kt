@@ -7,7 +7,7 @@ package com.irminsul.codex.domain.retrieval
  */
 class InMemoryVectorIndex(
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES
-) : RevisionAwareVectorIndex {
+) : StagedRevisionAwareVectorIndex {
     private val lock = Any()
     private val records = linkedMapOf<String, VectorIndexRecord>()
     private val staged = linkedMapOf<String, Triple<RetrievalSource, String, MutableList<VectorIndexRecord>>>()
