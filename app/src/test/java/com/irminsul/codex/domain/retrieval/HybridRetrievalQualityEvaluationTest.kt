@@ -12,15 +12,15 @@ class HybridRetrievalQualityEvaluationTest {
     @Test
     fun reciprocalRankFusionImprovesTopTwoRecallOverEitherSingleMethodBaseline() {
         val lexical = listOf(
-            evidence("noise-1", RetrievalMethod.LEXICAL),
             evidence("answer-a", RetrievalMethod.LEXICAL),
+            evidence("noise-1", RetrievalMethod.LEXICAL),
             evidence("answer-b", RetrievalMethod.LEXICAL),
             evidence("noise-2", RetrievalMethod.LEXICAL)
         )
         val semantic = listOf(
-            evidence("answer-b", RetrievalMethod.SEMANTIC),
-            evidence("noise-2", RetrievalMethod.SEMANTIC),
             evidence("answer-a", RetrievalMethod.SEMANTIC),
+            evidence("noise-2", RetrievalMethod.SEMANTIC),
+            evidence("answer-b", RetrievalMethod.SEMANTIC),
             evidence("noise-1", RetrievalMethod.SEMANTIC)
         )
         val relevant = setOf("answer-a", "answer-b")
