@@ -126,6 +126,24 @@ fun interface AssistantConversationService {
         confirmationProvider
     )
 
+
+    /** Agent-run entry point that binds tool checkpoints to an existing RUNNING run. */
+    suspend fun sendWithExecutionJournal(
+        messages: List<AssistantConversationMessage>,
+        includeRelevantLocalMemory: Boolean,
+        includeRelevantKnowledge: Boolean,
+        executionRunId: String,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
+    ): AssistantConversationResult = sendWithConfirmation(
+        messages,
+        includeRelevantLocalMemory,
+        includeRelevantKnowledge,
+        confirmationProvider
+    )
+
     /**
      * Streaming chat entry point. Implementations should emit text only; proposed tool
      * arguments remain internal until the provider has completed and validated the turn.

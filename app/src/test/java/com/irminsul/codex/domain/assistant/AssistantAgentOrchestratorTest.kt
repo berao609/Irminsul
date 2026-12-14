@@ -1,6 +1,13 @@
 package com.irminsul.codex.domain.assistant
 
 import com.irminsul.codex.domain.model.StructuredData
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepTransition
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -378,6 +385,161 @@ class AssistantAgentOrchestratorTest {
         expectIllegalArgument {
             AssistantAgentRequest("Hello", maxToolCalls = 0)
         }
+    }
+
+
+    @Test
+    fun journalsExactToolArgumentsBeforeDispatchAndRecordsSuccessfulOutcome() = runTest {
+        val call = AssistantToolCall(
+            "provider-call-1",
+            "test.select",
+            StructuredData.ObjectValue(
+                mapOf(
+                    "z" to StructuredData.StringValue("private value"),
+                    "a" to StructuredData.NumberValue("2")
+                )
+            )
+        )
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                AssistantTransportFinishReason.TOOL_CALLS
+            ),
+            success(
+                AssistantConversationMessage.Assistant(text = "Done."),
+                AssistantTransportFinishReason.COMPLETED
+            )
+        )
+        val journal = FakeExecutionJournal()
+        // Keep the test payload schema-valid: dispatcher validation rejects undeclared fields.
+        val definition = AssistantToolDefinition(
+            id = "test.select",
+            description = "Select a supported item.",
+            parameters = listOf(
+                AssistantToolParameter("a", AssistantToolValueType.NUMBER),
+                AssistantToolParameter("z", AssistantToolValueType.STRING)
+            ),
+            risk = AssistantToolRisk.REVERSIBLE
+        )
+        val dispatcher = AssistantToolDispatcher(
+            AssistantToolRegistry(
+                listOf(
+                    AssistantToolRegistration(
+                        definition,
+                        object : AssistantToolHandler {
+                            override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                                AssistantToolStateValidation.Valid
+                            override fun execute(arguments: StructuredData.ObjectValue) =
+                                AssistantToolExecutionOutcome.Success(
+                                    "Selected.",
+                                    StructuredData.ObjectValue(mapOf("selected" to StructuredData.BooleanValue(true)))
+                                )
+                        }
+                    )
+                )
+            )
+        )
+        val orchestrator = AssistantAgentOrchestrator(
+            transport = transport,
+            dispatcher = dispatcher,
+            authorizer = allowedAuthorizer(),
+            executionJournal = journal,
+            clock = Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC),
+            newStepId = { "journal-step-1" }
+        )
+
+        val result = orchestrator.run(
+            AssistantAgentRequest(
+                userMessage = "Select.",
+                actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
+                executionRunId = "agent-run-1"
+            )
+        )
+
+        assertTrue(result is AssistantAgentOutcome.Completed)
+        val step = journal.listSteps("agent-run-1").single()
+        assertEquals(AgentExecutionStepStatus.SUCCEEDED, step.status)
+        assertEquals("journaled tool-call id", "provider-call-1", step.toolCallId)
+        assertEquals("journaled idempotency key", "agent-run-1:0:provider-call-1", step.idempotencyKey)
+        assertEquals(
+            "journaled canonical arguments",
+            """{"a":2,"z":"private value"}""",
+            step.argumentsJson
+        )
+        assertTrue(step.resultJson!!.contains("selected"))
+        assertEquals(500L, step.createdAtEpochMillis)
+    }
+
+
+    @Test
+    fun persistsApprovalCheckpointBeforeExecutingPersistentTool() = runTest {
+        val call = toolCall("approved-call")
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                AssistantTransportFinishReason.TOOL_CALLS
+            ),
+            success(
+                AssistantConversationMessage.Assistant(text = "Saved."),
+                AssistantTransportFinishReason.COMPLETED
+            )
+        )
+        val journal = FakeExecutionJournal()
+        val dispatcher = AssistantToolDispatcher(
+            AssistantToolRegistry(
+                listOf(
+                    AssistantToolRegistration(
+                        toolDefinition(AssistantToolRisk.PERSISTENT),
+                        object : AssistantToolHandler {
+                            override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                                AssistantToolStateValidation.Valid
+                            override fun confirmationSummary(arguments: StructuredData.ObjectValue) = "Save the exact change."
+                            override fun execute(arguments: StructuredData.ObjectValue) =
+                                AssistantToolExecutionOutcome.Success("Saved.")
+                        }
+                    )
+                )
+            )
+        )
+        val orchestrator = AssistantAgentOrchestrator(
+            transport, dispatcher, allowedAuthorizer(),
+            executionJournal = journal,
+            clock = Clock.fixed(Instant.ofEpochMilli(700), ZoneOffset.UTC),
+            newStepId = { "approved-step" }
+        )
+        val result = orchestrator.run(
+            AssistantAgentRequest(
+                userMessage = "Save this.",
+                actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
+                executionRunId = "agent-run-approved"
+            )
+        ) { proposed, preview ->
+            assertEquals(AssistantToolDispatchStatus.CONFIRMATION_REQUIRED, preview.status)
+            AssistantToolConfirmation.Approved(proposed.callId, proposed.arguments)
+        }
+
+        assertTrue(result is AssistantAgentOutcome.Completed)
+        assertEquals(
+            AgentExecutionStepStatus.SUCCEEDED,
+            journal.listSteps("agent-run-approved").single().status
+        )
+    }
+
+    private class FakeExecutionJournal : AgentExecutionJournal {
+        private val steps = linkedMapOf<String, AgentExecutionStep>()
+        override suspend fun createStep(step: AgentExecutionStep) {
+            check(step.id !in steps)
+            steps[step.id] = step
+        }
+        override suspend fun updateStep(step: AgentExecutionStep) {
+            val previous = steps[step.id] ?: error("Missing step.")
+            AgentExecutionStepTransition.validate(previous, step)
+            steps[step.id] = step
+        }
+        override suspend fun getStep(id: String) = steps[id]
+        override suspend fun listSteps(runId: String, limit: Int) =
+            steps.values.filter { it.runId == runId }.sortedBy { it.sequence }.take(limit)
+        override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long) = Unit
     }
 
     private class FakeTransport(

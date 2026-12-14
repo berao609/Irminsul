@@ -166,7 +166,7 @@ jobs:
         run: ./gradlew lintDebug --no-daemon
 
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --no-daemon
+        run: ./gradlew testDebugUnitTest --no-daemon --info
 
       - name: Enable KVM for Android emulator when available
         if: steps.instrumentation_tests.outputs.run == 'true'

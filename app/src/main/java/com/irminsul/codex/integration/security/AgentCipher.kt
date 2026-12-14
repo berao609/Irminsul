@@ -6,7 +6,10 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.irminsul.codex.data.agent.AgentProfileRecord
 import com.irminsul.codex.data.agent.AgentRunRecord
+import com.irminsul.codex.data.agent.AgentExecutionStepRecord
 import com.irminsul.codex.domain.agent.AgentProfile
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
 import org.json.JSONObject
@@ -65,6 +68,45 @@ class AgentCipher(context: Context) {
             enumValueOf<AgentRunStatus>(row.status), payload.nullableString("result"),
             row.createdAtEpochMillis, payload.nullableLong("startedAtEpochMillis"),
             row.finishedAtEpochMillis)
+    }
+
+
+    fun encryptExecutionStep(step: AgentExecutionStep): String = synchronized(LOCK) {
+        encrypt(aad("execution_step", step.id, step.runId, step.sequence.toString(),
+            step.idempotencyKey, step.status.name, step.createdAtEpochMillis.toString(),
+            step.updatedAtEpochMillis.toString()),
+            JSONObject().apply {
+                put("version", VERSION)
+                put("toolCallId", step.toolCallId)
+                put("toolName", step.toolName)
+                put("argumentsJson", step.argumentsJson)
+                put("resultJson", step.resultJson ?: JSONObject.NULL)
+                put("failureReason", step.failureReason ?: JSONObject.NULL)
+            }.toString())
+    }
+
+    fun decryptExecutionStep(row: AgentExecutionStepRecord): AgentExecutionStep = synchronized(LOCK) {
+        val payload = JSONObject(decrypt(
+            aad("execution_step", row.id, row.runId, row.sequence.toString(),
+                row.idempotencyKey, row.status, row.createdAtEpochMillis.toString(),
+                row.updatedAtEpochMillis.toString()),
+            row.encryptedPayload
+        ))
+        checkVersion(payload)
+        AgentExecutionStep(
+            id = row.id,
+            runId = row.runId,
+            sequence = row.sequence,
+            toolCallId = payload.getString("toolCallId"),
+            idempotencyKey = row.idempotencyKey,
+            toolName = payload.getString("toolName"),
+            argumentsJson = payload.getString("argumentsJson"),
+            status = enumValueOf<AgentExecutionStepStatus>(row.status),
+            resultJson = payload.nullableString("resultJson"),
+            failureReason = payload.nullableString("failureReason"),
+            createdAtEpochMillis = row.createdAtEpochMillis,
+            updatedAtEpochMillis = row.updatedAtEpochMillis
+        )
     }
 
     private fun encrypt(aad: ByteArray, value: String): String {

@@ -24,7 +24,8 @@ class KnowledgeGraphMigrationTest {
             IrminsulDatabase::class.java,
             databaseName
         )
-            .addMigrations(IrminsulDatabase.MIGRATION_2_3, IrminsulDatabase.MIGRATION_3_4, IrminsulDatabase.MIGRATION_4_5, IrminsulDatabase.MIGRATION_5_6)
+            .addMigrations(IrminsulDatabase.MIGRATION_2_3, IrminsulDatabase.MIGRATION_3_4, IrminsulDatabase.MIGRATION_4_5, IrminsulDatabase.MIGRATION_5_6,
+                IrminsulDatabase.MIGRATION_6_7)
             .build()
 
         try {
