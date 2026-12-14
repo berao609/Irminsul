@@ -71,6 +71,8 @@ class AndroidEncryptedVectorIndex(
                     .put("generation", UUID.randomUUID().toString())
                     .put("chunks", 0)
                     .put("count", 0)
+                    .put("dimension", -1)
+                    .put("ids", JSONArray())
                     .put("createdAt", System.currentTimeMillis())
                 writeEncryptedJson(stageFile, manifest, stageAadForFile(stageFile))
                 id
@@ -89,13 +91,25 @@ class AndroidEncryptedVectorIndex(
                 }
                 val nextCount = stage.getInt("count") + records.size
                 require(nextCount <= maxEntries) { "Staged vector generation exceeds the configured index capacity." }
-                val existingDimensions = readStagedChunks(stage).flatMap { it }.map { it.embedding.values.size }.distinct()
                 val incomingDimensions = records.map { it.embedding.values.size }.distinct()
-                require((existingDimensions + incomingDimensions).distinct().size <= 1) {
-                    "A staged generation cannot mix embedding dimensions."
+                require(incomingDimensions.size <= 1) {
+                    "A staged chunk cannot mix embedding dimensions."
                 }
-                val ids = (readStagedChunks(stage).flatten().map { it.evidence.id } + records.map { it.evidence.id })
-                require(ids.distinct().size == ids.size) { "A staged generation cannot contain duplicate evidence IDs." }
+                val currentDimension = stage.optInt("dimension", -1)
+                if (records.isNotEmpty() && currentDimension > 0) {
+                    require(incomingDimensions.single() == currentDimension) {
+                        "A staged generation cannot mix embedding dimensions."
+                    }
+                }
+                val knownIds = stage.getJSONArray("ids")
+                val incomingIds = records.map { it.evidence.id }
+                require(incomingIds.distinct().size == incomingIds.size) {
+                    "A staged chunk cannot contain duplicate evidence IDs."
+                }
+                val knownIdSet = (0 until knownIds.length()).map { knownIds.getString(it) }.toHashSet()
+                require(incomingIds.none(knownIdSet::contains)) {
+                    "A staged generation cannot contain duplicate evidence IDs."
+                }
                 val chunkIndex = stage.getInt("chunks")
                 if (records.isNotEmpty()) {
                     val chunk = JSONObject().put("records", JSONArray().apply {
@@ -108,6 +122,8 @@ class AndroidEncryptedVectorIndex(
                     )
                     stage.put("chunks", chunkIndex + 1)
                     stage.put("count", nextCount)
+                    if (currentDimension <= 0) stage.put("dimension", incomingDimensions.single())
+                    incomingIds.forEach(knownIds::put)
                     writeEncryptedJson(stageManifestFile(source, model), stage, stageAadForFile(stageManifestFile(source, model)))
                 }
             }
