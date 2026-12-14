@@ -32,11 +32,7 @@ class MemorySemanticIndexSource(
     override val source = RetrievalSource.MEMORY
 
     override suspend fun snapshot(): List<SemanticIndexDocument> =
-        repository.recent(MemoryRepository.MAX_PAGE_SIZE).also {
-            check(it.size < MemoryRepository.MAX_PAGE_SIZE) {
-                "Memory semantic scan reached its page limit; prior index must be retained."
-            }
-        }.map { record ->
+        repository.exportAllPaged(MemoryRepository.MAX_PAGE_SIZE).map { record ->
             val revision = memoryRevision(record)
             semanticDocument(
                 id = "memory:${record.id}",

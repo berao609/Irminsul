@@ -192,7 +192,7 @@ class SemanticIndexingService(
     }
 
     companion object {
-        const val MAX_DOCUMENTS_PER_REBUILD = 500
+        const val MAX_DOCUMENTS_PER_REBUILD = 10_000
         const val MAX_EMBEDDING_BATCH_SIZE = 32
     }
 }
