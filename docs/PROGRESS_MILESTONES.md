@@ -1036,9 +1036,18 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 43 — Rust backend processing adoption
 
-**Status:** Agreed architecture; implementation not started. The current Python automation service remains active until Rust reaches verified compatibility and operational acceptance.
+**Status:** In progress. The first pure Rust execution-core slice is implemented and CI-verified in PR #130. The Python automation service remains active until Rust reaches API, data, security, recovery, deployment, and rollback acceptance.
 
 **Purpose:** Move backend domain processing, durable execution, service APIs, and worker processing to a reusable Rust workspace while preserving the native Kotlin Android application and the existing hybrid/self-hosted deployment direction.
+
+**First implementation slice — PR #130:**
+- Added a dependency-free Rust workspace under `backend/rust/`.
+- Implemented a deterministic run-state reducer for claims, lease heartbeats and expiry, approval requests and decisions, completion, cancellation, and bounded exponential retry.
+- The reducer returns explicit effects. It does not read the clock, access storage or the network, generate credentials, or perform external actions.
+- Added nine unit tests for due-time checks, attempt limits, lease validity, approval digest binding, successful completion, retry timing, cancellation, malformed digests, and timestamp overflow.
+- Rust Backend workflow run `49223173872` passed formatting, Clippy with warnings denied, and all nine unit tests on commit `3da0c954d53f4174649d0daa203143e0bcaf8f85`.
+- The Rust toolchain is provisioned in CI. Local Rust compilation was not available in the implementation environment.
+- This slice does not yet include a persistence adapter, HTTP API, worker binary, encryption adapter, or Python parity suite.
 
 **Target architecture:**
 - A modular Rust workspace under `backend/rust/` with a pure provider-neutral execution core, service/API layer, SQLite persistence adapters, worker runtime, and bounded provider adapters.
