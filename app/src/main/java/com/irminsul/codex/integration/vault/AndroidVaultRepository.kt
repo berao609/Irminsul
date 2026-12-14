@@ -358,7 +358,11 @@ class AndroidVaultRepository(
                     }
                     val match = matches.single()
                     val uri = DocumentsContract.buildDocumentUriUsingTree(tree, match.id)
-                    val actual = try { readDocumentBytes(uri) } catch (error: Exception) {
+                    val actual = try {
+                        readDocumentBytes(uri)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
                         throw VaultStorageException("The previous create cannot be verified because the provider cannot read it.")
                     }
                     if (!actual.contentEquals(bytes)) {
