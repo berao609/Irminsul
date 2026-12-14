@@ -39,7 +39,7 @@ class RoomAgentRepository(
 
     override suspend fun listAgents(limit: Int): List<AgentProfile> = withContext(ioDispatcher) {
         require(limit in 1..AgentRepository.MAX_PAGE_SIZE)
-        dao.listAgents(limit).map(cipher::decryptAgent)
+        dao.listAgents(limit).filterNot { it.id == AgentProfile.ASSISTANT_CHAT_AGENT_ID }.map(cipher::decryptAgent)
     }
 
     override suspend fun deleteAgent(id: String) = withContext(ioDispatcher) {

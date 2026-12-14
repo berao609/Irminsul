@@ -95,7 +95,8 @@ class MainActivity : ComponentActivity() {
                                 capabilityGrantRepository = container.assistantCapabilityGrantRepository,
                                 mcpServerRepository = container.assistantMcpServerRepository,
                                 mcpServerTransport = container.assistantMcpServerTransport,
-                                executionJournal = container.agentRepository as? AgentExecutionJournal
+                                executionJournal = container.agentRepository as? AgentExecutionJournal,
+                                agentRepository = container.agentRepository
                             )
                         }
                     }

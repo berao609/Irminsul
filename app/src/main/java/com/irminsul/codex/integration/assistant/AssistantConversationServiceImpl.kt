@@ -1,6 +1,10 @@
 package com.irminsul.codex.integration.assistant
 
 import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentProfile
+import com.irminsul.codex.domain.agent.AgentRepository
+import com.irminsul.codex.domain.agent.AgentRun
+import com.irminsul.codex.domain.agent.AgentRunStatus
 import com.irminsul.codex.domain.assistant.AssistantAsyncToolHandler
 import com.irminsul.codex.domain.assistant.AssistantDurableAsyncToolHandler
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionIdentity
@@ -69,6 +73,7 @@ import kotlinx.coroutines.CancellationException
 import java.time.Clock
 import java.time.Instant
 import java.util.Locale
+import java.util.UUID
 
 object DefaultAssistantTransportFactory : AssistantTransportFactory {
     override fun create(
@@ -103,7 +108,8 @@ class AssistantConversationServiceImpl(
     private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
     private val mcpServerRepository: AssistantMcpServerRepository? = null,
     private val mcpServerTransport: AssistantMcpServerTransport? = null,
-    private val executionJournal: AgentExecutionJournal? = null
+    private val executionJournal: AgentExecutionJournal? = null,
+    private val agentRepository: AgentRepository? = null
 ) : AssistantConversationService {
 
     override suspend fun send(
@@ -299,6 +305,17 @@ class AssistantConversationServiceImpl(
             return AssistantConversationResult.Failure("Assistant context could not be prepared.")
         }
 
+        val ownedChatRun = if (executionRunId == null) {
+            try {
+                startChatRun(latestMessage.text)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return AssistantConversationResult.Failure("A durable Assistant chat run could not be started.")
+            }
+        } else null
+        val effectiveExecutionRunId = executionRunId ?: ownedChatRun?.id
+
         return try {
             val transport = transportFactory.create(
                 descriptor,
@@ -382,13 +399,82 @@ class AssistantConversationServiceImpl(
                         decision
                     }
                 },
-                executionRunId = executionRunId
-            )
+                executionRunId = effectiveExecutionRunId
+            ).also { result -> ownedChatRun?.let { finishChatRun(it, result) } }
         } catch (cancelled: CancellationException) {
+            ownedChatRun?.let { finishChatRun(it, AssistantConversationResult.Failure("The chat turn was cancelled. Its unfinished tool effects remain subject to recovery.")) }
             throw cancelled
         } catch (_: Exception) {
-            AssistantConversationResult.Failure("The assistant could not complete this request.")
+            val failure = AssistantConversationResult.Failure("The assistant could not complete this request.")
+            ownedChatRun?.let { finishChatRun(it, failure) }
+            failure
         }
+    }
+
+    private suspend fun startChatRun(prompt: String): AgentRun? {
+        val repository = agentRepository ?: return null
+        if (executionJournal == null) return null
+        val now = clock.millis().coerceAtLeast(0)
+        if (repository.getAgent(AgentProfile.ASSISTANT_CHAT_AGENT_ID) == null) {
+            val profile = AgentProfile(
+                id = AgentProfile.ASSISTANT_CHAT_AGENT_ID,
+                name = "Assistant Chat",
+                role = "System-owned lifecycle for ordinary Assistant conversations",
+                instructions = "Internal system profile. It records durable Assistant chat turns and their tool execution checkpoints. It is not a user-configurable autonomous agent.",
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now
+            )
+            try {
+                repository.createAgent(profile)
+            } catch (error: Exception) {
+                if (repository.getAgent(AgentProfile.ASSISTANT_CHAT_AGENT_ID) == null) throw error
+            }
+        }
+        val queued = AgentRun(
+            id = UUID.randomUUID().toString(),
+            agentId = AgentProfile.ASSISTANT_CHAT_AGENT_ID,
+            prompt = prompt.take(AgentRun.MAX_PROMPT_CHARS).ifBlank { "Assistant chat turn" },
+            status = AgentRunStatus.QUEUED,
+            createdAtEpochMillis = now
+        )
+        repository.createRun(queued)
+        val running = queued.copy(
+            status = AgentRunStatus.RUNNING,
+            startedAtEpochMillis = maxOf(now, clock.millis())
+        )
+        try {
+            repository.updateRun(running)
+        } catch (error: Exception) {
+            val failedAt = maxOf(clock.millis(), running.startedAtEpochMillis ?: now) + 1
+            runCatching {
+                repository.updateRun(queued.copy(
+                    status = AgentRunStatus.FAILED,
+                    result = "The Assistant chat run could not enter the running state.",
+                    finishedAtEpochMillis = failedAt
+                ))
+            }
+            throw error
+        }
+        return running
+    }
+
+    private suspend fun finishChatRun(run: AgentRun, result: AssistantConversationResult) {
+        val repository = agentRepository ?: return
+        val finishedAt = maxOf(clock.millis(), run.startedAtEpochMillis ?: run.createdAtEpochMillis)
+        val (status, summary) = when (result) {
+            is AssistantConversationResult.Success -> {
+                val finalText = result.messages.filterIsInstance<AssistantConversationMessage.Assistant>()
+                    .lastOrNull()?.text?.takeIf(String::isNotBlank) ?: "Assistant turn completed."
+                AgentRunStatus.COMPLETED to finalText.take(AgentRun.MAX_RESULT_CHARS)
+            }
+            is AssistantConversationResult.Failure ->
+                AgentRunStatus.FAILED to result.message.take(AgentRun.MAX_RESULT_CHARS)
+        }
+        repository.updateRun(run.copy(
+            status = status,
+            result = summary,
+            finishedAtEpochMillis = finishedAt
+        ))
     }
 
     private suspend fun sendWithoutTools(
@@ -765,10 +851,6 @@ class AssistantConversationServiceImpl(
                 add(AssistantToolRegistration(definition, handler))
             }
         }
-        if (registrations.isEmpty()) {
-            return sendWithoutTools(transport, history, latestMessage, context, onTextDelta)
-        }
-
         val dispatcher = AssistantToolDispatcher(
             AssistantToolRegistry(registrations),
             clock
