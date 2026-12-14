@@ -1064,4 +1064,4 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Remaining acceptance:** Verify database 6-to-7 migration, process-kill boundaries, Room concurrency behavior, full unit/instrumentation tests, Android lint, APK packaging, CodeQL, CI, and physical-device behavior. Vault external-change reconciliation and SAF-provider acceptance remain outstanding.
 
 
-- Agent execution journal: exact-head build and CodeQL pass after reconciling the branch with current main. Repository-recreation instrumentation now verifies PREPARED → CANCELLED and EXECUTING → OUTCOME_UNKNOWN without replay. True process-kill/device acceptance remains pending.
+- Agent execution journal: exact-head build and CodeQL pass after reconciling the branch with current main. Repository-recreation instrumentation now verifies PREPARED/AWAITING_APPROVAL/APPROVED → CANCELLED, EXECUTING → OUTCOME_UNKNOWN, preservation of SUCCEEDED, and zero provider replays. True OS force-stop/process-kill device acceptance remains pending.
