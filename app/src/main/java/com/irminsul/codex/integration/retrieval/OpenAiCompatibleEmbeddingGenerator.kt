@@ -67,7 +67,7 @@ class OpenAiCompatibleEmbeddingGenerator(
                 .header("Accept", "application/json")
                 .post(payload.toString().toRequestBody(JSON))
                 .build()
-            client.newCall(request).execute().use { response ->
+            val vectors = client.newCall(request).execute().use { response ->
                 if (response.code in 300..399) throw IOException("Embedding endpoint redirects are disabled.")
                 if (!response.isSuccessful) throw IOException("Embedding provider request failed.")
                 val body = response.body ?: throw IOException("Embedding provider returned no response body.")
@@ -86,6 +86,16 @@ class OpenAiCompatibleEmbeddingGenerator(
                     EmbeddingVector(modelId, (0 until values.length()).map { values.getDouble(it).toFloat() })
                 }
             }
+            // Consent and credentials are checked again after the network effect.
+            // A revoke/change during an in-flight request cannot publish vectors
+            // into the derived index, even though an already transmitted request
+            // cannot be recalled from the remote provider.
+            val current = configuration()
+                ?: throw IllegalStateException("Semantic embedding consent was revoked during the request.")
+            require(current.indexModelId == modelId && current.apiKey == config.apiKey) {
+                "Semantic embedding configuration changed during the request."
+            }
+            vectors
         }
 
     companion object {
