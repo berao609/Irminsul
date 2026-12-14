@@ -16,6 +16,12 @@ interface ProjectRepository {
 
     suspend fun updateTask(task: ProjectTask)
 
+    suspend fun updateTaskStatusIdempotently(
+        task: ProjectTask,
+        expectedUpdatedAtEpochMillis: Long,
+        idempotencyKey: String
+    ): Boolean
+
     suspend fun getTask(id: String): ProjectTask?
 
     suspend fun tasksForProject(

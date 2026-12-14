@@ -301,27 +301,32 @@ class IrminsulCapabilityToolRegistry(
             numberParameter("expected_updated_at_epoch_ms", integer = true, minimum = "0"),
             stringParameter("status", ProjectTaskStatus.entries.map { it.name }.toSet())
         ),
-        handler = object : BaseHandler() {
+        handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Change task ${string(arguments, "task_id")} to ${string(arguments, "status")}."
 
-            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome =
+                AssistantToolExecutionOutcome.DurableExecutionUnsupported
+
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome {
                 val id = string(arguments, "task_id")
-                val task = repository.getTask(id)
-                    ?: return AssistantToolExecutionOutcome.Failure("The target task no longer exists.")
+                val task = repository.getTask(id) ?: return AssistantToolExecutionOutcome.Failure("The target task no longer exists.")
                 val expected = number(arguments, "expected_updated_at_epoch_ms").toLong()
-                if (task.updatedAtEpochMillis != expected) {
+                val status = ProjectTaskStatus.valueOf(string(arguments, "status"))
+                if (task.updatedAtEpochMillis != expected && task.status != status) {
                     return AssistantToolExecutionOutcome.Failure("The task changed since it was read. Refresh it before retrying.")
                 }
-                val status = ProjectTaskStatus.valueOf(string(arguments, "status"))
                 val now = maxOf(clock.millis(), task.updatedAtEpochMillis + 1)
-                val updated = task.copy(
-                    status = status,
+                val updated = task.copy(status = status,
                     completedAtEpochMillis = if (status == ProjectTaskStatus.COMPLETED) now else null,
-                    updatedAtEpochMillis = now
-                )
-                repository.updateTask(updated)
-                return success("Updated the task status.",
+                    updatedAtEpochMillis = now)
+                val applied = try {
+                    repository.updateTaskStatusIdempotently(updated, expected, identity.idempotencyKey)
+                } catch (_: IllegalStateException) {
+                    return AssistantToolExecutionOutcome.Failure("The task changed during the update. Refresh it before retrying.")
+                }
+                if (!applied) return AssistantToolExecutionOutcome.Failure("The idempotency key was already used for a different task update.")
+                return success("Updated or recovered the same durable task-status operation.",
                     "task_id" to text(updated.id), "status" to text(updated.status.name))
             }
         }

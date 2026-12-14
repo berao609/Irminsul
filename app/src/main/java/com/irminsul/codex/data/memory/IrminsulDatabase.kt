@@ -31,9 +31,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AgentProfileRecord::class,
         AgentRunRecord::class,
         AgentExecutionStepRecord::class,
+        TaskStatusOperationReceipt::class,
         DocumentEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class IrminsulDatabase : RoomDatabase() {
@@ -215,13 +216,21 @@ abstract class IrminsulDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds atomic idempotency receipts for local task-status mutations. */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS task_status_operation_receipts (idempotencyKey TEXT NOT NULL, taskId TEXT NOT NULL, expectedUpdatedAtEpochMillis INTEGER NOT NULL, requestedStatus TEXT NOT NULL, resultingUpdatedAtEpochMillis INTEGER NOT NULL, PRIMARY KEY(idempotencyKey))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_task_status_operation_receipts_taskId ON task_status_operation_receipts(taskId)")
+            }
+        }
+
         fun create(context: Context): IrminsulDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 IrminsulDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .build()
     }
 }

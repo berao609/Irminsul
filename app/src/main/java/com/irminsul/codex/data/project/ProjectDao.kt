@@ -5,9 +5,29 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Transaction
 
 @Dao
 interface ProjectDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTaskStatusReceipt(receipt: TaskStatusOperationReceipt): Long
+
+    @Query("SELECT * FROM task_status_operation_receipts WHERE idempotencyKey = :key")
+    suspend fun getTaskStatusReceipt(key: String): TaskStatusOperationReceipt?
+
+    @Query("UPDATE project_tasks SET updatedAtEpochMillis = :updatedAtEpochMillis, encryptedPayload = :encryptedPayload WHERE id = :taskId AND updatedAtEpochMillis = :expectedUpdatedAtEpochMillis")
+    suspend fun updateTaskStatusIfUnchanged(taskId: String, expectedUpdatedAtEpochMillis: Long, updatedAtEpochMillis: Long, encryptedPayload: String): Int
+
+    @Transaction
+    suspend fun applyTaskStatusUpdate(receipt: TaskStatusOperationReceipt, encryptedPayload: String): Boolean {
+        if (insertTaskStatusReceipt(receipt) == -1L) return false
+        check(updateTaskStatusIfUnchanged(receipt.taskId, receipt.expectedUpdatedAtEpochMillis,
+            receipt.resultingUpdatedAtEpochMillis, encryptedPayload) == 1) {
+            "Task changed before the durable status update could commit."
+        }
+        return true
+    }
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertProject(project: ProjectRecord)
 
