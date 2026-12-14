@@ -256,8 +256,12 @@ class AndroidEncryptedVectorIndex(
             require(json.getInt("version") == GENERATION_VERSION) {
                 "Unsupported staged vector generation version."
             }
-            enumValueOf<RetrievalSource>(json.getString("source"))
-            require(json.getString("model").isNotBlank())
+            val stageSource = enumValueOf<RetrievalSource>(json.getString("source"))
+            val stageModel = json.getString("model")
+            require(stageModel.isNotBlank())
+            require(file.name == stageManifestFile(stageSource, stageModel).name) {
+                "Staged vector generation filename identity mismatch."
+            }
             require(json.getString("generation").isNotBlank())
             require(json.getString("stagingId").isNotBlank())
             val chunks = json.getInt("chunks")
@@ -268,7 +272,10 @@ class AndroidEncryptedVectorIndex(
             val ids = json.getJSONArray("ids")
             require(ids.length() == count) { "Staged vector generation ID/count mismatch." }
             require((0 until ids.length()).map { ids.getString(it) }.distinct().size == ids.length())
-            require(json.optInt("dimension", -1) >= -1)
+            val dimension = json.optInt("dimension", -1)
+            require(if (count == 0) dimension == -1 else dimension > 0) {
+                "Staged vector generation dimension/count metadata is inconsistent."
+            }
             if (json.getString("stagingId") == stagingId) file to json else null
         }
         check(matches.size == 1) { "Staged vector generation is missing or ambiguous." }
