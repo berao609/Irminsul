@@ -1,0 +1,3 @@
+[workspace]
+members = ["crates/run-core"]
+resolver = "2"
