@@ -24,7 +24,7 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class AgentExecutionJournalProcessRecoveryTest {
-    @Test fun reopenedRepositoryClassifiesPreparedAndInFlightStepsWithoutReplay() = runBlocking {
+    @Test fun reopenedRepositoryRecoversEveryPreExecutionPhaseAndPreservesTerminalOutcomes() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val databaseName = "agent-process-recovery-${System.nanoTime()}.db"
         val cipher = AgentCipher(context)
@@ -61,18 +61,26 @@ class AgentExecutionJournalProcessRecoveryTest {
                 createdAtEpochMillis = now + 2,
                 updatedAtEpochMillis = now + 2
             ))
-            firstRepository.createStep(AgentExecutionStep(
-                id = "step-executing",
-                runId = "run-process",
-                sequence = 1,
-                toolCallId = "call-executing",
-                idempotencyKey = "run-process:1:call-executing",
-                toolName = "project.create",
-                argumentsJson = """{"name":"uncertain"}""",
-                status = AgentExecutionStepStatus.EXECUTING,
-                createdAtEpochMillis = now + 3,
-                updatedAtEpochMillis = now + 3
-            ))
+            val interruptedSteps = listOf(
+                AgentExecutionStepStatus.AWAITING_APPROVAL,
+                AgentExecutionStepStatus.APPROVED,
+                AgentExecutionStepStatus.EXECUTING,
+                AgentExecutionStepStatus.SUCCEEDED
+            )
+            interruptedSteps.forEachIndexed { index, status ->
+                firstRepository.createStep(AgentExecutionStep(
+                    id = "step-${status.name.lowercase()}",
+                    runId = "run-process",
+                    sequence = index + 1,
+                    toolCallId = "call-${status.name.lowercase()}",
+                    idempotencyKey = "run-process:${index + 1}:call-${status.name.lowercase()}",
+                    toolName = "project.create",
+                    argumentsJson = """{"phase":"${status.name}"}""",
+                    status = status,
+                    createdAtEpochMillis = now + 3 + index,
+                    updatedAtEpochMillis = now + 3 + index
+                ))
+            }
         } finally {
             firstDatabase.close()
         }
@@ -95,11 +103,18 @@ class AgentExecutionJournalProcessRecoveryTest {
 
             val recovered = reopenedRepository.listSteps("run-process")
             assertEquals(
-                listOf(AgentExecutionStepStatus.CANCELLED, AgentExecutionStepStatus.OUTCOME_UNKNOWN),
+                listOf(
+                    AgentExecutionStepStatus.CANCELLED,
+                    AgentExecutionStepStatus.CANCELLED,
+                    AgentExecutionStepStatus.CANCELLED,
+                    AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                    AgentExecutionStepStatus.SUCCEEDED
+                ),
                 recovered.map { it.status }
             )
-            assertEquals("call-executing", recovered[1].toolCallId)
-            assertEquals(true, recovered[1].failureReason.orEmpty().contains("interrupted"))
+            assertEquals("call-executing", recovered[3].toolCallId)
+            assertEquals(true, recovered[3].failureReason.orEmpty().contains("interrupted"))
+            assertEquals("call-succeeded", recovered[4].toolCallId)
             assertEquals("Uncertain side effects must never be replayed during startup recovery.", 0, providerCalls)
         } finally {
             reopenedDatabase.close()
