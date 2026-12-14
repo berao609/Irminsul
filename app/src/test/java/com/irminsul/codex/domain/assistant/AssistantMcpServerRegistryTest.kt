@@ -1,0 +1,98 @@
+package com.irminsul.codex.domain.assistant
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AssistantMcpServerRegistryTest {
+    @Test
+    fun secureHttpsEndpointIsAcceptedAndServerDefaultsToDisabled() {
+        val server = AssistantMcpServerConfiguration.create(
+            serverId = "research",
+            displayName = " Research ",
+            endpoint = "https://mcp.example.com/v1"
+        )
+
+        assertEquals("Research", server.displayName)
+        assertEquals("https://mcp.example.com/v1", server.endpoint)
+        assertFalse(server.enabled)
+        assertEquals(null, server.credentialReference)
+    }
+
+    @Test
+    fun loopbackHttpIsAllowedForLocalDevelopmentOnly() {
+        assertEquals("http://localhost:8080/mcp", normalizeEndpoint("http://localhost:8080/mcp"))
+        assertEquals("http://127.0.0.1:8080/mcp", normalizeEndpoint("http://127.0.0.1:8080/mcp"))
+    }
+
+    @Test
+    fun rejectsInsecureRemoteEndpoint() {
+        assertRejected("http://mcp.example.com")
+        assertRejected("http://192.168.1.20:8080/mcp")
+    }
+
+    @Test
+    fun rejectsNonHttpSchemesAndMissingHosts() {
+        assertRejected("file:///tmp/mcp")
+        assertRejected("ws://mcp.example.com")
+        assertRejected("https:///mcp")
+    }
+
+    @Test
+    fun rejectsEmbeddedCredentialsQueryAndFragment() {
+        assertRejected("https://user:pass@mcp.example.com")
+        assertRejected("https://mcp.example.com/mcp?token=secret")
+        assertRejected("https://mcp.example.com/mcp#fragment")
+    }
+
+    @Test
+    fun rejectsTraversalAndInvalidCharacters() {
+        assertRejected("https://mcp.example.com/a/../admin")
+        assertRejected("https://mcp.example.com/%2e%2e/admin")
+        assertRejected("https://mcp.example.com/path with spaces")
+    }
+
+    @Test
+    fun rejectsInvalidPortsAndOversizedEndpoints() {
+        assertRejected("https://mcp.example.com:70000/mcp")
+        assertRejected("https://mcp.example.com:abc/mcp")
+        assertRejected("https://mcp.example.com/" + "a".repeat(2_050))
+    }
+
+    @Test
+    fun credentialReferenceIsOpaqueAndBounded() {
+        val server = AssistantMcpServerConfiguration.create(
+            serverId = "private",
+            displayName = "Private MCP",
+            endpoint = "https://mcp.example.com",
+            credentialReference = "credential:provider:mcp-private"
+        )
+        assertEquals("credential:provider:mcp-private", server.credentialReference)
+        assertTrue(server.endpoint.startsWith("https://"))
+    }
+
+    @Test
+    fun rejectsSecretMaterialAsCredentialReference() {
+        try {
+            AssistantMcpServerConfiguration.create(
+                serverId = "private",
+                displayName = "Private MCP",
+                endpoint = "https://mcp.example.com",
+                credentialReference = "Bearer token with spaces"
+            )
+            throw AssertionError("Expected invalid credential reference to be rejected.")
+        } catch (_: IllegalArgumentException) {
+            // Expected: references are identifiers, not secret values.
+        }
+    }
+
+    private fun assertRejected(endpoint: String) {
+        try {
+            normalizeEndpoint(endpoint)
+            throw AssertionError("Expected endpoint to be rejected: $endpoint")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+    }
+}

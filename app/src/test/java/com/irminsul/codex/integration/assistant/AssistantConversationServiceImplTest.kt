@@ -1,5 +1,8 @@
 package com.irminsul.codex.integration.assistant
 
+import com.irminsul.codex.domain.assistant.AssistantCapabilityGrant
+import com.irminsul.codex.domain.assistant.AssistantCapabilityGrantRepository
+import com.irminsul.codex.domain.assistant.AssistantCapabilityPermission
 import com.irminsul.codex.domain.assistant.AssistantTransportFactory
 
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
@@ -71,6 +74,112 @@ import org.junit.Test
 class AssistantConversationServiceImplTest {
 
     @Test
+    fun capabilityGrantIsReloadedForEveryAssistantTurnAndRevocationTakesEffect() = runTest {
+        val projects = RecordingProjectRepository()
+        val grants = FakeCapabilityGrantRepository(coreGrant())
+        var toolAvailability = mutableListOf<Boolean>()
+        val service = createService(
+            projectRepository = projects,
+            enableSharedCapabilityTools = true,
+            capabilityGrantRepository = grants
+        ) { request ->
+            toolAvailability += request.tools.any { it.id == "project.create" }
+            success()
+        }
+
+        val userMessage = listOf(AssistantConversationMessage.User("Check available actions"))
+        val noRetrieval = { _: com.irminsul.codex.domain.assistant.AssistantToolCall, _: com.irminsul.codex.domain.assistant.AssistantToolDispatchResult ->
+            com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided
+        }
+        assertTrue(service.sendWithConfirmation(
+            userMessage, false, false, false, false, false, false, noRetrieval
+        ) is AssistantConversationResult.Success)
+        grants.revoke("builtin.irminsul-core")
+        assertTrue(service.sendWithConfirmation(
+            userMessage, false, false, false, false, false, false, noRetrieval
+        ) is AssistantConversationResult.Success)
+
+        assertEquals(listOf(true, false), toolAvailability)
+        assertEquals(2, grants.loadCount)
+    }
+
+    @Test
+    fun revocationWhileAwaitingConfirmationBlocksThePendingToolCall() = runTest {
+        val projects = RecordingProjectRepository()
+        val grants = FakeCapabilityGrantRepository(coreGrant())
+        val call = com.irminsul.codex.domain.assistant.AssistantToolCall(
+            callId = "revoked-project-create",
+            toolId = "project.create",
+            arguments = StructuredData.ObjectValue(
+                mapOf("name" to StructuredData.StringValue("Must not be created"))
+            )
+        )
+        var round = 0
+        val service = createService(
+            projectRepository = projects,
+            enableSharedCapabilityTools = true,
+            capabilityGrantRepository = grants
+        ) { request ->
+            round++
+            if (round == 1) {
+                assertTrue(request.tools.any { it.id == "project.create" })
+                AssistantTransportResult.Success(
+                    AssistantTransportResponse(
+                        AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                        AssistantTransportFinishReason.TOOL_CALLS
+                    )
+                )
+            } else {
+                val toolResult = request.messages.last() as AssistantConversationMessage.ToolResult
+                assertEquals(AssistantToolDispatchStatus.CONFIRMATION_DENIED, toolResult.outcome.status)
+                assertTrue(projects.projects.isEmpty())
+                success()
+            }
+        }
+
+        val result = service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Create a project")),
+            false
+        ) { proposed, _ ->
+            assertEquals(call, proposed)
+            grants.revoke("builtin.irminsul-core")
+            com.irminsul.codex.domain.assistant.AssistantToolConfirmation.Approved(
+                proposed.callId,
+                proposed.arguments
+            )
+        }
+
+        assertTrue(result is AssistantConversationResult.Success)
+        assertTrue(projects.projects.isEmpty())
+    }
+
+    @Test
+    fun coreToolsAreUnavailableWithoutAnExplicitGrant() = runTest {
+        val toolAvailability = mutableListOf<Boolean>()
+        val service = createService(
+            projectRepository = RecordingProjectRepository(),
+            enableSharedCapabilityTools = true,
+            capabilityGrantRepository = FakeCapabilityGrantRepository()
+        ) { request ->
+            toolAvailability += request.tools.any { it.id == "project.create" }
+            success()
+        }
+
+        val result = service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("What can you do?")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = false,
+            includeRelevantDocuments = false,
+            includeRelevantConversations = false,
+            includeRelevantVault = false
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertTrue(result is AssistantConversationResult.Success)
+        assertEquals(listOf(false), toolAvailability)
+    }
+
+    @Test
     fun sharedProjectToolRunsThroughConversationAndRequiresExactApproval() = runTest {
         val projects = RecordingProjectRepository()
         var transportRound = 0
@@ -87,7 +196,8 @@ class AssistantConversationServiceImplTest {
         )
         val service = createService(
             projectRepository = projects,
-            enableSharedCapabilityTools = true
+            enableSharedCapabilityTools = true,
+            capabilityGrantRepository = FakeCapabilityGrantRepository(coreGrant()),
         ) { request ->
             transportRound++
             assertTrue(request.tools.any { it.id == "project.create" })
@@ -141,7 +251,8 @@ class AssistantConversationServiceImplTest {
         )
         val service = createService(
             projectRepository = projects,
-            enableSharedCapabilityTools = true
+            enableSharedCapabilityTools = true,
+            capabilityGrantRepository = FakeCapabilityGrantRepository(coreGrant())
         ) { request ->
             transportRound++
             if (transportRound == 1) {
@@ -797,6 +908,7 @@ class AssistantConversationServiceImplTest {
         retrievalService: RetrievalService? = null,
         projectRepository: ProjectRepository? = null,
         enableSharedCapabilityTools: Boolean = false,
+        capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
         transport: (AssistantTransportRequest) -> AssistantTransportResult
     ): AssistantConversationServiceImpl {
         val settings = FakeProviderSettings()
@@ -815,8 +927,34 @@ class AssistantConversationServiceImplTest {
             knowledgeGraphRepository = knowledgeGraphRepository,
             retrievalService = retrievalService,
             projectRepository = projectRepository,
-            enableSharedCapabilityTools = enableSharedCapabilityTools
+            enableSharedCapabilityTools = enableSharedCapabilityTools,
+            capabilityGrantRepository = capabilityGrantRepository
         )
+    }
+
+    private fun coreGrant() = AssistantCapabilityGrant(
+        capabilityId = "builtin.irminsul-core",
+        manifestVersion = "1",
+        permissions = setOf(
+            AssistantCapabilityPermission.LOCAL_READ,
+            AssistantCapabilityPermission.LOCAL_WRITE
+        )
+    )
+
+    private class FakeCapabilityGrantRepository(
+        var grant: AssistantCapabilityGrant? = null
+    ) : AssistantCapabilityGrantRepository {
+        var loadCount = 0
+        override suspend fun loadAll(): List<AssistantCapabilityGrant> {
+            loadCount++
+            return listOfNotNull(grant)
+        }
+        override suspend fun save(grant: AssistantCapabilityGrant) {
+            this.grant = grant
+        }
+        override suspend fun revoke(capabilityId: String) {
+            if (grant?.capabilityId == capabilityId) grant = null
+        }
     }
 
     private fun success() = AssistantTransportResult.Success(
