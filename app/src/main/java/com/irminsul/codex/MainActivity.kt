@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity() {
                         applicationContext.getSharedPreferences("irminsul_appearance", MODE_PRIVATE)
                     }
                     IrminsulScreen(
+                        embeddingSettingsStore = container.embeddingSettingsStore,
                         initialWallpaper = appearancePreferences.getString("wallpaper", "AURORA") ?: "AURORA",
                         saveWallpaper = { value ->
                             appearancePreferences.edit().putString("wallpaper", value).apply()
