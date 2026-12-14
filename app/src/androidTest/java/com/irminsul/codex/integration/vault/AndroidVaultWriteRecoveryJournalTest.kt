@@ -67,6 +67,34 @@ class AndroidVaultWriteRecoveryJournalTest {
         assertEquals(verified, AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key))
     }
 
+    @Test
+    fun structuralOperationReceiptPreservesCreateIntentAndLegacyReceiptsDefaultToUpdate() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val key = "run-create:step-1:call-1"
+        val journal = AndroidVaultWriteRecoveryJournal(context)
+        val receipt = VaultMutationReceipt(
+            idempotencyKey = key,
+            treeUri = "content://test.provider/tree/vault",
+            documentId = "",
+            expectedRevision = sha256(byteArrayOf()),
+            replacementRevision = sha256("new note".toByteArray(StandardCharsets.UTF_8)),
+            state = "PREPARED",
+            operationType = "CREATE",
+            parentDocumentId = "root",
+            requestedName = "new.md"
+        )
+        journal.writeOperationReceipt(receipt)
+        assertEquals(receipt, AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key))
+
+        val legacyKey = "legacy-update-receipt"
+        val legacy = VaultMutationReceipt(
+            legacyKey, "content://test.provider/tree/vault", "folder/note.md",
+            "a".repeat(64), "b".repeat(64), "PREPARED"
+        )
+        journal.writeOperationReceipt(legacy)
+        assertEquals("UPDATE", AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(legacyKey)?.operationType)
+    }
+
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
         .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 }

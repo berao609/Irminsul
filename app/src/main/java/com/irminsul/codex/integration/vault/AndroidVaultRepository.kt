@@ -328,6 +328,118 @@ class AndroidVaultRepository(
     }
 
     /** Creates a note in an existing vault folder. Existing files are never opened for overwrite. */
+    override suspend fun createMarkdownIdempotently(
+        name: String,
+        content: String,
+        parentRelativePath: String,
+        idempotencyKey: String
+    ): VaultFile? {
+        require(idempotencyKey.isNotBlank())
+        MUTATION_MUTEX.lock()
+        try {
+            return withContext(ioDispatcher) {
+                val tree = selectedTree(write = true)
+                val safeName = VaultFileName.validate(name)
+                val bytes = content.toByteArray(StandardCharsets.UTF_8)
+                if (bytes.size > MAX_NOTE_BYTES) throw VaultStorageException("Notes are limited to 2 MiB.")
+                val parentPath = VaultFolderTree.normalize(parentRelativePath)
+                val parentUri = resolveDirectory(tree, parentPath)
+                val parentId = DocumentsContract.getDocumentId(parentUri)
+                val contentRevision = VaultContentRevision.from(bytes)
+                val prior = writeRecoveryJournal.readOperationReceipt(idempotencyKey)
+                if (prior != null) {
+                    if (prior.operationType != "CREATE" || prior.treeUri != tree.toString() ||
+                        prior.parentDocumentId != parentId || prior.requestedName != safeName ||
+                        prior.replacementRevision != contentRevision
+                    ) throw VaultConflictException("This idempotency key is already bound to a different vault create operation.")
+                    val matches = queryChildren(tree, parentId).filter { it.name == safeName }
+                    if (matches.size != 1) {
+                        throw VaultConflictException("The previous create has an uncertain provider outcome. No duplicate was created.")
+                    }
+                    val match = matches.single()
+                    val uri = DocumentsContract.buildDocumentUriUsingTree(tree, match.id)
+                    val actual = try { readDocumentBytes(uri) } catch (error: Exception) {
+                        throw VaultStorageException("The previous create cannot be verified because the provider cannot read it.")
+                    }
+                    if (!actual.contentEquals(bytes)) {
+                        throw VaultConflictException("The previous create is ambiguous or was externally edited. Provider content was preserved.")
+                    }
+                    if (prior.documentId.isNotBlank() && prior.documentId != match.id) {
+                        throw VaultConflictException("The provider changed the created document identity. Inspect the vault before retrying.")
+                    }
+                    val verified = prior.copy(documentId = match.id, state = "VERIFIED")
+                    if (prior.state != "VERIFIED" || prior.documentId != match.id) {
+                        writeRecoveryJournal.writeOperationReceipt(verified)
+                    }
+                    val metadata = queryMetadata(uri)
+                        ?: throw VaultStorageException("The created note exists, but its metadata cannot be verified.")
+                    indexCache.clear(tree.toString())
+                    return@withContext VaultFile(
+                        match.id, metadata.name,
+                        if (parentPath.isEmpty()) metadata.name else "$parentPath/${metadata.name}",
+                        metadata.size, metadata.modified, metadata.writable
+                    )
+                }
+
+                VaultNameCollisionPolicy.requireUnique(
+                    safeName, queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) }
+                )
+                val receipt = VaultMutationReceipt(
+                    idempotencyKey = idempotencyKey,
+                    treeUri = tree.toString(),
+                    documentId = "",
+                    expectedRevision = VaultContentRevision.from(byteArrayOf()),
+                    replacementRevision = contentRevision,
+                    state = "PREPARED",
+                    operationType = "CREATE",
+                    parentDocumentId = parentId,
+                    requestedName = safeName
+                )
+                // Persist intent before the provider can create anything. If the provider
+                // outcome is lost, the next delivery reconciles by exact name and bytes;
+                // it never blindly issues a second create.
+                writeRecoveryJournal.writeOperationReceipt(receipt)
+                val created = DocumentsContract.createDocument(resolver, parentUri, MIME_MARKDOWN, safeName)
+                    ?: throw VaultStorageException("The storage provider did not confirm note creation. The operation remains unresolved.")
+                val id = DocumentsContract.getDocumentId(created)
+                writeRecoveryJournal.writeOperationReceipt(receipt.copy(documentId = id))
+                val actualName = queryMetadata(created)?.name
+                    ?: throw VaultStorageException("The provider created a note but its metadata could not be verified.")
+                if (actualName != safeName) {
+                    throw VaultConflictException("The provider changed the requested filename. The created document was preserved.")
+                }
+                val siblings = queryChildren(tree, parentId)
+                VaultNameCollisionPolicy.requireUnique(
+                    actualName, siblings.map { VaultSiblingName(it.id, it.name) }, excludingDocumentId = id
+                )
+                writeRecoveryJournal.write(
+                    tree.toString(), id,
+                    VaultWriteRecoveryRecord(
+                        VaultContentRevision.from(byteArrayOf()), contentRevision, byteArrayOf(), bytes
+                    )
+                )
+                resolver.openOutputStream(created, "w")?.use { output ->
+                    output.write(bytes)
+                    output.flush()
+                } ?: throw VaultStorageException("The provider did not open the created note for writing.")
+                val persisted = readDocumentBytes(created)
+                if (!persisted.contentEquals(bytes)) {
+                    throw VaultConflictException("The provider content differs from the requested note. It was preserved for inspection.")
+                }
+                writeRecoveryJournal.clear(tree.toString(), id)
+                writeRecoveryJournal.writeOperationReceipt(receipt.copy(documentId = id, state = "VERIFIED"))
+                indexCache.clear(tree.toString())
+                VaultFile(
+                    id, actualName,
+                    if (parentPath.isEmpty()) actualName else "$parentPath/$actualName",
+                    persisted.size.toLong(), System.currentTimeMillis(), true
+                )
+            }
+        } finally {
+            MUTATION_MUTEX.unlock()
+        }
+    }
+
     override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile {
         MUTATION_MUTEX.lock()
         try {
