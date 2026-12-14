@@ -7,7 +7,7 @@ interface DocumentRepository {
 
     /** Complete canonical snapshot for derived indexing; implementations must fail closed on incomplete scans. */
     suspend fun allForSemanticIndex(pageSize: Int = MAX_SEMANTIC_INDEX_PAGE_SIZE): List<DocumentRecord> {
-        require(pageSize in 1..MAX_SEMANTIC_INDEX_PAGE_SIZE)
+        require(pageSize in 1..MAX_PAGE_SIZE)
         val result = recent(pageSize)
         check(result.size < pageSize) {
             "Document repository does not support a complete semantic-index scan."

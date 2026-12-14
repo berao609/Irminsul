@@ -214,7 +214,7 @@ class DocumentSemanticIndexSource(
     override val source = RetrievalSource.DOCUMENTS
 
     override suspend fun snapshot(): List<SemanticIndexDocument> {
-        val documents = repository.allForSemanticIndex(DocumentRepository.MAX_SEMANTIC_INDEX_PAGE_SIZE)
+        val documents = repository.allForSemanticIndex(DocumentRepository.MAX_PAGE_SIZE)
         val passageCount = documents.sumOf { it.passages.size }
         check(passageCount < MAX_SOURCE_RECORDS) {
             "Document semantic scan reached its record limit; prior index must be retained."
