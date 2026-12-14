@@ -10,6 +10,7 @@ class InMemoryVectorIndex(
 ) : RevisionAwareVectorIndex {
     private val lock = Any()
     private val records = linkedMapOf<String, VectorIndexRecord>()
+    private val staged = linkedMapOf<String, Triple<RetrievalSource, String, MutableList<VectorIndexRecord>>>()
 
     init {
         require(maxEntries in 1..MAX_ALLOWED_ENTRIES)
@@ -44,6 +45,39 @@ class InMemoryVectorIndex(
                 this.records[key(record.evidence.source, modelId, record.evidence.id)] = record
             }
         }
+    }
+
+    override suspend fun beginSourceSnapshot(source: RetrievalSource, modelId: String): String {
+        require(modelId.isNotBlank())
+        val id = java.util.UUID.randomUUID().toString()
+        synchronized(lock) { staged[id] = Triple(source, modelId, mutableListOf()) }
+        return id
+    }
+
+    override suspend fun appendSourceSnapshot(stagingId: String, records: List<VectorIndexRecord>) {
+        synchronized(lock) {
+            val (source, modelId, pending) = staged[stagingId]
+                ?: throw IllegalArgumentException("Unknown vector snapshot staging ID.")
+            require(pending.size + records.size <= maxEntries)
+            require(records.all { it.evidence.source == source && it.embedding.modelId == modelId })
+            require(records.map { it.evidence.id }.distinct().size == records.size)
+            require((pending.map { it.evidence.id } + records.map { it.evidence.id }).distinct().size ==
+                pending.size + records.size)
+            val dimensions = (pending + records).map { it.embedding.values.size }.distinct()
+            require(dimensions.size <= 1)
+            pending.addAll(records)
+        }
+    }
+
+    override suspend fun commitSourceSnapshot(stagingId: String) {
+        val snapshot = synchronized(lock) {
+            staged.remove(stagingId) ?: throw IllegalArgumentException("Unknown vector snapshot staging ID.")
+        }
+        replaceSourceSnapshot(snapshot.first, snapshot.second, snapshot.third.toList())
+    }
+
+    override suspend fun abortSourceSnapshot(stagingId: String) {
+        synchronized(lock) { staged.remove(stagingId) }
     }
 
     override suspend fun readSourceSnapshot(source: RetrievalSource, modelId: String): List<VectorIndexRecord> =

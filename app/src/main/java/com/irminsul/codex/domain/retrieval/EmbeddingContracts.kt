@@ -84,6 +84,21 @@ interface RevisionAwareVectorIndex : VectorIndex {
     suspend fun readSourceSnapshot(source: RetrievalSource, modelId: String): List<VectorIndexRecord>
 }
 
+/**
+ * Optional transactional writer for indexes that can persist a replacement generation
+ * in bounded batches while keeping the currently active generation readable.
+ *
+ * A staging ID is opaque and scoped to the index instance. Callers must abort it
+ * after any failure or cancellation. commitSourceSnapshot is the only operation
+ * that makes staged records visible to readers.
+ */
+interface StagedRevisionAwareVectorIndex : RevisionAwareVectorIndex {
+    suspend fun beginSourceSnapshot(source: RetrievalSource, modelId: String): String
+    suspend fun appendSourceSnapshot(stagingId: String, records: List<VectorIndexRecord>)
+    suspend fun commitSourceSnapshot(stagingId: String)
+    suspend fun abortSourceSnapshot(stagingId: String)
+}
+
 interface VectorIndex {
     /**
      * Atomically replaces one source/model snapshot. An empty list clears it.
@@ -114,6 +129,94 @@ class SemanticIndexingService(
         modelId: String,
         documents: List<SemanticIndexDocument>
     ) {
+        validateDocuments(source, modelId, documents)
+        val staged = index as? StagedRevisionAwareVectorIndex
+        if (staged == null) {
+            val records = mutableListOf<VectorIndexRecord>()
+            documents.chunked(MAX_EMBEDDING_BATCH_SIZE).forEach { batch ->
+                records += embedBatch(batch, modelId)
+            }
+            index.replaceSourceSnapshot(source, modelId, records)
+            return
+        }
+
+        val stagingId = staged.beginSourceSnapshot(source, modelId)
+        try {
+            documents.chunked(MAX_EMBEDDING_BATCH_SIZE).forEach { batch ->
+                staged.appendSourceSnapshot(stagingId, embedBatch(batch, modelId))
+            }
+            staged.commitSourceSnapshot(stagingId)
+        } catch (error: Throwable) {
+            runCatching { staged.abortSourceSnapshot(stagingId) }
+            throw error
+        }
+    }
+
+    /** Re-embeds only changed records and atomically removes deleted records. */
+    suspend fun rebuildIncrementally(
+        source: RetrievalSource,
+        modelId: String,
+        documents: List<SemanticIndexDocument>
+    ) {
+        validateDocuments(source, modelId, documents)
+        val existing = index.readSourceSnapshot(source, modelId).associateBy { it.evidence.id }
+        val changed = documents.filter { existing[it.evidence.id]?.sourceRevision != it.sourceRevision }
+        val embedded = mutableMapOf<String, VectorIndexRecord>()
+        changed.chunked(MAX_EMBEDDING_BATCH_SIZE).forEach { batch ->
+            embedBatch(batch, modelId).forEach { embedded[it.evidence.id] = it }
+        }
+
+        val candidate = documents.map { document ->
+            embedded[document.evidence.id] ?: existing[document.evidence.id]!!
+        }
+        val dimensions = candidate.map { it.embedding.values.size }.distinct()
+        val finalRecords = if (dimensions.size <= 1) candidate else {
+            documents.chunked(MAX_EMBEDDING_BATCH_SIZE).flatMap { embedBatch(it, modelId) }
+        }
+        replaceSnapshotInBatches(source, modelId, finalRecords)
+    }
+
+    private suspend fun replaceSnapshotInBatches(
+        source: RetrievalSource,
+        modelId: String,
+        records: List<VectorIndexRecord>
+    ) {
+        val staged = index as? StagedRevisionAwareVectorIndex
+        if (staged == null) {
+            index.replaceSourceSnapshot(source, modelId, records)
+            return
+        }
+        val stagingId = staged.beginSourceSnapshot(source, modelId)
+        try {
+            records.chunked(MAX_EMBEDDING_BATCH_SIZE).forEach { batch ->
+                staged.appendSourceSnapshot(stagingId, batch)
+            }
+            staged.commitSourceSnapshot(stagingId)
+        } catch (error: Throwable) {
+            runCatching { staged.abortSourceSnapshot(stagingId) }
+            throw error
+        }
+    }
+
+    private suspend fun embedBatch(
+        batch: List<SemanticIndexDocument>,
+        modelId: String
+    ): List<VectorIndexRecord> {
+        if (batch.isEmpty()) return emptyList()
+        val vectors = embedder.embed(batch.map { it.text }, modelId)
+        require(vectors.size == batch.size && vectors.all { it.modelId == modelId }) {
+            "Embedding provider returned an invalid batch."
+        }
+        return batch.zip(vectors).map { (document, vector) ->
+            VectorIndexRecord(document.evidence, document.sourceRevision, vector)
+        }
+    }
+
+    private fun validateDocuments(
+        source: RetrievalSource,
+        modelId: String,
+        documents: List<SemanticIndexDocument>
+    ) {
         require(modelId.isNotBlank())
         require(documents.size <= MAX_DOCUMENTS_PER_REBUILD)
         require(documents.all { it.evidence.source == source }) {
@@ -122,73 +225,6 @@ class SemanticIndexingService(
         require(documents.map { it.evidence.id }.distinct().size == documents.size) {
             "A source rebuild cannot contain duplicate evidence IDs."
         }
-
-        val records = mutableListOf<VectorIndexRecord>()
-        documents.chunked(MAX_EMBEDDING_BATCH_SIZE).forEach { batch ->
-            val vectors = embedder.embed(batch.map { it.text }, modelId)
-            require(vectors.size == batch.size) {
-                "Embedding provider returned an unexpected vector count."
-            }
-            require(vectors.all { it.modelId == modelId }) {
-                "Embedding provider returned a vector from another model."
-            }
-            batch.zip(vectors).forEach { (document, vector) ->
-                records += VectorIndexRecord(document.evidence, document.sourceRevision, vector)
-            }
-        }
-        index.replaceSourceSnapshot(source, modelId, records)
-    }
-
-
-    /** Re-embeds only changed records and atomically removes deleted records. */
-    suspend fun rebuildIncrementally(
-        source: RetrievalSource,
-        modelId: String,
-        documents: List<SemanticIndexDocument>
-    ) {
-        require(modelId.isNotBlank())
-        require(documents.size <= MAX_DOCUMENTS_PER_REBUILD)
-        require(documents.all { it.evidence.source == source })
-        require(documents.map { it.evidence.id }.distinct().size == documents.size)
-
-        val existing = index.readSourceSnapshot(source, modelId)
-            .associateBy { it.evidence.id }
-        val changed = documents.filter { document ->
-            existing[document.evidence.id]?.sourceRevision != document.sourceRevision
-        }
-        val embedded = mutableMapOf<String, VectorIndexRecord>()
-        changed.chunked(MAX_EMBEDDING_BATCH_SIZE).forEach { batch ->
-            val vectors = embedder.embed(batch.map { it.text }, modelId)
-            require(vectors.size == batch.size && vectors.all { it.modelId == modelId }) {
-                "Embedding provider returned an invalid incremental batch."
-            }
-            batch.zip(vectors).forEach { (document, vector) ->
-                embedded[document.evidence.id] = VectorIndexRecord(
-                    document.evidence, document.sourceRevision, vector
-                )
-            }
-        }
-
-        val candidate = documents.map { document ->
-            embedded[document.evidence.id] ?: existing[document.evidence.id]!!
-        }
-        val dimensions = candidate.map { it.embedding.values.size }.distinct()
-        val finalRecords = if (dimensions.size <= 1) {
-            candidate
-        } else {
-            // A provider may change dimensions without changing its model label.
-            // Rebuild the whole snapshot rather than mixing incompatible vectors.
-            val rebuilt = mutableListOf<VectorIndexRecord>()
-            documents.chunked(MAX_EMBEDDING_BATCH_SIZE).forEach { batch ->
-                val vectors = embedder.embed(batch.map { it.text }, modelId)
-                require(vectors.size == batch.size && vectors.all { it.modelId == modelId })
-                batch.zip(vectors).forEach { (document, vector) ->
-                    rebuilt += VectorIndexRecord(document.evidence, document.sourceRevision, vector)
-                }
-            }
-            rebuilt
-        }
-        index.replaceSourceSnapshot(source, modelId, finalRecords)
     }
 
     companion object {
