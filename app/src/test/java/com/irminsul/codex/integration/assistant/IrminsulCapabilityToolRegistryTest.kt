@@ -5,6 +5,7 @@ import com.irminsul.codex.domain.assistant.AssistantToolConfirmation
 import com.irminsul.codex.domain.assistant.AssistantToolDispatcher
 import com.irminsul.codex.domain.assistant.AssistantToolDispatchStatus
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionPolicy
+import com.irminsul.codex.domain.assistant.AssistantToolExecutionIdentity
 import com.irminsul.codex.domain.assistant.AssistantToolRegistry
 import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.domain.memory.MemoryRepository
