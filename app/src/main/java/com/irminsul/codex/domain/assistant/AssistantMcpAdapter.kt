@@ -25,6 +25,42 @@ fun interface AssistantMcpToolInvoker {
 }
 
 /**
+ * MCP itself does not define a universal idempotency or effect-query protocol. A
+ * server-specific adapter may opt into this contract only when it has verified
+ * server-side semantics. Server tool metadata cannot grant this capability.
+ */
+enum class AssistantMcpEffectGuarantee {
+    NONE,
+    SERVER_ENFORCED_IDEMPOTENCY_KEY,
+    SERVER_QUERYABLE_RECEIPT
+}
+
+sealed interface AssistantMcpEffectReconciliation {
+    data class Completed(val result: AssistantMcpToolResult) : AssistantMcpEffectReconciliation
+    data object NotApplied : AssistantMcpEffectReconciliation
+    data object InProgress : AssistantMcpEffectReconciliation
+    data object Unknown : AssistantMcpEffectReconciliation
+}
+
+interface AssistantMcpDurableToolInvoker : AssistantMcpToolInvoker {
+    val effectGuarantee: AssistantMcpEffectGuarantee
+
+    suspend fun callToolDurably(
+        serverId: String,
+        toolName: String,
+        arguments: StructuredData.ObjectValue,
+        identity: AssistantToolExecutionIdentity
+    ): AssistantMcpToolResult
+
+    suspend fun reconcileToolCall(
+        serverId: String,
+        toolName: String,
+        arguments: StructuredData.ObjectValue,
+        identity: AssistantToolExecutionIdentity
+    ): AssistantMcpEffectReconciliation
+}
+
+/**
  * Converts a bounded, deliberately small JSON Schema subset into app-owned tool
  * definitions. MCP servers do not choose risk or permission scopes.
  */
@@ -213,7 +249,7 @@ private class McpRemoteToolHandler(
     private val serverId: String,
     private val remoteToolName: String,
     private val invoker: AssistantMcpToolInvoker
-) : AssistantAsyncToolHandler {
+) : AssistantDurableAsyncToolHandler {
     override fun validateCurrentState(
         arguments: StructuredData.ObjectValue
     ): AssistantToolStateValidation = AssistantToolStateValidation.Valid
@@ -272,6 +308,73 @@ private class McpRemoteToolHandler(
                 "content" to StructuredData.ArrayValue(
                     result.textContent.map(StructuredData::StringValue)
                 ),
+                "source" to StructuredData.StringValue("untrusted_mcp_result")
+            )
+        )
+        return resultOutcome(result)
+    }
+
+    override suspend fun executeAsync(
+        arguments: StructuredData.ObjectValue,
+        identity: AssistantToolExecutionIdentity
+    ): AssistantToolExecutionOutcome {
+        val durableInvoker = invoker as? AssistantMcpDurableToolInvoker
+            ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
+        if (durableInvoker.effectGuarantee == AssistantMcpEffectGuarantee.NONE) {
+            return AssistantToolExecutionOutcome.DurableExecutionUnsupported
+        }
+        val result = try {
+            kotlinx.coroutines.withTimeout(AssistantMcpCapabilityFactory.TOOL_CALL_TIMEOUT_MILLIS) {
+                durableInvoker.callToolDurably(serverId, remoteToolName, arguments, identity)
+            }
+        } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+            if (durableInvoker.effectGuarantee != AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT) {
+                return AssistantToolExecutionOutcome.OutcomeUnknown(
+                    "The MCP request timed out after it may have been transmitted. Its effect is unknown; automatic replay was blocked."
+                )
+            }
+            val reconciliation = try {
+                kotlinx.coroutines.withTimeout(AssistantMcpCapabilityFactory.TOOL_CALL_TIMEOUT_MILLIS) {
+                    durableInvoker.reconcileToolCall(serverId, remoteToolName, arguments, identity)
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                AssistantMcpEffectReconciliation.Unknown
+            }
+            when (reconciliation) {
+                is AssistantMcpEffectReconciliation.Completed -> reconciliation.result
+                AssistantMcpEffectReconciliation.NotApplied -> return AssistantToolExecutionOutcome.Failure(
+                    "The MCP server authoritatively reports that this operation was not applied. No automatic retry was attempted."
+                )
+                AssistantMcpEffectReconciliation.InProgress,
+                AssistantMcpEffectReconciliation.Unknown -> return AssistantToolExecutionOutcome.OutcomeUnknown(
+                    "The MCP server could not establish whether the timed-out operation completed. Automatic replay was blocked."
+                )
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return AssistantToolExecutionOutcome.OutcomeUnknown(
+                "The MCP call failed after dispatch may have begun. Its effect is unknown; automatic replay was blocked."
+            )
+        }
+        if (result.isError) return AssistantToolExecutionOutcome.OutcomeUnknown(
+            "The MCP server returned an error after receiving the call. Its side-effect outcome is not guaranteed."
+        )
+        return resultOutcome(result)
+    }
+
+    private fun resultOutcome(result: AssistantMcpToolResult): AssistantToolExecutionOutcome {
+        if (result.textContent.size > AssistantMcpCapabilityFactory.MAX_RESULT_BLOCKS ||
+            result.textContent.any { it.length > AssistantMcpCapabilityFactory.MAX_RESULT_BLOCK_CHARS } ||
+            result.textContent.sumOf(String::length) > AssistantMcpCapabilityFactory.MAX_RESULT_TOTAL_CHARS) {
+            return AssistantToolExecutionOutcome.Failure("The MCP server returned an oversized result.")
+        }
+        if (result.isError) return AssistantToolExecutionOutcome.Failure("The MCP server reported that the tool call failed.")
+        val payload = StructuredData.ObjectValue(
+            mapOf(
+                "content" to StructuredData.ArrayValue(result.textContent.map(StructuredData::StringValue)),
                 "source" to StructuredData.StringValue("untrusted_mcp_result")
             )
         )

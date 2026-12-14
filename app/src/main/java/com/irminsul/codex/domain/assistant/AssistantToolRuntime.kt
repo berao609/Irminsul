@@ -121,6 +121,8 @@ sealed interface AssistantToolExecutionOutcome {
     ) : AssistantToolExecutionOutcome
 
     data class Failure(val message: String) : AssistantToolExecutionOutcome
+    /** The effect may have reached an external system; never treat this as a safe retry. */
+    data class OutcomeUnknown(val message: String) : AssistantToolExecutionOutcome
     data object DurableExecutionUnsupported : AssistantToolExecutionOutcome
 }
 
@@ -198,6 +200,7 @@ enum class AssistantToolDispatchStatus {
     CONFIRMATION_DENIED,
     CONFIRMATION_MISMATCH,
     EXECUTION_FAILED,
+    OUTCOME_UNKNOWN,
     DURABLE_EXECUTION_UNSUPPORTED
 }
 
@@ -298,6 +301,11 @@ class AssistantToolDispatcher(
                     AssistantToolDispatchStatus.EXECUTION_FAILED,
                     outcome.message
                 )
+                is AssistantToolExecutionOutcome.OutcomeUnknown -> result(
+                    call,
+                    AssistantToolDispatchStatus.OUTCOME_UNKNOWN,
+                    outcome.message
+                )
                 AssistantToolExecutionOutcome.DurableExecutionUnsupported -> result(
                     call,
                     AssistantToolDispatchStatus.DURABLE_EXECUTION_UNSUPPORTED,
@@ -386,6 +394,8 @@ class AssistantToolDispatcher(
                 is AssistantToolExecutionOutcome.Success -> result(call, AssistantToolDispatchStatus.SUCCESS,
                     outcome.message, output = outcome.data)
                 is AssistantToolExecutionOutcome.Failure -> result(call, AssistantToolDispatchStatus.EXECUTION_FAILED,
+                    outcome.message)
+                is AssistantToolExecutionOutcome.OutcomeUnknown -> result(call, AssistantToolDispatchStatus.OUTCOME_UNKNOWN,
                     outcome.message)
             }
         } catch (cancelled: CancellationException) {

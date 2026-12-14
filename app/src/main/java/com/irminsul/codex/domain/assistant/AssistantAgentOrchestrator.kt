@@ -274,8 +274,13 @@ class AssistantAgentOrchestrator(
                                             encodeDispatchResult(finalResult),
                                             null
                                         )
-                                        AssistantToolDispatchStatus.EXECUTION_FAILED -> Triple(
+                                        AssistantToolDispatchStatus.OUTCOME_UNKNOWN -> Triple(
                                             AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                                            null,
+                                            finalResult.message
+                                        )
+                                        AssistantToolDispatchStatus.EXECUTION_FAILED -> Triple(
+                                            AgentExecutionStepStatus.FAILED,
                                             null,
                                             finalResult.message
                                         )
