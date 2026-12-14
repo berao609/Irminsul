@@ -352,8 +352,11 @@ class AndroidVaultRepository(
                         prior.parentDocumentId != parentId || prior.requestedName != safeName ||
                         prior.replacementRevision != contentRevision
                     ) throw VaultConflictException("This idempotency key is already bound to a different vault create operation.")
+                    if (prior.documentId.isBlank()) {
+                        throw VaultConflictException("The provider create may have completed before its document identity was recorded. The outcome cannot be attributed safely; no duplicate was created.")
+                    }
                     val matches = queryChildren(tree, parentId).filter { it.name == safeName }
-                    if (matches.size != 1) {
+                    if (matches.size != 1 || matches.single().id != prior.documentId) {
                         throw VaultConflictException("The previous create has an uncertain provider outcome. No duplicate was created.")
                     }
                     val match = matches.single()
@@ -367,9 +370,6 @@ class AndroidVaultRepository(
                     }
                     if (!actual.contentEquals(bytes)) {
                         throw VaultConflictException("The previous create is ambiguous or was externally edited. Provider content was preserved.")
-                    }
-                    if (prior.documentId.isNotBlank() && prior.documentId != match.id) {
-                        throw VaultConflictException("The provider changed the created document identity. Inspect the vault before retrying.")
                     }
                     val verified = prior.copy(documentId = match.id, state = "VERIFIED")
                     if (prior.state != "VERIFIED" || prior.documentId != match.id) {
@@ -548,6 +548,9 @@ class AndroidVaultRepository(
                         throw VaultConflictException("The previous rename has an uncertain provider outcome. No second rename was attempted.")
                     }
                     val candidate = candidates.single()
+                    if (candidate.id != prior.documentId) {
+                        throw VaultConflictException("The provider returned a different document identity after rename. The result cannot be attributed safely.")
+                    }
                     val candidateUri = DocumentsContract.buildDocumentUriUsingTree(tree, candidate.id)
                     val bytes = readDocumentBytes(candidateUri)
                     if (VaultContentRevision.from(bytes) != expectedRevision) {
@@ -577,13 +580,15 @@ class AndroidVaultRepository(
                     idempotencyKey, tree.toString(), file.documentId, expectedRevision, expectedRevision,
                     "PREPARED", "RENAME", parentId, metadata.name, safeName
                 )
-                writeRecoveryJournal.writeOperationReceipt(receipt)
                 if (metadata.name != safeName) {
                     VaultNameCollisionPolicy.requireUnique(
                         safeName,
                         queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) },
                         excludingDocumentId = file.documentId
                     )
+                }
+                writeRecoveryJournal.writeOperationReceipt(receipt)
+                if (metadata.name != safeName) {
                     if (!hasPersistedPermission(tree, write = true)) {
                         throw VaultStorageException("Vault write permission was revoked before rename.")
                     }
