@@ -38,6 +38,49 @@ class AndroidEmbeddingSettingsStoreTest {
         assertEquals(beforeRevoke + 2, purgeCount)
     }
 
+
+    @Test
+    fun changingEmbeddingEndpointModelOrCredentialPurgesOldDerivedVectors() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var purgeCount = 0
+        val store = AndroidEmbeddingSettingsStore(context) { purgeCount++ }
+        store.clearApiKey()
+        store.save(
+            endpoint = "https://first.example.org/v1",
+            modelId = "first-model",
+            apiKey = "first-test-secret",
+            consented = true
+        )
+
+        var before = purgeCount
+        store.save(
+            endpoint = "https://second.example.org/v1",
+            modelId = "first-model",
+            apiKey = "",
+            consented = true
+        )
+        assertEquals(++before, purgeCount)
+        assertTrue(store.configuration()?.endpoint == "https://second.example.org/v1")
+
+        store.save(
+            endpoint = "https://second.example.org/v1",
+            modelId = "second-model",
+            apiKey = "",
+            consented = true
+        )
+        assertEquals(++before, purgeCount)
+
+        store.save(
+            endpoint = "https://second.example.org/v1",
+            modelId = "second-model",
+            apiKey = "replacement-test-secret",
+            consented = true
+        )
+        assertEquals(++before, purgeCount)
+        assertTrue(store.configuration()?.apiKey == "replacement-test-secret")
+        store.clearApiKey()
+    }
+
     @Test
     fun semanticConfigurationIsUnavailableUntilExplicitConsentAndCanBeRevoked() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
