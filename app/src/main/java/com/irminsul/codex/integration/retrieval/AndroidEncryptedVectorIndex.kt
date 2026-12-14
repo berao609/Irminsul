@@ -23,9 +23,9 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Durable encrypted vector index. Each source/model snapshot is an independently
- * authenticated AtomicFile. A failed replacement leaves the prior snapshot intact.
- * Source and model identifiers are inside ciphertext; filenames are one-way hashes.
+ * Durable encrypted vector index. Each source/model generation is stored as authenticated
+ * chunks; an AtomicFile active manifest switches readers to a fully validated generation.
+ * Source and model identifiers are encrypted; storage filenames are one-way hashes.
  */
 class AndroidEncryptedVectorIndex(
     context: Context,
@@ -334,7 +334,16 @@ class AndroidEncryptedVectorIndex(
 
     override suspend fun removeSource(source: RetrievalSource, modelId: String) =
         withContext(Dispatchers.IO) {
-            synchronized(LOCK) { AtomicFile(snapshotFile(source, modelId)).delete(); AtomicFile(activeManifestFile(source, modelId)).delete(); AtomicFile(stageManifestFile(source, modelId)).delete(); root.listFiles()?.filter { it.name.startsWith(sha256("${source.name}\u0000$modelId") + ".") && it.name.endsWith(CHUNK_EXTENSION) }?.forEach { AtomicFile(it).delete() } }
+            synchronized(LOCK) {
+                AtomicFile(snapshotFile(source, modelId)).delete()
+                AtomicFile(activeManifestFile(source, modelId)).delete()
+                AtomicFile(stageManifestFile(source, modelId)).delete()
+                root.listFiles()?.filter {
+                    it.name.startsWith(sha256("${source.name}\u0000$modelId") + ".") &&
+                        it.name.endsWith(CHUNK_EXTENSION)
+                }?.forEach { AtomicFile(it).delete() }
+                Unit
+            }
         }
 
     private fun readSnapshot(file: File): Triple<RetrievalSource, String, List<VectorIndexRecord>> {
