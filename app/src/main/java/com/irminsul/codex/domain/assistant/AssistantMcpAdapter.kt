@@ -356,6 +356,8 @@ private class McpRemoteToolHandler(
         kotlinx.coroutines.withTimeout(AssistantMcpCapabilityFactory.TOOL_CALL_TIMEOUT_MILLIS) {
             invoker.reconcileToolCall(serverId, remoteToolName, arguments, identity)
         }
+    } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+        AssistantMcpEffectReconciliation.Unknown
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
     } catch (_: Exception) {
