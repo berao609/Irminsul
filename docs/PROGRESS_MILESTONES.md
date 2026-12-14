@@ -922,7 +922,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 38 — Rust Native Core feasibility assessment
 
-**Status:** Proposed. Rust is now part of the long-term architecture vision, but no production Rust crate, native dependency, or Kotlin migration has been introduced.
+**Status:** Superseded for backend processing by Milestone 43. The former proposal to make Rust adoption depend only on a CPU-bound Android benchmark is no longer the governing decision. Rust backend processing is now the agreed direction. A Rust library inside the Android APK remains optional and must pass separate feasibility and device acceptance gates.
 
 **Purpose:** Determine whether a small, portable Rust computation core provides measurable value while keeping Irminsul's Kotlin Android application and existing data/security boundaries intact.
 
@@ -1033,3 +1033,46 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Decisions:** Keep capability grants separate from per-call confirmation; use app-private SharedPreferences only for non-secret server/grant metadata and Android Keystore AES-GCM for bearer secrets; use a bounded Streamable HTTP adapter rather than adding a general plugin runtime or new database. This keeps the initial integration narrow and replaceable.
 
 **Remaining acceptance:** Physical-device configuration and connection against a user-selected MCP server, including revocation while a live Assistant turn is waiting for a remote result. These checks do not block the automated source-level batch but must remain visibly unverified until performed.
+
+## Milestone 43 — Rust backend processing adoption
+
+**Status:** Agreed architecture; implementation not started. The current Python automation service remains active until Rust reaches verified compatibility and operational acceptance.
+
+**Purpose:** Move backend domain processing, durable execution, service APIs, and worker processing to a reusable Rust workspace while preserving the native Kotlin Android application and the existing hybrid/self-hosted deployment direction.
+
+**Target architecture:**
+- A modular Rust workspace under `backend/rust/` with a pure provider-neutral execution core, service/API layer, SQLite persistence adapters, worker runtime, and bounded provider adapters.
+- Tokio is the preferred async runtime, Axum the preferred HTTP framework, and SQLx the preferred async SQLite adapter. These are candidates pending dependency, licensing, maintenance, and security review.
+- A pure deterministic run state machine returns explicit effects. A separate driver persists checkpoints and performs side effects.
+- Durable execution records include stable run/step/call identities, end-to-end idempotency keys, approval state, lease ownership, cancellation, and safe uncertain-outcome handling.
+- The Rust service preserves existing API, authentication, encryption-envelope/AAD, database, schedule, event-trigger, queue, lease, and worker contracts during migration.
+- The initial backend remains a single-instance SQLite deployment. Multi-instance and PostgreSQL support require separate acceptance.
+
+**Migration phases:**
+1. Capture executable compatibility fixtures for Python HTTP APIs, SQLite schema, encryption envelope, pairing, tokens, schedules, triggers, queue, leases, approvals, and worker behavior.
+2. Implement and test the pure Rust execution core and effect driver.
+3. Implement Rust persistence and service behavior using isolated database copies and explicit migrations.
+4. Run identical API and behavior contract suites against Python and Rust. Do not run both as writers against one production database.
+5. Verify process-kill recovery, duplicate delivery, idempotency, lease expiry/loss, cancellation, uncertain side effects, encryption failures, backup/restore, and provider timeouts.
+6. Build a hardened non-root container and rehearse deployment, health checks, graceful shutdown, data migration, and rollback.
+7. Cut over only after CI, security review, compatibility, and operational acceptance pass. Retain Python through the agreed rollback period; remove it only after all deployment and data dependencies are retired.
+
+**Android boundary:** Kotlin remains responsible for Compose, lifecycle, Room, Android Keystore, SAF, platform permissions, and user consent. The Android client continues to use HTTPS APIs. UniFFI or another Rust/Kotlin bridge is not part of this migration and requires a separate decision.
+
+**Acceptance:**
+- [ ] Rust workspace builds reproducibly with a committed lockfile.
+- [ ] Formatting, Clippy, unit, integration, and API contract tests pass.
+- [ ] Rust and Python produce compatible API and persistence behavior on isolated fixtures.
+- [ ] Existing encrypted payloads decrypt correctly; new envelopes preserve versioning and AAD isolation.
+- [ ] Pairing, token revocation, schedules, event triggers, queue claims, leases, approval digests, and cancellation pass parity tests.
+- [ ] Process interruption never causes blind replay of uncertain side effects.
+- [ ] SQLite backup and restore are verified; concurrent Python/Rust production writers are prohibited.
+- [ ] Rust CodeQL, dependency/license review, container security, and deployment smoke tests pass.
+- [ ] Android client regression tests pass against the Rust service contract.
+- [ ] Physical-device acceptance verifies enrollment, service connection, scheduling, event triggers, and failure handling.
+- [ ] Python rollback is rehearsed before production cutover.
+
+**Explicit non-goals:** Rewriting the Android application in Rust; introducing Rust FFI into the APK by default; migrating canonical vault files, Android Keystore, or local Room storage; adding Wasmtime; enabling multi-instance SQLite; or removing Python before parity and rollback acceptance.
+
+**Reference:** [Engineering Architecture — Rust backend processing architecture](ENGINEERING_ARCHITECTURE.md#rust-backend-processing-architecture).
+
