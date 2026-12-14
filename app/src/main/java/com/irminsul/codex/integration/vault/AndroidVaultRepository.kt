@@ -27,7 +27,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
@@ -211,7 +210,10 @@ class AndroidVaultRepository(
         expectedRevision: String,
         content: String,
         idempotencyKey: String?
-    ): VaultNote = mutationMutex.withLock { withContext(ioDispatcher) {
+    ): VaultNote {
+        mutationMutex.lock()
+        try {
+            return withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
         indexCache.clear(tree.toString())
         requireSafeDocumentId(file.documentId)
@@ -320,7 +322,11 @@ class AndroidVaultRepository(
             content = savedText,
             revision = savedRevision
         )
-    } }
+            }
+        } finally {
+            mutationMutex.unlock()
+        }
+    }
 
     /** Creates a note in an existing vault folder. Existing files are never opened for overwrite. */
     override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile = withContext(ioDispatcher) {
