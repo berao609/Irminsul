@@ -130,6 +130,7 @@ fun IrminsulScreen(
                                 onClick = {
                                     selectedDestination = item.name
                                     settingsOpen = false
+                                    mcpSettingsOpen = false
                                     scope.launch { drawerState.close() }
                                 }
                             )
@@ -161,7 +162,7 @@ fun IrminsulScreen(
                     NavigationDrawerItem(
                         label = { Text("AI provider settings") },
                         icon = { Icon(painterResource(R.drawable.lucide_ic_settings), contentDescription = null) },
-                        selected = settingsOpen,
+                        selected = settingsOpen && !mcpSettingsOpen,
                         onClick = {
                             settingsOpen = true
                             mcpSettingsOpen = false
@@ -244,7 +245,7 @@ fun IrminsulScreen(
                         getMemoryViewModel = getMemoryViewModel,
                         getAssistantChatViewModel = getAssistantChatViewModel,
                         getAssistantProviderSettingsViewModel = getAssistantProviderSettingsViewModel,
-                        onOpenProviderSettings = { settingsOpen = true },
+                        onOpenProviderSettings = { mcpSettingsOpen = false; settingsOpen = true },
                         getKnowledgeViewModel = getKnowledgeViewModel,
                         getDocumentViewModel = getDocumentViewModel,
                         getVaultViewModel = getVaultViewModel,
