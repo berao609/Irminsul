@@ -110,7 +110,7 @@ class AndroidVaultRepositoryRenameRaceTest {
             }
             return Bundle().apply {
                 putParcelable(
-                    DocumentsContract.EXTRA_URI,
+                    EXTRA_URI,
                     DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
                 )
             }
