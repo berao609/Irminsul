@@ -169,6 +169,71 @@ class HybridGraphRagFoundationTest {
         assertFalse(runCatching { left.cosineSimilarity(right) }.isSuccess)
     }
 
+    @Test
+    fun stagedRebuildKeepsActiveSnapshotWhenAnEmbeddingBatchFails() = runBlocking {
+        val index = InMemoryVectorIndex()
+        index.replaceSourceSnapshot(
+            RetrievalSource.MEMORY,
+            "embed-v1",
+            listOf(record("memory:old", RetrievalSource.MEMORY, listOf(1f, 0f)))
+        )
+        var calls = 0
+        val service = SemanticIndexingService(
+            embedder = EmbeddingGenerator { texts, model ->
+                calls += 1
+                if (calls == 2) error("provider unavailable")
+                texts.map { EmbeddingVector(model, listOf(1f, 0.25f)) }
+            },
+            index = index
+        )
+        val documents = (0 until 40).map { position ->
+            SemanticIndexDocument(
+                evidence("memory:new-$position", RetrievalSource.MEMORY),
+                "revision-$position",
+                "canonical content $position"
+            )
+        }
+
+        assertFalse(runCatching {
+            service.rebuild(RetrievalSource.MEMORY, "embed-v1", documents)
+        }.isSuccess)
+        assertEquals(listOf("memory:old"), index.readSourceSnapshot(
+            RetrievalSource.MEMORY, "embed-v1"
+        ).map { it.evidence.id })
+    }
+
+    @Test
+    fun stagedRebuildPublishesOnlyAfterAllBoundedEmbeddingBatchesComplete() = runBlocking {
+        val index = InMemoryVectorIndex()
+        index.replaceSourceSnapshot(
+            RetrievalSource.MEMORY,
+            "embed-v1",
+            listOf(record("memory:old", RetrievalSource.MEMORY, listOf(1f, 0f)))
+        )
+        val batchSizes = mutableListOf<Int>()
+        val service = SemanticIndexingService(
+            embedder = EmbeddingGenerator { texts, model ->
+                batchSizes += texts.size
+                texts.map { EmbeddingVector(model, listOf(1f, 0.25f)) }
+            },
+            index = index
+        )
+        val documents = (0 until 70).map { position ->
+            SemanticIndexDocument(
+                evidence("memory:new-$position", RetrievalSource.MEMORY),
+                "revision-$position",
+                "canonical content $position"
+            )
+        }
+
+        service.rebuild(RetrievalSource.MEMORY, "embed-v1", documents)
+
+        assertEquals(listOf(32, 32, 6), batchSizes)
+        assertEquals(70, index.readSourceSnapshot(RetrievalSource.MEMORY, "embed-v1").size)
+        assertFalse(index.readSourceSnapshot(RetrievalSource.MEMORY, "embed-v1")
+            .any { it.evidence.id == "memory:old" })
+    }
+
     private fun record(id: String, source: RetrievalSource, vector: List<Float>) =
         VectorIndexRecord(
             evidence(id, source),
