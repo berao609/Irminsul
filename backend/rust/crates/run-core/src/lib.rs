@@ -343,11 +343,11 @@ fn schedule_retry_or_fail(
             .ok_or(TransitionError::TimestampOverflow)?;
         run.status = RunStatus::RetryWait;
         run.available_at = available_at;
-        vec![RunEffect::RetryScheduled { available_at }]
+        Ok(vec![RunEffect::RetryScheduled { available_at }])
     } else {
         run.status = RunStatus::Failed;
         run.finished_at = Some(now);
-        vec![RunEffect::RunFailed]
+        Ok(vec![RunEffect::RunFailed])
     }
 }
 
