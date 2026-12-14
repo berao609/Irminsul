@@ -31,10 +31,10 @@ class HybridRetrievalQualityEvaluationTest {
         val fusedRecall = recallAt(fused, relevant, k = 2)
         val fusedMrr = reciprocalRank(fused, relevant)
 
-        assertEquals(0.5f, lexicalRecall)
-        assertEquals(0.5f, semanticRecall)
-        assertEquals(1f, fusedRecall)
-        assertEquals(1f, fusedMrr)
+        assertEquals(0.5f, lexicalRecall, 0.0001f)
+        assertEquals(0.5f, semanticRecall, 0.0001f)
+        assertEquals(1f, fusedRecall, 0.0001f)
+        assertEquals(1f, fusedMrr, 0.0001f)
         assertTrue("Fusion must not rank either known-relevant record below both noise records.",
             fused.take(2).map { it.id }.toSet().containsAll(relevant))
     }
