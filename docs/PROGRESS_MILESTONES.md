@@ -1015,7 +1015,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 45 — Vault integrity and external-change reconciliation
 
-**Status:** Implementation in progress on the isolated `feat/vault-integrity-reconciliation` branch. Not ready to merge.
+**Status:** Source implementation complete on PR #127 and exact-head Android Build Debug APK plus CodeQL pass. Physical SAF-provider acceptance remains outstanding and is not inferred from provider-fake tests.
 
 **Implemented so far:**
 - Persist SHA-256 revisions for the exact UTF-8 bytes used to build the graph. Cache reuse now requires the live listing and exact content revisions to match.
@@ -1027,8 +1027,8 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Add Android instrumentation tests for encrypted cache revision round-trips, encrypted recovery-journal persistence across repository recreation, null/denied/incomplete provider listings, and an external edit between optimistic revision reads.
 
 **Remaining acceptance work:**
-- Add provider-fake mutation tests for partial writes, failed restoration, duplicate names, permission revocation, and process interruption.
-- Verify cache invalidation and recovery behavior on representative SAF providers.
+- Provider-fake instrumentation now covers partial writes, successful byte-exact restoration, failed restoration with retained encrypted journal, interrupted-write recovery after repository recreation, provider query/permission failures, and a concurrent create-time duplicate-name race.
+- Keep cache invalidation and recovery behavior on representative SAF providers as a physical-device acceptance requirement.
 - Run exact-head Android lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL.
 - Confirm original Markdown bytes remain unchanged for every failed or conflicted operation.
 
