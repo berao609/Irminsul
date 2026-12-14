@@ -483,7 +483,7 @@ class AssistantConversationServiceImpl(
             }
             throw error
         }
-        activeChatRunIds.add(running.id)
+        ACTIVE_CHAT_RUN_IDS.add(running.id)
         return running
     }
 
@@ -506,7 +506,7 @@ class AssistantConversationServiceImpl(
                 finishedAtEpochMillis = finishedAt
             ))
         } finally {
-            activeChatRunIds.remove(run.id)
+            ACTIVE_CHAT_RUN_IDS.remove(run.id)
         }
     }
 
