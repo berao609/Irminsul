@@ -74,45 +74,44 @@ class HybridGraphRetrievalServiceTest {
 
 
     @Test
-    fun semanticCandidatesImproveARelevantRecordOverALexicalNoiseLead() = runBlocking {
+    fun semanticCandidatesImproveRelevantRecallAgainstComplementaryLexicalNoise() = runBlocking {
         val index = com.irminsul.codex.domain.retrieval.InMemoryVectorIndex()
         val source = MutableSemanticSource().apply {
             documents = listOf(
-                document("memory:noise", "noise-r1", "budget planning"),
-                document("memory:relevant", "relevant-r1", "alpha project launch")
+                document("memory:relevant-a", "relevant-a-r1", "alpha project plan"),
+                document("memory:noise-x", "noise-x-r1", "budget"),
+                document("memory:relevant-b", "relevant-b-r1", "alpha project launch"),
+                document("memory:noise-y", "noise-y-r1", "planning")
             )
         }
         val embedder = object : EmbeddingGenerator {
             override suspend fun embed(texts: List<String>, modelId: String): List<EmbeddingVector> =
                 texts.map { text ->
-                    if ("alpha" in text.lowercase()) {
-                        EmbeddingVector(modelId, listOf(1f, 0f))
-                    } else {
-                        EmbeddingVector(modelId, listOf(0f, 1f))
+                    val vector = when {
+                        "planning" in text.lowercase() -> listOf(0.9f, 0.43589f)
+                        "plan" in text.lowercase() -> listOf(0.8f, 0.6f)
+                        "budget" in text.lowercase() -> listOf(0f, 1f)
+                        else -> listOf(1f, 0f)
                     }
+                    EmbeddingVector(modelId, vector)
                 }
         }
-        val noise = RetrievalEvidence(
-            id = "memory:noise",
+        fun lexical(id: String, title: String, score: Float) = RetrievalEvidence(
+            id = id,
             source = RetrievalSource.MEMORY,
-            sourceRecordId = "memory:noise",
-            title = "Budget planning",
-            excerpt = "Budget planning notes.",
+            sourceRecordId = id,
+            title = title,
+            excerpt = "Synthetic retrieval evaluation record.",
             method = RetrievalMethod.LEXICAL,
-            score = 0.9f,
+            score = score,
             state = RetrievalEvidenceState.USER_CONFIRMED,
             provenance = "SYNTHETIC_EVALUATION"
         )
-        val relevant = RetrievalEvidence(
-            id = "memory:relevant",
-            source = RetrievalSource.MEMORY,
-            sourceRecordId = "memory:relevant",
-            title = "Alpha project",
-            excerpt = "Alpha project launch notes.",
-            method = RetrievalMethod.LEXICAL,
-            score = 0.8f,
-            state = RetrievalEvidenceState.USER_CONFIRMED,
-            provenance = "SYNTHETIC_EVALUATION"
+        val lexical = listOf(
+            lexical("memory:relevant-a", "Alpha project plan", 0.9f),
+            lexical("memory:noise-x", "Budget", 0.85f),
+            lexical("memory:relevant-b", "Alpha project launch", 0.8f),
+            lexical("memory:noise-y", "Planning", 0.7f)
         )
         val config = EmbeddingEndpointConfiguration(
             endpoint = "https://api.example.org/v1",
@@ -124,9 +123,9 @@ class HybridGraphRetrievalServiceTest {
                 RetrievalResponse(
                     query = query.text,
                     generatedAt = Instant.EPOCH,
-                    evidence = listOf(noise, relevant),
+                    evidence = lexical,
                     sourceOutcomes = listOf(
-                        RetrievalSourceOutcome(RetrievalSource.MEMORY, RetrievalSourceState.SEARCHED, 2)
+                        RetrievalSourceOutcome(RetrievalSource.MEMORY, RetrievalSourceState.SEARCHED, lexical.size)
                     )
                 )
             },
@@ -140,8 +139,10 @@ class HybridGraphRetrievalServiceTest {
             RetrievalQuery("alpha project", setOf(RetrievalSource.MEMORY), limit = 2)
         )
 
-        assertEquals("memory:relevant", response.evidence.first().id)
-        assertEquals(2, response.evidence.size)
+        assertEquals(
+            setOf("memory:relevant-a", "memory:relevant-b"),
+            response.evidence.map { it.id }.toSet()
+        )
     }
 
     @Test
