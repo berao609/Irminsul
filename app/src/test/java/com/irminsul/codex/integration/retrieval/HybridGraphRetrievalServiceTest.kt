@@ -74,6 +74,77 @@ class HybridGraphRetrievalServiceTest {
 
 
     @Test
+    fun semanticCandidatesImproveARelevantRecordOverALexicalNoiseLead() = runBlocking {
+        val index = com.irminsul.codex.domain.retrieval.InMemoryVectorIndex()
+        val source = MutableSemanticSource().apply {
+            documents = listOf(
+                document("memory:noise", "noise-r1", "budget planning"),
+                document("memory:relevant", "relevant-r1", "alpha project launch")
+            )
+        }
+        val embedder = object : EmbeddingGenerator {
+            override suspend fun embed(texts: List<String>, modelId: String): List<EmbeddingVector> =
+                texts.map { text ->
+                    if ("alpha" in text.lowercase()) {
+                        EmbeddingVector(modelId, listOf(1f, 0f))
+                    } else {
+                        EmbeddingVector(modelId, listOf(0f, 1f))
+                    }
+                }
+        }
+        val noise = RetrievalEvidence(
+            id = "memory:noise",
+            source = RetrievalSource.MEMORY,
+            sourceRecordId = "memory:noise",
+            title = "Budget planning",
+            excerpt = "Budget planning notes.",
+            method = RetrievalMethod.LEXICAL,
+            score = 0.9f,
+            state = RetrievalEvidenceState.USER_CONFIRMED,
+            provenance = "SYNTHETIC_EVALUATION"
+        )
+        val relevant = RetrievalEvidence(
+            id = "memory:relevant",
+            source = RetrievalSource.MEMORY,
+            sourceRecordId = "memory:relevant",
+            title = "Alpha project",
+            excerpt = "Alpha project launch notes.",
+            method = RetrievalMethod.LEXICAL,
+            score = 0.8f,
+            state = RetrievalEvidenceState.USER_CONFIRMED,
+            provenance = "SYNTHETIC_EVALUATION"
+        )
+        val config = EmbeddingEndpointConfiguration(
+            endpoint = "https://api.example.org/v1",
+            modelId = "evaluation-model",
+            apiKey = "synthetic-only"
+        )
+        val service = HybridGraphRetrievalService(
+            lexical = lexicalService { query ->
+                RetrievalResponse(
+                    query = query.text,
+                    generatedAt = Instant.EPOCH,
+                    evidence = listOf(noise, relevant),
+                    sourceOutcomes = listOf(
+                        RetrievalSourceOutcome(RetrievalSource.MEMORY, RetrievalSourceState.SEARCHED, 2)
+                    )
+                )
+            },
+            embedder = embedder,
+            index = index,
+            indexing = CanonicalSemanticIndexCoordinator(listOf(source), embedder, index),
+            configuration = { config }
+        )
+
+        val response = service.retrieve(
+            RetrievalQuery("alpha project", setOf(RetrievalSource.MEMORY), limit = 2)
+        )
+
+        assertEquals("memory:relevant", response.evidence.first().id)
+        assertEquals(2, response.evidence.size)
+    }
+
+    @Test
     fun semanticEmbeddingIsNeverCalledWithoutExplicitConsentConfiguration() = runBlocking {
         val index = com.irminsul.codex.domain.retrieval.InMemoryVectorIndex()
         val embedder = RecordingEmbedder()
