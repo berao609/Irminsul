@@ -521,6 +521,155 @@ class AndroidVaultRepository(
         }
     }
 
+    override suspend fun renameMarkdownIdempotently(
+        file: VaultFile,
+        expectedRevision: String,
+        newName: String,
+        idempotencyKey: String
+    ): VaultFile? {
+        require(idempotencyKey.isNotBlank())
+        MUTATION_MUTEX.lock()
+        try {
+            return withContext(ioDispatcher) {
+                val tree = selectedTree(write = true)
+                requireSafeDocumentId(file.documentId)
+                val safeName = VaultFileName.validate(newName)
+                val parentPath = file.relativePath.substringBeforeLast('/', "")
+                val parentUri = resolveDirectory(tree, parentPath)
+                val parentId = DocumentsContract.getDocumentId(parentUri)
+                val prior = writeRecoveryJournal.readOperationReceipt(idempotencyKey)
+                if (prior != null) {
+                    if (prior.operationType != "RENAME" || prior.treeUri != tree.toString() ||
+                        prior.parentDocumentId != parentId || prior.originalName != file.displayName ||
+                        prior.requestedName != safeName || prior.expectedRevision != expectedRevision
+                    ) throw VaultConflictException("This idempotency key is already bound to a different vault rename.")
+                    val candidates = queryChildren(tree, parentId).filter { it.name == safeName }
+                    if (candidates.size != 1) {
+                        throw VaultConflictException("The previous rename has an uncertain provider outcome. No second rename was attempted.")
+                    }
+                    val candidate = candidates.single()
+                    val candidateUri = DocumentsContract.buildDocumentUriUsingTree(tree, candidate.id)
+                    val bytes = readDocumentBytes(candidateUri)
+                    if (VaultContentRevision.from(bytes) != expectedRevision) {
+                        throw VaultConflictException("The renamed note content changed. Provider bytes were preserved.")
+                    }
+                    val metadata = queryMetadata(candidateUri)
+                        ?: throw VaultStorageException("The renamed note metadata cannot be verified.")
+                    writeRecoveryJournal.writeOperationReceipt(prior.copy(documentId = candidate.id, state = "VERIFIED"))
+                    indexCache.clear(tree.toString())
+                    runCatching { offlineContentCache.remove(tree.toString(), file) }
+                    return@withContext VaultFile(
+                        candidate.id, metadata.name,
+                        if (parentPath.isEmpty()) metadata.name else "$parentPath/${metadata.name}",
+                        metadata.size, metadata.modified, metadata.writable
+                    )
+                }
+
+                val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+                val metadata = queryMetadata(sourceUri)
+                    ?: throw VaultStorageException("This note is no longer available in the selected vault.")
+                if (!isMarkdown(metadata.name) || !metadata.writable) {
+                    throw VaultStorageException("This note cannot be renamed in the selected vault.")
+                }
+                val bytes = readDocumentBytes(sourceUri)
+                if (VaultContentRevision.from(bytes) != expectedRevision) throw VaultConflictException()
+                val receipt = VaultMutationReceipt(
+                    idempotencyKey, tree.toString(), file.documentId, expectedRevision, expectedRevision,
+                    "PREPARED", "RENAME", parentId, metadata.name, safeName
+                )
+                writeRecoveryJournal.writeOperationReceipt(receipt)
+                if (metadata.name != safeName) {
+                    VaultNameCollisionPolicy.requireUnique(
+                        safeName,
+                        queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) },
+                        excludingDocumentId = file.documentId
+                    )
+                    if (!hasPersistedPermission(tree, write = true)) {
+                        throw VaultStorageException("Vault write permission was revoked before rename.")
+                    }
+                    val renamedUri = DocumentsContract.renameDocument(resolver, sourceUri, safeName)
+                        ?: throw VaultStorageException("The provider did not confirm rename; the operation remains unresolved.")
+                    val renamedMetadata = queryMetadata(renamedUri)
+                        ?: throw VaultStorageException("The note may have been renamed, but its new state could not be verified.")
+                    val renamedBytes = readDocumentBytes(renamedUri)
+                    if (renamedMetadata.name != safeName || !renamedBytes.contentEquals(bytes)) {
+                        throw VaultConflictException("The provider changed the renamed note. Its current content was preserved.")
+                    }
+                    val newId = DocumentsContract.getDocumentId(renamedUri)
+                    VaultNameCollisionPolicy.requireUnique(
+                        renamedMetadata.name,
+                        queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) },
+                        excludingDocumentId = newId
+                    )
+                    writeRecoveryJournal.writeOperationReceipt(receipt.copy(documentId = newId, state = "VERIFIED"))
+                    indexCache.clear(tree.toString())
+                    runCatching { offlineContentCache.remove(tree.toString(), file) }
+                    return@withContext VaultFile(
+                        newId, renamedMetadata.name,
+                        if (parentPath.isEmpty()) renamedMetadata.name else "$parentPath/${renamedMetadata.name}",
+                        renamedMetadata.size, renamedMetadata.modified, renamedMetadata.writable
+                    )
+                }
+                writeRecoveryJournal.writeOperationReceipt(receipt.copy(state = "VERIFIED"))
+                file
+            }
+        } finally {
+            MUTATION_MUTEX.unlock()
+        }
+    }
+
+    override suspend fun deleteMarkdownIdempotently(
+        file: VaultFile,
+        expectedRevision: String,
+        idempotencyKey: String
+    ): Boolean? {
+        require(idempotencyKey.isNotBlank())
+        MUTATION_MUTEX.lock()
+        try {
+            return withContext(ioDispatcher) {
+                val tree = selectedTree(write = true)
+                requireSafeDocumentId(file.documentId)
+                val prior = writeRecoveryJournal.readOperationReceipt(idempotencyKey)
+                if (prior != null) {
+                    if (prior.operationType != "DELETE" || prior.treeUri != tree.toString() ||
+                        prior.documentId != file.documentId || prior.expectedRevision != expectedRevision
+                    ) throw VaultConflictException("This idempotency key is already bound to a different vault delete.")
+                    if (prior.state == "VERIFIED") return@withContext true
+                    // Absence or presence after an interrupted provider delete is not enough
+                    // to prove whether the provider committed. Never issue a second delete.
+                    throw VaultConflictException("The previous delete outcome is uncertain. Inspect the provider before taking further action.")
+                }
+                val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+                val metadata = queryMetadata(sourceUri)
+                    ?: throw VaultStorageException("This note is no longer available in the selected vault.")
+                if (!isMarkdown(metadata.name) || !metadata.writable) {
+                    throw VaultStorageException("This note cannot be deleted in the selected vault.")
+                }
+                val bytes = readDocumentBytes(sourceUri)
+                if (VaultContentRevision.from(bytes) != expectedRevision) throw VaultConflictException()
+                val parentPath = file.relativePath.substringBeforeLast('/', "")
+                val parentId = DocumentsContract.getDocumentId(resolveDirectory(tree, parentPath))
+                val receipt = VaultMutationReceipt(
+                    idempotencyKey, tree.toString(), file.documentId, expectedRevision,
+                    VaultContentRevision.from(byteArrayOf()), "PREPARED", "DELETE", parentId, metadata.name, ""
+                )
+                writeRecoveryJournal.writeOperationReceipt(receipt)
+                if (!hasPersistedPermission(tree, write = true)) {
+                    throw VaultStorageException("Vault write permission was revoked before delete.")
+                }
+                if (!DocumentsContract.deleteDocument(resolver, sourceUri)) {
+                    throw VaultStorageException("The provider did not confirm deletion. The operation remains unresolved.")
+                }
+                writeRecoveryJournal.writeOperationReceipt(receipt.copy(state = "VERIFIED"))
+                indexCache.clear(tree.toString())
+                runCatching { offlineContentCache.remove(tree.toString(), file) }
+                true
+            }
+        } finally {
+            MUTATION_MUTEX.unlock()
+        }
+    }
+
     override suspend fun renameMarkdown(
         file: VaultFile,
         expectedRevision: String,

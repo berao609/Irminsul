@@ -60,6 +60,21 @@ interface VaultRepository {
         idempotencyKey: String
     ): VaultFile? = null
 
+    /** Returns null when the provider cannot safely reconcile a repeated rename operation. */
+    suspend fun renameMarkdownIdempotently(
+        file: VaultFile,
+        expectedRevision: String,
+        newName: String,
+        idempotencyKey: String
+    ): VaultFile? = null
+
+    /** Returns null when the provider cannot safely reconcile a repeated delete operation. */
+    suspend fun deleteMarkdownIdempotently(
+        file: VaultFile,
+        expectedRevision: String,
+        idempotencyKey: String
+    ): Boolean? = null
+
     suspend fun createMarkdown(name: String, content: String = "", parentRelativePath: String = ""): VaultFile
     suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String): VaultFile
     suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String)
