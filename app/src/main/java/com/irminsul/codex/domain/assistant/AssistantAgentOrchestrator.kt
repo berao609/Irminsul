@@ -30,7 +30,7 @@ data class AssistantAgentRequest(
         require(executionRunId == null || executionRunId.isNotBlank()) {
             "Execution run ID must not be blank."
         }
-        require(maxToolCalls in 1..AssistantTransportRequest.MAX_MAX_TOOL_CALLS) {
+        require(maxToolCalls in 0..AssistantTransportRequest.MAX_MAX_TOOL_CALLS) {
             "Tool call limit is outside the supported range."
         }
     }
@@ -160,6 +160,13 @@ class AssistantAgentOrchestrator(
                     if (response.finishReason != AssistantTransportFinishReason.TOOL_CALLS) {
                         return protocolFailure(
                             "The provider returned tool calls with an incompatible finish reason.",
+                            conversation,
+                            executedToolCalls
+                        )
+                    }
+                    if (definitions.isEmpty()) {
+                        return protocolFailure(
+                            "The provider requested a tool call, but no tools are available for this turn.",
                             conversation,
                             executedToolCalls
                         )

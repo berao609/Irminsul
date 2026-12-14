@@ -897,7 +897,7 @@ class AssistantConversationServiceImpl(
                     history = history,
                     context = context,
                     actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
-                    maxToolCalls = MAX_TOOL_CALLS,
+                    maxToolCalls = if (registrations.isEmpty()) 0 else MAX_TOOL_CALLS,
                     executionRunId = executionRunId
                 ),
                 onTextDelta = onTextDelta,

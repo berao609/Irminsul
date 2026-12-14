@@ -82,7 +82,8 @@ class IrminsulCapabilityToolRegistryTest {
         )
         val updateResult = dispatcher.dispatchAsync(
             update, allowedPolicy(),
-            AssistantToolConfirmation.Approved(update.callId, update.arguments)
+            AssistantToolConfirmation.Approved(update.callId, update.arguments),
+            AssistantToolExecutionIdentity("test-run", "task-update-step", update.callId, "task-update-key")
         )
         assertEquals(AssistantToolDispatchStatus.SUCCESS, updateResult.status)
         assertEquals(ProjectTaskStatus.COMPLETED, projects.tasks.getValue(task.id).status)
@@ -98,7 +99,8 @@ class IrminsulCapabilityToolRegistryTest {
         )
         val staleResult = dispatcher.dispatchAsync(
             stale, allowedPolicy(),
-            AssistantToolConfirmation.Approved(stale.callId, stale.arguments)
+            AssistantToolConfirmation.Approved(stale.callId, stale.arguments),
+            AssistantToolExecutionIdentity("test-run", "task-stale-step", stale.callId, "task-stale-key")
         )
         assertEquals(AssistantToolDispatchStatus.EXECUTION_FAILED, staleResult.status)
         assertEquals(ProjectTaskStatus.COMPLETED, projects.tasks.getValue(task.id).status)
@@ -216,6 +218,19 @@ class IrminsulCapabilityToolRegistryTest {
         override suspend fun deleteProject(id: String) { projects.remove(id) }
         override suspend fun createTask(task: ProjectTask) { tasks[task.id] = task }
         override suspend fun updateTask(task: ProjectTask) { tasks[task.id] = task }
+        private val taskUpdateReceipts = linkedMapOf<String, ProjectTask>()
+        override suspend fun updateTaskStatusIdempotently(
+            task: ProjectTask,
+            expectedUpdatedAtEpochMillis: Long,
+            idempotencyKey: String
+        ): Boolean {
+            taskUpdateReceipts[idempotencyKey]?.let { return it == task }
+            val current = tasks[task.id] ?: return false
+            if (current.updatedAtEpochMillis != expectedUpdatedAtEpochMillis) return false
+            tasks[task.id] = task
+            taskUpdateReceipts[idempotencyKey] = task
+            return true
+        }
         override suspend fun getTask(id: String) = tasks[id]
         override suspend fun tasksForProject(projectId: String, limit: Int) =
             tasks.values.filter { it.projectId == projectId }.take(limit)

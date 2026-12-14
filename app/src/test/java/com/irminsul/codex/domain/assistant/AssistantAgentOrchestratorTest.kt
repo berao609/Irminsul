@@ -426,14 +426,18 @@ class AssistantAgentOrchestratorTest {
                 listOf(
                     AssistantToolRegistration(
                         definition,
-                        object : AssistantToolHandler {
+                        object : AssistantDurableAsyncToolHandler {
                             override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
                                 AssistantToolStateValidation.Valid
-                            override fun execute(arguments: StructuredData.ObjectValue) =
-                                AssistantToolExecutionOutcome.Success(
-                                    "Selected.",
-                                    StructuredData.ObjectValue(mapOf("selected" to StructuredData.BooleanValue(true)))
-                                )
+                            private fun selected() = AssistantToolExecutionOutcome.Success(
+                                "Selected.",
+                                StructuredData.ObjectValue(mapOf("selected" to StructuredData.BooleanValue(true)))
+                            )
+                            override suspend fun executeAsync(arguments: StructuredData.ObjectValue) = selected()
+                            override suspend fun executeAsync(
+                                arguments: StructuredData.ObjectValue,
+                                identity: AssistantToolExecutionIdentity
+                            ) = selected()
                         }
                     )
                 )
@@ -490,12 +494,16 @@ class AssistantAgentOrchestratorTest {
                 listOf(
                     AssistantToolRegistration(
                         toolDefinition(AssistantToolRisk.PERSISTENT),
-                        object : AssistantToolHandler {
+                        object : AssistantDurableAsyncToolHandler {
                             override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
                                 AssistantToolStateValidation.Valid
                             override fun confirmationSummary(arguments: StructuredData.ObjectValue) = "Save the exact change."
-                            override fun execute(arguments: StructuredData.ObjectValue) =
+                            override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
                                 AssistantToolExecutionOutcome.Success("Saved.")
+                            override suspend fun executeAsync(
+                                arguments: StructuredData.ObjectValue,
+                                identity: AssistantToolExecutionIdentity
+                            ) = AssistantToolExecutionOutcome.Success("Saved.")
                         }
                     )
                 )
