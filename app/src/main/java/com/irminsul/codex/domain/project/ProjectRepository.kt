@@ -20,7 +20,7 @@ interface ProjectRepository {
         task: ProjectTask,
         expectedUpdatedAtEpochMillis: Long,
         idempotencyKey: String
-    ): Boolean
+    ): Boolean = false
 
     suspend fun getTask(id: String): ProjectTask?
 

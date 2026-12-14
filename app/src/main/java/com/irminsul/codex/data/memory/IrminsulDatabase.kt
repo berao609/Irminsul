@@ -220,7 +220,6 @@ abstract class IrminsulDatabase : RoomDatabase() {
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS task_status_operation_receipts (idempotencyKey TEXT NOT NULL, taskId TEXT NOT NULL, expectedUpdatedAtEpochMillis INTEGER NOT NULL, requestedStatus TEXT NOT NULL, resultingUpdatedAtEpochMillis INTEGER NOT NULL, PRIMARY KEY(idempotencyKey))")
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_task_status_operation_receipts_taskId ON task_status_operation_receipts(taskId)")
             }
         }
 

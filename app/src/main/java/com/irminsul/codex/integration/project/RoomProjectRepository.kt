@@ -68,9 +68,8 @@ class RoomProjectRepository(
         prior.taskId == receipt.taskId &&
             prior.expectedUpdatedAtEpochMillis == receipt.expectedUpdatedAtEpochMillis &&
             prior.requestedStatus == receipt.requestedStatus &&
-            prior.resultingUpdatedAtEpochMillis == receipt.resultingUpdatedAtEpochMillis &&
             dao.getTask(task.id)?.let(cipher::decryptTask)?.let {
-                it.status == task.status && it.updatedAtEpochMillis == task.updatedAtEpochMillis
+                it.status == task.status && it.updatedAtEpochMillis == prior.resultingUpdatedAtEpochMillis
             } == true
     }
 
