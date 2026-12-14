@@ -1014,45 +1014,6 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Remaining work:** Implement the vault integrity and agent execution batches defined in the architecture. Physical-provider acceptance and a real-provider AI test remain separate verification requirements.
 
 
-## Milestone 42 — Capability modularity and MCP security
-
-**Status:** In progress on `feat/capability-modularity-mcp-security`. This milestone is not complete until the integration, revocation, execution-boundary, and CI acceptance checks pass.
-
-**Delivered so far:**
-- Add immutable capability manifests with stable IDs, versions, origins, and per-tool permission scopes.
-- Add a durable capability-grant repository and Android SharedPreferences implementation. Corrupt or unknown stored permissions fail closed; grants can be revoked.
-- Require explicit grants for the exact manifest version; missing permissions and version changes fail closed.
-- Build the assistant tool registry only from enabled capabilities. Unknown grants cannot create tools.
-- Allow the existing dispatcher to consume the granted capability registry while retaining its normal per-call validation and approval checks.
-- Add tests for no-grant defaults, complete grants, version changes, missing permissions, duplicate IDs, MCP namespace validation, unknown grants, and dispatcher rejection of ungranted tools.
-
-**Remaining acceptance:**
-- Connect durable grant storage to the app dependency container and integrate capability registry construction/revocation into Assistant turn setup so stale grants cannot remain active.
-- Add an MCP adapter boundary that validates a bounded JSON Schema subset, namespaces remote tool IDs, applies fixed network/external-action scopes, and requires consequential per-call confirmation.
-- Bound remote tool count, parameter count, description size, argument strings, result blocks, result size, and call duration. Label returned content as untrusted.
-- Verify per-call exact approval remains mandatory for consequential MCP operations.
-- Add tests for grant revocation, manifest replacement, duplicate remote tool names, malformed schemas/results, and adapter failures.
-- Pass lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL on the exact PR head.
-- Keep MCP disabled unless a user explicitly configures and grants a server/capability.
-
-
-**Runtime integration update:** Durable grants are now reloaded before every Assistant turn. Built-in workspace tools are default-deny and appear only with an exact-version grant containing their required scopes. Assistant chat context settings expose an explicit local-workspace permission toggle. Revocation is allowed during an active turn and is checked both after user confirmation and immediately before handler execution. Integration tests cover no-grant behavior, revocation between turns, and revocation while a confirmation is pending.
-
-**Still not accepted:** Full capability inventory/management for separately installed modules; MCP server registration and real transport lifecycle; authenticated TLS connection handling, endpoint/redirect policy, and connection-health UX; malformed remote-result and cancellation/timeout coverage; physical-provider validation where relevant; exact-head lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL.
-
-
-**MCP registration and lifecycle foundation (implementation in progress):**
-- Add a bounded server catalogue with stable user-defined IDs, display names, validated endpoint URIs, an explicit disabled-by-default flag, and opaque credential references only.
-- Persist endpoint metadata in an application-owned repository. Never persist credential material in the server catalogue. Catalogue corruption fails closed rather than silently dropping entries.
-- Require HTTPS for remote endpoints. Permit plaintext HTTP only for loopback development endpoints. Reject embedded credentials, query strings, fragments, malformed ports, invalid characters, and path traversal.
-- Define explicit connection status and transport contracts so UI, lifecycle orchestration, and MCP protocol transport remain replaceable and testable.
-- Add endpoint-policy unit tests and Android persistence tests for create/update/delete, corruption, and catalogue bounds.
-
-**Transport boundary still not accepted:** the URL validator is structural and does not by itself prevent DNS rebinding or unsafe redirects. No MCP network transport is enabled by this change. A concrete transport must validate resolved peer addresses, revalidate redirects, enforce authenticated TLS and timeouts, support cancellation, bound protocol messages, and expose connection health before any server can be enabled for assistant execution.
-
-
-- MCP capability security: encrypted per-server bearer credentials and Assistant entry/clear controls added. Connection health, reconnect, disconnect, active-call cancellation on revocation, timeout and malformed-response tests added. Exact-head CI verification pending.
-
 ## Milestone 42 — Capability modules and secure MCP integration
 
 **Status:** Implemented and CI-verified on PR #128 head `214e8f8f28fcdd4874f404485933d712fe19cdb4`. Merge remains gated on final review of the exact PR head. Physical-device acceptance remains outstanding.
