@@ -1016,7 +1016,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 42 — Capability modules and secure MCP integration
 
-**Status:** Implemented and CI-verified on PR #128 head `214e8f8f28fcdd4874f404485933d712fe19cdb4`. Merge remains gated on final review of the exact PR head. Physical-device acceptance remains outstanding.
+**Status:** Merged to `main` through PR #128. Exact-head Android build and CodeQL passed as recorded in PR #128. Physical-device configuration and live MCP-server acceptance remain outstanding and are tracked by unified integration PR #132.
 
 **Delivered scope:**
 - Introduce versioned capability manifests with explicit origin and per-tool permission scopes. A capability is available only when the user has granted the exact manifest version and every required scope; unknown or malformed grants fail closed.
