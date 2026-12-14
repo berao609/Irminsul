@@ -99,7 +99,7 @@ class AndroidVaultRepositoryRenameRaceTest {
             val source = extras?.getParcelable<Uri>(EXTRA_URI)
                 ?: throw IllegalArgumentException("Missing source document URI.")
             val id = DocumentsContract.getDocumentId(source)
-            val requested = extras.getString(EXTRA_DISPLAY_NAME)
+            val requested = extras.getString(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                 ?: throw IllegalArgumentException("Missing requested display name.")
             renameCount++
             children[id] = requested
@@ -148,7 +148,6 @@ class AndroidVaultRepositoryRenameRaceTest {
     private companion object {
         const val METHOD_RENAME_DOCUMENT = "android:renameDocument"
         const val EXTRA_URI = "uri"
-        const val EXTRA_DISPLAY_NAME = "android.content.extra.DISPLAY_NAME"
         const val AUTHORITY = "com.irminsul.test.vault-rename-race"
         const val TARGET_ID = "rename-target"
         const val COMPETING_ID = "race-existing"
