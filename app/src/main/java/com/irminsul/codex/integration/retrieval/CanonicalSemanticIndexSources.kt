@@ -90,10 +90,13 @@ class KnowledgeGraphSemanticIndexSource(
                 provenance = entity.provenance.sourceType.name
             )
         }
-        val relationshipDocuments = relationships.mapNotNull { relationship ->
-                val from = byId[relationship.fromEntityId] ?: repository.getEntity(relationship.fromEntityId)
-                val to = byId[relationship.toEntityId] ?: repository.getEntity(relationship.toEntityId)
-                if (from == null || to == null) return@mapNotNull null
+        val relationshipDocuments = relationships.map { relationship ->
+                val from = checkNotNull(byId[relationship.fromEntityId]) {
+                    "Knowledge relationship references a missing source entity in the consistent snapshot."
+                }
+                val to = checkNotNull(byId[relationship.toEntityId]) {
+                    "Knowledge relationship references a missing target entity in the consistent snapshot."
+                }
                 semanticDocument(
                     id = "knowledge:relationship:${relationship.id}",
                     sourceRecordId = "relationship:${relationship.id}",
