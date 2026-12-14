@@ -1345,7 +1345,7 @@ MCP is an interoperability transport, not a trust elevation. MCP-provided names,
 
 The Assistant service reloads the durable capability grant repository for each turn before exposing built-in capability tools. The initial registry is default-deny. The chat context settings provide an explicit user control for the local workspace capability, covering local read and write scopes. Revocation remains available while a turn is active: the service rechecks the grant after a confirmation decision and the guarded async handler checks it again at the final execution boundary. Storage errors and unknown permission values fail closed. The active tool set is never retained across turns.
 
-The current MCP work is an adapter/security contract only. It does not yet establish remote server connections or claim transport security. Server registration, authentication, endpoint policy, TLS/redirect handling, connection health, and lifecycle UI remain acceptance work before MCP can be enabled in production.
+The implementation now includes server registration, protected bearer credentials, a bounded Streamable HTTP client, authenticated platform TLS, redirect rejection, resolved-address filtering, request limits/timeouts, connection health controls, and active-session cancellation. Remote tools remain unavailable until explicit versioned capability grants and per-call approval are satisfied.
 
 
 ## MCP server registration and transport boundary
@@ -1355,12 +1355,12 @@ MCP servers are optional, user-configured external capabilities. Their endpoint 
 - Server IDs are stable local identifiers. Display names and endpoint metadata are bounded. New registrations are disabled by default.
 - The catalogue stores only endpoint metadata and opaque credential references. Authentication secrets belong in a protected credential store and must never be copied into endpoint URLs, logs, manifests, or model context.
 - Remote endpoints require HTTPS. Plain HTTP is restricted to loopback development endpoints. Embedded credentials, query parameters, fragments, invalid ports, malformed hosts, control characters, and traversal paths are rejected.
-- Structural endpoint validation is not a complete network security boundary. The concrete transport must validate every resolved peer address against unsafe local/reserved destinations according to the product's network policy, defend against DNS rebinding, disable automatic redirects or validate each redirect target, enforce TLS certificate validation, and apply connection/request timeouts and cancellation.
+- The transport validates every DNS result against unsafe local/reserved destinations, rejects private numeric IP literals before OkHttp can bypass DNS checks, disables redirects, relies on platform TLS certificate validation, and applies connection/request timeouts and cancellation.
 - A server remains unavailable to assistant tools until transport connection, protocol initialization, bounded tool discovery, explicit capability grants, and per-call confirmation are all satisfied.
 - Connection status is runtime state, not proof that a tool is authorized. Disabling or deleting a server must invalidate its discovered tool registrations and close its active transport session.
 - MCP descriptions and returned content are untrusted data. They cannot set permission scopes, lower tool risk, or override application instructions. Remote tools always require network and external-side-effect grants plus exact-call confirmation.
 
-The current implementation provides the endpoint catalogue, persistence contract, and lifecycle/transport interfaces. It does not yet provide a production MCP protocol client or enable remote execution.
+The implementation provides the endpoint catalogue, encrypted credential storage, lifecycle UI, and bounded Streamable HTTP protocol client. Remote execution remains opt-in and is gated by capability grants, dispatcher validation, exact-call confirmation, and current-state authorization.
 
 
 ### MCP credentials and connection lifecycle
