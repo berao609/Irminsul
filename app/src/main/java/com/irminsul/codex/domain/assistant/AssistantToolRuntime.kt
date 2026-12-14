@@ -401,7 +401,15 @@ class AssistantToolDispatcher(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            result(call, AssistantToolDispatchStatus.EXECUTION_FAILED, "The action failed unexpectedly.")
+            if (executionIdentity != null) {
+                result(
+                    call,
+                    AssistantToolDispatchStatus.OUTCOME_UNKNOWN,
+                    "The durable adapter failed during execution. Its effect may have committed; verify the target before retrying."
+                )
+            } else {
+                result(call, AssistantToolDispatchStatus.EXECUTION_FAILED, "The action failed unexpectedly.")
+            }
         }
     }
 
