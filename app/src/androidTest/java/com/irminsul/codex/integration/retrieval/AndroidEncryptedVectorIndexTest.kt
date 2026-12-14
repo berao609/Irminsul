@@ -65,6 +65,28 @@ class AndroidEncryptedVectorIndexTest {
         }
     }
 
+    @Test fun multiRecordSnapshotStreamsAndReopensWithoutChangingItsAuthenticatedFormat() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        clearIndex(context)
+        val modelId = "stream-model-${System.nanoTime()}"
+        val records = (0 until 128).map { position ->
+            val item = evidence().copy(
+                id = "memory-$position",
+                sourceRecordId = "record-$position",
+                title = "Private title $position",
+                excerpt = "private excerpt $position"
+            )
+            VectorIndexRecord(item, "revision-$position", EmbeddingVector(modelId, listOf(1f, position / 128f + 0.01f)))
+        }
+        kotlinx.coroutines.runBlocking {
+            AndroidEncryptedVectorIndex(context, maxEntries = 256)
+                .replaceSourceSnapshot(RetrievalSource.MEMORY, modelId, records)
+            val reopened = AndroidEncryptedVectorIndex(context, maxEntries = 256)
+                .readSourceSnapshot(RetrievalSource.MEMORY, modelId)
+            assertEquals(records, reopened)
+        }
+    }
+
     private fun clearIndex(context: Context) {
         context.noBackupFilesDir.resolve("semantic-vector-index").listFiles().orEmpty().forEach { it.delete() }
     }

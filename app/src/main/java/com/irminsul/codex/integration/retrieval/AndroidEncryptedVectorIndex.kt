@@ -50,19 +50,36 @@ class AndroidEncryptedVectorIndex(
             if (records.isEmpty()) {
                 AtomicFile(file).delete()
             } else {
-                val json = JSONObject().put("version", VERSION)
-                    .put("source", source.name).put("model", modelId)
-                    .put("records", JSONArray().apply { records.forEach { put(it.toJson()) } })
-                val plain = json.toString().toByteArray(StandardCharsets.UTF_8)
-                require(plain.size <= MAX_SNAPSHOT_BYTES)
                 val cipher = Cipher.getInstance(TRANSFORMATION)
                 cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
                 cipher.updateAAD(aad())
-                val encrypted = cipher.iv + cipher.doFinal(plain)
                 val atomic = AtomicFile(file)
                 val stream = atomic.startWrite()
                 try {
-                    stream.write(encrypted)
+                    // Stream one JSON record at a time through GCM. This avoids
+                    // simultaneously holding the full JSON tree, plaintext byte
+                    // array, and encrypted byte array for a large source snapshot.
+                    stream.write(cipher.iv)
+                    var plainBytes = 0
+                    fun writePlain(value: String) {
+                        val bytes = value.toByteArray(StandardCharsets.UTF_8)
+                        plainBytes += bytes.size
+                        require(plainBytes <= MAX_SNAPSHOT_BYTES) {
+                            "Semantic index snapshot exceeds the size limit."
+                        }
+                        cipher.update(bytes)?.let(stream::write)
+                    }
+
+                    val header = JSONObject().put("version", VERSION)
+                        .put("source", source.name).put("model", modelId)
+                    val headerText = header.toString().dropLast(1) + "," + 34.toChar() + "records" + 34.toChar() + ":["
+                    writePlain(headerText)
+                    records.forEachIndexed { position, record ->
+                        if (position > 0) writePlain(",")
+                        writePlain(record.toJson().toString())
+                    }
+                    writePlain("]}")
+                    cipher.doFinal().let(stream::write)
                     stream.flush()
                     atomic.finishWrite(stream)
                 } catch (error: Exception) {
