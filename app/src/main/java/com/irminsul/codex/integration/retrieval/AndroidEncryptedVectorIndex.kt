@@ -403,7 +403,7 @@ class AndroidEncryptedVectorIndex(
                 val name = file.name.removeSuffix(".bak")
                 name.endsWith(EXTENSION) || name.endsWith(ACTIVE_EXTENSION) ||
                     name.endsWith(STAGE_EXTENSION) || name.endsWith(CHUNK_EXTENSION)
-            } != false) { "Encrypted semantic index data could not be fully removed." }
+            } == true) { "Encrypted semantic index data could not be fully removed." }
         }
     }
 

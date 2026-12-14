@@ -67,11 +67,12 @@ class AndroidEmbeddingSettingsStore(
     }
 
     override suspend fun clearApiKey() = withContext(Dispatchers.IO) {
-        credentials.clearApiKey(CREDENTIAL_ID)
+        // Revoke first so a credential-store failure cannot leave semantic requests authorized.
         check(preferences.edit().putBoolean(KEY_CONSENT, false).commit()) {
             "Semantic embedding consent could not be revoked."
         }
         clearDerivedIndex()
+        credentials.clearApiKey(CREDENTIAL_ID)
     }
 
     suspend fun configuration(): EmbeddingEndpointConfiguration? = withContext(Dispatchers.IO) {
