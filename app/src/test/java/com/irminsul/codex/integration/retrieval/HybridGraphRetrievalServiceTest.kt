@@ -74,6 +74,29 @@ class HybridGraphRetrievalServiceTest {
 
 
     @Test
+    fun failedCanonicalScanRetainsPreviouslyIndexedSnapshot() = runBlocking {
+        val index = com.irminsul.codex.domain.retrieval.InMemoryVectorIndex()
+        val source = MutableSemanticSource()
+        val embedder = RecordingEmbedder()
+        val config = EmbeddingEndpointConfiguration("https://api.example.org/v1", "embedding-model", "test-key")
+        val service = HybridGraphRetrievalService(
+            lexical = lexicalService { query -> RetrievalResponse(query.text, Instant.EPOCH, emptyList(), emptyList()) },
+            embedder = embedder,
+            index = index,
+            indexing = CanonicalSemanticIndexCoordinator(listOf(source), embedder, index),
+            configuration = { config }
+        )
+        val query = RetrievalQuery("saved decision", setOf(RetrievalSource.MEMORY))
+        service.retrieve(query)
+        val before = index.readSourceSnapshot(RetrievalSource.MEMORY, config.indexModelId)
+        assertEquals(1, before.size)
+        source.failSnapshot = true
+        val response = service.retrieve(query)
+        val after = index.readSourceSnapshot(RetrievalSource.MEMORY, config.indexModelId)
+        assertEquals(before, after)
+        assertEquals(listOf("memory:one"), response.evidence.map { it.id })
+    }
+    @Test
     fun semanticCandidatesImproveRelevantRecallAgainstComplementaryLexicalNoise() = runBlocking {
         val index = com.irminsul.codex.domain.retrieval.InMemoryVectorIndex()
         val source = MutableSemanticSource().apply {
@@ -220,6 +243,7 @@ class HybridGraphRetrievalServiceTest {
     private class MutableSemanticSource : CanonicalSemanticIndexSource {
         override val source = RetrievalSource.MEMORY
         var documents = listOf(document("memory:one", "revision-1", "original source"))
+        var failSnapshot = false
 
         fun document(id: String, revision: String, text: String) = SemanticIndexDocument(
             evidence = RetrievalEvidence(
@@ -237,7 +261,10 @@ class HybridGraphRetrievalServiceTest {
             text = "document:$text"
         )
 
-        override suspend fun snapshot(): List<SemanticIndexDocument> = documents
+        override suspend fun snapshot(): List<SemanticIndexDocument> {
+            check(!failSnapshot) { "Canonical source scan failed." }
+            return documents
+        }
         override suspend fun currentRevision(sourceRecordId: String): String? =
             documents.firstOrNull { it.evidence.sourceRecordId == sourceRecordId }?.sourceRevision
     }
