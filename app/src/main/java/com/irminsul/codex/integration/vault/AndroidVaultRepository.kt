@@ -47,7 +47,6 @@ class AndroidVaultRepository(
     private val indexCache = AndroidVaultIndexCache(context)
     private val offlineContentCache = AndroidVaultOfflineContentCache(context)
     private val writeRecoveryJournal = AndroidVaultWriteRecoveryJournal(context)
-    private val mutationMutex = Mutex()
 
     override suspend fun currentVault(): VaultLocation? = withContext(ioDispatcher) {
         val raw = preferences.getString(KEY_TREE_URI, null) ?: return@withContext null
@@ -211,7 +210,7 @@ class AndroidVaultRepository(
         content: String,
         idempotencyKey: String?
     ): VaultNote {
-        mutationMutex.lock()
+        MUTATION_MUTEX.lock()
         try {
             return withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
@@ -324,13 +323,13 @@ class AndroidVaultRepository(
         )
             }
         } finally {
-            mutationMutex.unlock()
+            MUTATION_MUTEX.unlock()
         }
     }
 
     /** Creates a note in an existing vault folder. Existing files are never opened for overwrite. */
     override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile {
-        mutationMutex.lock()
+        MUTATION_MUTEX.lock()
         try {
             return withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
@@ -402,7 +401,7 @@ class AndroidVaultRepository(
     }
 
         } finally {
-            mutationMutex.unlock()
+            MUTATION_MUTEX.unlock()
         }
     }
 
@@ -411,7 +410,7 @@ class AndroidVaultRepository(
         expectedRevision: String,
         newName: String
     ): VaultFile {
-        mutationMutex.lock()
+        MUTATION_MUTEX.lock()
         try {
             return withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
@@ -479,12 +478,12 @@ class AndroidVaultRepository(
     }
 
         } finally {
-            mutationMutex.unlock()
+            MUTATION_MUTEX.unlock()
         }
     }
 
     override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) {
-        mutationMutex.lock()
+        MUTATION_MUTEX.lock()
         try {
             return withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
@@ -507,7 +506,7 @@ class AndroidVaultRepository(
     }
 
         } finally {
-            mutationMutex.unlock()
+            MUTATION_MUTEX.unlock()
         }
     }
 
@@ -740,6 +739,8 @@ class AndroidVaultRepository(
     )
 
     companion object {
+        // Shared across repository instances in this app process. SAF has no CAS primitive.
+        private val MUTATION_MUTEX = Mutex()
         private const val PREFERENCES = "vault_preferences"
         private const val KEY_TREE_URI = "selected_vault_tree_uri"
         private const val KEY_TREE_DISPLAY_NAME = "selected_vault_display_name"
