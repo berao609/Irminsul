@@ -402,7 +402,9 @@ class AssistantConversationServiceImpl(
                 executionRunId = effectiveExecutionRunId
             ).also { result -> ownedChatRun?.let { finishChatRun(it, result) } }
         } catch (cancelled: CancellationException) {
-            ownedChatRun?.let { finishChatRun(it, AssistantConversationResult.Failure("The chat turn was cancelled. Its unfinished tool effects remain subject to recovery.")) }
+            runCatching {
+                ownedChatRun?.let { finishChatRun(it, AssistantConversationResult.Failure("The chat turn was cancelled. Its unfinished tool effects remain subject to recovery.")) }
+            }
             throw cancelled
         } catch (_: Exception) {
             val failure = AssistantConversationResult.Failure("The assistant could not complete this request.")
@@ -426,6 +428,8 @@ class AssistantConversationServiceImpl(
             )
             try {
                 repository.createAgent(profile)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 if (repository.getAgent(AgentProfile.ASSISTANT_CHAT_AGENT_ID) == null) throw error
             }
@@ -444,6 +448,8 @@ class AssistantConversationServiceImpl(
         )
         try {
             repository.updateRun(running)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             val failedAt = maxOf(clock.millis(), running.startedAtEpochMillis ?: now) + 1
             runCatching {

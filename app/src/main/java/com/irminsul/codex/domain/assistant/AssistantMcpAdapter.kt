@@ -295,22 +295,6 @@ private class McpRemoteToolHandler(
         } catch (_: Exception) {
             return AssistantToolExecutionOutcome.Failure("The MCP server call failed.")
         }
-        if (result.textContent.size > AssistantMcpCapabilityFactory.MAX_RESULT_BLOCKS ||
-            result.textContent.any { it.length > AssistantMcpCapabilityFactory.MAX_RESULT_BLOCK_CHARS } ||
-            result.textContent.sumOf(String::length) > AssistantMcpCapabilityFactory.MAX_RESULT_TOTAL_CHARS) {
-            return AssistantToolExecutionOutcome.Failure("The MCP server returned an oversized result.")
-        }
-        if (result.isError) {
-            return AssistantToolExecutionOutcome.Failure("The MCP server reported that the tool call failed.")
-        }
-        val payload = StructuredData.ObjectValue(
-            mapOf(
-                "content" to StructuredData.ArrayValue(
-                    result.textContent.map(StructuredData::StringValue)
-                ),
-                "source" to StructuredData.StringValue("untrusted_mcp_result")
-            )
-        )
         return resultOutcome(result)
     }
 
@@ -333,15 +317,7 @@ private class McpRemoteToolHandler(
                     "The MCP request timed out after it may have been transmitted. Its effect is unknown; automatic replay was blocked."
                 )
             }
-            val reconciliation = try {
-                kotlinx.coroutines.withTimeout(AssistantMcpCapabilityFactory.TOOL_CALL_TIMEOUT_MILLIS) {
-                    durableInvoker.reconcileToolCall(serverId, remoteToolName, arguments, identity)
-                }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                AssistantMcpEffectReconciliation.Unknown
-            }
+            val reconciliation = reconcile(durableInvoker, arguments, identity)
             when (reconciliation) {
                 is AssistantMcpEffectReconciliation.Completed -> reconciliation.result
                 AssistantMcpEffectReconciliation.NotApplied -> return AssistantToolExecutionOutcome.Failure(
@@ -355,23 +331,51 @@ private class McpRemoteToolHandler(
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            if (durableInvoker.effectGuarantee == AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT) {
+                when (val reconciliation = reconcile(durableInvoker, arguments, identity)) {
+                    is AssistantMcpEffectReconciliation.Completed -> return resultOutcome(reconciliation.result, durable = true)
+                    AssistantMcpEffectReconciliation.NotApplied -> return AssistantToolExecutionOutcome.Failure(
+                        "The MCP server authoritatively reports that this operation was not applied. No automatic retry was attempted."
+                    )
+                    AssistantMcpEffectReconciliation.InProgress,
+                    AssistantMcpEffectReconciliation.Unknown -> Unit
+                }
+            }
             return AssistantToolExecutionOutcome.OutcomeUnknown(
                 "The MCP call failed after dispatch may have begun. Its effect is unknown; automatic replay was blocked."
             )
         }
-        if (result.isError) return AssistantToolExecutionOutcome.OutcomeUnknown(
-            "The MCP server returned an error after receiving the call. Its side-effect outcome is not guaranteed."
-        )
-        return resultOutcome(result)
+        return resultOutcome(result, durable = true)
     }
 
-    private fun resultOutcome(result: AssistantMcpToolResult): AssistantToolExecutionOutcome {
+    private suspend fun reconcile(
+        invoker: AssistantMcpDurableToolInvoker,
+        arguments: StructuredData.ObjectValue,
+        identity: AssistantToolExecutionIdentity
+    ): AssistantMcpEffectReconciliation = try {
+        kotlinx.coroutines.withTimeout(AssistantMcpCapabilityFactory.TOOL_CALL_TIMEOUT_MILLIS) {
+            invoker.reconcileToolCall(serverId, remoteToolName, arguments, identity)
+        }
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        AssistantMcpEffectReconciliation.Unknown
+    }
+
+    private fun resultOutcome(
+        result: AssistantMcpToolResult,
+        durable: Boolean = false
+    ): AssistantToolExecutionOutcome {
         if (result.textContent.size > AssistantMcpCapabilityFactory.MAX_RESULT_BLOCKS ||
             result.textContent.any { it.length > AssistantMcpCapabilityFactory.MAX_RESULT_BLOCK_CHARS } ||
             result.textContent.sumOf(String::length) > AssistantMcpCapabilityFactory.MAX_RESULT_TOTAL_CHARS) {
-            return AssistantToolExecutionOutcome.Failure("The MCP server returned an oversized result.")
+            return if (durable) AssistantToolExecutionOutcome.OutcomeUnknown(
+                "The MCP effect may have completed, but its result exceeded the accepted limit."
+            ) else AssistantToolExecutionOutcome.Failure("The MCP server returned an oversized result.")
         }
-        if (result.isError) return AssistantToolExecutionOutcome.Failure("The MCP server reported that the tool call failed.")
+        if (result.isError) return if (durable) AssistantToolExecutionOutcome.OutcomeUnknown(
+            "The MCP server returned an error after receiving the call. Its side-effect outcome is not guaranteed."
+        ) else AssistantToolExecutionOutcome.Failure("The MCP server reported that the tool call failed.")
         val payload = StructuredData.ObjectValue(
             mapOf(
                 "content" to StructuredData.ArrayValue(result.textContent.map(StructuredData::StringValue)),
