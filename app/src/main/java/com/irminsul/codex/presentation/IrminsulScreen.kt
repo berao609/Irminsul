@@ -56,6 +56,7 @@ fun IrminsulScreen(
 ) {
     var selectedDestination by rememberSaveable { mutableStateOf(IrminsulDestination.HOME.name) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var mcpSettingsOpen by rememberSaveable { mutableStateOf(false) }
     var optionsOpen by rememberSaveable { mutableStateOf(false) }
     var wallpaperOpen by rememberSaveable { mutableStateOf(false) }
     var selectedWallpaperName by rememberSaveable { mutableStateOf(initialWallpaper) }
@@ -89,6 +90,7 @@ fun IrminsulScreen(
         when {
             wallpaperOpen -> wallpaperOpen = false
             optionsOpen -> optionsOpen = false
+            mcpSettingsOpen -> mcpSettingsOpen = false
             else -> settingsOpen = false
         }
     }
@@ -146,11 +148,23 @@ fun IrminsulScreen(
                         modifier = Modifier.padding(top = IrminsulSpacing.md)
                     )
                     NavigationDrawerItem(
+                        label = { Text("MCP Servers") },
+                        icon = { Icon(painterResource(R.drawable.lucide_ic_server), contentDescription = null) },
+                        selected = settingsOpen && mcpSettingsOpen,
+                        onClick = {
+                            settingsOpen = true
+                            mcpSettingsOpen = true
+                            scope.launch { drawerState.close() }
+                        },
+                        modifier = Modifier.padding(top = IrminsulSpacing.md)
+                    )
+                    NavigationDrawerItem(
                         label = { Text("AI provider settings") },
                         icon = { Icon(painterResource(R.drawable.lucide_ic_settings), contentDescription = null) },
                         selected = settingsOpen,
                         onClick = {
                             settingsOpen = true
+                            mcpSettingsOpen = false
                             scope.launch { drawerState.close() }
                         },
                         modifier = Modifier.padding(top = IrminsulSpacing.md)
@@ -181,13 +195,13 @@ fun IrminsulScreen(
                         .liquidGlass(topBarShape),
                     title = {
                         Text(
-                            if (settingsOpen) "Settings" else if (destination == IrminsulDestination.HOME) "Irminsul" else destination.label,
+                            if (settingsOpen) if (mcpSettingsOpen) "MCP Servers" else "Settings" else if (destination == IrminsulDestination.HOME) "Irminsul" else destination.label,
                             fontWeight = FontWeight.SemiBold
                         )
                     },
                     navigationIcon = {
                         IconButton(onClick = {
-                            if (settingsOpen) settingsOpen = false else scope.launch { drawerState.open() }
+                            if (settingsOpen) { if (mcpSettingsOpen) mcpSettingsOpen = false else settingsOpen = false } else scope.launch { drawerState.open() }
                         }) {
                             Icon(
                                 painterResource(if (settingsOpen) R.drawable.lucide_ic_arrow_left else R.drawable.lucide_ic_menu),
@@ -207,14 +221,19 @@ fun IrminsulScreen(
             }
         ) { padding ->
             if (settingsOpen) {
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)
-                        .padding(horizontal = IrminsulSpacing.md, vertical = IrminsulSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)
-                ) {
-                    Text("Configure the AI provider used by the assistant.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    AssistantProviderSettingsSection(remember { getAssistantProviderSettingsViewModel() })
-                    SemanticEmbeddingSettingsSection(embeddingSettingsStore)
+                if (mcpSettingsOpen) {
+                    AssistantMcpServersSettingsScreen(remember { getAssistantChatViewModel() })
+                } else {
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)
+                            .padding(horizontal = IrminsulSpacing.md, vertical = IrminsulSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)
+                    ) {
+                        Text("Configure the AI provider used by the assistant.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        AssistantProviderSettingsSection(remember { getAssistantProviderSettingsViewModel() })
+                        SemanticEmbeddingSettingsSection(embeddingSettingsStore)
+                        TextButton(onClick = { mcpSettingsOpen = true }) { Text("Manage MCP servers") }
+                    }
                 }
             } else {
                 stateHolder.SaveableStateProvider(destination.name) {
