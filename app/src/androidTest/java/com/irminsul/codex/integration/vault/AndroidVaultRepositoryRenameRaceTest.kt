@@ -139,7 +139,7 @@ class AndroidVaultRepositoryRenameRaceTest {
 
         override fun getType(uri: Uri) = "text/markdown"
         override fun insert(uri: Uri, values: ContentValues?): Uri? = null
-        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String?>?): Int = 0
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
         override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String?>?): Int = 0
     }
 
