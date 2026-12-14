@@ -431,7 +431,7 @@ class AssistantConversationServiceImpl(
         // A RUNNING chat run not owned by this live service instance survived an
         // earlier process/session. Reconcile its steps before admitting a new turn.
         repository.listRuns(AgentProfile.ASSISTANT_CHAT_AGENT_ID, AgentRepository.MAX_PAGE_SIZE)
-            .filter { it.status == AgentRunStatus.RUNNING && it.id !in activeChatRunIds }
+            .filter { (it.status == AgentRunStatus.RUNNING || it.status == AgentRunStatus.QUEUED) && it.id !in activeChatRunIds }
             .forEach { interrupted ->
                 executionJournal.recoverInterruptedSteps(interrupted.id, now)
                 repository.updateRun(interrupted.copy(
