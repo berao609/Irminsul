@@ -44,12 +44,6 @@ fun AssistantMcpServersSettingsScreen(viewModel: AssistantChatViewModel, modifie
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Text("MCP servers", style = MaterialTheme.typography.titleSmall)
-        Text(
-            "Add a remote MCP endpoint. Servers stay disabled until you explicitly grant network access and external actions. Every tool call still requires its own confirmation.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
         OutlinedTextField(
             value = mcpDraftId,
             onValueChange = { mcpDraftId = it.lowercase().take(48) },
