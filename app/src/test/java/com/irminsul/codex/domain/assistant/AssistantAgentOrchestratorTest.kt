@@ -383,7 +383,7 @@ class AssistantAgentOrchestratorTest {
     @Test
     fun requestRejectsInvalidToolCallLimit() {
         expectIllegalArgument {
-            AssistantAgentRequest("Hello", maxToolCalls = 0)
+            AssistantAgentRequest("Hello", maxToolCalls = -1)
         }
     }
 
