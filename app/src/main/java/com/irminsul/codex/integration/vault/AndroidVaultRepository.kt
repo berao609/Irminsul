@@ -26,6 +26,8 @@ import com.irminsul.codex.domain.vault.VaultReadLimitException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
@@ -46,6 +48,7 @@ class AndroidVaultRepository(
     private val indexCache = AndroidVaultIndexCache(context)
     private val offlineContentCache = AndroidVaultOfflineContentCache(context)
     private val writeRecoveryJournal = AndroidVaultWriteRecoveryJournal(context)
+    private val mutationMutex = Mutex()
 
     override suspend fun currentVault(): VaultLocation? = withContext(ioDispatcher) {
         val raw = preferences.getString(KEY_TREE_URI, null) ?: return@withContext null
@@ -208,7 +211,7 @@ class AndroidVaultRepository(
         expectedRevision: String,
         content: String,
         idempotencyKey: String?
-    ): VaultNote = withContext(ioDispatcher) {
+    ): VaultNote = mutationMutex.withLock { withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
         indexCache.clear(tree.toString())
         requireSafeDocumentId(file.documentId)
@@ -317,7 +320,7 @@ class AndroidVaultRepository(
             content = savedText,
             revision = savedRevision
         )
-    }
+    } }
 
     /** Creates a note in an existing vault folder. Existing files are never opened for overwrite. */
     override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile = withContext(ioDispatcher) {

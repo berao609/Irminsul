@@ -49,6 +49,24 @@ class AndroidVaultWriteRecoveryJournalTest {
         assertNull(reopened.read(treeUri, documentId))
     }
 
+    @Test
+    fun encryptedOperationReceiptSurvivesRecreationAndCanBeAdvancedToVerified() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val key = "run-1:step-2:call-3"
+        val first = AndroidVaultWriteRecoveryJournal(context)
+        val prepared = VaultMutationReceipt(
+            key, "content://test.provider/tree/vault", "folder/note.md",
+            "a".repeat(64), "b".repeat(64), "PREPARED"
+        )
+        first.writeOperationReceipt(prepared)
+
+        val reopened = AndroidVaultWriteRecoveryJournal(context)
+        assertEquals(prepared, reopened.readOperationReceipt(key))
+        val verified = prepared.copy(state = "VERIFIED")
+        reopened.writeOperationReceipt(verified)
+        assertEquals(verified, AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key))
+    }
+
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
         .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 }
