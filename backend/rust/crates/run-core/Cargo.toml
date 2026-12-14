@@ -1,0 +1,9 @@
+[package]
+name = "irminsul-run-core"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Deterministic execution state machine for the Irminsul backend"
+
+[lib]
+path = "src/lib.rs"
