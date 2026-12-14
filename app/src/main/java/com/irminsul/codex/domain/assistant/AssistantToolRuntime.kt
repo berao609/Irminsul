@@ -298,6 +298,11 @@ class AssistantToolDispatcher(
                     AssistantToolDispatchStatus.EXECUTION_FAILED,
                     outcome.message
                 )
+                AssistantToolExecutionOutcome.DurableExecutionUnsupported -> result(
+                    call,
+                    AssistantToolDispatchStatus.DURABLE_EXECUTION_UNSUPPORTED,
+                    "This tool's execution adapter does not support durable idempotency."
+                )
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
