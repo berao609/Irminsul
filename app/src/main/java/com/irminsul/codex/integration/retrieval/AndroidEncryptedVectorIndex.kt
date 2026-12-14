@@ -231,7 +231,7 @@ class AndroidEncryptedVectorIndex(
     private fun stageAadForFile(file: File): ByteArray {
         // Stage identity is inside the authenticated payload; derive its AAD from the
         // filename hash only for discovery, then verify again with source/model AAD.
-        return (appContext.packageName + "\u0000semantic-vector-index\u0000stage-discovery")
+        return (appContext.packageName + "\u0000semantic-vector-index\u0000stage-discovery\u0000" + file.name)
             .toByteArray(StandardCharsets.UTF_8)
     }
 
