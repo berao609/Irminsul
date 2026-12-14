@@ -34,7 +34,7 @@ class AndroidEncryptedVectorIndex(
     private val appContext = context.applicationContext
     private val root = File(appContext.noBackupFilesDir, "semantic-vector-index").apply { mkdirs() }
 
-    init { require(maxEntries in 1..MAX_ALLOWED_ENTRIES) }
+    init {\n        require(maxEntries in 1..MAX_ALLOWED_ENTRIES)\n        synchronized(LOCK) { cleanupExpiredStages() }\n    }
 
     override suspend fun replaceSourceSnapshot(
         source: RetrievalSource,
