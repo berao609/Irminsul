@@ -1333,13 +1333,13 @@ The preferred architecture remains a Kotlin-led Android application with provide
 
 ### Current selective-adoption delivery sequence
 
-The implementation is delivered in three isolated batches. No batch is merged until all three are complete and the combined acceptance gates pass.
+The implementation is delivered in three isolated PRs. Each PR is merged after its own exact-head checks and code-level acceptance pass; physical-device acceptance remains a separate tracked requirement.
 
 1. **Durable agent execution — PR #125.** Encrypted execution journal, guarded run/step transitions, approval checkpoints, idempotency identity, and conservative uncertain-outcome recovery are implemented. Exact-head Build Debug APK run #3318 and CodeQL run #1883 passed. Database migration, process-kill boundary, concurrent-update, and physical-device acceptance remain open.
 2. **Vault integrity and external-change reconciliation — PR #127.** The source-level batch is implemented and exact-head Build Debug APK and CodeQL checks pass. It adds content-revision snapshots, external-change detection, strict provider-scan failure handling, encrypted write-ahead recovery for interrupted Markdown writes, post-mutation name-collision rollback, and provider-fake coverage for partial writes, restoration failure, permission/query failures, and create-time duplicate races. Representative physical SAF-provider acceptance remains open; the provider fake does not establish behavior across real DocumentsProviders.
-3. **Capability modularity and interoperability.** Not started. Preserve the app-owned registry and ensure any MCP/connector surface cannot bypass native consent, exact-call approval, validation, and authorization.
+3. **Capability modularity and interoperability — PR #128.** Merged to `main` as `202371a88683085ac07b294b476f66ad9746f0f1` after Android build, instrumentation, APK signature, and CodeQL passed. Physical-device MCP server acceptance remains outstanding.
 
-PR #126 (Hybrid Graph RAG retrieval foundations) is a separate ongoing workstream and is not part of this three-batch merge gate.
+PR #126 (Hybrid Graph RAG) remains a separate workstream. Its application wiring and retrieval-quality evaluation are in progress on the isolated branch.
 
 
 ### Vault write failure and filename-race hardening
@@ -1352,3 +1352,46 @@ Instrumentation tests inject a provider that truncates and fails an output strea
 ### Provider-level duplicate-name race verification
 
 The vault instrumentation suite now uses a ContentProvider fake that introduces a case-insensitive sibling with the requested filename after the create preflight check but before post-create verification. The repository must reject the new note, delete only the document it just created, preserve the competing sibling, and never open the new file for content writing. This validates the create-race rollback path against Android's DocumentsContract resolver boundary. Representative physical SAF-provider acceptance remains separate.
+
+
+## Capability modules and MCP trust boundary
+
+Capability modules are optional, independently registered units. A manifest declares a stable capability ID, version, origin, tools, and the permission scopes each tool needs. The registry exposes a tool only when the user has granted every required scope for the exact manifest version. A missing grant, permission gap, or manifest version change disables the capability. Unknown grants do not create registrations.
+
+Capability grants are not action approvals. Every invocation still passes through the shared tool dispatcher for schema validation, current-state checks, global action permission, and exact-call confirmation for consequential, persistent, or destructive actions. Revocation takes effect when the active capability registry is rebuilt; callers must not retain a stale registry across permission changes.
+
+MCP is an interoperability transport, not a trust elevation. MCP-provided names, descriptions, schemas, and results are untrusted input. An MCP adapter must map remote tools into the same local capability contract, require explicit scopes, bound payloads and execution, and use the existing dispatcher. It must not create direct access to repositories, credentials, or arbitrary application state. MCP tools cannot bypass source consent, exact-call approval, audit, or user/account boundaries. No arbitrary executable plugin runtime is introduced by this design.
+
+
+### Runtime grant enforcement
+
+The Assistant service reloads the durable capability grant repository for each turn before exposing built-in capability tools. The initial registry is default-deny. The chat context settings provide an explicit user control for the local workspace capability, covering local read and write scopes. Revocation remains available while a turn is active: the service rechecks the grant after a confirmation decision and the guarded async handler checks it again at the final execution boundary. Storage errors and unknown permission values fail closed. The active tool set is never retained across turns.
+
+The implementation now includes server registration, protected bearer credentials, a bounded Streamable HTTP client, authenticated platform TLS, redirect rejection, resolved-address filtering, request limits/timeouts, connection health controls, and active-session cancellation. Remote tools remain unavailable until explicit versioned capability grants and per-call approval are satisfied.
+
+
+## MCP server registration and transport boundary
+
+MCP servers are optional, user-configured external capabilities. Their endpoint catalogue is separate from capability grants: registering a server does not enable it, grant permissions, or authorize a tool call.
+
+- Server IDs are stable local identifiers. Display names and endpoint metadata are bounded. New registrations are disabled by default.
+- The catalogue stores only endpoint metadata and opaque credential references. Authentication secrets belong in a protected credential store and must never be copied into endpoint URLs, logs, manifests, or model context.
+- Remote endpoints require HTTPS. Plain HTTP is restricted to loopback development endpoints. Embedded credentials, query parameters, fragments, invalid ports, malformed hosts, control characters, and traversal paths are rejected.
+- The transport validates every DNS result against unsafe local/reserved destinations, rejects private numeric IP literals before OkHttp can bypass DNS checks, disables redirects, relies on platform TLS certificate validation, and applies connection/request timeouts and cancellation.
+- A server remains unavailable to assistant tools until transport connection, protocol initialization, bounded tool discovery, explicit capability grants, and per-call confirmation are all satisfied.
+- Connection status is runtime state, not proof that a tool is authorized. Disabling or deleting a server must invalidate its discovered tool registrations and close its active transport session.
+- MCP descriptions and returned content are untrusted data. They cannot set permission scopes, lower tool risk, or override application instructions. Remote tools always require network and external-side-effect grants plus exact-call confirmation.
+
+The implementation provides the endpoint catalogue, encrypted credential storage, lifecycle UI, and bounded Streamable HTTP protocol client. Remote execution remains opt-in and is gated by capability grants, dispatcher validation, exact-call confirmation, and current-state authorization.
+
+
+### MCP credentials and connection lifecycle
+
+MCP bearer tokens are entered in the Assistant capability settings and stored only as AES-GCM ciphertext in app-private preferences under an Android Keystore key. The server catalogue stores an opaque credential reference, never the token. Credentials can be replaced or cleared; removing a server also clears its stored credential. The UI exposes connection status, a test/reconnect action, and disconnect.
+
+The transport tracks active OkHttp calls by server and uses a per-server lifecycle epoch to close the disconnect/request-registration race. Revocation and removal cancel active requests. Reconnection first tears down the old session. Instrumentation coverage verifies encrypted credential persistence and AAD isolation; transport tests cover active-call cancellation, bounded timeout, malformed JSON-RPC results, and redirect rejection. MCP remains opt-in and requires explicit versioned grants.
+
+
+### MCP revocation during an active assistant turn
+
+Disabling or removing an MCP capability now cancels the active assistant request and any pending tool confirmation before disconnecting its transport, revoking its durable grant, and disabling/removing the server configuration. Replacing or clearing a server credential also cancels the active turn and disconnects the existing session before the credential mutation, preventing a live turn from continuing with a stale authenticated session. This intentionally cancels the whole turn: after one capability is revoked, the provider must not continue using other tool registrations retained by that in-flight turn. The view-model regression test verifies turn cancellation, transport disconnect, durable grant revocation, and disabled server state before the revocation operation completes. Transport-level tests separately verify cancellation of the active HTTP call.

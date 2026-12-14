@@ -1036,3 +1036,24 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 
 - Vault reconciliation: post-create/post-rename duplicate-name checks and rollback verification added. Instrumentation tests cover partial provider writes, exact restoration, failed restoration, retained recovery records, and fail-closed reads. Physical SAF-provider acceptance remains pending.
+
+
+## Milestone 42 — Capability modules and secure MCP integration
+
+**Status:** Implemented and CI-verified on PR #128 head `214e8f8f28fcdd4874f404485933d712fe19cdb4`. Merge remains gated on final review of the exact PR head. Physical-device acceptance remains outstanding.
+
+**Delivered scope:**
+- Introduce versioned capability manifests with explicit origin and per-tool permission scopes. A capability is available only when the user has granted the exact manifest version and every required scope; unknown or malformed grants fail closed.
+- Filter the Assistant tool registry through durable capability grants while retaining dispatcher argument validation, current-state checks, provider authorization, and exact-call approval.
+- Add a bounded MCP adapter that accepts a deliberately limited JSON Schema subset, namespaces remote tool IDs, rejects duplicate or unsupported declarations, bounds tool metadata and payloads, and labels remote results as untrusted reference data.
+- Add an Android Streamable HTTP transport with platform TLS validation, redirect rejection, private-address DNS rejection, bounded response reads, per-server sessions, bearer credentials resolved only by opaque local reference, and bounded connection/read/write/call timeouts.
+- Store bearer credentials as AES-GCM ciphertext protected by a non-exportable Android Keystore key. Bind ciphertext to the app package and credential reference; never store token material in the server catalogue.
+- Add Assistant context settings to register endpoints in a disabled state, grant/revoke network and external-action scopes, configure/replace/remove protected credentials, test/reconnect, disconnect, and remove servers.
+- Revoke and invalidate active MCP sessions and in-flight turns when a capability is disabled, a credential changes, or a server is removed. Remote calls remain consequential and require exact-call confirmation.
+- Add domain, transport, ViewModel, persistence, and Android instrumentation coverage for grant defaults/version drift, malformed grants, schema validation, duplicate IDs, session negotiation/reuse, bearer forwarding, redirect rejection, bounded failures, timeout/cancellation, malformed results, credential encryption/AAD binding, and active-turn revocation.
+
+**Verification:** Build Debug APK workflow #3476 and CodeQL Advanced analyses (Java/Kotlin and Actions) passed on the exact PR head. The build workflow includes lint, unit tests, Android instrumentation, APK packaging, and signature verification. No physical-device or live external MCP-server acceptance is claimed.
+
+**Decisions:** Keep capability grants separate from per-call confirmation; use app-private SharedPreferences only for non-secret server/grant metadata and Android Keystore AES-GCM for bearer secrets; use a bounded Streamable HTTP adapter rather than adding a general plugin runtime or new database. This keeps the initial integration narrow and replaceable.
+
+**Remaining acceptance:** Physical-device configuration and connection against a user-selected MCP server, including revocation while a live Assistant turn is waiting for a remote result. These checks do not block the automated source-level batch but must remain visibly unverified until performed.
