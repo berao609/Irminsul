@@ -214,11 +214,9 @@ class DocumentSemanticIndexSource(
     override val source = RetrievalSource.DOCUMENTS
 
     override suspend fun snapshot(): List<SemanticIndexDocument> {
-        val documents = repository.recent(DocumentRepository.MAX_PAGE_SIZE)
-        check(documents.size < DocumentRepository.MAX_PAGE_SIZE) {
-            "Document scan reached its page limit; prior index must be retained."
-        }
-        check(documents.sumOf { it.passages.size } < MAX_SOURCE_RECORDS) {
+        val documents = repository.allForSemanticIndex(DocumentRepository.MAX_SEMANTIC_INDEX_PAGE_SIZE)
+        val passageCount = documents.sumOf { it.passages.size }
+        check(passageCount < MAX_SOURCE_RECORDS) {
             "Document semantic scan reached its record limit; prior index must be retained."
         }
         return documents.flatMap { document ->
@@ -240,7 +238,7 @@ class DocumentSemanticIndexSource(
                     provenance = document.mediaType
                 )
             }
-        }.take(MAX_SOURCE_RECORDS)
+        }
     }
 
     override suspend fun currentRevision(sourceRecordId: String): String? =
@@ -256,32 +254,31 @@ class ConversationSemanticIndexSource(
     override val source = RetrievalSource.CONVERSATIONS
 
     override suspend fun snapshot(): List<SemanticIndexDocument> {
-        val messages = repository.recentMessages(AssistantConversationRepository.MAX_REFERENCE_LOOKUP_MESSAGES)
-        check(messages.size < AssistantConversationRepository.MAX_REFERENCE_LOOKUP_MESSAGES) {
-            "Conversation scan reached its page limit; prior index must be retained."
-        }
+        val messages = repository.allMessagesForSemanticIndex(
+            AssistantConversationRepository.MAX_SEMANTIC_INDEX_PAGE_SIZE
+        )
         check(messages.size < MAX_SOURCE_RECORDS) {
             "Conversation semantic scan reached its record limit; prior index must be retained."
         }
         return messages.map { item ->
-                val message = item.message
-                semanticDocument(
-                    id = "conversation:${item.conversationId}:${message.id}",
-                    sourceRecordId = message.id,
-                    source = source,
-                    title = item.conversationTitle,
-                    text = message.text.take(SemanticIndexDocument.MAX_DOCUMENT_TEXT_LENGTH),
-                    revision = conversationRevision(item.conversationId, item.conversationTitle, message),
-                    capturedAt = message.createdAtEpochMillis,
-                    updatedAt = message.createdAtEpochMillis,
-                    state = when (message.role) {
-                        StoredAssistantMessageRole.USER -> RetrievalEvidenceState.USER_CONFIRMED
-                        StoredAssistantMessageRole.ASSISTANT -> RetrievalEvidenceState.UNKNOWN
-                        StoredAssistantMessageRole.TOOL_ACTIVITY -> RetrievalEvidenceState.UNKNOWN
-                    },
-                    provenance = "CONVERSATION_${message.role.name}"
-                )
-            }.take(MAX_SOURCE_RECORDS)
+            val message = item.message
+            semanticDocument(
+                id = "conversation:${item.conversationId}:${message.id}",
+                sourceRecordId = message.id,
+                source = source,
+                title = item.conversationTitle,
+                text = message.text.take(SemanticIndexDocument.MAX_DOCUMENT_TEXT_LENGTH),
+                revision = conversationRevision(item.conversationId, item.conversationTitle, message),
+                capturedAt = message.createdAtEpochMillis,
+                updatedAt = message.createdAtEpochMillis,
+                state = when (message.role) {
+                    StoredAssistantMessageRole.USER -> RetrievalEvidenceState.USER_CONFIRMED
+                    StoredAssistantMessageRole.ASSISTANT -> RetrievalEvidenceState.UNKNOWN
+                    StoredAssistantMessageRole.TOOL_ACTIVITY -> RetrievalEvidenceState.UNKNOWN
+                },
+                provenance = "CONVERSATION_${message.role.name}"
+            )
+        }
     }
 
     override suspend fun currentRevision(sourceRecordId: String): String? =

@@ -46,6 +46,24 @@ class RoomDocumentRepositoryTest {
     }
 
     @Test
+    fun semanticIndexSnapshotPagesEveryImportedDocument() = runBlocking {
+        val expected = (0 until 235).map { index ->
+            sampleDocument(
+                id = "paged-document-$index",
+                title = "paged-$index.txt",
+                content = "Document body $index",
+                importedAt = index.toLong() + 1L
+            )
+        }
+        expected.forEach { repository.save(it) }
+
+        val actual = repository.allForSemanticIndex(pageSize = 37)
+
+        assertEquals(expected.map { it.id }.toSet(), actual.map { it.id }.toSet())
+        assertEquals(235, actual.size)
+    }
+
+    @Test
     fun searchReturnsRelevantPassagesWithBoundedResults() = runBlocking {
         repository.save(sampleDocument())
         repository.save(
