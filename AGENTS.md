@@ -303,7 +303,23 @@ Preserve license and attribution notices. Check source permissions, licenses, te
 - Do not rewrite history, force-push, publish, release, or change repository settings unless explicitly authorized.
 - Do not claim a change is committed, merged, built, tested, released, or installed unless that state is verified.
 
-## 16. Completion checklist
+## 16. Pull request implementation checklists
+
+Every substantial or multi-session implementation PR must contain a durable, explicit implementation checklist in its description. The checklist is the working roadmap and source of truth for implementation continuity and scope control—not merely a merge gate.
+
+- Before opening the PR, translate the agreed goals, constraints, dependencies, and acceptance targets into specific, verifiable checklist items. Include relevant implementation, integration, documentation, testing, security, migration, and operational targets.
+- Keep the checklist in the PR description so it is easy to retrieve across sessions. For a long-running unified effort, use one canonical PR checklist rather than scattering the plan across comments, issues, or multiple documents. Add a concise PR comment only when clarification is needed; keep the description checklist authoritative.
+- Before every implementation batch and after every handoff or session restart, reread the complete checklist and reconcile it against the current branch, commits, diffs, CI, and verification evidence. Do not rely on model recollection or an earlier summary as the source of truth.
+- Select work from unchecked items. Preserve the original intent and constraints. Do not silently omit, narrow, replace, reorder in a way that loses dependencies, or reinterpret agreed targets.
+- When an item is complete, update its checkbox and record concise evidence: relevant commit or diff, tests and exact verification result, and any limitation. Keep incomplete or unverified items unchecked.
+- Add newly discovered prerequisites, risks, or necessary scope changes to the checklist with a reason. Do not silently change the plan. Seek the project owner's decision when the change materially alters agreed scope.
+- Keep the PR open while agreed implementation targets remain incomplete. A green CI run, a completed batch, or a mergeable status does not by itself mean the implementation goal is complete. Do not close or merge early.
+- Separate implementation completion from merge acceptance. The PR checklist tracks the work; required CI, code review, security/privacy review, emulator and physical-device acceptance, and explicit owner authorization remain separate gates when applicable.
+- At completion, account for every checklist item as completed with evidence or explicitly removed through the project owner's scope decision. Summarize residual limitations and acceptance evidence before requesting merge.
+
+For small, self-contained PRs that do not need a multi-session roadmap, use a proportionate checklist of the relevant acceptance criteria rather than creating unnecessary process overhead.
+
+## 17. Completion checklist
 
 - [ ] Correct repository, branch, and scope verified.
 - [ ] Root cause and affected dependencies understood.
