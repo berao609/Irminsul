@@ -40,10 +40,27 @@ class AndroidEmbeddingSettingsStore(
         require(normalizedModel.matches(Regex("[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}"))) {
             "Enter a valid embedding model ID."
         }
+        val existingEndpoint = preferences.getString(KEY_ENDPOINT, DEFAULT_ENDPOINT).orEmpty()
+        val existingModel = preferences.getString(KEY_MODEL, DEFAULT_MODEL).orEmpty()
+        val existingKey = credentials.getApiKey(CREDENTIAL_ID)
         if (apiKey.isNotBlank()) {
             require(apiKey.length <= 8_192 && apiKey.none(Char::isISOControl)) {
                 "The embedding API key is invalid."
             }
+        }
+        val embeddingIdentityChanged =
+            existingEndpoint != normalizedEndpoint ||
+                existingModel != normalizedModel ||
+                (apiKey.isNotBlank() && apiKey != existingKey)
+        if (embeddingIdentityChanged) {
+            // Stop new requests before deleting vectors associated with the old
+            // provider/model/credential. If purge fails, consent remains revoked.
+            check(preferences.edit().putBoolean(KEY_CONSENT, false).commit()) {
+                "Semantic embedding consent could not be suspended while settings changed."
+            }
+            clearDerivedIndex()
+        }
+        if (apiKey.isNotBlank() && apiKey != existingKey) {
             credentials.saveApiKey(CREDENTIAL_ID, apiKey)
         }
         val hasKey = !credentials.getApiKey(CREDENTIAL_ID).isNullOrBlank()
@@ -55,7 +72,7 @@ class AndroidEmbeddingSettingsStore(
             .putString(KEY_MODEL, normalizedModel)
             .putBoolean(KEY_CONSENT, consented)
             .commit()) { "Embedding settings could not be saved." }
-        if (!consented) clearDerivedIndex()
+        if (!consented && !embeddingIdentityChanged) clearDerivedIndex()
         EmbeddingSettingsSnapshot(normalizedEndpoint, normalizedModel, consented, hasKey)
     }
 
