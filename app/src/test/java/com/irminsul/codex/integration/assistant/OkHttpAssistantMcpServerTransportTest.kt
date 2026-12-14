@@ -185,6 +185,35 @@ class OkHttpAssistantMcpServerTransportTest {
     }
 
 
+    @Test
+    fun rejectsPrivateAddressResolutionForHttpsEndpointsBeforeSendingRequests() {
+        val server = MockWebServer()
+        server.start()
+        try {
+            val transport = OkHttpAssistantMcpServerTransport()
+            val endpoint = "https://127.0.0.1:${server.port}/mcp"
+            val configuration = AssistantMcpServerConfiguration.create(
+                serverId = "private-dns",
+                displayName = "Private DNS test",
+                endpoint = endpoint,
+                enabled = true
+            )
+
+            val result = kotlinx.coroutines.runBlocking { transport.connect(configuration) }
+
+            assertTrue(
+                "HTTPS MCP endpoints must reject loopback/private DNS results.",
+                result is AssistantMcpConnectionResult.Failed
+            )
+            assertTrue(
+                "A rejected private destination must not receive an HTTP request.",
+                server.takeRequest(100, TimeUnit.MILLISECONDS) == null
+            )
+        } finally {
+            server.shutdown()
+        }
+    }
+
     private fun assertMcpConnected(result: AssistantMcpConnectionResult) {
         assertTrue("MCP test server should connect before cancellation is tested.",
             result is AssistantMcpConnectionResult.Connected)
