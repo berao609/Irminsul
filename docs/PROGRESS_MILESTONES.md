@@ -1027,7 +1027,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - Add Android instrumentation tests for encrypted cache revision round-trips, encrypted recovery-journal persistence across repository recreation, null/denied/incomplete provider listings, and an external edit between optimistic revision reads.
 
 **Remaining acceptance work:**
-- Provider-fake instrumentation now covers partial writes, successful byte-exact restoration, failed restoration with retained encrypted journal, interrupted-write recovery after repository recreation, provider query/permission failures, and a concurrent create-time duplicate-name race.
+- Provider-fake instrumentation now covers partial writes, successful byte-exact restoration, failed restoration with retained encrypted journal, interrupted-write recovery after repository recreation, provider query/permission failures, and a concurrent create-time and rename-time duplicate-name races, including verified rename rollback.
 - Keep cache invalidation and recovery behavior on representative SAF providers as a physical-device acceptance requirement.
 - Run exact-head Android lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL.
 - Confirm original Markdown bytes remain unchanged for every failed or conflicted operation.
@@ -1035,7 +1035,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Safety:** The selected vault remains canonical. The index cache is encrypted and disposable. The encrypted write-recovery journal is retained until the provider content is verified; disconnecting a vault does not discard an unresolved journal. Irminsul does not rewrite Markdown syntax, frontmatter, line endings, or source content during indexing.
 
 
-- Vault reconciliation: post-create/post-rename duplicate-name checks and rollback verification added. Instrumentation tests cover partial provider writes, exact restoration, failed restoration, retained recovery records, and fail-closed reads. Physical SAF-provider acceptance remains pending.
+- Vault reconciliation: post-create/post-rename duplicate-name checks and rollback verification added. Provider fakes cover concurrent create and rename collisions, verified rename rollback, partial provider writes, exact restoration, failed restoration, retained recovery records, and fail-closed reads. Physical SAF-provider acceptance remains pending.
 
 
 ## Milestone 42 — Capability modules and secure MCP integration
