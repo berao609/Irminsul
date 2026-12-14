@@ -90,7 +90,10 @@ class MainActivity : ComponentActivity() {
                                 retrievalService = container.retrievalService,
                                 projectRepository = container.projectRepository,
                                 vaultRepository = container.vaultRepository,
-                                enableSharedCapabilityTools = true
+                                enableSharedCapabilityTools = true,
+                                capabilityGrantRepository = container.assistantCapabilityGrantRepository,
+                                mcpServerRepository = container.assistantMcpServerRepository,
+                                mcpServerTransport = container.assistantMcpServerTransport
                             )
                         }
                     }
@@ -123,7 +126,11 @@ class MainActivity : ComponentActivity() {
                                 this@MainActivity,
                                 AssistantChatViewModel.Factory(
                                     conversationService.value,
-                                    container.assistantConversationRepository
+                                    container.assistantConversationRepository,
+                                    container.assistantCapabilityGrantRepository,
+                                    container.assistantMcpServerRepository,
+                                    container.assistantMcpCredentialStore,
+                                    container.assistantMcpServerTransport
                                 )
                             )[AssistantChatViewModel::class.java]
                         },
