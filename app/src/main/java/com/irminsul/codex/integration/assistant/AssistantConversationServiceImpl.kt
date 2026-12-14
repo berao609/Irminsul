@@ -634,35 +634,33 @@ class AssistantConversationServiceImpl(
                 delegate.validateCurrentStateAsync(arguments)
 
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
-                val stillGranted = try {
-                    capabilityGrantRepository?.loadAll()?.any {
-                        it.capabilityId == capabilityId &&
-                            it.manifestVersion == manifestVersion &&
-                            it.permissions.containsAll(requiredPermissions)
-                    } == true
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    false
+                val grants = capabilityGrantRepository
+                    ?: return AssistantToolExecutionOutcome.Failure("Capability grants are unavailable; execution was denied.")
+                return when (val admission = grants.withActiveGrant(
+                    capabilityId, manifestVersion, requiredPermissions
+                ) { delegate.executeAsync(arguments) }) {
+                    is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted -> admission.value
+                    com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied ->
+                        AssistantToolExecutionOutcome.Failure(
+                            "The MCP capability permission is no longer active. Re-enable it before retrying."
+                        )
                 }
-                if (!stillGranted) {
-                    return AssistantToolExecutionOutcome.Failure(
-                        "The MCP capability permission is no longer active. Re-enable it before retrying."
-                    )
-                }
-                return delegate.executeAsync(arguments)
             }
 
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome {
-                val stillGranted = try {
-                    capabilityGrantRepository?.loadAll()?.any {
-                        it.capabilityId == capabilityId && it.manifestVersion == manifestVersion &&
-                            it.permissions.containsAll(requiredPermissions)
-                    } == true
-                } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
-                if (!stillGranted) return AssistantToolExecutionOutcome.Failure("The MCP capability permission is no longer active. Re-enable it before retrying.")
-                val durable = delegate as? AssistantDurableAsyncToolHandler ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
-                return durable.executeAsync(arguments, identity)
+                val grants = capabilityGrantRepository
+                    ?: return AssistantToolExecutionOutcome.Failure("Capability grants are unavailable; execution was denied.")
+                val durable = delegate as? AssistantDurableAsyncToolHandler
+                    ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
+                return when (val admission = grants.withActiveGrant(
+                    capabilityId, manifestVersion, requiredPermissions
+                ) { durable.executeAsync(arguments, identity) }) {
+                    is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted -> admission.value
+                    com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied ->
+                        AssistantToolExecutionOutcome.Failure(
+                            "The MCP capability permission is no longer active. Re-enable it before retrying."
+                        )
+                }
             }
         })
     }
@@ -685,35 +683,33 @@ class AssistantConversationServiceImpl(
                     delegate.validateCurrentStateAsync(arguments)
 
                 override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
-                    val stillGranted = try {
-                        capabilityGrantRepository?.loadAll()?.any { grant ->
-                            grant.capabilityId == CORE_CAPABILITY_ID &&
-                                grant.manifestVersion == CORE_CAPABILITY_VERSION &&
-                                grant.permissions.containsAll(requiredPermissions)
-                        } == true
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        false
+                    val grants = capabilityGrantRepository
+                        ?: return AssistantToolExecutionOutcome.Failure("Capability grants are unavailable; execution was denied.")
+                    return when (val admission = grants.withActiveGrant(
+                        CORE_CAPABILITY_ID, CORE_CAPABILITY_VERSION, requiredPermissions
+                    ) { delegate.executeAsync(arguments) }) {
+                        is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted -> admission.value
+                        com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied ->
+                            AssistantToolExecutionOutcome.Failure(
+                                "The capability permission is no longer active. Re-enable it in turn context settings before retrying."
+                            )
                     }
-                    if (!stillGranted) {
-                        return AssistantToolExecutionOutcome.Failure(
-                            "The capability permission is no longer active. Re-enable it in turn context settings before retrying."
-                        )
-                    }
-                    return delegate.executeAsync(arguments)
                 }
 
                 override suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome {
-                    val stillGranted = try {
-                        capabilityGrantRepository?.loadAll()?.any { grant ->
-                            grant.capabilityId == CORE_CAPABILITY_ID && grant.manifestVersion == CORE_CAPABILITY_VERSION &&
-                                grant.permissions.containsAll(requiredPermissions)
-                        } == true
-                    } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
-                    if (!stillGranted) return AssistantToolExecutionOutcome.Failure("The capability permission is no longer active. Re-enable it in turn context settings before retrying.")
-                    val durable = delegate as? AssistantDurableAsyncToolHandler ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
-                    return durable.executeAsync(arguments, identity)
+                    val grants = capabilityGrantRepository
+                        ?: return AssistantToolExecutionOutcome.Failure("Capability grants are unavailable; execution was denied.")
+                    val durable = delegate as? AssistantDurableAsyncToolHandler
+                        ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
+                    return when (val admission = grants.withActiveGrant(
+                        CORE_CAPABILITY_ID, CORE_CAPABILITY_VERSION, requiredPermissions
+                    ) { durable.executeAsync(arguments, identity) }) {
+                        is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted -> admission.value
+                        com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied ->
+                            AssistantToolExecutionOutcome.Failure(
+                                "The capability permission is no longer active. Re-enable it in turn context settings before retrying."
+                            )
+                    }
                 }
             }
         )

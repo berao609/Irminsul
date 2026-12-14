@@ -106,14 +106,9 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
             require(record.expectedRevision.matches(Regex("[0-9a-f]{64}")))
             require(record.replacementRevision.matches(Regex("[0-9a-f]{64}")))
             require(record.state == "PREPARED" || record.state == "VERIFIED")
-            require(record.operationType in setOf("UPDATE", "CREATE", "RENAME", "DELETE"))
             val payload = JSONObject().put("version", VERSION).put("treeUri", record.treeUri)
                 .put("documentId", record.documentId).put("expectedRevision", record.expectedRevision)
                 .put("replacementRevision", record.replacementRevision).put("state", record.state)
-                .put("operationType", record.operationType)
-                .put("parentDocumentId", record.parentDocumentId)
-                .put("originalName", record.originalName)
-                .put("requestedName", record.requestedName)
                 .toString().toByteArray(StandardCharsets.UTF_8)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
@@ -141,19 +136,12 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
                 cipher.updateAAD(operationAad(idempotencyKey))
                 val json = JSONObject(String(cipher.doFinal(stored.copyOfRange(IV_BYTES, stored.size)), StandardCharsets.UTF_8))
                 check(json.getInt("version") == VERSION)
-                VaultMutationReceipt(
-                    idempotencyKey, json.getString("treeUri"), json.getString("documentId"),
-                    json.getString("expectedRevision"), json.getString("replacementRevision"), json.getString("state"),
-                    json.optString("operationType", "UPDATE"),
-                    json.optString("parentDocumentId", ""),
-                    json.optString("originalName", ""),
-                    json.optString("requestedName", "")
-                )
+                VaultMutationReceipt(idempotencyKey, json.getString("treeUri"), json.getString("documentId"),
+                    json.getString("expectedRevision"), json.getString("replacementRevision"), json.getString("state"))
                     .also {
                         check(it.expectedRevision.matches(Regex("[0-9a-f]{64}")))
                         check(it.replacementRevision.matches(Regex("[0-9a-f]{64}")))
                         check(it.state == "PREPARED" || it.state == "VERIFIED")
-                        check(it.operationType in setOf("UPDATE", "CREATE", "RENAME", "DELETE"))
                     }
             }
         }
@@ -231,9 +219,5 @@ internal data class VaultMutationReceipt(
     val documentId: String,
     val expectedRevision: String,
     val replacementRevision: String,
-    val state: String,
-    val operationType: String = "UPDATE",
-    val parentDocumentId: String = "",
-    val originalName: String = "",
-    val requestedName: String = ""
+    val state: String
 )

@@ -59,8 +59,6 @@ class IrminsulCapabilityToolRegistry(
             add(vaultNoteRead(it))
             add(vaultNoteCreate(it))
             add(vaultNoteUpdate(it))
-            add(vaultNoteRename(it))
-            add(vaultNoteDelete(it))
         }
     }
 
@@ -412,104 +410,25 @@ class IrminsulCapabilityToolRegistry(
             stringParameter("content", required = false, maxLength = MAX_CONTENT_CHARS),
             stringParameter("parent_relative_path", required = false, maxLength = 500)
         ),
-        handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
+        handler = object : BaseHandler() {
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Create Markdown note '${string(arguments, "name")}'" +
                     (optionalString(arguments, "parent_relative_path")?.takeIf(String::isNotBlank)?.let { " in $it" } ?: "") +
                     ". Full content to write:\n${optionalString(arguments, "content").orEmpty()}"
 
-            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome =
-                AssistantToolExecutionOutcome.DurableExecutionUnsupported
-
-            override suspend fun executeAsync(
-                arguments: StructuredData.ObjectValue,
-                identity: AssistantToolExecutionIdentity
-            ): AssistantToolExecutionOutcome {
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
                 val vault = repository.currentVault()
                     ?: return AssistantToolExecutionOutcome.Failure("No vault is selected.")
                 if (!vault.isAvailable || !vault.isWritable) {
                     return AssistantToolExecutionOutcome.Failure("The selected vault is unavailable or read-only.")
                 }
-                val file = repository.createMarkdownIdempotently(
+                val file = repository.createMarkdown(
                     name = string(arguments, "name").trim(),
                     content = optionalString(arguments, "content").orEmpty(),
-                    parentRelativePath = optionalString(arguments, "parent_relative_path").orEmpty().trim(),
-                    idempotencyKey = identity.idempotencyKey
-                ) ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
+                    parentRelativePath = optionalString(arguments, "parent_relative_path").orEmpty().trim()
+                )
                 return success("Created the Markdown note in the selected vault.",
                     "document_id" to text(file.documentId), "relative_path" to text(file.relativePath))
-            }
-        }
-    )
-
-    private fun vaultNoteRename(repository: VaultRepository) = registration(
-        id = "vault.note.rename",
-        description = "Rename a Markdown note in the selected vault using its last-seen content revision.",
-        parameters = listOf(
-            stringParameter("relative_path", maxLength = 500),
-            stringParameter("expected_revision", maxLength = 64),
-            stringParameter("new_name", maxLength = 100)
-        ),
-        handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
-            override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
-                "Rename '${string(arguments, "relative_path")}' to '${string(arguments, "new_name")}'."
-
-            override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
-                AssistantToolExecutionOutcome.DurableExecutionUnsupported
-
-            override suspend fun executeAsync(
-                arguments: StructuredData.ObjectValue,
-                identity: AssistantToolExecutionIdentity
-            ): AssistantToolExecutionOutcome {
-                val vault = repository.currentVault()
-                    ?: return AssistantToolExecutionOutcome.Failure("No vault is selected.")
-                if (!vault.isAvailable || !vault.isWritable) {
-                    return AssistantToolExecutionOutcome.Failure("The selected vault is unavailable or read-only.")
-                }
-                val path = string(arguments, "relative_path")
-                val file = repository.listMarkdownFiles().firstOrNull { it.relativePath == path }
-                    ?: return AssistantToolExecutionOutcome.Failure("The requested note no longer exists.")
-                val renamed = repository.renameMarkdownIdempotently(
-                    file, string(arguments, "expected_revision"), string(arguments, "new_name"),
-                    identity.idempotencyKey
-                ) ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
-                return success("Renamed or reconciled the same Markdown note operation.",
-                    "document_id" to text(renamed.documentId), "relative_path" to text(renamed.relativePath))
-            }
-        }
-    )
-
-    private fun vaultNoteDelete(repository: VaultRepository) = registration(
-        id = "vault.note.delete",
-        description = "Delete a Markdown note from the selected vault after verifying its last-seen content revision.",
-        parameters = listOf(
-            stringParameter("relative_path", maxLength = 500),
-            stringParameter("expected_revision", maxLength = 64)
-        ),
-        handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
-            override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
-                "Delete '${string(arguments, "relative_path")}' from the selected vault. This cannot be undone by Irminsul."
-
-            override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
-                AssistantToolExecutionOutcome.DurableExecutionUnsupported
-
-            override suspend fun executeAsync(
-                arguments: StructuredData.ObjectValue,
-                identity: AssistantToolExecutionIdentity
-            ): AssistantToolExecutionOutcome {
-                val vault = repository.currentVault()
-                    ?: return AssistantToolExecutionOutcome.Failure("No vault is selected.")
-                if (!vault.isAvailable || !vault.isWritable) {
-                    return AssistantToolExecutionOutcome.Failure("The selected vault is unavailable or read-only.")
-                }
-                val path = string(arguments, "relative_path")
-                val file = repository.listMarkdownFiles().firstOrNull { it.relativePath == path }
-                    ?: return AssistantToolExecutionOutcome.Failure("The requested note no longer exists.")
-                val deleted = repository.deleteMarkdownIdempotently(
-                    file, string(arguments, "expected_revision"), identity.idempotencyKey
-                ) ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
-                return if (deleted) success("Deleted the Markdown note.", "relative_path" to text(path))
-                else AssistantToolExecutionOutcome.Failure("The provider did not verify the delete operation.")
             }
         }
     )
