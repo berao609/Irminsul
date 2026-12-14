@@ -22,9 +22,10 @@ class AndroidEncryptedVectorIndexTest {
             index.replaceSourceSnapshot(RetrievalSource.MEMORY, modelId, listOf(record))
         }
         val files = context.noBackupFilesDir.resolve("semantic-vector-index").listFiles().orEmpty()
-        assertEquals(1, files.size)
-        val bytes = files.single().readBytes()
-        assertFalse(String(bytes, Charsets.UTF_8).contains("private excerpt"))
+        assertEquals(2, files.size) // One encrypted chunk and one encrypted active-generation manifest.
+        files.forEach { file ->
+            assertFalse(String(file.readBytes(), Charsets.UTF_8).contains("private excerpt"))
+        }
         val reopened = AndroidEncryptedVectorIndex(context)
         val result = kotlinx.coroutines.runBlocking {
             reopened.search(VectorSearchRequest(
@@ -60,12 +61,12 @@ class AndroidEncryptedVectorIndexTest {
             index.replaceSourceSnapshot(RetrievalSource.DOCUMENTS, modelId,
                 listOf(VectorIndexRecord(evidence().copy(id="doc-1", source=RetrievalSource.DOCUMENTS), "rev", EmbeddingVector(modelId, listOf(1f, 0f)))))
             index.removeSource(RetrievalSource.MEMORY, modelId)
-            assertEquals(1, ApplicationProvider.getApplicationContext<Context>()
-                .noBackupFilesDir.resolve("semantic-vector-index").listFiles().orEmpty().size)
+            assertTrue(index.readSourceSnapshot(RetrievalSource.MEMORY, modelId).isEmpty())
+            assertEquals(1, index.readSourceSnapshot(RetrievalSource.DOCUMENTS, modelId).size)
         }
     }
 
-    @Test fun multiRecordSnapshotStreamsAndReopensWithoutChangingItsAuthenticatedFormat() {
+    @Test fun multiRecordSnapshotChunksAndReopensWithoutChangingItsAuthenticatedFormat() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         clearIndex(context)
         val modelId = "stream-model-${System.nanoTime()}"
