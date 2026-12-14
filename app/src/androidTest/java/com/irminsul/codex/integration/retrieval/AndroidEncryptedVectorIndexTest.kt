@@ -87,6 +87,58 @@ class AndroidEncryptedVectorIndexTest {
         }
     }
 
+
+    @Test fun stagedGenerationRemainsInvisibleUntilCommitAndAbortPreservesActiveSnapshot() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        clearIndex(context)
+        val index = AndroidEncryptedVectorIndex(context, maxEntries = 256)
+        val modelId = "staged-model-${System.nanoTime()}"
+        val original = VectorIndexRecord(evidence(), "revision-1", EmbeddingVector(modelId, listOf(1f, 0f)))
+        val replacementEvidence = evidence().copy(id = "memory-replacement", sourceRecordId = "record-replacement")
+        val replacement = VectorIndexRecord(replacementEvidence, "revision-2", EmbeddingVector(modelId, listOf(0f, 1f)))
+        kotlinx.coroutines.runBlocking {
+            index.replaceSourceSnapshot(RetrievalSource.MEMORY, modelId, listOf(original))
+            val aborted = index.beginSourceSnapshot(RetrievalSource.MEMORY, modelId)
+            index.appendSourceSnapshot(aborted, listOf(replacement))
+            assertEquals(listOf(original), index.readSourceSnapshot(RetrievalSource.MEMORY, modelId))
+            index.abortSourceSnapshot(aborted)
+            assertEquals(listOf(original), index.readSourceSnapshot(RetrievalSource.MEMORY, modelId))
+
+            val committed = index.beginSourceSnapshot(RetrievalSource.MEMORY, modelId)
+            index.appendSourceSnapshot(committed, listOf(replacement))
+            assertEquals(listOf(original), index.readSourceSnapshot(RetrievalSource.MEMORY, modelId))
+            index.commitSourceSnapshot(committed)
+            assertEquals(listOf(replacement), index.readSourceSnapshot(RetrievalSource.MEMORY, modelId))
+        }
+    }
+
+    @Test fun stagedChunksRejectCrossSourceAndCrossModelRecords() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        clearIndex(context)
+        val index = AndroidEncryptedVectorIndex(context)
+        val modelId = "scope-model-${System.nanoTime()}"
+        kotlinx.coroutines.runBlocking {
+            val staging = index.beginSourceSnapshot(RetrievalSource.MEMORY, modelId)
+            val wrongSource = VectorIndexRecord(
+                evidence().copy(source = RetrievalSource.DOCUMENTS),
+                "revision",
+                EmbeddingVector(modelId, listOf(1f, 0f))
+            )
+            assertThrows(IllegalArgumentException::class.java) {
+                kotlinx.coroutines.runBlocking { index.appendSourceSnapshot(staging, listOf(wrongSource)) }
+            }
+            val wrongModel = VectorIndexRecord(
+                evidence(),
+                "revision",
+                EmbeddingVector("different-model", listOf(1f, 0f))
+            )
+            assertThrows(IllegalArgumentException::class.java) {
+                kotlinx.coroutines.runBlocking { index.appendSourceSnapshot(staging, listOf(wrongModel)) }
+            }
+            index.abortSourceSnapshot(staging)
+        }
+    }
+
     private fun clearIndex(context: Context) {
         context.noBackupFilesDir.resolve("semantic-vector-index").listFiles().orEmpty().forEach { it.delete() }
     }

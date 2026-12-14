@@ -334,7 +334,7 @@ class AndroidEncryptedVectorIndex(
 
     override suspend fun removeSource(source: RetrievalSource, modelId: String) =
         withContext(Dispatchers.IO) {
-            synchronized(LOCK) { AtomicFile(snapshotFile(source, modelId)).delete(); AtomicFile(activeManifestFile(source, modelId)).delete(); AtomicFile(stageManifestFile(source, modelId)).delete(); root.listFiles()?.filter { it.name.startsWith(sha256("${source.name}\\u0000$modelId") + ".") && it.name.endsWith(CHUNK_EXTENSION) }?.forEach { AtomicFile(it).delete() } }
+            synchronized(LOCK) { AtomicFile(snapshotFile(source, modelId)).delete(); AtomicFile(activeManifestFile(source, modelId)).delete(); AtomicFile(stageManifestFile(source, modelId)).delete(); root.listFiles()?.filter { it.name.startsWith(sha256("${source.name}\u0000$modelId") + ".") && it.name.endsWith(CHUNK_EXTENSION) }?.forEach { AtomicFile(it).delete() } }
         }
 
     private fun readSnapshot(file: File): Triple<RetrievalSource, String, List<VectorIndexRecord>> {
