@@ -323,7 +323,8 @@ class RoomAssistantConversationRepositoryTest {
                 IrminsulDatabase.MIGRATION_3_4,
                 IrminsulDatabase.MIGRATION_4_5,
                 IrminsulDatabase.MIGRATION_5_6,
-                IrminsulDatabase.MIGRATION_6_7
+                IrminsulDatabase.MIGRATION_6_7,
+                IrminsulDatabase.MIGRATION_7_8
             )
             .build()
         try {

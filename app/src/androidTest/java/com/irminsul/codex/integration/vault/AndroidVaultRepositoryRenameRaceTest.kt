@@ -148,7 +148,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     private companion object {
         const val METHOD_RENAME_DOCUMENT = "android:renameDocument"
         const val EXTRA_URI = "uri"
-        const val EXTRA_DISPLAY_NAME = "displayName"
+        const val EXTRA_DISPLAY_NAME = "android.content.extra.DISPLAY_NAME"
         const val AUTHORITY = "com.irminsul.test.vault-rename-race"
         const val TARGET_ID = "rename-target"
         const val COMPETING_ID = "race-existing"

@@ -128,7 +128,10 @@ class RoomProjectRepositoryTest {
         assertTrue(repository.updateTaskStatusIdempotently(replay, original.updatedAtEpochMillis, "run:step:call"))
         assertEquals(persisted, repository.getTask(original.id))
 
-        val conflicting = updated.copy(status = ProjectTaskStatus.IN_PROGRESS)
+        val conflicting = updated.copy(
+            status = ProjectTaskStatus.IN_PROGRESS,
+            completedAtEpochMillis = null
+        )
         assertFalse(repository.updateTaskStatusIdempotently(conflicting, original.updatedAtEpochMillis, "run:step:call"))
         assertEquals(persisted, repository.getTask(original.id))
     }
