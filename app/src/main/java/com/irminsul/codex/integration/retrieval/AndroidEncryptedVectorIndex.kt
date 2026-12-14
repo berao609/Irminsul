@@ -197,10 +197,26 @@ class AndroidEncryptedVectorIndex(
         modelId: String,
         manifest: JSONObject
     ): List<VectorIndexRecord> {
-        val generation = manifest.getString("generation")
+        require(manifest.getInt("version") == GENERATION_VERSION) {
+            "Unsupported encrypted vector generation version."
+        }
+        check(manifest.getString("source") == source.name && manifest.getString("model") == modelId) {
+            "Encrypted vector generation identity mismatch."
+        }
+        val generation = manifest.getString("generation").also {
+            require(it.isNotBlank()) { "Encrypted vector generation ID is missing." }
+        }
         val chunks = manifest.getInt("chunks")
+        val count = manifest.getInt("count")
         require(chunks in 0..MAX_CHUNKS)
-        val result = ArrayList<VectorIndexRecord>(manifest.getInt("count"))
+        require(count in 0..maxEntries) { "Encrypted vector generation exceeds configured capacity." }
+        require((count == 0) == (chunks == 0)) {
+            "Encrypted vector generation chunk/count metadata is inconsistent."
+        }
+        require(chunks <= count && count <= chunks * MAX_CHUNK_RECORDS) {
+            "Encrypted vector generation chunk/count metadata is inconsistent."
+        }
+        val result = ArrayList<VectorIndexRecord>(count)
         repeat(chunks) { index ->
             val chunk = readEncryptedJson(
                 chunkFile(source, modelId, generation, index),
@@ -210,6 +226,7 @@ class AndroidEncryptedVectorIndex(
             require(array.length() in 1..MAX_CHUNK_RECORDS)
             repeat(array.length()) { result += array.getJSONObject(it).toRecord() }
         }
+        check(result.size == count) { "Encrypted vector generation record count mismatch." }
         check(result.all { it.evidence.source == source && it.embedding.modelId == modelId })
         check(result.map { it.evidence.id }.distinct().size == result.size)
         return result
@@ -233,10 +250,26 @@ class AndroidEncryptedVectorIndex(
         require(stagingId.isNotBlank())
         val stages = root.listFiles()?.filter { it.name.endsWith(STAGE_EXTENSION) }.orEmpty()
         val matches = stages.mapNotNull { file ->
-            runCatching {
-                val json = readEncryptedJson(file, stageAadForFile(file))
-                if (json.getString("stagingId") == stagingId) file to json else null
-            }.getOrNull()
+            // A malformed or unauthenticated stage is not equivalent to an absent stage.
+            // Fail closed instead of silently hiding corruption during stage discovery.
+            val json = readEncryptedJson(file, stageAadForFile(file))
+            require(json.getInt("version") == GENERATION_VERSION) {
+                "Unsupported staged vector generation version."
+            }
+            enumValueOf<RetrievalSource>(json.getString("source"))
+            require(json.getString("model").isNotBlank())
+            require(json.getString("generation").isNotBlank())
+            require(json.getString("stagingId").isNotBlank())
+            val chunks = json.getInt("chunks")
+            val count = json.getInt("count")
+            require(chunks in 0..MAX_CHUNKS && count in 0..maxEntries)
+            require((count == 0) == (chunks == 0))
+            require(chunks <= count && count <= chunks * MAX_CHUNK_RECORDS)
+            val ids = json.getJSONArray("ids")
+            require(ids.length() == count) { "Staged vector generation ID/count mismatch." }
+            require((0 until ids.length()).map { ids.getString(it) }.distinct().size == ids.length())
+            require(json.optInt("dimension", -1) >= -1)
+            if (json.getString("stagingId") == stagingId) file to json else null
         }
         check(matches.size == 1) { "Staged vector generation is missing or ambiguous." }
         return matches.single().second
