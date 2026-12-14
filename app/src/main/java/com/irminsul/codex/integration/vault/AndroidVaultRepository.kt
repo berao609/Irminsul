@@ -194,6 +194,20 @@ class AndroidVaultRepository(
         file: VaultFile,
         expectedRevision: String,
         content: String
+    ): VaultNote = updateMarkdownInternal(file, expectedRevision, content, null)
+
+    override suspend fun updateMarkdownIdempotently(
+        file: VaultFile,
+        expectedRevision: String,
+        content: String,
+        idempotencyKey: String
+    ): VaultNote = updateMarkdownInternal(file, expectedRevision, content, idempotencyKey)
+
+    private suspend fun updateMarkdownInternal(
+        file: VaultFile,
+        expectedRevision: String,
+        content: String,
+        idempotencyKey: String?
     ): VaultNote = withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
         indexCache.clear(tree.toString())
@@ -206,9 +220,35 @@ class AndroidVaultRepository(
         if (!metadata.writable) throw VaultStorageException("The storage provider reports that this note is read-only.")
 
         val originalBytes = readDocumentBytes(documentUri)
-        if (VaultContentRevision.from(originalBytes) != expectedRevision) throw VaultConflictException()
+        val currentRevision = VaultContentRevision.from(originalBytes)
         val replacementBytes = content.toByteArray(StandardCharsets.UTF_8)
         if (replacementBytes.size > MAX_NOTE_BYTES) throw VaultStorageException("Notes are limited to 2 MiB.")
+        val replacementRevision = VaultContentRevision.from(replacementBytes)
+        val priorReceipt = idempotencyKey?.let { writeRecoveryJournal.readOperationReceipt(it) }
+        if (priorReceipt != null) {
+            if (priorReceipt.treeUri != tree.toString() ||
+                priorReceipt.documentId != file.documentId ||
+                priorReceipt.expectedRevision != expectedRevision ||
+                priorReceipt.replacementRevision != replacementRevision
+            ) throw VaultConflictException("This execution idempotency key belongs to a different vault mutation.")
+            if (currentRevision == replacementRevision) {
+                if (priorReceipt.state == "PREPARED") {
+                    writeRecoveryJournal.writeOperationReceipt(priorReceipt.copy(state = "VERIFIED"))
+                }
+                val recoveredMetadata = queryMetadata(documentUri)
+                    ?: throw VaultStorageException("The note was updated, but its metadata could not be refreshed.")
+                return@withContext VaultNote(
+                    VaultFile(file.documentId, recoveredMetadata.name, file.relativePath,
+                        recoveredMetadata.size, recoveredMetadata.modified, recoveredMetadata.writable),
+                    decodeUtf8(originalBytes), replacementRevision
+                )
+            }
+            if (priorReceipt.state != "PREPARED" || currentRevision != expectedRevision) {
+                throw VaultConflictException("The previous vault mutation cannot be safely replayed; provider content was preserved.")
+            }
+        } else if (currentRevision != expectedRevision) {
+            throw VaultConflictException()
+        }
 
         // Re-read immediately before opening the destructive output stream to narrow the external-edit race window.
         val latestBytes = readDocumentBytes(documentUri)
@@ -219,6 +259,12 @@ class AndroidVaultRepository(
             throw VaultStorageException("Vault write permission was revoked before the save began.")
         }
 
+        if (idempotencyKey != null && priorReceipt == null) {
+            writeRecoveryJournal.writeOperationReceipt(
+                VaultMutationReceipt(idempotencyKey, tree.toString(), file.documentId,
+                    expectedRevision, replacementRevision, "PREPARED")
+            )
+        }
         writeRecoveryJournal.write(
             tree.toString(),
             file.documentId,
@@ -251,6 +297,12 @@ class AndroidVaultRepository(
         val expectedSavedRevision = VaultContentRevision.from(replacementBytes)
         if (savedRevision != expectedSavedRevision) {
             throw VaultStorageException("The provider could not verify the saved content. Reopen the note before making another change.")
+        }
+        if (idempotencyKey != null) {
+            writeRecoveryJournal.writeOperationReceipt(
+                VaultMutationReceipt(idempotencyKey, tree.toString(), file.documentId,
+                    expectedRevision, replacementRevision, "VERIFIED")
+            )
         }
         writeRecoveryJournal.clear(tree.toString(), file.documentId)
         val savedText = decodeUtf8(savedBytes)

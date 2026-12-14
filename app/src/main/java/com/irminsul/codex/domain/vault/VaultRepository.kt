@@ -44,6 +44,14 @@ interface VaultRepository {
     }
 
     suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote
+
+    /** Returns null when the provider does not implement durable operation receipts. */
+    suspend fun updateMarkdownIdempotently(
+        file: VaultFile,
+        expectedRevision: String,
+        content: String,
+        idempotencyKey: String
+    ): VaultNote? = null
     suspend fun createMarkdown(name: String, content: String = "", parentRelativePath: String = ""): VaultFile
     suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String): VaultFile
     suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String)

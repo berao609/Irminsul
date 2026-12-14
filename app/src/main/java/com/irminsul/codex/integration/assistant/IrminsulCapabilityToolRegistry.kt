@@ -364,17 +364,23 @@ class IrminsulCapabilityToolRegistry(
 
     private fun vaultNoteUpdate(repository: VaultRepository) = registration(
         id = "vault.note.update",
-        description = "Replace a Markdown note in the selected writable vault. Requires the last-seen SHA-256 revision and rejects changes made since that revision was read.",
+        description = "Replace a Markdown note in the selected writable vault. Requires the last-seen SHA-256 revision and a durable provider operation receipt for safe redelivery.",
         parameters = listOf(
             stringParameter("relative_path", maxLength = 500),
             stringParameter("expected_revision", maxLength = 64),
             stringParameter("content", maxLength = MAX_CONTENT_CHARS)
         ),
-        handler = object : BaseHandler() {
+        handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
-                "Replace '${string(arguments, "relative_path")}' at revision ${string(arguments, "expected_revision")}. Full replacement content:\n${string(arguments, "content")}"
+                "Replace '${string(arguments, "relative_path")}' at revision ${string(arguments, "expected_revision")}. Full replacement content:\\n${string(arguments, "content")}"
 
-            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome =
+                AssistantToolExecutionOutcome.DurableExecutionUnsupported
+
+            override suspend fun executeAsync(
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ): AssistantToolExecutionOutcome {
                 val vault = repository.currentVault()
                     ?: return AssistantToolExecutionOutcome.Failure("No vault is selected.")
                 if (!vault.isAvailable || !vault.isWritable) {
@@ -383,14 +389,12 @@ class IrminsulCapabilityToolRegistry(
                 val path = string(arguments, "relative_path")
                 val file = repository.listMarkdownFiles().firstOrNull { it.relativePath == path }
                     ?: return AssistantToolExecutionOutcome.Failure("The requested note no longer exists in the selected vault.")
-                val current = repository.readMarkdown(file, MAX_SHARED_NOTE_BYTES)
                 val expectedRevision = string(arguments, "expected_revision")
-                if (current.revision != expectedRevision) {
-                    return AssistantToolExecutionOutcome.Failure("The note changed since it was read. Read it again before proposing an update.")
-                }
-                val updated = repository.updateMarkdown(file, expectedRevision, string(arguments, "content"))
+                val updated = repository.updateMarkdownIdempotently(
+                    file, expectedRevision, string(arguments, "content"), identity.idempotencyKey
+                ) ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
                 return success(
-                    "Updated the Markdown note using its verified current revision.",
+                    "Updated or reconciled the same Markdown note operation.",
                     "relative_path" to text(updated.file.relativePath),
                     "revision" to text(updated.revision)
                 )

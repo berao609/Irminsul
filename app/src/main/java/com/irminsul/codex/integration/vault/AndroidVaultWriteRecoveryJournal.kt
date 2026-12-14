@@ -100,6 +100,58 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
         synchronized(LOCK) { atomicFile(treeUri, documentId).delete() }
     }
 
+    suspend fun writeOperationReceipt(record: VaultMutationReceipt) = withContext(Dispatchers.IO) {
+        synchronized(LOCK) {
+            require(record.idempotencyKey.isNotBlank())
+            require(record.expectedRevision.matches(Regex("[0-9a-f]{64}")))
+            require(record.replacementRevision.matches(Regex("[0-9a-f]{64}")))
+            require(record.state == "PREPARED" || record.state == "VERIFIED")
+            val payload = JSONObject().put("version", VERSION).put("treeUri", record.treeUri)
+                .put("documentId", record.documentId).put("expectedRevision", record.expectedRevision)
+                .put("replacementRevision", record.replacementRevision).put("state", record.state)
+                .toString().toByteArray(StandardCharsets.UTF_8)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+            cipher.updateAAD(operationAad(record.idempotencyKey))
+            val file = operationReceiptFile(record.idempotencyKey)
+            val stream = file.startWrite()
+            try { stream.write(cipher.iv + cipher.doFinal(payload)); stream.flush(); file.finishWrite(stream) }
+            catch (error: Exception) { file.failWrite(stream); throw error }
+        }
+    }
+
+    suspend fun readOperationReceipt(idempotencyKey: String): VaultMutationReceipt? =
+        withContext(Dispatchers.IO) {
+            synchronized(LOCK) {
+                require(idempotencyKey.isNotBlank())
+                val stored = try { operationReceiptFile(idempotencyKey).openRead().use { it.readBytes() } }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: FileNotFoundException) { return@synchronized null }
+                catch (error: Exception) { throw IllegalStateException("The encrypted vault operation receipt could not be read.", error) }
+                if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > MAX_RECEIPT_BYTES) {
+                    throw IllegalStateException("The encrypted vault operation receipt is invalid.")
+                }
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(TAG_BITS, stored.copyOfRange(0, IV_BYTES)))
+                cipher.updateAAD(operationAad(idempotencyKey))
+                val json = JSONObject(String(cipher.doFinal(stored.copyOfRange(IV_BYTES, stored.size)), StandardCharsets.UTF_8))
+                check(json.getInt("version") == VERSION)
+                VaultMutationReceipt(idempotencyKey, json.getString("treeUri"), json.getString("documentId"),
+                    json.getString("expectedRevision"), json.getString("replacementRevision"), json.getString("state"))
+                    .also {
+                        check(it.expectedRevision.matches(Regex("[0-9a-f]{64}")))
+                        check(it.replacementRevision.matches(Regex("[0-9a-f]{64}")))
+                        check(it.state == "PREPARED" || it.state == "VERIFIED")
+                    }
+            }
+        }
+
+    private fun operationReceiptFile(idempotencyKey: String): AtomicFile =
+        AtomicFile(File(root, "operation-${sha256(idempotencyKey)}.receipt"))
+
+    private fun operationAad(idempotencyKey: String) =
+        ("vault-operation-receipt\\u0000" + idempotencyKey).toByteArray(StandardCharsets.UTF_8)
+
     private fun atomicFile(treeUri: String, documentId: String): AtomicFile =
         AtomicFile(File(root, "${sha256(treeUri)}-${sha256(documentId)}.write"))
 
@@ -148,6 +200,7 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
         const val VERSION = 1
         const val MAX_NOTE_BYTES = 2 * 1024 * 1024
         const val MAX_JOURNAL_BYTES = 5 * 1024 * 1024
+        const val MAX_RECEIPT_BYTES = 64 * 1024
         val LOCK = Any()
     }
 }
@@ -157,4 +210,14 @@ internal data class VaultWriteRecoveryRecord(
     val replacementRevision: String,
     val originalBytes: ByteArray,
     val replacementBytes: ByteArray
+)
+
+/** Encrypted receipt for reconciling one provider-backed mutation without replaying blindly. */
+internal data class VaultMutationReceipt(
+    val idempotencyKey: String,
+    val treeUri: String,
+    val documentId: String,
+    val expectedRevision: String,
+    val replacementRevision: String,
+    val state: String
 )
