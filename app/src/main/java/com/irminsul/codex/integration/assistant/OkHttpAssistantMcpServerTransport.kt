@@ -55,6 +55,11 @@ class OkHttpAssistantMcpServerTransport(
                 require(configuration.enabled)
                 val endpoint = configuration.endpoint.toHttpUrl()
                 require(endpoint.isHttps || endpoint.host in LOOPBACK)
+                // OkHttp bypasses Dns.lookup for numeric IP literals. Reject non-public
+                // literals here as well, otherwise HTTPS URLs can target loopback/private hosts.
+                if (endpoint.host.contains(':') || endpoint.host.matches(Regex("[0-9.]+"))) {
+                    require(InetAddress.getByName(endpoint.host).isPublicAddress())
+                }
                 val response = rpc(configuration, null, "initialize", JSONObject()
                     .put("protocolVersion", PROTOCOL)
                     .put("capabilities", JSONObject())
