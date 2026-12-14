@@ -148,6 +148,38 @@ object VaultContentRevision {
         .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
 }
 
+/** Classifies an interrupted overwrite without guessing whether unknown bytes belong to the user. */
+object VaultWriteRecoveryPolicy {
+    enum class Decision { ALREADY_COMPLETE, ORIGINAL_INTACT, CONFLICT }
+
+    /** SAF has no compare-and-swap: partial bytes may be a concurrent user edit. */
+    fun decide(currentBytes: ByteArray, originalBytes: ByteArray, replacementBytes: ByteArray): Decision =
+        when {
+            currentBytes.contentEquals(replacementBytes) -> Decision.ALREADY_COMPLETE
+            currentBytes.contentEquals(originalBytes) -> Decision.ORIGINAL_INTACT
+            else -> Decision.CONFLICT
+        }
+}
+
+data class VaultSiblingName(val documentId: String, val displayName: String)
+
+class VaultNameCollisionException : IllegalStateException("A file with that name already exists in this folder.")
+
+/** Case-insensitive collision policy shared by create and rename pre/postflight checks. */
+object VaultNameCollisionPolicy {
+    fun requireUnique(
+        candidateName: String,
+        siblings: Iterable<VaultSiblingName>,
+        excludingDocumentId: String? = null
+    ) {
+        require(candidateName.isNotBlank())
+        if (siblings.any { it.documentId != excludingDocumentId &&
+                it.displayName.equals(candidateName, ignoreCase = true) }) {
+            throw VaultNameCollisionException()
+        }
+    }
+}
+
 object VaultFileName {
     fun validate(value: String): String {
         val name = value.trim()
@@ -166,5 +198,33 @@ data class VaultCachedIndex(
     val vaultTreeUri: String,
     val listing: VaultListing,
     val graph: VaultGraphIndex,
-    val cachedAtMillis: Long
+    val cachedAtMillis: Long,
+    /** SHA-256 of exact source bytes for every note included in the graph snapshot. */
+    val contentRevisions: Map<String, String> = emptyMap()
 )
+
+/** Strict comparison for a cache candidate. SAF timestamps and sizes are hints, not proof of content identity. */
+object VaultIndexReconciliation {
+    fun isCurrent(
+        cached: VaultCachedIndex,
+        live: VaultListing,
+        liveContentRevisions: Map<String, String>
+    ): Boolean {
+        if (cached.listing.files.size != live.files.size ||
+            cached.listing.folders.toSet() != live.folders.toSet() ||
+            cached.listing.attachments.toSet() != live.attachments.toSet()
+        ) return false
+
+        val previous = cached.listing.files.associateBy { it.documentId }
+        val sameDocuments = live.files.all { file ->
+            val old = previous[file.documentId] ?: return@all false
+            old.displayName == file.displayName &&
+                old.relativePath == file.relativePath &&
+                old.sizeBytes == file.sizeBytes &&
+                old.lastModifiedMillis == file.lastModifiedMillis &&
+                old.isWritable == file.isWritable
+        }
+        return sameDocuments && cached.contentRevisions.isNotEmpty() &&
+            cached.contentRevisions == liveContentRevisions
+    }
+}

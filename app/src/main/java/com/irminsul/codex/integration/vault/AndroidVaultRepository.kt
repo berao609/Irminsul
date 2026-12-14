@@ -10,9 +10,13 @@ import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolder
 import com.irminsul.codex.domain.vault.VaultFolderTree
 import com.irminsul.codex.domain.vault.VaultFileName
+import com.irminsul.codex.domain.vault.VaultNameCollisionPolicy
+import com.irminsul.codex.domain.vault.VaultNameCollisionException
+import com.irminsul.codex.domain.vault.VaultSiblingName
 import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultAttachmentPolicy
 import com.irminsul.codex.domain.vault.VaultContentRevision
+import com.irminsul.codex.domain.vault.VaultWriteRecoveryPolicy
 import com.irminsul.codex.domain.vault.VaultConflictException
 import com.irminsul.codex.domain.vault.VaultLocation
 import com.irminsul.codex.domain.vault.VaultListing
@@ -31,11 +35,17 @@ import java.nio.charset.StandardCharsets
 class AndroidVaultRepository(
     context: Context,
     private val resolver: ContentResolver = context.contentResolver,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val permissionChecker: (Uri, Boolean) -> Boolean = { uri, write ->
+        resolver.persistedUriPermissions.any {
+            it.uri == uri && it.isReadPermission && (!write || it.isWritePermission)
+        }
+    }
 ) : VaultRepository {
     private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     private val indexCache = AndroidVaultIndexCache(context)
     private val offlineContentCache = AndroidVaultOfflineContentCache(context)
+    private val writeRecoveryJournal = AndroidVaultWriteRecoveryJournal(context)
 
     override suspend fun currentVault(): VaultLocation? = withContext(ioDispatcher) {
         val raw = preferences.getString(KEY_TREE_URI, null) ?: return@withContext null
@@ -125,6 +135,8 @@ class AndroidVaultRepository(
         if (oldTree != null) {
             indexCache.clear(oldTree)
             offlineContentCache.clearTree(oldTree)
+            // Keep unresolved write-ahead records. Disconnecting a vault does not resolve
+            // a partial provider write; the journal is needed if the same vault is reselected.
         }
         Unit
     }
@@ -158,6 +170,7 @@ class AndroidVaultRepository(
         val tree = selectedTree(write = false)
         requireSafeDocumentId(file.documentId)
         val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+        recoverInterruptedWrite(tree.toString(), file.documentId, documentUri)
         val metadata = queryMetadata(documentUri)
             ?: throw VaultStorageException("This note is no longer available in the selected vault.")
         if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be opened.")
@@ -186,6 +199,7 @@ class AndroidVaultRepository(
         indexCache.clear(tree.toString())
         requireSafeDocumentId(file.documentId)
         val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+        recoverInterruptedWrite(tree.toString(), file.documentId, documentUri)
         val metadata = queryMetadata(documentUri)
             ?: throw VaultStorageException("This note is no longer available in the selected vault.")
         if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be edited.")
@@ -199,25 +213,36 @@ class AndroidVaultRepository(
         // Re-read immediately before opening the destructive output stream to narrow the external-edit race window.
         val latestBytes = readDocumentBytes(documentUri)
         if (VaultContentRevision.from(latestBytes) != expectedRevision) throw VaultConflictException()
+        // A persisted SAF write grant can be revoked while the two revision reads are in flight.
+        // Recheck immediately before creating a recovery record or opening a destructive stream.
+        if (!hasPersistedPermission(tree, write = true)) {
+            throw VaultStorageException("Vault write permission was revoked before the save began.")
+        }
+
+        writeRecoveryJournal.write(
+            tree.toString(),
+            file.documentId,
+            VaultWriteRecoveryRecord(
+                expectedRevision = expectedRevision,
+                replacementRevision = VaultContentRevision.from(replacementBytes),
+                originalBytes = originalBytes,
+                replacementBytes = replacementBytes
+            )
+        )
 
         try {
             resolver.openOutputStream(documentUri, "wt")?.use { output ->
                 output.write(replacementBytes)
                 output.flush()
             } ?: throw VaultStorageException("The storage provider did not open this note for writing.")
-        } catch (error: Exception) {
-            val restored = runCatching {
-                resolver.openOutputStream(documentUri, "wt")?.use { output ->
-                    output.write(originalBytes)
-                    output.flush()
-                } ?: throw VaultStorageException("The provider did not reopen the note for recovery.")
-                VaultContentRevision.from(readDocumentBytes(documentUri)) == expectedRevision
-            }.getOrDefault(false)
-            if (restored) {
-                throw VaultStorageException("The save failed. Irminsul restored and verified the original note content.")
-            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // SAF has no atomic compare-and-swap. Do not overwrite provider bytes after
+            // a failed write: an apparent partial write may be a concurrent user edit.
+            // Keep the encrypted before-image journal for exact-byte reconciliation.
             throw VaultStorageException(
-                "The save failed and the original content could not be verified as restored. Inspect this file in your storage provider before retrying."
+                "The save failed after the provider may have changed the note. The recovery record was retained; inspect the file before retrying."
             )
         }
 
@@ -227,6 +252,7 @@ class AndroidVaultRepository(
         if (savedRevision != expectedSavedRevision) {
             throw VaultStorageException("The provider could not verify the saved content. Reopen the note before making another change.")
         }
+        writeRecoveryJournal.clear(tree.toString(), file.documentId)
         val savedText = decodeUtf8(savedBytes)
         val updatedMetadata = queryMetadata(documentUri)
             ?: throw VaultStorageException("The note was saved, but its metadata could not be refreshed.")
@@ -251,8 +277,14 @@ class AndroidVaultRepository(
         val parentPath = VaultFolderTree.normalize(parentRelativePath)
         val parentUri = resolveDirectory(tree, parentPath)
         val parentId = DocumentsContract.getDocumentId(parentUri)
-        val existing = queryChildren(tree, parentId).any { it.name.equals(safeName, ignoreCase = true) }
-        if (existing) throw VaultStorageException("A note with that name already exists. Existing files are never overwritten.")
+        try {
+            VaultNameCollisionPolicy.requireUnique(
+                safeName,
+                queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) }
+            )
+        } catch (_: VaultNameCollisionException) {
+            throw VaultStorageException("A note with that name already exists. Existing files are never overwritten.")
+        }
         val created = try {
             DocumentsContract.createDocument(resolver, parentUri, MIME_MARKDOWN, safeName)
         } catch (_: Exception) {
@@ -263,14 +295,42 @@ class AndroidVaultRepository(
             if (actualName != null && !actualName.equals(safeName, ignoreCase = true)) {
                 throw VaultStorageException("The storage provider changed the requested filename. No content was written.")
             }
+            val id = DocumentsContract.getDocumentId(created)
+            // Re-check after provider creation. Another process/provider client may have
+            // created the same name after the preflight query; remove only our new entry.
+            try {
+                VaultNameCollisionPolicy.requireUnique(
+                    actualName ?: safeName,
+                    queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) },
+                    excludingDocumentId = id
+                )
+            } catch (_: VaultNameCollisionException) {
+                throw VaultStorageException("A note with that name appeared during creation. The new file was not written.")
+            }
+            writeRecoveryJournal.write(
+                tree.toString(),
+                id,
+                VaultWriteRecoveryRecord(
+                    expectedRevision = VaultContentRevision.from(byteArrayOf()),
+                    replacementRevision = VaultContentRevision.from(bytes),
+                    originalBytes = byteArrayOf(),
+                    replacementBytes = bytes
+                )
+            )
             resolver.openOutputStream(created, "w")?.use { output ->
                 output.write(bytes)
                 output.flush()
             } ?: throw VaultStorageException("The storage provider did not open the new note for writing.")
+            if (VaultContentRevision.from(readDocumentBytes(created)) != VaultContentRevision.from(bytes)) {
+                throw VaultStorageException("The provider could not verify the new note content.")
+            }
+            writeRecoveryJournal.clear(tree.toString(), id)
         } catch (error: Exception) {
-            runCatching { DocumentsContract.deleteDocument(resolver, created) }
+            val id = runCatching { DocumentsContract.getDocumentId(created) }.getOrNull()
+            val deleted = runCatching { DocumentsContract.deleteDocument(resolver, created) }.getOrDefault(false)
+            if (deleted && id != null) runCatching { writeRecoveryJournal.clear(tree.toString(), id) }
             if (error is VaultStorageException) throw error
-            throw VaultStorageException("The new note could not be written. The incomplete file was removed where supported.")
+            throw VaultStorageException("The new note could not be written or verified. The incomplete file was removed where supported.")
         }
         val id = DocumentsContract.getDocumentId(created)
         val relativePath = if (parentPath.isEmpty()) safeName else "$parentPath/$safeName"
@@ -287,6 +347,7 @@ class AndroidVaultRepository(
         requireSafeDocumentId(file.documentId)
         val safeName = VaultFileName.validate(newName)
         val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+        recoverInterruptedWrite(tree.toString(), file.documentId, sourceUri)
         val metadata = queryMetadata(sourceUri)
             ?: throw VaultStorageException("This note is no longer available in the selected vault.")
         if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be renamed.")
@@ -304,9 +365,13 @@ class AndroidVaultRepository(
         val parentPath = file.relativePath.substringBeforeLast('/', "")
         val parentUri = resolveDirectory(tree, parentPath)
         val parentId = DocumentsContract.getDocumentId(parentUri)
-        if (queryChildren(tree, parentId).any {
-            it.id != file.documentId && it.name.equals(safeName, ignoreCase = true)
-        }) {
+        try {
+            VaultNameCollisionPolicy.requireUnique(
+                safeName,
+                queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) },
+                excludingDocumentId = file.documentId
+            )
+        } catch (_: VaultNameCollisionException) {
             throw VaultStorageException("A file with that name already exists in this folder.")
         }
         if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
@@ -320,6 +385,22 @@ class AndroidVaultRepository(
             throw VaultStorageException("The provider changed the file type during rename.")
         }
         val newId = DocumentsContract.getDocumentId(renamedUri)
+        try {
+            VaultNameCollisionPolicy.requireUnique(
+                renamed.name,
+                queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) },
+                excludingDocumentId = newId
+            )
+        } catch (_: VaultNameCollisionException) {
+            val rollbackUri = runCatching {
+                DocumentsContract.renameDocument(resolver, renamedUri, metadata.name)
+            }.getOrNull()
+            val rollbackVerified = rollbackUri?.let { runCatching { queryMetadata(it)?.name == metadata.name }.getOrDefault(false) } == true
+            if (!rollbackVerified) {
+                throw VaultStorageException("A conflicting filename appeared during rename. The vault may contain a duplicate; inspect it before further changes.")
+            }
+            throw VaultStorageException("A conflicting filename appeared during rename. Irminsul restored and verified the original filename.")
+        }
         val newPath = if (parentPath.isEmpty()) renamed.name else "$parentPath/${renamed.name}"
         runCatching { offlineContentCache.remove(tree.toString(), file) }
         VaultFile(newId, renamed.name, newPath, renamed.size, renamed.modified, renamed.writable)
@@ -330,6 +411,7 @@ class AndroidVaultRepository(
         indexCache.clear(tree.toString())
         requireSafeDocumentId(file.documentId)
         val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+        recoverInterruptedWrite(tree.toString(), file.documentId, sourceUri)
         val metadata = queryMetadata(sourceUri)
             ?: throw VaultStorageException("This note is no longer available in the selected vault.")
         if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be deleted.")
@@ -342,6 +424,26 @@ class AndroidVaultRepository(
         }
         runCatching { offlineContentCache.remove(tree.toString(), file) }
         Unit
+    }
+
+    private suspend fun recoverInterruptedWrite(treeUri: String, documentId: String, documentUri: Uri) {
+        val record = writeRecoveryJournal.read(treeUri, documentId) ?: return
+        val currentBytes = try {
+            readDocumentBytes(documentUri)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            throw VaultStorageException(
+                "An interrupted note save needs recovery, but the provider cannot read the note. No content was changed."
+            )
+        }
+        when (VaultWriteRecoveryPolicy.decide(currentBytes, record.originalBytes, record.replacementBytes)) {
+            VaultWriteRecoveryPolicy.Decision.ALREADY_COMPLETE,
+            VaultWriteRecoveryPolicy.Decision.ORIGINAL_INTACT -> writeRecoveryJournal.clear(treeUri, documentId)
+            VaultWriteRecoveryPolicy.Decision.CONFLICT -> throw VaultStorageException(
+                "An interrupted save left content that cannot be proven to be the original or intended revision. Irminsul preserved it; inspect the note in the storage provider."
+            )
+        }
     }
 
     private fun resolveDirectory(tree: Uri, relativePath: String): Uri {
@@ -379,25 +481,38 @@ class AndroidVaultRepository(
         attachments: MutableList<VaultAttachment>,
         visitedDocuments: IntArray
     ) {
-        if (depth > MAX_DEPTH || visitedDocuments[0] >= MAX_VISITED_DOCUMENTS) return
+        if (depth > MAX_DEPTH) {
+            throw VaultStorageException("The vault contains folders deeper than the supported scan limit.")
+        }
+        if (visitedDocuments[0] >= MAX_VISITED_DOCUMENTS) {
+            throw VaultStorageException("The vault exceeds the safe document scan limit. No partial listing was accepted.")
+        }
         queryChildren(tree, parentId).forEach { child ->
-            if (visitedDocuments[0] >= MAX_VISITED_DOCUMENTS) return
+            if (visitedDocuments[0] >= MAX_VISITED_DOCUMENTS) {
+                throw VaultStorageException("The vault exceeds the safe document scan limit. No partial listing was accepted.")
+            }
             visitedDocuments[0]++
             val path = if (parentPath.isEmpty()) child.name else "$parentPath/${child.name}"
             if (child.directory) {
-                if (folders.size < MAX_FOLDERS && child.name.isNotBlank() &&
-                    !child.name.contains('/') && child.name != "." && child.name != ".." &&
-                    child.name.none { it.isISOControl() }
+                if (folders.size >= MAX_FOLDERS) {
+                    throw VaultStorageException("The vault exceeds the safe folder limit. No partial listing was accepted.")
+                }
+                if (child.name.isNotBlank() && !child.name.contains('/') &&
+                    child.name != "." && child.name != ".." && child.name.none { it.isISOControl() }
                 ) {
                     folders += VaultFolder(path, child.name)
                 }
                 walkSnapshot(tree, child.id, path, depth + 1, files, folders, attachments, visitedDocuments)
             } else if (isMarkdown(child.name)) {
-                if (files.size < MAX_FILES) {
-                    files += VaultFile(child.id, child.name, path, child.size, child.modified, child.writable)
+                if (files.size >= MAX_FILES) {
+                    throw VaultStorageException("The vault exceeds the safe Markdown note limit. No partial listing was accepted.")
                 }
-            } else if (attachments.size < MAX_ATTACHMENTS) {
+                files += VaultFile(child.id, child.name, path, child.size, child.modified, child.writable)
+            } else {
                 val mime = VaultAttachmentPolicy.mimeType(child.name) ?: return@forEach
+                if (attachments.size >= MAX_ATTACHMENTS) {
+                    throw VaultStorageException("The vault exceeds the safe attachment limit. No partial listing was accepted.")
+                }
                 val uri = DocumentsContract.buildDocumentUriUsingTree(tree, child.id)
                 attachments += VaultAttachment(
                     child.id, child.name, path, child.size,
@@ -414,18 +529,27 @@ class AndroidVaultRepository(
             Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
             Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED, Document.COLUMN_FLAGS
         )
-        return resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+        val cursor = resolver.query(childrenUri, projection, null, null, null)
+            ?: throw VaultStorageException("The storage provider did not return a directory listing.")
+        return cursor.use { cursor ->
             val idIndex = cursor.getColumnIndex(Document.COLUMN_DOCUMENT_ID)
             val nameIndex = cursor.getColumnIndex(Document.COLUMN_DISPLAY_NAME)
             val mimeIndex = cursor.getColumnIndex(Document.COLUMN_MIME_TYPE)
             val sizeIndex = cursor.getColumnIndex(Document.COLUMN_SIZE)
             val modifiedIndex = cursor.getColumnIndex(Document.COLUMN_LAST_MODIFIED)
             val flagsIndex = cursor.getColumnIndex(Document.COLUMN_FLAGS)
+            if (idIndex < 0 || nameIndex < 0 || mimeIndex < 0) {
+                throw VaultStorageException("The storage provider omitted required directory entry fields.")
+            }
             buildList {
-                while (cursor.moveToNext() && size < MAX_FILES) {
-                    if (idIndex < 0 || nameIndex < 0 || mimeIndex < 0) continue
-                    val id = cursor.getString(idIndex) ?: continue
-                    val name = cursor.getString(nameIndex)?.takeIf { it.isNotBlank() } ?: continue
+                while (cursor.moveToNext()) {
+                    if (size >= MAX_FILES) {
+                        throw VaultStorageException("A folder exceeds the safe per-directory listing limit. No partial listing was accepted.")
+                    }
+                    val id = cursor.getString(idIndex)?.takeIf { it.isNotBlank() }
+                        ?: throw VaultStorageException("The storage provider returned an entry without a document ID.")
+                    val name = cursor.getString(nameIndex)?.takeIf { it.isNotBlank() }
+                        ?: throw VaultStorageException("The storage provider returned an entry without a filename.")
                     val mime = cursor.getString(mimeIndex).orEmpty()
                     val flags = if (flagsIndex >= 0 && !cursor.isNull(flagsIndex)) cursor.getInt(flagsIndex) else 0
                     add(
@@ -439,7 +563,7 @@ class AndroidVaultRepository(
                     )
                 }
             }
-        } ?: emptyList()
+        }
     }
 
     private fun queryMetadata(uri: Uri): Child? {
@@ -447,7 +571,9 @@ class AndroidVaultRepository(
             Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
             Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED, Document.COLUMN_FLAGS
         )
-        return resolver.query(uri, projection, null, null, null)?.use { cursor ->
+        val cursor = resolver.query(uri, projection, null, null, null)
+            ?: throw VaultStorageException("The storage provider could not verify document metadata.")
+        return cursor.use { cursor ->
             if (!cursor.moveToFirst()) return@use null
             val id = cursor.getString(cursor.getColumnIndexOrThrow(Document.COLUMN_DOCUMENT_ID))
             val name = cursor.getString(cursor.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME))
@@ -472,9 +598,7 @@ class AndroidVaultRepository(
         }
 
     private fun hasPersistedPermission(uri: Uri, write: Boolean): Boolean =
-        resolver.persistedUriPermissions.any {
-            it.uri == uri && it.isReadPermission && (!write || it.isWritePermission)
-        }
+        permissionChecker(uri, write)
 
     private fun requireTreeUri(value: String): Uri {
         val uri = Uri.parse(value)

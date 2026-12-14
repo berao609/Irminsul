@@ -1,0 +1,40 @@
+package com.irminsul.codex.integration.vault
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.irminsul.codex.domain.vault.VaultCachedIndex
+import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultGraphIndex
+import com.irminsul.codex.domain.vault.VaultListing
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AndroidVaultIndexCacheTest {
+    @Test
+    fun encryptedCacheRoundTripPreservesExactSourceRevisions() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val cache = AndroidVaultIndexCache(context)
+        val treeUri = "content://test.provider/tree/cache-test"
+        val file = VaultFile("doc-1", "note.md", "note.md", 9, 100, true)
+        val revision = "0123456789abcdef".repeat(4)
+        val expected = VaultCachedIndex(
+            vaultTreeUri = treeUri,
+            listing = VaultListing(listOf(file), emptyList(), emptyList()),
+            graph = VaultGraphIndex(listOf(file), emptyList(), 1, 0, 0),
+            cachedAtMillis = 200,
+            contentRevisions = mapOf(file.documentId to revision)
+        )
+
+        cache.write(expected)
+        val actual = cache.read(treeUri)
+
+        assertNotNull(actual)
+        assertEquals(expected, actual)
+        cache.clear(treeUri)
+    }
+}

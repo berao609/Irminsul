@@ -110,6 +110,9 @@ internal class AndroidVaultIndexCache(context: Context) {
         .put("version", CACHE_VERSION)
         .put("treeUri", vaultTreeUri)
         .put("cachedAt", cachedAtMillis)
+        .put("contentRevisions", JSONObject().apply {
+            contentRevisions.forEach { (documentId, revision) -> put(documentId, revision) }
+        })
         .put("listing", JSONObject()
             .put("files", JSONArray().apply { listing.files.forEach { put(it.toJson()) } })
             .put("folders", JSONArray().apply { listing.folders.forEach { put(it.toJson()) } })
@@ -138,7 +141,16 @@ internal class AndroidVaultIndexCache(context: Context) {
                 nodes, edges, graphJson.getInt("indexed"),
                 graphJson.getInt("skipped"), graphJson.getInt("unresolved")
             ),
-            cachedAtMillis = getLong("cachedAt")
+            cachedAtMillis = getLong("cachedAt"),
+            contentRevisions = getJSONObject("contentRevisions").let { revisions ->
+                buildMap {
+                    val keys = revisions.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        put(key, revisions.getString(key))
+                    }
+                }
+            }
         )
     }
 
@@ -203,7 +215,7 @@ internal class AndroidVaultIndexCache(context: Context) {
         const val IV_BYTES = 12
         const val TAG_BYTES = 16
         const val TAG_BITS = 128
-        const val CACHE_VERSION = 1
+        const val CACHE_VERSION = 2
         const val MAX_CACHE_BYTES = 16 * 1024 * 1024
     }
 }
