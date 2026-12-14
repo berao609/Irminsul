@@ -149,7 +149,7 @@ fun IrminsulScreen(
                     )
                     NavigationDrawerItem(
                         label = { Text("MCP Servers") },
-                        icon = { Icon(painterResource(R.drawable.lucide_ic_server), contentDescription = null) },
+                        icon = { Icon(painterResource(R.drawable.lucide_ic_settings), contentDescription = null) },
                         selected = settingsOpen && mcpSettingsOpen,
                         onClick = {
                             settingsOpen = true
@@ -222,7 +222,7 @@ fun IrminsulScreen(
         ) { padding ->
             if (settingsOpen) {
                 if (mcpSettingsOpen) {
-                    AssistantMcpServersSettingsScreen(remember { getAssistantChatViewModel() })
+                    AssistantMcpServersSettingsScreen(remember { getAssistantChatViewModel() }, Modifier.padding(padding))
                 } else {
                     Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)

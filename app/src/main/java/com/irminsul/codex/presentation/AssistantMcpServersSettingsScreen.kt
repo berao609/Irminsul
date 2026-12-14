@@ -27,14 +27,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
 
 @Composable
-fun AssistantMcpServersSettingsScreen(viewModel: AssistantChatViewModel) {
+fun AssistantMcpServersSettingsScreen(viewModel: AssistantChatViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var mcpDraftId by remember { mutableStateOf("") }
     var mcpDraftName by remember { mutableStateOf("") }
     var mcpDraftEndpoint by remember { mutableStateOf("") }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = IrminsulSpacing.md, vertical = IrminsulSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)
     ) {
