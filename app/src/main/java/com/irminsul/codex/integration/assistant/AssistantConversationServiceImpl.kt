@@ -70,10 +70,13 @@ import com.irminsul.codex.domain.retrieval.RetrievalService
 import com.irminsul.codex.domain.retrieval.RetrievalSource
 import com.irminsul.codex.domain.retrieval.RetrievalSourceState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.time.Clock
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 object DefaultAssistantTransportFactory : AssistantTransportFactory {
     override fun create(
@@ -111,6 +114,7 @@ class AssistantConversationServiceImpl(
     private val executionJournal: AgentExecutionJournal? = null,
     private val agentRepository: AgentRepository? = null
 ) : AssistantConversationService {
+    private val activeChatRunIds = ConcurrentHashMap.newKeySet<String>()
 
     override suspend fun send(
         messages: List<AssistantConversationMessage>,
@@ -403,7 +407,14 @@ class AssistantConversationServiceImpl(
             ).also { result -> ownedChatRun?.let { finishChatRun(it, result) } }
         } catch (cancelled: CancellationException) {
             runCatching {
-                ownedChatRun?.let { finishChatRun(it, AssistantConversationResult.Failure("The chat turn was cancelled. Its unfinished tool effects remain subject to recovery.")) }
+                withContext(NonCancellable) {
+                    ownedChatRun?.let { run ->
+                        executionJournal?.recoverInterruptedSteps(run.id, clock.millis().coerceAtLeast(0))
+                        finishChatRun(run, AssistantConversationResult.Failure(
+                            "The chat turn was cancelled. In-flight external effects remain uncertain until verified."
+                        ))
+                    }
+                }
             }
             throw cancelled
         } catch (_: Exception) {
@@ -417,6 +428,18 @@ class AssistantConversationServiceImpl(
         val repository = agentRepository ?: return null
         if (executionJournal == null) return null
         val now = clock.millis().coerceAtLeast(0)
+        // A RUNNING chat run not owned by this live service instance survived an
+        // earlier process/session. Reconcile its steps before admitting a new turn.
+        repository.listRuns(AgentProfile.ASSISTANT_CHAT_AGENT_ID, AgentRepository.MAX_PAGE_SIZE)
+            .filter { it.status == AgentRunStatus.RUNNING && it.id !in activeChatRunIds }
+            .forEach { interrupted ->
+                executionJournal.recoverInterruptedSteps(interrupted.id, now)
+                repository.updateRun(interrupted.copy(
+                    status = AgentRunStatus.FAILED,
+                    result = "Assistant chat was interrupted. Any external effect without a verified receipt remains uncertain.",
+                    finishedAtEpochMillis = maxOf(now, interrupted.startedAtEpochMillis ?: interrupted.createdAtEpochMillis)
+                ))
+            }
         if (repository.getAgent(AgentProfile.ASSISTANT_CHAT_AGENT_ID) == null) {
             val profile = AgentProfile(
                 id = AgentProfile.ASSISTANT_CHAT_AGENT_ID,
@@ -461,6 +484,7 @@ class AssistantConversationServiceImpl(
             }
             throw error
         }
+        activeChatRunIds.add(running.id)
         return running
     }
 
@@ -476,11 +500,15 @@ class AssistantConversationServiceImpl(
             is AssistantConversationResult.Failure ->
                 AgentRunStatus.FAILED to result.message.take(AgentRun.MAX_RESULT_CHARS)
         }
-        repository.updateRun(run.copy(
-            status = status,
-            result = summary,
-            finishedAtEpochMillis = finishedAt
-        ))
+        try {
+            repository.updateRun(run.copy(
+                status = status,
+                result = summary,
+                finishedAtEpochMillis = finishedAt
+            ))
+        } finally {
+            activeChatRunIds.remove(run.id)
+        }
     }
 
     private suspend fun sendWithoutTools(
