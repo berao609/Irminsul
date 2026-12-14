@@ -133,7 +133,10 @@ class KnowledgeGraphSemanticIndexSource(
                     provenance = relationship.provenance.sourceType.name
                 )
             }
-        return (entityDocuments + relationshipDocuments).take(MAX_SOURCE_RECORDS)
+        check(entityDocuments.size + relationshipDocuments.size < MAX_SOURCE_RECORDS) {
+            "Knowledge graph semantic scan reached its record limit; prior index must be retained."
+        }
+        return entityDocuments + relationshipDocuments
     }
 
     override suspend fun currentRevision(sourceRecordId: String): String? = when {
@@ -200,6 +203,9 @@ class ProjectSemanticIndexSource(
                     }
                 }
         }
+        check(documents.size < MAX_SOURCE_RECORDS) {
+            "Project semantic scan reached its record limit; prior index must be retained."
+        }
         return documents
     }
 
@@ -227,6 +233,9 @@ class DocumentSemanticIndexSource(
         val documents = repository.recent(DocumentRepository.MAX_PAGE_SIZE)
         check(documents.size < DocumentRepository.MAX_PAGE_SIZE) {
             "Document scan reached its page limit; prior index must be retained."
+        }
+        check(documents.sumOf { it.passages.size } < MAX_SOURCE_RECORDS) {
+            "Document semantic scan reached its record limit; prior index must be retained."
         }
         return documents.flatMap { document ->
             val revision = digest(
@@ -266,6 +275,9 @@ class ConversationSemanticIndexSource(
         val messages = repository.recentMessages(AssistantConversationRepository.MAX_REFERENCE_LOOKUP_MESSAGES)
         check(messages.size < AssistantConversationRepository.MAX_REFERENCE_LOOKUP_MESSAGES) {
             "Conversation scan reached its page limit; prior index must be retained."
+        }
+        check(messages.size < MAX_SOURCE_RECORDS) {
+            "Conversation semantic scan reached its record limit; prior index must be retained."
         }
         return messages.map { item ->
                 val message = item.message
