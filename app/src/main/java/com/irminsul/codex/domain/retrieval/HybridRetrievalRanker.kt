@@ -13,7 +13,9 @@ object HybridRetrievalRanker {
         val unique = evidence.distinctBy { it.id }
         if (unique.size < 2) return unique
 
-        val rankings = unique.groupBy { it.method }.values
+        // Keep one candidate per ID for output, but preserve that candidate's
+        // independent rank in every retrieval method for reciprocal-rank fusion.
+        val rankings = evidence.groupBy { it.method }.values.map { it.distinctBy(RetrievalEvidence::id) }
         val fusedScores = mutableMapOf<String, Float>()
         rankings.forEach { ranking ->
             ranking.forEachIndexed { index, item ->
