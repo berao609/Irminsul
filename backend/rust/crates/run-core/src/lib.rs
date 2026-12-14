@@ -10,7 +10,13 @@ const MAX_RETRY_DELAY: i64 = 3_600;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RunStatus {
-    Pending, Running, RetryWait, AwaitingApproval, Succeeded, Failed, Cancelled,
+    Pending,
+    Running,
+    RetryWait,
+    AwaitingApproval,
+    Succeeded,
+    Failed,
+    Cancelled,
 }
 
 impl RunStatus {
@@ -33,14 +39,24 @@ pub struct RunSnapshot {
 }
 
 impl RunSnapshot {
-    pub fn new(id: impl Into<String>, available_at: i64, max_attempts: u32)
-        -> Result<Self, TransitionError>
-    {
-        if max_attempts == 0 { return Err(TransitionError::InvalidAttemptLimit); }
+    pub fn new(
+        id: impl Into<String>,
+        available_at: i64,
+        max_attempts: u32,
+    ) -> Result<Self, TransitionError> {
+        if max_attempts == 0 {
+            return Err(TransitionError::InvalidAttemptLimit);
+        }
         let value = Self {
-            id: id.into(), status: RunStatus::Pending, attempt: 0, max_attempts,
-            available_at, lease_expires_at: None, approval_digest: None,
-            approved_digest: None, finished_at: None,
+            id: id.into(),
+            status: RunStatus::Pending,
+            attempt: 0,
+            max_attempts,
+            available_at,
+            lease_expires_at: None,
+            approval_digest: None,
+            approved_digest: None,
+            finished_at: None,
         };
         value.validate()?;
         Ok(value)
@@ -62,27 +78,57 @@ impl RunSnapshot {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RunCommand {
-    Claim { now: i64, lease_seconds: i64 },
-    Heartbeat { now: i64, lease_seconds: i64 },
-    RequestApproval { now: i64, action_digest: String },
-    DecideApproval { now: i64, action_digest: String, approved: bool },
+    Claim {
+        now: i64,
+        lease_seconds: i64,
+    },
+    Heartbeat {
+        now: i64,
+        lease_seconds: i64,
+    },
+    RequestApproval {
+        now: i64,
+        action_digest: String,
+    },
+    DecideApproval {
+        now: i64,
+        action_digest: String,
+        approved: bool,
+    },
     Complete {
-        now: i64, succeeded: bool, has_non_empty_result: bool,
+        now: i64,
+        succeeded: bool,
+        has_non_empty_result: bool,
         executed_action_digest: Option<String>,
     },
-    Cancel { now: i64 },
-    LeaseExpired { now: i64 },
+    Cancel {
+        now: i64,
+    },
+    LeaseExpired {
+        now: i64,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RunEffect {
-    LeaseIssued { expires_at: i64 },
-    LeaseExtended { expires_at: i64 },
-    ApprovalRequested { action_digest: String, requested_at: i64 },
-    ApprovalGranted { action_digest: String },
+    LeaseIssued {
+        expires_at: i64,
+    },
+    LeaseExtended {
+        expires_at: i64,
+    },
+    ApprovalRequested {
+        action_digest: String,
+        requested_at: i64,
+    },
+    ApprovalGranted {
+        action_digest: String,
+    },
     ApprovalDenied,
     RunSucceeded,
-    RetryScheduled { available_at: i64 },
+    RetryScheduled {
+        available_at: i64,
+    },
     RunFailed,
     RunCancelled,
 }
@@ -95,10 +141,20 @@ pub struct Transition {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum TransitionError {
-    InvalidSnapshot, InvalidAttemptLimit, InvalidLeaseDuration, TimestampOverflow,
-    NotClaimable, NotRunning, LeaseExpired, NotAwaitingApproval,
-    InvalidActionDigest, ApprovalDigestMismatch, SuccessfulRunRequiresResult,
-    ExecutedActionDoesNotMatchApproval, NotCancellable, LeaseHasNotExpired,
+    InvalidSnapshot,
+    InvalidAttemptLimit,
+    InvalidLeaseDuration,
+    TimestampOverflow,
+    NotClaimable,
+    NotRunning,
+    LeaseExpired,
+    NotAwaitingApproval,
+    InvalidActionDigest,
+    ApprovalDigestMismatch,
+    SuccessfulRunRequiresResult,
+    ExecutedActionDoesNotMatchApproval,
+    NotCancellable,
+    LeaseHasNotExpired,
 }
 
 impl fmt::Display for TransitionError {
@@ -127,19 +183,26 @@ impl std::error::Error for TransitionError {}
 /// Reduce one command into a new snapshot and explicit effects.
 /// The caller coordinates persistence and effects transactionally. The effect
 /// driver generates lease secrets and stores only their cryptographic digests.
-pub fn transition(current: &RunSnapshot, command: RunCommand)
-    -> Result<Transition, TransitionError>
-{
+pub fn transition(
+    current: &RunSnapshot,
+    command: RunCommand,
+) -> Result<Transition, TransitionError> {
     current.validate()?;
     let mut next = current.clone();
     let effects = match command {
         RunCommand::Claim { now, lease_seconds } => {
             if !matches!(next.status, RunStatus::Pending | RunStatus::RetryWait)
-                || next.available_at > now || next.attempt >= next.max_attempts
-            { return Err(TransitionError::NotClaimable); }
+                || next.available_at > now
+                || next.attempt >= next.max_attempts
+            {
+                return Err(TransitionError::NotClaimable);
+            }
             let expiry = lease_expiry(now, lease_seconds)?;
             next.status = RunStatus::Running;
-            next.attempt = next.attempt.checked_add(1).ok_or(TransitionError::TimestampOverflow)?;
+            next.attempt = next
+                .attempt
+                .checked_add(1)
+                .ok_or(TransitionError::TimestampOverflow)?;
             next.lease_expires_at = Some(expiry);
             vec![RunEffect::LeaseIssued { expires_at: expiry }]
         }
@@ -156,9 +219,16 @@ pub fn transition(current: &RunSnapshot, command: RunCommand)
             next.lease_expires_at = None;
             next.approval_digest = Some(action_digest.clone());
             next.approved_digest = None;
-            vec![RunEffect::ApprovalRequested { action_digest, requested_at: now }]
+            vec![RunEffect::ApprovalRequested {
+                action_digest,
+                requested_at: now,
+            }]
         }
-        RunCommand::DecideApproval { now, action_digest, approved } => {
+        RunCommand::DecideApproval {
+            now,
+            action_digest,
+            approved,
+        } => {
             if next.status != RunStatus::AwaitingApproval {
                 return Err(TransitionError::NotAwaitingApproval);
             }
@@ -179,13 +249,24 @@ pub fn transition(current: &RunSnapshot, command: RunCommand)
                 vec![RunEffect::ApprovalDenied]
             }
         }
-        RunCommand::Complete { now, succeeded, has_non_empty_result, executed_action_digest } => {
+        RunCommand::Complete {
+            now,
+            succeeded,
+            has_non_empty_result,
+            executed_action_digest,
+        } => {
             require_active_lease(&next, now)?;
             if succeeded {
-                if !has_non_empty_result { return Err(TransitionError::SuccessfulRunRequiresResult); }
-                if next.approved_digest.as_deref().is_some_and(|approved|
-                    executed_action_digest.as_deref() != Some(approved))
-                { return Err(TransitionError::ExecutedActionDoesNotMatchApproval); }
+                if !has_non_empty_result {
+                    return Err(TransitionError::SuccessfulRunRequiresResult);
+                }
+                if next
+                    .approved_digest
+                    .as_deref()
+                    .is_some_and(|approved| executed_action_digest.as_deref() != Some(approved))
+                {
+                    return Err(TransitionError::ExecutedActionDoesNotMatchApproval);
+                }
                 next.status = RunStatus::Succeeded;
                 next.lease_expires_at = None;
                 next.finished_at = Some(now);
@@ -195,7 +276,10 @@ pub fn transition(current: &RunSnapshot, command: RunCommand)
             }
         }
         RunCommand::Cancel { now } => {
-            if !matches!(next.status, RunStatus::Pending | RunStatus::RetryWait | RunStatus::AwaitingApproval) {
+            if !matches!(
+                next.status,
+                RunStatus::Pending | RunStatus::RetryWait | RunStatus::AwaitingApproval
+            ) {
                 return Err(TransitionError::NotCancellable);
             }
             next.status = RunStatus::Cancelled;
@@ -206,7 +290,9 @@ pub fn transition(current: &RunSnapshot, command: RunCommand)
             vec![RunEffect::RunCancelled]
         }
         RunCommand::LeaseExpired { now } => {
-            if next.status != RunStatus::Running { return Err(TransitionError::NotRunning); }
+            if next.status != RunStatus::Running {
+                return Err(TransitionError::NotRunning);
+            }
             if next.lease_expires_at.is_some_and(|expiry| expiry > now) {
                 return Err(TransitionError::LeaseHasNotExpired);
             }
@@ -218,12 +304,17 @@ pub fn transition(current: &RunSnapshot, command: RunCommand)
 }
 
 fn lease_expiry(now: i64, duration: i64) -> Result<i64, TransitionError> {
-    if duration <= 0 { return Err(TransitionError::InvalidLeaseDuration); }
-    now.checked_add(duration).ok_or(TransitionError::TimestampOverflow)
+    if duration <= 0 {
+        return Err(TransitionError::InvalidLeaseDuration);
+    }
+    now.checked_add(duration)
+        .ok_or(TransitionError::TimestampOverflow)
 }
 
 fn require_active_lease(run: &RunSnapshot, now: i64) -> Result<(), TransitionError> {
-    if run.status != RunStatus::Running { return Err(TransitionError::NotRunning); }
+    if run.status != RunStatus::Running {
+        return Err(TransitionError::NotRunning);
+    }
     match run.lease_expires_at {
         Some(expiry) if expiry > now => Ok(()),
         _ => Err(TransitionError::LeaseExpired),
@@ -237,14 +328,19 @@ fn validate_digest(digest: &str) -> Result<(), TransitionError> {
     Ok(())
 }
 
-fn schedule_retry_or_fail(run: &mut RunSnapshot, now: i64)
-    -> Result<Vec<RunEffect>, TransitionError>
-{
+fn schedule_retry_or_fail(
+    run: &mut RunSnapshot,
+    now: i64,
+) -> Result<Vec<RunEffect>, TransitionError> {
     run.lease_expires_at = None;
     if run.attempt < run.max_attempts {
         let exponent = run.attempt.saturating_sub(1).min(31);
-        let delay = INITIAL_RETRY_DELAY.saturating_mul(1_i64 << exponent).min(MAX_RETRY_DELAY);
-        let available_at = now.checked_add(delay).ok_or(TransitionError::TimestampOverflow)?;
+        let delay = INITIAL_RETRY_DELAY
+            .saturating_mul(1_i64 << exponent)
+            .min(MAX_RETRY_DELAY);
+        let available_at = now
+            .checked_add(delay)
+            .ok_or(TransitionError::TimestampOverflow)?;
         run.status = RunStatus::RetryWait;
         run.available_at = available_at;
         vec![RunEffect::RetryScheduled { available_at }]
@@ -261,106 +357,328 @@ mod tests {
     const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
-    fn pending(max: u32) -> RunSnapshot { RunSnapshot::new("r1", 100, max).unwrap() }
+    fn pending(max: u32) -> RunSnapshot {
+        RunSnapshot::new("r1", 100, max).unwrap()
+    }
     fn running(max: u32) -> RunSnapshot {
-        transition(&pending(max), RunCommand::Claim { now: 100, lease_seconds: 120 }).unwrap().next
+        transition(
+            &pending(max),
+            RunCommand::Claim {
+                now: 100,
+                lease_seconds: 120,
+            },
+        )
+        .unwrap()
+        .next
     }
 
     #[test]
     fn claim_is_due_bounded_and_increments_attempt() {
-        assert_eq!(transition(&pending(2), RunCommand::Claim { now: 99, lease_seconds: 120 }).unwrap_err(),
-            TransitionError::NotClaimable);
-        let claimed = transition(&pending(2), RunCommand::Claim { now: 100, lease_seconds: 120 }).unwrap();
-        assert_eq!((claimed.next.status, claimed.next.attempt, claimed.next.lease_expires_at),
-            (RunStatus::Running, 1, Some(220)));
-        assert_eq!(claimed.effects, vec![RunEffect::LeaseIssued { expires_at: 220 }]);
+        assert_eq!(
+            transition(
+                &pending(2),
+                RunCommand::Claim {
+                    now: 99,
+                    lease_seconds: 120
+                }
+            )
+            .unwrap_err(),
+            TransitionError::NotClaimable
+        );
+        let claimed = transition(
+            &pending(2),
+            RunCommand::Claim {
+                now: 100,
+                lease_seconds: 120,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                claimed.next.status,
+                claimed.next.attempt,
+                claimed.next.lease_expires_at
+            ),
+            (RunStatus::Running, 1, Some(220))
+        );
+        assert_eq!(
+            claimed.effects,
+            vec![RunEffect::LeaseIssued { expires_at: 220 }]
+        );
     }
 
     #[test]
     fn heartbeat_requires_live_lease_and_positive_duration() {
-        let extended = transition(&running(2), RunCommand::Heartbeat { now: 150, lease_seconds: 120 }).unwrap();
+        let extended = transition(
+            &running(2),
+            RunCommand::Heartbeat {
+                now: 150,
+                lease_seconds: 120,
+            },
+        )
+        .unwrap();
         assert_eq!(extended.next.lease_expires_at, Some(270));
-        assert_eq!(transition(&running(2), RunCommand::Heartbeat { now: 220, lease_seconds: 120 }).unwrap_err(),
-            TransitionError::LeaseExpired);
-        assert_eq!(transition(&pending(2), RunCommand::Claim { now: 100, lease_seconds: 0 }).unwrap_err(),
-            TransitionError::InvalidLeaseDuration);
+        assert_eq!(
+            transition(
+                &running(2),
+                RunCommand::Heartbeat {
+                    now: 220,
+                    lease_seconds: 120
+                }
+            )
+            .unwrap_err(),
+            TransitionError::LeaseExpired
+        );
+        assert_eq!(
+            transition(
+                &pending(2),
+                RunCommand::Claim {
+                    now: 100,
+                    lease_seconds: 0
+                }
+            )
+            .unwrap_err(),
+            TransitionError::InvalidLeaseDuration
+        );
     }
 
     #[test]
     fn approval_is_digest_bound_and_releases_worker_lease() {
-        let waiting = transition(&running(2), RunCommand::RequestApproval { now: 150, action_digest: A.into() }).unwrap().next;
+        let waiting = transition(
+            &running(2),
+            RunCommand::RequestApproval {
+                now: 150,
+                action_digest: A.into(),
+            },
+        )
+        .unwrap()
+        .next;
         assert_eq!(waiting.status, RunStatus::AwaitingApproval);
         assert_eq!(waiting.lease_expires_at, None);
-        assert_eq!(transition(&waiting, RunCommand::DecideApproval { now: 160, action_digest: B.into(), approved: true }).unwrap_err(),
-            TransitionError::ApprovalDigestMismatch);
-        let approved = transition(&waiting, RunCommand::DecideApproval { now: 160, action_digest: A.into(), approved: true }).unwrap().next;
-        assert_eq!((approved.status, approved.available_at, approved.approved_digest.as_deref()),
-            (RunStatus::Pending, 160, Some(A)));
+        assert_eq!(
+            transition(
+                &waiting,
+                RunCommand::DecideApproval {
+                    now: 160,
+                    action_digest: B.into(),
+                    approved: true
+                }
+            )
+            .unwrap_err(),
+            TransitionError::ApprovalDigestMismatch
+        );
+        let approved = transition(
+            &waiting,
+            RunCommand::DecideApproval {
+                now: 160,
+                action_digest: A.into(),
+                approved: true,
+            },
+        )
+        .unwrap()
+        .next;
+        assert_eq!(
+            (
+                approved.status,
+                approved.available_at,
+                approved.approved_digest.as_deref()
+            ),
+            (RunStatus::Pending, 160, Some(A))
+        );
     }
 
     #[test]
     fn denial_cancels_and_success_requires_exact_approved_action() {
-        let waiting = transition(&running(2), RunCommand::RequestApproval { now: 150, action_digest: A.into() }).unwrap().next;
-        let denied = transition(&waiting, RunCommand::DecideApproval { now: 160, action_digest: A.into(), approved: false }).unwrap().next;
+        let waiting = transition(
+            &running(2),
+            RunCommand::RequestApproval {
+                now: 150,
+                action_digest: A.into(),
+            },
+        )
+        .unwrap()
+        .next;
+        let denied = transition(
+            &waiting,
+            RunCommand::DecideApproval {
+                now: 160,
+                action_digest: A.into(),
+                approved: false,
+            },
+        )
+        .unwrap()
+        .next;
         assert_eq!(denied.status, RunStatus::Cancelled);
         assert_eq!(denied.finished_at, Some(160));
 
-        let approved = transition(&waiting, RunCommand::DecideApproval { now: 160, action_digest: A.into(), approved: true }).unwrap().next;
-        let claimed = transition(&approved, RunCommand::Claim { now: 160, lease_seconds: 120 }).unwrap().next;
-        assert_eq!(transition(&claimed, RunCommand::Complete { now: 170, succeeded: true,
-            has_non_empty_result: true, executed_action_digest: Some(B.into()) }).unwrap_err(),
-            TransitionError::ExecutedActionDoesNotMatchApproval);
-        let done = transition(&claimed, RunCommand::Complete { now: 170, succeeded: true,
-            has_non_empty_result: true, executed_action_digest: Some(A.into()) }).unwrap().next;
+        let approved = transition(
+            &waiting,
+            RunCommand::DecideApproval {
+                now: 160,
+                action_digest: A.into(),
+                approved: true,
+            },
+        )
+        .unwrap()
+        .next;
+        let claimed = transition(
+            &approved,
+            RunCommand::Claim {
+                now: 160,
+                lease_seconds: 120,
+            },
+        )
+        .unwrap()
+        .next;
+        assert_eq!(
+            transition(
+                &claimed,
+                RunCommand::Complete {
+                    now: 170,
+                    succeeded: true,
+                    has_non_empty_result: true,
+                    executed_action_digest: Some(B.into())
+                }
+            )
+            .unwrap_err(),
+            TransitionError::ExecutedActionDoesNotMatchApproval
+        );
+        let done = transition(
+            &claimed,
+            RunCommand::Complete {
+                now: 170,
+                succeeded: true,
+                has_non_empty_result: true,
+                executed_action_digest: Some(A.into()),
+            },
+        )
+        .unwrap()
+        .next;
         assert_eq!(done.status, RunStatus::Succeeded);
         assert_eq!(done.finished_at, Some(170));
     }
 
     #[test]
     fn successful_completion_requires_non_empty_result() {
-        assert_eq!(transition(&running(2), RunCommand::Complete { now: 150, succeeded: true,
-            has_non_empty_result: false, executed_action_digest: None }).unwrap_err(),
-            TransitionError::SuccessfulRunRequiresResult);
+        assert_eq!(
+            transition(
+                &running(2),
+                RunCommand::Complete {
+                    now: 150,
+                    succeeded: true,
+                    has_non_empty_result: false,
+                    executed_action_digest: None
+                }
+            )
+            .unwrap_err(),
+            TransitionError::SuccessfulRunRequiresResult
+        );
     }
 
     #[test]
     fn retry_backoff_is_exponential_and_capped() {
-        let first = transition(&running(3), RunCommand::Complete { now: 150, succeeded: false,
-            has_non_empty_result: false, executed_action_digest: None }).unwrap().next;
-        assert_eq!((first.status, first.available_at), (RunStatus::RetryWait, 180));
-        let second = transition(&first, RunCommand::Claim { now: 180, lease_seconds: 120 }).unwrap().next;
-        let retry = transition(&second, RunCommand::Complete { now: 190, succeeded: false,
-            has_non_empty_result: false, executed_action_digest: None }).unwrap().next;
+        let first = transition(
+            &running(3),
+            RunCommand::Complete {
+                now: 150,
+                succeeded: false,
+                has_non_empty_result: false,
+                executed_action_digest: None,
+            },
+        )
+        .unwrap()
+        .next;
+        assert_eq!(
+            (first.status, first.available_at),
+            (RunStatus::RetryWait, 180)
+        );
+        let second = transition(
+            &first,
+            RunCommand::Claim {
+                now: 180,
+                lease_seconds: 120,
+            },
+        )
+        .unwrap()
+        .next;
+        let retry = transition(
+            &second,
+            RunCommand::Complete {
+                now: 190,
+                succeeded: false,
+                has_non_empty_result: false,
+                executed_action_digest: None,
+            },
+        )
+        .unwrap()
+        .next;
         assert_eq!(retry.available_at, 250);
         assert_eq!(retry_delay(u32::MAX), MAX_RETRY_DELAY);
     }
 
     fn retry_delay(attempt: u32) -> i64 {
         let exponent = attempt.saturating_sub(1).min(31);
-        INITIAL_RETRY_DELAY.saturating_mul(1_i64 << exponent).min(MAX_RETRY_DELAY)
+        INITIAL_RETRY_DELAY
+            .saturating_mul(1_i64 << exponent)
+            .min(MAX_RETRY_DELAY)
     }
 
     #[test]
     fn expired_lease_retries_then_fails_at_attempt_limit() {
-        assert_eq!(transition(&running(1), RunCommand::LeaseExpired { now: 220 }).unwrap().next.status,
-            RunStatus::Failed);
-        let retry = transition(&running(2), RunCommand::LeaseExpired { now: 220 }).unwrap().next;
-        assert_eq!((retry.status, retry.available_at), (RunStatus::RetryWait, 250));
+        assert_eq!(
+            transition(&running(1), RunCommand::LeaseExpired { now: 220 })
+                .unwrap()
+                .next
+                .status,
+            RunStatus::Failed
+        );
+        let retry = transition(&running(2), RunCommand::LeaseExpired { now: 220 })
+            .unwrap()
+            .next;
+        assert_eq!(
+            (retry.status, retry.available_at),
+            (RunStatus::RetryWait, 250)
+        );
     }
 
     #[test]
     fn cancellation_only_applies_before_execution() {
-        assert_eq!(transition(&running(2), RunCommand::Cancel { now: 150 }).unwrap_err(),
-            TransitionError::NotCancellable);
-        assert_eq!(transition(&pending(2), RunCommand::Cancel { now: 150 }).unwrap().next.status,
-            RunStatus::Cancelled);
+        assert_eq!(
+            transition(&running(2), RunCommand::Cancel { now: 150 }).unwrap_err(),
+            TransitionError::NotCancellable
+        );
+        assert_eq!(
+            transition(&pending(2), RunCommand::Cancel { now: 150 })
+                .unwrap()
+                .next
+                .status,
+            RunStatus::Cancelled
+        );
     }
 
     #[test]
     fn malformed_digests_and_timestamp_overflow_fail_closed() {
-        assert_eq!(transition(&running(2), RunCommand::RequestApproval { now: 150, action_digest: "bad".into() }).unwrap_err(),
-            TransitionError::InvalidActionDigest);
-        assert_eq!(transition(&pending(2), RunCommand::Claim { now: i64::MAX, lease_seconds: 1 }).unwrap_err(),
-            TransitionError::TimestampOverflow);
+        assert_eq!(
+            transition(
+                &running(2),
+                RunCommand::RequestApproval {
+                    now: 150,
+                    action_digest: "bad".into()
+                }
+            )
+            .unwrap_err(),
+            TransitionError::InvalidActionDigest
+        );
+        assert_eq!(
+            transition(
+                &pending(2),
+                RunCommand::Claim {
+                    now: i64::MAX,
+                    lease_seconds: 1
+                }
+            )
+            .unwrap_err(),
+            TransitionError::TimestampOverflow
+        );
     }
 }
