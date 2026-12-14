@@ -188,31 +188,132 @@ Before a substantial change is accepted:
 - Remove or mark stale references when they no longer apply.
 - Keep implementation status in milestones, not in a static reference list.
 
-## Rust Native Core direction
+## Rust backend processing architecture
 
-#### Adoption model and boundaries
+### 1. Adopted direction
 
-Rust is an approved direction to investigate for Irminsul's long-term architecture, not an adopted production dependency or a rewrite mandate. The intended shape is a **Kotlin-led application with an optional, portable Rust computational core**. Keep Android UI, lifecycle, permissions, Storage Access Framework (SAF), Android Keystore ownership, platform integrations, and orchestration in Kotlin. Change this boundary only after a measured decision.
+**Decision: Rust is the target implementation language for Irminsul backend processing.** The existing Android application remains Kotlin and Jetpack Compose. The current Python automation service remains operational during migration; it is a compatibility baseline and rollback path, not the long-term backend implementation.
 
-Potential Rust responsibilities, subject to profiling and a feasibility spike:
-- CPU-intensive Markdown parsing, normalization, and link resolution.
-- Deterministic graph algorithms, traversal, ranking, and bounded retrieval primitives.
-- Large-batch indexing, content hashing, archive validation, and data transformations.
-- Shared pure-domain logic that has a concrete reuse case across Android and future desktop or backend components.
+This decision is about backend ownership and reliability, not a blanket claim that Rust makes every workload faster. Rust will own the server-side execution engine, durable orchestration, worker processing, and backend service once each migrated capability passes contract and recovery tests.
 
-Rust must not become a second source of truth. Canonical records, user-owned Markdown, provenance, temporal history, account/device authorization, and consent remain governed by the existing domain and persistence contracts. The Rust core receives bounded inputs that Kotlin has already authorized. It returns typed results. It must not discover files, read credentials, broaden source access, or perform consequential actions. Do not pass Android Keystore key material across the language boundary.
+The target is one Rust workspace with reusable domain crates and deployable service/worker binaries. Keep the domain core independent of HTTP, database, provider, and platform details. A single service process may host several logical modules; do not split them into microservices without a measured operational need.
 
-**Initial interoperability preference:** evaluate UniFFI-generated Kotlin bindings with Rust compiled for Android through the Android NDK (and a reproducible cargo-ndk-based build). Keep the Rust crate platform-neutral wherever practical. UniFFI is a candidate, not a permanent lock; compare direct JNI and Gobley only if the prototype identifies a concrete need. Keep the foreign-function boundary coarse-grained and batch-oriented to avoid excessive serialization and call overhead.
+### 2. Target responsibility boundaries
 
-**Adoption gates:**
-1. Establish a Kotlin baseline using representative, deterministic workloads and record latency, allocations/memory, APK/native-library size, and build time.
-2. Prototype one isolated, pure computation with equivalent Kotlin and Rust implementations and parity tests.
-3. Build and load the native library for every supported Android ABI; verify packaging, minimum-API compatibility, app startup, cancellation, and failure behavior.
-4. Measure end-to-end improvement, including serialization and FFI overhead. Do not use microbenchmarks alone to justify migration.
-5. Review crate maintenance, dependency licenses, supply-chain risk, panic/error boundaries, native crash diagnostics, and CodeQL Rust coverage.
-6. Adopt Rust in production only when the measured benefit or cross-platform reuse clearly outweighs build, debugging, binary-size, and maintenance costs. Retain a Kotlin fallback until the replacement is verified.
+| Area | Owner | Contract |
+|---|---|---|
+| Android UI and lifecycle | Kotlin / Compose | Native presentation, navigation, lifecycle, accessibility, bounded background work |
+| Android platform security | Kotlin / Android Keystore | Device credentials, local key access, SAF permissions, user authorization |
+| Android local persistence | Kotlin / Room | Encrypted local memory and conversation records; explicit migrations |
+| Backend domain and execution | Rust | Deterministic state transitions, durable run orchestration, queue policy, worker lifecycle, retry and recovery |
+| Backend API | Rust service | Versioned HTTPS API, device authentication, validation, rate/size limits |
+| Backend persistence | Rust adapters | SQLite single-instance baseline, explicit migrations, transaction boundaries |
+| Provider integrations | Rust adapters | Bounded outbound requests, provider-neutral contracts, secret isolation |
+| Canonical user vault | User-owned files | Markdown and ordinary files remain portable and user-controlled |
 
-Do not migrate encryption, canonical persistence, provider transports, Android platform access, or orchestration as the first Rust experiment. Do not add Rust to production builds before the feasibility milestone passes.
+Kotlin remains the authority for Android identity, consent, platform permissions, SAF document handles, and Android Keystore. Rust backend services enforce server-side device identity, authorization, and service policy. Neither side may infer permission from a cached credential alone.
+
+### 3. Rust workspace and service shape
+
+Create a Rust workspace under `backend/rust/`. Initial crate boundaries should be practical rather than excessively fragmented:
+
+- **domain / execution core:** provider-neutral run state machine, events, effects, tool-call lifecycle, idempotency identifiers, budgets, and typed failure states. The transition function must be pure and deterministic.
+- **service / API:** versioned HTTP routes, pairing and device authentication, input validation, and service composition. Axum is the preferred HTTP candidate.
+- **persistence:** SQLite repositories, transactions, schema migrations, queue claims, leases, and durable checkpoints. SQLx is the preferred async SQLite candidate; retain single-instance SQLite semantics until a separate database migration is tested.
+- **worker:** Tokio-driven scheduling and bounded task execution. Worker effects must be recorded before and after side effects. A worker must stop when its lease is lost or cancellation is observed.
+- **provider adapters:** bounded HTTPS clients with redirect rejection, response-size limits, explicit timeouts, and sanitized failures.
+- **cryptography:** versioned authenticated-encryption envelopes for backend-owned payloads. Preserve the existing Python AES-256-GCM envelope and associated-data semantics during compatibility migration. Keys remain deployment-managed and outside the database and repository.
+
+Axum, Tokio, SQLx, and the selected cryptographic crates are preferred candidates, not permission to add unreviewed dependencies. Pin and review versions, licenses, transitive dependencies, maintenance, and security advisories before adoption.
+
+The first Rust backend must remain a modular monolith. Do not add Wasmtime, arbitrary executable plugins, or a separate microservice for every domain.
+
+### 4. Execution model
+
+Use the Noura-inspired separation between a pure state machine and an effect driver, adapted to Irminsul's permissions and data model.
+
+The state machine consumes a current state and an event, then returns a new state and explicit effects. It performs no network, database, clock, filesystem, or credential operations.
+
+The driver executes effects and persists the checkpoint before advancing. It must distinguish:
+
+- not started;
+- awaiting user approval;
+- approved and ready;
+- executing;
+- completed;
+- rejected or cancelled;
+- failed before a side effect;
+- outcome unknown after an interrupted or ambiguous side effect.
+
+Every side-effecting call receives a stable run/step/call identity and idempotency key. The key must reach the actual execution adapter. A database uniqueness constraint alone is not end-to-end idempotency. External systems that do not support idempotency must use conservative outcome reconciliation and must never be replayed automatically when the result is uncertain.
+
+Keep exact-call approval bound to the canonical call ID and arguments. Revalidate user/device authorization, capability grant, target revision, and approval immediately before execution. Store only the minimum encrypted data needed for recovery and audit.
+
+Chat and agents should converge on this shared execution contract. The existing Android provider-neutral orchestrator can remain the UI-facing client while backend execution moves to Rust. Do not create a second independent agent policy engine.
+
+### 5. Python-to-Rust migration and compatibility
+
+The existing Python service currently owns device pairing, automation schedules, event triggers, durable queue state, worker leases, cancellation, and the read-only provider worker. It must not be removed or replaced in one unverified cutover.
+
+Migration sequence:
+
+1. Freeze and document the current HTTP, authentication, encryption-envelope, SQLite schema, queue, lease, and worker contracts as executable compatibility fixtures.
+2. Implement the pure Rust execution/domain core and deterministic tests.
+3. Implement Rust persistence and service behavior against isolated copies of the existing SQLite schema. Verify migration and rollback behavior.
+4. Implement the Rust HTTP API and worker with endpoint and payload parity. Run the same contract suite against Python and Rust.
+5. Test process termination at every durable boundary, duplicate delivery, lease expiry, cancellation, key loss, corrupted ciphertext, database contention, and provider timeout.
+6. Deploy Rust in a controlled environment using a restorable database copy. Verify backups and restore before any production cutover.
+7. Switch service traffic only after parity, security review, operational checks, and rollback rehearsal pass.
+8. Retain the Python implementation until the Rust service has completed the agreed acceptance period. Remove Python only after no deployment, data migration, or rollback path depends on it.
+
+Never allow Python and Rust to concurrently mutate the same production SQLite database during a shadow comparison. Use isolated database copies or a single active writer.
+
+Preserve existing API paths and client behavior unless a versioned migration is explicitly designed. Preserve device bearer-token hashing, pairing-secret lifecycle, worker authentication, encrypted payload AAD, approval digests, lease semantics, and the single-instance database limitation.
+
+### 6. Android interoperability
+
+Do not introduce Rust into the Android APK merely because the backend is moving to Rust.
+
+The first Android client continues to call the backend over the existing HTTPS API. Kotlin retains native platform responsibilities and local encrypted persistence.
+
+A shared Rust domain crate may later be exposed to Kotlin through UniFFI if a concrete parity or cross-platform reuse need is demonstrated. Keep this as a separate decision: do not pass Android Keystore key material, SAF handles, or platform permissions across the FFI boundary. If adopted, use coarse-grained typed calls, generated bindings, ABI-specific build verification, and a Kotlin fallback until device acceptance.
+
+### 7. Security and operational requirements
+
+- Keep TLS termination and deployment secrets outside application source. Require HTTPS for remote endpoints.
+- Hash device, worker, and event-source tokens at rest; never log them.
+- Keep backend payload encryption keys outside the database, container image, and repository. Test key rotation and backup/restore procedures before claiming recoverability.
+- Use authenticated encryption with versioned envelopes and contextual AAD. Reject malformed, truncated, or unauthenticated ciphertext.
+- Bound request bodies, provider responses, concurrency, run duration, retries, queue growth, and event retention.
+- Reject unsafe redirects and private/reserved destinations for remote provider requests, except explicitly isolated local development tests.
+- Enforce lease ownership and stop work after lease loss.
+- Keep the current SQLite service explicitly single-instance. PostgreSQL or horizontal scaling requires a separate transaction, locking, migration, and concurrency acceptance plan.
+- Emit structured, privacy-safe diagnostics. Never log prompts, decrypted user payloads, credentials, or raw tool arguments.
+- Keep the worker read-only until a separately reviewed tool-capable execution contract passes exact-action approval, capability, idempotency, and recovery tests.
+
+### 8. Build, test, and release gates
+
+Rust backend CI must include:
+
+- `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, and `cargo test --workspace`.
+- Locked dependency resolution and license/advisory review.
+- Rust CodeQL analysis and secret scanning.
+- API contract tests shared with the Python compatibility implementation.
+- SQLite migration, transaction, concurrency, backup, and restore tests.
+- Encryption envelope compatibility and AAD-isolation tests.
+- Process-kill recovery, duplicate/idempotency, cancellation, lease-loss, and uncertain-outcome tests.
+- Container build, non-root execution, health checks, graceful shutdown, and deployment smoke tests.
+- Android regression tests for pairing, token storage, schedule/trigger behavior, and backend error handling.
+
+A passing Rust unit test is not proof of deployment safety. A successful container build is not proof of API parity. Do not cut over or retire Python until the complete acceptance set passes.
+
+## Rust on-device core (separate decision)
+
+A Rust library inside the Android APK is optional and is not implied by adopting Rust for backend processing.
+
+Potential future uses include deterministic Markdown parsing, graph algorithms, bounded ranking, and shared pure-domain validation. Profile Kotlin first. If a concrete cross-platform reuse case exists, compare UniFFI, direct JNI, and Gobley, then measure FFI overhead, APK/native-library size, memory, startup, build time, ABI coverage, crash diagnostics, and maintenance cost.
+
+Do not move Android lifecycle, Compose UI, SAF access, Android Keystore ownership, local Room persistence, user consent, or platform authorization into Rust. Do not add an Android native Rust dependency until its separate acceptance gates pass.
 
 ## Performance reference
 

@@ -103,6 +103,18 @@ The roadmap supplements this specification. It does not claim that proposed eval
 
 Use [ENGINEERING_ARCHITECTURE.md](ENGINEERING_ARCHITECTURE.md) as the single technical authority. It contains system structure, storage, AI engineering, retrieval, performance, security, Rust, testing, and optimization references. AGENTS.md remains the mandatory governance authority.
 
+### 4.3 Rust backend processing
+
+**Agreed direction:** Rust becomes the target implementation language for backend processing. The current Python automation service remains the active compatibility baseline during a staged migration; it is not removed until Rust passes API, data, security, recovery, deployment, and rollback acceptance.
+
+The backend will use a modular Rust workspace for provider-neutral execution, durable orchestration, API handling, persistence adapters, and workers. The preferred initial stack is Tokio for async execution, Axum for HTTP, and SQLx with SQLite for the existing single-instance storage model. Dependency versions and alternatives remain subject to the engineering architecture's maintenance, licensing, security, and compatibility review.
+
+Kotlin and Jetpack Compose remain the Android application and platform boundary. Kotlin continues to own Android lifecycle, local Room persistence, Android Keystore, SAF access, platform permissions, and user-facing consent. Android continues to communicate with the backend through versioned HTTPS APIs. A Rust library inside the Android APK is a separate future decision, not a requirement of the backend migration.
+
+The Rust backend must preserve existing device pairing, token hashing, encrypted payload envelopes, associated-data semantics, schedule and event-trigger contracts, queue and lease behavior, cancellation, and API compatibility. Python and Rust must not concurrently write to the same production SQLite database during parity testing. Python remains available for rollback until the Rust service completes the agreed acceptance period.
+
+See [Engineering Architecture — Rust backend processing architecture](ENGINEERING_ARCHITECTURE.md#rust-backend-processing-architecture) and Milestone 43 for implementation and acceptance requirements.
+
 ## 5. Android application
 
 ### 5.1 Technology baseline
