@@ -66,10 +66,8 @@ class KnowledgeGraphSemanticIndexSource(
     override val source = RetrievalSource.KNOWLEDGE_GRAPH
 
     override suspend fun snapshot(): List<SemanticIndexDocument> {
-        val entities = repository.recentEntities(KnowledgeGraphRepository.MAX_PAGE_SIZE)
-        check(entities.size < KnowledgeGraphRepository.MAX_PAGE_SIZE) {
-            "Knowledge entity scan reached its page limit; prior index must be retained."
-        }
+        val (entities, relationships) =
+            repository.allForSemanticIndex(KnowledgeGraphRepository.MAX_PAGE_SIZE)
         val byId = entities.associateBy { it.id }
         val entityDocuments = entities.map { entity ->
             semanticDocument(
@@ -91,10 +89,6 @@ class KnowledgeGraphSemanticIndexSource(
                 },
                 provenance = entity.provenance.sourceType.name
             )
-        }
-        val relationships = repository.recentRelationships(KnowledgeGraphRepository.MAX_PAGE_SIZE)
-        check(relationships.size < KnowledgeGraphRepository.MAX_PAGE_SIZE) {
-            "Knowledge relationship scan reached its page limit; prior index must be retained."
         }
         val relationshipDocuments = relationships.mapNotNull { relationship ->
                 val from = byId[relationship.fromEntityId] ?: repository.getEntity(relationship.fromEntityId)
@@ -156,13 +150,10 @@ class ProjectSemanticIndexSource(
     override val source = RetrievalSource.PROJECTS
 
     override suspend fun snapshot(): List<SemanticIndexDocument> {
+        val (projects, tasks) = repository.allForSemanticIndex(ProjectRepository.MAX_PAGE_SIZE)
         val documents = mutableListOf<SemanticIndexDocument>()
-        val projects = repository.recentProjects(ProjectRepository.MAX_PAGE_SIZE)
-        check(projects.size < ProjectRepository.MAX_PAGE_SIZE) {
-            "Project scan reached its page limit; prior index must be retained."
-        }
-        for (project in projects) {
-            if (documents.size >= MAX_SOURCE_RECORDS) break
+        val projectById = projects.associateBy { it.id }
+        projects.forEach { project ->
             documents += semanticDocument(
                 id = "project:${project.id}",
                 sourceRecordId = "project:${project.id}",
@@ -175,29 +166,23 @@ class ProjectSemanticIndexSource(
                 state = if (project.status.name == "ARCHIVED") RetrievalEvidenceState.HISTORICAL else RetrievalEvidenceState.ACCEPTED,
                 provenance = "LOCAL_PROJECT"
             )
-            val remaining = MAX_SOURCE_RECORDS - documents.size
-            if (remaining <= 0) break
-            val taskLimit = minOf(ProjectRepository.MAX_PAGE_SIZE, remaining)
-            val tasks = repository.tasksForProject(project.id, taskLimit)
-            check(tasks.size < taskLimit) {
-                "Project task scan reached its page limit; prior index must be retained."
+        }
+        tasks.forEach { task ->
+            check(projectById.containsKey(task.projectId)) {
+                "Project task references a project missing from the consistent semantic snapshot."
             }
-            tasks.forEach { task ->
-                    if (documents.size < MAX_SOURCE_RECORDS) {
-                        documents += semanticDocument(
-                            id = "project-task:${task.id}",
-                            sourceRecordId = "task:${task.id}",
-                            source = source,
-                            title = task.title,
-                            text = listOfNotNull(task.title, task.description, task.status.name, task.priority.name).joinToString("\n"),
-                            revision = taskRevision(task),
-                            capturedAt = task.createdAtEpochMillis,
-                            updatedAt = task.updatedAtEpochMillis,
-                            state = if (task.status.name == "CANCELLED") RetrievalEvidenceState.HISTORICAL else RetrievalEvidenceState.ACCEPTED,
-                            provenance = "LOCAL_PROJECT_TASK"
-                        )
-                    }
-                }
+            documents += semanticDocument(
+                id = "project-task:${task.id}",
+                sourceRecordId = "task:${task.id}",
+                source = source,
+                title = task.title,
+                text = listOfNotNull(task.title, task.description, task.status.name, task.priority.name).joinToString("\n"),
+                revision = taskRevision(task),
+                capturedAt = task.createdAtEpochMillis,
+                updatedAt = task.updatedAtEpochMillis,
+                state = if (task.status.name == "CANCELLED") RetrievalEvidenceState.HISTORICAL else RetrievalEvidenceState.ACCEPTED,
+                provenance = "LOCAL_PROJECT_TASK"
+            )
         }
         check(documents.size < MAX_SOURCE_RECORDS) {
             "Project semantic scan reached its record limit; prior index must be retained."

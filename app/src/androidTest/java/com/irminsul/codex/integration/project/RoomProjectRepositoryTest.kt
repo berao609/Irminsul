@@ -47,6 +47,21 @@ class RoomProjectRepositoryTest {
     }
 
     @Test
+    fun semanticSnapshotPagesAllProjectsAndTasks() = runBlocking {
+        val projects = (0 until 205).map { project("paged-project-$it", "Project $it") }
+        projects.forEach { repository.createProject(it) }
+        val tasks = projects.mapIndexed { index, item -> task("paged-task-$index", item.id, "Task $index") }
+        tasks.forEach { repository.createTask(it) }
+
+        val (pagedProjects, pagedTasks) = repository.allForSemanticIndex(pageSize = 29)
+
+        assertEquals(205, pagedProjects.size)
+        assertEquals(205, pagedTasks.size)
+        assertEquals(projects.map { it.id }.toSet(), pagedProjects.map { it.id }.toSet())
+        assertEquals(tasks.map { it.id }.toSet(), pagedTasks.map { it.id }.toSet())
+    }
+
+    @Test
     fun taskRequiresExistingProjectAndParentInSameProject() {
         runBlocking {
             repository.createProject(project("one", "One"))

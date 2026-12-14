@@ -83,6 +83,14 @@ class RoomProjectRepository(
             dao.tasksForProject(projectId, limit).map(cipher::decryptTask)
         }
 
+    override suspend fun allForSemanticIndex(
+        pageSize: Int
+    ): Pair<List<Project>, List<ProjectTask>> = withContext(ioDispatcher) {
+        require(pageSize in 1..ProjectRepository.MAX_PAGE_SIZE)
+        val (projects, tasks) = dao.getProjectTaskSnapshotPaged(pageSize)
+        projects.map(cipher::decryptProject) to tasks.map(cipher::decryptTask)
+    }
+
     override suspend fun deleteTask(id: String) = withContext(ioDispatcher) {
         dao.deleteTask(id); Unit
     }

@@ -29,6 +29,22 @@ interface ProjectRepository {
         limit: Int = DEFAULT_PAGE_SIZE
     ): List<ProjectTask>
 
+    /** Complete, consistent project/task snapshot for derived indexing. */
+    suspend fun allForSemanticIndex(
+        pageSize: Int = MAX_PAGE_SIZE
+    ): Pair<List<Project>, List<ProjectTask>> {
+        require(pageSize in 1..MAX_PAGE_SIZE)
+        val projects = recentProjects(pageSize)
+        check(projects.size < pageSize) {
+            "Project implementation does not support complete paged scans."
+        }
+        val tasks = projects.flatMap { tasksForProject(it.id, pageSize) }
+        check(tasks.size < pageSize) {
+            "Project task implementation does not support complete paged scans."
+        }
+        return projects to tasks
+    }
+
     suspend fun deleteTask(id: String)
 
     companion object {
