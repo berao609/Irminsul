@@ -1,5 +1,13 @@
 # Irminsul Automation Service
 
+## Current Rust migration status
+
+- The Python FastAPI service and worker remain the only operational backend implementation.
+- The Rust workspace in `backend/rust/` is an in-progress migration target. It currently contains a pure execution-state crate only.
+- Rust does not yet provide the HTTP API, SQLite persistence, encryption adapter, scheduler, or worker process.
+- Do not route service traffic to Rust or allow Rust and Python to write to the same database until parity, migration, recovery, and rollback gates pass.
+
+
 This is the first hybrid-operations service: a self-hostable control plane for interval schedules, durable run queueing, worker leases, retries, run cancellation, and approval gates.
 
 ## Scope and boundaries
