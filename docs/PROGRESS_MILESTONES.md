@@ -1036,9 +1036,17 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 ## Milestone 43 — Rust backend processing adoption
 
-**Status:** Agreed architecture; implementation not started. The current Python automation service remains active until Rust reaches verified compatibility and operational acceptance.
+**Status:** In progress under unified integration PR #132. The Rust execution core has been carried into the integration branch. Python remains the operational backend until every compatibility, recovery, security, deployment, rollback, and device acceptance gate passes.
 
 **Purpose:** Move backend domain processing, durable execution, service APIs, and worker processing to a reusable Rust workspace while preserving the native Kotlin Android application and the existing hybrid/self-hosted deployment direction.
+
+**First implementation slice carried into unified PR #132:**
+- Dependency-free Rust workspace under `backend/rust/`.
+- Deterministic run-state reducer for claims, lease heartbeats and expiry, approval requests and decisions, completion, cancellation, and bounded exponential retry.
+- Explicit effects; no I/O, clock reads, random generation, cryptography, or external actions in the reducer.
+- Nine state-transition tests. Rust formatting, Clippy with warnings denied, and all nine tests passed in workflow run `49223173872` on the source implementation.
+- The unified branch must rerun the complete repository CI matrix on its exact head.
+- Persistence, API, worker, encryption adapter, Python parity, and deployment migration remain outstanding.
 
 **Target architecture:**
 - A modular Rust workspace under `backend/rust/` with a pure provider-neutral execution core, service/API layer, SQLite persistence adapters, worker runtime, and bounded provider adapters.
