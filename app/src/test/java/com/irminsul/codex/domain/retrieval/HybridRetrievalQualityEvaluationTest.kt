@@ -18,9 +18,9 @@ class HybridRetrievalQualityEvaluationTest {
             evidence("noise-2", RetrievalMethod.LEXICAL)
         )
         val semantic = listOf(
-            evidence("answer-a", RetrievalMethod.SEMANTIC),
-            evidence("noise-2", RetrievalMethod.SEMANTIC),
             evidence("answer-b", RetrievalMethod.SEMANTIC),
+            evidence("noise-2", RetrievalMethod.SEMANTIC),
+            evidence("answer-a", RetrievalMethod.SEMANTIC),
             evidence("noise-1", RetrievalMethod.SEMANTIC)
         )
         val relevant = setOf("answer-a", "answer-b")
