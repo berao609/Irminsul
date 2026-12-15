@@ -15,6 +15,8 @@ import java.nio.charset.StandardCharsets
 object BuiltinVaultFormatHandlers {
     fun registry(): VaultFormatHandlerRegistry = VaultFormatHandlerRegistry(
         listOf(
+            HtmlVaultFormatHandler(),
+            CssVaultFormatHandler(),
             JsonVaultFormatHandler(),
             DelimitedTextHandler(VaultExtractionFormat.CSV, ',', "csv"),
             DelimitedTextHandler(VaultExtractionFormat.TSV, '\t', "tsv"),
