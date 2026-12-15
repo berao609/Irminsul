@@ -34,6 +34,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Job
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 
 enum class VaultProviderStatus { NOT_CONNECTED, CHECKING, AVAILABLE, ACCESS_REQUIRED, UNAVAILABLE }
 enum class VaultIndexFreshness { NONE, STALE, CURRENT }
@@ -273,6 +276,29 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         val skippedNoteCount: Int
     )
 
+    private suspend fun readGraphNoteFromStream(file: VaultFile): VaultNote {
+        val output = ByteArrayOutputStream()
+        val result = repository.streamMarkdown(file, MAX_GRAPH_NOTE_BYTES) { chunk ->
+            output.write(chunk)
+        }
+        val decoder = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+        val content = decoder.decode(ByteBuffer.wrap(output.toByteArray())).toString()
+        return VaultNote(file, content, result.revision)
+    }
+
+    private suspend fun readGraphRevisionFromStream(file: VaultFile): String {
+        var byteCount = 0L
+        val result = repository.streamMarkdown(file, MAX_GRAPH_NOTE_BYTES) { chunk ->
+            byteCount += chunk.size
+        }
+        if (byteCount != result.byteCount) {
+            throw VaultIndexReadException("The provider returned an inconsistent streamed byte count.")
+        }
+        return result.revision
+    }
+
     private suspend fun readGraphSourceSnapshot(files: List<VaultFile>): GraphSourceSnapshot {
         val started = SystemClock.elapsedRealtime()
         val candidates = files.take(MAX_GRAPH_NOTES)
@@ -296,7 +322,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 async(Dispatchers.IO) {
                     readLimit.withPermit {
                         val note = try {
-                            repository.readMarkdown(file, MAX_GRAPH_NOTE_BYTES)
+                            readGraphNoteFromStream(file)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
@@ -322,8 +348,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
             eligible.map { file ->
                 async(Dispatchers.IO) {
                     readLimit.withPermit {
-                        val current = try {
-                            repository.readMarkdown(file, MAX_GRAPH_NOTE_BYTES)
+                        val currentRevision = try {
+                            readGraphRevisionFromStream(file)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
@@ -332,7 +358,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                                 error
                             )
                         }
-                        if (notes[file.documentId]?.revision != current.revision) {
+                        if (notes[file.documentId]?.revision != currentRevision) {
                             throw VaultIndexReadException(
                                 "'${file.relativePath}' changed while Irminsul was indexing it. Refresh again."
                             )
