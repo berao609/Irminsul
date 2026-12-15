@@ -78,6 +78,7 @@ internal class HtmlVaultFormatHandler : VaultFormatHandler {
             val parser = Parser.htmlParser()
             parser.setTrackErrors(100)
             val document = Jsoup.parse(bounded, "UTF-8", "", parser)
+            checkBudget()
 
             // This is a static parser only. Active and embedded content is removed from
             // the in-memory DOM; no scripts, CSS, frames, forms, media, or remote URLs run.
