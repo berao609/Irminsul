@@ -1500,3 +1500,12 @@ Source reconciliation is represented by merge commit `de5df5a54762aa2e6ec030e9d0
 - Donor documentation was not copied verbatim because it contains superseded delivery status and duplicate milestone history. This record is authoritative for cross-donor traceability; `docs/PROGRESS_MILESTONES.md` remains authoritative for dated implementation and verification status.
 - CI success verifies only the exact source revision and workflows reported by GitHub. It does not replace real-provider, physical-device, process-kill, privacy, or user-acceptance requirements.
 
+
+
+### Selected-vault semantic scan limits and freshness
+
+The selected Markdown vault currently exposes a bounded full-tree listing through the Android Storage Access Framework repository; it does not expose a provider-independent continuation token or stable offset/cursor contract. The current adapter rejects incomplete or saturated listings rather than publishing a partial semantic snapshot. Its guardrails are a maximum folder depth of 8, 5,000 visited provider documents, 500 Markdown files, 500 attachments, 1,000 folders, and a 2 MiB per-note read limit. These are safety ceilings, not pagination. A vault that exceeds any applicable ceiling remains unavailable for a new semantic snapshot and retains its prior atomic source/model index generation.
+
+Do not emulate pagination by repeatedly taking slices of a provider listing: that would only page an already materialized bounded list and would not prove that the provider returned every child. SAF providers may omit ordering guarantees, change contents between queries, or ignore generic query limits. A future pagination implementation must define provider capability detection, stable continuation semantics where supported, duplicate/missing-entry detection, scan-generation consistency, cancellation, and an explicit unsupported-provider fallback. Until then, selected-vault semantic indexing is bounded and demand-driven, not a complete historical scan or background watcher.
+
+Vault semantic freshness includes the exact note-content revision and the displayed filename. Renaming a note therefore invalidates its previous semantic record even when the Markdown bytes are unchanged. Canonical note content remains authoritative; a failed or saturated provider scan never replaces the last complete derived snapshot.
