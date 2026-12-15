@@ -1169,7 +1169,7 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 
 **Tests added:** registry selection, Markdown line provenance, CSV quoting and partial multiline behavior, JSON pointer escaping and scalar extraction, malformed JSON, nesting limits, and input-budget enforcement.
 
-**Not yet implemented:** PDF/text-layer extraction, OCR, .xlsx, static HTML/CSS, streaming large-note viewer, chunked offline-cache storage/configurable cache controls, streaming semantic indexing, and physical provider acceptance. The latest commit's CI must be checked before claiming build or test verification.
+**Not yet implemented:** PDF/text-layer extraction, OCR, .xlsx, static HTML/CSS, streaming large-note viewer, chunked offline-cache storage and streaming semantic indexing, and physical provider acceptance. The latest commit's CI must be checked before claiming build or test verification.
 
 
 ## Milestone 51 — Vault cache visibility and scoped cleanup
