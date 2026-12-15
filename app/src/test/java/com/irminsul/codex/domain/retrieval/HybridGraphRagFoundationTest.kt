@@ -234,6 +234,32 @@ class HybridGraphRagFoundationTest {
             .any { it.evidence.id == "memory:old" })
     }
 
+    @Test
+    fun semanticIndexRejectsMoreThanItsBoundedSourceCapacityBeforeEmbedding() = runBlocking {
+        val index = InMemoryVectorIndex()
+        var embeddingCalls = 0
+        val service = SemanticIndexingService(
+            embedder = EmbeddingGenerator { _, _ ->
+                embeddingCalls += 1
+                error("Embedding must not start for an oversized canonical snapshot.")
+            },
+            index = index
+        )
+        val documents = (0..SemanticIndexingService.MAX_DOCUMENTS_PER_REBUILD).map { position ->
+            SemanticIndexDocument(
+                evidence("memory:bounded-$position", RetrievalSource.MEMORY),
+                "revision-$position",
+                "bounded canonical content $position"
+            )
+        }
+
+        assertFalse(runCatching {
+            service.rebuild(RetrievalSource.MEMORY, "embed-v1", documents)
+        }.isSuccess)
+        assertEquals(0, embeddingCalls)
+        assertTrue(index.readSourceSnapshot(RetrievalSource.MEMORY, "embed-v1").isEmpty())
+    }
+
     private fun record(id: String, source: RetrievalSource, vector: List<Float>) =
         VectorIndexRecord(
             evidence(id, source),

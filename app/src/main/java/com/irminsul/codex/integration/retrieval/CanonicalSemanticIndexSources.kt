@@ -14,6 +14,7 @@ import com.irminsul.codex.domain.retrieval.RetrievalEvidenceState
 import com.irminsul.codex.domain.retrieval.RetrievalMethod
 import com.irminsul.codex.domain.retrieval.RetrievalSource
 import com.irminsul.codex.domain.retrieval.SemanticIndexDocument
+import com.irminsul.codex.domain.retrieval.SemanticIndexingService
 import com.irminsul.codex.domain.vault.VaultRepository
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -126,7 +127,7 @@ class KnowledgeGraphSemanticIndexSource(
                     provenance = relationship.provenance.sourceType.name
                 )
             }
-        check(entityDocuments.size + relationshipDocuments.size < MAX_SOURCE_RECORDS) {
+        check(entityDocuments.size + relationshipDocuments.size <= MAX_SOURCE_RECORDS) {
             "Knowledge graph semantic scan reached its record limit; prior index must be retained."
         }
         return entityDocuments + relationshipDocuments
@@ -187,7 +188,7 @@ class ProjectSemanticIndexSource(
                 provenance = "LOCAL_PROJECT_TASK"
             )
         }
-        check(documents.size < MAX_SOURCE_RECORDS) {
+        check(documents.size <= MAX_SOURCE_RECORDS) {
             "Project semantic scan reached its record limit; prior index must be retained."
         }
         return documents
@@ -216,7 +217,7 @@ class DocumentSemanticIndexSource(
     override suspend fun snapshot(): List<SemanticIndexDocument> {
         val documents = repository.allForSemanticIndex(DocumentRepository.MAX_PAGE_SIZE)
         val passageCount = documents.sumOf { it.passages.size }
-        check(passageCount < MAX_SOURCE_RECORDS) {
+        check(passageCount <= MAX_SOURCE_RECORDS) {
             "Document semantic scan reached its record limit; prior index must be retained."
         }
         return documents.flatMap { document ->
@@ -257,7 +258,7 @@ class ConversationSemanticIndexSource(
         val messages = repository.allMessagesForSemanticIndex(
             AssistantConversationRepository.MAX_SEMANTIC_INDEX_PAGE_SIZE
         )
-        check(messages.size < MAX_SOURCE_RECORDS) {
+        check(messages.size <= MAX_SOURCE_RECORDS) {
             "Conversation semantic scan reached its record limit; prior index must be retained."
         }
         return messages.map { item ->
@@ -332,7 +333,7 @@ class VaultSemanticIndexSource(
                 )
             }
         }
-        check(result.size < MAX_SOURCE_RECORDS) {
+        check(result.size <= MAX_SOURCE_RECORDS) {
             "Vault semantic scan reached its record limit; prior index must be retained."
         }
         return result
@@ -401,6 +402,6 @@ private fun digest(value: String): String =
         .digest(value.toByteArray(StandardCharsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
 
-private const val MAX_SOURCE_RECORDS = 500
+private const val MAX_SOURCE_RECORDS = SemanticIndexingService.MAX_DOCUMENTS_PER_REBUILD
 private const val MAX_VAULT_FILES = 500
 private const val MAX_VAULT_NOTE_BYTES = 64 * 1024
