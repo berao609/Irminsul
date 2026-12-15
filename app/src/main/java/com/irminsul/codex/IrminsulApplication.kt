@@ -4,6 +4,7 @@ import android.app.Application
 import com.irminsul.codex.data.memory.IrminsulDatabase
 import com.irminsul.codex.domain.vault.VaultRepository
 import com.irminsul.codex.integration.vault.AndroidVaultRepository
+import com.irminsul.codex.integration.vault.AndroidVaultAttachmentExtractor
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.memory.MemoryArchiveService
 import com.irminsul.codex.domain.memory.MemoryRepository
@@ -86,6 +87,11 @@ class IrminsulApplication : Application() {
 
     val vaultRepository: VaultRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AndroidVaultRepository(this)
+    }
+
+    /** Local, bounded extraction for provider-backed attachments. Original files remain canonical. */
+    val vaultAttachmentExtractor by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        AndroidVaultAttachmentExtractor(this)
     }
 
     val documentRepository: DocumentRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
