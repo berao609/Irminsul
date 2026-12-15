@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultCachedIndex
+import com.irminsul.codex.domain.vault.VaultCacheUsage
 import com.irminsul.codex.domain.vault.VaultListing
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolder
@@ -50,6 +51,8 @@ data class VaultUiState(
     val indexFreshness: VaultIndexFreshness = VaultIndexFreshness.NONE,
     val selectedNoteIsOfflineCopy: Boolean = false,
     val selectedNoteHasOfflineCopy: Boolean = false,
+    val cacheUsage: VaultCacheUsage = VaultCacheUsage(),
+    val isManagingCache: Boolean = false,
     val files: List<VaultFile> = emptyList(),
     val folders: List<VaultFolder> = emptyList(),
     val attachments: List<VaultAttachment> = emptyList(),
@@ -87,6 +90,61 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
 
     /** Explicit refresh also rebuilds the graph when a provider failed to report an external edit. */
     fun rebuildIndex() = refreshInternal(forceRebuild = true)
+
+    fun loadCacheUsage() {
+        val vault = _uiState.value.vault ?: return
+        viewModelScope.launch {
+            try {
+                val usage = repository.cacheUsage(vault.treeUri)
+                _uiState.update { it.copy(cacheUsage = usage) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(message = "Cache usage is temporarily unavailable.") }
+            }
+        }
+    }
+
+    fun clearDerivedCache() {
+        val vault = _uiState.value.vault ?: return
+        if (_uiState.value.isManagingCache) return
+        _uiState.update { it.copy(isManagingCache = true, error = null, message = null) }
+        viewModelScope.launch {
+            try {
+                repository.clearDerivedCaches(vault.treeUri)
+                _uiState.update {
+                    it.copy(cacheUsage = it.cacheUsage.copy(derivedMetadataBytes = 0),
+                        graph = null, linkIndex = null, indexFreshness = VaultIndexFreshness.NONE,
+                        isManagingCache = false, message = "Derived vault metadata cleared. Original files and offline copies were not changed.")
+                }
+                rebuildIndex()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { it.copy(isManagingCache = false, error = error.message ?: "Derived cache could not be cleared.") }
+            }
+        }
+    }
+
+    fun clearOfflineCopies() {
+        val vault = _uiState.value.vault ?: return
+        if (_uiState.value.isManagingCache) return
+        _uiState.update { it.copy(isManagingCache = true, error = null, message = null) }
+        viewModelScope.launch {
+            try {
+                repository.clearOfflineCopies(vault.treeUri)
+                _uiState.update {
+                    it.copy(cacheUsage = it.cacheUsage.copy(offlineContentBytes = 0, offlineContentItems = 0),
+                        selectedNoteHasOfflineCopy = false, isManagingCache = false,
+                        message = "Encrypted offline copies removed. Original vault files were not changed.")
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { it.copy(isManagingCache = false, error = error.message ?: "Offline copies could not be cleared.") }
+            }
+        }
+    }
 
     private fun refreshInternal(forceRebuild: Boolean) {
         if (_uiState.value.isLoading || _uiState.value.isRefreshing) return
