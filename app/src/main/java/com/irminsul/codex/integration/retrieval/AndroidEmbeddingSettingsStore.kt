@@ -3,6 +3,7 @@ package com.irminsul.codex.integration.retrieval
 import android.content.Context
 import com.irminsul.codex.domain.retrieval.EmbeddingSettingsRepository
 import com.irminsul.codex.domain.retrieval.EmbeddingSettingsSnapshot
+import com.irminsul.codex.domain.retrieval.SemanticIndexUsage
 import com.irminsul.codex.integration.security.AssistantProviderCredentialStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,6 +18,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 class AndroidEmbeddingSettingsStore(
     context: Context,
     private val clearDerivedIndex: suspend () -> Unit = {},
+    private val readIndexUsage: suspend () -> SemanticIndexUsage = { SemanticIndexUsage() },
     private val accessLock: Mutex = Mutex()
 ) : EmbeddingSettingsRepository {
     private val appContext = context.applicationContext
@@ -101,6 +103,12 @@ class AndroidEmbeddingSettingsStore(
         clearDerivedIndex()
         credentials.clearApiKey(CREDENTIAL_ID)
         }
+    }
+
+    override suspend fun semanticIndexUsage(): SemanticIndexUsage = readIndexUsage()
+
+    override suspend fun clearSemanticIndex() = withContext(Dispatchers.IO) {
+        accessLock.withLock { clearDerivedIndex() }
     }
 
     suspend fun configuration(): EmbeddingEndpointConfiguration? = withContext(Dispatchers.IO) {
