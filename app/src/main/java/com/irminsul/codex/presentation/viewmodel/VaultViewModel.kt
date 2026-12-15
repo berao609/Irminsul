@@ -6,6 +6,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.vault.VaultAttachment
+import com.irminsul.codex.domain.vault.VaultAttachmentExtractor
+import com.irminsul.codex.domain.vault.VaultExtractionBudget
+import com.irminsul.codex.domain.vault.VaultExtractionResult
+import com.irminsul.codex.domain.vault.VaultExtractionState
 import com.irminsul.codex.domain.vault.VaultCachedIndex
 import com.irminsul.codex.domain.vault.VaultCacheUsage
 import com.irminsul.codex.domain.vault.VaultListing
@@ -58,6 +62,9 @@ data class VaultUiState(
     val files: List<VaultFile> = emptyList(),
     val folders: List<VaultFolder> = emptyList(),
     val attachments: List<VaultAttachment> = emptyList(),
+    val isExtracting: Boolean = false,
+    val extractionAttachmentId: String? = null,
+    val extractionResult: VaultExtractionResult? = null,
     val searchResults: List<com.irminsul.codex.domain.vault.VaultSearchResult> = emptyList(),
     val searchCoverage: com.irminsul.codex.domain.vault.VaultSearchCoverage? = null,
     val searchQuery: String = "",
@@ -88,19 +95,108 @@ data class VaultStreamedNote(
     val error: String? = null
 )
 
-class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
+class VaultViewModel(
+    private val repository: VaultRepository,
+    private val attachmentExtractor: VaultAttachmentExtractor? = null
+) : ViewModel() {
     private val _uiState = MutableStateFlow(VaultUiState())
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
     private var searchJob: Job? = null
     private var graphJob: Job? = null
     private var openNoteJob: Job? = null
     private var noteIndexJob: Job? = null
+    private var extractionJob: Job? = null
     init { refresh() }
 
     fun refresh() = refreshInternal(forceRebuild = false)
 
     /** Explicit refresh also rebuilds the graph when a provider failed to report an external edit. */
     fun rebuildIndex() = refreshInternal(forceRebuild = true)
+
+    fun canExtract(attachment: VaultAttachment): Boolean =
+        attachmentExtractor?.supports(attachment) == true
+
+    /** Extracts one provider-backed attachment locally. Results remain transient and are never persisted. */
+    fun extractAttachment(attachment: VaultAttachment) {
+        val extractor = attachmentExtractor ?: return
+        val current = _uiState.value
+        if (current.providerStatus != VaultProviderStatus.AVAILABLE || current.isExtracting) return
+        if (attachment.sizeBytes != null && attachment.sizeBytes > MAX_ATTACHMENT_EXTRACTION_BYTES) {
+            _uiState.update { it.copy(error = "This attachment exceeds the 32 MiB local extraction budget.") }
+            return
+        }
+        if (current.attachments.none {
+                it.documentId == attachment.documentId &&
+                    it.contentUri == attachment.contentUri &&
+                    it.relativePath == attachment.relativePath
+            }) {
+            _uiState.update { it.copy(error = "The attachment is no longer in the current vault listing. Refresh before extracting it.") }
+            return
+        }
+        if (!extractor.supports(attachment)) return
+        extractionJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isExtracting = true,
+                extractionAttachmentId = attachment.documentId,
+                extractionResult = null,
+                error = null,
+                message = null
+            )
+        }
+        extractionJob = viewModelScope.launch {
+            try {
+                val result = extractor.extract(
+                    attachment,
+                    VaultExtractionBudget(
+                        maxInputBytes = MAX_ATTACHMENT_EXTRACTION_BYTES,
+                        maxOutputCharacters = 250_000,
+                        maxElapsedMillis = 20_000,
+                        maxNestingDepth = 64,
+                        maxRecords = 10_000,
+                        maxPages = 20,
+                        maxImagePixels = 12_000_000
+                    )
+                )
+                val stillCurrent = _uiState.value.attachments.any {
+                    it.documentId == attachment.documentId &&
+                        it.contentUri == attachment.contentUri &&
+                        it.relativePath == attachment.relativePath
+                }
+                if (!stillCurrent) {
+                    _uiState.update {
+                        it.copy(isExtracting = false, extractionAttachmentId = null,
+                            extractionResult = null,
+                            message = "The vault listing changed during extraction. The result was discarded.")
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(isExtracting = false, extractionAttachmentId = null,
+                            extractionResult = result)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                _uiState.update { it.copy(isExtracting = false, extractionAttachmentId = null) }
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(isExtracting = false, extractionAttachmentId = null,
+                        error = error.message ?: "Local attachment extraction failed.")
+                }
+            }
+        }
+    }
+
+    fun cancelExtraction() {
+        extractionJob?.cancel()
+        extractionJob = null
+        _uiState.update { it.copy(isExtracting = false, extractionAttachmentId = null) }
+    }
+
+    fun clearExtraction() {
+        cancelExtraction()
+        _uiState.update { it.copy(extractionResult = null) }
+    }
 
     fun loadCacheUsage() {
         val vault = _uiState.value.vault ?: return
@@ -206,10 +302,14 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         graphJob?.cancel()
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
+        extractionJob?.cancel()
         _uiState.update {
             it.copy(
                 isLoading = it.graph == null && it.files.isEmpty(),
                 isRefreshing = true,
+                isExtracting = false,
+                extractionAttachmentId = null,
+                extractionResult = null,
                 providerStatus = VaultProviderStatus.CHECKING,
                 error = null,
                 graphError = null
@@ -1107,11 +1207,14 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         }
     }
 
-    class Factory(private val repository: VaultRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val repository: VaultRepository,
+        private val attachmentExtractor: VaultAttachmentExtractor? = null
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(VaultViewModel::class.java))
-            return VaultViewModel(repository) as T
+            return VaultViewModel(repository, attachmentExtractor) as T
         }
     }
 
@@ -1128,6 +1231,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         const val MAX_GRAPH_NOTE_BYTES = 256 * 1024L
         const val MAX_IN_MEMORY_NOTE_BYTES_FOR_READER = 32L * 1024 * 1024
         const val MAX_STREAMED_NOTE_BYTES = 128L * 1024 * 1024
+        const val MAX_ATTACHMENT_EXTRACTION_BYTES = 32L * 1024 * 1024
         const val MAX_GRAPH_BYTES = 8 * 1024 * 1024L
     }
 }
