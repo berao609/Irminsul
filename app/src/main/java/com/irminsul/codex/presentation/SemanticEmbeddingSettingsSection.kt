@@ -128,6 +128,7 @@ fun SemanticEmbeddingSettingsSection(store: EmbeddingSettingsRepository) {
                             endpoint = saved.endpoint
                             modelId = saved.modelId
                             hasApiKey = saved.hasApiKey
+                            indexUsage = store.semanticIndexUsage()
                             apiKey = ""
                             status = if (saved.consented) {
                                 "Semantic embedding is enabled for explicitly selected sources."
@@ -152,6 +153,7 @@ fun SemanticEmbeddingSettingsSection(store: EmbeddingSettingsRepository) {
                         try {
                             store.revokeConsent()
                             consented = false
+                            indexUsage = store.semanticIndexUsage()
                             status = "Semantic embedding consent revoked."
                         } catch (_: Exception) {
                             status = "Consent could not be revoked."
@@ -173,6 +175,7 @@ fun SemanticEmbeddingSettingsSection(store: EmbeddingSettingsRepository) {
                             hasApiKey = false
                             apiKey = ""
                             consented = false
+                            indexUsage = store.semanticIndexUsage()
                             status = "Encrypted embedding API key cleared."
                         } catch (_: Exception) {
                             status = "The embedding API key could not be cleared."
@@ -191,4 +194,34 @@ fun SemanticEmbeddingSettingsSection(store: EmbeddingSettingsRepository) {
             Text("Loading or saving embedding settings…", style = MaterialTheme.typography.bodySmall)
         }
     }
+    if (confirmClearIndex) AlertDialog(
+        onDismissRequest = { confirmClearIndex = false },
+        title = { Text("Clear semantic index?") },
+        text = { Text("This removes only encrypted, rebuildable semantic vectors. Canonical memories, documents, tasks, and vault files are not changed. Vectors may be rebuilt later if consent remains enabled.") },
+        confirmButton = {
+            TextButton(onClick = {
+                confirmClearIndex = false
+                busy = true
+                scope.launch {
+                    try {
+                        store.clearSemanticIndex()
+                        indexUsage = store.semanticIndexUsage()
+                        status = "Encrypted semantic index cleared. Canonical records were not changed."
+                    } catch (_: Exception) {
+                        status = "Semantic index could not be fully cleared."
+                    } finally {
+                        busy = false
+                    }
+                }
+            }) { Text("Clear index") }
+        },
+        dismissButton = { TextButton(onClick = { confirmClearIndex = false }) { Text("Cancel") } }
+    )
+}
+
+
+private fun formatIndexBytes(bytes: Long): String = when {
+    bytes < 1024 -> "$bytes B"
+    bytes < 1024 * 1024 -> String.format(java.util.Locale.ROOT, "%.1f KiB", bytes / 1024.0)
+    else -> String.format(java.util.Locale.ROOT, "%.1f MiB", bytes / (1024.0 * 1024.0))
 }
