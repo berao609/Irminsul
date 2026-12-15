@@ -27,7 +27,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
     suspend fun write(treeUri: String, note: VaultNote) = withContext(Dispatchers.IO) {
         synchronized(LOCK) {
             val plaintext = note.content.toByteArray(StandardCharsets.UTF_8)
-            require(plaintext.isNotEmpty() && plaintext.size <= MAX_VAULT_BYTES) {
+            require(plaintext.isNotEmpty() && plaintext.size <= MAX_BUDGET_BYTES.toInt()) {
                 "The offline copy exceeds the per-vault cache budget or is empty."
             }
             require(VaultContentRevision.from(plaintext) == note.revision) {
@@ -47,10 +47,10 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
                 .put("revision", note.revision)
                 .put("content", note.content)
                 .toString().toByteArray(StandardCharsets.UTF_8)
-            require(used + payload.size + IV_BYTES + TAG_BYTES <= MAX_VAULT_BYTES) {
+            require(used + payload.size + IV_BYTES + TAG_BYTES <= MAX_BUDGET_BYTES.toInt()) {
                 "The offline-copy limit for this vault is 20 MiB. Remove an older copy first."
             }
-            require(payload.size <= MAX_VAULT_BYTES) {
+            require(payload.size <= MAX_BUDGET_BYTES.toInt()) {
                 "The encrypted offline copy exceeds its storage limit."
             }
             val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -80,7 +80,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
                 runCatching { atomic.delete() }
                 return@synchronized null
             }
-            if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > MAX_VAULT_BYTES + IV_BYTES + TAG_BYTES) {
+            if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > MAX_BUDGET_BYTES.toInt() + IV_BYTES + TAG_BYTES) {
                 atomic.delete()
                 return@synchronized null
             }
@@ -110,7 +110,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
                 val content = json.getString("content")
                 val bytes = content.toByteArray(StandardCharsets.UTF_8)
                 val revision = json.getString("revision")
-                if (bytes.isEmpty() || bytes.size > MAX_VAULT_BYTES ||
+                if (bytes.isEmpty() || bytes.size > MAX_BUDGET_BYTES.toInt() ||
                     VaultContentRevision.from(bytes) != revision
                 ) {
                     atomic.delete()
@@ -202,7 +202,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
         const val TAG_BYTES = 16
         const val TAG_BITS = 128
         const val VERSION = 1
-        const val MAX_VAULT_BYTES = 20 * 1024 * 1024
+        const val MAX_BUDGET_BYTES.toInt() = 20 * 1024 * 1024
         val LOCK = Any()
     }
 }
