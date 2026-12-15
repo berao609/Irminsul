@@ -260,6 +260,47 @@ class HybridGraphRetrievalServiceTest {
     }
 
 
+    @Test
+    fun deletedCanonicalRecordIsHiddenWhenReconciliationFailsAndPurgedAfterSuccessfulScan() = runBlocking {
+        val index = com.irminsul.codex.domain.retrieval.InMemoryVectorIndex()
+        val source = MutableSemanticSource()
+        val embedder = RecordingEmbedder()
+        val config = EmbeddingEndpointConfiguration(
+            endpoint = "https://api.example.org/v1",
+            modelId = "embedding-model",
+            apiKey = "test-key"
+        )
+        val service = HybridGraphRetrievalService(
+            lexical = lexicalService { query ->
+                RetrievalResponse(query.text, Instant.EPOCH, emptyList(), emptyList())
+            },
+            embedder = embedder,
+            index = index,
+            indexing = CanonicalSemanticIndexCoordinator(listOf(source), embedder, index),
+            configuration = { config }
+        )
+        val query = RetrievalQuery("deleted decision", setOf(RetrievalSource.MEMORY))
+
+        service.retrieve(query)
+        assertEquals(1, index.readSourceSnapshot(RetrievalSource.MEMORY, config.indexModelId).size)
+
+        // A failed source scan must retain the last durable snapshot, but its
+        // canonical revision lookup must still prevent a deleted record from
+        // being returned as a semantic hit.
+        source.documents = emptyList()
+        source.failSnapshot = true
+        val duringFailure = service.retrieve(query)
+        assertTrue(duringFailure.evidence.isEmpty())
+        assertEquals(1, index.readSourceSnapshot(RetrievalSource.MEMORY, config.indexModelId).size)
+
+        // The next successful demand-driven reconciliation removes the stale
+        // derived vector. No continuous/background watcher is implied.
+        source.failSnapshot = false
+        val afterRecovery = service.retrieve(query)
+        assertTrue(afterRecovery.evidence.isEmpty())
+        assertTrue(index.readSourceSnapshot(RetrievalSource.MEMORY, config.indexModelId).isEmpty())
+    }
+
     private fun lexicalService(
         block: suspend (RetrievalQuery) -> RetrievalResponse
     ): RetrievalService = object : RetrievalService {
