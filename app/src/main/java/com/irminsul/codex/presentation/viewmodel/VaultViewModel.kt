@@ -108,7 +108,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     fun setOfflineCacheBudget(megabytes: Int) {
         val vault = _uiState.value.vault ?: return
         if (_uiState.value.isManagingCache) return
-        val bytes = megabytes.coerceIn(1, 512).toLong() * 1024 * 1024
+        val bytes = megabytes.coerceIn(1, 64).toLong() * 1024 * 1024
         _uiState.update { it.copy(isManagingCache = true, error = null, message = null) }
         viewModelScope.launch {
             try {
