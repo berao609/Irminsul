@@ -23,6 +23,7 @@ private class XlsxInputBudgetStream(
     private val maximum: Long
 ) : java.io.FilterInputStream(input) {
     private var count = 0L
+    val bytesRead: Long get() = count
     override fun read(): Int {
         val value = super.read()
         if (value >= 0) {
@@ -69,7 +70,8 @@ internal class XlsxVaultFormatHandler : VaultFormatHandler {
         var state = VaultExtractionState.COMPLETE
         val maxExpanded = minOf(64L * 1024 * 1024, safeMultiply(budget.maxInputBytes, 8))
         val maxEntry = minOf(8L * 1024 * 1024, budget.maxInputBytes)
-        val zip = ZipInputStream(XlsxInputBudgetStream(input, budget.maxInputBytes))
+        val compressedInput = XlsxInputBudgetStream(input, budget.maxInputBytes)
+        val zip = ZipInputStream(compressedInput)
         try {
             while (true) {
                 job?.ensureActive()
@@ -134,12 +136,12 @@ internal class XlsxVaultFormatHandler : VaultFormatHandler {
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            return result(source, VaultExtractionState.INVALID, expanded, error.message ?: "Workbook ZIP structure is invalid.")
+            return result(source, VaultExtractionState.INVALID, compressedInput.bytesRead, error.message ?: "Workbook ZIP structure is invalid.")
         } finally {
             runCatching { zip.close() }
         }
         if (state != VaultExtractionState.COMPLETE) {
-            return VaultExtractionResult(source, format, id, version, state, emptyList(), expanded, warnings)
+            return VaultExtractionResult(source, format, id, version, state, emptyList(), compressedInput.bytesRead, warnings)
         }
         val workbook = entries["xl/workbook.xml"]
             ?: return result(source, VaultExtractionState.INVALID, expanded, "The XLSX workbook metadata is missing.")
@@ -182,14 +184,14 @@ internal class XlsxVaultFormatHandler : VaultFormatHandler {
                 }
             }
             VaultExtractionResult(source, format, id, version, VaultExtractionState.COMPLETE,
-                blocks, expanded, warnings = listOf("Formula expressions are reported but never evaluated."))
+                blocks, compressedInput.bytesRead, warnings = listOf("Formula expressions are reported but never evaluated."))
         } catch (limit: XlsxLimit) {
             VaultExtractionResult(source, format, id, version, VaultExtractionState.RESOURCE_LIMITED,
-                emptyList(), expanded, warnings = listOf(limit.message ?: "Workbook resource budget reached."))
+                emptyList(), compressedInput.bytesRead, warnings = listOf(limit.message ?: "Workbook resource budget reached."))
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            result(source, VaultExtractionState.INVALID, expanded,
+            result(source, VaultExtractionState.INVALID, compressedInput.bytesRead,
                 error.message ?: "Workbook XML is malformed or unsupported.")
         }
     }
