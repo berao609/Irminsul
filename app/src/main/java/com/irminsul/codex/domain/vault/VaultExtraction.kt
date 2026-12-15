@@ -15,6 +15,18 @@ enum class VaultExtractionFormat {
     MARKDOWN, PLAIN_TEXT, PDF, IMAGE, JSON, CSV, TSV, XLSX, HTML, CSS, OTHER
 }
 
+/**
+ * Describes the visual reasoning task requested by the caller. Profiles are hints to capable
+ * engines, not claims that a basic OCR engine can satisfy the task.
+ */
+enum class VaultVisualAnalysisProfile {
+    GENERAL_DOCUMENT,
+    MATHEMATICAL_EQUATIONS,
+    ENGINEERING_DRAWING,
+    HANDWRITTEN_NOTES,
+    VISUALLY_RICH_SCREENSHOT
+}
+
 enum class VaultExtractionState {
     COMPLETE, PARTIAL, UNSUPPORTED, RESOURCE_LIMITED, INVALID, PASSWORD_PROTECTED, FAILED, CANCELLED
 }
@@ -26,7 +38,8 @@ data class VaultExtractionBudget(
     val maxNestingDepth: Int = 64,
     val maxRecords: Long = 100_000,
     val maxPages: Int = 500,
-    val maxImagePixels: Long = 40_000_000
+    val maxImagePixels: Long = 40_000_000,
+    val visualProfile: VaultVisualAnalysisProfile = VaultVisualAnalysisProfile.GENERAL_DOCUMENT
 ) {
     init {
         require(maxInputBytes > 0)
@@ -50,7 +63,11 @@ data class VaultSourceLocation(
     val regionLeft: Int? = null,
     val regionTop: Int? = null,
     val regionRight: Int? = null,
-    val regionBottom: Int? = null
+    val regionBottom: Int? = null,
+    /** Coordinate system for the region, e.g. rendered-pixel or normalized-page. */
+    val coordinateSpace: String? = null,
+    val coordinateWidth: Int? = null,
+    val coordinateHeight: Int? = null
 )
 
 data class VaultExtractedBlock(
@@ -58,7 +75,15 @@ data class VaultExtractedBlock(
     val text: String,
     val location: VaultSourceLocation? = null,
     val confidence: Double? = null,
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    /** Zero-based ordering when the extractor can establish a stable reading order. */
+    val readingOrder: Int? = null,
+    /** Semantic label such as text, equation, table, diagram, dimension, or annotation. */
+    val semanticRole: String? = null,
+    /** Recognition engine and mode; null means the producer did not provide it. */
+    val recognitionMethod: String? = null,
+    /** Optional alternate forms, e.g. a verified LaTeX transcription alongside source text. */
+    val alternateRepresentations: Map<String, String> = emptyMap()
 ) {
     init {
         require(type.isNotBlank())
