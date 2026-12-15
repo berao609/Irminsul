@@ -123,7 +123,8 @@ class AndroidOcrExtractionAdapter(
                                             blocks += VaultExtractedBlock(
                                                 type = "ocr-text",
                                                 text = text,
-                                                location = block.boundingBox.toSourceLocation(pageIndex + 1)
+                                                location = block.boundingBox.toSourceLocation(pageIndex + 1),
+                                                confidence = block.confidence.takeIf { it in 0f..1f }?.toDouble()
                                             )
                                         }
                                     } finally {
@@ -172,7 +173,8 @@ class AndroidOcrExtractionAdapter(
                                     blocks += VaultExtractedBlock(
                                         type = "ocr-text",
                                         text = text,
-                                        location = block.boundingBox.toSourceLocation(1)
+                                        location = block.boundingBox.toSourceLocation(1),
+                                        confidence = block.confidence.takeIf { it in 0f..1f }?.toDouble()
                                     )
                                 }
                             } finally {
