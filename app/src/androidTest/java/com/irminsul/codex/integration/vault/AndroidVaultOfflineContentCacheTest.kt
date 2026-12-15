@@ -9,6 +9,8 @@ import java.io.File
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import java.security.MessageDigest
+import javax.crypto.Cipher
+import org.json.JSONObject
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -105,6 +107,50 @@ class AndroidVaultOfflineContentCacheTest {
             .filter { it.name.endsWith(".chunk") }.map { it.name }.toSet()
         assertTrue(firstGeneration.intersect(remaining).isEmpty())
         assertEquals(second, cache.read(treeUri, file)?.content)
+    }
+
+    @Test
+    fun interruptedChunkWritePreservesPreviouslyCommittedGeneration() = runBlocking {
+        cache.write(treeUri, note())
+        val failingCache = AndroidVaultOfflineContentCache(context) { index, _ ->
+            if (index == 1) error("simulated chunk write failure")
+        }
+        val replacement = "new-generation-".repeat(50_000)
+        val bytes = replacement.toByteArray(StandardCharsets.UTF_8)
+        val replacementNote = VaultNote(file, replacement, VaultContentRevision.from(bytes))
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { failingCache.write(treeUri, replacementNote) }
+        }
+
+        assertEquals(content, cache.read(treeUri, file)?.content)
+        assertEquals(1, cache.usage(treeUri).second)
+    }
+
+    @Test
+    fun readsLegacyVersionOneEncryptedWholeNoteEntries() = runBlocking {
+        cache.write(treeUri, note()) // Creates the Android Keystore key.
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val key = store.getKey("irminsul_vault_offline_content_aes_gcm_v1", null) as javax.crypto.SecretKey
+        val legacyPayload = JSONObject()
+            .put("version", 1)
+            .put("treeUri", treeUri)
+            .put("documentId", file.documentId)
+            .put("displayName", file.displayName)
+            .put("relativePath", file.relativePath)
+            .put("sizeBytes", file.sizeBytes)
+            .put("lastModifiedMillis", file.lastModifiedMillis)
+            .put("revision", note().revision)
+            .put("content", content)
+            .toString().toByteArray(StandardCharsets.UTF_8)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        cipher.updateAAD("$treeUri\u0000${file.documentId}".toByteArray(StandardCharsets.UTF_8))
+        offlineFile().writeBytes(cipher.iv + cipher.doFinal(legacyPayload))
+        offlineFile().parentFile!!.listFiles().orEmpty()
+            .filter { it.name.endsWith(".chunk") }.forEach { it.delete() }
+
+        assertEquals(content, cache.read(treeUri, file)?.content)
     }
 
     @Test
