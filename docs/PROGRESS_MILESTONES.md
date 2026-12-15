@@ -1340,3 +1340,23 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 - Formula results are only reported when the workbook contains a cached value. Irminsul does not calculate them.
 - Legacy XLS remains unsupported.
 - Parser unit tests and CI are pending. No physical SAF-provider acceptance is claimed.
+
+## Milestone 68 — User-facing local attachment analysis
+
+**Status:** Implemented on the integration branch. Automated verification is pending.
+
+**Delivered scope:**
+- Expose the provider-neutral attachment extractor through an app-scoped Android implementation.
+- Add a Vault ViewModel boundary for one-at-a-time, cancellable extraction.
+- Require the live vault provider to be available and verify the selected attachment still matches the current listing before starting.
+- Apply a 32 MiB input limit, 250,000 output-character limit, 10,000-record limit, 20-second time budget, 20-page limit, and 12-million-pixel ceiling.
+- Add a local-only Analyze action for formats supported by the registered handlers.
+- Show extraction state, byte count, source revision verification, warnings, and page/sheet/cell/row/line/selector provenance.
+- Keep output transient in ViewModel state. Do not write it to the vault, cache it, add it to retrieval, or send it to an AI provider.
+- Preserve the original attachment and its provider URI. Cancellation and provider failures do not modify source data.
+
+**Verification and limits:**
+- Android registry instrumentation now checks XLSX handler discovery.
+- XLSX parser unit tests cover values, formulas, provenance, external relationships, XML entities, unsafe paths, and resource limits.
+- Exact-head Android build, unit tests, instrumentation, Rust/backend checks, and CodeQL are pending.
+- No local Gradle execution or physical SAF-provider acceptance is claimed.
