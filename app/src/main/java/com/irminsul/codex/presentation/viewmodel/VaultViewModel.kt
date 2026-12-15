@@ -105,6 +105,7 @@ class VaultViewModel(
     private var openNoteJob: Job? = null
     private var noteIndexJob: Job? = null
     private var extractionJob: Job? = null
+    private var extractionGeneration: Long = 0
     init { refresh() }
 
     fun refresh() = refreshInternal(forceRebuild = false)
@@ -133,6 +134,7 @@ class VaultViewModel(
             return
         }
         if (!extractor.supports(attachment)) return
+        val generation = ++extractionGeneration
         extractionJob?.cancel()
         _uiState.update {
             it.copy(
@@ -157,6 +159,7 @@ class VaultViewModel(
                         maxImagePixels = 12_000_000
                     )
                 )
+                if (generation != extractionGeneration) return@launch
                 val stillCurrent = _uiState.value.attachments.any {
                     it.documentId == attachment.documentId &&
                         it.contentUri == attachment.contentUri &&
@@ -175,18 +178,23 @@ class VaultViewModel(
                     }
                 }
             } catch (cancelled: CancellationException) {
-                _uiState.update { it.copy(isExtracting = false, extractionAttachmentId = null) }
+                if (generation == extractionGeneration) {
+                    _uiState.update { it.copy(isExtracting = false, extractionAttachmentId = null) }
+                }
                 throw cancelled
             } catch (error: Exception) {
-                _uiState.update {
-                    it.copy(isExtracting = false, extractionAttachmentId = null,
-                        error = error.message ?: "Local attachment extraction failed.")
+                if (generation == extractionGeneration) {
+                    _uiState.update {
+                        it.copy(isExtracting = false, extractionAttachmentId = null,
+                            error = error.message ?: "Local attachment extraction failed.")
+                    }
                 }
             }
         }
     }
 
     fun cancelExtraction() {
+        extractionGeneration++
         extractionJob?.cancel()
         extractionJob = null
         _uiState.update { it.copy(isExtracting = false, extractionAttachmentId = null) }
@@ -301,6 +309,7 @@ class VaultViewModel(
         graphJob?.cancel()
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
+        extractionGeneration++
         extractionJob?.cancel()
         _uiState.update {
             it.copy(
