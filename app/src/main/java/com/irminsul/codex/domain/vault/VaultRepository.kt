@@ -32,7 +32,7 @@ interface VaultRepository {
 
     suspend fun offlineCacheBudgetBytes(): Long = 20L * 1024 * 1024
 
-    suspend fun setOfflineCacheBudgetBytes(value: Long) { }
+    suspend fun setOfflineCacheBudgetBytes(treeUri: String, value: Long) { }
 
     /** Stores a user-selected, encrypted copy for offline reading; never an edit source. */
     suspend fun cacheOfflineMarkdown(treeUri: String, note: VaultNote) = Unit
