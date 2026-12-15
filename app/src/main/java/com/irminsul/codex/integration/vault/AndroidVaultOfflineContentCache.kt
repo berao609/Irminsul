@@ -29,13 +29,13 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
     fun budgetBytes(): Long = preferences.getLong(KEY_BUDGET_BYTES, DEFAULT_BUDGET_BYTES)
         .coerceIn(MIN_BUDGET_BYTES, MAX_BUDGET_BYTES)
 
-    suspend fun setBudgetBytes(value: Long) = withContext(Dispatchers.IO) {
+    suspend fun setBudgetBytes(treeUri: String, value: Long) = withContext(Dispatchers.IO) {
         require(value in MIN_BUDGET_BYTES..MAX_BUDGET_BYTES) { "Offline cache budget must be between 1 and 512 MiB." }
         synchronized(LOCK) {
             check(preferences.edit().putLong(KEY_BUDGET_BYTES, value).commit()) {
                 "Offline cache budget could not be saved."
             }
-            evictToBudget(value)
+            evictToBudget(treeUri, value)
         }
     }
 
@@ -51,9 +51,6 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
             }
             val file = atomicFile(treeUri, note.file.documentId)
             val directory = file.baseFile.parentFile ?: error("Offline cache directory is unavailable.")
-            val used = directory.listFiles().orEmpty()
-                .filter { it.name != file.baseFile.name && it.name != file.baseFile.name + ".bak" }
-                .sumOf { it.length() }
             val payload = JSONObject()
                 .put("version", VERSION)
                 .put("treeUri", treeUri)
@@ -70,7 +67,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
             cipher.updateAAD(associatedData(treeUri, note.file.documentId))
             val encrypted = cipher.iv + cipher.doFinal(payload)
             require(encrypted.size <= budget) { "The encrypted offline copy exceeds the configured cache budget." }
-            evictToBudget((budget - encrypted.size).coerceAtLeast(0), excludeName = file.baseFile.name)
+            evictToBudget(treeUri, (budget - encrypted.size).coerceAtLeast(0), excludeName = file.baseFile.name)
             val remaining = directory.listFiles().orEmpty()
                 .filter { it.name != file.baseFile.name && it.name != file.baseFile.name + ".bak" }
                 .sumOf { it.length() }
@@ -175,17 +172,13 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
         files.sumOf { it.length() } to files.count { it.name.endsWith(".note") }
     }
 
-    private fun evictToBudget(targetBytes: Long, excludeName: String? = null) {
-        val directories = root.listFiles().orEmpty().filter { it.isDirectory }
-        val entries = directories.flatMap { directory ->
-            directory.listFiles().orEmpty().filter { it.name.endsWith(".note") }.map { base ->
-                val backup = File(base.path + ".bak")
-                Triple(base, base.length() + if (backup.isFile) backup.length() else 0L, base.lastModified())
-            }
+    private fun evictToBudget(treeUri: String, targetBytes: Long, excludeName: String? = null) {
+        val directory = treeDirectory(treeUri)
+        val entries = directory.listFiles().orEmpty().filter { it.name.endsWith(".note") }.map { base ->
+            val backup = File(base.path + ".bak")
+            Triple(base, base.length() + if (backup.isFile) backup.length() else 0L, base.lastModified())
         }.filter { it.first.name != excludeName }.sortedBy { it.third }
-        var used = directories.sumOf { directory ->
-            directory.listFiles().orEmpty().filter { it.isFile }.sumOf { it.length() }
-        }
+        var used = directory.listFiles().orEmpty().filter { it.isFile }.sumOf { it.length() }
         for ((base, bytes, _) in entries) {
             if (used <= targetBytes) break
             AtomicFile(base).delete()
