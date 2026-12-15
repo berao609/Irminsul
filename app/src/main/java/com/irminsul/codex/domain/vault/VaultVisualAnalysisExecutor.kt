@@ -1,0 +1,120 @@
+package com.irminsul.codex.domain.vault
+
+/**
+ * Bounded page payload passed to a provider adapter. Bytes are ephemeral and must never be
+ * persisted in consent metadata, logs, or canonical vault storage.
+ */
+data class VaultVisualPagePayload(
+    val page: Int,
+    val mimeType: String,
+    val width: Int,
+    val height: Int,
+    val bytes: ByteArray,
+    val sourceRevision: String
+) {
+    init {
+        require(page >= 1)
+        require(mimeType == "image/jpeg" || mimeType == "image/png" || mimeType == "image/webp")
+        require(width > 0 && height > 0 && bytes.isNotEmpty() && sourceRevision.isNotBlank())
+    }
+}
+
+data class VaultVisualAnalysisTransportResult(
+    val modelVersion: String?,
+    val blocks: List<VaultExtractedBlock>,
+    val warnings: List<String> = emptyList()
+)
+
+/** Integration-owned provider adapter. It must not persist page bytes or bypass the executor. */
+interface VaultVisualAnalysisTransport {
+    suspend fun analyze(
+        request: VaultVisualAnalysisRequest,
+        pages: List<VaultVisualPagePayload>
+    ): VaultVisualAnalysisTransportResult
+}
+
+sealed interface VaultVisualAnalysisExecutionResult {
+    data class Success(val result: VaultVisualAnalysisResult) : VaultVisualAnalysisExecutionResult
+    data class Rejected(val reason: Rejection) : VaultVisualAnalysisExecutionResult
+    enum class Rejection {
+        CONSENT_INVALID, SOURCE_MISMATCH, TARGET_MISMATCH, RESOURCE_LIMIT, UNSUPPORTED
+    }
+}
+
+/**
+ * Sole domain dispatch boundary for remote visual analysis. Authorization is revalidated and
+ * consumed immediately before calling the provider adapter. A failed or rejected authorization
+ * never invokes the transport.
+ */
+class VaultVisualAnalysisExecutor(
+    private val consentVerifier: VaultVisualAnalysisConsentVerifier,
+    private val transport: VaultVisualAnalysisTransport,
+    private val maxPages: Int,
+    private val maxBytesPerPage: Int,
+    private val maxTotalBytes: Long
+) {
+    init {
+        require(maxPages > 0 && maxBytesPerPage > 0 && maxTotalBytes > 0)
+    }
+
+    suspend fun execute(
+        request: VaultVisualAnalysisRequest,
+        pages: List<VaultVisualPagePayload>
+    ): VaultVisualAnalysisExecutionResult {
+        if (request.consent.sourceDocumentId != request.source.documentId ||
+            request.consent.sourceRevision != request.source.revision) {
+            return VaultVisualAnalysisExecutionResult.Rejected(
+                VaultVisualAnalysisExecutionResult.Rejection.SOURCE_MISMATCH
+            )
+        }
+        if (pages.isEmpty() || pages.size > maxPages ||
+            pages.map { it.page }.distinct().size != pages.size ||
+            pages.map { it.page }.toSet() != request.targets.map { it.page }.toSet() ||
+            pages.any { it.sourceRevision != request.source.revision }) {
+            return VaultVisualAnalysisExecutionResult.Rejected(
+                VaultVisualAnalysisExecutionResult.Rejection.TARGET_MISMATCH
+            )
+        }
+        val totalBytes = pages.sumOf { it.bytes.size.toLong() }
+        if (pages.any { it.bytes.size > maxBytesPerPage } || totalBytes > maxTotalBytes) {
+            return VaultVisualAnalysisExecutionResult.Rejected(
+                VaultVisualAnalysisExecutionResult.Rejection.RESOURCE_LIMIT
+            )
+        }
+        val capabilities = request.profile
+        if (request.maxOutputCharacters <= 0 || request.providerId.isBlank() || request.modelId.isBlank()) {
+            return VaultVisualAnalysisExecutionResult.Rejected(
+                VaultVisualAnalysisExecutionResult.Rejection.UNSUPPORTED
+            )
+        }
+
+        val authorized = try {
+            consentVerifier.isCurrent(request.consent, request.source)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+        if (!authorized) {
+            return VaultVisualAnalysisExecutionResult.Rejected(
+                VaultVisualAnalysisExecutionResult.Rejection.CONSENT_INVALID
+            )
+        }
+
+        // No suspending work or other side effect is allowed between successful verification
+        // and the adapter invocation. The verifier consumes the one-shot grant.
+        val response = transport.analyze(request, pages)
+        return VaultVisualAnalysisExecutionResult.Success(
+            VaultVisualAnalysisResult(
+                source = request.source,
+                profile = capabilities,
+                providerId = request.providerId,
+                modelId = request.modelId,
+                modelVersion = response.modelVersion,
+                state = VaultVisualAnalysisState.COMPLETE,
+                blocks = response.blocks,
+                warnings = response.warnings
+            )
+        )
+    }
+}
