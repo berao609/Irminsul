@@ -94,7 +94,37 @@ class AndroidVaultWriteRecoveryJournalTest {
             fail("A corrupt committed recovery record must not be reported as absent.")
         } catch (expected: IllegalStateException) {
             assertEquals(
-                "The encrypted vault write-recovery record is invalid.",
+                "The encrypted vault write-recovery record is invalid or cannot be authenticated.",
+                expected.message
+            )
+        }
+    }
+
+
+    @Test
+    fun corruptCommittedOperationReceiptFailsClosedInsteadOfLookingAbsent() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val key = "corrupt-receipt-${System.currentTimeMillis()}"
+        val journal = AndroidVaultWriteRecoveryJournal(context)
+        journal.writeOperationReceipt(
+            VaultMutationReceipt(
+                key, "content://test.provider/tree/vault", "note.md",
+                "a".repeat(64), "b".repeat(64), "PREPARED"
+            )
+        )
+
+        val receipt = context.noBackupFilesDir.resolve("vault-write-recovery")
+            .resolve("operation-${sha256(key)}.receipt")
+        val corrupted = receipt.readBytes()
+        corrupted[corrupted.lastIndex] = (corrupted.last().toInt() xor 0x01).toByte()
+        receipt.writeBytes(corrupted)
+
+        try {
+            AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key)
+            fail("A corrupt committed operation receipt must not be reported as absent.")
+        } catch (expected: IllegalStateException) {
+            assertEquals(
+                "The encrypted vault operation receipt is invalid or cannot be authenticated.",
                 expected.message
             )
         }
