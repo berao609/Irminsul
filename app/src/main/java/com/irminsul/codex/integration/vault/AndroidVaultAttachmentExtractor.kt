@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import com.irminsul.codex.domain.vault.VaultAttachment
+import com.irminsul.codex.domain.vault.VaultAttachmentExtractor
 import com.irminsul.codex.domain.vault.VaultExtractionBudget
 import com.irminsul.codex.domain.vault.VaultExtractionFormat
 import com.irminsul.codex.domain.vault.VaultExtractionResult
@@ -27,8 +28,11 @@ class AndroidVaultAttachmentExtractor(
     private val registry: VaultFormatHandlerRegistry = AndroidVaultFormatHandlers.registry(context),
     private val resolver: ContentResolver = context.contentResolver,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
-) {
-    suspend fun extract(
+) : VaultAttachmentExtractor {
+    override fun supports(attachment: VaultAttachment): Boolean =
+        registry.resolve(attachment.displayName, attachment.mimeType) != null
+
+    override suspend fun extract(
         attachment: VaultAttachment,
         budget: VaultExtractionBudget
     ): VaultExtractionResult = withContext(ioDispatcher) {
