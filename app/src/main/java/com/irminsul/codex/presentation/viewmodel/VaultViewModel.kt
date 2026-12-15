@@ -105,6 +105,26 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         }
     }
 
+    fun setOfflineCacheBudget(megabytes: Int) {
+        val vault = _uiState.value.vault ?: return
+        if (_uiState.value.isManagingCache) return
+        val bytes = megabytes.coerceIn(1, 512).toLong() * 1024 * 1024
+        _uiState.update { it.copy(isManagingCache = true, error = null, message = null) }
+        viewModelScope.launch {
+            try {
+                repository.setOfflineCacheBudgetBytes(bytes)
+                val usage = repository.cacheUsage(vault.treeUri)
+                _uiState.update { it.copy(cacheUsage = usage, isManagingCache = false,
+                    message = "Offline cache budget updated. Oldest saved copies were evicted only if required.") }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { it.copy(isManagingCache = false,
+                    error = error.message ?: "Offline cache budget could not be changed.") }
+            }
+        }
+    }
+
     fun clearDerivedCache() {
         val vault = _uiState.value.vault ?: return
         if (_uiState.value.isManagingCache) return
