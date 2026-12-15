@@ -76,6 +76,11 @@ internal class AndroidVaultIndexCache(context: Context) {
         atomicFile(treeUri).delete()
     }
 
+    suspend fun usage(treeUri: String): Long = withContext(Dispatchers.IO) {
+        val base = atomicFile(treeUri).baseFile
+        listOf(base, File(base.path + ".bak")).filter { it.isFile }.sumOf { it.length() }
+    }
+
     private fun atomicFile(treeUri: String): AtomicFile {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(treeUri.toByteArray(StandardCharsets.UTF_8))
