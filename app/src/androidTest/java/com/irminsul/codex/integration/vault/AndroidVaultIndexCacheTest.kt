@@ -84,6 +84,7 @@ class AndroidVaultIndexCacheTest {
         assertNotNull(actual)
         assertEquals(expected, actual)
         assertTrue(cache.usage(treeUri) > 0)
+        assertEquals(200L, cache.cachedAt(treeUri))
         cache.clear(treeUri)
         assertEquals(0L, cache.usage(treeUri))
     }
