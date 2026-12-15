@@ -120,7 +120,8 @@ data class VaultCacheUsage(
     val offlineContentBytes: Long = 0,
     val offlineContentItems: Int = 0,
     val offlineCacheBudgetBytes: Long = 20L * 1024 * 1024,
-    val derivedMetadataBudgetBytes: Long = 16L * 1024 * 1024
+    val derivedMetadataBudgetBytes: Long = 16L * 1024 * 1024,
+    val derivedMetadataCachedAtMillis: Long? = null
 )
 
 data class VaultNote(
