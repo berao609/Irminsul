@@ -1241,7 +1241,7 @@ Each stage must be independently useful. Do not implement cloud sync before file
 - The current Markdown parser is intentionally partial and read-only, not a full YAML parser or complete Obsidian compatibility layer.
 - Link resolution and backlinks use a bounded per-note scan of up to 100 notes and 8 MiB of source text. An encrypted, disposable startup cache stores the listing and derived graph so unchanged vaults can display immediately while the provider is checked in the background.
 - USB and cloud-backed providers may be accessible through SAF, but actual device/provider behavior has not yet been verified on physical hardware.
-- Explicit offline copies support read-only access to selected Markdown notes when the provider is unavailable. Search across the offline cache, offline edits, and multi-device reconciliation are not implemented.
+- Explicit offline copies support read-only access to selected Markdown notes when the provider is unavailable. The Android cache exposes a revision-verified streaming API that decrypts one independently authenticated chunk at a time without assembling a full-note plaintext buffer for v2 entries. The current Vault UI still uses the legacy whole-note reader; wiring the streaming API into the large-note viewer remains open. Search across the offline cache, offline edits, and multi-device reconciliation are not implemented.
 - The separate document-import path still copies bounded UTF-8 plain-text and Markdown into encrypted application storage.
 
 
