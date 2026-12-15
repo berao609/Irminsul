@@ -108,7 +108,9 @@ class AndroidVaultRepository(
 
     override suspend fun clearDerivedCaches(treeUri: String) = indexCache.clear(treeUri)
 
-    override suspend fun clearOfflineCopies(treeUri: String) = offlineContentCache.clearTree(treeUri)
+    override suspend fun clearOfflineCopies(treeUri: String) {
+        offlineContentCache.clearTree(treeUri)
+    }
 
     override suspend fun cacheOfflineMarkdown(treeUri: String, note: VaultNote) =
         offlineContentCache.write(treeUri, note)
