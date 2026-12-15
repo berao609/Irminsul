@@ -417,6 +417,10 @@ internal class AndroidVaultOfflineContentCache(
         val committed = directory.listFiles().orEmpty().filter { it.name.endsWith(".note") }
             .map { it.name.removeSuffix(".note") }.toSet()
         directory.listFiles().orEmpty().filter { it.name.endsWith(".chunk") }
+            // During a replacement write, the new generation is deliberately
+            // written before its manifest commit marker. Keep that protected
+            // generation even though it is not yet referenced by a manifest.
+            .filter { chunk -> excludePrefix == null || !chunk.name.startsWith(excludePrefix) }
             .filter { chunk -> committed.none { chunk.name.startsWith("$it.") } }
             .forEach { it.delete() }
     }
