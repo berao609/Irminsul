@@ -1302,3 +1302,12 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 **Tests added:** One-use consumption, exact source-revision binding, expiry and purge, future timestamp rejection, duplicate ID rejection, revocation, and process-recreation invalidation.
 
 **Limitations:** This is the authorization mechanism, not the confirmation UI. The UI must disclose source, selected pages/regions, task, provider/model destination, and the exact content leaving the device before calling `authorize`. No provider transport is enabled by this change. A caller must build the complete request from the same consent and invoke the verifier immediately before the remote side effect. Exact-head CI is pending.
+
+
+## Milestone 65 — Consent-enforced visual-analysis dispatch boundary
+
+**Implemented:** Added a provider-neutral visual-analysis transport contract and a domain executor. The executor validates source revision, selected page set, per-page and aggregate payload budgets before checking authorization. It then revalidates and consumes the one-shot consent immediately before invoking the provider adapter. A rejected or invalid grant cannot invoke the adapter. Provider adapters receive only the selected ephemeral page payloads and the exact consent-bound request.
+
+**Tests added:** Successful verification precedes provider invocation; invalid consent blocks the provider side effect; mismatched page revision/selection is rejected before consent; payload budgets are enforced before consent.
+
+**Limitations:** No concrete image-capable provider adapter or Vault confirmation UI is wired yet. This boundary intentionally makes it impossible to dispatch through this executor without a consent verifier, but callers must still use this executor exclusively and must not call provider adapters directly. Capability negotiation and provider/model-specific image support remain required before enabling UI dispatch.
