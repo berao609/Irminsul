@@ -1185,7 +1185,7 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 
 ## Milestone 52 — Configurable per-vault offline cache budget
 
-**Implemented on the integration branch:** Offline Markdown copies now use a configurable per-vault storage budget, with a 20 MiB default and a supported range of 1–512 MiB. The Vault screen exposes the budget setting and current usage. Reducing a budget evicts least-recently-used copies within that selected vault only; successful reads refresh last-access time. Cache eviction fails closed if a file cannot be removed. The selected SAF folder remains canonical and is never changed by cache management.
+**Implemented on the integration branch:** Offline Markdown copies now use a configurable per-vault storage budget, with a 20 MiB default and a supported range of 1–64 MiB. The Vault screen exposes the budget setting and current usage. Reducing a budget evicts least-recently-used copies within that selected vault only; successful reads refresh last-access time. Cache eviction fails closed if a file cannot be removed. The selected SAF folder remains canonical and is never changed by cache management.
 
 **Tests added:** Android instrumentation coverage verifies that lowering a vault's budget retains the recently accessed copy, evicts the older copy, and reports the remaining item count. Exact-head CI and physical-device acceptance are still required.
 
