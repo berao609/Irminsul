@@ -789,7 +789,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                     )
                 }
                 repository.cacheOfflineMarkdown(treeUri, latest)
-                _uiState.update { it.copy(selectedNoteHasOfflineCopy = true,
+                val usage = repository.cacheUsage(treeUri)
+                _uiState.update { it.copy(selectedNoteHasOfflineCopy = true, cacheUsage = usage,
                     message = "Encrypted offline copy saved on this device. It is read-only when used offline.") }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
@@ -805,6 +806,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         viewModelScope.launch {
             try {
                 repository.removeOfflineMarkdown(treeUri, note.file)
+                val usage = repository.cacheUsage(treeUri)
                 if (state.selectedNoteIsOfflineCopy) {
                     _uiState.update {
                         it.copy(
@@ -813,11 +815,12 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                             linkIndex = null,
                             selectedNoteIsOfflineCopy = false,
                             selectedNoteHasOfflineCopy = false,
+                            cacheUsage = usage,
                             message = "Encrypted offline copy removed. The original vault note was not changed."
                         )
                     }
                 } else {
-                    _uiState.update { it.copy(selectedNoteHasOfflineCopy = false,
+                    _uiState.update { it.copy(selectedNoteHasOfflineCopy = false, cacheUsage = usage,
                         message = "Encrypted offline copy removed. The original vault note was not changed.") }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
