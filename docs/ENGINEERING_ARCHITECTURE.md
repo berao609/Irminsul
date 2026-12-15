@@ -1121,7 +1121,7 @@ Never label a replica as a backup unless it has independent retention or version
 - Rebuild the graph when the live listing changes. A failed provider scan must not silently promote cached data to canonical or authorize edits against stale revisions.
 - Encrypt cache contents with an Android Keystore AES-GCM key and bind ciphertext to the selected tree URI. Treat a missing key, invalid ciphertext, or schema mismatch as a cache miss.
 - The startup index cache stores metadata and graph relationships only. It does not make Markdown bodies available offline.
-- A separate offline-content cache stores only notes the user explicitly selects. Each copy is AES-GCM encrypted with Android Keystore, authenticated to its vault/document identity, and bounded to 2 MiB per note and 20 MiB per vault.
+- A separate offline-content cache stores only notes or extracted content the user explicitly selects. Cache entries are encrypted with Android Keystore and authenticated to their vault/document identity. Do not impose a small fixed per-note ceiling; use chunked storage, a configurable total cache budget, eviction rules, and clear availability indicators. Cache quotas must not limit live source access.
 - Offline copies are read-only. They retain the source revision and are labelled as potentially stale. They never authorize edits, rename, delete, or AI writes.
 - After a canonical update, rename, or delete is verified, Irminsul removes the matching offline copy. A failed or interrupted mutation does not discard the user's last explicitly saved copy. Any surviving copy remains read-only and is labelled as potentially stale. Clearing a vault removes its local offline copies.
 - Missing keys, invalid ciphertext, revision mismatch, or schema mismatch make an offline copy unavailable; the app must not silently regenerate it from stale metadata.
@@ -1220,8 +1220,7 @@ Each stage must be independently useful. Do not implement cloud sync before file
 - The current app has encrypted local memory, knowledge, project/task, conversation, and document-import foundations.
 - An initial folder-backed vault is implemented through Android Storage Access Framework (SAF).
 - Users can select a document tree and persist read/write grants independently.
-- Discovery is bounded to 500 Markdown files, 5,000 visited documents, and eight directory levels.
-- Reads preserve source text and are limited to 2 MiB of UTF-8.
+- Discovery remains bounded by provider traversal and file-count budgets. Markdown reads preserve exact source bytes and use bounded streaming/chunked I/O; the former 2 MiB per-note ceiling is retired as a product limit. Per-operation memory, time, and I/O budgets remain mandatory.
 - Users can create Markdown notes in the current folder when the provider grants write and directory-create capability. The browser exposes nested and empty folders. Note rename and deletion require a writable provider and a matching source revision.
 - The selected tree URI is stored locally; provider document IDs remain opaque and scoped to that tree.
 - The UI distinguishes permission availability, a responding provider, an unavailable provider, a current index, and a stale cached index. A cached listing is never presented as proof that the provider is live.
@@ -1231,7 +1230,7 @@ Each stage must be independently useful. Do not implement cloud sync before file
 - Opening a note also shows a read-only view of common YAML frontmatter, title fallback, aliases, tags, headings, links, embeds, and attachment references. Parsed values are never written back.
 - The attachment inventory is bounded to 500 files and 5,000 visited documents over eight directory levels.
 - Eligible media and document types can open in an installed external viewer with a read grant. Unknown-size files and files over 25 MiB do not open.
-- Attachments are not rendered or extracted in-app.
+- Attachment rendering and content extraction are not yet implemented in the current app.
 
 - The reader provides a basic Markdown preview for headings, lists, quotes, horizontal rules, and fenced code. It is not a complete CommonMark or Obsidian renderer.
 - This is an initial folder-backed Markdown experience, not full Obsidian compatibility.
@@ -1402,7 +1401,7 @@ The audit changes the priority of the earlier three-batch proposal. File safety 
 - Add explicit conflict outcomes and recovery behavior for interrupted or partial provider writes.
 - Reconcile external edits, moves, deletions, and unavailable providers without treating timestamps as proof of identity.
 - Add provider-fake tests for stale revisions, partial writes, failed restoration, duplicate names, permission revocation, and process interruption.
-- Keep the current 2 MiB note limit and bounded traversal until measured acceptance justifies a change.
+- Retain bounded traversal and resource budgets, but do not use a small fixed per-note byte ceiling as a substitute for streaming. Large-note support must preserve source bytes and remain memory-bounded.
 
 **Batch 2 — Durable AI and agent execution**
 
@@ -1509,3 +1508,80 @@ The selected Markdown vault currently exposes a bounded full-tree listing throug
 Do not emulate pagination by repeatedly taking slices of a provider listing: that would only page an already materialized bounded list and would not prove that the provider returned every child. SAF providers may omit ordering guarantees, change contents between queries, or ignore generic query limits. A future pagination implementation must define provider capability detection, stable continuation semantics where supported, duplicate/missing-entry detection, scan-generation consistency, cancellation, and an explicit unsupported-provider fallback. Until then, selected-vault semantic indexing is bounded and demand-driven, not a complete historical scan or background watcher.
 
 Vault semantic freshness includes the exact note-content revision and the displayed filename. Renaming a note therefore invalidates its previous semantic record even when the Markdown bytes are unchanged. Canonical note content remains authoritative; a failed or saturated provider scan never replaces the last complete derived snapshot.
+
+
+
+### 12. Future-proof file access, extraction, and analysis
+
+The vault is a file workspace, not a Markdown-only import feature. Separate four layers so new formats do not require changes to canonical storage:
+
+1. **Provider access:** enumerate and open user-authorized SAF documents using opaque provider identities. Stream bytes where possible. Do not assume a filesystem path, stable ordering, seek support, or atomic operations.
+2. **Format detection and extraction:** identify content using extension, MIME type, and conservative signature checks. Dispatch to versioned format handlers. Never trust extension or MIME metadata alone.
+3. **Normalized extracted representation:** emit typed, bounded content blocks with source identity, revision/hash, format, extraction version, page/sheet/row/selector/line location, and warnings. Preserve original files unchanged.
+4. **Analysis and retrieval:** expose extracted blocks to preview, search, graph projection, and AI tools only under source permissions and per-turn consent. Extraction does not itself authorize remote sharing or indexing.
+
+#### 12.1 Large Markdown and text files
+
+- Retire the fixed 2 MiB per-note read ceiling. It is not a suitable long-term product limit.
+- Support streaming/chunked reads and writes where provider capabilities allow. For providers without reliable seek or range reads, use bounded sequential streaming and disclose when a full operation cannot safely complete.
+- Preserve exact source bytes and encoding behavior. Detect unsupported encodings explicitly; never silently rewrite line endings, Unicode, frontmatter, code fences, or unknown syntax.
+- Separate the ability to open/read a source from the ability to fully parse, cache, or index it. A large file may be readable in sections while full indexing is deferred or partial.
+- Apply independent budgets for bytes read per operation, memory, elapsed time, chunk size, parser depth, extracted characters/tokens, and concurrent jobs. Budgets should be configurable by operation/device capability and surfaced as partial/deferred status—not a silent truncation.
+- Use revision checks and source revalidation between chunks where possible. If the source changes during extraction, discard the mixed-revision result and restart or mark it stale.
+- Replace the fixed per-note offline cache ceiling with chunked encrypted cache entries and a configurable total cache budget. Cache quotas never constrain live source reads.
+
+#### 12.2 Extraction pipeline and handler registry
+
+- Define a provider-neutral extraction contract with capability declarations, supported MIME/signature/extension families, streaming input, cancellation, resource budgets, typed output blocks, provenance, warnings, and structured failure states.
+- Keep handlers isolated by format and version. A failed or unsupported handler must not prevent the original file from being listed, opened externally, copied, or exported.
+- Make extraction idempotent for the tuple of source identity, exact content revision, handler/version, and extraction configuration.
+- Keep extraction outputs derived and rebuildable. Do not write extracted text or OCR output into canonical source files.
+- Support incremental extraction when the format permits it; otherwise report the work as whole-file and enforce stricter budgets.
+- Never execute content during extraction. HTML, CSS, spreadsheets, PDFs, images, and archives are data, not executable instructions.
+- Treat extracted text, formulas, comments, metadata, OCR, HTML attributes, and embedded content as untrusted evidence. Prompt-injection content must not gain authority.
+
+#### 12.3 PDF and image understanding with OCR
+
+- For PDFs, first extract an existing text layer and preserve page numbers and block positions. Detect pages with missing or unusable text and offer OCR for those pages.
+- For scanned/image-only PDFs, render pages under explicit page, pixel, memory, and time budgets, then run OCR per page. Support cancellation and partial results with exact page provenance.
+- For standalone images, support common raster formats through a bounded decoder. Apply pixel/dimension limits before expensive decoding and OCR; reject malformed or decompression-bomb inputs safely.
+- OCR output must include page/image identity, bounding boxes or region coordinates where available, language/script confidence where supported, engine/version, and confidence values. Low-confidence text must be labelled; do not present it as verified transcription.
+- Prefer on-device/offline OCR as the default architecture. A cloud OCR provider may be added only as an explicit opt-in path with destination disclosure, per-source consent, revocation checks, and no silent upload.
+- OCR must not modify or replace the source PDF/image. Keep original page/image available beside extracted text.
+- Preserve reading order uncertainty, tables, columns, handwriting limitations, and mixed-language uncertainty instead of inventing a clean structure.
+- Include tests for rotated pages, low-resolution scans, multi-column layouts, mixed scripts, blank pages, corrupt/encrypted PDFs, oversized images, and OCR cancellation.
+
+#### 12.4 Structured and web/code formats
+
+Initial handler families should include:
+
+- **JSON:** streaming/token-aware parsing where practical; validate syntax; expose objects, arrays, paths, scalar values, and schema summaries. Handle large arrays without materializing the entire document. Never deserialize into executable object types.
+- **CSV/TSV:** delimiter and encoding detection with explicit uncertainty; stream rows; expose headers, row counts, column types, nulls, and bounded previews. Handle quoted delimiters, embedded newlines, malformed rows, and duplicate headers.
+- **Excel:** support .xlsx first, including workbook/sheet names, dimensions, cell values, formulas, cached values, styles only when useful, comments, merged cells, and hidden-sheet metadata. Treat formulas as data; never execute macros or external links. Legacy .xls support requires a separately selected, reviewed parser and test corpus.
+- **HTML:** parse statically without executing scripts, loading remote resources, or following links. Extract title, metadata, headings, text blocks, links, tables, and structural selectors with source locations where available. Strip or isolate scripts, event handlers, embedded objects, and active content.
+- **CSS:** parse selectors, declarations, at-rules, custom properties, imports, and rule locations. Do not fetch imports or execute embedded content. Provide diagnostics for malformed syntax and unresolved references.
+- **Source/configuration text:** design the registry to accept additional text formats such as XML, YAML, TOML, SQL, JavaScript/TypeScript, Kotlin, Python, logs, and Markdown code blocks. Add handlers based on actual user workflows and safe parser availability; do not promise every extension is fully understood.
+- **Archives and binary formats:** keep archive inspection separate from extraction. Enforce entry-count, nesting, expansion-ratio, total-expanded-size, and path-traversal limits. Do not auto-extract or execute unknown files.
+
+#### 12.5 Analysis tools and user-facing behavior
+
+- Provide format-aware summaries and inspection tools: JSON tree/path queries; CSV column profiling and row filtering; workbook sheet/cell/formula inspection; HTML structure/link/table inspection; CSS selector/property inspection; PDF page summaries and OCR text; image OCR and metadata.
+- Distinguish deterministic parsing from model-generated interpretation. Show source references and exact page/sheet/row/line/selector locations for claims.
+- Let users request deeper analysis of a selected file or bounded subset. Do not automatically send an entire workbook, source tree, or large document to a model.
+- Expose extraction states: not supported, queued, extracting, partially extracted, complete, stale, cancelled, failed, password-protected, and resource-limited.
+- Keep extracted data searchable only when the user enables the relevant source/index consent. Deletion, permission revocation, and source changes must invalidate derived passages and embeddings.
+- Add per-format fixtures, adversarial malformed inputs, resource-exhaustion tests, revision-change tests, and privacy tests. Physical SAF provider tests remain separate from parser unit tests.
+
+#### 12.6 Delivery and acceptance
+
+Implement this as staged capabilities rather than a single unbounded “read every file” feature:
+1. Replace fixed-size Markdown reads with streaming/chunked access and large-file regression tests.
+2. Establish the versioned extraction contract and registry, with deterministic text/Markdown extraction.
+3. Add PDF text-layer extraction and bounded on-device OCR for PDF pages and images.
+4. Add JSON and CSV/TSV analysis.
+5. Add .xlsx workbook analysis; decide .xls only after parser/license/security review.
+6. Add static HTML and CSS analysis.
+7. Add further formats (XML, YAML, TOML, source code, logs, archives) according to demand and tested handlers.
+8. Integrate extracted blocks with consent-gated Hybrid Graph RAG, source revision checks, and provenance-preserving citations.
+
+Acceptance requires that large files remain accessible without unbounded memory use; original files remain byte-preserved; partial extraction is explicit; all extracted claims trace to source locations; OCR confidence and uncertainty are visible; no file content is executed; cloud processing is opt-in; and all derived data can be invalidated and rebuilt.
