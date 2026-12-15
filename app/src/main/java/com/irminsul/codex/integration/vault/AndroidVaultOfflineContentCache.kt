@@ -22,20 +22,38 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Explicitly saved, encrypted Markdown copies for offline reading. */
 internal class AndroidVaultOfflineContentCache(context: Context) {
-    private val root = File(context.applicationContext.noBackupFilesDir, "vault-offline-content").apply { mkdirs() }
+    private val appContext = context.applicationContext
+    private val root = File(appContext.noBackupFilesDir, "vault-offline-content").apply { mkdirs() }
+    private val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+
+    fun budgetBytes(): Long = preferences.getLong(KEY_BUDGET_BYTES, DEFAULT_BUDGET_BYTES)
+        .coerceIn(MIN_BUDGET_BYTES, MAX_BUDGET_BYTES)
+
+    suspend fun setBudgetBytes(value: Long) = withContext(Dispatchers.IO) {
+        require(value in MIN_BUDGET_BYTES..MAX_BUDGET_BYTES) { "Offline cache budget must be between 1 and 512 MiB." }
+        synchronized(LOCK) {
+            check(preferences.edit().putLong(KEY_BUDGET_BYTES, value).commit()) {
+                "Offline cache budget could not be saved."
+            }
+            evictToBudget(value)
+        }
+    }
 
     suspend fun write(treeUri: String, note: VaultNote) = withContext(Dispatchers.IO) {
         synchronized(LOCK) {
             val plaintext = note.content.toByteArray(StandardCharsets.UTF_8)
-            require(plaintext.isNotEmpty() && plaintext.size <= MAX_BUDGET_BYTES.toInt()) {
-                "The offline copy exceeds the per-vault cache budget or is empty."
+            val budget = budgetBytes()
+            require(plaintext.isNotEmpty() && plaintext.size <= budget) {
+                "The offline copy exceeds the configured offline-cache budget or is empty."
             }
             require(VaultContentRevision.from(plaintext) == note.revision) {
                 "The note revision does not match its content."
             }
             val file = atomicFile(treeUri, note.file.documentId)
             val directory = file.baseFile.parentFile ?: error("Offline cache directory is unavailable.")
-            val used = directory.listFiles().orEmpty().filter { it != file.baseFile }.sumOf { it.length() }
+            val used = directory.listFiles().orEmpty()
+                .filter { it.name != file.baseFile.name && it.name != file.baseFile.name + ".bak" }
+                .sumOf { it.length() }
             val payload = JSONObject()
                 .put("version", VERSION)
                 .put("treeUri", treeUri)
@@ -47,16 +65,18 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
                 .put("revision", note.revision)
                 .put("content", note.content)
                 .toString().toByteArray(StandardCharsets.UTF_8)
-            require(used + payload.size + IV_BYTES + TAG_BYTES <= MAX_BUDGET_BYTES.toInt()) {
-                "The offline-copy limit for this vault is 20 MiB. Remove an older copy first."
-            }
-            require(payload.size <= MAX_BUDGET_BYTES.toInt()) {
-                "The encrypted offline copy exceeds its storage limit."
-            }
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
             cipher.updateAAD(associatedData(treeUri, note.file.documentId))
             val encrypted = cipher.iv + cipher.doFinal(payload)
+            require(encrypted.size <= budget) { "The encrypted offline copy exceeds the configured cache budget." }
+            evictToBudget((budget - encrypted.size).coerceAtLeast(0), excludeName = file.baseFile.name)
+            val remaining = directory.listFiles().orEmpty()
+                .filter { it.name != file.baseFile.name && it.name != file.baseFile.name + ".bak" }
+                .sumOf { it.length() }
+            require(remaining + encrypted.size <= budget) {
+                "The configured offline-cache budget cannot fit this copy."
+            }
             val stream = file.startWrite()
             try {
                 stream.write(encrypted)
@@ -108,6 +128,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
                     return@synchronized null
                 }
                 val content = json.getString("content")
+                atomic.baseFile.setLastModified(System.currentTimeMillis())
                 val bytes = content.toByteArray(StandardCharsets.UTF_8)
                 val revision = json.getString("revision")
                 if (bytes.isEmpty() || bytes.size > MAX_BUDGET_BYTES.toInt() ||
@@ -152,6 +173,24 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
     suspend fun usage(treeUri: String): Pair<Long, Int> = withContext(Dispatchers.IO) {
         val files = treeDirectory(treeUri).listFiles().orEmpty().filter { it.isFile }
         files.sumOf { it.length() } to files.count { it.name.endsWith(".note") }
+    }
+
+    private fun evictToBudget(targetBytes: Long, excludeName: String? = null) {
+        val directories = root.listFiles().orEmpty().filter { it.isDirectory }
+        val entries = directories.flatMap { directory ->
+            directory.listFiles().orEmpty().filter { it.name.endsWith(".note") }.map { base ->
+                val backup = File(base.path + ".bak")
+                Triple(base, base.length() + if (backup.isFile) backup.length() else 0L, base.lastModified())
+            }
+        }.filter { it.first.name != excludeName }.sortedBy { it.third }
+        var used = directories.sumOf { directory ->
+            directory.listFiles().orEmpty().filter { it.isFile }.sumOf { it.length() }
+        }
+        for ((base, bytes, _) in entries) {
+            if (used <= targetBytes) break
+            AtomicFile(base).delete()
+            used -= bytes
+        }
     }
 
     private fun atomicFile(treeUri: String, documentId: String): AtomicFile =
@@ -202,7 +241,11 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
         const val TAG_BYTES = 16
         const val TAG_BITS = 128
         const val VERSION = 1
-        const val MAX_BUDGET_BYTES.toInt() = 20 * 1024 * 1024
+        const val PREFERENCES_NAME = "vault_offline_cache_settings"
+        const val KEY_BUDGET_BYTES = "budget_bytes"
+        const val DEFAULT_BUDGET_BYTES = 20L * 1024 * 1024
+        const val MIN_BUDGET_BYTES = 1L * 1024 * 1024
+        const val MAX_BUDGET_BYTES = 512L * 1024 * 1024
         val LOCK = Any()
     }
 }
