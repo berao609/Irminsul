@@ -1242,3 +1242,14 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 **Tests added:** HTML script/style/comment exclusion, entity decoding, line provenance, CSS comment removal, source preservation, byte-budget behavior, registry discovery, and attachment classification.
 
 **Still open:** These are conservative first-pass text extractors, not complete standards parsers. HTML structure/link/table extraction and CSS selector/declaration parsing remain future work. PDF text-layer parsing, image/scanned-PDF OCR, CSV multiline-record support, and XLSX workbook parsing are not implemented. Legacy XLS remains unsupported. Exact-head CI and parser adversarial tests are pending.
+
+
+## Milestone 59 — Bounded on-device OCR for images and scanned PDFs
+
+**Implemented on the integration branch:** The Android extraction registry now includes local OCR handlers for PDF files and common raster images (PNG, JPEG, WebP, BMP). The adapter stages source bytes only within the caller's input budget in the app-private cache, renders PDF pages through Android PdfRenderer, downsamples images/pages to the configured pixel ceiling, and runs ML Kit text recognition on-device. OCR output is emitted as provenance-bearing blocks with page number and bounding-region coordinates. Page count, input bytes, output characters, record count, elapsed time, and coroutine cancellation are bounded. Temporary files are deleted after processing and stale staging files older than 24 hours are cleaned on adapter initialization. The original attachment remains unchanged.
+
+**Dependency decision:** Uses the unbundled Google Play services Text Recognition v2 artifact (19.0.2) to avoid adding bundled model size to every APK. The model must be available through Google Play services and may need an initial download; OCR therefore reports model/service failures rather than claiming first-run offline availability.
+
+**Tests added:** Android instrumentation verifies PDF/image handler registration and coexistence with built-in JSON extraction. JVM tests cover image/PDF MIME classification.
+
+**Limitations:** This first OCR increment runs OCR on PDF pages; it does not yet extract embedded PDF text layers or selectively OCR only scanned pages. The Latin recognizer is configured; other scripts require their corresponding model dependencies. OCR confidence is not supplied by this adapter, and text ordering/table reconstruction remain uncertain. Exact-head CI and real-device tests with scanned PDFs, rotated/low-resolution images, unavailable Play services, corrupt/encrypted PDFs, and cancellation remain open.
