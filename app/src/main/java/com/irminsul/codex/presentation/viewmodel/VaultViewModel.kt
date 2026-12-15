@@ -19,6 +19,7 @@ import com.irminsul.codex.domain.vault.VaultLinkResolver
 import com.irminsul.codex.domain.vault.VaultMarkdownDocument
 import com.irminsul.codex.domain.vault.VaultMarkdownParser
 import com.irminsul.codex.domain.vault.VaultRepository
+import com.irminsul.codex.domain.vault.VaultReadLimitException
 import com.irminsul.codex.domain.vault.VaultNote
 import com.irminsul.codex.domain.vault.VaultIndexReconciliation
 import kotlinx.coroutines.CancellationException
@@ -712,6 +713,10 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (providerError: Exception) {
+                    if (providerError is VaultReadLimitException) {
+                        openStreamedNote(file)
+                        return@launch
+                    }
                     val offline = treeUri?.let { repository.readOfflineMarkdown(it, file) }
                     if (offline != null) {
                         val document = withContext(Dispatchers.Default) {
