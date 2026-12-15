@@ -1156,7 +1156,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 **Implemented extraction foundation:** a provider-neutral `VaultFormatHandler` contract, stable handler registry, source/revision identity, independent resource-budget model, structured extraction states, typed output blocks, OCR confidence field, and page/sheet/cell/row/line/selector/region provenance model. Unit tests cover registry resolution, duplicate handler rejection, budget validation, and provenance fields. No concrete PDF/OCR/JSON/CSV/Excel/HTML/CSS handler is implemented yet.
 
-**Offline cache:** the former 2 MiB per-note ceiling is removed. An individual offline note can use up to the current 20 MiB per-vault cache budget. The implementation still serializes a whole note into one encrypted JSON payload; chunked cache storage and a configurable total budget remain open. The cache remains opt-in and read-only.
+**Offline cache:** the former 2 MiB per-note ceiling is removed. An individual offline note can use up to the current 20 MiB per-vault cache budget. Offline copies now use independently encrypted 256 KiB chunks and an encrypted manifest committed after every chunk is durably written. The legacy whole-note encrypted JSON format remains readable during migration. Reads still reconstruct the complete note in memory; streaming offline viewing is not yet implemented. The cache remains opt-in and read-only.
 
 **Not yet accepted:** the streaming API is not yet wired into the Vault UI's large-note viewer or extraction/index pipeline; the legacy editor still materializes up to 32 MiB. Large-file streaming writes and chunked recovery journals remain open. Physical SAF provider tests and exact-head CI are required.
 
@@ -1169,7 +1169,7 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 
 **Tests added:** registry selection, Markdown line provenance, CSV quoting and partial multiline behavior, JSON pointer escaping and scalar extraction, malformed JSON, nesting limits, and input-budget enforcement.
 
-**Not yet implemented:** PDF/text-layer extraction, OCR, .xlsx, static HTML/CSS, streaming large-note viewer, chunked offline-cache storage and streaming semantic indexing, and physical provider acceptance. The latest commit's CI must be checked before claiming build or test verification.
+**Not yet implemented:** PDF/text-layer extraction, OCR, .xlsx, static HTML/CSS, streaming large-note viewer and streaming semantic indexing, and physical provider acceptance. The latest commit's CI must be checked before claiming build or test verification.
 
 
 ## Milestone 51 — Vault cache visibility and scoped cleanup
@@ -1208,3 +1208,12 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 **Tests added:** Android instrumentation coverage verifies per-vault budget isolation, oversized-snapshot rejection, exact cache round trips, and snapshot timestamp reporting.
 
 **Still open:** Chunked offline cache entries, cache retention policies beyond the current offline-copy LRU, and physical-device/provider acceptance. Exact-head CI is required.
+
+
+## Milestone 55 — Chunked encrypted offline-cache generations
+
+**Implemented on the integration branch:** New offline copies are split into independently authenticated 256 KiB AES-GCM chunks. Each chunk's associated data binds it to the selected vault, document, generation, and chunk index. An encrypted manifest records source identity, revision, plaintext length, generation, and chunk count. The manifest is atomically committed only after all new chunks are durably written; only then are prior generations removed. Failed writes clean up only their uncommitted chunks. Removal, clear, usage accounting, and least-recently-used eviction operate on the complete manifest/chunk group. The reader retains compatibility with legacy version-1 whole-note encrypted JSON entries.
+
+**Tests added:** Android instrumentation coverage exercises multibyte UTF-8 round trips across chunks, chunk sizing, generation replacement, removal/clear cleanup, budget usage, and existing per-vault LRU behavior.
+
+**Limitations and acceptance:** Reading still reconstructs a complete Kotlin String and therefore is not streaming offline viewing. Legacy-entry migration, injected mid-write failure recovery, exact-head Android instrumentation execution, and physical-device/SAF provider acceptance remain verification items. Chunking reduces encrypted record size and enables generation-safe replacement; it does not yet eliminate the full-note plaintext allocation in the current VaultNote API.
