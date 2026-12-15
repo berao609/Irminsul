@@ -1198,7 +1198,7 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 
 **Tests added:** Android instrumentation coverage verifies usage reporting for active and staged generations and confirms that clearing removes the encrypted index artifacts.
 
-**Still open:** Per-source usage breakdown, configurable semantic-index storage budgets, derived-metadata budgets, last-refresh reporting, chunked offline cache entries, and physical-device/provider acceptance. Exact-head CI remains required.
+**Still open:** Per-source usage breakdown, configurable semantic-index storage budgets, chunked offline cache entries, and physical-device/provider acceptance. Derived-metadata budgets and last-refresh reporting are delivered in Milestone 54. Exact-head CI remains required.
 
 
 ## Milestone 54 — Derived metadata budget and freshness controls
