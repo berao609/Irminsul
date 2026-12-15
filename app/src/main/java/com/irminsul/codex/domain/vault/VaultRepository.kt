@@ -31,6 +31,29 @@ interface VaultRepository {
 
     suspend fun removeOfflineMarkdown(treeUri: String, file: VaultFile) = Unit
 
+    /**
+     * Streams exact Markdown source bytes without materializing the complete note in memory.
+     * The caller owns decoding and parsing. maxBytes is an operation budget, not a product limit.
+     */
+    suspend fun streamMarkdown(
+        file: VaultFile,
+        maxBytes: Long = Long.MAX_VALUE,
+        chunkSizeBytes: Int = 64 * 1024,
+        onChunk: suspend (ByteArray) -> Unit
+    ): VaultStreamReadResult {
+        require(maxBytes > 0)
+        require(chunkSizeBytes in 1..(1024 * 1024))
+        val note = readMarkdown(file, maxBytes)
+        val bytes = note.content.toByteArray(Charsets.UTF_8)
+        var offset = 0
+        while (offset < bytes.size) {
+            val end = minOf(offset + chunkSizeBytes, bytes.size)
+            onChunk(bytes.copyOfRange(offset, end))
+            offset = end
+        }
+        return VaultStreamReadResult(bytes.size.toLong(), note.revision)
+    }
+
     suspend fun readMarkdown(file: VaultFile): VaultNote
 
     /** Reads a note with an explicit byte ceiling when a caller needs a tighter budget. */
@@ -72,6 +95,8 @@ data class VaultFile(
     val lastModifiedMillis: Long?,
     val isWritable: Boolean
 )
+
+data class VaultStreamReadResult(val byteCount: Long, val revision: String)
 
 data class VaultNote(
     val file: VaultFile,
