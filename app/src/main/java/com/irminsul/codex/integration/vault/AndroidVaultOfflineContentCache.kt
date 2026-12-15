@@ -8,6 +8,7 @@ import org.json.JSONObject
 import com.irminsul.codex.domain.vault.VaultContentRevision
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultNote
+import com.irminsul.codex.domain.vault.VaultStreamReadResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -214,6 +215,110 @@ internal class AndroidVaultOfflineContentCache(
                 deleteChunks(treeUri, file.documentId)
                 null
             }
+        }
+    }
+
+    /**
+     * Decrypts and authenticates one chunk at a time. No whole-note plaintext buffer
+     * is created for v2 entries; the callback is synchronous to keep the cache lock
+     * and generation stable while each chunk is delivered.
+     */
+    suspend fun stream(
+        treeUri: String,
+        file: VaultFile,
+        maxBytes: Long,
+        onChunk: (ByteArray) -> Unit
+    ): VaultStreamReadResult? = withContext(Dispatchers.IO) {
+        require(maxBytes > 0)
+        synchronized(LOCK) {
+            val atomic = manifestFile(treeUri, file.documentId)
+            if (!atomic.baseFile.isFile && !File(atomic.baseFile.path + ".bak").isFile) {
+                return@synchronized null
+            }
+            val stored = atomic.openRead().use { it.readBytes() }
+            require(stored.size > IV_BYTES + TAG_BYTES &&
+                stored.size <= MAX_BUDGET_BYTES.toInt() + IV_BYTES + TAG_BYTES) {
+                "The encrypted offline manifest has an invalid size."
+            }
+            val key = getExistingKey()
+            val decoded = try {
+                decrypt(stored, key, legacyAssociatedData(treeUri, file.documentId))
+            } catch (_: Exception) {
+                decrypt(stored, key, manifestAssociatedData(treeUri, file.documentId))
+            }
+            val json = JSONObject(String(decoded, StandardCharsets.UTF_8))
+            require(json.getString("treeUri") == treeUri &&
+                json.getString("documentId") == file.documentId) {
+                "The offline manifest belongs to a different vault or note."
+            }
+            val revision = json.getString("revision")
+            val digest = MessageDigest.getInstance("SHA-256")
+            var total = 0L
+
+            fun deliver(bytes: ByteArray) {
+                require(bytes.isNotEmpty() && total + bytes.size <= maxBytes &&
+                    total + bytes.size <= MAX_BUDGET_BYTES) {
+                    "The offline note exceeds the streaming read budget."
+                }
+                digest.update(bytes)
+                total += bytes.size
+                onChunk(bytes)
+            }
+
+            when (json.getInt("version")) {
+                LEGACY_VERSION -> {
+                    val legacy = json.getString("content").toByteArray(StandardCharsets.UTF_8)
+                    var offset = 0
+                    while (offset < legacy.size) {
+                        val end = minOf(offset + CHUNK_BYTES, legacy.size)
+                        deliver(legacy.copyOfRange(offset, end))
+                        offset = end
+                    }
+                }
+                CHUNKED_VERSION -> {
+                    val generation = json.getString("generation")
+                    require(generation.matches(Regex("[0-9a-fA-F-]{36}"))) {
+                        "Invalid offline-cache generation."
+                    }
+                    val count = json.getInt("chunkCount")
+                    val expectedBytes = json.getInt("plaintextBytes")
+                    require(count in 1..MAX_CHUNK_COUNT &&
+                        expectedBytes in 1..MAX_BUDGET_BYTES.toInt() &&
+                        expectedBytes.toLong() <= maxBytes) {
+                        "The offline manifest exceeds the streaming read budget."
+                    }
+                    var observedBytes = 0
+                    repeat(count) { index ->
+                        val chunk = File(treeDirectory(treeUri),
+                            "${sha256(file.documentId)}.$generation.$index.chunk")
+                        require(chunk.isFile &&
+                            chunk.length() in (IV_BYTES + TAG_BYTES + 1).toLong()..
+                                (CHUNK_BYTES + IV_BYTES + TAG_BYTES).toLong()) {
+                            "An offline-cache chunk is missing or has an invalid size."
+                        }
+                        val plain = decrypt(
+                            chunk.readBytes(),
+                            key,
+                            chunkAssociatedData(treeUri, file.documentId, generation, index)
+                        )
+                        require(plain.isNotEmpty() && observedBytes + plain.size <= expectedBytes) {
+                            "Offline-cache chunk lengths do not match the manifest."
+                        }
+                        observedBytes += plain.size
+                        deliver(plain)
+                    }
+                    require(observedBytes == expectedBytes) {
+                        "Offline-cache content length does not match the manifest."
+                    }
+                }
+                else -> throw IllegalArgumentException("Unsupported offline-cache format.")
+            }
+            val actualRevision = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            require(total > 0 && actualRevision == revision) {
+                "Offline-cache content failed its revision check."
+            }
+            atomic.baseFile.setLastModified(System.currentTimeMillis())
+            VaultStreamReadResult(total, revision)
         }
     }
 
