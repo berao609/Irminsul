@@ -553,7 +553,21 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                val blockMetadata = listOfNotNull(
+                                    block.semanticRole,
+                                    block.recognitionMethod,
+                                    block.readingOrder?.let { "reading order $it" },
+                                    block.confidence?.let { "confidence ${(it * 100).toInt()}%" }
+                                ).joinToString(" · ")
+                                if (blockMetadata.isNotBlank()) {
+                                    Text(blockMetadata, style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                                 Text(block.text, style = MaterialTheme.typography.bodySmall)
+                                block.alternateRepresentations.forEach { (kind, value) ->
+                                    Text("$kind: $value", style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                                 block.warnings.forEach { warning ->
                                     Text(warning, style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
