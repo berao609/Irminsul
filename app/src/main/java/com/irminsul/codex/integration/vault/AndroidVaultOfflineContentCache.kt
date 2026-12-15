@@ -279,7 +279,14 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
             .filter { it.name.endsWith(".note") }
             .filter { excludePrefix == null || !it.name.startsWith(excludePrefix) }
             .sortedBy { it.lastModified() }
-        fun usedBytes() = directory.listFiles().orEmpty().filter { it.isFile }.sumOf { it.length() }
+        fun usedBytes(): Long {
+            val all = directory.listFiles().orEmpty().filter { it.isFile }
+            val total = all.sumOf { it.length() }
+            val protected = if (excludePrefix == null) 0L else all
+                .filter { it.name.startsWith(excludePrefix) }
+                .sumOf { it.length() }
+            return total - protected
+        }
         for (manifest in entries) {
             if (usedBytes() <= targetBytes) break
             val docHash = manifest.name.removeSuffix(".note")
