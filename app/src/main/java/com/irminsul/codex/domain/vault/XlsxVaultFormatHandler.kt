@@ -144,9 +144,9 @@ internal class XlsxVaultFormatHandler : VaultFormatHandler {
             return VaultExtractionResult(source, format, id, version, state, emptyList(), compressedInput.bytesRead, warnings)
         }
         val workbook = entries["xl/workbook.xml"]
-            ?: return result(source, VaultExtractionState.INVALID, expanded, "The XLSX workbook metadata is missing.")
+            ?: return result(source, VaultExtractionState.INVALID, compressedInput.bytesRead, "The XLSX workbook metadata is missing.")
         val relationships = entries["xl/_rels/workbook.xml.rels"]
-            ?: return result(source, VaultExtractionState.INVALID, expanded, "The XLSX worksheet relationships are missing.")
+            ?: return result(source, VaultExtractionState.INVALID, compressedInput.bytesRead, "The XLSX worksheet relationships are missing.")
         return try {
             val rels = parseRelationships(relationships, started, budget, job)
             val sheets = parseSheets(workbook, started, budget, job)
