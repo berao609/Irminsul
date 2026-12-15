@@ -23,7 +23,7 @@ class AndroidEmbeddingSettingsStoreTest {
     fun revocationAndDisabledSaveInvokeDerivedIndexPurge() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         var purgeCount = 0
-        val store = AndroidEmbeddingSettingsStore(context) { purgeCount++ }
+        val store = AndroidEmbeddingSettingsStore(context, clearDerivedIndex = { purgeCount++ })
         store.clearApiKey()
         store.save(
             endpoint = "https://api.example.org/v1",
@@ -48,7 +48,7 @@ class AndroidEmbeddingSettingsStoreTest {
     fun changingEmbeddingEndpointModelOrCredentialPurgesOldDerivedVectors() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         var purgeCount = 0
-        val store = AndroidEmbeddingSettingsStore(context) { purgeCount++ }
+        val store = AndroidEmbeddingSettingsStore(context, clearDerivedIndex = { purgeCount++ })
         store.clearApiKey()
         store.save(
             endpoint = "https://first.example.org/v1",
