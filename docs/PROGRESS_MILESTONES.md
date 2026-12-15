@@ -1380,3 +1380,22 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 **Regression coverage:** Existing quoted-delimiter and escaped-quote fixtures remain. New tests cover multiline fields, line-range provenance, unterminated quotes, and oversized records.
 
 **Limitations:** Encoding detection, duplicate-header diagnostics, column profiling, and schema inference remain open. Exact-head CI is pending; no local Gradle or physical-provider verification is claimed.
+
+## Milestone 70 — Bounded static HTML DOM extraction
+
+**Status:** Implemented on the integration branch. Automated verification is pending.
+
+**Delivered scope:**
+- Replace ad hoc tag stripping with jsoup 1.24.1, a maintained, self-contained MIT-licensed HTML parser.
+- Parse HTML statically from the bounded SAF stream; do not use jsoup network APIs.
+- Extract document title, selected metadata, visible body text, headings, raw link references, table rows, and image alternative text.
+- Preserve structural DOM selectors as provenance.
+- Remove scripts, styles, templates, forms, frames, embedded objects, SVG/canvas, and active controls from the in-memory parse tree before extraction.
+- Never resolve or fetch links, stylesheets, images, imports, or other remote resources.
+- Apply a 4 MiB HTML-specific input cap plus the existing per-operation byte, output, record, time, and cancellation budgets.
+- Surface parser recovery warnings and preserve partial/resource-limited states.
+- Add tests for visible text, active-content exclusion, title/metadata/headings/links/tables/image alt text, inert remote references, and input limits.
+
+**Dependency decision:** jsoup 1.24.1 was selected over a handwritten HTML parser because it is actively maintained, self-contained, Android-compatible, and MIT-licensed. The app's minimum Android API is 26, which natively provides the NIO APIs relevant to jsoup; avoid adding a separate desugaring runtime.
+
+**Remaining:** CSS grammar parsing, byte-accurate source offsets, and deeper semantic/visual interpretation remain open. Exact-head CI is pending; no local Gradle or physical-device result is claimed.
