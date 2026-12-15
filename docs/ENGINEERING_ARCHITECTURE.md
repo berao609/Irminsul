@@ -1474,3 +1474,29 @@ The transport tracks active OkHttp calls by server and uses a per-server lifecyc
 ### MCP revocation during an active assistant turn
 
 Disabling or removing an MCP capability now cancels the active assistant request and any pending tool confirmation before disconnecting its transport, revoking its durable grant, and disabling/removing the server configuration. Replacing or clearing a server credential also cancels the active turn and disconnects the existing session before the credential mutation, preventing a live turn from continuing with a stale authenticated session. This intentionally cancels the whole turn: after one capability is revoked, the provider must not continue using other tool registrations retained by that in-flight turn. The view-model regression test verifies turn cancellation, transport disconnect, durable grant revocation, and disabled server state before the revocation operation completes. Transport-level tests separately verify cancellation of the active HTTP call.
+
+
+## Unified donor reconciliation — #125, #126, and #127
+
+This section records the source-transfer result into unified integration PR #132. It is a traceability record, not a claim that the corresponding workstreams have passed their final acceptance gates.
+
+### Durable execution — donor #125
+
+Source reconciliation is represented by merge commit `5ac217a97206231fac4c35e47fda186e46cfe69a`. The donor's 23 application, test, and workflow paths are present in the unified branch. The encrypted Room execution journal, guarded run/step transitions, approval checkpoints, conservative `OUTCOME_UNKNOWN` recovery, and repository-recreation instrumentation coverage are retained. Subsequent #132 work extends this foundation: ordinary Assistant chat enters the shared durable run lifecycle; task-status mutations use transactional idempotency receipts; vault update/create/rename/delete paths have operation-specific receipts and conservative reconciliation; uncertain MCP remote effects fail closed without a verified server-specific idempotency/receipt contract. None of this establishes true OS process-kill acceptance. A physical Android force-stop test at meaningful checkpoint boundaries remains required.
+
+### Hybrid Graph RAG — donor #126
+
+Source reconciliation is represented by merge commit `cf4f013f05e0f2955ac2be3ce3640c298ad44e76`. All 19 application and test paths are present. The integrated design covers memory, knowledge graph, projects/tasks, imported documents, conversations, and the selected Markdown vault. Canonical stores remain authoritative; encrypted vector snapshots are derived, source/model scoped, and atomically replaced. Per-turn source allowlists, explicit embedding consent, endpoint/model isolation, canonical revision revalidation, and lexical/structured/graph fallback are preserved. Retrieval and indexing are demand-driven and bounded by repository limits; they are not a background watcher or complete historical-pagination service. Real configured embedding-provider/device testing, end-to-end revocation/source-isolation acceptance, and a privacy-reviewed relevance corpus remain open.
+
+### Vault integrity — donor #127
+
+Source reconciliation is represented by merge commit `de5df5a54762aa2e6ec030e9d0dedca9c7df2183`. The 18 vault/build/test paths are retained. Exact-content SHA-256 revisions, strict provider-scan failure handling, encrypted write-recovery journals, conflict preservation, and create/rename collision rollback are covered by source and provider-fake tests. Donor-proposed deletions of existing capability/MCP security files and tests were intentionally rejected because they are unrelated to vault integrity and would remove the #128 security foundation. SAF does not provide a universal compare-and-swap or atomic mutation guarantee; in-process serialization is not a cross-process/provider guarantee. Real local and cloud-backed DocumentsProvider acceptance, permission revocation, partial listings, interrupted writes, and restore-failure behavior remain required on physical devices.
+
+### Transfer accounting and limits
+
+- #125: 23/23 donor application/test/workflow paths carried; two donor documentation changes consolidated into this architecture/progress record.
+- #126: 19/19 donor application/test paths carried; two donor documentation changes consolidated here.
+- #127: 18 vault/build/test paths carried; unrelated capability/MCP deletions rejected; two donor documentation changes consolidated here.
+- Donor documentation was not copied verbatim because it contains superseded delivery status and duplicate milestone history. This record is authoritative for cross-donor traceability; `docs/PROGRESS_MILESTONES.md` remains authoritative for dated implementation and verification status.
+- CI success verifies only the exact source revision and workflows reported by GitHub. It does not replace real-provider, physical-device, process-kill, privacy, or user-acceptance requirements.
+
