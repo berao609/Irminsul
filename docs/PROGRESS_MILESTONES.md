@@ -1170,3 +1170,14 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 **Tests added:** registry selection, Markdown line provenance, CSV quoting and partial multiline behavior, JSON pointer escaping and scalar extraction, malformed JSON, nesting limits, and input-budget enforcement.
 
 **Not yet implemented:** PDF/text-layer extraction, OCR, .xlsx, static HTML/CSS, streaming large-note viewer, chunked offline-cache storage/configurable cache controls, streaming semantic indexing, and physical provider acceptance. The latest commit's CI must be checked before claiming build or test verification.
+
+
+## Milestone 51 — Vault cache visibility and scoped cleanup
+
+**Implemented on the integration branch:** The Vault screen reports encrypted derived-metadata storage and explicitly saved offline-copy storage for the selected vault. Users can clear derived metadata and rebuild it from the canonical provider, or clear saved offline copies independently. Cache usage includes AtomicFile sidecars where present. Clearing offline copies also releases an open offline note from viewer state.
+
+**Safety boundaries:** Cleanup is scoped to the selected vault's app-private cache directory. It does not delete, rename, or rewrite canonical SAF documents. Clearing derived metadata does not remove offline copies; clearing offline copies does not remove derived metadata. Offline copies remain read-only and opt-in.
+
+**Tests added:** Android instrumentation coverage checks derived-cache usage before/after clear and offline-copy usage/count before/after clearing the scoped cache.
+
+**Still open:** Configurable cache budgets, retention/eviction controls, last-refresh reporting, semantic-vector-index usage and clear controls, and physical-device/provider acceptance. CI must verify this exact head; test source additions alone do not establish passing tests.
