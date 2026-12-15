@@ -62,6 +62,8 @@ internal class XlsxVaultFormatHandler : VaultFormatHandler {
         val started = System.nanoTime()
         val job = currentCoroutineContext()[kotlinx.coroutines.Job]
         val entries = linkedMapOf<String, ByteArray>()
+        val seenEntries = mutableSetOf<String>()
+        var entryCount = 0
         val warnings = mutableListOf<String>()
         var expanded = 0L
         var state = VaultExtractionState.COMPLETE
@@ -74,6 +76,9 @@ internal class XlsxVaultFormatHandler : VaultFormatHandler {
                 if (elapsed(started) > budget.maxElapsedMillis) throw XlsxLimit("Workbook parsing reached its time budget.")
                 val entry = zip.nextEntry ?: break
                 val name = entry.name
+                entryCount++
+                if (entryCount > MAX_ENTRIES) throw XlsxLimit("The workbook contains too many ZIP entries.")
+                if (!seenEntries.add(name)) throw IllegalArgumentException("The workbook contains duplicate ZIP entries.")
                 if (entry.isDirectory) {
                     zip.closeEntry()
                     continue
@@ -82,8 +87,6 @@ internal class XlsxVaultFormatHandler : VaultFormatHandler {
                     name.split('/').any { it == ".." || it == "." } ||
                     name.count { it == '/' } > 8
                 ) throw IllegalArgumentException("The workbook contains an unsafe ZIP entry path.")
-                if (entries.containsKey(name)) throw IllegalArgumentException("The workbook contains duplicate ZIP entries.")
-                if (entries.size >= MAX_ENTRIES) throw XlsxLimit("The workbook contains too many ZIP entries.")
                 val relevant = name == "xl/workbook.xml" ||
                     name == "xl/_rels/workbook.xml.rels" ||
                     name == "xl/sharedStrings.xml" ||
@@ -112,6 +115,7 @@ internal class XlsxVaultFormatHandler : VaultFormatHandler {
                     val buffer = ByteArray(16 * 1024)
                     while (true) {
                         job?.ensureActive()
+                        if (elapsed(started) > budget.maxElapsedMillis) throw XlsxLimit("Workbook parsing reached its time budget.")
                         val count = zip.read(buffer)
                         if (count < 0) break
                         if (count == 0) continue
