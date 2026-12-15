@@ -103,6 +103,15 @@ data class VaultExtractionResult(
     val errorCode: String? = null
 )
 
+/** Local, read-only extraction boundary. Implementations must enforce the supplied budgets. */
+interface VaultAttachmentExtractor {
+    fun supports(attachment: VaultAttachment): Boolean
+    suspend fun extract(
+        attachment: VaultAttachment,
+        budget: VaultExtractionBudget
+    ): VaultExtractionResult
+}
+
 /**
  * Handlers receive a read-only stream and explicit budgets. Implementations must not execute
  * source content, perform network access, or persist output into the canonical vault.
