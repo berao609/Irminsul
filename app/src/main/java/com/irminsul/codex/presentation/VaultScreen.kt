@@ -482,7 +482,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                                     !state.isExtracting &&
                                     (attachment.sizeBytes == null || attachment.sizeBytes <= 32L * 1024 * 1024),
                                 onClick = { viewModel.extractAttachment(attachment) }
-                            ) { Text("Analyze locally") }
+                            ) { Text(if (state.extractionAttachmentId == attachment.documentId) "Extracting…" else "Analyze locally") }
                             Text("Local extraction only. The original file stays in the selected provider; no AI provider receives it.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
