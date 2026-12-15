@@ -110,7 +110,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             }
             items(streamedNote.lines) { line ->
                 when {
-                    line.matches(Regex("^#{1,6}\\\\s+.*")) -> {
+                    line.matches(Regex("^#{1,6}\\s+.*")) -> {
                         val level = line.takeWhile { it == '#' }.length
                         Text(line.drop(level).trimStart(), style = when (level) {
                             1 -> MaterialTheme.typography.headlineSmall
