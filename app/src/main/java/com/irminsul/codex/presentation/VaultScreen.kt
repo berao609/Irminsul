@@ -287,7 +287,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                         enabled = !state.isManagingCache
                     )
                     TextButton(
-                        enabled = !state.isManagingCache && (offlineBudgetMb.toIntOrNull()?.let { it in 1..512 } == true),
+                        enabled = !state.isManagingCache && (offlineBudgetMb.toIntOrNull()?.let { it in 1..64 } == true),
                         onClick = { viewModel.setOfflineCacheBudget(offlineBudgetMb.toInt()) }
                     ) { Text("Apply offline budget") }
                     androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
