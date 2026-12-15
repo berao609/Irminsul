@@ -89,6 +89,65 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
     val visibleAttachments = state.attachments.filter {
         it.relativePath.substringBeforeLast('/', "") == state.currentFolderPath
     }
+    val streamedNote = state.streamedNote
+    if (streamedNote != null) {
+        BackHandler { viewModel.closeNote() }
+        LazyColumn(
+            modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(IrminsulSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
+        ) {
+            item {
+                TextButton(onClick = viewModel::closeNote) { Text("Back to vault") }
+                Text(streamedNote.file.relativePath, style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold)
+                Text("Large note · streamed read-only preview",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("This note is read incrementally and displayed in a lazy list. Editing is disabled to avoid loading the full file into memory.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            items(streamedNote.lines) { line ->
+                when {
+                    line.matches(Regex("^#{1,6}\\\\s+.*")) -> {
+                        val level = line.takeWhile { it == '#' }.length
+                        Text(line.drop(level).trimStart(), style = when (level) {
+                            1 -> MaterialTheme.typography.headlineSmall
+                            2 -> MaterialTheme.typography.titleLarge
+                            3 -> MaterialTheme.typography.titleMedium
+                            else -> MaterialTheme.typography.titleSmall
+                        }, fontWeight = FontWeight.SemiBold)
+                    }
+                    line.startsWith("- ") || line.startsWith("* ") || line.startsWith("+ ") ->
+                        Text("• " + line.drop(2), style = MaterialTheme.typography.bodyMedium)
+                    line.startsWith(">") ->
+                        Text("│ " + line.removePrefix(">").trim(), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    line.trim() == "---" || line.trim() == "***" ->
+                        Text("────────────────", color = MaterialTheme.colorScheme.outline)
+                    else -> Text(line, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (streamedNote.isLoading) item {
+                Text("Reading note…", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            streamedNote.error?.let { message ->
+                item {
+                    Text(message, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { viewModel.openNote(streamedNote.file) }) { Text("Retry") }
+                }
+            }
+            if (!streamedNote.isLoading && streamedNote.error == null) item {
+                Text("Verified source revision: " + (streamedNote.revision ?: "Unavailable"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
+        }
+        return
+    }
     if (note != null) {
         var isEditing by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
         var draft by remember(note.file.documentId, note.revision) { mutableStateOf(note.content) }
