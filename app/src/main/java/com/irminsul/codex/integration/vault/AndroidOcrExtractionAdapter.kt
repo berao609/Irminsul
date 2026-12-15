@@ -105,7 +105,7 @@ class AndroidOcrExtractionAdapter(
                                     break
                                 }
                                 renderer.openPage(pageIndex).use { page ->
-                                    val bitmap = renderPage(page.width, page.height, budget.maxImagePixels)
+                                    val bitmap = renderPage(page.width, page.height, minOf(budget.maxImagePixels, MAX_RENDER_PIXELS))
                                     try {
                                         page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                                         val recognized = recognizer.process(InputImage.fromBitmap(bitmap, 0)).awaitResult()
@@ -149,7 +149,7 @@ class AndroidOcrExtractionAdapter(
                         val bitmap = BitmapFactory.decodeFile(
                             temp.absolutePath,
                             BitmapFactory.Options().apply {
-                                inSampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight, budget.maxImagePixels)
+                                inSampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight, minOf(budget.maxImagePixels, MAX_RENDER_PIXELS))
                                 inPreferredConfig = Bitmap.Config.ARGB_8888
                             }
                         )
@@ -250,5 +250,6 @@ class AndroidOcrExtractionAdapter(
 
     private companion object {
         const val TEMP_FILE_RETENTION_MILLIS = 24L * 60 * 60 * 1000
+        const val MAX_RENDER_PIXELS = 12_000_000L
     }
 }
