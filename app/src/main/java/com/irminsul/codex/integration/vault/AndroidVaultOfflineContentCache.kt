@@ -30,7 +30,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
         .coerceIn(MIN_BUDGET_BYTES, MAX_BUDGET_BYTES)
 
     suspend fun setBudgetBytes(treeUri: String, value: Long) = withContext(Dispatchers.IO) {
-        require(value in MIN_BUDGET_BYTES..MAX_BUDGET_BYTES) { "Offline cache budget must be between 1 and 512 MiB." }
+        require(value in MIN_BUDGET_BYTES..MAX_BUDGET_BYTES) { "Offline cache budget must be between 1 and 64 MiB." }
         synchronized(LOCK) {
             check(preferences.edit().putLong(KEY_BUDGET_BYTES + sha256(treeUri), value).commit()) {
                 "Offline cache budget could not be saved."
@@ -241,7 +241,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
         const val KEY_BUDGET_BYTES = "budget_bytes"
         const val DEFAULT_BUDGET_BYTES = 20L * 1024 * 1024
         const val MIN_BUDGET_BYTES = 1L * 1024 * 1024
-        const val MAX_BUDGET_BYTES = 512L * 1024 * 1024
+        const val MAX_BUDGET_BYTES = 64L * 1024 * 1024
         val LOCK = Any()
     }
 }
