@@ -69,7 +69,9 @@ class AndroidVaultAttachmentExtractor(
                 result.copy(source = source.copy(revision = digest.digest().toHex()))
             } else {
                 result.copy(
-                    warnings = result.warnings + "A complete source revision was not established; do not persist this extraction as current."
+                    state = if (result.state == VaultExtractionState.COMPLETE)
+                        VaultExtractionState.PARTIAL else result.state,
+                    warnings = result.warnings + "A complete source revision was not established; do not treat this extraction as a current snapshot."
                 )
             }
         } catch (cancelled: CancellationException) {
