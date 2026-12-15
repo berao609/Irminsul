@@ -1109,3 +1109,17 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 **Donor disposition:** The three donor PRs are source references only and are not merged into `main`. Their source transfer is recorded in #132; the unified PR remains draft and unmerged pending its full mandatory completion checklist and explicit user acceptance.
 
+
+
+## Milestone 47 — Selected-vault retrieval limits and rename freshness
+
+**Status:** Source-level guardrails and documentation updated on unified integration PR #132. Complete provider pagination remains unsupported and is not claimed.
+
+**Implementation:**
+- Vault semantic revisions now include the note's exact content revision and displayed filename. Snapshot construction and batched stale-hit validation use the same revision, so content-preserving renames invalidate old title-bearing vectors.
+- A regression test covers a filename change with identical content revision.
+- The current SAF adapter exposes a bounded full-tree listing, not a provider-independent continuation cursor. It fails closed on saturation or incomplete scans and retains the prior atomic semantic snapshot.
+
+**Documented guardrails:** Folder depth 8; 5,000 visited provider documents; 500 Markdown files; 500 attachments; 1,000 folders; 2 MiB per note. These are safety limits, not pagination. Provider ordering, stable offsets, and consistent multi-query snapshots cannot be assumed across SAF implementations.
+
+**Remaining:** Implement provider-capability-aware pagination only where stable continuation semantics can be established, with duplicate/missing-entry detection and scan-generation consistency. Test representative local and cloud-backed providers on physical devices. Until then, oversized vaults are not fully semantically indexed; demand-driven indexing is not a background watcher.
