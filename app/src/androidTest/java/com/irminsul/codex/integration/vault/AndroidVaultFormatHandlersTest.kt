@@ -28,6 +28,10 @@ class AndroidVaultFormatHandlersTest {
             registry.resolve("data.json", "application/json")?.id
         )
         assertEquals(
+            "builtin.xlsx",
+            registry.resolve("budget.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")?.id
+        )
+        assertEquals(
             VaultExtractionFormat.PDF,
             registry.resolve("scan.pdf", null)?.format
         )
