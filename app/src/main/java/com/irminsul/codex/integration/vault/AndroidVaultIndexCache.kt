@@ -90,6 +90,8 @@ internal class AndroidVaultIndexCache(context: Context) {
         }
     }
 
+    suspend fun cachedAt(treeUri: String): Long? = read(treeUri)?.cachedAtMillis
+
     suspend fun clear(treeUri: String) = withContext(Dispatchers.IO) {
         atomicFile(treeUri).delete()
     }
