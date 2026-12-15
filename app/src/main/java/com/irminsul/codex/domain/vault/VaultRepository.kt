@@ -44,6 +44,30 @@ interface VaultRepository {
     /** Returns an offline copy only; callers must keep it read-only and label it stale. */
     suspend fun readOfflineMarkdown(treeUri: String, file: VaultFile): VaultNote? = null
 
+    /**
+     * Streams an explicitly saved offline copy without assembling a complete note.
+     * Returns null when no valid offline copy exists. The callback receives owned,
+     * bounded plaintext chunks; consumers must not retain or mutate them.
+     */
+    suspend fun streamOfflineMarkdown(
+        treeUri: String,
+        file: VaultFile,
+        maxBytes: Long = Long.MAX_VALUE,
+        onChunk: (ByteArray) -> Unit
+    ): VaultStreamReadResult? {
+        require(maxBytes > 0)
+        val note = readOfflineMarkdown(treeUri, file) ?: return null
+        val bytes = note.content.toByteArray(Charsets.UTF_8)
+        if (bytes.size.toLong() > maxBytes) throw VaultReadLimitException()
+        var offset = 0
+        while (offset < bytes.size) {
+            val end = minOf(offset + 256 * 1024, bytes.size)
+            onChunk(bytes.copyOfRange(offset, end))
+            offset = end
+        }
+        return VaultStreamReadResult(bytes.size.toLong(), note.revision)
+    }
+
     suspend fun hasOfflineMarkdown(treeUri: String, file: VaultFile): Boolean = false
 
     suspend fun removeOfflineMarkdown(treeUri: String, file: VaultFile) = Unit
