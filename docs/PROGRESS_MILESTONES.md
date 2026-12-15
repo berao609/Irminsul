@@ -1275,3 +1275,12 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 **Caching and implementation ownership:** Deterministic results are keyed by source revision, handler/version, profile, and configuration. Model interpretations additionally include selected regions, task, provider/model/version, and request configuration. Kotlin owns Android storage and lifecycle; Rust remains benchmark-gated for portable CPU-heavy work only.
 
 **Not yet implemented:** This milestone records the accepted architecture only. Provider capability negotiation, consent UI/authorization, original-image transport, delegated visual-analysis execution, and specialist evaluation fixtures remain implementation work. No math, handwriting, engineering-drawing, or layout-understanding capability is claimed from the current Latin print-text OCR adapter.
+
+
+## Milestone 62 — Provider-neutral visual-analysis contracts
+
+**Implemented on the integration branch:** Added domain contracts for provider capability declarations, selected page/region targets, consent-bound visual-analysis requests, attributed results, and a consent-verification boundary. Generic image input is deliberately distinct from specialist math/LaTeX, handwriting, engineering drawing/spatial, and screenshot layout/table/chart capabilities. Requests require consent to match the exact source document and revision, provider/model, task, and selected targets. Region bounds validate completeness and page consistency. Results retain provider/model identity and source-linked extraction blocks.
+
+**Tests added:** Capability separation, specialist capability negotiation, exact consent binding, stale-revision/region mismatch rejection, and invalid region geometry.
+
+**Limitations:** These are domain contracts only. No provider currently advertises specialist capabilities through them, no consent store/UI issues these authorizations yet, and no page-image transport or visual-analysis executor is wired. The verifier must be connected to a durable/current authorization source before remote dispatch is enabled. No specialist visual capability is claimed.
