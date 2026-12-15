@@ -126,7 +126,12 @@ class AndroidEncryptedVectorIndexTest {
                 listOf(VectorIndexRecord(evidence().copy(id = "doc-purge", source = RetrievalSource.DOCUMENTS),
                     "rev-b", EmbeddingVector(secondModel, listOf(1f, 0f)))))
             index.beginSourceSnapshot(RetrievalSource.VAULT, firstModel)
+            val usageBeforeClear = index.usage()
+            assertTrue(usageBeforeClear.encryptedBytes > 0)
+            assertEquals(2, usageBeforeClear.activeSnapshots)
+            assertEquals(1, usageBeforeClear.stagedSnapshots)
             index.clearAllSnapshots()
+            assertEquals(SemanticIndexUsage(), index.usage())
             assertTrue(index.readSourceSnapshot(RetrievalSource.MEMORY, firstModel).isEmpty())
             assertTrue(index.readSourceSnapshot(RetrievalSource.DOCUMENTS, secondModel).isEmpty())
             assertTrue(context.noBackupFilesDir.resolve("semantic-vector-index").listFiles().orEmpty().isEmpty())
