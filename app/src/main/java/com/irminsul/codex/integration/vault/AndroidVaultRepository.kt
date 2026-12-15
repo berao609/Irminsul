@@ -114,7 +114,7 @@ class AndroidVaultRepository(
 
     override suspend fun offlineCacheBudgetBytes(): Long = offlineContentCache.budgetBytes()
 
-    override suspend fun setOfflineCacheBudgetBytes(value: Long) = offlineContentCache.setBudgetBytes(value)
+    override suspend fun setOfflineCacheBudgetBytes(treeUri: String, value: Long) = offlineContentCache.setBudgetBytes(treeUri, value)
 
     override suspend fun cacheOfflineMarkdown(treeUri: String, note: VaultNote) =
         offlineContentCache.write(treeUri, note)
