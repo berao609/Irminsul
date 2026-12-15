@@ -31,6 +31,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,6 +52,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
     var noteName by remember { mutableStateOf("") }
     var noteContent by remember { mutableStateOf("") }
     var confirmClearOfflineCopies by remember { mutableStateOf(false) }
+    var offlineBudgetMb by remember { mutableStateOf("20") }
     LaunchedEffect(state.vault?.treeUri) { if (state.vault != null) viewModel.loadCacheUsage() }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -269,6 +272,21 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Derived metadata: ${formatCacheBytes(state.cacheUsage.derivedMetadataBytes)}")
                     Text("Offline copies: ${state.cacheUsage.offlineContentItems} notes · ${formatCacheBytes(state.cacheUsage.offlineContentBytes)}")
+                    Text("Offline cache budget: ${formatCacheBytes(state.cacheUsage.offlineCacheBudgetBytes)}",
+                        style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = offlineBudgetMb,
+                        onValueChange = { offlineBudgetMb = it.filter(Char::isDigit).take(3) },
+                        label = { Text("Offline cache budget (MiB)") },
+                        supportingText = { Text("1–512 MiB. Oldest saved copies are removed only when needed.") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        enabled = !state.isManagingCache
+                    )
+                    TextButton(
+                        enabled = !state.isManagingCache && (offlineBudgetMb.toIntOrNull() in 1..512),
+                        onClick = { viewModel.setOfflineCacheBudget(offlineBudgetMb.toInt()) }
+                    ) { Text("Apply offline budget") }
                     androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
                         TextButton(enabled = !state.isManagingCache, onClick = viewModel::clearDerivedCache) { Text("Clear & rebuild metadata") }
                         TextButton(enabled = !state.isManagingCache && state.cacheUsage.offlineContentItems > 0,
