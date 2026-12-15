@@ -81,12 +81,33 @@ class VaultVisualAnalysisExecutorTest {
             object : VaultVisualAnalysisTransport {
                 override suspend fun analyze(request: VaultVisualAnalysisRequest, pages: List<VaultVisualPagePayload>) =
                     VaultVisualAnalysisTransportResult(null, emptyList())
-            }, 2, 1024, 2048
+            }, VaultVisualAnalysisCapabilityResolver { _, _ -> testDeclaration() }, { 1_800_000_000_000 }, 2, 1024, 2048
         )
         val wrongRevision = page.copy(sourceRevision = "sha256:other")
         assertEquals(VaultVisualAnalysisExecutionResult.Rejection.TARGET_MISMATCH,
             (executor.execute(request, listOf(wrongRevision)) as VaultVisualAnalysisExecutionResult.Rejected).reason)
         assertFalse(checked)
+    }
+
+
+    @Test fun missingModelCapabilityBlocksDispatchBeforeConsentConsumption() = runBlocking {
+        var consentChecked = false
+        var dispatched = false
+        val executor = VaultVisualAnalysisExecutor(
+            VaultVisualAnalysisConsentVerifier { _, _ -> consentChecked = true; true },
+            object : VaultVisualAnalysisTransport {
+                override suspend fun analyze(request: VaultVisualAnalysisRequest, pages: List<VaultVisualPagePayload>): VaultVisualAnalysisTransportResult {
+                    dispatched = true
+                    return VaultVisualAnalysisTransportResult(null, emptyList())
+                }
+            },
+            VaultVisualAnalysisCapabilityResolver { _, _ -> null },
+            { 1_800_000_000_000 }, 2, 1024, 2048
+        )
+        val result = executor.execute(request, listOf(page)) as VaultVisualAnalysisExecutionResult.Rejected
+        assertEquals(VaultVisualAnalysisExecutionResult.Rejection.CAPABILITY_UNAVAILABLE, result.reason)
+        assertFalse(consentChecked)
+        assertFalse(dispatched)
     }
 
     @Test fun payloadBudgetsAreEnforcedBeforeConsentCheck() = runBlocking {
