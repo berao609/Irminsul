@@ -1159,3 +1159,12 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Offline cache:** the former 2 MiB per-note ceiling is removed. An individual offline note can use up to the current 20 MiB per-vault cache budget. The implementation still serializes a whole note into one encrypted JSON payload; chunked cache storage and a configurable total budget remain open. The cache remains opt-in and read-only.
 
 **Not yet accepted:** the streaming API is not yet wired into the Vault UI's large-note viewer or extraction/index pipeline; the legacy editor still materializes up to 32 MiB. Large-file streaming writes and chunked recovery journals remain open. Physical SAF provider tests and exact-head CI are required.
+
+
+## Milestone 50 — Built-in bounded text and delimited extraction
+
+**Implemented on the integration branch:** Built-in Markdown, plain-text, CSV, and TSV handlers now use bounded input streams, output-character and record budgets, elapsed-time checks, and coroutine cancellation checks. Output blocks retain line or row provenance. CSV/TSV parsing supports quoted delimiters and escaped quotes; multiline quoted records are explicitly reported as partial rather than being assigned invented row boundaries. Handlers never execute source content or fetch remote resources.
+
+**Tests added:** registry selection, Markdown line provenance, CSV quoting, malformed multiline CSV partial-state behavior, and input-budget enforcement.
+
+**Not yet implemented:** JSON, PDF/text-layer extraction, OCR, .xlsx, static HTML/CSS, large-note reader integration, streaming graph indexing, and physical provider acceptance. The latest commit's CI must be checked before claiming build or test verification.
