@@ -21,11 +21,19 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Encrypted write-ahead journal for one in-flight Markdown overwrite. */
 internal class AndroidVaultWriteRecoveryJournal(context: Context) {
-    private val root = File(context.applicationContext.noBackupFilesDir, "vault-write-recovery").apply { mkdirs() }
+    private val root = File(context.applicationContext.noBackupFilesDir, "vault-write-recovery").also { directory ->
+        if (!directory.exists() && !directory.mkdirs() && !directory.isDirectory) {
+            throw IllegalStateException("The encrypted vault recovery directory could not be created.")
+        }
+        if (!directory.isDirectory || !directory.canRead()) {
+            throw IllegalStateException("The encrypted vault recovery directory is unavailable.")
+        }
+    }
 
     suspend fun write(treeUri: String, documentId: String, record: VaultWriteRecoveryRecord) =
         withContext(Dispatchers.IO) {
             synchronized(LOCK) {
+                requireWritableRoot()
                 require(record.originalBytes.size <= MAX_NOTE_BYTES && record.replacementBytes.size <= MAX_NOTE_BYTES)
                 require(sha256(record.originalBytes) == record.expectedRevision)
                 require(sha256(record.replacementBytes) == record.replacementRevision)
@@ -56,16 +64,12 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
     suspend fun read(treeUri: String, documentId: String): VaultWriteRecoveryRecord? =
         withContext(Dispatchers.IO) {
             synchronized(LOCK) {
-                val file = atomicFile(treeUri, documentId)
-                val stored = try {
-                    file.openRead().use { it.readBytes() }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: FileNotFoundException) {
-                    return@synchronized null
-                } catch (error: Exception) {
-                    throw IllegalStateException("The encrypted vault write-recovery record could not be read.", error)
-                }
+                val baseFile = recoveryRecordFile(treeUri, documentId)
+                val stored = readAtomicFileOrNull(
+                    AtomicFile(baseFile),
+                    baseFile,
+                    "The encrypted vault write-recovery record could not be read."
+                ) ?: return@synchronized null
                 if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > MAX_JOURNAL_BYTES + IV_BYTES + TAG_BYTES) {
                     throw IllegalStateException("The encrypted vault write-recovery record is invalid.")
                 }
@@ -102,6 +106,7 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
 
     suspend fun writeOperationReceipt(record: VaultMutationReceipt) = withContext(Dispatchers.IO) {
         synchronized(LOCK) {
+            requireWritableRoot()
             require(record.idempotencyKey.isNotBlank())
             require(record.expectedRevision.matches(Regex("[0-9a-f]{64}")))
             require(record.replacementRevision.matches(Regex("[0-9a-f]{64}")))
@@ -124,10 +129,12 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
         withContext(Dispatchers.IO) {
             synchronized(LOCK) {
                 require(idempotencyKey.isNotBlank())
-                val stored = try { operationReceiptFile(idempotencyKey).openRead().use { it.readBytes() } }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: FileNotFoundException) { return@synchronized null }
-                catch (error: Exception) { throw IllegalStateException("The encrypted vault operation receipt could not be read.", error) }
+                val baseFile = operationReceiptBaseFile(idempotencyKey)
+                val stored = readAtomicFileOrNull(
+                    AtomicFile(baseFile),
+                    baseFile,
+                    "The encrypted vault operation receipt could not be read."
+                ) ?: return@synchronized null
                 if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > MAX_RECEIPT_BYTES) {
                     throw IllegalStateException("The encrypted vault operation receipt is invalid.")
                 }
@@ -146,14 +153,45 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
             }
         }
 
+    private fun operationReceiptBaseFile(idempotencyKey: String): File =
+        File(root, "operation-${sha256(idempotencyKey)}.receipt")
+
     private fun operationReceiptFile(idempotencyKey: String): AtomicFile =
-        AtomicFile(File(root, "operation-${sha256(idempotencyKey)}.receipt"))
+        AtomicFile(operationReceiptBaseFile(idempotencyKey))
 
     private fun operationAad(idempotencyKey: String) =
         ("vault-operation-receipt\\u0000" + idempotencyKey).toByteArray(StandardCharsets.UTF_8)
 
+    private fun recoveryRecordFile(treeUri: String, documentId: String): File =
+        File(root, "${sha256(treeUri)}-${sha256(documentId)}.write")
+
     private fun atomicFile(treeUri: String, documentId: String): AtomicFile =
-        AtomicFile(File(root, "${sha256(treeUri)}-${sha256(documentId)}.write"))
+        AtomicFile(recoveryRecordFile(treeUri, documentId))
+
+    private fun requireWritableRoot() {
+        check(root.isDirectory && root.canWrite()) {
+            "The encrypted vault recovery directory is not writable."
+        }
+    }
+
+    /**
+     * AtomicFile may recover a .bak generation during openRead(). A missing base and backup
+     * means no committed journal exists. If either committed artifact exists but cannot be
+     * opened, propagate failure instead of treating the record as absent.
+     */
+    private fun readAtomicFileOrNull(file: AtomicFile, baseFile: File, message: String): ByteArray? =
+        try {
+            file.openRead().use { it.readBytes() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (missing: FileNotFoundException) {
+            if (baseFile.exists() || File(baseFile.path + ".bak").exists()) {
+                throw IllegalStateException(message, missing)
+            }
+            null
+        } catch (error: Exception) {
+            throw IllegalStateException(message, error)
+        }
 
     private fun aad(treeUri: String, documentId: String) =
         "$treeUri\u0000$documentId".toByteArray(StandardCharsets.UTF_8)

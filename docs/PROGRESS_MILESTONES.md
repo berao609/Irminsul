@@ -1311,3 +1311,12 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 **Tests added:** Successful verification precedes provider invocation; invalid consent blocks the provider side effect; mismatched page revision/selection is rejected before consent; payload budgets are enforced before consent.
 
 **Limitations:** No concrete image-capable provider adapter or Vault confirmation UI is wired yet. This boundary intentionally makes it impossible to dispatch through this executor without a consent verifier, but callers must still use this executor exclusively and must not call provider adapters directly. Capability negotiation and provider/model-specific image support remain required before enabling UI dispatch.
+
+
+### Milestone 66 — Fail-closed vault recovery journal loading
+
+**Implemented on the integration branch:** The encrypted write-recovery journal now validates its private directory at construction and checks write access before committing recovery records. A missing committed record remains a normal empty state. If an AtomicFile base or backup exists but cannot be read, the repository raises a recovery error instead of treating the journal as absent. The same distinction applies to encrypted operation receipts. AtomicFile backup recovery remains enabled.
+
+**Regression coverage:** Android instrumentation corrupts a committed encrypted write-ahead record and verifies that authenticated decryption failure is surfaced. Existing round-trip, repository-recreation, clear, and operation-receipt tests remain in place.
+
+**Safety boundary:** This change does not attempt automatic restoration when journal data is unreadable. It preserves the source and reports the unresolved recovery state. Physical SAF provider acceptance and exact-head CI remain required.

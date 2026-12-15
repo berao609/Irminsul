@@ -8,6 +8,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.nio.charset.StandardCharsets
@@ -66,6 +67,41 @@ class AndroidVaultWriteRecoveryJournalTest {
         reopened.writeOperationReceipt(verified)
         assertEquals(verified, AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key))
     }
+
+
+    @Test
+    fun corruptCommittedWriteAheadRecordFailsClosedInsteadOfLookingAbsent() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val treeUri = "content://test.provider/tree/corrupt-journal"
+        val documentId = "folder/corrupt.md"
+        val original = "Preserve this recovery record.".toByteArray(StandardCharsets.UTF_8)
+        val replacement = "Replacement.".toByteArray(StandardCharsets.UTF_8)
+        val journal = AndroidVaultWriteRecoveryJournal(context)
+        journal.write(
+            treeUri,
+            documentId,
+            VaultWriteRecoveryRecord(sha256(original), sha256(replacement), original, replacement)
+        )
+
+        val baseFile = context.noBackupFilesDir.resolve("vault-write-recovery")
+            .resolve("${sha256(treeUri)}-${sha256(documentId)}.write")
+        val corrupted = baseFile.readBytes()
+        corrupted[corrupted.lastIndex] = (corrupted.last().toInt() xor 0x01).toByte()
+        baseFile.writeBytes(corrupted)
+
+        try {
+            AndroidVaultWriteRecoveryJournal(context).read(treeUri, documentId)
+            fail("A corrupt committed recovery record must not be reported as absent.")
+        } catch (expected: IllegalStateException) {
+            assertEquals(
+                "The encrypted vault write-recovery record is invalid.",
+                expected.message
+            )
+        }
+    }
+
+    private fun sha256(value: String): String =
+        sha256(value.toByteArray(StandardCharsets.UTF_8))
 
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
         .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
