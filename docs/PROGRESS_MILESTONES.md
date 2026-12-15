@@ -1293,3 +1293,12 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 **Tests added:** Valid and invalid preparation-budget constraints.
 
 **Not yet implemented:** The preparer is not wired to a consent UI/store or provider transport. Callers must not dispatch its output until the exact source revision, selected pages/regions, task, and provider/model are authorized and authorization is revalidated immediately before the network side effect. No provider currently receives these image payloads through this feature.
+
+
+## Milestone 64 — One-shot visual-analysis authorization grants
+
+**Implemented on the integration branch:** Added an in-memory consent store for visual-analysis grants. It accepts only grants issued within a configurable short lifetime (default five minutes, hard maximum ten minutes), binds verification to the exact consent object and current source document/revision, rejects future-dated and duplicate grant IDs, supports revocation before dispatch, and atomically consumes a grant on successful verification. Grants are intentionally not persisted; process recreation requires fresh user confirmation and cannot revive an old remote-upload authorization.
+
+**Tests added:** One-use consumption, exact source-revision binding, expiry and purge, future timestamp rejection, duplicate ID rejection, revocation, and process-recreation invalidation.
+
+**Limitations:** This is the authorization mechanism, not the confirmation UI. The UI must disclose source, selected pages/regions, task, provider/model destination, and the exact content leaving the device before calling `authorize`. No provider transport is enabled by this change. A caller must build the complete request from the same consent and invoke the verifier immediately before the remote side effect. Exact-head CI is pending.
