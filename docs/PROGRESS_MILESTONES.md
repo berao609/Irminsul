@@ -1360,3 +1360,21 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 - XLSX parser unit tests cover values, formulas, provenance, external relationships, XML entities, unsafe paths, and resource limits.
 - Exact-head Android build, unit tests, instrumentation, Rust/backend checks, and CodeQL are pending.
 - No local Gradle execution or physical SAF-provider acceptance is claimed.
+
+## Milestone 69 — Multiline-aware CSV and TSV extraction
+
+**Status:** Implemented on the integration branch. Automated verification is pending.
+
+**Delivered scope:**
+- Replace the line-oriented parser with a streaming record parser.
+- Support quoted delimiters, escaped quotes, quoted fields that span physical lines, CR/LF/CRLF boundaries, and UTF-8 byte budgets.
+- Preserve logical row numbers and physical start/end line provenance.
+- Reject quotes inside unquoted fields and unexpected content after a closing quote as partial output.
+- Do not emit an unterminated final record.
+- Enforce independent input-byte, record-character, output-character, record-count, elapsed-time, and cancellation limits.
+- Keep previously completed rows when a later row is malformed or reaches a budget.
+- Bump the CSV/TSV handler version to 2 so derived extraction can distinguish the changed parser behavior.
+
+**Regression coverage:** Existing quoted-delimiter and escaped-quote fixtures remain. New tests cover multiline fields, line-range provenance, unterminated quotes, and oversized records.
+
+**Limitations:** Encoding detection, duplicate-header diagnostics, column profiling, and schema inference remain open. Exact-head CI is pending; no local Gradle or physical-provider verification is claimed.
