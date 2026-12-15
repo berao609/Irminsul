@@ -268,6 +268,9 @@ internal class AndroidVaultOfflineContentCache(
             when (json.getInt("version")) {
                 LEGACY_VERSION -> {
                     val legacy = json.getString("content").toByteArray(StandardCharsets.UTF_8)
+                    require(legacy.isNotEmpty() && legacy.size.toLong() <= maxBytes) {
+                        "The legacy offline note exceeds the streaming read budget."
+                    }
                     var offset = 0
                     while (offset < legacy.size) {
                         val end = minOf(offset + CHUNK_BYTES, legacy.size)
