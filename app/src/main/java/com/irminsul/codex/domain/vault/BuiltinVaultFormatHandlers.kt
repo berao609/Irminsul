@@ -95,7 +95,7 @@ private class DelimitedTextHandler(
     private val suffix: String
 ) : VaultFormatHandler {
     override val id: String = "builtin.$suffix"
-    override val version: String = "1"
+    override val version: String = "2"
 
     override fun supports(displayName: String, mimeType: String?): Boolean {
         val name = displayName.lowercase()
@@ -110,82 +110,168 @@ private class DelimitedTextHandler(
         budget: VaultExtractionBudget
     ): VaultExtractionResult {
         val bounded = BudgetInputStream(input, budget.maxInputBytes)
-        val reader = BufferedReader(InputStreamReader(bounded, StandardCharsets.UTF_8), 16 * 1024)
+        val reader = java.io.PushbackReader(
+            InputStreamReader(bounded, StandardCharsets.UTF_8), 1
+        )
         val blocks = mutableListOf<VaultExtractedBlock>()
+        val fields = mutableListOf<String>()
+        val field = StringBuilder()
+        val maxRecordCharacters = minOf(1_000_000L, budget.maxOutputCharacters)
+            .coerceAtLeast(1).toInt()
         var outputCharacters = 0L
-        var line = 0L
+        var recordCharacters = 0
+        var line = 1L
+        var recordStartLine = 1L
+        var rowNumber = 0L
+        var quoted = false
+        var afterQuote = false
+        var recordStarted = false
+        var charactersRead = 0L
         val started = System.nanoTime()
         var state = VaultExtractionState.COMPLETE
         var warning: String? = null
+
+        fun finishRecord(endLine: Long): Boolean {
+            fields += field.toString()
+            rowNumber++
+            val recordText = fields.mapIndexed { index, value ->
+                "column_${index + 1}: $value"
+            }.joinToString("\n")
+            if (rowNumber > budget.maxRecords ||
+                recordText.length.toLong() > budget.maxOutputCharacters - outputCharacters
+            ) {
+                state = VaultExtractionState.RESOURCE_LIMITED
+                return false
+            }
+            outputCharacters += recordText.length
+            if (fields.any { it.isNotBlank() }) {
+                blocks += VaultExtractedBlock(
+                    type = "table-row",
+                    text = recordText,
+                    location = VaultSourceLocation(
+                        row = rowNumber,
+                        lineStart = recordStartLine,
+                        lineEnd = endLine
+                    )
+                )
+            }
+            fields.clear()
+            field.setLength(0)
+            recordCharacters = 0
+            recordStarted = false
+            afterQuote = false
+            recordStartLine = endLine + 1
+            return true
+        }
+
         try {
             while (true) {
-                currentCoroutineContext().ensureActive()
-                if (elapsedMillis(started) > budget.maxElapsedMillis) {
+                if (charactersRead % 4096L == 0L) {
+                    currentCoroutineContext().ensureActive()
+                    if (elapsedMillis(started) > budget.maxElapsedMillis) {
+                        state = VaultExtractionState.RESOURCE_LIMITED
+                        break
+                    }
+                }
+                val next = reader.read()
+                if (next < 0) {
+                    if (quoted) {
+                        state = VaultExtractionState.PARTIAL
+                        warning = "An unterminated quoted field was detected; the final record was not emitted."
+                    } else if (recordStarted || fields.isNotEmpty() || field.isNotEmpty()) {
+                        if (!finishRecord(line)) break
+                    }
+                    break
+                }
+                charactersRead++
+                val char = next.toChar()
+                if (char == '\r' || char == '\n') {
+                    if (char == '\r') {
+                        val following = reader.read()
+                        if (following >= 0 && following != '\n'.code) reader.unread(following)
+                    }
+                    if (quoted) {
+                        field.append('\n')
+                        recordCharacters++
+                        if (recordCharacters > maxRecordCharacters) {
+                            state = VaultExtractionState.RESOURCE_LIMITED
+                            break
+                        }
+                    } else {
+                        if (!finishRecord(line)) break
+                    }
+                    line++
+                    continue
+                }
+
+                when {
+                    quoted && char == '"' -> {
+                        val following = reader.read()
+                        if (following == '"'.code) {
+                            field.append('"')
+                            recordCharacters++
+                            charactersRead++
+                        } else {
+                            quoted = false
+                            afterQuote = true
+                            if (following >= 0) reader.unread(following)
+                        }
+                    }
+                    quoted -> {
+                        field.append(char)
+                        recordCharacters++
+                    }
+                    afterQuote && char == delimiter -> {
+                        fields += field.toString()
+                        field.setLength(0)
+                        afterQuote = false
+                        recordStarted = true
+                        recordCharacters++
+                    }
+                    afterQuote -> {
+                        state = VaultExtractionState.PARTIAL
+                        warning = "Unexpected content after a closing quote; the current record was not emitted."
+                        break
+                    }
+                    char == delimiter -> {
+                        fields += field.toString()
+                        field.setLength(0)
+                        recordStarted = true
+                        recordCharacters++
+                    }
+                    char == '"' && field.isEmpty() -> {
+                        quoted = true
+                        recordStarted = true
+                        recordCharacters++
+                    }
+                    char == '"' -> {
+                        state = VaultExtractionState.PARTIAL
+                        warning = "A quote appeared inside an unquoted field; the current record was not emitted."
+                        break
+                    }
+                    else -> {
+                        field.append(char)
+                        recordStarted = true
+                        recordCharacters++
+                    }
+                }
+                if (recordCharacters > maxRecordCharacters) {
                     state = VaultExtractionState.RESOURCE_LIMITED
                     break
-                }
-                val raw = reader.readLine() ?: break
-                line++
-                // This bounded first implementation intentionally rejects multiline quoted
-                // records instead of silently misrepresenting their row provenance.
-                val fields = parseDelimitedRecord(raw, delimiter)
-                if (fields == null) {
-                    state = VaultExtractionState.PARTIAL
-                    warning = "A multiline quoted field or malformed record was detected; extraction stopped."
-                    break
-                }
-                val recordText = fields.mapIndexed { index, value -> "column_${index + 1}: $value" }
-                    .joinToString("\n")
-                if (blocks.size.toLong() >= budget.maxRecords ||
-                    recordText.length.toLong() > budget.maxOutputCharacters - outputCharacters
-                ) {
-                    state = VaultExtractionState.RESOURCE_LIMITED
-                    break
-                }
-                outputCharacters += recordText.length
-                if (fields.any { it.isNotBlank() }) {
-                    blocks += VaultExtractedBlock(
-                        type = "table-row",
-                        text = recordText,
-                        location = VaultSourceLocation(row = line, lineStart = line, lineEnd = line)
-                    )
                 }
             }
         } catch (_: InputBudgetExceededException) {
             state = VaultExtractionState.RESOURCE_LIMITED
+        } finally {
+            runCatching { reader.close() }
         }
         return VaultExtractionResult(
             source, format, id, version, state, blocks, bounded.bytesRead,
             warnings = listOfNotNull(warning) + if (state == VaultExtractionState.RESOURCE_LIMITED)
-                listOf("Extraction stopped at an input, output, record, or time budget.") else emptyList()
+                listOf("Delimited-text extraction stopped at an input, record, output, or time budget.")
+            else emptyList()
         )
     }
-}
-
-private fun parseDelimitedRecord(line: String, delimiter: Char): List<String>? {
-    val fields = mutableListOf<String>()
-    val field = StringBuilder()
-    var quoted = false
-    var index = 0
-    while (index < line.length) {
-        val char = line[index]
-        when {
-            char == '"' && quoted && index + 1 < line.length && line[index + 1] == '"' -> {
-                field.append('"')
-                index++
-            }
-            char == '"' -> quoted = !quoted
-            char == delimiter && !quoted -> {
-                fields += field.toString()
-                field.setLength(0)
-            }
-            else -> field.append(char)
-        }
-        index++
-    }
-    if (quoted) return null
-    fields += field.toString()
-    return fields
 }
 
 private class BudgetInputStream(input: InputStream, private val maxBytes: Long) : FilterInputStream(input) {
