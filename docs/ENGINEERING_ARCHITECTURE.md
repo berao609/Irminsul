@@ -1564,7 +1564,7 @@ Initial handler families should include:
 
 - **JSON:** streaming/token-aware parsing where practical; validate syntax; expose objects, arrays, paths, scalar values, and schema summaries. Handle large arrays without materializing the entire document. Never deserialize into executable object types.
 - **CSV/TSV:** delimiter and encoding detection with explicit uncertainty; stream rows; expose headers, row counts, column types, nulls, and bounded previews. Handle quoted delimiters, embedded newlines, malformed rows, and duplicate headers.
-- **Excel:** support .xlsx first, including workbook/sheet names, dimensions, cell values, formulas, cached values, styles only when useful, comments, merged cells, and hidden-sheet metadata. Treat formulas as data; never execute macros or external links. Legacy .xls support requires a separately selected, reviewed parser and test corpus.
+- **Excel:** the bounded first-pass .xlsx handler reads worksheet names, shared/inline strings, cell values, formulas, and cached formula values. It preserves sheet/cell provenance and never evaluates formulas, macros, or external links. It rejects unsafe package paths and external worksheet relationships, disables XML external entities, and bounds compressed input, expanded ZIP content, entries, nesting, records, output, and elapsed time. Styles, dimensions, comments, merged-cell semantics, hidden-sheet metadata, and legacy .xls remain open. Legacy .xls requires a separately selected, reviewed parser and test corpus.
 - **HTML:** parse statically without executing scripts, loading remote resources, or following links. Extract title, metadata, headings, text blocks, links, tables, and structural selectors with source locations where available. Strip or isolate scripts, event handlers, embedded objects, and active content.
 - **CSS:** parse selectors, declarations, at-rules, custom properties, imports, and rule locations. Do not fetch imports or execute embedded content. Provide diagnostics for malformed syntax and unresolved references.
 - **Source/configuration text:** design the registry to accept additional text formats such as XML, YAML, TOML, SQL, JavaScript/TypeScript, Kotlin, Python, logs, and Markdown code blocks. Add handlers based on actual user workflows and safe parser availability; do not promise every extension is fully understood.
@@ -1586,7 +1586,7 @@ Implement this as staged capabilities rather than a single unbounded “read eve
 2. Establish the versioned extraction contract and registry, with deterministic text/Markdown extraction.
 3. Add PDF text-layer extraction and selective OCR. Bounded Android on-device OCR for raster images and PDF pages is implemented; selective OCR and text-layer extraction remain open.
 4. Add JSON and CSV/TSV analysis.
-5. Add .xlsx workbook analysis; decide .xls only after parser/license/security review.
+5. Add .xlsx workbook analysis. The first bounded cell/formula reader is implemented; richer workbook metadata and physical-provider acceptance remain open. Decide .xls only after parser/license/security review.
 6. Add full static HTML and CSS analysis. The current registry has bounded first-pass text extraction only; DOM structure, links, tables, selectors, declarations, and parser diagnostics remain open.
 7. Add further formats (XML, YAML, TOML, source code, logs, archives) according to demand and tested handlers.
 8. Integrate extracted blocks with consent-gated Hybrid Graph RAG, source revision checks, and provenance-preserving citations.
