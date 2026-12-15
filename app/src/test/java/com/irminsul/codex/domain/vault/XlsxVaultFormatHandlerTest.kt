@@ -8,6 +8,14 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class XlsxVaultFormatHandlerTest {
+    private class EndTrackingInputStream(bytes: ByteArray) : java.io.ByteArrayInputStream(bytes) {
+        var reachedEnd = false
+            private set
+        override fun read(): Int = super.read().also { if (it < 0) reachedEnd = true }
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+            super.read(buffer, offset, length).also { if (it < 0) reachedEnd = true }
+    }
+
     private fun workbook(extra: Map<String, String> = emptyMap()): ByteArray {
         val parts = linkedMapOf(
             "xl/workbook.xml" to """<workbook xmlns:r="urn:relationships"><sheets><sheet name="Budget" sheetId="1" r:id="rId1"/></sheets></workbook>""",
@@ -35,6 +43,15 @@ class XlsxVaultFormatHandlerTest {
     @Test fun registryResolvesXlsx() {
         assertEquals("builtin.xlsx", BuiltinVaultFormatHandlers.registry()
             .resolve("budget.xlsx", null)?.id)
+    }
+
+    @Test fun completeExtractionConsumesTheWholeZipSourceForRevisionHashing() = runBlocking {
+        val bytes = workbook()
+        val input = EndTrackingInputStream(bytes)
+        val result = XlsxVaultFormatHandler().extract(source, input, budget)
+        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        assertTrue(input.reachedEnd)
+        assertEquals(bytes.size.toLong(), result.inputBytesRead)
     }
 
     @Test fun extractsSharedInlineAndFormulaCellsWithSheetCellProvenance() = runBlocking {
