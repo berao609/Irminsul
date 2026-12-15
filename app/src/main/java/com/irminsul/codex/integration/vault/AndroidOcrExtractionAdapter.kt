@@ -124,8 +124,9 @@ class AndroidOcrExtractionAdapter(
                                             blocks += VaultExtractedBlock(
                                                 type = "ocr-text",
                                                 text = text,
-                                                location = block.boundingBox.toSourceLocation(pageIndex + 1),
-                                                confidence = block.confidence.takeIf { it in 0f..1f }?.toDouble()
+                                                location = block.boundingBox.toSourceLocation(pageIndex + 1, bitmap.width, bitmap.height),
+                                                semanticRole = "text",
+                                                recognitionMethod = "mlkit-latin-text-v2"
                                             )
                                         }
                                     } finally {
@@ -174,8 +175,9 @@ class AndroidOcrExtractionAdapter(
                                     blocks += VaultExtractedBlock(
                                         type = "ocr-text",
                                         text = text,
-                                        location = block.boundingBox.toSourceLocation(1),
-                                        confidence = block.confidence.takeIf { it in 0f..1f }?.toDouble()
+                                        location = block.boundingBox.toSourceLocation(1, bitmap.width, bitmap.height),
+                                        semanticRole = "text",
+                                        recognitionMethod = "mlkit-latin-text-v2"
                                     )
                                 }
                             } finally {
@@ -193,6 +195,20 @@ class AndroidOcrExtractionAdapter(
         } finally {
             recognizer.close()
             temp.delete()
+        }
+
+        if (budget.visualProfile != com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.GENERAL_DOCUMENT) {
+            warnings += when (budget.visualProfile) {
+                com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS ->
+                    "This OCR pass extracts ordinary text only; equation symbols and LaTeX structure require a math-aware recognizer."
+                com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.ENGINEERING_DRAWING ->
+                    "This OCR pass does not interpret geometry, dimensions, symbols, scale, or drawing relationships."
+                com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.HANDWRITTEN_NOTES ->
+                    "This Latin print-text recognizer is not handwriting-specialized; verify transcription manually."
+                com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.VISUALLY_RICH_SCREENSHOT ->
+                    "This OCR pass extracts text only; it does not describe charts, controls, visual hierarchy, or spatial relationships."
+                com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.GENERAL_DOCUMENT -> ""
+            }
         }
 
         VaultExtractionResult(
@@ -224,13 +240,16 @@ class AndroidOcrExtractionAdapter(
         return sample
     }
 
-    private fun android.graphics.Rect?.toSourceLocation(page: Int): VaultSourceLocation =
+    private fun android.graphics.Rect?.toSourceLocation(page: Int, width: Int, height: Int): VaultSourceLocation =
         VaultSourceLocation(
             page = page,
             regionLeft = this?.left,
             regionTop = this?.top,
             regionRight = this?.right,
-            regionBottom = this?.bottom
+            regionBottom = this?.bottom,
+            coordinateSpace = "rendered-pixel",
+            coordinateWidth = width,
+            coordinateHeight = height
         )
 
     private suspend fun <T> com.google.android.gms.tasks.Task<T>.awaitResult(): T =
