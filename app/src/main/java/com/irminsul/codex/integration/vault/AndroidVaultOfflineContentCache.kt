@@ -26,13 +26,13 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
     private val root = File(appContext.noBackupFilesDir, "vault-offline-content").apply { mkdirs() }
     private val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
-    fun budgetBytes(): Long = preferences.getLong(KEY_BUDGET_BYTES, DEFAULT_BUDGET_BYTES)
+    fun budgetBytes(treeUri: String): Long = preferences.getLong(KEY_BUDGET_BYTES + sha256(treeUri), DEFAULT_BUDGET_BYTES)
         .coerceIn(MIN_BUDGET_BYTES, MAX_BUDGET_BYTES)
 
     suspend fun setBudgetBytes(treeUri: String, value: Long) = withContext(Dispatchers.IO) {
         require(value in MIN_BUDGET_BYTES..MAX_BUDGET_BYTES) { "Offline cache budget must be between 1 and 512 MiB." }
         synchronized(LOCK) {
-            check(preferences.edit().putLong(KEY_BUDGET_BYTES, value).commit()) {
+            check(preferences.edit().putLong(KEY_BUDGET_BYTES + sha256(treeUri), value).commit()) {
                 "Offline cache budget could not be saved."
             }
             evictToBudget(treeUri, value)
@@ -42,7 +42,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
     suspend fun write(treeUri: String, note: VaultNote) = withContext(Dispatchers.IO) {
         synchronized(LOCK) {
             val plaintext = note.content.toByteArray(StandardCharsets.UTF_8)
-            val budget = budgetBytes()
+            val budget = budgetBytes(treeUri)
             require(plaintext.isNotEmpty() && plaintext.size <= budget) {
                 "The offline copy exceeds the configured offline-cache budget or is empty."
             }
