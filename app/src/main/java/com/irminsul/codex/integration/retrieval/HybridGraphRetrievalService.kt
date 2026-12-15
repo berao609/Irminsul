@@ -159,4 +159,9 @@ class CanonicalSemanticIndexCoordinator(
 
     suspend fun currentRevision(source: RetrievalSource, sourceRecordId: String): String? =
         sourcesByType[source]?.currentRevision(sourceRecordId)
+
+    suspend fun currentRevisions(
+        source: RetrievalSource,
+        sourceRecordIds: Set<String>
+    ): Map<String, String> = sourcesByType[source]?.currentRevisions(sourceRecordIds).orEmpty()
 }
