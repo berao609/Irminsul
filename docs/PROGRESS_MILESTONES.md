@@ -1123,3 +1123,28 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Documented guardrails:** Folder depth 8; 5,000 visited provider documents; 500 Markdown files; 500 attachments; 1,000 folders; 2 MiB per note. These are safety limits, not pagination. Provider ordering, stable offsets, and consistent multi-query snapshots cannot be assumed across SAF implementations.
 
 **Remaining:** Implement provider-capability-aware pagination only where stable continuation semantics can be established, with duplicate/missing-entry detection and scan-generation consistency. Test representative local and cloud-backed providers on physical devices. Until then, oversized vaults are not fully semantically indexed; demand-driven indexing is not a background watcher.
+
+
+## Milestone 48 — Future-proof large-file access and multimodal document extraction
+
+**Status:** Agreed product and architecture direction for implementation on the unified integration branch. This milestone records scope; it does not claim the capabilities are implemented.
+
+**Product decision:** Retire the fixed 2 MiB per-note read ceiling. Large Markdown and text files must be accessible through bounded streaming/chunked I/O. Reading a source, fully extracting it, caching it offline, and indexing it are separate operations with independent resource budgets. Offline cache capacity is governed by a configurable total budget, not a small fixed per-note ceiling.
+
+**Extraction foundation:** Establish a versioned, provider-neutral handler registry. Preserve original files as canonical data; extracted text, OCR, previews, and analysis are derived, revision-bound, rebuildable outputs with provenance and source locations.
+
+**Planned formats and capabilities:**
+- PDF: extract existing text layers; OCR scanned pages with page-level provenance.
+- Images: bounded on-device OCR with region coordinates and confidence where available.
+- JSON: structured tree, paths, values, and schema summaries.
+- CSV/TSV: streaming row access, column profiling, and bounded previews.
+- Excel: .xlsx workbook/sheet/cell/formula analysis; legacy .xls requires a separate parser and security review.
+- HTML: static structure, text, metadata, links, and tables without script execution or remote resource loading.
+- CSS: selectors, declarations, custom properties, at-rules, and source locations.
+- Future handler families may include XML, YAML, TOML, SQL, source code, logs, and bounded archive inspection.
+
+**Safety and privacy:** Enforce per-operation byte, memory, time, page, pixel, row, cell, nesting, expansion, and output budgets. Support cancellation, partial results, explicit unsupported/failed states, and source-revision validation. Prefer on-device OCR and extraction. Any cloud processing requires explicit opt-in and destination disclosure. Never execute file contents or treat extracted text as instructions.
+
+**Delivery order:** large-file Markdown access; extraction contract/registry; PDF and image OCR; JSON and CSV; .xlsx; static HTML and CSS; additional formats by demand; consent-gated retrieval integration.
+
+**Acceptance:** large files remain accessible without unbounded memory use; originals remain unchanged; partial extraction and OCR uncertainty are visible; analysis claims cite page/sheet/row/line/selector locations; derived content is invalidated on source changes or consent revocation; and parser/resource/privacy tests pass. Physical provider and device acceptance remain separate gates.
