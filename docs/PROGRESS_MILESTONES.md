@@ -1084,3 +1084,28 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 **Reference:** [Engineering Architecture — Rust backend processing architecture](ENGINEERING_ARCHITECTURE.md#rust-backend-processing-architecture).
 
+
+
+## Milestone 46 — Unified donor source reconciliation
+
+**Status:** Source transfer and documentation reconciliation recorded on unified integration PR #132. This milestone does not complete the durable execution, Hybrid Graph RAG, or vault integrity acceptance gates.
+
+**Transferred and reconciled:**
+- Donor #125: 23 application/test/workflow paths represented by merge commit `5ac217a97206231fac4c35e47fda186e46cfe69a`. Durable execution journal, guarded transitions, approval checkpoints, and conservative interrupted-effect handling are retained. Later #132 commits extend shared Assistant chat lifecycle and durable mutation handling.
+- Donor #126: 19 application/test paths represented by merge commit `cf4f013f05e0f2955ac2be3ce3640c298ad44e76`. Six canonical source families, encrypted source/model vector snapshots, explicit per-turn source authorization, separate embedding consent, revision validation, and canonical retrieval fallback are retained.
+- Donor #127: 18 vault/build/test paths represented by merge commit `de5df5a54762aa2e6ec030e9d0dedca9c7df2183`. Exact-content revisions, fail-closed provider scans, encrypted write-recovery records, conflict preservation, and collision rollback are retained.
+- Donor #127's unrelated destructive deletions of capability/MCP code and tests were rejected to preserve the #128 security foundation.
+- The overlapping donor architecture and progress edits were reconciled into `docs/ENGINEERING_ARCHITECTURE.md` and this milestone rather than copied as duplicate historical milestone blocks. Product requirements and UI standards were not changed; `SPECS.md` and `UI_UX_REFERENCE_GUIDE.md` remain unchanged.
+
+**Verification recorded:**
+- All donor paths required for the three source-transfer milestones were independently checked against the unified branch. The #127 rejected deletion set was checked to remain present.
+- At unified source head `e1ec497cbca41f30e3d3648f1adab08a96d2fea6`, Build Debug APK, CodeQL Advanced, Backend Service, and Rust Backend workflows completed successfully.
+
+**Still required; not claimed complete:**
+- Physical Android process-kill recovery at durable execution checkpoints.
+- Real configured embedding-provider requests, consent revocation/source isolation on device, and a representative privacy-reviewed retrieval relevance corpus.
+- Physical local and cloud-backed SAF provider testing, including permission revocation, partial listing, interrupted writes, and failed restoration.
+- Remaining #132 capability/MCP, Rust backend, Noura re-audit, integration UX, security, backup/restore, deployment, and final user-acceptance requirements.
+
+**Donor disposition:** The three donor PRs are source references only and are not merged into `main`. Their source transfer is recorded in #132; the unified PR remains draft and unmerged pending its full mandatory completion checklist and explicit user acceptance.
+
