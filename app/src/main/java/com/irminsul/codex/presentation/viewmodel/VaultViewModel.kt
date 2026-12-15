@@ -855,8 +855,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
             }
             fun acceptText(value: String) {
                 value.forEach { char ->
-                    if (char == '\\n') {
-                        pendingLines += pendingLine.toString().removeSuffix("\\r")
+                    if (char == '\n') {
+                        pendingLines += pendingLine.toString().removeSuffix("\r")
                         pendingLine.clear()
                         publishLines()
                     } else pendingLine.append(char)
