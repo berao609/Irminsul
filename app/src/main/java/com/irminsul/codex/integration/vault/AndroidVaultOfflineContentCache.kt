@@ -141,6 +141,7 @@ internal class AndroidVaultOfflineContentCache(
                 throw cancelled
             } catch (_: Exception) {
                 runCatching { atomic.delete() }
+                deleteChunks(treeUri, file.documentId)
                 return@synchronized null
             }
             if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > MAX_BUDGET_BYTES.toInt() + IV_BYTES + TAG_BYTES) {
@@ -174,6 +175,7 @@ internal class AndroidVaultOfflineContentCache(
                     json.getString("documentId") != file.documentId
                 ) {
                     atomic.delete()
+                    deleteChunks(treeUri, file.documentId)
                     return@synchronized null
                 }
                 val content = if (version == LEGACY_VERSION) {
@@ -183,6 +185,7 @@ internal class AndroidVaultOfflineContentCache(
                     readChunks(treeUri, file.documentId, json, key)
                 } else {
                     atomic.delete()
+                    deleteChunks(treeUri, file.documentId)
                     return@synchronized null
                 }
                 val bytes = content.toByteArray(StandardCharsets.UTF_8)
