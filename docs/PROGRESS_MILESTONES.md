@@ -1120,7 +1120,7 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 - A regression test covers a filename change with identical content revision.
 - The current SAF adapter exposes a bounded full-tree listing, not a provider-independent continuation cursor. It fails closed on saturation or incomplete scans and retains the prior atomic semantic snapshot.
 
-**Documented guardrails:** Folder depth 8; 5,000 visited provider documents; 500 Markdown files; 500 attachments; 1,000 folders; 2 MiB per note. These are safety limits, not pagination. Provider ordering, stable offsets, and consistent multi-query snapshots cannot be assumed across SAF implementations.
+**Documented guardrails:** Folder depth 8; 5,000 visited provider documents; 500 Markdown files; 500 attachments; 1,000 folders. These are traversal limits, not pagination. The former 2 MiB read ceiling has since been replaced by a 32 MiB legacy in-memory editor budget and a separate streaming API with caller-supplied byte budgets. Provider ordering, stable offsets, and consistent multi-query snapshots cannot be assumed across SAF implementations.
 
 **Remaining:** Implement provider-capability-aware pagination only where stable continuation semantics can be established, with duplicate/missing-entry detection and scan-generation consistency. Test representative local and cloud-backed providers on physical devices. Until then, oversized vaults are not fully semantically indexed; demand-driven indexing is not a background watcher.
 
@@ -1148,3 +1148,14 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Delivery order:** large-file Markdown access; extraction contract/registry; PDF and image OCR; JSON and CSV; .xlsx; static HTML and CSS; additional formats by demand; consent-gated retrieval integration.
 
 **Acceptance:** large files remain accessible without unbounded memory use; originals remain unchanged; partial extraction and OCR uncertainty are visible; analysis claims cite page/sheet/row/line/selector locations; derived content is invalidated on source changes or consent revocation; and parser/resource/privacy tests pass. Physical provider and device acceptance remain separate gates.
+
+
+## Milestone 49 — Streaming vault read foundation and extraction contracts
+
+**Implemented on the integration branch:** `VaultRepository` now exposes a bounded-chunk Markdown stream contract. The Android SAF implementation reads sequentially without materializing the complete source, checks cancellation, enforces the caller-supplied total-byte budget, and returns the exact SHA-256 revision and byte count. The legacy `VaultNote` editor API no longer has the 2 MiB ceiling; its in-memory budget is 32 MiB to limit heap pressure. Durable create/update journal writes remain at 2 MiB because the current recovery journal stores before/after byte arrays and has not yet been redesigned for chunked records.
+
+**Implemented extraction foundation:** a provider-neutral `VaultFormatHandler` contract, stable handler registry, source/revision identity, independent resource-budget model, structured extraction states, typed output blocks, OCR confidence field, and page/sheet/cell/row/line/selector/region provenance model. Unit tests cover registry resolution, duplicate handler rejection, budget validation, and provenance fields. No concrete PDF/OCR/JSON/CSV/Excel/HTML/CSS handler is implemented yet.
+
+**Offline cache:** the former 2 MiB per-note ceiling is removed. An individual offline note can use up to the current 20 MiB per-vault cache budget. The implementation still serializes a whole note into one encrypted JSON payload; chunked cache storage and a configurable total budget remain open. The cache remains opt-in and read-only.
+
+**Not yet accepted:** the streaming API is not yet wired into the Vault UI's large-note viewer or extraction/index pipeline; the legacy editor still materializes up to 32 MiB. Large-file streaming writes and chunked recovery journals remain open. Physical SAF provider tests and exact-head CI are required.
