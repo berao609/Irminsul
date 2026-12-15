@@ -61,6 +61,7 @@ import com.irminsul.codex.integration.retrieval.MemorySemanticIndexSource
 import com.irminsul.codex.integration.retrieval.ProjectSemanticIndexSource
 import com.irminsul.codex.integration.retrieval.VaultSemanticIndexSource
 import com.irminsul.codex.integration.retrieval.HybridGraphRetrievalService
+import kotlinx.coroutines.sync.Mutex
 
 /**
  * Owns process-scoped dependencies. The database is created lazily and is not
@@ -99,6 +100,9 @@ class IrminsulApplication : Application() {
         DocumentImportService(documentFileStore, documentRepository)
     }
 
+    /** Serializes semantic indexing/search against consent revocation and provider identity changes. */
+    val semanticEmbeddingAccessLock: Mutex by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { Mutex() }
+
     /** Durable semantic vectors are derived data, encrypted locally, and rebuildable from canonical sources. */
     val semanticVectorIndex: AndroidEncryptedVectorIndex by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AndroidEncryptedVectorIndex(this)
@@ -106,7 +110,7 @@ class IrminsulApplication : Application() {
 
     /** Semantic indexing is disabled until the user explicitly opts in under Settings. */
     val embeddingSettingsStore: AndroidEmbeddingSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        AndroidEmbeddingSettingsStore(this) { semanticVectorIndex.clearAllSnapshots() }
+        AndroidEmbeddingSettingsStore(this, { semanticVectorIndex.clearAllSnapshots() }, semanticEmbeddingAccessLock)
     }
 
     val semanticEmbeddingGenerator: EmbeddingGenerator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -155,7 +159,8 @@ class IrminsulApplication : Application() {
             embedder = semanticEmbeddingGenerator,
             index = semanticVectorIndex,
             indexing = semanticIndexingCoordinator,
-            configuration = embeddingSettingsStore::configuration
+            configuration = embeddingSettingsStore::configuration,
+            accessLock = semanticEmbeddingAccessLock
         )
     }
 

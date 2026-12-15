@@ -6,6 +6,8 @@ import com.irminsul.codex.domain.retrieval.EmbeddingSettingsSnapshot
 import com.irminsul.codex.integration.security.AssistantProviderCredentialStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /**
@@ -14,19 +16,22 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
  */
 class AndroidEmbeddingSettingsStore(
     context: Context,
-    private val clearDerivedIndex: suspend () -> Unit = {}
+    private val clearDerivedIndex: suspend () -> Unit = {},
+    private val accessLock: Mutex = Mutex()
 ) : EmbeddingSettingsRepository {
     private val appContext = context.applicationContext
     private val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     private val credentials = AssistantProviderCredentialStore(appContext)
 
     override suspend fun load(): EmbeddingSettingsSnapshot = withContext(Dispatchers.IO) {
+        accessLock.withLock {
         EmbeddingSettingsSnapshot(
             endpoint = preferences.getString(KEY_ENDPOINT, DEFAULT_ENDPOINT).orEmpty(),
             modelId = preferences.getString(KEY_MODEL, DEFAULT_MODEL).orEmpty(),
             consented = preferences.getBoolean(KEY_CONSENT, false),
             hasApiKey = !credentials.getApiKey(CREDENTIAL_ID).isNullOrBlank()
         )
+        }
     }
 
     override suspend fun save(
@@ -35,6 +40,7 @@ class AndroidEmbeddingSettingsStore(
         apiKey: String,
         consented: Boolean
     ): EmbeddingSettingsSnapshot = withContext(Dispatchers.IO) {
+        accessLock.withLock {
         val normalizedEndpoint = validateEndpoint(endpoint)
         val normalizedModel = modelId.trim()
         require(normalizedModel.matches(Regex("[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}"))) {
@@ -74,22 +80,27 @@ class AndroidEmbeddingSettingsStore(
             .commit()) { "Embedding settings could not be saved." }
         if (!consented && !embeddingIdentityChanged) clearDerivedIndex()
         EmbeddingSettingsSnapshot(normalizedEndpoint, normalizedModel, consented, hasKey)
+        }
     }
 
     override suspend fun revokeConsent() = withContext(Dispatchers.IO) {
+        accessLock.withLock {
         check(preferences.edit().putBoolean(KEY_CONSENT, false).commit()) {
             "Semantic embedding consent could not be revoked."
         }
         clearDerivedIndex()
+        }
     }
 
     override suspend fun clearApiKey() = withContext(Dispatchers.IO) {
+        accessLock.withLock {
         // Revoke first so a credential-store failure cannot leave semantic requests authorized.
         check(preferences.edit().putBoolean(KEY_CONSENT, false).commit()) {
             "Semantic embedding consent could not be revoked."
         }
         clearDerivedIndex()
         credentials.clearApiKey(CREDENTIAL_ID)
+        }
     }
 
     suspend fun configuration(): EmbeddingEndpointConfiguration? = withContext(Dispatchers.IO) {

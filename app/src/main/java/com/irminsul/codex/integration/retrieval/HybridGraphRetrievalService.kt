@@ -13,6 +13,8 @@ import com.irminsul.codex.domain.retrieval.RevisionAwareVectorIndex
 import com.irminsul.codex.domain.retrieval.SemanticIndexingService
 import com.irminsul.codex.domain.retrieval.VectorSearchRequest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Clock
 
 /**
@@ -25,42 +27,38 @@ class HybridGraphRetrievalService(
     private val index: RevisionAwareVectorIndex,
     private val indexing: CanonicalSemanticIndexCoordinator,
     private val configuration: suspend () -> EmbeddingEndpointConfiguration?,
-    private val clock: Clock = Clock.systemUTC()
+    private val clock: Clock = Clock.systemUTC(),
+    private val accessLock: Mutex = Mutex()
 ) : RetrievalService {
     override suspend fun retrieve(query: RetrievalQuery): RetrievalResponse {
         val lexicalResponse = lexical.retrieve(query)
         if (query.allowedSources.isEmpty()) return lexicalResponse
-        val config = try {
-            configuration()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            null
-        } ?: return lexicalResponse
-
         val semantic = try {
-            indexing.reconcile(query.allowedSources, config.indexModelId)
-            val vectors = embedder.embed(listOf(query.text), config.indexModelId)
-            require(vectors.size == 1 && vectors.single().modelId == config.indexModelId)
-            index.searchRecords(
-                VectorSearchRequest(
-                    queryEmbedding = vectors.single(),
-                    modelId = config.indexModelId,
-                    allowedSources = query.allowedSources,
-                    limit = RetrievalQuery.MAX_LIMIT
-                )
-            ).filter { record ->
-                val evidence = record.evidence
-                if (evidence.source !in query.allowedSources) return@filter false
-                val inTimeRange = if (evidence.hasValidityInterval) {
-                    query.timeRange.overlaps(evidence.effectiveAt ?: evidence.capturedAt, evidence.validUntil)
-                } else {
-                    query.timeRange.contains(evidence.effectiveAt ?: evidence.capturedAt)
-                }
-                if (!inTimeRange) return@filter false
-                if (!query.includeUnverified && evidence.state !in TRUSTED_STATES) return@filter false
-                indexing.currentRevision(evidence.source, evidence.sourceRecordId) == record.sourceRevision
-            }.map { it.evidence }
+            accessLock.withLock {
+                val config = configuration() ?: return@withLock emptyList()
+                indexing.reconcile(query.allowedSources, config.indexModelId)
+                val vectors = embedder.embed(listOf(query.text), config.indexModelId)
+                require(vectors.size == 1 && vectors.single().modelId == config.indexModelId)
+                index.searchRecords(
+                    VectorSearchRequest(
+                        queryEmbedding = vectors.single(),
+                        modelId = config.indexModelId,
+                        allowedSources = query.allowedSources,
+                        limit = RetrievalQuery.MAX_LIMIT
+                    )
+                ).filter { record ->
+                    val evidence = record.evidence
+                    if (evidence.source !in query.allowedSources) return@filter false
+                    val inTimeRange = if (evidence.hasValidityInterval) {
+                        query.timeRange.overlaps(evidence.effectiveAt ?: evidence.capturedAt, evidence.validUntil)
+                    } else {
+                        query.timeRange.contains(evidence.effectiveAt ?: evidence.capturedAt)
+                    }
+                    if (!inTimeRange) return@filter false
+                    if (!query.includeUnverified && evidence.state !in TRUSTED_STATES) return@filter false
+                    indexing.currentRevision(evidence.source, evidence.sourceRecordId) == record.sourceRevision
+                }.map { it.evidence }
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
