@@ -8,6 +8,8 @@ data class EmbeddingSettingsSnapshot(
     val hasApiKey: Boolean
 )
 
+data class SemanticIndexUsage(val encryptedBytes: Long = 0, val activeSnapshots: Int = 0, val stagedSnapshots: Int = 0)
+
 /** Presentation depends on this domain contract, never on the Android credential store. */
 interface EmbeddingSettingsRepository {
     suspend fun load(): EmbeddingSettingsSnapshot
@@ -19,4 +21,6 @@ interface EmbeddingSettingsRepository {
     ): EmbeddingSettingsSnapshot
     suspend fun revokeConsent()
     suspend fun clearApiKey()
+    suspend fun semanticIndexUsage(): SemanticIndexUsage = SemanticIndexUsage()
+    suspend fun clearSemanticIndex() = Unit
 }
