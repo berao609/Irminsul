@@ -23,9 +23,12 @@ import com.irminsul.codex.domain.vault.VaultListing
 import com.irminsul.codex.domain.vault.VaultNote
 import com.irminsul.codex.domain.vault.VaultRepository
 import com.irminsul.codex.domain.vault.VaultReadLimitException
+import com.irminsul.codex.domain.vault.VaultStreamReadResult
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -163,11 +166,47 @@ class AndroidVaultRepository(
         )
     }
 
+    override suspend fun streamMarkdown(
+        file: VaultFile,
+        maxBytes: Long,
+        chunkSizeBytes: Int,
+        onChunk: suspend (ByteArray) -> Unit
+    ): VaultStreamReadResult = withContext(ioDispatcher) {
+        require(maxBytes > 0) { "The stream byte budget must be positive." }
+        require(chunkSizeBytes in 1..(1024 * 1024)) { "The stream chunk size is invalid." }
+        val tree = selectedTree(write = false)
+        requireSafeDocumentId(file.documentId)
+        val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+        recoverInterruptedWrite(tree.toString(), file.documentId, documentUri)
+        val metadata = queryMetadata(documentUri)
+            ?: throw VaultStorageException("This note is no longer available in the selected vault.")
+        if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be streamed.")
+        if (metadata.size != null && metadata.size > maxBytes) throw VaultReadLimitException()
+        val digest = MessageDigest.getInstance("SHA-256")
+        var total = 0L
+        val input = resolver.openInputStream(documentUri)
+            ?: throw VaultStorageException("The selected note cannot be opened.")
+        input.use { stream ->
+            val buffer = ByteArray(chunkSizeBytes)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val count = stream.read(buffer)
+                if (count < 0) break
+                if (count == 0) continue
+                if (count.toLong() > maxBytes - total) throw VaultReadLimitException()
+                digest.update(buffer, 0, count)
+                total += count
+                onChunk(buffer.copyOf(count))
+            }
+        }
+        VaultStreamReadResult(total, digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) })
+    }
+
     override suspend fun readMarkdown(file: VaultFile): VaultNote =
-        readMarkdown(file, MAX_NOTE_BYTES.toLong())
+        readMarkdown(file, MAX_IN_MEMORY_NOTE_BYTES.toLong())
 
     override suspend fun readMarkdown(file: VaultFile, maxBytes: Long): VaultNote = withContext(ioDispatcher) {
-        require(maxBytes in 1..MAX_NOTE_BYTES.toLong()) { "The note read limit is invalid." }
+        require(maxBytes in 1..MAX_IN_MEMORY_NOTE_BYTES.toLong()) { "The in-memory note read budget is invalid." }
         val tree = selectedTree(write = false)
         requireSafeDocumentId(file.documentId)
         val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
@@ -226,7 +265,7 @@ class AndroidVaultRepository(
         val originalBytes = readDocumentBytes(documentUri)
         val currentRevision = VaultContentRevision.from(originalBytes)
         val replacementBytes = content.toByteArray(StandardCharsets.UTF_8)
-        if (replacementBytes.size > MAX_NOTE_BYTES) throw VaultStorageException("Notes are limited to 2 MiB.")
+        if (replacementBytes.size > MAX_MUTATION_BYTES) throw VaultStorageException("This durable edit exceeds the current journaled-write budget. Chunked mutation journaling is not implemented yet.")
         val replacementRevision = VaultContentRevision.from(replacementBytes)
         val priorReceipt = idempotencyKey?.let { writeRecoveryJournal.readOperationReceipt(it) }
         if (priorReceipt != null) {
@@ -336,7 +375,7 @@ class AndroidVaultRepository(
         indexCache.clear(tree.toString())
         val safeName = VaultFileName.validate(name)
         val bytes = content.toByteArray(StandardCharsets.UTF_8)
-        if (bytes.size > MAX_NOTE_BYTES) throw VaultStorageException("Notes are limited to 2 MiB.")
+        if (bytes.size > MAX_MUTATION_BYTES) throw VaultStorageException("This durable create exceeds the current journaled-write budget.")
         val parentPath = VaultFolderTree.normalize(parentRelativePath)
         val parentUri = resolveDirectory(tree, parentPath)
         val parentId = DocumentsContract.getDocumentId(parentUri)
@@ -701,7 +740,7 @@ class AndroidVaultRepository(
     private fun isMarkdown(name: String): Boolean =
         name.endsWith(".md", true) || name.endsWith(".markdown", true)
 
-    private fun readDocumentBytes(uri: Uri, maxBytes: Int = MAX_NOTE_BYTES): ByteArray {
+    private fun readDocumentBytes(uri: Uri, maxBytes: Int = MAX_IN_MEMORY_NOTE_BYTES): ByteArray {
         val input = resolver.openInputStream(uri)
             ?: throw VaultStorageException("The selected note cannot be opened.")
         return input.use { readBounded(it, maxBytes) }
@@ -755,7 +794,8 @@ class AndroidVaultRepository(
             "video/mp4", "video/quicktime", "video/webm", "text/csv", "application/json"
         )
         private const val MAX_VISITED_DOCUMENTS = 5_000
-        private const val MAX_NOTE_BYTES = 2 * 1024 * 1024
+        private const val MAX_IN_MEMORY_NOTE_BYTES = 32 * 1024 * 1024
+        private const val MAX_MUTATION_BYTES = 2 * 1024 * 1024
         private const val MIME_MARKDOWN = "text/markdown"
     }
 }
