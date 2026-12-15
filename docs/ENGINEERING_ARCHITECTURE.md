@@ -1654,3 +1654,12 @@ This store is not a substitute for the confirmation UI or provider-side dispatch
 All remote visual-analysis effects must pass through `VaultVisualAnalysisExecutor`. It validates that payload page numbers exactly match the authorized target pages, every page carries the exact source revision, page count and byte budgets are respected, and only then asks the consent verifier to revalidate and consume the grant. The provider adapter is invoked immediately after successful verification. Invalid authorization or payloads must not reach the adapter. Page bytes are transient payloads and must not be persisted in consent metadata, logs, or canonical vault storage.
 
 This executor is the intended sole dispatch boundary, not a provider implementation. Do not wire UI actions directly to provider adapters. Before enabling user-facing dispatch, add provider/model capability negotiation, a confirmation surface that discloses exact source/pages/task/destination/outbound content, and concrete adapters with bounded response handling. The generic Assistant provider consent is not a substitute for this one-shot visual-analysis consent.
+
+
+#### 12.11 Exact model capability evidence and pre-consent negotiation
+
+Visual-analysis capability evidence is now bound to an exact provider ID and exact configured model ID. Declarations include an evidence description, verification time, and expiry. Matching is exact; provider-family support and model-name patterns never grant image or specialist features. The declaration is checked against the requested profile, selected page count, multi-page support, per-image bytes, pixel dimensions, and output-character limit.
+
+The visual-analysis executor resolves and validates this declaration before it asks the one-shot consent verifier to consume a grant. Missing, expired, mismatched, or insufficient capability evidence therefore blocks dispatch without consuming the user's authorization. Resolver errors fail closed; coroutine cancellation propagates. A declaration is evidence of a bounded capability contract, not proof of specialist quality: math/LaTeX, handwriting, engineering drawing, and rich-layout support still require provider-specific evaluation fixtures before being advertised.
+
+No provider/model declarations are populated by assumption. Until a real metadata-backed or explicitly reviewed declaration source is connected, visual dispatch remains unavailable. This milestone does not add an image transport adapter or confirmation UI.
