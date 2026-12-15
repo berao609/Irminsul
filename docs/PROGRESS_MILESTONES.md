@@ -1189,4 +1189,13 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 
 **Tests added:** Android instrumentation coverage verifies that lowering a vault's budget retains the recently accessed copy, evicts the older copy, and reports the remaining item count. Exact-head CI and physical-device acceptance are still required.
 
-**Still open:** Configurable derived-metadata budgets, semantic-vector-index usage and scoped clear controls, last-refresh reporting, chunked offline cache entries, and physical-device/provider acceptance.
+**Still open:** Configurable derived-metadata budgets, last-refresh reporting, chunked offline cache entries, and physical-device/provider acceptance. Semantic-index usage and confirmed clearing are delivered in Milestone 53.
+
+
+## Milestone 53 — Semantic-index visibility and maintenance
+
+**Implemented on the integration branch:** Embedding settings report the encrypted semantic-index byte usage, active snapshot count, and staged snapshot count. Users can explicitly clear all encrypted derived vector generations after a confirmation step. The operation does not modify canonical memories, documents, projects, tasks, conversations, or vault files. Existing consent revocation and provider/model identity changes continue to clear the derived index through the settings store.
+
+**Tests added:** Android instrumentation coverage verifies usage reporting for active and staged generations and confirms that clearing removes the encrypted index artifacts.
+
+**Still open:** Per-source usage breakdown, configurable semantic-index storage budgets, derived-metadata budgets, last-refresh reporting, chunked offline cache entries, and physical-device/provider acceptance. Exact-head CI remains required.
