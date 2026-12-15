@@ -108,25 +108,29 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            items(streamedNote.lines) { line ->
-                when {
-                    line.matches(Regex("^#{1,6}\\s+.*")) -> {
-                        val level = line.takeWhile { it == '#' }.length
-                        Text(line.drop(level).trimStart(), style = when (level) {
-                            1 -> MaterialTheme.typography.headlineSmall
-                            2 -> MaterialTheme.typography.titleLarge
-                            3 -> MaterialTheme.typography.titleMedium
-                            else -> MaterialTheme.typography.titleSmall
-                        }, fontWeight = FontWeight.SemiBold)
+            items(streamedNote.linePages) { page ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    page.forEach { line ->
+                        when {
+                            line.matches(Regex("^#{1,6}\\\\s+.*")) -> {
+                                val level = line.takeWhile { it == '#' }.length
+                                Text(line.drop(level).trimStart(), style = when (level) {
+                                    1 -> MaterialTheme.typography.headlineSmall
+                                    2 -> MaterialTheme.typography.titleLarge
+                                    3 -> MaterialTheme.typography.titleMedium
+                                    else -> MaterialTheme.typography.titleSmall
+                                }, fontWeight = FontWeight.SemiBold)
+                            }
+                            line.startsWith("- ") || line.startsWith("* ") || line.startsWith("+ ") ->
+                                Text("• " + line.drop(2), style = MaterialTheme.typography.bodyMedium)
+                            line.startsWith(">") ->
+                                Text("│ " + line.removePrefix(">").trim(), style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            line.trim() == "---" || line.trim() == "***" ->
+                                Text("────────────────", color = MaterialTheme.colorScheme.outline)
+                            else -> Text(line, style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
-                    line.startsWith("- ") || line.startsWith("* ") || line.startsWith("+ ") ->
-                        Text("• " + line.drop(2), style = MaterialTheme.typography.bodyMedium)
-                    line.startsWith(">") ->
-                        Text("│ " + line.removePrefix(">").trim(), style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    line.trim() == "---" || line.trim() == "***" ->
-                        Text("────────────────", color = MaterialTheme.colorScheme.outline)
-                    else -> Text(line, style = MaterialTheme.typography.bodyMedium)
                 }
             }
             if (streamedNote.isLoading) item {
