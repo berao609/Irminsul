@@ -50,7 +50,8 @@ class AndroidOcrExtractionAdapter(
     suspend fun extract(
         source: VaultExtractionSource,
         input: InputStream,
-        budget: VaultExtractionBudget
+        budget: VaultExtractionBudget,
+        handlerId: String = "android.mlkit.ocr"
     ): VaultExtractionResult = withContext(ioDispatcher) {
         val isPdf = source.displayName.endsWith(".pdf", ignoreCase = true) ||
             source.mimeType == "application/pdf"
@@ -74,7 +75,7 @@ class AndroidOcrExtractionAdapter(
                         break
                     }
                     val remaining = budget.maxInputBytes - bytesCopied
-                    val readLimit = minOf(buffer.size.toLong(), (remaining + 1).coerceAtLeast(1)).toInt()
+                    val readLimit = minOf(buffer.size.toLong(), if (remaining == Long.MAX_VALUE) buffer.size.toLong() else (remaining + 1).coerceAtLeast(1)).toInt()
                     val count = input.read(buffer, 0, readLimit)
                     if (count < 0) break
                     if (count == 0) continue
@@ -197,7 +198,7 @@ class AndroidOcrExtractionAdapter(
         VaultExtractionResult(
             source = source,
             format = format,
-            handlerId = "android.mlkit.ocr",
+            handlerId = handlerId,
             handlerVersion = "1",
             state = state,
             blocks = blocks,
