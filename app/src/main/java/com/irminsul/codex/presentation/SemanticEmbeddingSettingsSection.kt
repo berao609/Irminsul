@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -12,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.irminsul.codex.domain.retrieval.EmbeddingSettingsRepository
+import com.irminsul.codex.domain.retrieval.SemanticIndexUsage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -37,6 +40,8 @@ fun SemanticEmbeddingSettingsSection(store: EmbeddingSettingsRepository) {
     var hasApiKey by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(true) }
     var status by remember { mutableStateOf<String?>(null) }
+    var indexUsage by remember { mutableStateOf(SemanticIndexUsage()) }
+    var confirmClearIndex by remember { mutableStateOf(false) }
 
     LaunchedEffect(store) {
         try {
@@ -45,6 +50,7 @@ fun SemanticEmbeddingSettingsSection(store: EmbeddingSettingsRepository) {
             modelId = settings.modelId
             consented = settings.consented
             hasApiKey = settings.hasApiKey
+            indexUsage = store.semanticIndexUsage()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -65,6 +71,15 @@ fun SemanticEmbeddingSettingsSection(store: EmbeddingSettingsRepository) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Text("Encrypted semantic index: " + formatIndexBytes(indexUsage.encryptedBytes) +
+            " · " + indexUsage.activeSnapshots + " active snapshots",
+            style = MaterialTheme.typography.bodySmall)
+        if (indexUsage.stagedSnapshots > 0) {
+            Text(indexUsage.stagedSnapshots.toString() + " staged generation(s) await completion or cleanup.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        OutlinedButton(onClick = { confirmClearIndex = true },
+            enabled = !busy && indexUsage.encryptedBytes > 0) { Text("Clear semantic index") }
         OutlinedTextField(
             value = endpoint,
             onValueChange = { endpoint = it },
