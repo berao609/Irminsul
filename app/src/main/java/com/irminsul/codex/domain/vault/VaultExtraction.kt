@@ -1,0 +1,110 @@
+package com.irminsul.codex.domain.vault
+
+import java.io.InputStream
+
+/** Stable identity for derived extraction output. The original provider document remains canonical. */
+data class VaultExtractionSource(
+    val documentId: String,
+    val displayName: String,
+    val mimeType: String?,
+    val revision: String,
+    val sizeBytes: Long?
+)
+
+enum class VaultExtractionFormat {
+    MARKDOWN, PLAIN_TEXT, PDF, IMAGE, JSON, CSV, TSV, XLSX, HTML, CSS, OTHER
+}
+
+enum class VaultExtractionState {
+    COMPLETE, PARTIAL, UNSUPPORTED, RESOURCE_LIMITED, INVALID, PASSWORD_PROTECTED, FAILED, CANCELLED
+}
+
+data class VaultExtractionBudget(
+    val maxInputBytes: Long,
+    val maxOutputCharacters: Long,
+    val maxElapsedMillis: Long,
+    val maxNestingDepth: Int = 64,
+    val maxRecords: Long = 100_000,
+    val maxPages: Int = 500,
+    val maxImagePixels: Long = 40_000_000
+) {
+    init {
+        require(maxInputBytes > 0)
+        require(maxOutputCharacters > 0)
+        require(maxElapsedMillis > 0)
+        require(maxNestingDepth > 0)
+        require(maxRecords > 0)
+        require(maxPages > 0)
+        require(maxImagePixels > 0)
+    }
+}
+
+data class VaultSourceLocation(
+    val page: Int? = null,
+    val sheet: String? = null,
+    val cell: String? = null,
+    val row: Long? = null,
+    val lineStart: Long? = null,
+    val lineEnd: Long? = null,
+    val selector: String? = null,
+    val regionLeft: Int? = null,
+    val regionTop: Int? = null,
+    val regionRight: Int? = null,
+    val regionBottom: Int? = null
+)
+
+data class VaultExtractedBlock(
+    val type: String,
+    val text: String,
+    val location: VaultSourceLocation? = null,
+    val confidence: Double? = null,
+    val warnings: List<String> = emptyList()
+) {
+    init {
+        require(type.isNotBlank())
+        require(confidence == null || confidence in 0.0..1.0)
+    }
+}
+
+data class VaultExtractionResult(
+    val source: VaultExtractionSource,
+    val format: VaultExtractionFormat,
+    val handlerId: String,
+    val handlerVersion: String,
+    val state: VaultExtractionState,
+    val blocks: List<VaultExtractedBlock>,
+    val inputBytesRead: Long,
+    val warnings: List<String> = emptyList(),
+    val errorCode: String? = null
+)
+
+/**
+ * Handlers receive a read-only stream and explicit budgets. Implementations must not execute
+ * source content, perform network access, or persist output into the canonical vault.
+ */
+interface VaultFormatHandler {
+    val id: String
+    val version: String
+    val format: VaultExtractionFormat
+    fun supports(displayName: String, mimeType: String?): Boolean
+    suspend fun extract(
+        source: VaultExtractionSource,
+        input: InputStream,
+        budget: VaultExtractionBudget
+    ): VaultExtractionResult
+}
+
+/** Deterministic registry; registration order is stable and duplicate handler IDs are rejected. */
+class VaultFormatHandlerRegistry(handlers: List<VaultFormatHandler> = emptyList()) {
+    private val registered = handlers.toList().also { values ->
+        require(values.map { it.id }.distinct().size == values.size) {
+            "Format handler IDs must be unique."
+        }
+        require(values.all { it.id.isNotBlank() && it.version.isNotBlank() })
+    }
+
+    fun resolve(displayName: String, mimeType: String?): VaultFormatHandler? =
+        registered.firstOrNull { it.supports(displayName, mimeType) }
+
+    fun handlers(): List<VaultFormatHandler> = registered.toList()
+}
