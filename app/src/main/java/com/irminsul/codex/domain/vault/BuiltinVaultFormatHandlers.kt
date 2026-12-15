@@ -128,7 +128,7 @@ private class DelimitedTextHandler(
                 val fields = parseDelimitedRecord(raw, delimiter)
                 if (fields == null) {
                     state = VaultExtractionState.PARTIAL
-                    warning = "A quoted field spans multiple lines or the record is malformed; extraction stopped."
+                    warning = "A multiline quoted field or malformed record was detected; extraction stopped."
                     break
                 }
                 val recordText = fields.mapIndexed { index, value -> "column_${index + 1}: $value" }
