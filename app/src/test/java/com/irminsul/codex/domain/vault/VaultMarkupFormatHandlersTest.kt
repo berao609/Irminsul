@@ -94,4 +94,57 @@ class VaultMarkupFormatHandlersTest {
         assertEquals("builtin.html", registry.resolve("page.html", null)?.id)
         assertEquals("builtin.css", registry.resolve("theme.css", null)?.id)
     }
+
+    @Test fun cssCommentMarkersInsideQuotedValuesRemainInertSourceText() = runBlocking {
+        val css = """
+            .card::after {
+              content: "literal /* not a comment */ and \\"quoted\\"";
+              background: url("https://example.invalid/a/*b*/c.png");
+            }
+        """.trimIndent()
+        val result = CssVaultFormatHandler().extract(
+            source.copy(displayName = "theme.css", mimeType = "text/css"),
+            ByteArrayInputStream(css.toByteArray()),
+            budget
+        )
+        val extracted = result.blocks.joinToString("\\n") { it.text }
+        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        assertTrue(extracted.contains("/* not a comment */"))
+        assertTrue(extracted.contains("https://example.invalid/a/*b*/c.png"))
+    }
+
+    @Test fun cssMultilineCommentsAreRemovedAcrossPhysicalLines() = runBlocking {
+        val css = """
+            .card {
+              color: red;
+              /* hidden
+                 credentials and private values
+              */
+              border: 0;
+            }
+        """.trimIndent()
+        val result = CssVaultFormatHandler().extract(
+            source.copy(displayName = "theme.css", mimeType = "text/css"),
+            ByteArrayInputStream(css.toByteArray()),
+            budget
+        )
+        val extracted = result.blocks.joinToString("\\n") { it.text }
+        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        assertTrue(extracted.contains("color: red;"))
+        assertTrue(extracted.contains("border: 0;"))
+        assertFalse(extracted.contains("credentials"))
+        assertFalse(extracted.contains("private values"))
+    }
+
+    @Test fun cssUnterminatedCommentIsReportedAsPartialRatherThanComplete() = runBlocking {
+        val css = ".card { color: red; /* unfinished"
+        val result = CssVaultFormatHandler().extract(
+            source.copy(displayName = "theme.css", mimeType = "text/css"),
+            ByteArrayInputStream(css.toByteArray()),
+            budget
+        )
+        assertEquals(VaultExtractionState.PARTIAL, result.state)
+        assertTrue(result.blocks.any { it.text.contains("color: red;") })
+    }
+
 }

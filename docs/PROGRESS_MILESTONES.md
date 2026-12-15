@@ -1409,3 +1409,9 @@ The HTML parser's jsoup recovery diagnostics now use the parser's Kotlin propert
 ### Milestone 72 implementation update — OCR deadline truthfulness
 
 The Android OCR adapter now rechecks its elapsed-time budget after ML Kit recognition returns, not only before rendering/recognition. A page or image whose recognition finishes after the configured deadline is marked RESOURCE_LIMITED with an explicit partial-result warning rather than silently returning COMPLETE. Previously recognized blocks remain available with the non-complete state; the result is not presented as a fully processed source. Both PDF-page and raster-image paths apply the post-recognition check. The current OCR engine remains Latin print-text recognition; equations, handwriting, diagram semantics, and screenshot layout remain explicitly unsupported specialist tasks. CI is running asynchronously on the updated integration head; no local Gradle, emulator, or physical-device result is claimed.
+
+
+### Milestone 71 implementation update — bounded static markup parser hardening
+
+The HTML parser's jsoup recovery diagnostics now use the parser's Kotlin property accessor, correcting the compile-time API mismatch identified by the first exact-head Android lint/CodeQL build. CSS comment removal now tracks quoted strings, escaped characters, and comments across physical lines, so comment-like text inside quoted content and URL values is preserved as inert source. Unterminated comments or strings produce an explicit PARTIAL extraction state instead of silently claiming completeness. Regression tests cover quoted comment markers, multiline comments, and incomplete input. CSS remains static source extraction: no selectors, declarations, imports, or URLs are evaluated or fetched.
+

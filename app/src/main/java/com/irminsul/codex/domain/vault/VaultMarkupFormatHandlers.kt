@@ -130,8 +130,8 @@ internal class HtmlVaultFormatHandler : VaultFormatHandler {
                 emit("html-image-alt", image.attr("alt"), image, "image-alternative-text")
             }
 
-            if (parser.errors().isNotEmpty()) {
-                parseWarning = "HTML parser recovered from ${parser.errors().size} malformed markup condition(s)."
+            if (parser.errors.isNotEmpty()) {
+                parseWarning = "HTML parser recovered from ${parser.errors.size} malformed markup condition(s)."
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -193,6 +193,8 @@ internal class CssVaultFormatHandler : VaultFormatHandler {
         var output = 0L
         var line = 0L
         var inComment = false
+        var quote: Char? = null
+        var escaped = false
         var state = VaultExtractionState.COMPLETE
         val started = System.nanoTime()
         try {
@@ -207,16 +209,34 @@ internal class CssVaultFormatHandler : VaultFormatHandler {
                 val clean = StringBuilder()
                 var index = 0
                 while (index < raw.length) {
+                    val current = raw[index]
                     if (inComment) {
-                        val end = raw.indexOf("*/", index)
-                        if (end < 0) { index = raw.length; continue }
-                        inComment = false
-                        index = end + 2
-                    } else if (raw.startsWith("/*", index)) {
+                        if (current == '*' && raw.getOrNull(index + 1) == '/') {
+                            inComment = false
+                            index += 2
+                        } else {
+                            index++
+                        }
+                    } else if (quote != null) {
+                        clean.append(current)
+                        if (escaped) {
+                            escaped = false
+                        } else if (current == '\\\\') {
+                            escaped = true
+                        } else if (current == quote) {
+                            quote = null
+                        }
+                        index++
+                    } else if (current == '/' && raw.getOrNull(index + 1) == '*') {
                         inComment = true
                         index += 2
+                    } else if (current == '\'' || current == '"') {
+                        quote = current
+                        clean.append(current)
+                        index++
                     } else {
-                        clean.append(raw[index++])
+                        clean.append(current)
+                        index++
                     }
                 }
                 val text = clean.toString().trim()
@@ -234,6 +254,9 @@ internal class CssVaultFormatHandler : VaultFormatHandler {
                         location = VaultSourceLocation(lineStart = line, lineEnd = line)
                     )
                 }
+            }
+            if (state == VaultExtractionState.COMPLETE && (inComment || quote != null)) {
+                state = VaultExtractionState.PARTIAL
             }
         } catch (_: MarkupInputLimitException) {
             state = VaultExtractionState.RESOURCE_LIMITED
