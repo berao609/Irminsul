@@ -343,6 +343,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                         // Keep the previous durable cache. A cache write failure never invalidates
                         // the live graph and the next refresh will verify source bytes again.
                     }
+                    loadCacheUsage()
                     logPerformance("cache-write", cacheWriteStarted)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -662,6 +663,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                         )
                     )
                 }
+                loadCacheUsage()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
