@@ -1592,3 +1592,43 @@ Implement this as staged capabilities rather than a single unbounded “read eve
 8. Integrate extracted blocks with consent-gated Hybrid Graph RAG, source revision checks, and provenance-preserving citations.
 
 Acceptance requires that large files remain accessible without unbounded memory use; original files remain byte-preserved; partial extraction is explicit; all extracted claims trace to source locations; OCR confidence and uncertainty are visible; no file content is executed; cloud processing is opt-in; and all derived data can be invalidated and rebuilt.
+
+
+#### 12.7 Hybrid visual reasoning and provider delegation
+
+Irminsul uses a **local-first, provider-delegated** model for visual document understanding. It must not attempt to recreate a general-purpose multimodal model inside the Android application. Deterministic processing stays local where practical; advanced interpretation is delegated only when the selected provider advertises the required capability and the user authorizes the exact operation.
+
+**Local deterministic responsibilities (Kotlin/Android):**
+- SAF access, source identity/revision checks, lifecycle, cancellation, temporary-file handling, Android Keystore, and cache policy.
+- Bounded PDF text-layer extraction, page rendering, image decoding/resizing/cropping, ordinary OCR, and format-specific parsing.
+- JSON, CSV/TSV, workbook, HTML/CSS, metadata, page/region segmentation, reading-order hints, provenance, chunking, indexing, and cache invalidation.
+- Safe preparation of only the selected pages or regions for a delegated request. Keep source-read, extraction, indexing, temporary-buffer, and offline-retention budgets independent.
+
+**Delegated multimodal responsibilities:**
+- Mathematical notation recognition and LaTeX transcription, including ambiguous-symbol alternatives.
+- Handwriting and script-specialized recognition.
+- Engineering drawing interpretation, symbol/dimension/leader-line association, and relationships between diagram regions and annotations.
+- Layout-aware interpretation of rich screenshots, tables, charts, and multi-page visual documents.
+- Cross-page visual synthesis when deterministic extraction cannot preserve the relationships needed for the task.
+
+Send the original page image or selected visual region to a capable model, alongside deterministic extracted text and provenance where useful. Do not reduce a visual task to OCR text alone when spatial layout, notation, geometry, or chart structure matters. Preserve the original image/page as the evidence; model output is an interpretation, not a replacement source. Never infer engineering measurements from pixel geometry or assume drawing scale without explicit evidence.
+
+**Provider-neutral capability contract:**
+- Describe support separately for image input, PDF input, math/LaTeX, handwriting/scripts, spatial/diagram analysis, tables/charts/layout, and multi-page context. Include input-size, page-count, resolution, and context limits where known.
+- Negotiate capabilities before dispatch. A provider that accepts images is not automatically capable of math OCR, handwriting, or engineering drawing analysis.
+- Keep provider/model identifiers and versions in every result. A future local vision model may implement the same contract without changing the vault domain model.
+- Return typed partial/unsupported/failed states, uncertainty, semantic roles, alternate representations, and page/region provenance. Do not fabricate confidence or mark model interpretations as verified facts.
+
+**Consent and privacy boundary:**
+- Local parsing/OCR does not imply permission to upload. Remote visual analysis requires a fresh, explicit per-operation authorization bound to the source identity and revision, selected pages/regions, destination provider/model, and task.
+- Before dispatch, disclose what source content will leave the device and where it will be sent. Revalidate consent immediately before the network effect; cancellation or revocation prevents any not-yet-started dispatch and stops cancellable work.
+- Do not silently send an entire PDF, workbook, vault, or attachment because the user enabled general Assistant retrieval. Page/region selection and output limits are explicit.
+- Treat provider responses and all source content as untrusted. Keep credentials in existing protected storage and use existing provider adapters rather than introducing a parallel transport stack.
+
+**Derived-output and cache identity:**
+- Deterministic extraction is keyed by canonical source identity/revision, handler ID/version, profile, and relevant extraction configuration.
+- Model interpretations are keyed by source identity/revision, page/region selection, task/profile, provider/model/version, and relevant request configuration. Never reuse a result across a changed source revision or materially changed model/configuration.
+- Derived outputs remain rebuildable and are invalidated on source change, deletion, permission revocation, consent revocation where applicable, or handler/model version change. Keep provenance links to the exact source page/region.
+- Kotlin owns Android storage and lifecycle. Rust remains an optional, benchmark-gated implementation for portable parsing or CPU-heavy transforms; do not add Rust merely to move image decoding, SAF, or Android lifecycle code out of Kotlin.
+
+**Delivery sequence:** first establish domain contracts and provider capability reporting; next add consent-gated page/region preparation and one provider adapter that can carry image content; then add task-specific evaluation fixtures for equations, handwriting, engineering drawings, and rich screenshots. Keep specialist capability flags false until real provider behavior and evaluation evidence support them. Local vision inference is a later optional implementation, not a prerequisite for using integrated AI providers.
