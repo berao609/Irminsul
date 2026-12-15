@@ -1582,7 +1582,7 @@ Implement this as staged capabilities rather than a single unbounded “read eve
 3. Add PDF text-layer extraction and bounded on-device OCR for PDF pages and images.
 4. Add JSON and CSV/TSV analysis.
 5. Add .xlsx workbook analysis; decide .xls only after parser/license/security review.
-6. Add static HTML and CSS analysis.
+6. Add full static HTML and CSS analysis. The current registry has bounded first-pass text extraction only; DOM structure, links, tables, selectors, declarations, and parser diagnostics remain open.
 7. Add further formats (XML, YAML, TOML, source code, logs, archives) according to demand and tested handlers.
 8. Integrate extracted blocks with consent-gated Hybrid Graph RAG, source revision checks, and provenance-preserving citations.
 
