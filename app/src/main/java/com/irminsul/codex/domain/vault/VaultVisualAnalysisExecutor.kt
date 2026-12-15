@@ -37,7 +37,7 @@ sealed interface VaultVisualAnalysisExecutionResult {
     data class Success(val result: VaultVisualAnalysisResult) : VaultVisualAnalysisExecutionResult
     data class Rejected(val reason: Rejection) : VaultVisualAnalysisExecutionResult
     enum class Rejection {
-        CONSENT_INVALID, SOURCE_MISMATCH, TARGET_MISMATCH, RESOURCE_LIMIT, UNSUPPORTED, CAPABILITY_UNAVAILABLE
+        CONSENT_INVALID, SOURCE_MISMATCH, TARGET_MISMATCH, RESOURCE_LIMIT, UNSUPPORTED, CAPABILITY_UNAVAILABLE, CAPABILITY_UNAVAILABLE
     }
 }
 
