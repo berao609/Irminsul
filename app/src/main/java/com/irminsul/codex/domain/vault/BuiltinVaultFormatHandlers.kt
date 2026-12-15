@@ -111,7 +111,7 @@ private class DelimitedTextHandler(
     ): VaultExtractionResult {
         val bounded = BudgetInputStream(input, budget.maxInputBytes)
         val reader = java.io.PushbackReader(
-            InputStreamReader(bounded, StandardCharsets.UTF_8), 1
+            BufferedReader(InputStreamReader(bounded, StandardCharsets.UTF_8), 16 * 1024), 1
         )
         val blocks = mutableListOf<VaultExtractedBlock>()
         val fields = mutableListOf<String>()
@@ -185,6 +185,7 @@ private class DelimitedTextHandler(
                 }
                 charactersRead++
                 val char = next.toChar()
+                if (charactersRead == 1L && char == '\uFEFF') continue
                 if (char == '\r' || char == '\n') {
                     if (char == '\r') {
                         val following = reader.read()
