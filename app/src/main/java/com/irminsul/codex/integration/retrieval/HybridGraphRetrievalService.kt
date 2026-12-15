@@ -31,8 +31,17 @@ class HybridGraphRetrievalService(
     private val accessLock: Mutex = Mutex()
 ) : RetrievalService {
     override suspend fun retrieve(query: RetrievalQuery): RetrievalResponse {
+        // An empty allowlist is explicit default-deny. Do not invoke any source
+        // provider (including lexical retrieval) when the user selected none.
+        if (query.allowedSources.isEmpty()) {
+            return RetrievalResponse(
+                query = query.text,
+                generatedAt = clock.instant(),
+                evidence = emptyList(),
+                sourceOutcomes = emptyList()
+            )
+        }
         val lexicalResponse = lexical.retrieve(query)
-        if (query.allowedSources.isEmpty()) return lexicalResponse
         val semantic = try {
             accessLock.withLock {
                 val config = configuration() ?: return@withLock emptyList()

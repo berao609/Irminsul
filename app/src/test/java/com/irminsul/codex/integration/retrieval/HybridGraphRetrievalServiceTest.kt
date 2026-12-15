@@ -26,6 +26,39 @@ import java.time.Instant
 
 class HybridGraphRetrievalServiceTest {
     @Test
+    fun emptySourceAllowlistDoesNotInvokeAnyRetrievalProvider() = runBlocking {
+        val index = com.irminsul.codex.domain.retrieval.InMemoryVectorIndex()
+        val source = MutableSemanticSource()
+        val embedder = RecordingEmbedder()
+        var lexicalCalled = false
+        val service = HybridGraphRetrievalService(
+            lexical = lexicalService { query ->
+                lexicalCalled = true
+                RetrievalResponse(
+                    query.text,
+                    Instant.EPOCH,
+                    listOf(source.documents.single().evidence.copy(method = RetrievalMethod.LEXICAL, score = 0.9f)),
+                    listOf(RetrievalSourceOutcome(RetrievalSource.MEMORY, RetrievalSourceState.SEARCHED, 1))
+                )
+            },
+            embedder = embedder,
+            index = index,
+            indexing = CanonicalSemanticIndexCoordinator(listOf(source), embedder, index),
+            configuration = {
+                EmbeddingEndpointConfiguration("https://api.example.org/v1", "embedding-model", "test-key")
+            }
+        )
+
+        val response = service.retrieve(RetrievalQuery("private question", emptySet()))
+
+        assertTrue(response.evidence.isEmpty())
+        assertTrue(response.sourceOutcomes.isEmpty())
+        assertTrue("No lexical source may run without an explicit source allowlist.", !lexicalCalled)
+        assertEquals(0, embedder.callCount)
+        assertEquals(0, index.size())
+    }
+
+    @Test
     fun selectedSourcesAreReconciledIncrementallyAndDeletedOrChangedHitsAreNeverReturnedStale() = runBlocking {
         val index = com.irminsul.codex.domain.retrieval.InMemoryVectorIndex()
         val source = MutableSemanticSource()
