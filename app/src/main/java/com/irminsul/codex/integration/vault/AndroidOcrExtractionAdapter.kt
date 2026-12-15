@@ -200,7 +200,7 @@ class AndroidOcrExtractionAdapter(
 
     private fun calculateSampleSize(width: Int, height: Int, maxPixels: Long): Int {
         var sample = 1
-        while ((width.toLong() / sample) * (height.toLong() / sample) > maxPixels && sample < 1 shl 15) {
+        while ((width.toLong() / sample) * (height.toLong() / sample) > maxPixels && sample < 32768) {
             sample *= 2
         }
         return sample
