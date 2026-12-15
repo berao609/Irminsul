@@ -47,12 +47,15 @@ class AndroidVaultAttachmentExtractor(
             )
 
         val uri = Uri.parse(attachment.contentUri)
-        val input = resolver.openInputStream(uri)
-            ?: return@withContext VaultExtractionResult(
-                source, handler.format, handler.id, handler.version,
-                VaultExtractionState.FAILED, emptyList(), 0,
-                warnings = listOf("The selected attachment could not be opened.")
-            )
+        val input = try {
+            resolver.openInputStream(uri)
+        } catch (error: Exception) {
+            null
+        } ?: return@withContext VaultExtractionResult(
+            source, handler.format, handler.id, handler.version,
+            VaultExtractionState.FAILED, emptyList(), 0,
+            warnings = listOf("The selected attachment could not be opened.")
+        )
 
         val digest = MessageDigest.getInstance("SHA-256")
         val tracked = DigestTrackingInputStream(input, digest)
