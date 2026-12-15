@@ -25,7 +25,7 @@ class BuiltinVaultFormatHandlersTest {
         assertEquals("builtin.text", registry.resolve("readme.txt", "text/plain")?.id)
         assertEquals("builtin.csv", registry.resolve("data.csv", "text/csv")?.id)
         assertEquals("builtin.tsv", registry.resolve("data.tsv", null)?.id)
-        assertNull(registry.resolve("data.json", "application/json"))
+        assertEquals("builtin.json", registry.resolve("data.json", "application/json")?.id)
     }
 
     @Test fun markdownExtractionPreservesLinesAndLineProvenance() = runBlocking {
@@ -59,6 +59,33 @@ class BuiltinVaultFormatHandlersTest {
         assertEquals(VaultExtractionState.PARTIAL, result.state)
         assertEquals(1, result.blocks.size)
         assertTrue(result.warnings.single().contains("multiline"))
+    }
+
+
+    @Test fun jsonExtractionEmitsScalarValuesWithEscapedJsonPointerProvenance() = runBlocking {
+        val json = """{"profile":{"display/name":"Ada","active":true},"scores":[7,9],"empty":null}"""
+        val result = BuiltinVaultFormatHandlers.registry().resolve("profile.json", "application/json")!!
+            .extract(source.copy(displayName = "profile.json", mimeType = "application/json"),
+                ByteArrayInputStream(json.toByteArray()), budget)
+
+        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        assertTrue(result.blocks.any { it.location?.selector == "/profile/display~1name" && it.text.contains("Ada") })
+        assertTrue(result.blocks.any { it.location?.selector == "/scores/1" && it.text.contains("9") })
+        assertTrue(result.blocks.any { it.location?.selector == "/empty" && it.type == "json-null" })
+    }
+
+    @Test fun malformedJsonIsReportedAsInvalid() = runBlocking {
+        val result = BuiltinVaultFormatHandlers.registry().resolve("bad.json", null)!!
+            .extract(source.copy(displayName = "bad.json"), ByteArrayInputStream("{\"x\":}".toByteArray()), budget)
+        assertEquals(VaultExtractionState.INVALID, result.state)
+        assertTrue(result.warnings.isNotEmpty())
+    }
+
+    @Test fun jsonNestingBudgetStopsDeepDocuments() = runBlocking {
+        val shallow = budget.copy(maxNestingDepth = 2)
+        val result = BuiltinVaultFormatHandlers.registry().resolve("deep.json", null)!!
+            .extract(source.copy(displayName = "deep.json"), ByteArrayInputStream("""{"a":{"b":{"c":1}}}""".toByteArray()), shallow)
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
     }
 
     @Test fun extractionStopsAtInputBudget() = runBlocking {
