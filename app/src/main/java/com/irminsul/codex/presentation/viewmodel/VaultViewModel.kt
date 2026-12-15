@@ -62,6 +62,7 @@ data class VaultUiState(
     val isSearching: Boolean = false,
     val searchError: String? = null,
     val selectedNote: com.irminsul.codex.domain.vault.VaultNote? = null,
+    val streamedNote: VaultStreamedNote? = null,
     val selectedDocument: VaultMarkdownDocument? = null,
     val linkIndex: VaultLinkIndex? = null,
     val graph: VaultGraphIndex? = null,
@@ -75,6 +76,14 @@ data class VaultUiState(
     val currentFolderPath: String = "",
     val error: String? = null,
     val message: String? = null
+)
+
+data class VaultStreamedNote(
+    val file: VaultFile,
+    val lines: List<String> = emptyList(),
+    val isLoading: Boolean = true,
+    val revision: String? = null,
+    val error: String? = null
 )
 
 class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
@@ -687,6 +696,11 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     }
 
     fun openNote(file: VaultFile) {
+        if ((file.sizeBytes ?: 0L) > MAX_IN_MEMORY_NOTE_BYTES_FOR_READER) {
+            openStreamedNote(file)
+            return
+        }
+        _uiState.update { it.copy(streamedNote = null) }
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
         openNoteJob = viewModelScope.launch {
@@ -810,10 +824,119 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         }
     }
 
+    private fun openStreamedNote(file: VaultFile) {
+        openNoteJob?.cancel()
+        noteIndexJob?.cancel()
+        _uiState.update { it.copy(
+            selectedNote = null, selectedDocument = null, linkIndex = null,
+            streamedNote = VaultStreamedNote(file), selectedNoteIsOfflineCopy = false,
+            selectedNoteHasOfflineCopy = false, error = null, message = null
+        ) }
+        openNoteJob = viewModelScope.launch {
+            val pendingLine = StringBuilder()
+            val pendingLines = mutableListOf<String>()
+            var carry = ByteArray(0)
+            var total = 0L
+            val decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+            val chars = java.nio.CharBuffer.allocate(64 * 1024)
+            fun publishLines(force: Boolean = false) {
+                if (!force && pendingLines.size < 32) return
+                if (pendingLines.isEmpty()) return
+                val batch = pendingLines.toList()
+                pendingLines.clear()
+                _uiState.update { current ->
+                    val streamed = current.streamedNote
+                    if (streamed?.file?.documentId == file.documentId)
+                        current.copy(streamedNote = streamed.copy(lines = streamed.lines + batch))
+                    else current
+                }
+            }
+            fun acceptText(value: String) {
+                value.forEach { char ->
+                    if (char == '\\n') {
+                        pendingLines += pendingLine.toString().removeSuffix("\\r")
+                        pendingLine.clear()
+                        publishLines()
+                    } else pendingLine.append(char)
+                }
+            }
+            fun decode(bytes: ByteArray, end: Boolean = false) {
+                val input = ByteBuffer.allocate(carry.size + bytes.size).put(carry).put(bytes)
+                input.flip()
+                while (true) {
+                    val result = decoder.decode(input, chars, end)
+                    chars.flip()
+                    if (chars.hasRemaining()) acceptText(chars.toString())
+                    chars.clear()
+                    if (!result.isOverflow) {
+                        if (result.isError) result.throwException()
+                        break
+                    }
+                }
+                carry = ByteArray(input.remaining()).also { input.get(it) }
+                if (end) {
+                    while (true) {
+                        val result = decoder.flush(chars)
+                        chars.flip()
+                        if (chars.hasRemaining()) acceptText(chars.toString())
+                        chars.clear()
+                        if (!result.isOverflow) break
+                    }
+                }
+            }
+            try {
+                val result = try {
+                    repository.streamMarkdown(file, MAX_STREAMED_NOTE_BYTES) { chunk ->
+                        total += chunk.size
+                        decode(chunk)
+                    }
+                } catch (providerError: Exception) {
+                    if (total != 0L) throw providerError
+                    val tree = _uiState.value.vault?.treeUri ?: throw providerError
+                    decoder.reset()
+                    carry = ByteArray(0)
+                    val offline = repository.streamOfflineMarkdown(tree, file, MAX_STREAMED_NOTE_BYTES) { chunk ->
+                        total += chunk.size
+                        decode(chunk)
+                    } ?: throw providerError
+                    _uiState.update { current ->
+                        val streamed = current.streamedNote
+                        if (streamed?.file?.documentId == file.documentId)
+                            current.copy(message = "Opened an encrypted offline copy. It is read-only and may be out of date.")
+                        else current
+                    }
+                    offline
+                }
+                decode(ByteArray(0), end = true)
+                require(total == result.byteCount) { "The streamed note byte count did not match the verified source." }
+                if (pendingLine.isNotEmpty()) pendingLines += pendingLine.toString()
+                publishLines(force = true)
+                _uiState.update { current ->
+                    val streamed = current.streamedNote
+                    if (streamed?.file?.documentId == file.documentId)
+                        current.copy(streamedNote = streamed.copy(isLoading = false, revision = result.revision))
+                    else current
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { current ->
+                    val streamed = current.streamedNote
+                    if (streamed?.file?.documentId == file.documentId)
+                        current.copy(streamedNote = streamed.copy(isLoading = false,
+                            error = error.message ?: "Could not stream this note."))
+                    else current
+                }
+            }
+        }
+    }
+
     fun closeNote() {
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
-        _uiState.update { it.copy(selectedNote = null, selectedDocument = null, linkIndex = null,
+        _uiState.update { it.copy(selectedNote = null, selectedDocument = null, streamedNote = null, linkIndex = null,
             selectedNoteIsOfflineCopy = false, selectedNoteHasOfflineCopy = false, error = null, message = null) }
     }
 
@@ -995,6 +1118,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         const val MAX_INDEX_BYTES = 8 * 1024 * 1024
         const val MAX_GRAPH_NOTES = 100
         const val MAX_GRAPH_NOTE_BYTES = 256 * 1024L
+        const val MAX_IN_MEMORY_NOTE_BYTES_FOR_READER = 32L * 1024 * 1024
+        const val MAX_STREAMED_NOTE_BYTES = 128L * 1024 * 1024
         const val MAX_GRAPH_BYTES = 8 * 1024 * 1024L
     }
 }
