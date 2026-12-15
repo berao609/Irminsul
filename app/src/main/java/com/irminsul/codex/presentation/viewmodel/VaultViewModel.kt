@@ -105,6 +105,26 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         }
     }
 
+    fun setDerivedCacheBudget(megabytes: Int) {
+        val vault = _uiState.value.vault ?: return
+        if (_uiState.value.isManagingCache) return
+        val bytes = megabytes.coerceIn(1, 64).toLong() * 1024 * 1024
+        _uiState.update { it.copy(isManagingCache = true, error = null, message = null) }
+        viewModelScope.launch {
+            try {
+                repository.setDerivedCacheBudgetBytes(vault.treeUri, bytes)
+                val usage = repository.cacheUsage(vault.treeUri)
+                _uiState.update { it.copy(cacheUsage = usage, isManagingCache = false,
+                    message = "Derived metadata budget updated. An oversized snapshot was discarded and can be rebuilt.") }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { it.copy(isManagingCache = false,
+                    error = error.message ?: "Derived metadata budget could not be changed.") }
+            }
+        }
+    }
+
     fun setOfflineCacheBudget(megabytes: Int) {
         val vault = _uiState.value.vault ?: return
         if (_uiState.value.isManagingCache) return
