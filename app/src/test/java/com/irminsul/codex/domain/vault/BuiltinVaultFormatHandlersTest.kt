@@ -82,7 +82,7 @@ class BuiltinVaultFormatHandlersTest {
                 budget.copy(maxOutputCharacters = 64))
 
         assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
-        assertTrue(result.blocks.isEmpty())
+        assertEquals(1, result.blocks.size) // Header remains valid; the oversized row is not emitted.
     }
 
 
