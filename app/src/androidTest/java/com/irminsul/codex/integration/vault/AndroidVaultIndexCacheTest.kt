@@ -17,6 +17,25 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AndroidVaultIndexCacheTest {
     @Test
+    fun offlineContentUsageTracksSavedCopiesAndClearRemovesOnlyCacheFiles() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val cache = AndroidVaultOfflineContentCache(context)
+        val treeUri = "content://test.provider/tree/offline-usage-test"
+        val content = "offline note"
+        val file = VaultFile("offline-doc", "offline.md", "offline.md", content.length.toLong(), 1, false)
+        val note = com.irminsul.codex.domain.vault.VaultNote(
+            file, content, com.irminsul.codex.domain.vault.VaultContentRevision.from(content.toByteArray())
+        )
+
+        cache.write(treeUri, note)
+        val usage = cache.usage(treeUri)
+        assertTrue(usage.first > 0)
+        assertEquals(1, usage.second)
+        cache.clearTree(treeUri)
+        assertEquals(0L to 0, cache.usage(treeUri))
+    }
+
+    @Test
     fun encryptedCacheRoundTripPreservesExactSourceRevisions() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val cache = AndroidVaultIndexCache(context)
