@@ -11,47 +11,46 @@ class InMemoryVaultVisualAnalysisConsentStore(
     private val clock: () -> Long = System::currentTimeMillis,
     private val ttlMillis: Long = DEFAULT_TTL_MILLIS
 ) : VaultVisualAnalysisConsentVerifier {
+    private val lock = Any()
     private val grants = linkedMapOf<String, VaultVisualAnalysisConsent>()
 
     init {
         require(ttlMillis in 1..MAX_TTL_MILLIS) { "Consent lifetime must be between 1 ms and 10 minutes." }
     }
 
-    @Synchronized
-    fun authorize(consent: VaultVisualAnalysisConsent): Boolean {
+    fun authorize(consent: VaultVisualAnalysisConsent): Boolean = synchronized(lock) {
         val now = clock()
         purgeExpired(now)
-        if (!isWithinLifetime(consent, now)) return false
-        if (grants.containsKey(consent.consentId)) return false
+        if (!isWithinLifetime(consent, now)) return@synchronized false
+        if (grants.containsKey(consent.consentId)) return@synchronized false
         grants[consent.consentId] = consent
-        return true
+        true
     }
 
     /** Revocation succeeds only while the grant is still pending dispatch. */
-    @Synchronized
-    fun revoke(consentId: String): Boolean = grants.remove(consentId) != null
+    fun revoke(consentId: String): Boolean = synchronized(lock) {
+        grants.remove(consentId) != null
+    }
 
     /** Pending grants are never reusable: successful verification removes the exact grant. */
-    @Synchronized
     override suspend fun isCurrent(
         consent: VaultVisualAnalysisConsent,
         source: VaultExtractionSource
-    ): Boolean {
+    ): Boolean = synchronized(lock) {
         val now = clock()
         purgeExpired(now)
-        val stored = grants[consent.consentId] ?: return false
+        val stored = grants[consent.consentId] ?: return@synchronized false
         if (stored != consent || stored.sourceDocumentId != source.documentId ||
             stored.sourceRevision != source.revision || !isWithinLifetime(stored, now)) {
-            return false
+            return@synchronized false
         }
         grants.remove(consent.consentId)
-        return true
+        true
     }
 
-    @Synchronized
-    fun pendingCount(): Int {
+    fun pendingCount(): Int = synchronized(lock) {
         purgeExpired(clock())
-        return grants.size
+        grants.size
     }
 
     private fun isWithinLifetime(consent: VaultVisualAnalysisConsent, now: Long): Boolean {
