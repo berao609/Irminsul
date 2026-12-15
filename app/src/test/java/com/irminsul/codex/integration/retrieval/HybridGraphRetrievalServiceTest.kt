@@ -15,7 +15,10 @@ import com.irminsul.codex.domain.retrieval.SemanticIndexDocument
 import com.irminsul.codex.domain.retrieval.RevisionAwareVectorIndex
 import com.irminsul.codex.domain.retrieval.VectorIndexRecord
 import com.irminsul.codex.domain.retrieval.VectorSearchRequest
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import kotlinx.coroutines.sync.Mutex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,6 +75,39 @@ class HybridGraphRetrievalServiceTest {
         assertTrue(index.readSourceSnapshot(RetrievalSource.MEMORY, config.indexModelId).isEmpty())
     }
 
+
+
+    @Test
+    fun semanticRetrievalWaitsForSharedConsentGateBeforeReadingConfigurationOrIndexing() = runBlocking {
+        val index = com.irminsul.codex.domain.retrieval.InMemoryVectorIndex()
+        val source = MutableSemanticSource()
+        val embedder = RecordingEmbedder()
+        val accessLock = Mutex(locked = true)
+        val config = EmbeddingEndpointConfiguration(
+            endpoint = "https://api.example.org/v1",
+            modelId = "embedding-model",
+            apiKey = "test-key"
+        )
+        val service = HybridGraphRetrievalService(
+            lexical = lexicalService { query ->
+                RetrievalResponse(query.text, Instant.EPOCH, emptyList(), emptyList())
+            },
+            embedder = embedder,
+            index = index,
+            indexing = CanonicalSemanticIndexCoordinator(listOf(source), embedder, index),
+            configuration = { config },
+            accessLock = accessLock
+        )
+        val retrieval = async {
+            service.retrieve(RetrievalQuery("local question", setOf(RetrievalSource.MEMORY)))
+        }
+
+        yield()
+        assertEquals("No semantic work may start while consent mutation owns the gate.", 0, embedder.callCount)
+        accessLock.unlock()
+        retrieval.await()
+        assertTrue("Semantic work resumes after the settings operation releases the gate.", embedder.callCount > 0)
+    }
 
     @Test
     fun failedCanonicalScanRetainsPreviouslyIndexedSnapshot() = runBlocking {
