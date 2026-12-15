@@ -149,6 +149,11 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
         directory.delete()
     }
 
+    suspend fun usage(treeUri: String): Pair<Long, Int> = withContext(Dispatchers.IO) {
+        val files = treeDirectory(treeUri).listFiles().orEmpty().filter { it.isFile }
+        files.sumOf { it.length() } to files.count { it.name.endsWith(".note") }
+    }
+
     private fun atomicFile(treeUri: String, documentId: String): AtomicFile =
         AtomicFile(File(treeDirectory(treeUri), "${sha256(documentId)}.note"))
 
