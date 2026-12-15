@@ -476,10 +476,97 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                             enabled = attachment.sizeBytes != null && attachment.sizeBytes in 0..MAX_ATTACHMENT_OPEN_BYTES,
                             onClick = { openAttachment(attachment) }
                         ) { Text("Open with installed app") }
+                        if (viewModel.canExtract(attachment)) {
+                            TextButton(
+                                enabled = state.providerStatus == VaultProviderStatus.AVAILABLE &&
+                                    !state.isExtracting &&
+                                    (attachment.sizeBytes == null || attachment.sizeBytes <= 32L * 1024 * 1024),
+                                onClick = { viewModel.extractAttachment(attachment) }
+                            ) { Text("Analyze locally") }
+                            Text("Local extraction only. The original file stays in the selected provider; no AI provider receives it.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         if (attachment.sizeBytes == null || attachment.sizeBytes > MAX_ATTACHMENT_OPEN_BYTES) {
                             Text("Opening is disabled because the size is unknown or exceeds 25 MiB.",
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                    }
+                }
+            }
+        }
+
+        if (state.isExtracting) item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                    Text("Analyzing attachment locally…", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("The operation is bounded and cancellable. No source file is changed or uploaded.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = viewModel::cancelExtraction) { Text("Cancel extraction") }
+                }
+            }
+        }
+        state.extractionResult?.let { result ->
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                        androidx.compose.foundation.layout.Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Local extraction · " + result.source.displayName,
+                                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            TextButton(onClick = viewModel::clearExtraction) { Text("Dismiss") }
+                        }
+                        Text(result.state.name.replace('_', ' ') + " · " + result.blocks.size + " blocks · " +
+                            result.inputBytesRead + " bytes read",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (result.state == com.irminsul.codex.domain.vault.VaultExtractionState.COMPLETE)
+                                MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            if (result.source.revision.isNotBlank())
+                                "Verified source revision: " + result.source.revision
+                            else "Source revision not verified. Do not treat this output as a complete current snapshot.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        result.warnings.forEach { warning ->
+                            Text(warning, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        result.blocks.take(60).forEach { block ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                val location = listOfNotNull(
+                                    block.location?.page?.let { "page $it" },
+                                    block.location?.sheet?.let { "sheet $it" },
+                                    block.location?.cell,
+                                    block.location?.row?.let { "row $it" },
+                                    block.location?.lineStart?.let { line ->
+                                        if (block.location.lineEnd != null && block.location.lineEnd != line)
+                                            "lines $line–${block.location.lineEnd}" else "line $line"
+                                    },
+                                    block.location?.selector
+                                ).joinToString(" · ")
+                                Text(
+                                    block.type + if (location.isNotBlank()) " · $location" else "",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(block.text, style = MaterialTheme.typography.bodySmall)
+                                block.warnings.forEach { warning ->
+                                    Text(warning, style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        if (result.blocks.size > 60) {
+                            Text("Showing the first 60 of ${result.blocks.size} extracted blocks. The full result remains transient and is not stored.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("Derived output only. Original attachment remains unchanged.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
