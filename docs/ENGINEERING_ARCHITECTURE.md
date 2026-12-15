@@ -1544,8 +1544,8 @@ The vault is a file workspace, not a Markdown-only import feature. Separate four
 
 #### 12.3 PDF and image understanding with OCR
 
-- For PDFs, first extract an existing text layer and preserve page numbers and block positions. Detect pages with missing or unusable text and offer OCR for those pages.
-- For scanned/image-only PDFs, render pages under explicit page, pixel, memory, and time budgets, then run OCR per page. Support cancellation and partial results with exact page provenance.
+- For PDFs, first extract an existing text layer and preserve page numbers and block positions. Detect pages with missing or unusable text and offer OCR for those pages. The current Android adapter implements bounded per-page OCR only; text-layer extraction and selective OCR remain open.
+- For scanned/image-only PDFs, render pages under explicit page, pixel, memory, and time budgets, then run OCR per page. Support cancellation and partial results with exact page provenance. The current implementation uses Android PdfRenderer and ML Kit Text Recognition v2 (unbundled Google Play services model), caps input bytes/pages/pixels/output/time, and records page plus bounding-region coordinates.
 - For standalone images, support common raster formats through a bounded decoder. Apply pixel/dimension limits before expensive decoding and OCR; reject malformed or decompression-bomb inputs safely.
 - OCR output must include page/image identity, bounding boxes or region coordinates where available, language/script confidence where supported, engine/version, and confidence values. Low-confidence text must be labelled; do not present it as verified transcription.
 - Prefer on-device/offline OCR as the default architecture. A cloud OCR provider may be added only as an explicit opt-in path with destination disclosure, per-source consent, revocation checks, and no silent upload.
@@ -1579,7 +1579,7 @@ Initial handler families should include:
 Implement this as staged capabilities rather than a single unbounded “read every file” feature:
 1. Replace fixed-size Markdown reads with streaming/chunked access and large-file regression tests. The Vault reader now streams provider-reported notes above the 32 MiB whole-note budget into lazy, read-only line pages, with incremental UTF-8 decoding and final revision verification; Markdown parser continuity and large-note editing remain follow-up work.
 2. Establish the versioned extraction contract and registry, with deterministic text/Markdown extraction.
-3. Add PDF text-layer extraction and bounded on-device OCR for PDF pages and images.
+3. Add PDF text-layer extraction and selective OCR. Bounded Android on-device OCR for raster images and PDF pages is implemented; selective OCR and text-layer extraction remain open.
 4. Add JSON and CSV/TSV analysis.
 5. Add .xlsx workbook analysis; decide .xls only after parser/license/security review.
 6. Add full static HTML and CSS analysis. The current registry has bounded first-pass text extraction only; DOM structure, links, tables, selectors, declarations, and parser diagnostics remain open.
