@@ -38,6 +38,7 @@ import kotlinx.coroutines.Job
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
 
 enum class VaultProviderStatus { NOT_CONNECTED, CHECKING, AVAILABLE, ACCESS_REQUIRED, UNAVAILABLE }
 enum class VaultIndexFreshness { NONE, STALE, CURRENT }
