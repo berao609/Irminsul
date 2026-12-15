@@ -127,6 +127,16 @@ internal class XlsxVaultFormatHandler : VaultFormatHandler {
                 }
                 zip.closeEntry()
             }
+            // ZipInputStream can stop at the central-directory marker before the underlying
+            // source reaches EOF. Drain the remaining bytes under the same budget so the
+            // Android adapter can establish a SHA-256 revision for the complete original file.
+            val trailing = ByteArray(16 * 1024)
+            while (true) {
+                job?.ensureActive()
+                if (elapsed(started) > budget.maxElapsedMillis) throw XlsxLimit("Workbook final source verification reached its time budget.")
+                val count = compressedInput.read(trailing)
+                if (count < 0) break
+            }
         } catch (_: XlsxInputLimit) {
             state = VaultExtractionState.RESOURCE_LIMITED
             warnings += "Workbook compressed input exceeded its byte budget."
