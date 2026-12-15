@@ -16,6 +16,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Test
 
@@ -54,6 +55,57 @@ class AndroidVaultOfflineContentCacheTest {
         assertEquals(true, cache.has(treeUri, file))
         val stored = offlineFile().readBytes().toString(StandardCharsets.ISO_8859_1)
         assertFalse(stored.contains(content))
+    }
+
+    @Test
+    fun writesIndependentEncryptedChunksAndRestoresMultibyteUtf8() = runBlocking {
+        val largeContent = ("雪と星🌌 café — Привет\n").repeat(40_000)
+        val bytes = largeContent.toByteArray(StandardCharsets.UTF_8)
+        val largeNote = VaultNote(file, largeContent, VaultContentRevision.from(bytes))
+
+        cache.write(treeUri, largeNote)
+
+        val directory = offlineFile().parentFile!!
+        val chunks = directory.listFiles().orEmpty().filter { it.name.endsWith(".chunk") }
+        assertTrue("Large note should be stored in multiple chunks", chunks.size > 1)
+        assertTrue(chunks.all { it.length() <= 256L * 1024 + 28 })
+        assertEquals(largeContent, cache.read(treeUri, file)?.content)
+        assertEquals(1, cache.usage(treeUri).second)
+        assertTrue(cache.usage(treeUri).first >= chunks.sumOf { it.length() })
+    }
+
+    @Test
+    fun removeAndClearDeleteManifestAndAllChunkFiles() = runBlocking {
+        val largeContent = "chunked-content-".repeat(40_000)
+        val bytes = largeContent.toByteArray(StandardCharsets.UTF_8)
+        cache.write(treeUri, VaultNote(file, largeContent, VaultContentRevision.from(bytes)))
+        assertTrue(offlineFile().parentFile!!.listFiles().orEmpty().any { it.name.endsWith(".chunk") })
+
+        cache.remove(treeUri, file)
+        assertFalse(offlineFile().exists())
+        assertTrue(offlineFile().parentFile!!.listFiles().orEmpty().none { it.name.endsWith(".chunk") })
+
+        cache.write(treeUri, note())
+        cache.clearTree(treeUri)
+        assertFalse(offlineFile().parentFile!!.exists())
+    }
+
+    @Test
+    fun replacingAnEntryKeepsOnlyTheCommittedGeneration() = runBlocking {
+        val first = "first-generation-".repeat(30_000)
+        val firstBytes = first.toByteArray(StandardCharsets.UTF_8)
+        cache.write(treeUri, VaultNote(file, first, VaultContentRevision.from(firstBytes)))
+        val firstGeneration = offlineFile().parentFile!!.listFiles().orEmpty()
+            .filter { it.name.endsWith(".chunk") }.map { it.name }.toSet()
+
+        val second = "second-generation-".repeat(30_000)
+        val secondBytes = second.toByteArray(StandardCharsets.UTF_8)
+        cache.write(treeUri, VaultNote(file, second, VaultContentRevision.from(secondBytes)))
+
+        val remaining = offlineFile().parentFile!!.listFiles().orEmpty()
+            .filter { it.name.endsWith(".chunk") }.map { it.name }.toSet()
+        assertTrue(firstGeneration.intersect(remaining).isEmpty())
+        assertEquals(second, cache.read(treeUri, file)?.content)
     }
 
     @Test
