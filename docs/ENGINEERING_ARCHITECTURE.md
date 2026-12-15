@@ -1364,7 +1364,7 @@ Neither repository's complete test suite was executed during this source audit.
 
 ### 7. License and code reuse
 
-Noura's root `LICENSE` is MIT and requires preservation of its copyright and permission notices. Irminsul is GPL-3.0-or-later. MIT code can generally be incorporated into GPL software when the MIT notices and applicable obligations are preserved.
+Noura's root `LICENSE` is MIT and requires preservation of its copyright and permission notices. Irminsul is GPL-3.0-or-later. MIT code can generally be incorporated into GPL software when the MIT notices and applicable obligations are preserved. The direct HTML parser dependency jsoup 1.24.1 is MIT-licensed; its notice is recorded in the repository root `THIRD_PARTY_NOTICES.md`. The app's minimum Android API is 26, where `java.nio.file` is available natively, so no separate NIO desugaring runtime is added.
 
 This does not approve copying every file or dependency. Before any code reuse:
 
@@ -1565,7 +1565,7 @@ Initial handler families should include:
 - **JSON:** streaming/token-aware parsing where practical; validate syntax; expose objects, arrays, paths, scalar values, and schema summaries. Handle large arrays without materializing the entire document. Never deserialize into executable object types.
 - **CSV/TSV:** the current bounded parser streams records and supports quoted delimiters, escaped quotes, and embedded newlines. It preserves physical line ranges and logical row numbers. Malformed quoting returns partial output without inventing a final row. Encoding detection, header profiling, column types, null summaries, and duplicate-header diagnostics remain open.
 - **Excel:** the bounded first-pass .xlsx handler reads worksheet names, shared/inline strings, cell values, formulas, and cached formula values. It preserves sheet/cell provenance and never evaluates formulas, macros, or external links. It rejects unsafe package paths and external worksheet relationships, disables XML external entities, and bounds compressed input, expanded ZIP content, entries, nesting, records, output, and elapsed time. Styles, dimensions, comments, merged-cell semantics, hidden-sheet metadata, and legacy .xls remain open. Legacy .xls requires a separately selected, reviewed parser and test corpus.
-- **HTML:** parse statically without executing scripts, loading remote resources, or following links. Extract title, metadata, headings, text blocks, links, tables, and structural selectors with source locations where available. Strip or isolate scripts, event handlers, embedded objects, and active content.
+- **HTML:** implemented with jsoup 1.24.1 as a bounded static DOM parser. It extracts title, metadata, visible text, headings, raw link references, table rows, image alt text, and structural selectors. Scripts, styles, templates, forms, frames, embedded objects, and active content are removed from the parse tree. No network APIs, URL resolution, remote resource loads, or link following are used. The HTML input cap is 4 MiB in addition to per-operation output, record, and time budgets. Source selectors are DOM paths, not byte-accurate source offsets.
 - **CSS:** parse selectors, declarations, at-rules, custom properties, imports, and rule locations. Do not fetch imports or execute embedded content. Provide diagnostics for malformed syntax and unresolved references.
 - **Source/configuration text:** design the registry to accept additional text formats such as XML, YAML, TOML, SQL, JavaScript/TypeScript, Kotlin, Python, logs, and Markdown code blocks. Add handlers based on actual user workflows and safe parser availability; do not promise every extension is fully understood.
 - **Archives and binary formats:** keep archive inspection separate from extraction. Enforce entry-count, nesting, expansion-ratio, total-expanded-size, and path-traversal limits. Do not auto-extract or execute unknown files.
@@ -1588,7 +1588,7 @@ Implement this as staged capabilities rather than a single unbounded “read eve
 3. Add PDF text-layer extraction and selective OCR. Bounded Android on-device OCR for raster images and PDF pages is implemented; selective OCR and text-layer extraction remain open.
 4. Add JSON and CSV/TSV analysis.
 5. Add .xlsx workbook analysis. The first bounded cell/formula reader is implemented; richer workbook metadata and physical-provider acceptance remain open. Decide .xls only after parser/license/security review.
-6. Add full static HTML and CSS analysis. The current registry has bounded first-pass text extraction only; DOM structure, links, tables, selectors, declarations, and parser diagnostics remain open.
+6. HTML DOM extraction is implemented with jsoup. CSS parsing remains open: the current handler emits bounded inert source text and removes comments; selector/declaration/at-rule parsing and diagnostics are not yet implemented.
 7. Add further formats (XML, YAML, TOML, source code, logs, archives) according to demand and tested handlers.
 8. Integrate extracted blocks with consent-gated Hybrid Graph RAG, source revision checks, and provenance-preserving citations.
 
