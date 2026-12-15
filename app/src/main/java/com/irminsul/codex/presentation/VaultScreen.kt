@@ -53,9 +53,13 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
     var noteContent by remember { mutableStateOf("") }
     var confirmClearOfflineCopies by remember { mutableStateOf(false) }
     var offlineBudgetMb by remember { mutableStateOf("20") }
+    var derivedBudgetMb by remember { mutableStateOf("16") }
     LaunchedEffect(state.vault?.treeUri) { if (state.vault != null) viewModel.loadCacheUsage() }
     LaunchedEffect(state.cacheUsage.offlineCacheBudgetBytes) {
         offlineBudgetMb = (state.cacheUsage.offlineCacheBudgetBytes / (1024 * 1024)).toString()
+    }
+    LaunchedEffect(state.cacheUsage.derivedMetadataBudgetBytes) {
+        derivedBudgetMb = (state.cacheUsage.derivedMetadataBudgetBytes / (1024 * 1024)).toString()
     }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -274,6 +278,21 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                     Text("Encrypted, disposable data for this vault only. The selected folder and its original files are never changed by these controls.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Derived metadata: ${formatCacheBytes(state.cacheUsage.derivedMetadataBytes)}")
+                    Text("Derived metadata budget: ${formatCacheBytes(state.cacheUsage.derivedMetadataBudgetBytes)}",
+                        style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = derivedBudgetMb,
+                        onValueChange = { derivedBudgetMb = it.filter(Char::isDigit).take(3) },
+                        label = { Text("Derived metadata budget (MiB)") },
+                        supportingText = { Text("1–64 MiB. Oversized snapshots are skipped, never used to limit source reads.") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        enabled = !state.isManagingCache
+                    )
+                    TextButton(
+                        enabled = !state.isManagingCache && (derivedBudgetMb.toIntOrNull()?.let { it in 1..64 } == true),
+                        onClick = { viewModel.setDerivedCacheBudget(derivedBudgetMb.toInt()) }
+                    ) { Text("Apply metadata budget") }
                     Text("Offline copies: ${state.cacheUsage.offlineContentItems} notes · ${formatCacheBytes(state.cacheUsage.offlineContentBytes)}")
                     Text("Offline cache budget: ${formatCacheBytes(state.cacheUsage.offlineCacheBudgetBytes)}",
                         style = MaterialTheme.typography.bodySmall)
