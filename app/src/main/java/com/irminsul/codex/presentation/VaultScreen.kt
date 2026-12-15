@@ -536,16 +536,17 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                         }
                         result.blocks.take(60).forEach { block ->
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                val sourceLocation = block.location
                                 val location = listOfNotNull(
-                                    block.location?.page?.let { "page $it" },
-                                    block.location?.sheet?.let { "sheet $it" },
-                                    block.location?.cell,
-                                    block.location?.row?.let { "row $it" },
-                                    block.location?.lineStart?.let { line ->
-                                        if (block.location.lineEnd != null && block.location.lineEnd != line)
-                                            "lines $line–${block.location.lineEnd}" else "line $line"
+                                    sourceLocation?.page?.let { "page $it" },
+                                    sourceLocation?.sheet?.let { "sheet $it" },
+                                    sourceLocation?.cell,
+                                    sourceLocation?.row?.let { "row $it" },
+                                    sourceLocation?.lineStart?.let { line ->
+                                        if (sourceLocation.lineEnd != null && sourceLocation.lineEnd != line)
+                                            "lines $line–${sourceLocation.lineEnd}" else "line $line"
                                     },
-                                    block.location?.selector
+                                    sourceLocation?.selector
                                 ).joinToString(" · ")
                                 Text(
                                     block.type + if (location.isNotBlank()) " · $location" else "",
