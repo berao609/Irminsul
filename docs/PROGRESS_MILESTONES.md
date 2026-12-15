@@ -1284,3 +1284,12 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 **Tests added:** Capability separation, specialist capability negotiation, exact consent binding, stale-revision/region mismatch rejection, and invalid region geometry.
 
 **Limitations:** These are domain contracts only. No provider currently advertises specialist capabilities through them, no consent store/UI issues these authorizations yet, and no page-image transport or visual-analysis executor is wired. The verifier must be connected to a durable/current authorization source before remote dispatch is enabled. No specialist visual capability is claimed.
+
+
+## Milestone 63 — Bounded local visual-page preparation
+
+**Implemented on the integration branch:** Added `AndroidVaultVisualPagePreparer` to stage a selected PDF/image in app-private temporary storage, hash the complete source, verify the expected source revision, and prepare only explicitly selected one-based PDF pages or raster-image page 1. It enforces independent source-byte, page-count, pixel-count, maximum-dimension, and encoded-output budgets. Optional region crops require complete in-bounds coordinates whose coordinate space and dimensions match the rendered source. Results carry page, region, MIME type, dimensions, and source-revision provenance. Temporary source files are deleted in all completion paths; the adapter performs no network request.
+
+**Tests added:** Valid and invalid preparation-budget constraints.
+
+**Not yet implemented:** The preparer is not wired to a consent UI/store or provider transport. Callers must not dispatch its output until the exact source revision, selected pages/regions, task, and provider/model are authorized and authorization is revalidated immediately before the network side effect. No provider currently receives these image payloads through this feature.
