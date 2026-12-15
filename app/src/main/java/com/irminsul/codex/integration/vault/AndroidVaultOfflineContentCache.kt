@@ -23,7 +23,10 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** Explicitly saved, encrypted Markdown copies for offline reading. */
-internal class AndroidVaultOfflineContentCache(context: Context) {
+internal class AndroidVaultOfflineContentCache(
+    context: Context,
+    private val beforeChunkWrite: ((Int, File) -> Unit)? = null
+) {
     private val appContext = context.applicationContext
     private val root = File(appContext.noBackupFilesDir, "vault-offline-content").apply { mkdirs() }
     private val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
@@ -71,6 +74,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
                         chunkAssociatedData(treeUri, note.file.documentId, generation, index)
                     )
                     val chunkFile = File(directory, "$generationPrefix$index.chunk")
+                    beforeChunkWrite?.invoke(index, chunkFile)
                     writeDurably(chunkFile, encrypted)
                     newFiles += chunkFile
                     encryptedBytes += encrypted.size
@@ -176,7 +180,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
                     // Backward-compatible reader for the original encrypted whole-note JSON.
                     json.getString("content")
                 } else if (version == CHUNKED_VERSION) {
-                    readChunks(treeUri, file.documentId, json)
+                    readChunks(treeUri, file.documentId, json, key)
                 } else {
                     atomic.delete()
                     return@synchronized null
@@ -233,7 +237,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
         files.sumOf { it.length() } to files.count { it.name.endsWith(".note") }
     }
 
-    private fun readChunks(treeUri: String, documentId: String, manifest: JSONObject): String {
+    private fun readChunks(treeUri: String, documentId: String, manifest: JSONObject, key: SecretKey): String {
         val generation = manifest.getString("generation")
         require(generation.matches(Regex("[0-9a-fA-F-]{36}"))) { "Invalid offline-cache generation." }
         val count = manifest.getInt("chunkCount")
@@ -249,7 +253,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
             }
             val plain = decrypt(
                 chunk.readBytes(),
-                getExistingKey(),
+                key,
                 chunkAssociatedData(treeUri, documentId, generation, index)
             )
             require(plain.isNotEmpty() && output.size().toLong() + plain.size <= expectedBytes) {
