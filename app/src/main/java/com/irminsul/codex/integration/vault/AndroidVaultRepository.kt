@@ -24,6 +24,7 @@ import com.irminsul.codex.domain.vault.VaultNote
 import com.irminsul.codex.domain.vault.VaultRepository
 import com.irminsul.codex.domain.vault.VaultReadLimitException
 import com.irminsul.codex.domain.vault.VaultStreamReadResult
+import com.irminsul.codex.domain.vault.VaultCacheUsage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -98,6 +99,16 @@ class AndroidVaultRepository(
 
     override suspend fun clearCachedIndex(treeUri: String) =
         indexCache.clear(treeUri)
+
+    override suspend fun cacheUsage(treeUri: String): VaultCacheUsage {
+        val metadataBytes = indexCache.usage(treeUri)
+        val (offlineBytes, offlineItems) = offlineContentCache.usage(treeUri)
+        return VaultCacheUsage(metadataBytes, offlineBytes, offlineItems)
+    }
+
+    override suspend fun clearDerivedCaches(treeUri: String) = indexCache.clear(treeUri)
+
+    override suspend fun clearOfflineCopies(treeUri: String) = offlineContentCache.clearTree(treeUri)
 
     override suspend fun cacheOfflineMarkdown(treeUri: String, note: VaultNote) =
         offlineContentCache.write(treeUri, note)
