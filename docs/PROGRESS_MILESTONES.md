@@ -1420,3 +1420,18 @@ The HTML parser's jsoup recovery diagnostics now use the parser's Kotlin propert
 ### Milestone 73 implementation update — cancellation-safe ML Kit resource lifetime
 
 ML Kit's task API does not expose a cancellation handle for an in-flight recognition request. The OCR adapter now awaits that task inside a non-cancellable cleanup boundary, then immediately rechecks the caller's coroutine cancellation before accepting recognition output. This prevents cancellation from recycling a bitmap or closing the recognizer while native recognition may still be reading it. The deliberate trade-off is that cancellation is observed after the active ML Kit task completes rather than aborting that native task. No result is emitted after cancellation. A native-task cancellation API is not available in the selected ML Kit surface. Automated verification remains pending.
+
+
+## Milestone 74 — Exact model-bound visual capability negotiation
+
+**Status:** Domain contract and executor gate implemented on the integration branch. Provider discovery and concrete image transports remain open.
+
+**Delivered scope:**
+- Add an exact provider/model capability declaration with evidence text, verification timestamp, and expiry.
+- Require exact provider and model identity; do not infer vision from provider family, model-name substrings, or generic chat support.
+- Check the selected task profile and enforce declared page count, multi-page support, image byte, pixel, and output-character limits.
+- Resolve capability evidence before consuming the one-shot visual-analysis consent grant. Missing, expired, mismatched, insufficient, or failed resolution blocks dispatch and leaves consent unconsumed.
+- Propagate coroutine cancellation and fail closed on resolver errors.
+- Add tests for exact identity, validity windows, generic-image versus specialist support, request budgets, multi-page limits, missing declarations, and executor side-effect ordering.
+
+**Limitations:** No provider/model declarations are enabled yet; there is no metadata discovery or user-reviewed declaration UI. No concrete image transport adapter or Vault confirmation UI is wired. This is a fail-closed gate, not a claim that any configured model supports visual analysis. Provider-specific multimodal transport and evaluation remain the next implementation work.
