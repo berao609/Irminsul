@@ -64,10 +64,21 @@ class AndroidOcrExtractionAdapter(
                 val buffer = ByteArray(32 * 1024)
                 while (true) {
                     currentCoroutineContext().ensureActive()
-                    val count = input.read(buffer)
+                    if (elapsedMillis(started) >= budget.maxElapsedMillis) {
+                        state = VaultExtractionState.RESOURCE_LIMITED
+                        warnings += "OCR reached the elapsed-time budget while staging its source."
+                        break
+                    }
+                    val remaining = budget.maxInputBytes - bytesCopied
+                    val readLimit = minOf(buffer.size.toLong(), (remaining + 1).coerceAtLeast(1)).toInt()
+                    val count = input.read(buffer, 0, readLimit)
                     if (count < 0) break
                     if (count == 0) continue
-                    if (count.toLong() > budget.maxInputBytes - bytesCopied) {
+                    if (count.toLong() > remaining) {
+                        if (remaining > 0) {
+                            output.write(buffer, 0, remaining.toInt())
+                            bytesCopied += remaining
+                        }
                         state = VaultExtractionState.RESOURCE_LIMITED
                         warnings += "OCR source exceeded the input-byte budget."
                         break
