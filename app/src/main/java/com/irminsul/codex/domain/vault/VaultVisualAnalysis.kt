@@ -35,7 +35,7 @@ data class VaultVisualAnalysisCapabilities(
 
     fun supports(profile: VaultVisualAnalysisProfile): Boolean = when (profile) {
         VaultVisualAnalysisProfile.GENERAL_DOCUMENT ->
-            supportsImages || supportsPdfPages
+            supportsImages
         VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS ->
             supportsImages && supportsMathematicalNotation
         VaultVisualAnalysisProfile.ENGINEERING_DRAWING ->
