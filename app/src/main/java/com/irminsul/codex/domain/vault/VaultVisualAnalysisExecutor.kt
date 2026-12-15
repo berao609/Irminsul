@@ -49,6 +49,8 @@ sealed interface VaultVisualAnalysisExecutionResult {
 class VaultVisualAnalysisExecutor(
     private val consentVerifier: VaultVisualAnalysisConsentVerifier,
     private val transport: VaultVisualAnalysisTransport,
+    private val capabilityResolver: VaultVisualAnalysisCapabilityResolver,
+    private val clock: () -> Long = System::currentTimeMillis,
     private val maxPages: Int,
     private val maxBytesPerPage: Int,
     private val maxTotalBytes: Long
@@ -81,6 +83,27 @@ class VaultVisualAnalysisExecutor(
                 VaultVisualAnalysisExecutionResult.Rejection.RESOURCE_LIMIT
             )
         }
+        val declaration = try {
+            capabilityResolver.resolve(request.providerId, request.modelId)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        if (declaration?.supports(
+                request.providerId,
+                request.modelId,
+                request.profile,
+                pages,
+                request.maxOutputCharacters,
+                clock()
+            ) != true
+        ) {
+            return VaultVisualAnalysisExecutionResult.Rejected(
+                VaultVisualAnalysisExecutionResult.Rejection.CAPABILITY_UNAVAILABLE
+            )
+        }
+
         val capabilities = request.profile
         if (request.maxOutputCharacters <= 0 || request.providerId.isBlank() || request.modelId.isBlank()) {
             return VaultVisualAnalysisExecutionResult.Rejected(
