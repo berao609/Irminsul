@@ -58,6 +58,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
             val generation = UUID.randomUUID().toString()
             val generationPrefix = "$docHash.$generation."
             val newFiles = mutableListOf<File>()
+            var committed = false
             val chunkCount = (plaintext.size + CHUNK_BYTES - 1) / CHUNK_BYTES
             try {
                 var encryptedBytes = 0L
@@ -112,15 +113,16 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
                 }
 
                 writeAtomic(manifestFile, encryptedManifest)
+                committed = true
                 // The manifest is the commit marker. Only now may older generations
                 // and a legacy v1 entry for this document be removed.
                 directory.listFiles().orEmpty()
-                    .filter { it.name.startsWith("$docHash.") && it.name != manifestFile.baseFile.name }
+                    .filter { it.name.startsWith("$docHash.") && !it.name.startsWith(generationPrefix) && it.name != manifestFile.baseFile.name }
                     .forEach { it.delete() }
                 val total = directory.listFiles().orEmpty().filter { it.isFile }.sumOf { it.length() }
                 if (total > budget) evictToBudget(treeUri, budget, excludePrefix = "$docHash.")
             } catch (error: Exception) {
-                newFiles.forEach { it.delete() }
+                if (!committed) newFiles.forEach { it.delete() }
                 throw error
             }
         }
