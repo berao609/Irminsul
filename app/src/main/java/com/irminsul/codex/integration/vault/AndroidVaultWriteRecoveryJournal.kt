@@ -73,30 +73,39 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
                 if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > MAX_JOURNAL_BYTES + IV_BYTES + TAG_BYTES) {
                     throw IllegalStateException("The encrypted vault write-recovery record is invalid.")
                 }
-                val cipher = Cipher.getInstance(TRANSFORMATION)
-                cipher.init(
-                    Cipher.DECRYPT_MODE,
-                    getExistingKey(),
-                    GCMParameterSpec(TAG_BITS, stored.copyOfRange(0, IV_BYTES))
-                )
-                cipher.updateAAD(aad(treeUri, documentId))
-                val json = JSONObject(String(
-                    cipher.doFinal(stored.copyOfRange(IV_BYTES, stored.size)),
-                    StandardCharsets.UTF_8
-                ))
-                check(json.getInt("version") == VERSION)
-                val original = Base64.decode(json.getString("original"), Base64.NO_WRAP)
-                val replacement = Base64.decode(json.getString("replacement"), Base64.NO_WRAP)
-                val record = VaultWriteRecoveryRecord(
-                    json.getString("expectedRevision"),
-                    json.getString("replacementRevision"),
-                    original,
-                    replacement
-                )
-                check(original.size <= MAX_NOTE_BYTES && replacement.size <= MAX_NOTE_BYTES)
-                check(sha256(original) == record.expectedRevision)
-                check(sha256(replacement) == record.replacementRevision)
-                record
+                try {
+                    val cipher = Cipher.getInstance(TRANSFORMATION)
+                    cipher.init(
+                        Cipher.DECRYPT_MODE,
+                        getExistingKey(),
+                        GCMParameterSpec(TAG_BITS, stored.copyOfRange(0, IV_BYTES))
+                    )
+                    cipher.updateAAD(aad(treeUri, documentId))
+                    val json = JSONObject(String(
+                        cipher.doFinal(stored.copyOfRange(IV_BYTES, stored.size)),
+                        StandardCharsets.UTF_8
+                    ))
+                    check(json.getInt("version") == VERSION)
+                    val original = Base64.decode(json.getString("original"), Base64.NO_WRAP)
+                    val replacement = Base64.decode(json.getString("replacement"), Base64.NO_WRAP)
+                    val record = VaultWriteRecoveryRecord(
+                        json.getString("expectedRevision"),
+                        json.getString("replacementRevision"),
+                        original,
+                        replacement
+                    )
+                    check(original.size <= MAX_NOTE_BYTES && replacement.size <= MAX_NOTE_BYTES)
+                    check(sha256(original) == record.expectedRevision)
+                    check(sha256(replacement) == record.replacementRevision)
+                    record
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    throw IllegalStateException(
+                        "The encrypted vault write-recovery record is invalid or cannot be authenticated.",
+                        error
+                    )
+                }
             }
         }
 
