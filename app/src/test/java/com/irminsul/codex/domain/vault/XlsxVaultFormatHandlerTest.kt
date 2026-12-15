@@ -11,7 +11,8 @@ class XlsxVaultFormatHandlerTest {
     private fun workbook(extra: Map<String, String> = emptyMap()): ByteArray {
         val parts = linkedMapOf(
             "xl/workbook.xml" to """<workbook xmlns:r="urn:relationships"><sheets><sheet name="Budget" sheetId="1" r:id="rId1"/></sheets></workbook>""",
-            "xl/_rels/workbook.xml.rels" to """<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>""",
+            "xl/_rels/workbook.xml.rels" to """<Relationships><Relationship Id="rIdStyle" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""",
+            "xl/styles.xml" to """<styleSheet/>""",
             "xl/sharedStrings.xml" to """<sst><si><t>Rent</t></si><si><r><t>Monthly </t></r><r><t>cost</t></r></si></sst>""",
             "xl/worksheets/sheet1.xml" to """<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"><v>1200</v></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Utilities</t></is></c><c r="B2"><f>SUM(B1:B1)</f><v>1200</v></c></row></sheetData></worksheet>"""
         )
@@ -48,7 +49,7 @@ class XlsxVaultFormatHandlerTest {
 
     @Test fun rejectsExternalWorksheetRelationships() = runBlocking {
         val invalid = workbook(mapOf(
-            "xl/_rels/workbook.xml.rels" to """<Relationships><Relationship Id="rId1" Target="https://example.invalid/sheet.xml" TargetMode="External"/></Relationships>"""
+            "xl/_rels/workbook.xml.rels" to """<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="https://example.invalid/sheet.xml" TargetMode="External"/></Relationships>"""
         ))
         val result = XlsxVaultFormatHandler().extract(source, invalid.inputStream(), budget)
         assertEquals(VaultExtractionState.INVALID, result.state)
