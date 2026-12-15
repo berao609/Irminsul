@@ -203,7 +203,7 @@ The first baseline review and applied changes are recorded in [docs/UI_UX_REFERE
 
 **Current limitations:**
 - This is not full Obsidian compatibility, a persistent full-vault index, semantic retrieval, or full Hybrid Graph RAG.
-- Attachment text extraction, conflict-aware multi-device sync, independent backup, and dedicated cloud/NAS adapters are not implemented.
+- In-app attachment extraction and analysis (PDF text/OCR, image OCR, and structured file handlers) are not implemented. Conflict-aware multi-device sync, independent backup, and dedicated cloud/NAS adapters are also not implemented.
 - USB and cloud-backed provider behavior still requires physical-device testing.
 
 **Agreed product direction:**
@@ -250,7 +250,7 @@ The first baseline review and applied changes are recorded in [docs/UI_UX_REFERE
 
 **In progress:** PR #73 adds bounded lexical retrieval across vault paths, filenames, titles, aliases, tags, headings, and Markdown content. Its exact-head automated checks passed; it is not yet merged.
 
-**Not implemented:** A persistent full-vault index, semantic retrieval, full Hybrid Graph RAG, attachment text extraction, conflict-aware multi-device sync, independent backup, and dedicated cloud/NAS adapters. Physical USB and cloud-provider behavior still requires device/provider testing.
+**Not implemented:** A persistent full-vault index, semantic retrieval, full Hybrid Graph RAG, in-app PDF/image OCR and attachment extraction, format-aware JSON/CSV/Excel/HTML/CSS analysis, conflict-aware multi-device sync, independent backup, and dedicated cloud/NAS adapters. Physical USB and cloud-provider behavior still requires device/provider testing.
 
 ## 6. Backend and deployment
 
@@ -593,3 +593,6 @@ Roadmap entries are goals, not implementation claims. Work is grouped into subst
 - Rust Native Core feasibility, interoperability toolchain, and first justified production component; no production adoption is assumed until the benchmark and compatibility gates in Section 5.1 pass.
 
 Resolve each decision when its implementation is required. Avoid premature technology commitments.
+
+
+**File access and analysis direction:** Retire the fixed 2 MiB per-note read ceiling. Large Markdown/text files must use memory-bounded streaming or chunked access; file accessibility must be independent from full extraction and indexing budgets. Add a versioned, provider-neutral extraction pipeline that preserves original files and emits provenance-bearing derived blocks. Planned handlers include PDF text-layer extraction plus bounded on-device OCR for scanned PDFs and images; JSON; CSV/TSV; .xlsx workbooks; static HTML; and CSS. The handler registry should later accept XML, YAML, TOML, source code, logs, and other formats as demand warrants. Extraction is local-first, cancellable, resource-bounded, never executes file content, and does not authorize cloud upload or AI sharing. See the file extraction and analysis architecture in docs/ENGINEERING_ARCHITECTURE.md.
