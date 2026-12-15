@@ -198,6 +198,10 @@ internal class XlsxVaultFormatHandler : VaultFormatHandler {
         parseXml(bytes, started, budget, job, object : DefaultHandler() {
             override fun startElement(uri: String?, localName: String?, qName: String, attrs: Attributes) {
                 if (qName.substringAfter(':') != "Relationship") return
+                val type = attrs.getValue("Type") ?: return
+                // A workbook also links styles, themes, calculation chains, and metadata.
+                // Only worksheet relationships are resolved by this read-only extractor.
+                if (!type.endsWith("/worksheet", ignoreCase = true)) return
                 val id = attrs.getValue("Id") ?: return
                 val target = attrs.getValue("Target") ?: return
                 if (attrs.getValue("TargetMode")?.equals("External", true) == true) return
