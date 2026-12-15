@@ -73,7 +73,7 @@ Agents can read authorized sources and perform bounded work within configured sc
 
 ### 3.6 Offline continuity
 
-The selected external vault is canonical. Derived metadata and semantic indexes are encrypted and rebuildable; full content copies remain explicit, per-item, read-only opt-ins. Cache cleanup must never delete or rewrite canonical source files. The Android Vault screen exposes per-vault derived-metadata/offline-copy usage and separate clear actions. Configurable budgets, retention/eviction controls, and semantic-index cache controls remain planned work.
+The selected external vault is canonical. Derived metadata and semantic indexes are encrypted and rebuildable; full content copies remain explicit, per-item, read-only opt-ins. Cache cleanup must never delete or rewrite canonical source files. The Android Vault screen exposes per-vault derived-metadata/offline-copy usage and separate clear actions. The offline-copy budget is configurable per vault (1–512 MiB, 20 MiB default) with least-recently-used eviction scoped to that vault. Derived-metadata budgets, semantic-index cache controls, and complete retention reporting remain planned work.
 
 The Android app should support cached memory search, viewing cached projects, creating notes/tasks offline, and queuing permitted changes where practical. Resolve synchronization conflicts explicitly; never silently overwrite newer user edits.
 
