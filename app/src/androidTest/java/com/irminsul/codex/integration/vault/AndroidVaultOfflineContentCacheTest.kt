@@ -99,6 +99,29 @@ class AndroidVaultOfflineContentCacheTest {
     }
 
     @Test
+    fun configurableBudgetEvictsLeastRecentlyUsedCopyWithinOnlyThatVault() = runBlocking {
+        cache.setBudgetBytes(treeUri, 2L * 1024 * 1024)
+        val firstFile = file.copy(documentId = "first", displayName = "First.md")
+        val secondFile = file.copy(documentId = "second", displayName = "Second.md")
+        val firstContent = "a".repeat(700 * 1024)
+        val secondContent = "b".repeat(700 * 1024)
+        fun makeNote(target: VaultFile, value: String): VaultNote {
+            val bytes = value.toByteArray(StandardCharsets.UTF_8)
+            return VaultNote(target, value, VaultContentRevision.from(bytes))
+        }
+
+        cache.write(treeUri, makeNote(firstFile, firstContent))
+        cache.write(treeUri, makeNote(secondFile, secondContent))
+        assertEquals(firstContent, cache.read(treeUri, firstFile)?.content)
+
+        cache.setBudgetBytes(treeUri, 1L * 1024 * 1024)
+
+        assertEquals(firstContent, cache.read(treeUri, firstFile)?.content)
+        assertNull(cache.read(treeUri, secondFile))
+        assertEquals(1, cache.usage(treeUri).second)
+    }
+
+    @Test
     fun removingOfflineCopyDoesNotChangeSourceNote() = runBlocking {
         cache.write(treeUri, note())
         cache.remove(treeUri, file)
