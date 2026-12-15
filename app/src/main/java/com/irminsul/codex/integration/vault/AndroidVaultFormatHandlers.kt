@@ -46,6 +46,6 @@ object AndroidVaultFormatHandlers {
             source: VaultExtractionSource,
             input: InputStream,
             budget: VaultExtractionBudget
-        ): VaultExtractionResult = adapter.extract(source, input, budget)
+        ): VaultExtractionResult = adapter.extract(source, input, budget, id)
     }
 }
