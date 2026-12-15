@@ -278,6 +278,12 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                     Text("Encrypted, disposable data for this vault only. The selected folder and its original files are never changed by these controls.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Derived metadata: ${formatCacheBytes(state.cacheUsage.derivedMetadataBytes)}")
+                    Text(
+                        "Last successful metadata snapshot: " + (state.cacheUsage.derivedMetadataCachedAtMillis
+                            ?.let(::formatCacheTimestamp) ?: "Not cached"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Text("Derived metadata budget: ${formatCacheBytes(state.cacheUsage.derivedMetadataBudgetBytes)}",
                         style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
@@ -573,3 +579,8 @@ private fun formatCacheBytes(bytes: Long): String {
     if (kib < 1024) return String.format(java.util.Locale.ROOT, "%.1f KiB", kib)
     return String.format(java.util.Locale.ROOT, "%.1f MiB", kib / 1024.0)
 }
+
+
+private fun formatCacheTimestamp(timestampMillis: Long): String =
+    java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+        .format(java.util.Date(timestampMillis))
