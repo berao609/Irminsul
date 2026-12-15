@@ -3,7 +3,12 @@ package com.irminsul.codex.integration.retrieval
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -79,6 +84,38 @@ class AndroidEmbeddingSettingsStoreTest {
         assertEquals(++before, purgeCount)
         assertTrue(store.configuration()?.apiKey == "replacement-test-secret")
         store.clearApiKey()
+    }
+
+
+    @Test
+    fun consentRevocationWaitsForInFlightSemanticIndexAccessThenPurges() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val accessLock = Mutex()
+        var purgeCount = 0
+        val store = AndroidEmbeddingSettingsStore(
+            context,
+            clearDerivedIndex = { purgeCount++ },
+            accessLock = accessLock
+        )
+        val requestStarted = CompletableDeferred<Unit>()
+        val finishRequest = CompletableDeferred<Unit>()
+        val inFlightRequest = async {
+            accessLock.withLock {
+                requestStarted.complete(Unit)
+                finishRequest.await()
+            }
+        }
+        requestStarted.await()
+
+        val revocation = async { store.revokeConsent() }
+        yield()
+        assertFalse("Revocation must wait until semantic index access is quiescent.", revocation.isCompleted)
+        assertEquals(0, purgeCount)
+
+        finishRequest.complete(Unit)
+        inFlightRequest.await()
+        revocation.await()
+        assertEquals(1, purgeCount)
     }
 
     @Test
