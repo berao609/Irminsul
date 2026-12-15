@@ -21,6 +21,15 @@ interface VaultRepository {
 
     suspend fun clearCachedIndex(treeUri: String) = Unit
 
+    /** Reports encrypted, disposable cache usage for this vault; excludes canonical source files. */
+    suspend fun cacheUsage(treeUri: String): VaultCacheUsage = VaultCacheUsage()
+
+    /** Removes derived metadata only. Offline copies and canonical vault files are untouched. */
+    suspend fun clearDerivedCaches(treeUri: String) = clearCachedIndex(treeUri)
+
+    /** Removes only user-saved encrypted offline copies for this vault. */
+    suspend fun clearOfflineCopies(treeUri: String) = Unit
+
     /** Stores a user-selected, encrypted copy for offline reading; never an edit source. */
     suspend fun cacheOfflineMarkdown(treeUri: String, note: VaultNote) = Unit
 
@@ -97,6 +106,12 @@ data class VaultFile(
 )
 
 data class VaultStreamReadResult(val byteCount: Long, val revision: String)
+
+data class VaultCacheUsage(
+    val derivedMetadataBytes: Long = 0,
+    val offlineContentBytes: Long = 0,
+    val offlineContentItems: Int = 0
+)
 
 data class VaultNote(
     val file: VaultFile,
