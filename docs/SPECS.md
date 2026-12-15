@@ -596,3 +596,16 @@ Resolve each decision when its implementation is required. Avoid premature techn
 
 
 **File access and analysis direction:** Retire the fixed 2 MiB per-note read ceiling. Large Markdown/text files must use memory-bounded streaming or chunked access. The integration implementation now provides sequential streamed reads with caller-supplied byte budgets; the legacy in-memory editor remains capped at 32 MiB until a streaming reader UI is integrated; file accessibility must be independent from full extraction and indexing budgets. Add a versioned, provider-neutral extraction pipeline that preserves original files and emits provenance-bearing derived blocks. Planned handlers include PDF text-layer extraction plus bounded on-device OCR for scanned PDFs and images; JSON; CSV/TSV; .xlsx workbooks; static HTML; and CSS. The handler registry should later accept XML, YAML, TOML, source code, logs, and other formats as demand warrants. Extraction is local-first, cancellable, resource-bounded, never executes file content, and does not authorize cloud upload or AI sharing. See the file extraction and analysis architecture in docs/ENGINEERING_ARCHITECTURE.md.
+
+
+## Vault source-of-truth and cache policy
+
+**Agreed:** The selected vault is the only canonical source for its files and edits. Irminsul must remain correct and usable for live source access when all local caches are empty, disabled, or unavailable.
+
+- Do not maintain a mandatory full-vault mirror.
+- Keep encrypted, disposable metadata/graph caches and encrypted, rebuildable semantic indexes where they improve startup or retrieval. Both must retain source identity and revision provenance.
+- Full offline content copies are optional and explicitly selected by the user. They are encrypted, read-only, revision-labelled, and never required for normal browsing or retrieval.
+- Process large sources with bounded streaming/chunking. Temporary plaintext buffers are discarded after use. Source-read, extraction, indexing, and offline-retention budgets are independent.
+- Provide controls for cache categories, storage use, configurable budgets, retention/eviction, clearing, and rebuilding. Clearing caches never changes canonical vault data.
+- Cache corruption, expiration, revocation, or revision mismatch must fail closed to a cache miss or stale state, never to silent source substitution.
+- Kotlin owns Android SAF, lifecycle, Keystore, and local cache policy. Rust may be benchmarked for provider-neutral extraction and CPU-intensive processing, but does not replace Android storage ownership by default.
