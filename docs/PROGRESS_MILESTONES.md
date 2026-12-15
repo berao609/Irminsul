@@ -1189,7 +1189,7 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 
 **Tests added:** Android instrumentation coverage verifies that lowering a vault's budget retains the recently accessed copy, evicts the older copy, and reports the remaining item count. Exact-head CI and physical-device acceptance are still required.
 
-**Still open:** Configurable derived-metadata budgets, last-refresh reporting, chunked offline cache entries, and physical-device/provider acceptance. Semantic-index usage and confirmed clearing are delivered in Milestone 53.
+**Still open:** Chunked offline cache entries and physical-device/provider acceptance. Derived-metadata budgets and snapshot freshness are delivered in Milestone 54. Semantic-index usage and confirmed clearing are delivered in Milestone 53.
 
 
 ## Milestone 53 — Semantic-index visibility and maintenance
@@ -1199,3 +1199,12 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 **Tests added:** Android instrumentation coverage verifies usage reporting for active and staged generations and confirms that clearing removes the encrypted index artifacts.
 
 **Still open:** Per-source usage breakdown, configurable semantic-index storage budgets, derived-metadata budgets, last-refresh reporting, chunked offline cache entries, and physical-device/provider acceptance. Exact-head CI remains required.
+
+
+## Milestone 54 — Derived metadata budget and freshness controls
+
+**Implemented on the integration branch:** Derived vault metadata now has its own per-vault configurable 1–64 MiB budget (16 MiB default), independent from saved offline copies. Oversized snapshots are skipped without restricting canonical source reads. Reducing a budget below the stored snapshot size clears that disposable snapshot. The Vault screen reports the last successfully written snapshot time and refreshes cache metrics after graph indexing.
+
+**Tests added:** Android instrumentation coverage verifies per-vault budget isolation, oversized-snapshot rejection, exact cache round trips, and snapshot timestamp reporting.
+
+**Still open:** Chunked offline cache entries, cache retention policies beyond the current offline-copy LRU, and physical-device/provider acceptance. Exact-head CI is required.
