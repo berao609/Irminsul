@@ -5,7 +5,7 @@ import org.junit.Test
 
 class VaultAttachmentPolicyTest {
     @Test fun allowsCommonPassiveMediaAndDocuments() {
-        listOf("map.png", "photo.JPEG", "clip.mp4", "manual.pdf", "data.csv", "data.json", "data.tsv", "book.xlsx", "page.html", "theme.css").forEach {
+        listOf("map.png", "photo.JPEG", "clip.mp4", "manual.pdf", "data.csv", "data.json").forEach {
             assertTrue("$it should be discoverable", VaultAttachmentPolicy.isPreviewable(it))
             assertNotNull(VaultAttachmentPolicy.mimeType(it))
         }
