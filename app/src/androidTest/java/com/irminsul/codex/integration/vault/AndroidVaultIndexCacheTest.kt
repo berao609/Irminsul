@@ -17,6 +17,34 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AndroidVaultIndexCacheTest {
     @Test
+    fun derivedCacheBudgetsAreIndependentPerVaultAndRejectOversizedSnapshots() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val cache = AndroidVaultIndexCache(context)
+        val firstVault = "content://test.provider/tree/metadata-budget-a"
+        val secondVault = "content://test.provider/tree/metadata-budget-b"
+        cache.setBudgetBytes(firstVault, 1L * 1024 * 1024)
+
+        assertEquals(1L * 1024 * 1024, cache.budgetBytes(firstVault))
+        assertEquals(16L * 1024 * 1024, cache.budgetBytes(secondVault))
+
+        val oversizedFiles = List(8_000) { index ->
+            VaultFile("doc-$index", "N".repeat(256) + index + ".md", "folder/" + "P".repeat(80) + index,
+                100, index.toLong(), false)
+        }
+        val oversized = VaultCachedIndex(
+            firstVault,
+            VaultListing(oversizedFiles, emptyList(), emptyList()),
+            VaultGraphIndex(oversizedFiles, emptyList(), oversizedFiles.size, 0, 0),
+            System.currentTimeMillis(),
+            emptyMap()
+        )
+        cache.write(oversized)
+
+        assertEquals(0L, cache.usage(firstVault))
+        assertEquals(null, cache.read(firstVault))
+    }
+
+    @Test
     fun offlineContentUsageTracksSavedCopiesAndClearRemovesOnlyCacheFiles() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val cache = AndroidVaultOfflineContentCache(context)
