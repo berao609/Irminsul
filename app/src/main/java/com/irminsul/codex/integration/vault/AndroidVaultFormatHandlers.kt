@@ -38,8 +38,8 @@ object AndroidVaultFormatHandlers {
                 displayName.endsWith(".pdf", true) || mimeType == "application/pdf"
             } else {
                 val extension = displayName.substringAfterLast('.', "").lowercase()
-                extension in setOf("png", "jpg", "jpeg", "webp", "bmp") ||
-                    mimeType in setOf("image/png", "image/jpeg", "image/webp", "image/bmp")
+                extension in setOf("png", "jpg", "jpeg", "webp", "bmp", "gif") ||
+                    mimeType in setOf("image/png", "image/jpeg", "image/webp", "image/bmp", "image/gif")
             }
 
         override suspend fun extract(
