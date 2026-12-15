@@ -7,6 +7,9 @@ import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+import org.jsoup.parser.Parser
 
 /**
  * Conservative, bounded markup extraction. HTML is treated only as text: scripts, styles,
@@ -14,7 +17,7 @@ import java.nio.charset.StandardCharsets
  */
 internal class HtmlVaultFormatHandler : VaultFormatHandler {
     override val id = "builtin.html"
-    override val version = "1"
+    override val version = "2"
     override val format = VaultExtractionFormat.HTML
 
     override fun supports(displayName: String, mimeType: String?): Boolean =
@@ -26,89 +29,145 @@ internal class HtmlVaultFormatHandler : VaultFormatHandler {
         input: InputStream,
         budget: VaultExtractionBudget
     ): VaultExtractionResult {
-        val bounded = MarkupBudgetInputStream(input, budget.maxInputBytes)
-        val reader = BufferedReader(InputStreamReader(bounded, StandardCharsets.UTF_8), 8192)
+        val started = System.nanoTime()
+        val job = currentCoroutineContext()[kotlinx.coroutines.Job]
+        val bounded = MarkupBudgetInputStream(
+            input,
+            minOf(budget.maxInputBytes, MAX_HTML_INPUT_BYTES)
+        ) {
+            job?.ensureActive()
+            if (elapsedMillis(started) > budget.maxElapsedMillis) {
+                throw MarkupInputLimitException("HTML parsing reached its time budget.")
+            }
+        }
         val blocks = mutableListOf<VaultExtractedBlock>()
         var output = 0L
-        var line = 0L
-        var inComment = false
-        var suppressedTag: String? = null
         var state = VaultExtractionState.COMPLETE
-        val started = System.nanoTime()
+        var parseWarning: String? = null
+
+        fun checkBudget() {
+            job?.ensureActive()
+            if (elapsedMillis(started) > budget.maxElapsedMillis) {
+                state = VaultExtractionState.RESOURCE_LIMITED
+            }
+        }
+
+        fun emit(type: String, text: String, element: Element?, role: String? = null) {
+            if (state != VaultExtractionState.COMPLETE) return
+            val value = text.trim()
+            if (value.isEmpty()) return
+            checkBudget()
+            if (state != VaultExtractionState.COMPLETE ||
+                blocks.size.toLong() >= budget.maxRecords ||
+                value.length.toLong() > budget.maxOutputCharacters - output
+            ) {
+                state = VaultExtractionState.RESOURCE_LIMITED
+                return
+            }
+            output += value.length
+            blocks += VaultExtractedBlock(
+                type = type,
+                text = value,
+                location = VaultSourceLocation(selector = element?.let(::selectorPath) ?: type),
+                semanticRole = role,
+                recognitionMethod = "jsoup-dom"
+            )
+        }
+
         try {
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                if ((System.nanoTime() - started) / 1_000_000L > budget.maxElapsedMillis) {
-                    state = VaultExtractionState.RESOURCE_LIMITED
-                    break
-                }
-                val raw = reader.readLine() ?: break
-                line++
-                val visible = StringBuilder()
-                var index = 0
-                while (index < raw.length) {
-                    if (inComment) {
-                        val end = raw.indexOf("-->", index)
-                        if (end < 0) { index = raw.length; continue }
-                        inComment = false
-                        index = end + 3
-                        continue
+            val parser = Parser.htmlParser().setTrackErrors(100)
+            val document = Jsoup.parse(bounded, "UTF-8", "", parser)
+
+            // This is a static parser only. Active and embedded content is removed from
+            // the in-memory DOM; no scripts, CSS, frames, forms, media, or remote URLs run.
+            document.select(
+                "script, style, noscript, template, iframe, object, embed, svg, canvas, " +
+                    "form, input, button, select, textarea, link"
+            ).remove()
+
+            val title = document.title()
+            emit("html-title", title, document.head().selectFirst("title"), "document-title")
+
+            document.select("meta[name][content], meta[property][content]").forEach { meta ->
+                checkBudget()
+                if (state != VaultExtractionState.COMPLETE) return@forEach
+                val key = meta.attr("name").ifBlank { meta.attr("property") }
+                emit("html-meta", "$key: ${meta.attr("content")}", meta, "document-metadata")
+            }
+
+            val body = document.body()
+            emit("html-visible-text", body.text(), body, "visible-document-text")
+
+            body.select("h1, h2, h3, h4, h5, h6").forEach { heading ->
+                checkBudget()
+                if (state != VaultExtractionState.COMPLETE) return@forEach
+                emit("html-heading", heading.text(), heading, "heading")
+            }
+            body.select("a[href]").forEach { link ->
+                checkBudget()
+                if (state != VaultExtractionState.COMPLETE) return@forEach
+                val label = link.text().ifBlank { "[unlabelled link]" }
+                // Preserve the raw href as inert source data. Never resolve or fetch it.
+                emit("html-link", "$label — ${link.attr("href")}", link, "link-reference")
+            }
+            body.select("table").forEach { table ->
+                table.select("tr").forEach { row ->
+                    checkBudget()
+                    if (state != VaultExtractionState.COMPLETE) return@forEach
+                    val cells = row.children()
+                        .filter { it.tagName() == "th" || it.tagName() == "td" }
+                        .map { it.text() }
+                    if (cells.isNotEmpty()) {
+                        emit("html-table-row", cells.joinToString(" | "), row, "table-row")
                     }
-                    if (suppressedTag != null) {
-                        val close = raw.indexOf("</${suppressedTag}", index, ignoreCase = true)
-                        if (close < 0) { index = raw.length; continue }
-                        val end = raw.indexOf('>', close)
-                        if (end < 0) { index = raw.length; continue }
-                        suppressedTag = null
-                        index = end + 1
-                        continue
-                    }
-                    if (raw.startsWith("<!--", index)) {
-                        inComment = true
-                        index += 4
-                        continue
-                    }
-                    if (raw[index] == '<') {
-                        val end = raw.indexOf('>', index + 1)
-                        if (end < 0) { index = raw.length; continue }
-                        val tag = raw.substring(index + 1, end).trim().lowercase()
-                        val name = tag.removePrefix("/").takeWhile { it.isLetterOrDigit() }
-                        if (!tag.startsWith("/") && name in setOf("script", "style", "noscript")) {
-                            suppressedTag = name
-                        }
-                        if (name in setOf("p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6")) {
-                            visible.append(' ')
-                        }
-                        index = end + 1
-                        continue
-                    }
-                    visible.append(raw[index])
-                    index++
-                }
-                val text = decodeBasicHtmlEntities(visible.toString()).replace(Regex("\\s+"), " ").trim()
-                if (text.isNotEmpty()) {
-                    if (blocks.size.toLong() >= budget.maxRecords ||
-                        text.length.toLong() > budget.maxOutputCharacters - output
-                    ) {
-                        state = VaultExtractionState.RESOURCE_LIMITED
-                        break
-                    }
-                    output += text.length
-                    blocks += VaultExtractedBlock(
-                        type = "html-text",
-                        text = text,
-                        location = VaultSourceLocation(lineStart = line, lineEnd = line)
-                    )
                 }
             }
-        } catch (_: MarkupInputLimitException) {
-            state = VaultExtractionState.RESOURCE_LIMITED
+            body.select("img[alt]").forEach { image ->
+                checkBudget()
+                if (state != VaultExtractionState.COMPLETE) return@forEach
+                emit("html-image-alt", image.attr("alt"), image, "image-alternative-text")
+            }
+
+            if (parser.errors().isNotEmpty()) {
+                parseWarning = "HTML parser recovered from ${parser.errors().size} malformed markup condition(s)."
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            val cause = generateSequence(error as Throwable?) { it.cause }.toList()
+            if (cause.any { it is kotlinx.coroutines.CancellationException }) {
+                throw cause.first { it is kotlinx.coroutines.CancellationException } as kotlinx.coroutines.CancellationException
+            }
+            state = if (cause.any { it is MarkupInputLimitException })
+                VaultExtractionState.RESOURCE_LIMITED else VaultExtractionState.INVALID
+            parseWarning = cause.firstOrNull { it is MarkupInputLimitException }?.message
+                ?: error.message ?: "HTML could not be parsed safely."
         }
+
         return VaultExtractionResult(
             source, format, id, version, state, blocks, bounded.bytesRead,
-            warnings = if (state == VaultExtractionState.RESOURCE_LIMITED)
-                listOf("HTML extraction stopped at an input, output, record, or time budget.") else emptyList()
+            warnings = listOfNotNull(parseWarning) + if (state == VaultExtractionState.RESOURCE_LIMITED)
+                listOf("HTML extraction stopped at an input, output, record, or time budget.")
+            else emptyList()
         )
+    }
+
+    private fun selectorPath(element: Element): String {
+        val parts = mutableListOf<String>()
+        var current: Element? = element
+        while (current != null && current.tagName() != "#root") {
+            parts.add(0, "${current.tagName()}:nth-child(${current.elementSiblingIndex() + 1})")
+            current = current.parent()
+        }
+        return parts.joinToString(" > ").take(MAX_SELECTOR_LENGTH)
+    }
+
+    private fun elapsedMillis(started: Long): Long =
+        (System.nanoTime() - started) / 1_000_000L
+
+    private companion object {
+        const val MAX_HTML_INPUT_BYTES = 4L * 1024 * 1024
+        const val MAX_SELECTOR_LENGTH = 512
     }
 }
 
@@ -185,12 +244,16 @@ internal class CssVaultFormatHandler : VaultFormatHandler {
     }
 }
 
-private class MarkupBudgetInputStream(input: InputStream, private val maximum: Long) :
-    FilterInputStream(input) {
+private class MarkupBudgetInputStream(
+    input: InputStream,
+    private val maximum: Long,
+    private val onRead: (() -> Unit)? = null
+) : FilterInputStream(input) {
     var bytesRead: Long = 0
         private set
 
     override fun read(): Int {
+        onRead?.invoke()
         val value = super.read()
         if (value >= 0) {
             if (bytesRead >= maximum) throw MarkupInputLimitException()
@@ -200,6 +263,7 @@ private class MarkupBudgetInputStream(input: InputStream, private val maximum: L
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        onRead?.invoke()
         if (length == 0) return 0
         val remaining = maximum - bytesRead
         val allowed = minOf(length.toLong(), remaining.coerceAtLeast(0)).toInt()
@@ -213,7 +277,7 @@ private class MarkupBudgetInputStream(input: InputStream, private val maximum: L
     }
 }
 
-private class MarkupInputLimitException : IllegalStateException()
+private class MarkupInputLimitException(message: String = "Markup input budget reached.") : IllegalStateException(message)
 
 private fun decodeBasicHtmlEntities(value: String): String =
     value.replace("&nbsp;", " ", true)
