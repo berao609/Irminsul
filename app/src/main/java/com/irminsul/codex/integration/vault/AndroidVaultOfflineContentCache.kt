@@ -139,6 +139,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
             }
             if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > MAX_BUDGET_BYTES.toInt() + IV_BYTES + TAG_BYTES) {
                 atomic.delete()
+                deleteChunks(treeUri, file.documentId)
                 return@synchronized null
             }
 
@@ -155,6 +156,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
                     throw cancelled
                 } catch (_: Exception) {
                     runCatching { atomic.delete() }
+                    deleteChunks(treeUri, file.documentId)
                     return@synchronized null
                 }
             }
@@ -283,7 +285,7 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
             directory.listFiles().orEmpty()
                 .filter { it.name.startsWith("$docHash.") }
                 .forEach { it.delete() }
-            check(!manifest.exists() && usedBytes() <= targetBytes || !manifest.exists()) {
+            check(!manifest.exists() && !File(manifest.path + ".bak").exists()) {
                 "An older offline copy could not be evicted safely."
             }
         }
