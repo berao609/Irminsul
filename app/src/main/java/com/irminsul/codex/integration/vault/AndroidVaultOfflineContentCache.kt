@@ -182,6 +182,9 @@ internal class AndroidVaultOfflineContentCache(context: Context) {
         for ((base, bytes, _) in entries) {
             if (used <= targetBytes) break
             AtomicFile(base).delete()
+            check(!base.exists() && !File(base.path + ".bak").exists()) {
+                "An older offline copy could not be evicted safely."
+            }
             used -= bytes
         }
     }
