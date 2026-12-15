@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets
 object BuiltinVaultFormatHandlers {
     fun registry(): VaultFormatHandlerRegistry = VaultFormatHandlerRegistry(
         listOf(
+            XlsxVaultFormatHandler(),
             HtmlVaultFormatHandler(),
             CssVaultFormatHandler(),
             JsonVaultFormatHandler(),
