@@ -48,7 +48,7 @@ class HybridGraphRetrievalService(
                 indexing.reconcile(query.allowedSources, config.indexModelId)
                 val vectors = embedder.embed(listOf(query.text), config.indexModelId)
                 require(vectors.size == 1 && vectors.single().modelId == config.indexModelId)
-                index.searchRecords(
+                val candidates = index.searchRecords(
                     VectorSearchRequest(
                         queryEmbedding = vectors.single(),
                         modelId = config.indexModelId,
@@ -63,9 +63,17 @@ class HybridGraphRetrievalService(
                     } else {
                         query.timeRange.contains(evidence.effectiveAt ?: evidence.capturedAt)
                     }
-                    if (!inTimeRange) return@filter false
-                    if (!query.includeUnverified && evidence.state !in TRUSTED_STATES) return@filter false
-                    indexing.currentRevision(evidence.source, evidence.sourceRecordId) == record.sourceRevision
+                    inTimeRange && (query.includeUnverified || evidence.state in TRUSTED_STATES)
+                }
+                val currentRevisions = candidates.groupBy { it.evidence.source }.flatMap { (source, records) ->
+                    indexing.currentRevisions(
+                        source,
+                        records.map { it.evidence.sourceRecordId }.toSet()
+                    ).map { (recordId, revision) -> (source to recordId) to revision }.entries
+                }.associate { it.toPair() }
+                candidates.filter { record ->
+                    currentRevisions[record.evidence.source to record.evidence.sourceRecordId] ==
+                        record.sourceRevision
                 }.map { it.evidence }
             }
         } catch (cancelled: CancellationException) {

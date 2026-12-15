@@ -25,6 +25,13 @@ interface CanonicalSemanticIndexSource {
     val source: RetrievalSource
     suspend fun snapshot(): List<SemanticIndexDocument>
     suspend fun currentRevision(sourceRecordId: String): String?
+
+    /** Validates several hits with one source-level scan when the adapter supports it. */
+    suspend fun currentRevisions(sourceRecordIds: Set<String>): Map<String, String> =
+        currentRecordRevisions(sourceRecordIds)
+
+    private suspend fun currentRecordRevisions(sourceRecordIds: Set<String>): Map<String, String> =
+        sourceRecordIds.mapNotNull { id -> currentRevision(id)?.let { id to it } }.toMap()
 }
 
 class MemorySemanticIndexSource(
@@ -339,20 +346,40 @@ class VaultSemanticIndexSource(
         return result
     }
 
-    override suspend fun currentRevision(sourceRecordId: String): String? {
-        val scope = sourceRecordId.substringBefore(':')
-        val documentId = sourceRecordId.substringAfter(':', "")
-        if (scope.length != 64 || documentId.isBlank()) return null
-        val vault = repository.currentVault()?.takeIf { it.isAvailable } ?: return null
-        if (digest(vault.treeUri) != scope) return null
-        val file = repository.listMarkdownFiles().firstOrNull { it.documentId == documentId } ?: return null
-        return try {
-            repository.readMarkdown(file, MAX_VAULT_NOTE_BYTES.toLong()).revision
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            null
+    override suspend fun currentRevision(sourceRecordId: String): String? =
+        currentRevisions(setOf(sourceRecordId))[sourceRecordId]
+
+    override suspend fun currentRevisions(sourceRecordIds: Set<String>): Map<String, String> {
+        if (sourceRecordIds.isEmpty()) return emptyMap()
+        val scope = sourceRecordIds.first().substringBefore(':')
+        if (scope.length != 64 || sourceRecordIds.any { it.substringBefore(':') != scope }) {
+            return emptyMap()
         }
+        val documentIds = sourceRecordIds.mapNotNull { id ->
+            id.substringAfter(':', "").takeIf(String::isNotBlank)
+        }.toSet()
+        if (documentIds.size != sourceRecordIds.size) return emptyMap()
+        val vault = repository.currentVault()?.takeIf { it.isAvailable } ?: return emptyMap()
+        if (digest(vault.treeUri) != scope) return emptyMap()
+
+        // One provider traversal per retrieval request, rather than one traversal
+        // for every semantic hit from the same selected vault.
+        val filesById = repository.listMarkdownFiles()
+            .asSequence()
+            .filter { it.documentId in documentIds }
+            .associateBy { it.documentId }
+        val revisions = mutableMapOf<String, String>()
+        filesById.forEach { (documentId, file) ->
+            try {
+                revisions["$scope:$documentId"] =
+                    repository.readMarkdown(file, MAX_VAULT_NOTE_BYTES.toLong()).revision
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // A missing/unreadable note is never accepted as a fresh semantic hit.
+            }
+        }
+        return revisions
     }
 }
 
