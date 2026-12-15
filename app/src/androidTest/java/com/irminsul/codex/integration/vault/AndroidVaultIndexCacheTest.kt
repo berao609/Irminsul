@@ -39,9 +39,15 @@ class AndroidVaultIndexCacheTest {
             emptyMap()
         )
         cache.write(oversized)
-
-        assertEquals(0L, cache.usage(firstVault))
+        assertTrue(cache.usage(firstVault) == 0L)
         assertEquals(null, cache.read(firstVault))
+
+        val storedWithinDefaultBudget = oversized.copy(vaultTreeUri = secondVault)
+        cache.write(storedWithinDefaultBudget)
+        assertTrue(cache.usage(secondVault) > 1L * 1024 * 1024)
+        cache.setBudgetBytes(secondVault, 1L * 1024 * 1024)
+        assertEquals(0L, cache.usage(secondVault))
+        assertEquals(null, cache.read(secondVault))
     }
 
     @Test
