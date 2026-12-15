@@ -1577,7 +1577,7 @@ Initial handler families should include:
 #### 12.6 Delivery and acceptance
 
 Implement this as staged capabilities rather than a single unbounded “read every file” feature:
-1. Replace fixed-size Markdown reads with streaming/chunked access and large-file regression tests.
+1. Replace fixed-size Markdown reads with streaming/chunked access and large-file regression tests. The Vault reader now streams provider-reported notes above the 32 MiB whole-note budget into lazy, read-only line pages, with incremental UTF-8 decoding and final revision verification; Markdown parser continuity and large-note editing remain follow-up work.
 2. Establish the versioned extraction contract and registry, with deterministic text/Markdown extraction.
 3. Add PDF text-layer extraction and bounded on-device OCR for PDF pages and images.
 4. Add JSON and CSV/TSV analysis.
