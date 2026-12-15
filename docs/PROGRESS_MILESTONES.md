@@ -1353,6 +1353,7 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 - Add a local-only Analyze action for formats supported by the registered handlers.
 - Show extraction state, byte count, source revision verification, warnings, and page/sheet/cell/row/line/selector provenance.
 - Keep output transient in ViewModel state. Do not write it to the vault, cache it, add it to retrieval, or send it to an AI provider.
+- Use request-generation fencing so a cancelled older extraction cannot clear or overwrite a newer operation's state.
 - Preserve the original attachment and its provider URI. Cancellation and provider failures do not modify source data.
 
 **Verification and limits:**
