@@ -41,7 +41,11 @@ class AndroidOcrExtractionAdapter(
     context: Context,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
-    private val temporaryDirectory = File(context.cacheDir, "vault-ocr").apply { mkdirs() }
+    private val temporaryDirectory = File(context.cacheDir, "vault-ocr").apply {
+        mkdirs()
+        val staleBefore = System.currentTimeMillis() - TEMP_FILE_RETENTION_MILLIS
+        listFiles()?.filter { it.isFile && it.lastModified() < staleBefore }?.forEach { it.delete() }
+    }
 
     suspend fun extract(
         source: VaultExtractionSource,
@@ -241,4 +245,8 @@ class AndroidOcrExtractionAdapter(
 
     private fun elapsedMillis(startedNanos: Long): Long =
         (System.nanoTime() - startedNanos) / 1_000_000L
+
+    private companion object {
+        const val TEMP_FILE_RETENTION_MILLIS = 24L * 60 * 60 * 1000
+    }
 }
