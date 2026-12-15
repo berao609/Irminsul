@@ -187,6 +187,12 @@ class AndroidVaultOfflineContentCacheTest {
             .filter { it.name.endsWith(".chunk") }.forEach { it.delete() }
 
         assertEquals(content, cache.read(treeUri, file)?.content)
+        val streamed = java.io.ByteArrayOutputStream()
+        val streamResult = cache.stream(treeUri, file, content.toByteArray(StandardCharsets.UTF_8).size.toLong()) {
+            streamed.write(it)
+        }
+        assertEquals(note().revision, streamResult?.revision)
+        assertEquals(content, streamed.toString(StandardCharsets.UTF_8.name()))
     }
 
     @Test
