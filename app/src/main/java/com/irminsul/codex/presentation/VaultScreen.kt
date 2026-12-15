@@ -54,6 +54,9 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
     var confirmClearOfflineCopies by remember { mutableStateOf(false) }
     var offlineBudgetMb by remember { mutableStateOf("20") }
     LaunchedEffect(state.vault?.treeUri) { if (state.vault != null) viewModel.loadCacheUsage() }
+    LaunchedEffect(state.cacheUsage.offlineCacheBudgetBytes) {
+        offlineBudgetMb = (state.cacheUsage.offlineCacheBudgetBytes / (1024 * 1024)).toString()
+    }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -284,7 +287,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                         enabled = !state.isManagingCache
                     )
                     TextButton(
-                        enabled = !state.isManagingCache && (offlineBudgetMb.toIntOrNull() in 1..512),
+                        enabled = !state.isManagingCache && (offlineBudgetMb.toIntOrNull()?.let { it in 1..512 } == true),
                         onClick = { viewModel.setOfflineCacheBudget(offlineBudgetMb.toInt()) }
                     ) { Text("Apply offline budget") }
                     androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
