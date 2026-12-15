@@ -10,6 +10,7 @@ import com.irminsul.codex.domain.vault.VaultListing
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -35,6 +36,8 @@ class AndroidVaultIndexCacheTest {
 
         assertNotNull(actual)
         assertEquals(expected, actual)
+        assertTrue(cache.usage(treeUri) > 0)
         cache.clear(treeUri)
+        assertEquals(0L, cache.usage(treeUri))
     }
 }
