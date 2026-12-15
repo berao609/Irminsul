@@ -81,7 +81,7 @@ data class VaultUiState(
 
 data class VaultStreamedNote(
     val file: VaultFile,
-    val lines: List<String> = emptyList(),
+    val linePages: List<List<String>> = emptyList(),
     val isLoading: Boolean = true,
     val revision: String? = null,
     val error: String? = null
@@ -850,7 +850,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 _uiState.update { current ->
                     val streamed = current.streamedNote
                     if (streamed?.file?.documentId == file.documentId)
-                        current.copy(streamedNote = streamed.copy(lines = streamed.lines + batch))
+                        current.copy(streamedNote = streamed.copy(linePages = streamed.linePages + listOf(batch)))
                     else current
                 }
             }
