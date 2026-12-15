@@ -131,6 +131,13 @@ class AndroidVaultRepository(
     override suspend fun readOfflineMarkdown(treeUri: String, file: VaultFile): VaultNote? =
         offlineContentCache.read(treeUri, file)
 
+    override suspend fun streamOfflineMarkdown(
+        treeUri: String,
+        file: VaultFile,
+        maxBytes: Long,
+        onChunk: (ByteArray) -> Unit
+    ): VaultStreamReadResult? = offlineContentCache.stream(treeUri, file, maxBytes, onChunk)
+
     override suspend fun hasOfflineMarkdown(treeUri: String, file: VaultFile): Boolean =
         offlineContentCache.has(treeUri, file)
 
