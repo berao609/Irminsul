@@ -74,4 +74,17 @@ class XlsxVaultFormatHandlerTest {
         val result = XlsxVaultFormatHandler().extract(source, invalid.inputStream(), budget)
         assertEquals(VaultExtractionState.INVALID, result.state)
     }
+
+    @Test fun limitsIgnoredZipEntryCount() = runBlocking {
+        val extras = (1..260).associate { "custom/part-$it.bin" to "x" }
+        val result = XlsxVaultFormatHandler().extract(source, workbook(extras).inputStream(), budget)
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+    }
+
+    @Test fun limitsExpandedSizeOfIgnoredPackageParts() = runBlocking {
+        val large = workbook(mapOf("custom/media.bin" to "x".repeat(10_000)))
+        val result = XlsxVaultFormatHandler().extract(source, large.inputStream(),
+            budget.copy(maxInputBytes = 1024))
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+    }
 }
