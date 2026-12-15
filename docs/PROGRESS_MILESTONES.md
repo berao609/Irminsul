@@ -1338,6 +1338,7 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 **Limitations:**
 - Styles, dimensions, comments, merged-cell semantics, hidden-sheet metadata, workbook calculation state, and formula dependency graphs are not extracted.
 - Formula results are only reported when the workbook contains a cached value. Irminsul does not calculate them.
+- The handler drains the remaining compressed source after the ZIP local entries. This lets the SAF adapter hash the complete original file, including bytes after the central-directory marker.
 - Legacy XLS remains unsupported.
 - Parser unit tests and CI are pending. No physical SAF-provider acceptance is claimed.
 
