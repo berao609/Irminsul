@@ -51,14 +51,38 @@ class BuiltinVaultFormatHandlersTest {
         assertEquals(2L, result.blocks[1].location?.row)
     }
 
-    @Test fun malformedMultilineQuotedCsvStopsAsPartialRatherThanInventingRows() = runBlocking {
-        val csv = "name,description\nAda,\"line one\nline two\""
+    @Test fun csvExtractionPreservesMultilineQuotedFieldsAndPhysicalLineProvenance() = runBlocking {
+        val csv = "name,description\nAda,\"line one\nline two\"\nGrace,Engineer"
+        val result = BuiltinVaultFormatHandlers.registry().resolve("people.csv", "text/csv")!!
+            .extract(source.copy(displayName = "people.csv"), ByteArrayInputStream(csv.toByteArray()), budget)
+
+        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        assertEquals(3, result.blocks.size)
+        assertTrue(result.blocks[1].text.contains("column_2: line one\nline two"))
+        assertEquals(2L, result.blocks[1].location?.lineStart)
+        assertEquals(3L, result.blocks[1].location?.lineEnd)
+        assertEquals(3L, result.blocks[2].location?.row)
+        assertEquals(4L, result.blocks[2].location?.lineStart)
+    }
+
+    @Test fun unterminatedQuotedCsvRecordIsPartialAndDoesNotInventFinalRow() = runBlocking {
+        val csv = "name,description\nAda,\"line one\nline two"
         val result = BuiltinVaultFormatHandlers.registry().resolve("people.csv", "text/csv")!!
             .extract(source.copy(displayName = "people.csv"), ByteArrayInputStream(csv.toByteArray()), budget)
 
         assertEquals(VaultExtractionState.PARTIAL, result.state)
         assertEquals(1, result.blocks.size)
-        assertTrue(result.warnings.single().contains("multiline"))
+        assertTrue(result.warnings.single().contains("unterminated"))
+    }
+
+    @Test fun csvRecordSizeIsBoundedIndependentlyOfInputSize() = runBlocking {
+        val csv = "name,description\nAda," + "x".repeat(200)
+        val result = BuiltinVaultFormatHandlers.registry().resolve("people.csv", "text/csv")!!
+            .extract(source.copy(displayName = "people.csv"), ByteArrayInputStream(csv.toByteArray()),
+                budget.copy(maxOutputCharacters = 64))
+
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertTrue(result.blocks.isEmpty())
     }
 
 
