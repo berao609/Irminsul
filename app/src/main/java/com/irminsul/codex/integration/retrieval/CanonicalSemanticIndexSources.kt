@@ -332,7 +332,7 @@ class VaultSemanticIndexSource(
                     source = source,
                     title = file.displayName,
                     text = chunk,
-                    revision = note.revision,
+                    revision = vaultSemanticRevision(file, note.revision),
                     capturedAt = file.lastModifiedMillis ?: 0L,
                     updatedAt = file.lastModifiedMillis ?: 0L,
                     state = RetrievalEvidenceState.IMPORTED,
@@ -371,8 +371,10 @@ class VaultSemanticIndexSource(
         val revisions = mutableMapOf<String, String>()
         filesById.forEach { (documentId, file) ->
             try {
-                revisions["$scope:$documentId"] =
+                revisions["$scope:$documentId"] = vaultSemanticRevision(
+                    file,
                     repository.readMarkdown(file, MAX_VAULT_NOTE_BYTES.toLong()).revision
+                )
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -382,6 +384,9 @@ class VaultSemanticIndexSource(
         return revisions
     }
 }
+
+internal fun vaultSemanticRevision(file: com.irminsul.codex.domain.vault.VaultFile, noteRevision: String): String =
+    digest(noteRevision + "\n" + file.displayName)
 
 private fun semanticDocument(
     id: String,
