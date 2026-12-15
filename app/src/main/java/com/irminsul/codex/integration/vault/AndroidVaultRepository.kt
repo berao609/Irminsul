@@ -103,7 +103,7 @@ class AndroidVaultRepository(
     override suspend fun cacheUsage(treeUri: String): VaultCacheUsage {
         val metadataBytes = indexCache.usage(treeUri)
         val (offlineBytes, offlineItems) = offlineContentCache.usage(treeUri)
-        return VaultCacheUsage(metadataBytes, offlineBytes, offlineItems)
+        return VaultCacheUsage(metadataBytes, offlineBytes, offlineItems, offlineContentCache.budgetBytes())
     }
 
     override suspend fun clearDerivedCaches(treeUri: String) = indexCache.clear(treeUri)
@@ -111,6 +111,10 @@ class AndroidVaultRepository(
     override suspend fun clearOfflineCopies(treeUri: String) {
         offlineContentCache.clearTree(treeUri)
     }
+
+    override suspend fun offlineCacheBudgetBytes(): Long = offlineContentCache.budgetBytes()
+
+    override suspend fun setOfflineCacheBudgetBytes(value: Long) = offlineContentCache.setBudgetBytes(value)
 
     override suspend fun cacheOfflineMarkdown(treeUri: String, note: VaultNote) =
         offlineContentCache.write(treeUri, note)
