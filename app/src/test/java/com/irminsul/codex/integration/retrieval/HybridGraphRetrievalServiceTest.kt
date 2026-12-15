@@ -78,6 +78,52 @@ class HybridGraphRetrievalServiceTest {
 
 
     @Test
+    fun previouslyIndexedUnselectedSourceCannotLeakIntoSemanticOrLexicalResults() = runBlocking {
+        val index = com.irminsul.codex.domain.retrieval.InMemoryVectorIndex()
+        val memory = MutableSemanticSource(RetrievalSource.MEMORY, "memory:one")
+        val graph = MutableSemanticSource(RetrievalSource.KNOWLEDGE_GRAPH, "graph:one")
+        val embedder = RecordingEmbedder()
+        val coordinator = CanonicalSemanticIndexCoordinator(listOf(memory, graph), embedder, index)
+        val config = EmbeddingEndpointConfiguration(
+            endpoint = "https://api.example.org/v1",
+            modelId = "embedding-model",
+            apiKey = "test-key"
+        )
+        // Simulate a prior, broader-consent turn that left both source families indexed.
+        coordinator.reconcile(setOf(RetrievalSource.MEMORY, RetrievalSource.KNOWLEDGE_GRAPH), config.indexModelId)
+        assertEquals(1, index.readSourceSnapshot(RetrievalSource.MEMORY, config.indexModelId).size)
+        assertEquals(1, index.readSourceSnapshot(RetrievalSource.KNOWLEDGE_GRAPH, config.indexModelId).size)
+
+        val graphLexicalEvidence = graph.documents.single().evidence.copy(
+            method = RetrievalMethod.LEXICAL,
+            score = 0.9f
+        )
+        val service = HybridGraphRetrievalService(
+            lexical = lexicalService { query ->
+                RetrievalResponse(
+                    query.text,
+                    Instant.EPOCH,
+                    listOf(graphLexicalEvidence),
+                    listOf(RetrievalSourceOutcome(RetrievalSource.MEMORY, RetrievalSourceState.SEARCHED))
+                )
+            },
+            embedder = embedder,
+            index = index,
+            indexing = coordinator,
+            configuration = { config }
+        )
+
+        val response = service.retrieve(
+            RetrievalQuery("only my saved memories", setOf(RetrievalSource.MEMORY))
+        )
+
+        assertTrue(response.evidence.all { it.source == RetrievalSource.MEMORY })
+        assertTrue(response.evidence.none { it.id == "graph:one" })
+        // The old graph vector remains stored, but is not searched or exposed by this turn.
+        assertEquals(1, index.readSourceSnapshot(RetrievalSource.KNOWLEDGE_GRAPH, config.indexModelId).size)
+    }
+
+    @Test
     fun semanticRetrievalWaitsForSharedConsentGateBeforeReadingConfigurationOrIndexing() = runBlocking {
         val index = com.irminsul.codex.domain.retrieval.InMemoryVectorIndex()
         val source = MutableSemanticSource()
@@ -317,9 +363,11 @@ class HybridGraphRetrievalServiceTest {
         }
     }
 
-    private class MutableSemanticSource : CanonicalSemanticIndexSource {
-        override val source = RetrievalSource.MEMORY
-        var documents = listOf(document("memory:one", "revision-1", "original source"))
+    private class MutableSemanticSource(
+        override val source: RetrievalSource = RetrievalSource.MEMORY,
+        initialId: String = "memory:one"
+    ) : CanonicalSemanticIndexSource {
+        var documents = listOf(document(initialId, "revision-1", "original source"))
         var failSnapshot = false
 
         fun document(id: String, revision: String, text: String) = SemanticIndexDocument(
