@@ -842,7 +842,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
             val chars = java.nio.CharBuffer.allocate(64 * 1024)
             fun publishLines(force: Boolean = false) {
-                if (!force && pendingLines.size < 32) return
+                if (!force && pendingLines.size < 512) return
                 if (pendingLines.isEmpty()) return
                 val batch = pendingLines.toList()
                 pendingLines.clear()
@@ -892,6 +892,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                         total += chunk.size
                         decode(chunk)
                     }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (providerError: Exception) {
                     if (total != 0L) throw providerError
                     val tree = _uiState.value.vault?.treeUri ?: throw providerError
