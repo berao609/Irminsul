@@ -928,7 +928,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 _uiState.update { current ->
                     val streamed = current.streamedNote
                     if (streamed?.file?.documentId == file.documentId)
-                        current.copy(streamedNote = streamed.copy(isLoading = false,
+                        current.copy(streamedNote = streamed.copy(linePages = emptyList(), isLoading = false,
                             error = error.message ?: "Could not stream this note."))
                     else current
                 }
