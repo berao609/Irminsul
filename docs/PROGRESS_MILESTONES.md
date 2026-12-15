@@ -1180,4 +1180,13 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 
 **Tests added:** Android instrumentation coverage checks derived-cache usage before/after clear and offline-copy usage/count before/after clearing the scoped cache.
 
-**Still open:** Configurable cache budgets, retention/eviction controls, last-refresh reporting, semantic-vector-index usage and clear controls, and physical-device/provider acceptance. CI must verify this exact head; test source additions alone do not establish passing tests.
+**Still open after Milestone 51:** Derived-metadata budgets, last-refresh reporting, semantic-vector-index usage/clear controls, and physical-device/provider acceptance. The offline-copy budget and LRU policy are delivered in Milestone 52.
+
+
+## Milestone 52 — Configurable per-vault offline cache budget
+
+**Implemented on the integration branch:** Offline Markdown copies now use a configurable per-vault storage budget, with a 20 MiB default and a supported range of 1–512 MiB. The Vault screen exposes the budget setting and current usage. Reducing a budget evicts least-recently-used copies within that selected vault only; successful reads refresh last-access time. Cache eviction fails closed if a file cannot be removed. The selected SAF folder remains canonical and is never changed by cache management.
+
+**Tests added:** Android instrumentation coverage verifies that lowering a vault's budget retains the recently accessed copy, evicts the older copy, and reports the remaining item count. Exact-head CI and physical-device acceptance are still required.
+
+**Still open:** Configurable derived-metadata budgets, semantic-vector-index usage and scoped clear controls, last-refresh reporting, chunked offline cache entries, and physical-device/provider acceptance.
