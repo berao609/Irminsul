@@ -1226,3 +1226,10 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 **Tests added:** Instrumentation coverage verifies exact multibyte UTF-8 byte round-trip, bounded callback sizes, byte count and revision results, and rejection of an undersized budget before any v2 chunk is delivered.
 
 **Still open:** The Vault screen has not yet adopted this API. Its reader and editor still materialize a whole String; user-facing lazy/streamed preview, incremental Markdown parsing, and a safe large-note viewing/editing experience remain separate work. Exact-head CI execution and physical-device/SAF provider acceptance remain required.
+
+
+## Milestone 57 — Lazy streaming reader for large Markdown notes
+
+**Implemented on the integration branch:** Notes whose provider-reported size exceeds the 32 MiB whole-note reader budget now open through the repository streaming API. UTF-8 decoding carries incomplete multibyte sequences across provider chunks, rejects malformed input, and emits line batches into bounded pages. The Vault UI renders those pages in a LazyColumn. The large-note path is read-only; it does not create a full VaultNote.content string or enable the existing whole-note editor. Stream reads enforce a 128 MiB operation budget, verify the final byte count and source revision, and expose errors/retry rather than presenting partial output as verified. If the provider fails before delivering any bytes, an explicitly saved encrypted offline copy may be streamed instead and is labelled stale/read-only.
+
+**Still open:** Notes with unknown or inaccurate provider size metadata may still enter the bounded whole-note path first; incremental Markdown parsing across constructs such as fenced code blocks is not yet implemented (the streamed view renders a safe basic subset); streamed content is not yet part of backlink indexing; large-note editing is intentionally disabled. Exact-head CI, UTF-8 boundary tests, cancellation/error tests, and physical-device/SAF provider acceptance remain required.
