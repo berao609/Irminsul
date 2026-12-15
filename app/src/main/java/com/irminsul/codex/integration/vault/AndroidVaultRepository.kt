@@ -34,6 +34,7 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 
 /** SAF-backed folder vault. No filesystem path or POSIX atomic-rename behavior is assumed. */
 class AndroidVaultRepository(
