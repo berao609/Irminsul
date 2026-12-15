@@ -1161,10 +1161,12 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Not yet accepted:** the streaming API is not yet wired into the Vault UI's large-note viewer or extraction/index pipeline; the legacy editor still materializes up to 32 MiB. Large-file streaming writes and chunked recovery journals remain open. Physical SAF provider tests and exact-head CI are required.
 
 
-## Milestone 50 — Built-in bounded text and delimited extraction
+## Milestone 50 — Streaming vault graph reads and built-in text/structured extraction
 
-**Implemented on the integration branch:** Built-in Markdown, plain-text, CSV, and TSV handlers now use bounded input streams, output-character and record budgets, elapsed-time checks, and coroutine cancellation checks. Output blocks retain line or row provenance. CSV/TSV parsing supports quoted delimiters and escaped quotes; multiline quoted records are explicitly reported as partial rather than being assigned invented row boundaries. Handlers never execute source content or fetch remote resources.
+**Implemented on the integration branch:** The Vault graph snapshot now reads Markdown through the repository's bounded streaming API, computes a second streamed revision check, and only materializes eligible note content within the existing 256 KiB per-note / 8 MiB aggregate graph budget. The ordinary note viewer remains on the legacy in-memory API pending a streaming reader design.
 
-**Tests added:** registry selection, Markdown line provenance, CSV quoting, malformed multiline CSV partial-state behavior, and input-budget enforcement.
+Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input streams, output-character and record budgets, elapsed-time/depth checks, and coroutine cancellation checks. Output blocks retain line, row, or JSON Pointer provenance. CSV/TSV parsing supports quoted delimiters and escaped quotes; multiline quoted records are explicitly reported as partial. JSON is parsed incrementally and emits scalar values with escaped JSON Pointer locations. Handlers never execute source content or fetch remote resources.
 
-**Not yet implemented:** JSON, PDF/text-layer extraction, OCR, .xlsx, static HTML/CSS, large-note reader integration, streaming graph indexing, and physical provider acceptance. The latest commit's CI must be checked before claiming build or test verification.
+**Tests added:** registry selection, Markdown line provenance, CSV quoting and partial multiline behavior, JSON pointer escaping and scalar extraction, malformed JSON, nesting limits, and input-budget enforcement.
+
+**Not yet implemented:** PDF/text-layer extraction, OCR, .xlsx, static HTML/CSS, streaming large-note viewer, chunked offline-cache storage/configurable cache controls, streaming semantic indexing, and physical provider acceptance. The latest commit's CI must be checked before claiming build or test verification.
