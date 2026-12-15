@@ -88,14 +88,14 @@ class AndroidVaultOfflineContentCacheTest {
     }
 
     @Test
-    fun refusesContentLargerThanTheOfflineLimit() {
+    fun acceptsOfflineNotesLargerThanTheRetiredTwoMibPerNoteLimit() = runBlocking {
         val largeContent = "x".repeat(2 * 1024 * 1024 + 1)
         val bytes = largeContent.toByteArray(StandardCharsets.UTF_8)
         val largeNote = VaultNote(file, largeContent, VaultContentRevision.from(bytes))
 
-        assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { cache.write(treeUri, largeNote) }
-        }
+        cache.write(treeUri, largeNote)
+
+        assertEquals(largeContent, cache.read(treeUri, file)?.content)
     }
 
     @Test
