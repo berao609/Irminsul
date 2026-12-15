@@ -135,7 +135,10 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 repository.clearOfflineCopies(vault.treeUri)
                 _uiState.update {
                     it.copy(cacheUsage = it.cacheUsage.copy(offlineContentBytes = 0, offlineContentItems = 0),
-                        selectedNoteHasOfflineCopy = false, isManagingCache = false,
+                        selectedNoteHasOfflineCopy = false,
+                        selectedNote = if (it.selectedNoteIsOfflineCopy) null else it.selectedNote,
+                        selectedDocument = if (it.selectedNoteIsOfflineCopy) null else it.selectedDocument,
+                        isManagingCache = false,
                         message = "Encrypted offline copies removed. Original vault files were not changed.")
                 }
             } catch (cancelled: CancellationException) {
