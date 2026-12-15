@@ -281,7 +281,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                         value = offlineBudgetMb,
                         onValueChange = { offlineBudgetMb = it.filter(Char::isDigit).take(3) },
                         label = { Text("Offline cache budget (MiB)") },
-                        supportingText = { Text("1–512 MiB. Oldest saved copies are removed only when needed.") },
+                        supportingText = { Text("1–64 MiB. Oldest saved copies are removed only when needed.") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         enabled = !state.isManagingCache
