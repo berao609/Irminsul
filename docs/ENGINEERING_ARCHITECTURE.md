@@ -1103,7 +1103,9 @@ No cloud provider, NAS product, or protocol is selected as a permanent requireme
 These roles must not be conflated:
 
 - **Primary vault:** The user-designated authoritative folder for the vault's files.
-- **Local working cache:** A managed local copy of selected content and metadata for offline reading, search, and explicitly supported offline edits. A cache is not automatically authoritative.
+- **Derived cache:** Disposable, rebuildable local data such as listings, graph metadata, extraction results, and semantic indexes. It is never a second canonical vault.
+- **Explicit offline copy:** A separately opted-in, encrypted, read-only copy of selected source content for offline access. It is not required for normal vault use and never authorizes edits.
+- **Temporary processing buffer:** Bounded in-memory or temporary data used while streaming, parsing, or embedding. Discard it after the operation unless a separately authorized derived index needs the result.
 - **Synchronization:** Reconciliation of changes between locations or devices. Sync is a replication process and can propagate mistakes or deletions.
 - **Backup:** A recoverable historical copy that is protected from ordinary synchronization deletion and supports point-in-time restore.
 
@@ -1112,22 +1114,21 @@ A user may choose internal storage as primary and external/cloud storage for bac
 Never label a replica as a backup unless it has independent retention or versioning protections. Never imply that synchronization alone protects against accidental deletion, corruption, or ransomware.
 
 
-#### 4.1 Encrypted startup index cache
+#### 4.1 Vault cache and derived-data policy
 
-- Irminsul may keep a private, encrypted cache of the selected vault's file listing and derived Markdown link graph.
-- The cache is disposable derived data. The SAF-selected folder remains the only canonical source for note content and edits.
-- Restore the cached listing and graph before starting a live provider scan. Keep the cached view visible while the scan runs.
-- Compare provider document IDs, paths, names, sizes, and modification times before reusing the cached graph. If a provider omits reliable size or modification metadata, rebuild instead of assuming the cache is current.
-- Rebuild the graph when the live listing changes. A failed provider scan must not silently promote cached data to canonical or authorize edits against stale revisions.
-- Encrypt cache contents with an Android Keystore AES-GCM key and bind ciphertext to the selected tree URI. Treat a missing key, invalid ciphertext, or schema mismatch as a cache miss.
-- The startup index cache stores metadata and graph relationships only. It does not make Markdown bodies available offline.
-- A separate offline-content cache stores only notes or extracted content the user explicitly selects. Cache entries are encrypted with Android Keystore and authenticated to their vault/document identity. Do not impose a small fixed per-note ceiling; use chunked storage, a configurable total cache budget, eviction rules, and clear availability indicators. Cache quotas must not limit live source access.
-- Offline copies are read-only. They retain the source revision and are labelled as potentially stale. They never authorize edits, rename, delete, or AI writes.
-- After a canonical update, rename, or delete is verified, Irminsul removes the matching offline copy. A failed or interrupted mutation does not discard the user's last explicitly saved copy. Any surviving copy remains read-only and is labelled as potentially stale. Clearing a vault removes its local offline copies.
-- Missing keys, invalid ciphertext, revision mismatch, or schema mismatch make an offline copy unavailable; the app must not silently regenerate it from stale metadata.
-- Live note opening always prefers the provider. Offline content is a fallback only after a live read fails. Cache availability does not bypass source revision checks.
-- Invalidate the derived cache before in-app note create, edit, rename, or delete operations so a process interruption cannot leave a stale graph marked reusable.
-- Provide stage timings for cache restore, provider traversal, note reads, graph parsing/resolution, and cache writes. Logs must not include note names, paths, contents, or tree URIs.
+The selected vault is the sole canonical source for its files and edits. Irminsul must remain correct when every local cache is empty, disabled, expired, or unavailable.
+
+- **No mandatory full-vault mirror.** Do not copy the complete vault into app storage merely to make browsing or retrieval work. Live source access must not be limited by cache quotas.
+- **Encrypted metadata cache.** Irminsul may retain the file listing and derived Markdown link graph for fast startup. This snapshot is disposable, encrypted with Android Keystore AES-GCM, and authenticated to the selected tree URI. It may be shown as stale while a live provider scan runs, but it never authorizes edits or proves current source content.
+- **Semantic index.** Keep encrypted, rebuildable embeddings and retrieval metadata when they materially improve search latency or cost. Partition by source identity and embedding model/configuration. Each record must retain source identity and exact revision. Validate consent and source revision before returning evidence; invalidate affected records on update, rename, delete, permission revocation, or user deletion. Never treat an embedding or extracted passage as canonical content.
+- **Explicit offline copies.** Full content copies are opt-in per selected item, not automatic. They are encrypted, read-only, revision-labelled, and used only when live access is unavailable. A cache miss must not block live access. Users must be able to disable offline copies, inspect their storage use, and clear them without affecting the original vault.
+- **Temporary processing.** Large files are read and processed through bounded streams/chunks. Temporary plaintext buffers are short-lived and discarded after use. Extraction, indexing, offline retention, and source-read budgets are independent; a cache quota must never become a source-read limit.
+- **Cache controls.** Expose cache categories, used bytes, configurable storage budgets, retention/eviction behavior, last refresh, and clear/rebuild actions. Cache defaults must be conservative. Clearing derived data must not delete canonical files, and clearing offline copies must not alter the vault.
+- **Failure behavior.** Cache corruption, missing encryption keys, schema changes, and revision mismatches produce cache misses or stale indicators—not silent source replacement. A failed provider scan must not promote cached data to canonical or authorize writes against stale revisions.
+- **Lifecycle.** Remove matching derived records after verified source mutations. Preserve user-selected offline copies after ambiguous or failed mutations, clearly labelled stale until revalidated. Clearing or disconnecting a vault must offer a deliberate cache-retention choice rather than silently retaining or deleting user data.
+- **Observability.** Measure cache restore, provider traversal, source reads, extraction, graph processing, index updates, and cache writes. Logs must not include note names, paths, contents, or tree URIs.
+
+Kotlin remains responsible for Android SAF, lifecycle, Keystore, and local cache policy. Rust may be evaluated for bounded parsing, extraction, chunking, and CPU-intensive processing behind provider-neutral contracts. Rust is not selected as a replacement for Android storage or encryption ownership. A Rust implementation must pass correctness, memory, latency, cancellation, compatibility, and maintenance benchmarks before adoption.
 
 ### 5. Android access and lifecycle
 
