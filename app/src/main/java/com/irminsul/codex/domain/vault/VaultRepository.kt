@@ -58,7 +58,7 @@ interface VaultRepository {
 
     /** Reads a note with an explicit byte ceiling when a caller needs a tighter budget. */
     suspend fun readMarkdown(file: VaultFile, maxBytes: Long): VaultNote {
-        require(maxBytes in 1..(2 * 1024 * 1024L)) { "The note read limit is invalid." }
+        require(maxBytes > 0) { "The note read budget must be positive." }
         val note = readMarkdown(file)
         if (note.content.toByteArray(Charsets.UTF_8).size.toLong() > maxBytes) {
             throw VaultReadLimitException()
