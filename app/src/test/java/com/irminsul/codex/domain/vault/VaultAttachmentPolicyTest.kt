@@ -11,7 +11,20 @@ class VaultAttachmentPolicyTest {
         }
     }
 
-    @Test fun classifiesMarkupAndWorkbookWithoutOpeningThemAsPassivePreviews() {\n        assertEquals("text/html", VaultAttachmentPolicy.mimeType("page.html"))\n        assertEquals("text/css", VaultAttachmentPolicy.mimeType("theme.css"))\n        assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", VaultAttachmentPolicy.mimeType("book.xlsx"))\n        listOf("page.html", "theme.css", "book.xlsx").forEach { assertFalse(VaultAttachmentPolicy.isPreviewable(it)) }\n    }\n\n    @Test fun rejectsExecutableAndActiveContentExtensions() {
+    @Test fun classifiesAnalysisFormatsWithoutOpeningThemAsPassivePreviews() {
+        assertEquals("text/html", VaultAttachmentPolicy.mimeType("page.html"))
+        assertEquals("text/css", VaultAttachmentPolicy.mimeType("theme.css"))
+        assertEquals(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            VaultAttachmentPolicy.mimeType("book.xlsx")
+        )
+        assertEquals("image/bmp", VaultAttachmentPolicy.mimeType("scan.bmp"))
+        listOf("page.html", "theme.css", "book.xlsx", "data.tsv").forEach {
+            assertFalse("$it is analysis-only, not a passive preview", VaultAttachmentPolicy.isPreviewable(it))
+        }
+    }
+
+    @Test fun rejectsExecutableAndActiveContentExtensions() {
         listOf("script.js", "vector.svg", "app.apk", "archive.zip", "unknown.bin").forEach {
             assertFalse("$it must not be opened through the attachment viewer", VaultAttachmentPolicy.isPreviewable(it))
             assertNull(VaultAttachmentPolicy.mimeType(it))
