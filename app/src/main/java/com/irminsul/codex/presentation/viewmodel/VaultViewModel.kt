@@ -112,7 +112,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         _uiState.update { it.copy(isManagingCache = true, error = null, message = null) }
         viewModelScope.launch {
             try {
-                repository.setOfflineCacheBudgetBytes(bytes)
+                repository.setOfflineCacheBudgetBytes(vault.treeUri, bytes)
                 val usage = repository.cacheUsage(vault.treeUri)
                 _uiState.update { it.copy(cacheUsage = usage, isManagingCache = false,
                     message = "Offline cache budget updated. Oldest saved copies were evicted only if required.") }
