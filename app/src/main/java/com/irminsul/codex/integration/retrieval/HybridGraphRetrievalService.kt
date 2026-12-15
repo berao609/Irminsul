@@ -69,8 +69,8 @@ class HybridGraphRetrievalService(
                     indexing.currentRevisions(
                         source,
                         records.map { it.evidence.sourceRecordId }.toSet()
-                    ).map { (recordId, revision) -> (source to recordId) to revision }.entries
-                }.associate { it.toPair() }
+                    ).map { (recordId, revision) -> (source to recordId) to revision }
+                }.toMap()
                 candidates.filter { record ->
                     currentRevisions[record.evidence.source to record.evidence.sourceRecordId] ==
                         record.sourceRevision
