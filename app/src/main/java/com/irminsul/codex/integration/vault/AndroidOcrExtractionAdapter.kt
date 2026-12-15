@@ -129,6 +129,10 @@ class AndroidOcrExtractionAdapter(
                                                 recognitionMethod = "mlkit-latin-text-v2"
                                             )
                                         }
+                                        if (elapsedMillis(started) >= budget.maxElapsedMillis) {
+                                            state = VaultExtractionState.RESOURCE_LIMITED
+                                            warnings += "OCR recognition exceeded the elapsed-time budget; the page result is partial."
+                                        }
                                     } finally {
                                         bitmap.recycle()
                                     }
@@ -179,6 +183,10 @@ class AndroidOcrExtractionAdapter(
                                         semanticRole = "text",
                                         recognitionMethod = "mlkit-latin-text-v2"
                                     )
+                                }
+                                if (elapsedMillis(started) >= budget.maxElapsedMillis) {
+                                    state = VaultExtractionState.RESOURCE_LIMITED
+                                    warnings += "OCR recognition exceeded the elapsed-time budget; the image result is partial."
                                 }
                             } finally {
                                 bitmap.recycle()
