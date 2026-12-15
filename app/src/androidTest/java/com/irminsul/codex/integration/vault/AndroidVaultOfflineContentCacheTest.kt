@@ -76,6 +76,42 @@ class AndroidVaultOfflineContentCacheTest {
     }
 
     @Test
+    fun streamsEncryptedChunksWithoutReturningAWholeNote() = runBlocking {
+        val largeContent = ("stream 雪🌌 café — data\n").repeat(35_000)
+        val bytes = largeContent.toByteArray(StandardCharsets.UTF_8)
+        val expectedRevision = VaultContentRevision.from(bytes)
+        cache.write(treeUri, VaultNote(file, largeContent, expectedRevision))
+        val received = java.io.ByteArrayOutputStream()
+        val chunkSizes = mutableListOf<Int>()
+
+        val result = cache.stream(treeUri, file, bytes.size.toLong()) { chunk ->
+            chunkSizes += chunk.size
+            received.write(chunk)
+        }
+
+        assertEquals(bytes.size.toLong(), result?.byteCount)
+        assertEquals(expectedRevision, result?.revision)
+        assertTrue(chunkSizes.size > 1)
+        assertTrue(chunkSizes.all { it in 1..(256 * 1024) })
+        assertTrue(bytes.contentEquals(received.toByteArray()))
+    }
+
+    @Test
+    fun offlineStreamHonorsReadBudgetBeforeDeliveringOversizedEntry() = runBlocking {
+        val largeContent = "budget-check-".repeat(40_000)
+        val bytes = largeContent.toByteArray(StandardCharsets.UTF_8)
+        cache.write(treeUri, VaultNote(file, largeContent, VaultContentRevision.from(bytes)))
+        var delivered = 0
+
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                cache.stream(treeUri, file, bytes.size.toLong() - 1) { delivered += it.size }
+            }
+        }
+        assertEquals(0, delivered)
+    }
+
+    @Test
     fun removeAndClearDeleteManifestAndAllChunkFiles() = runBlocking {
         val largeContent = "chunked-content-".repeat(40_000)
         val bytes = largeContent.toByteArray(StandardCharsets.UTF_8)
