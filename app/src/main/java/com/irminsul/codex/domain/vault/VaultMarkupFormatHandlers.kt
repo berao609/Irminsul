@@ -89,9 +89,9 @@ internal class HtmlVaultFormatHandler : VaultFormatHandler {
             val title = document.title()
             emit("html-title", title, document.head().selectFirst("title"), "document-title")
 
-            document.select("meta[name][content], meta[property][content]").forEach { meta ->
+            document.select("meta[name][content], meta[property][content]").forEach metaLoop@ { meta ->
                 checkBudget()
-                if (state != VaultExtractionState.COMPLETE) return@forEach
+                if (state != VaultExtractionState.COMPLETE) return@metaLoop
                 val key = meta.attr("name").ifBlank { meta.attr("property") }
                 emit("html-meta", "$key: ${meta.attr("content")}", meta, "document-metadata")
             }
@@ -99,22 +99,22 @@ internal class HtmlVaultFormatHandler : VaultFormatHandler {
             val body = document.body()
             emit("html-visible-text", body.text(), body, "visible-document-text")
 
-            body.select("h1, h2, h3, h4, h5, h6").forEach { heading ->
+            body.select("h1, h2, h3, h4, h5, h6").forEach headingLoop@ { heading ->
                 checkBudget()
-                if (state != VaultExtractionState.COMPLETE) return@forEach
+                if (state != VaultExtractionState.COMPLETE) return@headingLoop
                 emit("html-heading", heading.text(), heading, "heading")
             }
-            body.select("a[href]").forEach { link ->
+            body.select("a[href]").forEach linkLoop@ { link ->
                 checkBudget()
-                if (state != VaultExtractionState.COMPLETE) return@forEach
+                if (state != VaultExtractionState.COMPLETE) return@linkLoop
                 val label = link.text().ifBlank { "[unlabelled link]" }
                 // Preserve the raw href as inert source data. Never resolve or fetch it.
                 emit("html-link", "$label — ${link.attr("href")}", link, "link-reference")
             }
-            body.select("table").forEach { table ->
-                table.select("tr").forEach { row ->
+            body.select("table").forEach tableLoop@ { table ->
+                table.select("tr").forEach rowLoop@ { row ->
                     checkBudget()
-                    if (state != VaultExtractionState.COMPLETE) return@forEach
+                    if (state != VaultExtractionState.COMPLETE) return@rowLoop
                     val cells = row.children()
                         .filter { it.tagName() == "th" || it.tagName() == "td" }
                         .map { it.text() }
@@ -123,9 +123,9 @@ internal class HtmlVaultFormatHandler : VaultFormatHandler {
                     }
                 }
             }
-            body.select("img[alt]").forEach { image ->
+            body.select("img[alt]").forEach imageLoop@ { image ->
                 checkBudget()
-                if (state != VaultExtractionState.COMPLETE) return@forEach
+                if (state != VaultExtractionState.COMPLETE) return@imageLoop
                 emit("html-image-alt", image.attr("alt"), image, "image-alternative-text")
             }
 
