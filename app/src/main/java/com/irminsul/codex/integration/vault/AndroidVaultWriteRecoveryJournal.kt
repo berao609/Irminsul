@@ -147,18 +147,27 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
                 if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > MAX_RECEIPT_BYTES) {
                     throw IllegalStateException("The encrypted vault operation receipt is invalid.")
                 }
-                val cipher = Cipher.getInstance(TRANSFORMATION)
-                cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(TAG_BITS, stored.copyOfRange(0, IV_BYTES)))
-                cipher.updateAAD(operationAad(idempotencyKey))
-                val json = JSONObject(String(cipher.doFinal(stored.copyOfRange(IV_BYTES, stored.size)), StandardCharsets.UTF_8))
-                check(json.getInt("version") == VERSION)
-                VaultMutationReceipt(idempotencyKey, json.getString("treeUri"), json.getString("documentId"),
-                    json.getString("expectedRevision"), json.getString("replacementRevision"), json.getString("state"))
-                    .also {
-                        check(it.expectedRevision.matches(Regex("[0-9a-f]{64}")))
-                        check(it.replacementRevision.matches(Regex("[0-9a-f]{64}")))
-                        check(it.state == "PREPARED" || it.state == "VERIFIED")
-                    }
+                try {
+                    val cipher = Cipher.getInstance(TRANSFORMATION)
+                    cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(TAG_BITS, stored.copyOfRange(0, IV_BYTES)))
+                    cipher.updateAAD(operationAad(idempotencyKey))
+                    val json = JSONObject(String(cipher.doFinal(stored.copyOfRange(IV_BYTES, stored.size)), StandardCharsets.UTF_8))
+                    check(json.getInt("version") == VERSION)
+                    VaultMutationReceipt(idempotencyKey, json.getString("treeUri"), json.getString("documentId"),
+                        json.getString("expectedRevision"), json.getString("replacementRevision"), json.getString("state"))
+                        .also {
+                            check(it.expectedRevision.matches(Regex("[0-9a-f]{64}")))
+                            check(it.replacementRevision.matches(Regex("[0-9a-f]{64}")))
+                            check(it.state == "PREPARED" || it.state == "VERIFIED")
+                        }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    throw IllegalStateException(
+                        "The encrypted vault operation receipt is invalid or cannot be authenticated.",
+                        error
+                    )
+                }
             }
         }
 
