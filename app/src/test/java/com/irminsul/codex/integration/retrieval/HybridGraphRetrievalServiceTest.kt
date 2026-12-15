@@ -137,7 +137,10 @@ class HybridGraphRetrievalServiceTest {
                     query.text,
                     Instant.EPOCH,
                     listOf(graphLexicalEvidence),
-                    listOf(RetrievalSourceOutcome(RetrievalSource.MEMORY, RetrievalSourceState.SEARCHED))
+                    listOf(
+                        RetrievalSourceOutcome(RetrievalSource.MEMORY, RetrievalSourceState.SEARCHED),
+                        RetrievalSourceOutcome(RetrievalSource.KNOWLEDGE_GRAPH, RetrievalSourceState.SEARCHED, 1)
+                    )
                 )
             },
             embedder = embedder,
@@ -152,6 +155,7 @@ class HybridGraphRetrievalServiceTest {
 
         assertTrue(response.evidence.all { it.source == RetrievalSource.MEMORY })
         assertTrue(response.evidence.none { it.id == "graph:one" })
+        assertEquals(listOf(RetrievalSource.MEMORY), response.sourceOutcomes.map { it.source })
         // The old graph vector remains stored, but is not searched or exposed by this turn.
         assertEquals(1, index.readSourceSnapshot(RetrievalSource.KNOWLEDGE_GRAPH, config.indexModelId).size)
     }

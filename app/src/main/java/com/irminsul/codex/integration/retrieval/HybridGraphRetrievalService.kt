@@ -98,7 +98,7 @@ class HybridGraphRetrievalService(
             .distinctBy { it.evidence.id }
             .take(query.limit)
         val counts = fused.groupingBy { it.evidence.source }.eachCount()
-        val outcomes = lexicalResponse.sourceOutcomes.map { outcome ->
+        val outcomes = lexicalResponse.sourceOutcomes.filter { it.source in query.allowedSources }.map { outcome ->
             if (outcome.state == RetrievalSourceState.SEARCHED) {
                 outcome.copy(resultCount = counts[outcome.source] ?: 0)
             } else outcome
