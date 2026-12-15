@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,8 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
     var showCreate by remember { mutableStateOf(false) }
     var noteName by remember { mutableStateOf("") }
     var noteContent by remember { mutableStateOf("") }
+    var confirmClearOfflineCopies by remember { mutableStateOf(false) }
+    LaunchedEffect(state.vault?.treeUri) { if (state.vault != null) viewModel.loadCacheUsage() }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -258,6 +261,24 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
         state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
 
+        if (state.vault != null) item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                    Text("Cache & offline storage", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Encrypted, disposable data for this vault only. The selected folder and its original files are never changed by these controls.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Derived metadata: ${formatCacheBytes(state.cacheUsage.derivedMetadataBytes)}")
+                    Text("Offline copies: ${state.cacheUsage.offlineContentItems} notes · ${formatCacheBytes(state.cacheUsage.offlineContentBytes)}")
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                        TextButton(enabled = !state.isManagingCache, onClick = viewModel::clearDerivedCache) { Text("Clear & rebuild metadata") }
+                        TextButton(enabled = !state.isManagingCache && state.cacheUsage.offlineContentItems > 0,
+                            onClick = { confirmClearOfflineCopies = true }) { Text("Clear offline copies") }
+                    }
+                    if (state.isManagingCache) Text("Updating cache…", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+
         if (state.isLoading) item { Text("Reading vault…") }
         else if (state.isRefreshing) item {
             Text("Checking for external changes…", style = MaterialTheme.typography.labelSmall,
@@ -365,6 +386,14 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             }
         }
     }
+
+    if (confirmClearOfflineCopies) AlertDialog(
+        onDismissRequest = { confirmClearOfflineCopies = false },
+        title = { Text("Remove offline copies?") },
+        text = { Text("This removes the encrypted read-only copies saved on this device for the selected vault. It does not delete or modify any original files.") },
+        confirmButton = { TextButton(onClick = { confirmClearOfflineCopies = false; viewModel.clearOfflineCopies() }) { Text("Remove copies") } },
+        dismissButton = { TextButton(onClick = { confirmClearOfflineCopies = false }) { Text("Cancel") } }
+    )
 
     if (showCreate) AlertDialog(
         onDismissRequest = { showCreate = false; noteName = ""; noteContent = "" }, title = { Text("Quick note") },
@@ -495,4 +524,12 @@ private fun NoteMetadata(document: com.irminsul.codex.domain.vault.VaultMarkdown
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+
+private fun formatCacheBytes(bytes: Long): String {
+    if (bytes < 1024) return "$bytes B"
+    val kib = bytes / 1024.0
+    if (kib < 1024) return String.format(java.util.Locale.ROOT, "%.1f KiB", kib)
+    return String.format(java.util.Locale.ROOT, "%.1f MiB", kib / 1024.0)
 }
