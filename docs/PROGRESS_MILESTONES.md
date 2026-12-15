@@ -1189,7 +1189,7 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 
 **Tests added:** Android instrumentation coverage verifies that lowering a vault's budget retains the recently accessed copy, evicts the older copy, and reports the remaining item count. Exact-head CI and physical-device acceptance are still required.
 
-**Still open:** Chunked offline cache entries and physical-device/provider acceptance. Derived-metadata budgets and snapshot freshness are delivered in Milestone 54. Semantic-index usage and confirmed clearing are delivered in Milestone 53.
+**Still open:** Physical-device/provider acceptance. Derived-metadata budgets and snapshot freshness are delivered in Milestone 54. Semantic-index usage and confirmed clearing are delivered in Milestone 53.
 
 
 ## Milestone 53 — Semantic-index visibility and maintenance
@@ -1207,7 +1207,7 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 
 **Tests added:** Android instrumentation coverage verifies per-vault budget isolation, oversized-snapshot rejection, exact cache round trips, and snapshot timestamp reporting.
 
-**Still open:** Chunked offline cache entries, cache retention policies beyond the current offline-copy LRU, and physical-device/provider acceptance. Exact-head CI is required.
+**Still open:** Cache retention policies beyond the current offline-copy LRU and physical-device/provider acceptance. Exact-head CI is required.
 
 
 ## Milestone 55 — Chunked encrypted offline-cache generations
@@ -1216,4 +1216,13 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 
 **Tests added:** Android instrumentation coverage exercises multibyte UTF-8 round trips across chunks, chunk sizing, generation replacement, removal/clear cleanup, budget usage, and existing per-vault LRU behavior.
 
-**Limitations and acceptance:** Reading still reconstructs a complete Kotlin String and therefore is not streaming offline viewing. Legacy-entry migration and injected mid-write failure cases have instrumentation coverage; execution of those tests on the exact PR head and physical-device/SAF provider acceptance remain verification items. Chunking reduces encrypted record size and enables generation-safe replacement; it does not yet eliminate the full-note plaintext allocation in the current VaultNote API.
+**Limitations and acceptance:** The streaming cache API is implemented in Milestone 56. The ordinary Vault UI still uses the whole-note reader, and legacy v1 entries require whole-note decoding. Legacy-entry migration and injected mid-write failure cases have instrumentation coverage; exact-head test execution and physical-device/SAF provider acceptance remain verification items.
+
+
+## Milestone 56 — Revision-verified streaming of encrypted offline notes
+
+**Implemented on the integration branch:** The VaultRepository contract now exposes streamOfflineMarkdown with a caller-supplied byte budget. Android overrides it with a cache-native implementation. For v2 entries, the cache decrypts one 256 KiB AES-GCM chunk at a time, verifies each chunk's authenticated associated data, checks manifest length and chunk count, incrementally hashes the plaintext, and verifies the final source revision before returning success. The callback receives bounded byte arrays; the implementation does not assemble a whole-note plaintext buffer. The legacy v1 reader remains compatible but must decode its original whole-note JSON payload before streaming it in bounded callbacks. The API returns null for a missing offline copy and rejects budget overruns.
+
+**Tests added:** Instrumentation coverage verifies exact multibyte UTF-8 byte round-trip, bounded callback sizes, byte count and revision results, and rejection of an undersized budget before any v2 chunk is delivered.
+
+**Still open:** The Vault screen has not yet adopted this API. Its reader and editor still materialize a whole String; user-facing lazy/streamed preview, incremental Markdown parsing, and a safe large-note viewing/editing experience remain separate work. Exact-head CI execution and physical-device/SAF provider acceptance remain required.
