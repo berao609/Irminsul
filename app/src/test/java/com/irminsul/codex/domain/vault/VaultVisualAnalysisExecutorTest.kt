@@ -17,6 +17,21 @@ class VaultVisualAnalysisExecutorTest {
     )
     private val page = VaultVisualPagePayload(1, "image/jpeg", 10, 10, byteArrayOf(1, 2, 3), "sha256:abc")
 
+
+    private fun testDeclaration() = VaultVisualAnalysisModelDeclaration(
+        providerId = "provider",
+        modelId = "vision-model",
+        capabilities = VaultVisualAnalysisCapabilities(
+            supportsImages = true, supportsPdfPages = true,
+            supportsMathematicalNotation = true, supportsLatexOutput = true,
+            maxImageBytes = 1024, maxImagePixels = 1000,
+            maxPagesPerRequest = 2, maxOutputCharacters = 2000
+        ),
+        evidence = "unit test declaration",
+        verifiedAtEpochMillis = 1_700_000_000_000,
+        expiresAtEpochMillis = 1_900_000_000_000
+    )
+
     @Test fun transportIsCalledOnlyAfterOneShotConsentVerification() = runBlocking {
         var verified = false
         var dispatched = false
@@ -36,7 +51,7 @@ class VaultVisualAnalysisExecutorTest {
                     dispatched = true
                     return VaultVisualAnalysisTransportResult("v1", emptyList())
                 }
-            }, 2, 1024, 2048
+            }, VaultVisualAnalysisCapabilityResolver { _, _ -> testDeclaration() }, { 1_800_000_000_000 }, 2, 1024, 2048
         )
         assertTrue(executor.execute(request, listOf(page)) is VaultVisualAnalysisExecutionResult.Success)
         assertTrue(dispatched)
@@ -51,7 +66,7 @@ class VaultVisualAnalysisExecutorTest {
                     dispatched = true
                     return VaultVisualAnalysisTransportResult(null, emptyList())
                 }
-            }, 2, 1024, 2048
+            }, VaultVisualAnalysisCapabilityResolver { _, _ -> testDeclaration() }, { 1_800_000_000_000 }, 2, 1024, 2048
         )
         val result = executor.execute(request, listOf(page))
         assertEquals(VaultVisualAnalysisExecutionResult.Rejection.CONSENT_INVALID,
@@ -81,7 +96,7 @@ class VaultVisualAnalysisExecutorTest {
             object : VaultVisualAnalysisTransport {
                 override suspend fun analyze(request: VaultVisualAnalysisRequest, pages: List<VaultVisualPagePayload>) =
                     VaultVisualAnalysisTransportResult(null, emptyList())
-            }, 2, 2, 2
+            }, VaultVisualAnalysisCapabilityResolver { _, _ -> testDeclaration() }, { 1_800_000_000_000 }, 2, 2, 2
         )
         assertEquals(VaultVisualAnalysisExecutionResult.Rejection.RESOURCE_LIMIT,
             (executor.execute(request, listOf(page)) as VaultVisualAnalysisExecutionResult.Rejected).reason)
