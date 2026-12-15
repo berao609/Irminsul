@@ -33,6 +33,7 @@ class AndroidVaultOfflineContentCacheTest {
 
     @After
     fun tearDown() = runBlocking {
+        cache.setBudgetBytes(treeUri, 20L * 1024 * 1024)
         cache.clearTree(treeUri)
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (store.containsAlias("irminsul_vault_offline_content_aes_gcm_v1")) {
