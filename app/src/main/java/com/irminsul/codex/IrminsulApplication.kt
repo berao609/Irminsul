@@ -110,7 +110,7 @@ class IrminsulApplication : Application() {
 
     /** Semantic indexing is disabled until the user explicitly opts in under Settings. */
     val embeddingSettingsStore: AndroidEmbeddingSettingsStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        AndroidEmbeddingSettingsStore(this, { semanticVectorIndex.clearAllSnapshots() }, semanticEmbeddingAccessLock)
+        AndroidEmbeddingSettingsStore(this, { semanticVectorIndex.clearAllSnapshots() }, { semanticVectorIndex.usage() }, semanticEmbeddingAccessLock)
     }
 
     val semanticEmbeddingGenerator: EmbeddingGenerator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
