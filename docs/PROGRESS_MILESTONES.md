@@ -1320,3 +1320,23 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 **Regression coverage:** Android instrumentation corrupts a committed encrypted write-ahead record and verifies that authenticated decryption failure is surfaced. Existing round-trip, repository-recreation, clear, and operation-receipt tests remain in place.
 
 **Safety boundary:** This change does not attempt automatic restoration when journal data is unreadable. It preserves the source and reports the unresolved recovery state. Physical SAF provider acceptance and exact-head CI remain required.
+
+## Milestone 67 — Bounded XLSX workbook extraction
+
+**Status:** Implemented on the integration branch. Automated verification is pending.
+
+**Delivered scope:**
+- Add a versioned XLSX handler to the existing provider-neutral extraction registry.
+- Read workbook sheet names, worksheet relationships, shared strings, inline strings, cell values, formulas, and cached formula values.
+- Preserve worksheet and cell-reference provenance on every emitted cell block.
+- Treat formulas as source text. Never evaluate formulas, macros, external links, or embedded objects.
+- Reject unsafe ZIP paths, duplicate entries, external worksheet relationships, malformed XML, and XML external entities.
+- Bound compressed input, expanded package bytes, relevant entry bytes, ZIP entry count, worksheet count, XML nesting, output characters, records, and elapsed time.
+- Check coroutine cancellation during ZIP reads and XML callbacks.
+- Add fixtures for shared/inline strings, formulas, provenance, external relationships, XML entity attacks, unsafe paths, and output/record budgets.
+
+**Limitations:**
+- Styles, dimensions, comments, merged-cell semantics, hidden-sheet metadata, workbook calculation state, and formula dependency graphs are not extracted.
+- Formula results are only reported when the workbook contains a cached value. Irminsul does not calculate them.
+- Legacy XLS remains unsupported.
+- Parser unit tests and CI are pending. No physical SAF-provider acceptance is claimed.
