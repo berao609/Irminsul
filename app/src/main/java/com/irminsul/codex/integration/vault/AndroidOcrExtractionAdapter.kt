@@ -165,7 +165,7 @@ class AndroidOcrExtractionAdapter(
                             warnings += "The image could not be decoded."
                         } else {
                             try {
-                                val recognized = recognizer.process(InputImage.fromBitmap(bitmap, 0)).awaitResult()
+                                val recognized = awaitRecognition(recognizer.process(InputImage.fromBitmap(bitmap, 0)))
                                 for (block in recognized.textBlocks) {
                                     val text = block.text.trim()
                                     if (text.isEmpty()) continue

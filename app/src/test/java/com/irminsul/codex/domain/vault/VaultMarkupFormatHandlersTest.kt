@@ -98,7 +98,7 @@ class VaultMarkupFormatHandlersTest {
     @Test fun cssCommentMarkersInsideQuotedValuesRemainInertSourceText() = runBlocking {
         val css = """
             .card::after {
-              content: "literal /* not a comment */ and \\"quoted\\"";
+              content: "literal /* not a comment */ and \"quoted\"";
               background: url("https://example.invalid/a/*b*/c.png");
             }
         """.trimIndent()
