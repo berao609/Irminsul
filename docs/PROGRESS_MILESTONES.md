@@ -1399,3 +1399,8 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 **Dependency decision:** jsoup 1.24.1 was selected over a handwritten HTML parser because it is actively maintained, self-contained, Android-compatible, and MIT-licensed. The app's minimum Android API is 26, which natively provides the NIO APIs relevant to jsoup; avoid adding a separate desugaring runtime.
 
 **Remaining:** CSS grammar parsing, byte-accurate source offsets, and deeper semantic/visual interpretation remain open. Exact-head CI is pending; no local Gradle or physical-device result is claimed.
+
+
+### Milestone 71 implementation update — bounded static markup parser hardening
+
+The HTML parser's jsoup recovery diagnostics now use the parser's Kotlin property accessor, correcting the compile-time API mismatch identified by the first exact-head Android lint/CodeQL build. CSS comment removal now tracks quoted strings, escaped characters, and comments across physical lines, so comment-like text inside quoted content and URL values is preserved as inert source. Unterminated comments or strings produce an explicit PARTIAL extraction state instead of silently claiming completeness. Regression tests cover quoted comment markers, escaped quotes, multiline comments, and incomplete input. CSS remains static source extraction: no selectors, declarations, imports, or URLs are evaluated or fetched. CI is relaunched on the updated head; no local Gradle or device result is claimed.
