@@ -114,6 +114,8 @@ class AndroidVaultOfflineContentCacheTest {
         cache.write(treeUri, makeNote(firstFile, firstContent))
         cache.write(treeUri, makeNote(secondFile, secondContent))
         assertEquals(firstContent, cache.read(treeUri, firstFile)?.content)
+        offlineFile(firstFile.documentId).setLastModified(2_000L)
+        offlineFile(secondFile.documentId).setLastModified(1_000L)
 
         cache.setBudgetBytes(treeUri, 1L * 1024 * 1024)
 
@@ -136,13 +138,13 @@ class AndroidVaultOfflineContentCacheTest {
         return VaultNote(file, content, VaultContentRevision.from(bytes))
     }
 
-    private fun offlineFile(): File {
+    private fun offlineFile(documentId: String = file.documentId): File {
         fun hash(value: String) = MessageDigest.getInstance("SHA-256")
             .digest(value.toByteArray(StandardCharsets.UTF_8))
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
         return File(
             File(context.noBackupFilesDir, "vault-offline-content"),
-            "${hash(treeUri)}/${hash(file.documentId)}.note"
+            "${hash(treeUri)}/${hash(documentId)}.note"
         )
     }
 }
