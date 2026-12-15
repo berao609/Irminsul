@@ -17,6 +17,7 @@ import com.irminsul.codex.domain.vault.VaultExtractionSource
 import com.irminsul.codex.domain.vault.VaultExtractionState
 import com.irminsul.codex.domain.vault.VaultSourceLocation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -109,7 +110,7 @@ class AndroidOcrExtractionAdapter(
                                     val bitmap = renderPage(page.width, page.height, minOf(budget.maxImagePixels, MAX_RENDER_PIXELS))
                                     try {
                                         page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                        val recognized = recognizer.process(InputImage.fromBitmap(bitmap, 0)).awaitResult()
+                                        val recognized = awaitRecognition(recognizer.process(InputImage.fromBitmap(bitmap, 0)))
                                         for (block in recognized.textBlocks) {
                                             val text = block.text.trim()
                                             if (text.isEmpty()) continue
@@ -259,6 +260,17 @@ class AndroidOcrExtractionAdapter(
             coordinateWidth = width,
             coordinateHeight = height
         )
+
+    /**
+     * ML Kit Task has no cancellation handle. Keep its bitmap and recognizer alive until the
+     * native task completes, then observe coroutine cancellation before consuming the result.
+     * This trades immediate cancellation for memory/resource safety during an in-flight OCR call.
+     */
+    private suspend fun <T> awaitRecognition(task: com.google.android.gms.tasks.Task<T>): T {
+        val result = withContext(NonCancellable) { task.awaitResult() }
+        currentCoroutineContext().ensureActive()
+        return result
+    }
 
     private suspend fun <T> com.google.android.gms.tasks.Task<T>.awaitResult(): T =
         suspendCancellableCoroutine { continuation ->

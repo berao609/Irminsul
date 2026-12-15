@@ -1415,3 +1415,8 @@ The Android OCR adapter now rechecks its elapsed-time budget after ML Kit recogn
 
 The HTML parser's jsoup recovery diagnostics now use the parser's Kotlin property accessor, correcting the compile-time API mismatch identified by the first exact-head Android lint/CodeQL build. CSS comment removal now tracks quoted strings, escaped characters, and comments across physical lines, so comment-like text inside quoted content and URL values is preserved as inert source. Unterminated comments or strings produce an explicit PARTIAL extraction state instead of silently claiming completeness. Regression tests cover quoted comment markers, multiline comments, and incomplete input. CSS remains static source extraction: no selectors, declarations, imports, or URLs are evaluated or fetched.
 
+
+
+### Milestone 73 implementation update — cancellation-safe ML Kit resource lifetime
+
+ML Kit's task API does not expose a cancellation handle for an in-flight recognition request. The OCR adapter now awaits that task inside a non-cancellable cleanup boundary, then immediately rechecks the caller's coroutine cancellation before accepting recognition output. This prevents cancellation from recycling a bitmap or closing the recognizer while native recognition may still be reading it. The deliberate trade-off is that cancellation is observed after the active ML Kit task completes rather than aborting that native task. No result is emitted after cancellation. A native-task cancellation API is not available in the selected ML Kit surface. Automated verification remains pending.
