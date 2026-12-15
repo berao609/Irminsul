@@ -30,7 +30,7 @@ interface VaultRepository {
     /** Removes only user-saved encrypted offline copies for this vault. */
     suspend fun clearOfflineCopies(treeUri: String) = Unit
 
-    suspend fun offlineCacheBudgetBytes(): Long = 20L * 1024 * 1024
+    suspend fun offlineCacheBudgetBytes(treeUri: String): Long = 20L * 1024 * 1024
 
     suspend fun setOfflineCacheBudgetBytes(treeUri: String, value: Long) { }
 
