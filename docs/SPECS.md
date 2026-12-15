@@ -611,3 +611,18 @@ Resolve each decision when its implementation is required. Avoid premature techn
 - Provide controls for cache categories, storage use, configurable budgets, retention/eviction, clearing, and rebuilding. Clearing caches never changes canonical vault data.
 - Cache corruption, expiration, revocation, or revision mismatch must fail closed to a cache miss or stale state, never to silent source substitution.
 - Kotlin owns Android SAF, lifecycle, Keystore, and local cache policy. Rust may be benchmarked for provider-neutral extraction and CPU-intensive processing, but does not replace Android storage ownership by default.
+
+
+## 15. Hybrid visual document understanding
+
+**Agreed architecture:** Use local deterministic processing plus optional provider-delegated multimodal reasoning. Do not build a full visual-understanding model into the Android app.
+
+- Android/Kotlin owns SAF access, lifecycle, Keystore, bounded decoding/rendering, ordinary OCR, deterministic parsers, page/region provenance, cancellation, and derived-cache policy.
+- Integrated AI providers handle advanced math/LaTeX recognition, handwriting, engineering drawing relationships, rich screenshot layout, chart/table interpretation, and multi-page visual synthesis only when their declared capabilities support the task.
+- For visual tasks, send selected original page images/regions—not only OCR text—plus useful deterministic text and provenance. Preserve the original source as canonical evidence; AI output remains an uncertain, provenance-linked interpretation.
+- Image input support alone does not imply specialist capability. Provider-neutral capability negotiation must separately describe image/PDF input, math, handwriting/scripts, spatial/diagram analysis, layout/tables/charts, and input limits. Keep unsupported capabilities disabled until evaluated.
+- Remote processing is never implied by local extraction, general Assistant consent, or vault indexing consent. Require explicit per-operation authorization bound to source identity/revision, selected pages/regions, destination provider/model, and task. Disclose the data destination and revalidate authorization before dispatch.
+- Keep model interpretations and deterministic extraction as rebuildable derived data. Cache keys include source revision and extractor/version or provider/model/version plus selected regions and request configuration. Invalidate stale outputs.
+- A local vision model may be added later behind the same provider-neutral contract. Rust is only a benchmark-gated option for portable CPU-heavy processing; Kotlin retains Android platform ownership.
+
+Specialized visual features must report uncertainty and exact page/region provenance. Never fabricate confidence, silently normalize ambiguous equations, infer engineering dimensions from pixels, or represent ordinary OCR as diagram/layout understanding.
