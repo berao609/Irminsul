@@ -388,6 +388,21 @@ class AndroidEncryptedVectorIndex(
                 .take(request.limit).toList()
         }
 
+    suspend fun usage(): SemanticIndexUsage = withContext(Dispatchers.IO) {
+        synchronized(LOCK) {
+            val files = root.listFiles().orEmpty().filter { file ->
+                val name = file.name.removeSuffix(".bak")
+                name.endsWith(EXTENSION) || name.endsWith(ACTIVE_EXTENSION) ||
+                    name.endsWith(STAGE_EXTENSION) || name.endsWith(CHUNK_EXTENSION)
+            }
+            SemanticIndexUsage(
+                encryptedBytes = files.sumOf { it.length() },
+                activeSnapshots = files.count { it.name.endsWith(ACTIVE_EXTENSION) },
+                stagedSnapshots = files.count { it.name.endsWith(STAGE_EXTENSION) }
+            )
+        }
+    }
+
     /** Removes every encrypted semantic generation, including abandoned stages and legacy snapshots. */
     suspend fun clearAllSnapshots() = withContext(Dispatchers.IO) {
         synchronized(LOCK) {
