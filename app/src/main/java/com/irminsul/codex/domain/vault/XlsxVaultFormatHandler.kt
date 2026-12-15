@@ -284,7 +284,7 @@ internal class XlsxVaultFormatHandler : VaultFormatHandler {
                     }
                     "v" -> if (inCell) { value.setLength(0); target = "value"; inValue = true }
                     "f" -> if (inCell) { value.setLength(0); target = "formula"; inValue = true }
-                    "t" -> if (inCell && type == "inlineStr") { value.setLength(0); target = "value"; inValue = true }
+                    "t" -> if (inCell && type == "inlineStr") { target = "value"; inValue = true }
                 }
             }
             override fun characters(ch: CharArray, start: Int, length: Int) {
@@ -356,7 +356,19 @@ internal class XlsxVaultFormatHandler : VaultFormatHandler {
             }
         }
         reader.contentHandler = guarded
-        reader.parse(InputSource(ByteArrayInputStream(bytes)))
+        try {
+            reader.parse(InputSource(ByteArrayInputStream(bytes)))
+        } catch (error: org.xml.sax.SAXException) {
+            // SAX implementations wrap callback failures. Preserve typed budget and
+            // cancellation states instead of misreporting them as malformed XML.
+            val cause = error.exception ?: error.cause
+            when (cause) {
+                is XlsxLimit -> throw cause
+                is kotlinx.coroutines.CancellationException -> throw cause
+                is IllegalArgumentException -> throw cause
+                else -> throw error
+            }
+        }
         job?.ensureActive()
     }
 
