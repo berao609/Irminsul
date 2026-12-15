@@ -31,7 +31,30 @@ class VaultMarkupFormatHandlersTest {
         assertFalse(extracted.contains("stealCredentials"))
         assertFalse(extracted.contains("display:none"))
         assertFalse(extracted.contains("private comment"))
-        assertTrue(result.blocks.all { it.location?.lineStart != null })
+        assertTrue(result.blocks.all { !it.location?.selector.isNullOrBlank() })
+    }
+
+    @Test fun htmlExtractsTitleMetadataHeadingsLinksTablesAndImageAltWithoutFetchingResources() = runBlocking {
+        val html = """
+            <html>
+              <head><title>Portfolio</title><meta name="description" content="Quarterly report"></head>
+              <body>
+                <h1>Revenue</h1>
+                <a href="https://example.invalid/report">Open report</a>
+                <table><tr><th>Quarter</th><td>Q1</td></tr></table>
+                <img src="https://example.invalid/chart.png" alt="Revenue chart">
+              </body>
+            </html>
+        """.trimIndent()
+        val result = HtmlVaultFormatHandler().extract(source, ByteArrayInputStream(html.toByteArray()), budget)
+        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        assertTrue(result.blocks.any { it.type == "html-title" && it.text == "Portfolio" })
+        assertTrue(result.blocks.any { it.type == "html-meta" && it.text.contains("Quarterly report") })
+        assertTrue(result.blocks.any { it.type == "html-heading" && it.text == "Revenue" })
+        assertTrue(result.blocks.any { it.type == "html-link" && it.text.contains("https://example.invalid/report") })
+        assertTrue(result.blocks.any { it.type == "html-table-row" && it.text == "Quarter | Q1" })
+        assertTrue(result.blocks.any { it.type == "html-image-alt" && it.text == "Revenue chart" })
+        assertFalse(result.blocks.any { it.text.contains("chart.png") })
     }
 
     @Test fun cssRemovesCommentsButPreservesRulesAsInertSource() = runBlocking {
