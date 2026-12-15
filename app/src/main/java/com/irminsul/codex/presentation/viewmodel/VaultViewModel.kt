@@ -9,7 +9,6 @@ import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultAttachmentExtractor
 import com.irminsul.codex.domain.vault.VaultExtractionBudget
 import com.irminsul.codex.domain.vault.VaultExtractionResult
-import com.irminsul.codex.domain.vault.VaultExtractionState
 import com.irminsul.codex.domain.vault.VaultCachedIndex
 import com.irminsul.codex.domain.vault.VaultCacheUsage
 import com.irminsul.codex.domain.vault.VaultListing
