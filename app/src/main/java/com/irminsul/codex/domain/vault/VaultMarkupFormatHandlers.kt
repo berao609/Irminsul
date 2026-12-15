@@ -221,7 +221,7 @@ internal class CssVaultFormatHandler : VaultFormatHandler {
                         clean.append(current)
                         if (escaped) {
                             escaped = false
-                        } else if (current == '\\\\') {
+                        } else if (current == '\\') {
                             escaped = true
                         } else if (current == quote) {
                             quote = null
