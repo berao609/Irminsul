@@ -17,7 +17,10 @@ object VaultAttachmentPolicy {
         "pdf" to "application/pdf", "mp3" to "audio/mpeg", "m4a" to "audio/mp4",
         "wav" to "audio/wav", "ogg" to "audio/ogg", "mp4" to "video/mp4",
         "mov" to "video/quicktime", "webm" to "video/webm", "csv" to "text/csv",
-        "json" to "application/json", "tsv" to "text/tab-separated-values",\n        "html" to "text/html", "htm" to "text/html", "css" to "text/css",\n        "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",\n        "xls" to "application/vnd.ms-excel"
+        "json" to "application/json", "tsv" to "text/tab-separated-values",
+        "html" to "text/html", "htm" to "text/html", "css" to "text/css",
+        "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "xls" to "application/vnd.ms-excel"
     )
     fun mimeType(name: String): String? = mimeTypes[name.substringAfterLast('.', "").lowercase()]
     fun isPreviewable(name: String): Boolean = mimeType(name) != null &&
