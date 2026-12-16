@@ -8,30 +8,17 @@ import com.irminsul.codex.domain.vault.InMemoryVaultVisualAnalysisConsentStore
 import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultExtractionSource
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisConsent
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisPreparation
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisService
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisExecutionResult
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisRequest
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisResult
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisTarget
+import com.irminsul.codex.domain.vault.DEFAULT_VAULT_VISUAL_ANALYSIS_TASK
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisExecutor
 import com.irminsul.codex.domain.vault.VaultVisualPagePayload
 import java.util.UUID
-
-/** Safe metadata shown in the confirmation dialog. Image bytes are deliberately not retained. */
-data class VaultVisualAnalysisPreparation(
-    val sourceDocumentId: String,
-    val displayName: String,
-    val sourceRelativePath: String,
-    val sourceContentUri: String,
-    val sourceRevision: String,
-    val providerId: String,
-    val modelId: String,
-    val destinationEndpoint: String,
-    val page: Int,
-    val mimeType: String,
-    val encodedImageBytes: Int,
-    val warnings: List<String>
-)
 
 /**
  * Coordinates local page preparation, explicit user confirmation, one-shot visual consent,
@@ -44,8 +31,8 @@ class VaultVisualAnalysisCoordinator(
     private val consentStore: InMemoryVaultVisualAnalysisConsentStore,
     private val capabilityResolver: BuiltinVaultVisualAnalysisCapabilityResolver,
     private val executor: VaultVisualAnalysisExecutor
-) {
-    fun supports(attachment: VaultAttachment): Boolean {
+) : VaultVisualAnalysisService {
+    override fun supports(attachment: VaultAttachment): Boolean {
         val extension = attachment.displayName.substringAfterLast('.', "").lowercase()
         return attachment.mimeType.equals("application/pdf", true) ||
             extension == "pdf" ||
@@ -56,7 +43,7 @@ class VaultVisualAnalysisCoordinator(
     }
 
     /** Local-only preparation. No provider request or consent grant is created here. */
-    suspend fun prepare(attachment: VaultAttachment): VaultVisualAnalysisPreparation {
+    override suspend fun prepare(attachment: VaultAttachment): VaultVisualAnalysisPreparation {
         require(supports(attachment)) { "Only PDF pages and raster images support visual analysis." }
         val configuration = currentConfiguration()
         require(credentialRepository.hasApiKey(configuration.providerId)) {
@@ -117,7 +104,7 @@ class VaultVisualAnalysisCoordinator(
      * and outbound rendered-image size. The source is staged and hashed again before the grant is
      * issued, so a changed attachment cannot reuse the earlier confirmation.
      */
-    suspend fun analyze(
+    override suspend fun analyze(
         attachment: VaultAttachment,
         preparation: VaultVisualAnalysisPreparation,
         task: String
@@ -247,6 +234,5 @@ class VaultVisualAnalysisCoordinator(
     companion object {
         const val MAX_SOURCE_BYTES = 32L * 1024 * 1024
         const val MAX_IMAGE_DIMENSION = 4096
-        const val TASK = "Describe visible content and broad layout. Transcribe legible text. Mention prominent visual elements only at a high level and clearly mark uncertainty. Do not reconstruct tables, charts, diagrams, equations, or infer missing details."
     }
 }
