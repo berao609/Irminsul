@@ -626,3 +626,21 @@ Resolve each decision when its implementation is required. Avoid premature techn
 - A local vision model may be added later behind the same provider-neutral contract. Rust is only a benchmark-gated option for portable CPU-heavy processing; Kotlin retains Android platform ownership.
 
 Specialized visual features must report uncertainty and exact page/region provenance. Never fabricate confidence, silently normalize ambiguous equations, infer engineering dimensions from pixels, or represent ordinary OCR as diagram/layout understanding.
+
+
+## 16. Multi-model AI team and mobile execution boundaries
+
+**Agreed product direction:** Irminsul can use multiple AI models as coordinated specialists. It remains one coherent assistant/workspace to the user; model selection and delegation are internal orchestration decisions unless the user opens execution details.
+
+- A provider-neutral specialist registry identifies each exact configured model, its verified task capabilities, evidence, expiry, limits, cost/latency characteristics, and permitted data classes.
+- The orchestrator uses specialist routing by default, sequential collaboration when one model's result is useful input to another, and bounded parallel collaboration only when justified. It must not call every configured model for every request.
+- Candidate roles include general reasoning, visual understanding, coding, embeddings, and reranking. These are roles, not promises that any configured provider/model supports them.
+- A specialist's output is untrusted, attributed evidence. Preserve provider/model/version, source/page/region references, uncertainty, and validation state. Synthesis must not erase provenance or turn model output into authorization.
+- Remote inference is provider-hosted. Android should coordinate jobs, prepare bounded inputs, show progress/results, and handle permissions; it should not host multiple large model runtimes by default.
+- The backend owns orchestration, bounded queues, worker concurrency, task lifecycle, cancellation, retries, and result validation. Kotlin retains Android UI, lifecycle, SAF, Keystore, and local authorization.
+- Rust is a selective processing engine for measured deterministic CPU-heavy work. It does not make remote inference or network calls inherently faster, and it is not a reason to rewrite the Android app.
+- Enforce independent limits for input bytes, pages, pixels, output, response bytes, time, memory, concurrency, and cost. Apply backpressure and resource-aware scheduling.
+- Require explicit consent for each remote data flow, including the exact source/revision, selected content, provider/model destination, and task. Existing visual-analysis consent remains distinct from general Assistant consent.
+- Measure end-to-end latency, queue time, provider time, mobile memory/CPU/battery, backend throughput, and cancellation behavior before setting budgets or enabling parallel execution by default.
+
+This direction does not authorize a microservices expansion, Android Rust FFI, unrestricted autonomous agents, or automatic multi-provider data sharing. Those require separate measured decisions and explicit user controls. See the Multi-model orchestration and resource-aware execution section in `docs/ENGINEERING_ARCHITECTURE.md`.
