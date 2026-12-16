@@ -58,7 +58,11 @@ class OpenAiCompatibleVaultVisualAnalysisTransport(
             request.profile != com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.GENERAL_DOCUMENT ||
             pages.size != 1 ||
             pages.map { it.page }.toSet() != request.targets.map { it.page }.toSet() ||
-            pages.any { it.sourceRevision != request.source.revision } ||
+            pages.any { it.sourceRevision != request.source.revision ||
+                it.width.toLong() * it.height.toLong() > BuiltinVaultVisualAnalysisCapabilityResolver.MAX_IMAGE_PIXELS
+            } ||
+            request.maxOutputCharacters <= 0 ||
+            request.maxOutputCharacters > BuiltinVaultVisualAnalysisCapabilityResolver.MAX_OUTPUT_CHARACTERS ||
             pages.sumOf { it.bytes.size.toLong() } > BuiltinVaultVisualAnalysisCapabilityResolver.MAX_IMAGE_BYTES
         ) {
             throw IOException("The visual request is outside the verified single-page Gemini capability.")
