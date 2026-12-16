@@ -13,6 +13,7 @@ class VaultVisualAnalysisConsentStoreTest {
         sourceRevision = source.revision,
         providerId = "provider-a",
         modelId = "vision-model",
+        destinationEndpoint = "https://provider-a.example/v1",
         task = "Read the selected equation",
         targets = listOf(VaultVisualAnalysisTarget(1)),
         issuedAtEpochMillis = now
