@@ -83,6 +83,7 @@ data class VaultVisualAnalysisConsent(
     val sourceRevision: String,
     val providerId: String,
     val modelId: String,
+    val destinationEndpoint: String,
     val task: String,
     val targets: List<VaultVisualAnalysisTarget>,
     val issuedAtEpochMillis: Long
@@ -93,6 +94,7 @@ data class VaultVisualAnalysisConsent(
         require(sourceRevision.isNotBlank())
         require(providerId.isNotBlank())
         require(modelId.isNotBlank())
+        require(destinationEndpoint.startsWith("https://"))
         require(task.isNotBlank())
         require(targets.isNotEmpty())
         require(targets.distinct().size == targets.size)
