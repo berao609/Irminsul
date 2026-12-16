@@ -133,7 +133,7 @@ class VaultViewModel(
         val extractor = attachmentExtractor ?: return
         val current = _uiState.value
         if (current.providerStatus != VaultProviderStatus.AVAILABLE || current.isExtracting ||
-            current.isPreparingVisualAnalysis || current.isRunningVisualAnalysis || current.isExtracting
+            current.isPreparingVisualAnalysis || current.isRunningVisualAnalysis
         ) return
         if (attachment.sizeBytes != null && attachment.sizeBytes > MAX_ATTACHMENT_EXTRACTION_BYTES) {
             _uiState.update { it.copy(error = "This attachment exceeds the 32 MiB local extraction budget.") }
@@ -215,7 +215,7 @@ class VaultViewModel(
     fun prepareVisualAnalysis(attachment: VaultAttachment) {
         val coordinator = visualAnalysisCoordinator ?: return
         val current = _uiState.value
-        if (current.providerStatus != VaultProviderStatus.AVAILABLE ||
+        if (current.providerStatus != VaultProviderStatus.AVAILABLE || current.isExtracting ||
             current.isPreparingVisualAnalysis || current.isRunningVisualAnalysis
         ) return
         if (current.attachments.none {
