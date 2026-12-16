@@ -142,4 +142,14 @@ class StructuredTextFormatHandlersTest {
         assertTrue(result.blocks.none { it.text.contains("../outside.txt") })
         assertTrue(result.warnings.any { it.contains("unsafe archive entry") })
     }
+
+    @Test fun zipInspectionRejectsNonArchiveInput() = runBlocking {
+        val source = VaultExtractionSource("archive-3", "not-a-zip.zip", "application/zip", "rev-1", 12)
+        val handler = BuiltinVaultFormatHandlers.registry().resolve("not-a-zip.zip", null)!!
+        val result = handler.extract(source, ByteArrayInputStream("not a zip!".toByteArray()), budget)
+
+        assertEquals(VaultExtractionState.INVALID, result.state)
+        assertTrue(result.blocks.isEmpty())
+        assertTrue(result.warnings.single().contains("ZIP signature"))
+    }
 }
