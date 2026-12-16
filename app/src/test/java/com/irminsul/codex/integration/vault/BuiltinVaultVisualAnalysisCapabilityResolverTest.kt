@@ -13,7 +13,7 @@ class BuiltinVaultVisualAnalysisCapabilityResolverTest {
         val declaration = resolver.resolve("gemini", "gemini-4-hydrogen")
 
         assertNotNull(declaration)
-        assertTrue(declaration!!.supportsImages)
+        assertTrue(declaration!!.capabilities.supportsImages)
         assertTrue(declaration.capabilities.supports(VaultVisualAnalysisProfile.GENERAL_DOCUMENT))
         assertFalse(declaration.capabilities.supports(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS))
         assertFalse(declaration.capabilities.supports(VaultVisualAnalysisProfile.ENGINEERING_DRAWING))
