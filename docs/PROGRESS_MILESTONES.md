@@ -1496,7 +1496,7 @@ The following safeguards were accepted before expanding the multi-model speciali
 **Status:** Implemented on the unified integration branch. Exact-head CI and device verification are pending.
 
 **Delivered scope:**
-- Added PDFBox-Android 2.0.27.1 as a local-only PDF text parser, using its security-hardened Android fork and Apache-2.0 license.
+- Added PDFBox-Android 2.0.27.1 as a local-only PDF text parser, using its security-hardened Android fork and Apache-2.0 license. Its older transitive Bouncy Castle 1.73 modules are overridden with patched 1.87 artifacts.
 - Stage PDF input only within the existing byte budget. PDFBox scratch files use the app-private cache directory and a bounded temporary-storage allowance.
 - Extract selectable text one page at a time and preserve page provenance, reading order, semantic role, and the `pdfbox-text-layer` recognition method.
 - For mixed PDFs, skip OCR on pages with selectable text and retain the existing ML Kit OCR path for pages with no extracted text. Image-only/scanned PDFs continue through OCR.
@@ -1519,7 +1519,7 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added a bounded OpenAI-compatible visual transport using the configured Gemini provider, protected API credential, and base64 data-URI image payload.
 - Added exact-pair capability evidence for `gemini` / `gemini-4-hydrogen`, verified against Google's current image-understanding documentation. Evidence expires after 30 days. The only enabled profile is general document understanding, with one page, 4 MiB image, 12 MP, and 4,000-character limits.
 - Added local-only preparation and SHA-256 source-revision binding. The initial confirmation preparation sends no data. After confirmation, the source is staged and hashed again before the one-shot grant is issued.
-- Added a separate five-minute visual consent grant bound to source ID/revision, page, task, provider, and model. The domain executor consumes it immediately before dispatch. General Assistant consent does not authorize visual upload.
+- Added a separate five-minute visual consent grant bound to source ID/revision, page, task, provider, model, and exact HTTPS endpoint. The domain executor consumes it immediately before dispatch. General Assistant consent does not authorize visual upload.
 - Wired the coordinator into the Vault screen. The initial UI supports page 1 only and discloses source, page, destination, task, and rendered-image size before the user confirms.
 - Provider transport uses one page per request, disables redirects, checks current provider/model and credentials, applies request/response size caps, and records page provenance.
 - Added unit tests for exact capability matching/expiry and transport payload, provider/model mismatch, redirect rejection, and result provenance.
