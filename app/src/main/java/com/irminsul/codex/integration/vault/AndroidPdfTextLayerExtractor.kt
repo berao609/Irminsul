@@ -47,8 +47,9 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
         val pagesWithText = mutableSetOf<Int>()
         val warnings = mutableListOf<String>()
         var state = VaultExtractionState.COMPLETE
-        var remainingCharacters =
+        val initialRemainingCharacters =
             (budget.maxOutputCharacters - alreadyUsedOutputCharacters).coerceAtLeast(0)
+        var remainingCharacters = initialRemainingCharacters
         val started = System.nanoTime()
 
         val scratchLimit = minOf(budget.maxInputBytes.coerceAtMost(32L * 1024 * 1024) * 4, 128L * 1024 * 1024)
@@ -117,7 +118,7 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
             throw error
         }
 
-        return PdfTextLayerResult(blocks, pagesWithText, state, warnings, budget.maxOutputCharacters - remainingCharacters)
+        return PdfTextLayerResult(blocks, pagesWithText, state, warnings, initialRemainingCharacters - remainingCharacters)
     }
 
     private class BoundedTextWriter(private val limit: Long) : Writer() {
