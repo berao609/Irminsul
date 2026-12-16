@@ -9,7 +9,7 @@ class VaultVisualAnalysisExecutorTest {
     private val target = VaultVisualAnalysisTarget(1)
     private val consent = VaultVisualAnalysisConsent(
         "grant", "doc", "sha256:abc", "provider", "vision-model",
-        "Transcribe the equation as LaTeX", listOf(target), 1_800_000_000_000
+        "https://provider.example/v1", "Transcribe the equation as LaTeX", listOf(target), 1_800_000_000_000
     )
     private val request = VaultVisualAnalysisRequest(
         source, VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, consent.task,
