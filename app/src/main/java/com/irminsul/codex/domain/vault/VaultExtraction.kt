@@ -37,6 +37,10 @@ data class VaultExtractionBudget(
     val maxElapsedMillis: Long,
     val maxNestingDepth: Int = 64,
     val maxRecords: Long = 100_000,
+    val maxArchiveEntries: Int = 2_048,
+    val maxArchiveEntryBytes: Long = 8L * 1024 * 1024,
+    val maxArchiveSelectedBytes: Long = 16L * 1024 * 1024,
+    val maxArchiveExpandedBytes: Long = 64L * 1024 * 1024,
     val maxPages: Int = 500,
     val maxImagePixels: Long = 40_000_000,
     val visualProfile: VaultVisualAnalysisProfile = VaultVisualAnalysisProfile.GENERAL_DOCUMENT
@@ -47,6 +51,8 @@ data class VaultExtractionBudget(
         require(maxElapsedMillis > 0)
         require(maxNestingDepth > 0)
         require(maxRecords > 0)
+        require(maxArchiveEntries > 0)
+        require(maxArchiveEntryBytes > 0 && maxArchiveSelectedBytes > 0 && maxArchiveExpandedBytes > 0)
         require(maxPages > 0)
         require(maxImagePixels > 0)
     }
