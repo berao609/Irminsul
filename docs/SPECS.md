@@ -648,7 +648,7 @@ This direction does not authorize a microservices expansion, Android Rust FFI, u
 
 ## 17. User-managed Agent & Specialist Library
 
-**Agreed product decision:** Expose optional internal agents and specialist capabilities in a Settings catalogue inspired by Obsidian's plugin listing. Users can inspect entries and toggle optional specialists on or off.
+**Agreed product decision:** Expose optional internal agents and specialist capabilities in a Settings catalogue inspired by Obsidian's plugin listing. Users can inspect entries and toggle optional specialists on or off. The baseline assistant must remain functional at all times: the orchestrator is required infrastructure and the General Agent is a built-in baseline capability enabled by default. Neither is an optional specialist toggle.
 
 - Add an **AI & Agents → Agent Library** settings destination (final navigation placement may follow the existing Settings structure).
 - Catalogue entries show name, purpose, category, origin, version, enabled state, availability, required provider/model, permissions/data scopes, and dependencies.
@@ -656,7 +656,7 @@ This direction does not authorize a microservices expansion, Android Rust FFI, u
 - Enabled and available are different states. Missing credentials, unavailable providers, unverified model capability, expired evidence, or missing dependencies must be visible and must fail closed.
 - Users can configure supported model/provider assignments and task eligibility per specialist. Per-agent configuration must not bypass global privacy, source-consent, resource, or action-approval controls.
 - User choices persist across application updates and registry refreshes. Updates must not silently re-enable a disabled specialist.
-- The core orchestrator, authorization, consent, validation, and safety mechanisms are required infrastructure, not toggleable agents.
+- The orchestrator, authorization, consent, validation, and safety mechanisms are required infrastructure, not toggleable agents. The built-in General Agent is enabled by default and is not removable or disableable through the Agent Library; optional specialists must never be required for ordinary Assistant chat.
 - The initial catalogue contains built-in Irminsul capabilities. It is not a third-party executable plugin marketplace; downloaded code, remote marketplaces, and arbitrary extensions are explicitly out of scope until a separate threat model and sandbox design are approved.
 - The orchestrator rechecks enablement and authorization immediately before dispatch. A disabled entry cannot be invoked by a model suggestion, workflow, fallback, or stale registry snapshot.
 
