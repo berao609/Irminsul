@@ -6,7 +6,6 @@ import com.irminsul.codex.domain.assistant.AssistantProviderSettingsRepository
 import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultExtractionSource
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisConsent
-import com.irminsul.codex.domain.vault.VaultVisualAnalysisConsentVerifier
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisExecutionResult
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisRequest
@@ -14,7 +13,6 @@ import com.irminsul.codex.domain.vault.VaultVisualAnalysisResult
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisTarget
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisExecutor
 import com.irminsul.codex.domain.vault.VaultVisualPagePayload
-import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
 /** Safe metadata shown in the confirmation dialog. Image bytes are deliberately not retained. */
@@ -39,6 +37,7 @@ class VaultVisualAnalysisCoordinator(
     private val settingsRepository: AssistantProviderSettingsRepository,
     private val credentialRepository: AssistantProviderCredentialRepository,
     private val consentStore: InMemoryVaultVisualAnalysisConsentStore,
+    private val capabilityResolver: BuiltinVaultVisualAnalysisCapabilityResolver,
     private val executor: VaultVisualAnalysisExecutor
 ) {
     fun supports(attachment: VaultAttachment): Boolean {
@@ -70,6 +69,25 @@ class VaultVisualAnalysisCoordinator(
                 ?: "The first page could not be prepared within the local visual-analysis limits."
         }
         val page = prepared.pages.single()
+        val declaration = capabilityResolver.resolve(configuration.providerId, configuration.model)
+        val payload = com.irminsul.codex.domain.vault.VaultVisualPagePayload(
+            page = page.page,
+            mimeType = page.mimeType,
+            width = page.width,
+            height = page.height,
+            bytes = page.bytes,
+            sourceRevision = page.sourceRevision
+        )
+        require(declaration?.supports(
+            configuration.providerId,
+            configuration.model,
+            com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.GENERAL_DOCUMENT,
+            listOf(payload),
+            BuiltinVaultVisualAnalysisCapabilityResolver.MAX_OUTPUT_CHARACTERS,
+            System.currentTimeMillis()
+        ) == true) {
+            "The selected provider/model capability evidence is unavailable or expired."
+        }
         return VaultVisualAnalysisPreparation(
             sourceDocumentId = attachment.documentId,
             displayName = attachment.displayName,
