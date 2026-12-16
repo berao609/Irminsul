@@ -236,7 +236,7 @@ class OpenXmlOfficeFormatHandler(
         var outputCharacters = initialCharacters
 
         val handler = object : DefaultHandler() {
-            override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes?) {
+            override fun startElement(uri: String?, localName: String?, qName: String, attributes: Attributes) {
                 job?.ensureActive()
                 checkElapsed(startedAtNanos, budget)
                 depth++
@@ -259,7 +259,7 @@ class OpenXmlOfficeFormatHandler(
                 if (collectingText && paragraph != null) paragraph?.append(ch, start, length)
             }
 
-            override fun endElement(uri: String?, localName: String?, qName: String?) {
+            override fun endElement(uri: String?, localName: String?, qName: String) {
                 job?.ensureActive()
                 checkElapsed(startedAtNanos, budget)
                 val tag = localName?.takeIf { it.isNotBlank() } ?: qName.orEmpty().substringAfter(':')
@@ -290,7 +290,6 @@ class OpenXmlOfficeFormatHandler(
 
         val factory = SAXParserFactory.newInstance().apply {
             isNamespaceAware = true
-            isXIncludeAware = false
             setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
             setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
             setFeature("http://xml.org/sax/features/external-general-entities", false)
