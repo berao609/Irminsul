@@ -1797,3 +1797,10 @@ The mandatory Orchestrator and General Agent must preserve ordinary Assistant op
 #### Bounded structured-text extensions
 
 The built-in local registry includes line-preserving handlers for XML, YAML/YML, TOML, SQL, INI/CFG/CONF, Java properties, and LOG, plus a JSONL/NDJSON record parser. These are deliberately inert: SQL is never executed; YAML aliases and configuration directives are not expanded; XML DTDs/external entities are not resolved; and no referenced resources are fetched. All handlers use the common input/output/record/time budgets and retain line provenance. This is source extraction, not a claim of full language parsing or semantic validation.
+
+
+#### Bounded DOCX/PPTX extraction
+
+The local OpenXML handler scans DOCX/PPTX ZIP entries in memory, retains only expected document/slide XML parts, and parses text paragraphs with namespace-aware SAX. It enforces compressed input bytes, ZIP entry count, per-selected-entry bytes, aggregate selected XML bytes, aggregate expanded bytes, XML nesting depth, output characters, record count, and elapsed time. It rejects unsafe archive paths, duplicate relevant entries, DTD declarations, and external entities. It does not extract files to disk, follow relationships, execute macros, fetch resources, or process embedded media.
+
+DOCX output includes document paragraphs, table-cell paragraphs, footnotes/endnotes, and headers/footers when present. PPTX output includes slide text paragraphs in numeric slide-file order; it does not resolve presentation relationships, so unusual packages with nonstandard slide numbering may not reflect visual presentation order. This is text extraction, not full Office rendering or semantic validation.

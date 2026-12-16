@@ -697,3 +697,10 @@ The mandatory Orchestrator and General Agent remain available without optional s
 ### Additional local structured-text formats
 
 The local attachment extractor now also accepts XML, YAML/YML, TOML, SQL, INI/CFG/CONF, Java properties, LOG, and JSONL/NDJSON. These formats are extracted with bounded line provenance. The initial handlers preserve source text as inert data; they do not execute SQL, expand YAML aliases, resolve XML DTDs/external entities, evaluate configuration directives, or fetch referenced resources. JSONL/NDJSON is parsed one JSON record per line and retains line provenance.
+
+
+### Office-document attachment extraction
+
+The built-in local registry now extracts text paragraphs from DOCX and PPTX packages without extracting files to disk. DOCX paragraph and table-cell text retain part/paragraph selectors; PPTX slide paragraphs retain slide-file/paragraph selectors and are emitted in numeric slide-file order. This is text-only extraction: embedded images, charts, notes, layout, and exact page/slide geometry are not reconstructed.
+
+Legacy binary DOC/PPT/XLS, macro-enabled DOCM/PPTM, encrypted Office packages, and full Office formula/layout semantics are not included in this initial scope.

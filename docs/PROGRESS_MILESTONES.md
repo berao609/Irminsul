@@ -1546,3 +1546,17 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Tests cover registry routing, source-line provenance, inert XML/SQL handling, JSONL records, and malformed-record partial results.
 
 **Boundary:** these initial handlers preserve text and source locations; they do not claim full XML/YAML/TOML/SQL grammar validation, schema validation, SQL dialect analysis, or configuration evaluation.
+
+
+## Milestone 80 — Bounded DOCX/PPTX text extraction
+
+**Status:** Implemented on the unified integration branch. Exact-head CI, Android/device acceptance, and representative real-document evaluation remain pending.
+
+- Added DOCX and PPTX handlers to the built-in registry.
+- Extracted DOCX document paragraphs, table-cell paragraphs, footnotes/endnotes, and headers/footers with XML-part/paragraph selectors.
+- Extracted PPTX slide paragraphs in numeric slide-file order with slide-part/paragraph selectors.
+- Added archive controls: compressed input bytes, ZIP entry count, per-selected-entry bytes, aggregate selected XML bytes, total expanded bytes, XML depth, output characters, record count, and elapsed time.
+- Kept archive processing in memory; no disk extraction, macro execution, relationship fetching, DTD processing, or external entity resolution.
+- Tests cover DOCX/PPTX extraction, slide ordering, DTD rejection, unsafe archive paths, and resource limits.
+
+**Boundary:** embedded images/charts, speaker notes, layout/geometry, relationship-defined slide order, legacy DOC/PPT/XLS, macro-enabled DOCM/PPTM, encrypted Office packages, and full formula/semantic interpretation remain unsupported.
