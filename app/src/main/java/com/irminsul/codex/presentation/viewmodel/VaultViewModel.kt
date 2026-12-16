@@ -293,6 +293,16 @@ class VaultViewModel(
         val preparation = _uiState.value.visualAnalysisPreparation ?: return
         val attachment = pendingVisualAttachment ?: return
         if (_uiState.value.isRunningVisualAnalysis) return
+        val stillCurrentBeforeDispatch = _uiState.value.attachments.any {
+            it.documentId == attachment.documentId &&
+                it.contentUri == attachment.contentUri &&
+                it.relativePath == attachment.relativePath
+        }
+        if (!stillCurrentBeforeDispatch) {
+            cancelVisualAnalysis()
+            _uiState.update { it.copy(error = "The selected attachment changed after confirmation. Review it and prepare again.") }
+            return
+        }
         val generation = ++visualAnalysisGeneration
         _uiState.update { it.copy(isRunningVisualAnalysis = true, error = null, message = null) }
         visualAnalysisJob = viewModelScope.launch {
