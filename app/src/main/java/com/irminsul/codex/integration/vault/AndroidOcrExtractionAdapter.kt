@@ -42,6 +42,7 @@ class AndroidOcrExtractionAdapter(
     context: Context,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
+    private val pdfTextLayerExtractor = AndroidPdfTextLayerExtractor(context.applicationContext)
     private val temporaryDirectory = File(context.cacheDir, "vault-ocr").apply {
         mkdirs()
         val staleBefore = System.currentTimeMillis() - TEMP_FILE_RETENTION_MILLIS
@@ -94,12 +95,31 @@ class AndroidOcrExtractionAdapter(
                 }
             }
 
+            var pdfPagesWithSelectableText = emptySet<Int>()
+            if (state == VaultExtractionState.COMPLETE && isPdf) {
+                try {
+                    val textLayer = pdfTextLayerExtractor.extract(temp, budget)
+                    blocks += textLayer.blocks
+                    outputCharacters += textLayer.blocks.sumOf { it.text.length.toLong() }
+                    pdfPagesWithSelectableText = textLayer.pagesWithText
+                    warnings += textLayer.warnings
+                    if (textLayer.state != VaultExtractionState.COMPLETE) {
+                        state = textLayer.state
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    warnings += "Selectable PDF text could not be read; scanned-page OCR will be attempted."
+                }
+            }
+
             if (state == VaultExtractionState.COMPLETE) {
                 if (isPdf) {
                     ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
                         PdfRenderer(descriptor).use { renderer ->
                             val pageLimit = minOf(renderer.pageCount, budget.maxPages)
                             for (pageIndex in 0 until pageLimit) {
+                                if (pageIndex + 1 in pdfPagesWithSelectableText) continue
                                 currentCoroutineContext().ensureActive()
                                 if (elapsedMillis(started) >= budget.maxElapsedMillis) {
                                     state = VaultExtractionState.RESOURCE_LIMITED
@@ -224,7 +244,7 @@ class AndroidOcrExtractionAdapter(
             source = source,
             format = format,
             handlerId = handlerId,
-            handlerVersion = "1",
+            handlerVersion = if (isPdf) "2" else "1",
             state = state,
             blocks = blocks,
             inputBytesRead = bytesCopied,
