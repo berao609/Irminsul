@@ -198,10 +198,20 @@ class VaultVisualAnalysisCoordinator(
                 sourceRevision = page.sourceRevision
             )
         )
-        return when (val result = executor.execute(request, pages)) {
-            is VaultVisualAnalysisExecutionResult.Success -> result.result
-            is VaultVisualAnalysisExecutionResult.Rejected ->
-                throw IllegalStateException("Visual analysis was rejected: ${result.reason.name.lowercase().replace('_', ' ')}.")
+        return try {
+            when (val result = executor.execute(request, pages)) {
+                is VaultVisualAnalysisExecutionResult.Success -> result.result
+                is VaultVisualAnalysisExecutionResult.Rejected -> {
+                    consentStore.revoke(consent.consentId)
+                    throw IllegalStateException("Visual analysis was rejected: ${result.reason.name.lowercase().replace('_', ' ')}.")
+                }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            consentStore.revoke(consent.consentId)
+            throw cancelled
+        } catch (error: Exception) {
+            consentStore.revoke(consent.consentId)
+            throw error
         }
     }
 
