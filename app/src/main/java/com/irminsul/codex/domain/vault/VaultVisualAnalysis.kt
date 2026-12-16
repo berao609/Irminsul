@@ -159,3 +159,34 @@ data class VaultVisualAnalysisResult(
 fun interface VaultVisualAnalysisConsentVerifier {
     suspend fun isCurrent(consent: VaultVisualAnalysisConsent, source: VaultExtractionSource): Boolean
 }
+
+
+/** Metadata disclosed before a visual-analysis request. Image bytes are never retained here. */
+data class VaultVisualAnalysisPreparation(
+    val sourceDocumentId: String,
+    val displayName: String,
+    val sourceRelativePath: String,
+    val sourceContentUri: String,
+    val sourceRevision: String,
+    val providerId: String,
+    val modelId: String,
+    val destinationEndpoint: String,
+    val page: Int,
+    val mimeType: String,
+    val encodedImageBytes: Int,
+    val warnings: List<String>
+)
+
+/** Presentation depends on this domain contract, not on Android or provider implementation classes. */
+interface VaultVisualAnalysisService {
+    fun supports(attachment: VaultAttachment): Boolean
+    suspend fun prepare(attachment: VaultAttachment): VaultVisualAnalysisPreparation
+    suspend fun analyze(
+        attachment: VaultAttachment,
+        preparation: VaultVisualAnalysisPreparation,
+        task: String
+    ): VaultVisualAnalysisResult
+}
+
+const val DEFAULT_VAULT_VISUAL_ANALYSIS_TASK =
+    "Describe visible content and broad layout. Transcribe legible text. Mention prominent visual elements only at a high level and clearly mark uncertainty. Do not reconstruct tables, charts, diagrams, equations, or infer missing details."
