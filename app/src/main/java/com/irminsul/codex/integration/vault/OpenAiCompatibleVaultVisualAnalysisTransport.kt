@@ -70,7 +70,7 @@ class OpenAiCompatibleVaultVisualAnalysisTransport(
         val configuration = settingsRepository.loadConfiguration()
             ?: throw IOException("No AI provider is configured for visual analysis.")
         if (configuration.providerId != request.providerId || configuration.model != request.modelId ||
-            configuration.endpoint != request.consent.destinationEndpoint ||
+            resolveEndpoint(configuration) != request.consent.destinationEndpoint ||
             configuration.validationError() != null
         ) {
             throw IOException("The configured provider or model no longer matches the visual-analysis request.")
