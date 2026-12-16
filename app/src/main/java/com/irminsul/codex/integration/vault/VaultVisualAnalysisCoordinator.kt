@@ -104,7 +104,7 @@ class VaultVisualAnalysisCoordinator(
             sourceRevision = prepared.sourceRevision!!,
             providerId = configuration.providerId,
             modelId = configuration.model,
-            destinationEndpoint = configuration.endpoint,
+            destinationEndpoint = visualEndpoint(configuration),
             page = page.page,
             mimeType = page.mimeType,
             encodedImageBytes = page.bytes.size,
@@ -132,7 +132,7 @@ class VaultVisualAnalysisCoordinator(
         val configuration = currentConfiguration()
         require(configuration.providerId == preparation.providerId &&
             configuration.model == preparation.modelId &&
-            configuration.endpoint == preparation.destinationEndpoint
+            visualEndpoint(configuration) == preparation.destinationEndpoint
         ) { "The provider or model changed after confirmation. Review the destination and try again." }
         require(credentialRepository.hasApiKey(configuration.providerId)) {
             "The selected provider credential is no longer available."
@@ -170,7 +170,7 @@ class VaultVisualAnalysisCoordinator(
             sourceRevision = source.revision,
             providerId = configuration.providerId,
             modelId = configuration.model,
-            destinationEndpoint = configuration.endpoint,
+            destinationEndpoint = preparation.destinationEndpoint,
             task = task,
             targets = listOf(target),
             issuedAtEpochMillis = issuedAt
@@ -214,6 +214,10 @@ class VaultVisualAnalysisCoordinator(
             throw error
         }
     }
+
+
+    private fun visualEndpoint(configuration: AssistantProviderConfiguration): String =
+        configuration.endpoint.trimEnd('/') + "/chat/completions"
 
     private suspend fun currentConfiguration(): AssistantProviderConfiguration {
         val configuration = settingsRepository.loadConfiguration()
