@@ -11,6 +11,7 @@ import com.irminsul.codex.domain.memory.MemoryRepository
 import com.irminsul.codex.domain.knowledge.KnowledgeGraphRepository
 import com.irminsul.codex.domain.project.ProjectRepository
 import com.irminsul.codex.domain.agent.AgentRepository
+import com.irminsul.codex.domain.agent.AgentSpecialistPreferenceRepository
 import com.irminsul.codex.domain.document.DocumentRepository
 import com.irminsul.codex.domain.document.DocumentImportService
 import com.irminsul.codex.integration.document.AndroidDocumentFileStore
@@ -37,6 +38,7 @@ import com.irminsul.codex.integration.memory.RoomMemoryRepository
 import com.irminsul.codex.integration.knowledge.RoomKnowledgeGraphRepository
 import com.irminsul.codex.integration.project.RoomProjectRepository
 import com.irminsul.codex.integration.agent.RoomAgentRepository
+import com.irminsul.codex.integration.agent.RoomAgentSpecialistPreferenceRepository
 import com.irminsul.codex.integration.security.AssistantConversationCipher
 import com.irminsul.codex.integration.security.MemoryRecordCipher
 import com.irminsul.codex.integration.security.KnowledgeGraphCipher
@@ -172,6 +174,11 @@ class IrminsulApplication : Application() {
 
     val agentRepository: AgentRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         RoomAgentRepository(database.agentDao(), AgentCipher(this))
+    }
+
+    /** User-owned specialist enablement survives registry refreshes and app restarts. */
+    val agentSpecialistPreferenceRepository: AgentSpecialistPreferenceRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        RoomAgentSpecialistPreferenceRepository(database.agentSpecialistPreferenceDao())
     }
 
     val automationRepository: AutomationRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
