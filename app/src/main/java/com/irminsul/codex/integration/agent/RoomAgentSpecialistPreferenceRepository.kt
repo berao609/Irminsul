@@ -1,6 +1,7 @@
 package com.irminsul.codex.integration.agent
 
 import com.irminsul.codex.data.agent.AgentSpecialistPreferenceDao
+import com.irminsul.codex.data.agent.AgentSpecialistPreferenceEntity
 import com.irminsul.codex.domain.agent.AgentSpecialistManifest
 import com.irminsul.codex.domain.agent.AgentSpecialistPreference
 import com.irminsul.codex.domain.agent.AgentSpecialistPreferenceRepository
