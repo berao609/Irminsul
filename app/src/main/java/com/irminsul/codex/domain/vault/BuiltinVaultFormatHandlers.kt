@@ -16,6 +16,8 @@ object BuiltinVaultFormatHandlers {
     fun registry(): VaultFormatHandlerRegistry = VaultFormatHandlerRegistry(
         listOf(
             XlsxVaultFormatHandler(),
+            OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX),
+            OpenXmlOfficeFormatHandler(VaultExtractionFormat.PPTX),
             HtmlVaultFormatHandler(),
             CssVaultFormatHandler(),
             JsonVaultFormatHandler(),
