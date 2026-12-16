@@ -7,6 +7,7 @@ import com.irminsul.codex.domain.vault.VaultExtractionSource
 import com.irminsul.codex.domain.vault.VaultExtractionState
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -61,13 +62,13 @@ class AndroidOcrExtractionAdapterTest {
         PDFBoxResourceLoader.init(context)
         val pdf = createPdf(context, listOf("Selectable PDF text"))
         val adapter = AndroidOcrExtractionAdapter(context)
-        val source = this.source.copy(
+        val pdfSource = source.copy(
             documentId = "pdf-1",
             displayName = "report.pdf",
             mimeType = "application/pdf"
         )
         val result = adapter.extract(
-            source,
+            pdfSource,
             ByteArrayInputStream(pdf),
             VaultExtractionBudget(
                 maxInputBytes = 1024 * 1024,
