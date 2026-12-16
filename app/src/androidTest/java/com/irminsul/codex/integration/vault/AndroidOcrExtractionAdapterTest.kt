@@ -26,6 +26,15 @@ class AndroidOcrExtractionAdapterTest {
         sizeBytes = null
     )
 
+
+    @Test fun pdfHandlerVersionTracksTextLayerImplementation() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val registry = AndroidVaultFormatHandlers.registry(context)
+
+        assertEquals("2", registry.resolve("sample.pdf", "application/pdf")?.version)
+        assertEquals("1", registry.resolve("scan.png", "image/png")?.version)
+    }
+
     @Test fun rejectsSourceBeforeDecodingWhenInputBudgetIsExceeded() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val adapter = AndroidOcrExtractionAdapter(context)
