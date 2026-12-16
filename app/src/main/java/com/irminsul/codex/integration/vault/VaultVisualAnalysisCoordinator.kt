@@ -44,7 +44,9 @@ class VaultVisualAnalysisCoordinator(
         val extension = attachment.displayName.substringAfterLast('.', "").lowercase()
         return attachment.mimeType.equals("application/pdf", true) ||
             extension == "pdf" ||
-            attachment.mimeType.startsWith("image/") ||
+            attachment.mimeType.lowercase() in setOf(
+                "image/png", "image/jpeg", "image/webp", "image/bmp", "image/gif"
+            ) ||
             extension in setOf("png", "jpg", "jpeg", "bmp", "gif", "webp")
     }
 
