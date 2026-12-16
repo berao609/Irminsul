@@ -1755,3 +1755,30 @@ Each entry declares:
 - Initial implementation should include built-in, app-owned entries only. Third-party executable extensions, remote marketplaces, and arbitrary downloaded code require a separate security architecture and explicit approval.
 
 The catalogue is the user's control plane for optional AI capabilities. The orchestrator is the enforcement point: it must recheck the current enabled state and applicable permissions immediately before dispatch, so stale UI or cached registry state cannot invoke a disabled specialist.
+
+
+## AI execution contracts and operational safeguards
+
+### Capability manifests
+Every agent/specialist exposes a versioned manifest with stable identity, responsibility, accepted modalities/formats, typed input/output schemas, streaming and asynchronous support, resource limits, provider/model requirements, capability evidence and expiry, permissions, data scopes, dependencies, and availability diagnostics. The registry stores agent identity independently from provider/model assignments. Routing uses exact, current capability evidence; no inference from provider family or model-name patterns.
+
+### Shared task and evidence envelope
+Use a typed envelope for parent/child task identity, objective, bounded scope, source/evidence references and revisions, authorized data classes, specialist/model assignment, deadlines, cancellation, status, structured outputs, provenance, uncertainty, validation, and typed failures. Keep deterministic state transitions separate from effect execution. Model-generated content remains untrusted evidence and cannot modify authorization, expand scope, or approve consequential effects.
+
+### Execution observability
+Record structured, privacy-filtered events for task creation, planning, routing, delegation, provider calls, validation, retries, partial results, cancellation, and completion. The user-facing timeline must distinguish queued/running/partial/failed/cancelled/completed states and identify which agent/model contributed. Store references and metadata instead of duplicating sensitive source content. Never log credentials, raw secrets, or unredacted private payloads by default.
+
+### Provider/model independence
+Agent identity and capability are stable product concepts; provider/model assignments are replaceable execution choices. Capability evidence must bind exact provider, model, version where available, supported modalities, limits, evidence source, verification time, and expiry. Fallback is allowed only when the replacement satisfies the same task requirements, current consent, data scope, resource budget, and validation contract.
+
+### Data lifecycle and storage classes
+Keep four explicit classes separate:
+1. Canonical user-owned data: memory, knowledge, projects/tasks, conversations, and original vault files.
+2. Application data: settings, agent preferences, manifests, provider configuration references, and local database metadata.
+3. Operational data: run/task state, execution events, temporary files, and recovery journals.
+4. Derived data: extracted text, OCR output, embeddings, summaries, graph projections, and caches.
+
+Define encryption, access scope, retention, deletion propagation, backup/restore, synchronization, and rebuildability for each class. Canonical data remains authoritative; derived data is revision-bound, invalidated on source changes/deletion, and rebuildable where possible. Temporary artifacts have bounded lifetime and cleanup.
+
+### Offline baseline invariant
+The mandatory Orchestrator and General Agent must preserve ordinary Assistant operation with optional specialists disabled and with external providers/network unavailable. The app must communicate reduced functionality honestly; optional agents must never become hidden dependencies of the baseline.
