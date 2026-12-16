@@ -31,3 +31,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+## PDFBox-Android 2.0.27.1
+
+- Maven coordinate: `com.dineshdev:pdfbox-android:2.0.27.1`
+- Project: https://github.com/idineshgovind/PdfBox-Android
+- Upstream project: https://pdfbox.apache.org/
+- License: Apache License 2.0
+- Usage: bounded local extraction of selectable PDF text. Irminsul does not execute PDF actions, follow links, or fetch external resources. The PDF parser uses a private temporary directory and page/output limits.
