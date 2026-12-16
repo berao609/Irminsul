@@ -1509,3 +1509,26 @@ The following safeguards were accepted before expanding the multi-model speciali
 - The PDFBox parser cannot be force-interrupted mid-page; the elapsed-time budget is checked between pages and immediately after each page returns.
 - Password entry, PDF/A validation, signatures, annotations, form semantics, and embedded-file extraction are not implemented.
 - Exact-head Android build/instrumentation, dependency security review, and physical SAF-provider verification remain pending. No local Gradle or physical-device result is claimed.
+
+
+## Milestone 78 — Explicit Gemini visual-analysis path
+
+**Status:** Implemented on the unified integration branch. Exact-head CI, Android instrumentation, dependency review, and physical-device acceptance remain pending.
+
+**Delivered scope:**
+- Added a bounded OpenAI-compatible visual transport using the configured Gemini provider, protected API credential, and base64 data-URI image payload.
+- Added exact-pair capability evidence for `gemini` / `gemini-4-hydrogen`, verified against Google's current image-understanding documentation. Evidence expires after 30 days. The only enabled profile is general document understanding, with one page, 4 MiB image, 12 MP, and 4,000-character limits.
+- Added local-only preparation and SHA-256 source-revision binding. The initial confirmation preparation sends no data. After confirmation, the source is staged and hashed again before the one-shot grant is issued.
+- Added a separate five-minute visual consent grant bound to source ID/revision, page, task, provider, and model. The domain executor consumes it immediately before dispatch. General Assistant consent does not authorize visual upload.
+- Wired the coordinator into the Vault screen. The initial UI supports page 1 only and discloses source, page, destination, task, and rendered-image size before the user confirms.
+- Provider transport uses one page per request, disables redirects, checks current provider/model and credentials, applies request/response size caps, and records page provenance.
+- Added unit tests for exact capability matching/expiry and transport payload, provider/model mismatch, redirect rejection, and result provenance.
+
+**Explicit limitations:**
+- Only Gemini 4 Hydrogen is declared. Other Gemini models and all other providers fail closed until their exact image capabilities are verified.
+- Only general document description is enabled. Math/LaTeX, handwriting, engineering drawings, spatial/diagram analysis, chart/table interpretation, and multi-page context remain unsupported.
+- UI page selection, multi-page context, capability evaluation against real representative documents, and provider-specific retry/backoff remain open.
+- Remote provider behavior cannot be fully validated without a configured Gemini credential. No live provider request or physical-device acceptance is claimed.
+- Exact-head CI and Android instrumentation results are pending. No local Gradle/device execution is claimed.
+
+**Decision:** Ship one narrow, verifiable visual path rather than infer broad multimodal capabilities from a provider label or generic image input.
