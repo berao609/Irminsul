@@ -79,6 +79,22 @@ class OpenXmlOfficeFormatHandlerTest {
         assertFalse(result.blocks.any { it.text.contains("root:") || it.text.contains("secret") })
     }
 
+
+    @Test fun unsafeArchivePathsAreIgnoredAndReportedAsPartial() = runBlocking {
+        val xml = """<w:document xmlns:w="w"><w:p><w:r><w:t>Do not read</w:t></w:r></w:p></w:document>"""
+        val source = VaultExtractionSource("docx-4", "unsafe-path.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-1", null)
+
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source,
+            ByteArrayInputStream(zip("../word/document.xml" to xml)),
+            budget
+        )
+
+        assertEquals(VaultExtractionState.PARTIAL, result.state)
+        assertTrue(result.blocks.isEmpty())
+        assertTrue(result.warnings.any { it.contains("unsafe ZIP entry") })
+    }
+
     @Test fun expandedEntryBudgetStopsZipBombStyleContent() = runBlocking {
         val xml = "<w:document xmlns:w=\"w\">" + "<w:p><w:r><w:t>large</w:t></w:r></w:p>".repeat(200) + "</w:document>"
         val source = VaultExtractionSource("docx-3", "large.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-1", null)
