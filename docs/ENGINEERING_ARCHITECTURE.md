@@ -1663,3 +1663,62 @@ Visual-analysis capability evidence is now bound to an exact provider ID and exa
 The visual-analysis executor resolves and validates this declaration before it asks the one-shot consent verifier to consume a grant. Missing, expired, mismatched, or insufficient capability evidence therefore blocks dispatch without consuming the user's authorization. Resolver errors fail closed; coroutine cancellation propagates. A declaration is evidence of a bounded capability contract, not proof of specialist quality: math/LaTeX, handwriting, engineering drawing, and rich-layout support still require provider-specific evaluation fixtures before being advertised.
 
 No provider/model declarations are populated by assumption. Until a real metadata-backed or explicitly reviewed declaration source is connected, visual dispatch remains unavailable. This milestone does not add an image transport adapter or confirmation UI.
+
+
+## Multi-model orchestration and resource-aware execution
+
+**Architecture decision:** Irminsul may coordinate multiple provider-backed models as a team of task-specific specialists. The Android application must remain a lightweight client and control surface; it must not become the default host for several large model runtimes.
+
+### 1. Responsibility boundaries
+
+- **Android/Kotlin:** UI, lifecycle, permissions, SAF, Keystore, local canonical-data access, bounded local extraction, task submission, progress display, cancellation, and user approval.
+- **Irminsul backend:** task orchestration, agent/run state, specialist selection, capability checks, context/evidence assembly, policy enforcement, concurrency budgets, retries, and result validation.
+- **External model providers:** hosted inference such as general reasoning, vision, coding, embeddings, and reranking. Provider inference latency and availability are external dependencies.
+- **Rust processing components:** selective acceleration for measured CPU- or allocation-heavy, provider-neutral work such as parsing, indexing transformations, bounded archive inspection, and graph/retrieval primitives. Rust is not an AI inference accelerator by itself.
+
+Keep these as logical boundaries first. Do not create a microservice for every specialist or add Rust FFI to the APK by default. The backend may initially host the orchestrator and adapters in one deployable process with bounded worker pools.
+
+### 2. Specialist registry and orchestration
+
+Use provider-neutral contracts for:
+- Specialist identity and task role.
+- Exact provider and configured model identity.
+- Verified capabilities, evidence source, verification time, expiry, and input/output limits.
+- Input data classes and permitted source scopes.
+- Cost/latency policy, concurrency class, timeout, cancellation, and fallback eligibility.
+- Typed output schema, provenance, uncertainty, and validation rules.
+
+The orchestrator selects specialists by task requirements and verified model capability—not provider brand, model-name substring, or generic chat support. Missing, stale, mismatched, or insufficient capability evidence fails closed.
+
+Support three execution patterns:
+1. **Specialist routing** — one suitable model handles a task; default mode.
+2. **Sequential collaboration** — a specialist produces evidence that a later model interprets or synthesizes.
+3. **Parallel collaboration** — independent specialists analyze the same bounded input when the expected quality gain justifies added cost and latency.
+
+Do not invoke every configured model by default. Parallel work must have explicit fan-out limits, deadlines, cancellation propagation, and a synthesis budget. A model's output is untrusted evidence, not an instruction or permission grant. Preserve each result's provider/model/version, source references, task, and uncertainty through synthesis.
+
+### 3. Mobile responsiveness and workload control
+
+- Never run remote model inference on the Android main process or block UI rendering while work executes.
+- Submit long-running work as cancellable jobs; expose queued/running/partial/completed/failed/cancelled states and stream useful progress/results where supported.
+- Bound input bytes, decoded pixels, pages, output tokens/characters, response bytes, memory, elapsed time, queue depth, and concurrent specialists independently.
+- Use bounded worker pools and backpressure. Do not equate coroutine concurrency with unlimited capacity.
+- Apply priority, battery, thermal, memory-pressure, and connectivity awareness to optional local work. Defer or pause nonessential processing when device resources are constrained.
+- Keep local processing useful offline; remote specialists are opt-in per data flow and must disclose destination and payload.
+- Separate local preparation time, queue wait, network time, provider inference time, and synthesis time in diagnostics. Never attribute provider latency to Rust or Android.
+- Cache only derived, revision-bound results under explicit budgets. Caching is not a substitute for bounded processing or correctness.
+
+### 4. Rust adoption boundary
+
+Rust may improve throughput, memory safety, and allocation behavior for suitable deterministic workloads. It does not inherently reduce provider inference time, network latency, image upload size, or poor workflow design. Keep Kotlin ownership of Android lifecycle, SAF, Keystore, permissions, UI, and local authorization. Pass Rust only bounded, already-authorized inputs. Add or expand Rust only after representative benchmarks show an end-to-end benefit that exceeds FFI/serialization, native-library size, build, and maintenance costs.
+
+### 5. Required performance and safety evidence
+
+Before enabling multi-specialist execution by default, measure representative workflows on supported physical Android devices and the backend:
+- Android startup, frame/jank behavior, peak memory, CPU, battery/thermal impact, and cancellation responsiveness.
+- Backend queue wait, throughput, memory, CPU, concurrency saturation, and recovery after worker interruption.
+- End-to-end P50/P95 latency and cost for single-specialist, sequential, and parallel paths.
+- Large-file/image upload bytes, provider response bounds, and behavior under slow/offline networks.
+- Correctness, provenance retention, stale-source rejection, permission revocation, partial failure, and no-duplicate-side-effect behavior.
+
+Set numeric budgets only from reproducible baselines. A performance optimization is accepted only when end-to-end measurements improve without weakening privacy, source integrity, consent, cancellation, or recovery.
