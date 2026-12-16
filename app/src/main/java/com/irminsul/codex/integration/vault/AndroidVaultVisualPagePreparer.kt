@@ -76,11 +76,11 @@ class AndroidVaultVisualPagePreparer(
 
     suspend fun prepare(
         attachment: VaultAttachment,
-        expectedRevision: String,
+        expectedRevision: String?,
         targets: List<VaultVisualAnalysisTarget>,
         budget: VaultVisualPreparationBudget
     ): VaultVisualPreparationResult = withContext(dispatcher) {
-        if (expectedRevision.isBlank() || targets.isEmpty() ||
+        if ((expectedRevision != null && expectedRevision.isBlank()) || targets.isEmpty() ||
             targets.distinct().size != targets.size || targets.size > budget.maxPages) {
             return@withContext result(VaultVisualPreparationState.INVALID, "Invalid source revision or page selection.")
         }
@@ -118,7 +118,7 @@ class AndroidVaultVisualPagePreparer(
                 }
             }
             val revision = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-            if (!revision.equals(expectedRevision.removePrefix("sha256:"), ignoreCase = true)) {
+            if (expectedRevision != null && !revision.equals(expectedRevision.removePrefix("sha256:"), ignoreCase = true)) {
                 return@withContext result(VaultVisualPreparationState.INVALID, "Source changed since consent was recorded.")
             }
 
