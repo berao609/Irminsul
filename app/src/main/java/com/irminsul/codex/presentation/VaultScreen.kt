@@ -690,6 +690,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                     Text("Source revision (SHA-256): ${preparation.sourceRevision.removePrefix("sha256:")}")
                     Text("Page: ${preparation.page}")
                     Text("Destination: ${preparation.providerId} · ${preparation.modelId}")
+                    Text("Endpoint: ${preparation.destinationEndpoint}")
                     Text("Payload: rendered ${preparation.mimeType} image · ${preparation.encodedImageBytes} bytes")
                     Text("Task: ${com.irminsul.codex.integration.vault.VaultVisualAnalysisCoordinator.TASK}")
                     Text(
