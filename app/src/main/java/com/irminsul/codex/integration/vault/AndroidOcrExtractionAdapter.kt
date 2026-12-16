@@ -100,7 +100,7 @@ class AndroidOcrExtractionAdapter(
                 try {
                     val textLayer = pdfTextLayerExtractor.extract(temp, budget)
                     blocks += textLayer.blocks
-                    outputCharacters += textLayer.blocks.sumOf { it.text.length.toLong() }
+                    outputCharacters += textLayer.outputCharactersUsed
                     pdfPagesWithSelectableText = textLayer.pagesWithText
                     warnings += textLayer.warnings
                     if (textLayer.state != VaultExtractionState.COMPLETE) {
