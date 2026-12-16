@@ -68,6 +68,7 @@ class OpenAiCompatibleVaultVisualAnalysisTransportTest {
         assertEquals("gemini-4-hydrogen", body.getString("model"))
         val content = body.getJSONArray("messages").getJSONObject(0).getJSONArray("content")
         assertEquals("text", content.getJSONObject(0).getString("type"))
+        assertTrue(content.getJSONObject(0).getString("text").contains("Describe this page."))
         assertEquals("image_url", content.getJSONObject(1).getString("type"))
         assertEquals(
             "data:image/png;base64,AQID",
@@ -81,6 +82,21 @@ class OpenAiCompatibleVaultVisualAnalysisTransportTest {
         try {
             transport.analyze(request(), listOf(page()))
             fail("Expected a changed model to be rejected.")
+        } catch (expected: java.io.IOException) {
+            assertTrue(expected.message.orEmpty().contains("no longer matches"))
+        }
+        assertEquals(0, server.requestCount)
+    }
+
+
+    @Test fun rejectsEndpointChangesAfterUserConfirmation() = runBlocking {
+        settings.configuration = configuration().copy(
+            endpoint = server.url("/different-endpoint").toString().trimEnd('/')
+        )
+
+        try {
+            transport.analyze(request(), listOf(page()))
+            fail("Expected a changed endpoint to be rejected.")
         } catch (expected: java.io.IOException) {
             assertTrue(expected.message.orEmpty().contains("no longer matches"))
         }
@@ -114,6 +130,7 @@ class OpenAiCompatibleVaultVisualAnalysisTransportTest {
             sourceRevision = source.revision,
             providerId = "gemini",
             modelId = "gemini-4-hydrogen",
+            destinationEndpoint = configuration().endpoint,
             task = "Describe this page.",
             targets = listOf(target),
             issuedAtEpochMillis = 1_797_379_200_000L
