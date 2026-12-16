@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolderTree
 import com.irminsul.codex.domain.vault.VaultLinkIndex
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisState
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 import com.irminsul.codex.presentation.viewmodel.VaultProviderStatus
 import com.irminsul.codex.presentation.viewmodel.VaultIndexFreshness
@@ -487,6 +488,24 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        if (viewModel.canAnalyzeVisually(attachment)) {
+                            TextButton(
+                                enabled = state.providerStatus == VaultProviderStatus.AVAILABLE &&
+                                    !state.isPreparingVisualAnalysis && !state.isRunningVisualAnalysis,
+                                onClick = { viewModel.prepareVisualAnalysis(attachment) }
+                            ) {
+                                Text(
+                                    if (state.visualAnalysisAttachmentId == attachment.documentId &&
+                                        (state.isPreparingVisualAnalysis || state.isRunningVisualAnalysis)
+                                    ) "Preparing visual analysis…" else "Analyze visually with Gemini"
+                                )
+                            }
+                            Text(
+                                "Prepares page 1 locally. A rendered image is sent to Gemini only after you review and confirm the exact destination.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         if (attachment.sizeBytes == null || attachment.sizeBytes > MAX_ATTACHMENT_OPEN_BYTES) {
                             Text("Opening is disabled because the size is unknown or exceeds 25 MiB.",
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -586,6 +605,67 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
+
+        if (state.isPreparingVisualAnalysis || state.isRunningVisualAnalysis) item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                    Text(
+                        if (state.isPreparingVisualAnalysis) "Preparing page locally…" else "Analyzing the confirmed page with Gemini…",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        if (state.isPreparingVisualAnalysis)
+                            "The source is being staged and rendered on this device. No provider receives data during preparation."
+                        else
+                            "Only the confirmed rendered page image is being sent. The original attachment is not uploaded or changed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(onClick = viewModel::cancelVisualAnalysis) { Text("Cancel") }
+                }
+            }
+        }
+        state.visualAnalysisResult?.let { result ->
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                        androidx.compose.foundation.layout.Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Visual analysis · " + result.source.displayName,
+                                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            TextButton(onClick = viewModel::clearVisualAnalysisResult) { Text("Dismiss") }
+                        }
+                        Text(
+                            result.state.name.replace('_', ' ') + " · " + result.providerId + " / " +
+                                result.modelId + (result.modelVersion?.let { " · $it" } ?: ""),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (result.state == VaultVisualAnalysisState.COMPLETE)
+                                MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        result.warnings.forEach { warning ->
+                            Text(warning, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        result.blocks.forEach { block ->
+                            Text(
+                                block.location?.page?.let { "Page $it" } ?: "Visual interpretation",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(block.text, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(
+                            "Provider-generated interpretation. Verify important details against the original source; uncertain content may be incomplete.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
         items(browser.files, key = { it.documentId }) { file ->
             Card(modifier = Modifier.fillMaxWidth().clickable { viewModel.openNote(file) },
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -596,6 +676,43 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+
+
+    state.visualAnalysisPreparation?.let { preparation ->
+        AlertDialog(
+            onDismissRequest = viewModel::cancelVisualAnalysis,
+            title = { Text("Confirm visual analysis") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                    Text("Source: ${preparation.displayName}")
+                    Text("Page: ${preparation.page}")
+                    Text("Destination: ${preparation.providerId} · ${preparation.modelId}")
+                    Text("Payload: rendered ${preparation.mimeType} image · ${preparation.encodedImageBytes} bytes")
+                    Text("Task: ${com.irminsul.codex.integration.vault.VaultVisualAnalysisCoordinator.TASK}")
+                    Text(
+                        "Only this rendered page image will be sent. The original attachment stays in your selected storage provider. This is a separate, one-time visual-analysis approval; Assistant chat consent does not authorize this upload.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (preparation.warnings.isNotEmpty()) {
+                        preparation.warnings.forEach { warning ->
+                            Text(warning, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !state.isRunningVisualAnalysis,
+                    onClick = viewModel::confirmVisualAnalysis
+                ) { Text("Send page to Gemini") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::cancelVisualAnalysis) { Text("Cancel") }
+            }
+        )
     }
 
     if (confirmClearOfflineCopies) AlertDialog(
