@@ -80,6 +80,21 @@ class OpenXmlOfficeFormatHandlerTest {
     }
 
 
+
+    @Test fun paragraphOutputBudgetReturnsResourceLimitedState() = runBlocking {
+        val xml = """<w:document xmlns:w="w"><w:p><w:r><w:t>Too much text</w:t></w:r></w:p></w:document>"""
+        val source = VaultExtractionSource("docx-5", "bounded.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-1", null)
+
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source,
+            ByteArrayInputStream(zip("word/document.xml" to xml)),
+            budget.copy(maxOutputCharacters = 4)
+        )
+
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertTrue(result.blocks.isEmpty())
+    }
+
     @Test fun unsafeArchivePathsAreIgnoredAndReportedAsPartial() = runBlocking {
         val xml = """<w:document xmlns:w="w"><w:p><w:r><w:t>Do not read</w:t></w:r></w:p></w:document>"""
         val source = VaultExtractionSource("docx-4", "unsafe-path.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-1", null)
