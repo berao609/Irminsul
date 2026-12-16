@@ -1452,3 +1452,26 @@ ML Kit's task API does not expose a cancellation handle for an in-flight recogni
 **Verification:** No local Gradle execution was possible in this run because the execution environment could not resolve GitHub for a checkout. GitHub Actions has been triggered for the updated exact PR head; results are pending. No emulator or physical-device acceptance is claimed.
 
 **Decision:** Enforce bounds and provenance centrally in the domain executor rather than relying on each provider adapter to behave correctly. This adds one shared validation point and keeps replaceable transports subject to the same integrity contract.
+
+
+## Milestone 76 — Persistent Agent Library preferences
+
+**Status:** Implemented on the unified integration branch. Exact-head CI and Android instrumentation verification are pending.
+
+**Delivered scope:**
+- Added a dedicated Room table for user-owned specialist enablement preferences. The row stores only stable specialist ID, enabled state, and update timestamp; provider credentials and registry metadata are not stored here.
+- Added database migration 8→9 without rewriting existing memory, conversation, graph, project, agent, or document records.
+- Added a domain repository contract and Room implementation with single-entry reads, observable preference snapshots, explicit enable/disable writes, and override removal.
+- Kept preference records separate from manifest versions. No row means the current manifest default applies; an explicit user choice remains independent of later catalogue metadata refreshes.
+- Reject writes with timestamps older than the currently stored preference, preventing delayed stale UI updates from replacing a newer choice.
+- Reject preference changes and override removal for required baseline entries. The Orchestrator remains infrastructure and the General Agent remains the enabled-by-default baseline.
+- Wired the repository as an application-scoped dependency.
+- Added Android integration tests for preference round-trip, observable state, clearing to current manifest defaults, per-specialist isolation, and baseline immutability.
+
+**Security and integrity boundary:** Preferences control eligibility only. They do not grant source access, provider credentials, data consent, network access, or permission to execute consequential actions. The dispatch boundary must still re-read current preferences and authorization before invoking a specialist.
+
+**Still open:** Runtime registry integration, current-state dispatch enforcement, migration testing from a populated v8 database, UI, and actual specialist routing. No catalogue or dispatch behavior is claimed as complete.
+
+**Verification:** GitHub Actions has been triggered for the exact updated PR head; results are pending. No local Gradle execution or physical-device acceptance is claimed.
+
+**Decision:** Store the small user-owned toggle state in Room, separate from registry definitions. This makes the choice durable and observable while allowing manifest defaults to evolve without silently overriding explicit user choices.
