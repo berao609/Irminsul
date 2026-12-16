@@ -32,7 +32,8 @@ data class VaultVisualPreparationBudget(
     val maxPixelsPerPage: Long,
     val maxDimension: Int,
     val maxEncodedBytesPerPage: Int,
-    val jpegQuality: Int = 88
+    val jpegQuality: Int = 88,
+    val maxElapsedMillis: Long = 20_000
 ) {
     init {
         require(maxSourceBytes > 0)
@@ -41,6 +42,7 @@ data class VaultVisualPreparationBudget(
         require(maxDimension > 0)
         require(maxEncodedBytesPerPage > 0)
         require(jpegQuality in 40..100)
+        require(maxElapsedMillis > 0)
     }
 }
 
@@ -80,6 +82,7 @@ class AndroidVaultVisualPagePreparer(
         targets: List<VaultVisualAnalysisTarget>,
         budget: VaultVisualPreparationBudget
     ): VaultVisualPreparationResult = withContext(dispatcher) {
+        val startedAtNanos = System.nanoTime()
         if ((expectedRevision != null && expectedRevision.isBlank()) || targets.isEmpty() ||
             targets.distinct().size != targets.size || targets.size > budget.maxPages) {
             return@withContext result(VaultVisualPreparationState.INVALID, "Invalid source revision or page selection.")
@@ -105,6 +108,7 @@ class AndroidVaultVisualPagePreparer(
                     val buffer = ByteArray(32 * 1024)
                     while (true) {
                         currentCoroutineContext().ensureActive()
+                        checkElapsed(startedAtNanos, budget)
                         val count = source.read(buffer)
                         if (count < 0) break
                         if (count == 0) continue
@@ -117,6 +121,7 @@ class AndroidVaultVisualPagePreparer(
                     }
                 }
             }
+            checkElapsed(startedAtNanos, budget)
             val revision = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
             if (expectedRevision != null && !revision.equals(expectedRevision.removePrefix("sha256:"), ignoreCase = true)) {
                 return@withContext result(VaultVisualPreparationState.INVALID, "Source changed since consent was recorded.")
@@ -129,6 +134,7 @@ class AndroidVaultVisualPagePreparer(
                     PdfRenderer(descriptor).use { renderer ->
                         for (target in targets) {
                             currentCoroutineContext().ensureActive()
+                            checkElapsed(startedAtNanos, budget)
                             if (target.page > renderer.pageCount) {
                                 warnings += "Page ${target.page} does not exist in the selected PDF."
                                 continue
@@ -138,7 +144,9 @@ class AndroidVaultVisualPagePreparer(
                                 val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                                 try {
                                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                    checkElapsed(startedAtNanos, budget)
                                     val encoded = encodeTarget(bitmap, target.region, budget)
+                                    checkElapsed(startedAtNanos, budget)
                                     pages += PreparedVaultVisualPage(target.page, "image/jpeg", encoded.first, encoded.second,
                                         encoded.third, "sha256:$revision", target.region)
                                 } finally { bitmap.recycle() }
@@ -149,6 +157,7 @@ class AndroidVaultVisualPagePreparer(
             } else {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(staged.absolutePath, bounds)
+                checkElapsed(startedAtNanos, budget)
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
                     return@withContext result(VaultVisualPreparationState.INVALID, "Image dimensions could not be read.")
                 }
@@ -158,12 +167,14 @@ class AndroidVaultVisualPagePreparer(
                     inPreferredConfig = Bitmap.Config.ARGB_8888
                 }) ?: return@withContext result(VaultVisualPreparationState.FAILED, "Image decoding failed.")
                 try {
+                    checkElapsed(startedAtNanos, budget)
                     targets.forEach { target ->
                         currentCoroutineContext().ensureActive()
                         if (target.page != 1) {
                             warnings += "Raster images contain only page 1."
                         } else {
                             val encoded = encodeTarget(bitmap, target.region, budget, bounds.outWidth, bounds.outHeight)
+                            checkElapsed(startedAtNanos, budget)
                             pages += PreparedVaultVisualPage(1, "image/jpeg", encoded.first, encoded.second,
                                 encoded.third, "sha256:$revision", target.region)
                         }
@@ -176,6 +187,8 @@ class AndroidVaultVisualPagePreparer(
                 else -> VaultVisualPreparationState.INVALID
             }
             VaultVisualPreparationResult(state, "sha256:$revision", pages, warnings)
+        } catch (_: PreparationTimeLimitException) {
+            result(VaultVisualPreparationState.RESOURCE_LIMITED, "Visual page preparation exceeded its elapsed-time budget.")
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: OutOfMemoryError) {
@@ -186,6 +199,15 @@ class AndroidVaultVisualPagePreparer(
             staged.delete()
         }
     }
+
+
+    private fun checkElapsed(startedAtNanos: Long, budget: VaultVisualPreparationBudget) {
+        if ((System.nanoTime() - startedAtNanos) / 1_000_000L > budget.maxElapsedMillis) {
+            throw PreparationTimeLimitException()
+        }
+    }
+
+    private class PreparationTimeLimitException : Exception()
 
     private fun encodeTarget(
         source: Bitmap,
