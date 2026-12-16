@@ -89,7 +89,7 @@ class StructuredTextFormatHandlersTest {
 
     @Test fun sourceCodeIsPreservedAsInertLineProvenance() = runBlocking {
         val source = VaultExtractionSource("code-1", "sample.kt", "text/plain", "rev-1", null)
-        val code = "fun main() {\\n    println(\\"hello\\")\\n}"
+        val code = "fun main() {\n    println(\"hello\")\n}"
         val handler = BuiltinVaultFormatHandlers.registry().resolve("sample.kt", "text/plain")!!
         val result = handler.extract(source, ByteArrayInputStream(code.toByteArray()), budget)
 
