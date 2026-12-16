@@ -34,6 +34,7 @@ class VaultVisualAnalysisContractTest {
         sourceRevision = revision,
         providerId = "provider-a",
         modelId = "vision-model",
+        destinationEndpoint = "https://provider-a.example/v1",
         task = "Explain the selected engineering drawing region",
         targets = targets,
         issuedAtEpochMillis = 1_800_000_000_000
