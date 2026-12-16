@@ -1560,3 +1560,15 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Tests cover DOCX/PPTX extraction, slide ordering, DTD rejection, unsafe archive paths, and resource limits.
 
 **Boundary:** embedded images/charts, speaker notes, layout/geometry, relationship-defined slide order, legacy DOC/PPT/XLS, macro-enabled DOCM/PPTM, encrypted Office packages, and full formula/semantic interpretation remain unsupported.
+
+### Source-code and archive inspection batch — Milestone 81
+
+- Added inert, line-preserving extraction for common source-code files. It does not compile, execute, resolve imports, or fetch dependencies.
+- Added metadata-only ZIP inspection. Entries are never written to disk or exposed as extracted file content.
+- ZIP inspection rejects unsafe paths and duplicate names. It enforces compressed-input, entry-count, per-entry expansion, total expansion, output, record, time, and cancellation budgets.
+- Added regression tests for source-line provenance, metadata-only output, path traversal, and expanded-byte limits.
+- The visual-analysis ViewModel now depends on a domain service contract rather than the Android integration coordinator. Preparation metadata is a domain value.
+- Corrected JSONL tests to assert the parser's JSON Pointer and typed-value provenance instead of assuming raw scalar output.
+- Exact-head Android, CodeQL, backend, and Rust CI remain pending. No local Gradle or physical-device verification is claimed.
+- Archive support is limited to ZIP metadata inspection. It does not extract, preview, recursively inspect, or execute archived content.
+
