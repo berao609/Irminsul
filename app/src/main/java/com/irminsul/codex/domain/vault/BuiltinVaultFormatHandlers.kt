@@ -6,6 +6,7 @@ import java.io.BufferedReader
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.InputStreamReader
+import java.io.PushbackInputStream
 import java.nio.charset.StandardCharsets
 import java.util.zip.ZipInputStream
 
@@ -309,7 +310,17 @@ private class ZipArchiveInspectionHandler : VaultFormatHandler {
         val started = System.nanoTime()
 
         try {
-            ZipInputStream(bounded, StandardCharsets.UTF_8).use { archive ->
+            val prefixed = PushbackInputStream(bounded, 4)
+            val signature = ByteArray(4)
+            val signatureBytes = prefixed.read(signature)
+            if (signatureBytes != 4 || !isZipSignature(signature)) {
+                return VaultExtractionResult(
+                    source, format, id, version, VaultExtractionState.INVALID, emptyList(),
+                    bounded.bytesRead, listOf("The file does not contain a supported ZIP signature.")
+                )
+            }
+            prefixed.unread(signature)
+            ZipInputStream(prefixed, StandardCharsets.UTF_8).use { archive ->
                 while (true) {
                     currentCoroutineContext().ensureActive()
                     if (elapsedMillis(started) > budget.maxElapsedMillis) {
@@ -393,6 +404,11 @@ private class ZipArchiveInspectionHandler : VaultFormatHandler {
         )
     }
 }
+
+private fun isZipSignature(bytes: ByteArray): Boolean =
+    bytes.contentEquals(byteArrayOf(0x50, 0x4b, 0x03, 0x04)) ||
+        bytes.contentEquals(byteArrayOf(0x50, 0x4b, 0x05, 0x06)) ||
+        bytes.contentEquals(byteArrayOf(0x50, 0x4b, 0x07, 0x08))
 
 private class DelimitedTextHandler(
     override val format: VaultExtractionFormat,
