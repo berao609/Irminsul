@@ -59,6 +59,7 @@ class OpenXmlOfficeFormatHandler(
         val selectedParts = linkedMapOf<String, ByteArray>()
         val warnings = mutableListOf<String>()
         var expandedBytes = 0L
+        var selectedExpandedBytes = 0L
         var entryCount = 0
         var state = VaultExtractionState.COMPLETE
 
@@ -84,17 +85,21 @@ class OpenXmlOfficeFormatHandler(
                     while (true) {
                         currentCoroutineContext().ensureActive()
                         checkElapsed(startedAtNanos, budget)
-                        val remainingEntry = budget.maxArchiveEntryBytes - entryBytes
+                        val remainingEntry = if (selected) budget.maxArchiveEntryBytes - entryBytes else Long.MAX_VALUE
+                        val remainingSelected = if (selected) budget.maxArchiveSelectedBytes - selectedExpandedBytes else Long.MAX_VALUE
                         val remainingArchive = budget.maxArchiveExpandedBytes - expandedBytes
-                        val readLimit = minOf(buffer.size.toLong(), remainingEntry, remainingArchive)
+                        val readLimit = minOf(buffer.size.toLong(), remainingEntry, remainingSelected, remainingArchive)
                             .coerceAtLeast(1L).toInt()
                         val count = zip.read(buffer, 0, readLimit)
                         if (count < 0) break
-                        if (count.toLong() > remainingEntry || count.toLong() > remainingArchive) {
-                            throw OfficeArchiveBudgetException("The OOXML package exceeded its expanded-data budget.")
+                        if (count.toLong() > remainingEntry || count.toLong() > remainingSelected ||
+                            count.toLong() > remainingArchive
+                        ) {
+                            throw OfficeArchiveBudgetException("The OOXML package exceeded its selected-XML or expanded-data budget.")
                         }
                         entryBytes += count
                         expandedBytes += count
+                        if (selected) selectedExpandedBytes += count
                         entryOutput?.write(buffer, 0, count)
                     }
                     zip.closeEntry()
