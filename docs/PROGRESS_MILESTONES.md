@@ -1533,3 +1533,16 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Exact-head CI and Android instrumentation results are pending. No local Gradle/device execution is claimed.
 
 **Decision:** Ship one narrow, verifiable visual path rather than infer broad multimodal capabilities from a provider label or generic image input.
+
+
+## Milestone 79 — Additional structured-text attachment formats
+
+**Status:** Implemented on the unified integration branch. Exact-head CI and Android/device acceptance remain pending.
+
+- Added bounded line-preserving extraction for XML, YAML/YML, TOML, SQL, INI/CFG/CONF, Java properties, and LOG files.
+- Added JSONL/NDJSON parsing one record per line with line-number provenance and bounded malformed-record diagnostics.
+- Kept all source inert: no SQL execution, YAML alias expansion, XML DTD/external entity resolution, config directive evaluation, or remote resource fetching.
+- Reused the shared input-byte, output-character, record-count, nesting, and elapsed-time budgets. No new parser dependency was introduced.
+- Tests cover registry routing, source-line provenance, inert XML/SQL handling, JSONL records, and malformed-record partial results.
+
+**Boundary:** these initial handlers preserve text and source locations; they do not claim full XML/YAML/TOML/SQL grammar validation, schema validation, SQL dialect analysis, or configuration evaluation.

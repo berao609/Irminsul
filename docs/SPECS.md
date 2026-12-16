@@ -692,3 +692,8 @@ Distinguish canonical user-owned vault data; application configuration and regis
 
 ### 18.6 Baseline continuity
 The mandatory Orchestrator and General Agent remain available without optional specialists, external model providers, or network connectivity. Optional specialists may improve capability but must not become prerequisites for ordinary Assistant operation. Local fallback behavior must remain honest about reduced capabilities.
+
+
+### Additional local structured-text formats
+
+The local attachment extractor now also accepts XML, YAML/YML, TOML, SQL, INI/CFG/CONF, Java properties, LOG, and JSONL/NDJSON. These formats are extracted with bounded line provenance. The initial handlers preserve source text as inert data; they do not execute SQL, expand YAML aliases, resolve XML DTDs/external entities, evaluate configuration directives, or fetch referenced resources. JSONL/NDJSON is parsed one JSON record per line and retains line provenance.

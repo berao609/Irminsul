@@ -1792,3 +1792,8 @@ Define encryption, access scope, retention, deletion propagation, backup/restore
 
 ### Offline baseline invariant
 The mandatory Orchestrator and General Agent must preserve ordinary Assistant operation with optional specialists disabled and with external providers/network unavailable. The app must communicate reduced functionality honestly; optional agents must never become hidden dependencies of the baseline.
+
+
+#### Bounded structured-text extensions
+
+The built-in local registry includes line-preserving handlers for XML, YAML/YML, TOML, SQL, INI/CFG/CONF, Java properties, and LOG, plus a JSONL/NDJSON record parser. These are deliberately inert: SQL is never executed; YAML aliases and configuration directives are not expanded; XML DTDs/external entities are not resolved; and no referenced resources are fetched. All handlers use the common input/output/record/time budgets and retain line provenance. This is source extraction, not a claim of full language parsing or semantic validation.
