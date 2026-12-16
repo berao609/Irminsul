@@ -85,6 +85,7 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
                     }
 
                     val text = writer.content().trim()
+                    remainingCharacters -= writer.charactersWritten
                     if (text.isNotEmpty()) {
                         blocks += VaultExtractedBlock(
                             type = "pdf-text",
@@ -95,7 +96,6 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
                             recognitionMethod = "pdfbox-text-layer"
                         )
                         pagesWithText += pageIndex + 1
-                        remainingCharacters -= writer.charactersWritten
                     }
                     if (pageOverflow || elapsedMillis(started) >= budget.maxElapsedMillis) {
                         state = VaultExtractionState.RESOURCE_LIMITED
