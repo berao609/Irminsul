@@ -1,6 +1,7 @@
 package com.irminsul.codex.integration.vault
 
 import com.irminsul.codex.domain.assistant.AssistantProviderConfiguration
+import com.irminsul.codex.domain.assistant.AssistantProviderRegistry
 import com.irminsul.codex.domain.assistant.AssistantProviderCredentialRepository
 import com.irminsul.codex.domain.assistant.AssistantProviderSettingsRepository
 import com.irminsul.codex.domain.vault.InMemoryVaultVisualAnalysisConsentStore
@@ -25,6 +26,7 @@ data class VaultVisualAnalysisPreparation(
     val sourceRevision: String,
     val providerId: String,
     val modelId: String,
+    val destinationEndpoint: String,
     val page: Int,
     val mimeType: String,
     val encodedImageBytes: Int,
@@ -102,6 +104,7 @@ class VaultVisualAnalysisCoordinator(
             sourceRevision = prepared.sourceRevision!!,
             providerId = configuration.providerId,
             modelId = configuration.model,
+            destinationEndpoint = configuration.endpoint,
             page = page.page,
             mimeType = page.mimeType,
             encodedImageBytes = page.bytes.size,
@@ -128,7 +131,8 @@ class VaultVisualAnalysisCoordinator(
 
         val configuration = currentConfiguration()
         require(configuration.providerId == preparation.providerId &&
-            configuration.model == preparation.modelId
+            configuration.model == preparation.modelId &&
+            configuration.endpoint == preparation.destinationEndpoint
         ) { "The provider or model changed after confirmation. Review the destination and try again." }
         require(credentialRepository.hasApiKey(configuration.providerId)) {
             "The selected provider credential is no longer available."
@@ -166,6 +170,7 @@ class VaultVisualAnalysisCoordinator(
             sourceRevision = source.revision,
             providerId = configuration.providerId,
             modelId = configuration.model,
+            destinationEndpoint = configuration.endpoint,
             task = task,
             targets = listOf(target),
             issuedAtEpochMillis = issuedAt
@@ -206,10 +211,13 @@ class VaultVisualAnalysisCoordinator(
         require(configuration.validationError() == null) {
             "The configured AI provider settings are invalid."
         }
+        val geminiProvider = AssistantProviderRegistry.get(BuiltinVaultVisualAnalysisCapabilityResolver.GEMINI_PROVIDER_ID)
         require(configuration.providerId == BuiltinVaultVisualAnalysisCapabilityResolver.GEMINI_PROVIDER_ID &&
-            configuration.model == BuiltinVaultVisualAnalysisCapabilityResolver.GEMINI_VISION_MODEL_ID
+            configuration.model == BuiltinVaultVisualAnalysisCapabilityResolver.GEMINI_VISION_MODEL_ID &&
+            geminiProvider != null &&
+            configuration.endpoint.trimEnd('/') == geminiProvider.defaultEndpoint.trimEnd('/')
         ) {
-            "Visual analysis currently requires the verified Gemini 4 Hydrogen model. Other models remain unavailable until their exact image capabilities are verified."
+            "Visual analysis currently requires the official Gemini endpoint and verified Gemini 4 Hydrogen model. Custom endpoints and other models remain unavailable until separately verified."
         }
         return configuration
     }
