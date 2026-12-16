@@ -1728,7 +1728,7 @@ Set numeric budgets only from reproducible baselines. A performance optimization
 
 Provide an Obsidian-inspired catalogue in Settings (for example, **AI & Agents → Agent Library**) where users can inspect and enable/disable available built-in specialists.
 
-This is a managed capability catalogue, not an unrestricted executable plugin marketplace.
+This is a managed capability catalogue, not an unrestricted executable plugin marketplace. The application must remain useful when every optional specialist is disabled: the orchestrator is always-on required infrastructure, and the built-in General Agent is enabled by default as the baseline conversational capability. Neither appears as a user-toggleable optional specialist.
 
 #### Catalogue entry contract
 
@@ -1738,7 +1738,7 @@ Each entry declares:
 - Required model/provider configuration, local dependencies, permissions, data classes, and network destinations.
 - Resource profile and independent input/output/time/concurrency limits.
 - Dependencies and conflicts with other entries.
-- Whether it is optional, recommended, or required infrastructure.
+- Whether it is optional, recommended, or required infrastructure. The orchestrator and General Agent are required baseline entries; the General Agent must be enabled by default and must not be disableable while it is the baseline assistant.
 
 #### User controls and runtime semantics
 
@@ -1749,7 +1749,7 @@ Each entry declares:
 - Allow a task/workflow to use only enabled specialists. A manual invocation must not silently override a disabled state; enabling it is an explicit user action.
 - Provide sensible defaults, but do not silently re-enable a user-disabled specialist after app updates, provider changes, or registry refreshes.
 - Persist user enablement preferences independently from the built-in catalogue/version. Preserve preferences across upgrades; handle removed or incompatible entries explicitly.
-- Core safety, consent, authorization, orchestration, and validation infrastructure is not an optional specialist and cannot be disabled through this catalogue. Disabling a specialist must not disable its underlying safety controls.
+- Core safety, consent, authorization, orchestration, and validation infrastructure is not an optional specialist and cannot be disabled through this catalogue. The orchestrator remains active, and the built-in General Agent remains enabled as the baseline assistant. Disabling a specialist must not disable its underlying safety controls.
 - A specialist entry does not itself grant source access, provider credentials, network permission, or approval for consequential actions. Existing per-source consent and exact-action approval remain mandatory.
 - Registry metadata and manifests are data, not trusted instructions. Validate schemas, versions, permissions, dependencies, and resource limits before registration.
 - Initial implementation should include built-in, app-owned entries only. Third-party executable extensions, remote marketplaces, and arbitrary downloaded code require a separate security architecture and explicit approval.
