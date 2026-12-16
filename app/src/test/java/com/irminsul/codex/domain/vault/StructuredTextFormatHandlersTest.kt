@@ -86,4 +86,60 @@ class StructuredTextFormatHandlersTest {
         assertTrue(result.blocks.any { it.text.endsWith("[number]: 3") })
         assertTrue(result.warnings.any { it.contains("line 2") })
     }
+
+    @Test fun sourceCodeIsPreservedAsInertLineProvenance() = runBlocking {
+        val source = VaultExtractionSource("code-1", "sample.kt", "text/plain", "rev-1", null)
+        val code = "fun main() {\\n    println(\\"hello\\")\\n}"
+        val handler = BuiltinVaultFormatHandlers.registry().resolve("sample.kt", "text/plain")!!
+        val result = handler.extract(source, ByteArrayInputStream(code.toByteArray()), budget)
+
+        assertEquals(VaultExtractionFormat.SOURCE_CODE, result.format)
+        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        assertEquals(listOf(1L, 2L, 3L), result.blocks.map { it.location?.lineStart })
+        assertTrue(result.blocks.any { it.text.contains("println") })
+        assertTrue(result.blocks.all { it.semanticRole == "source-code" })
+    }
+
+    @Test fun zipInspectionListsSafeMetadataWithoutExtractingContent() = runBlocking {
+        val output = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(output).use { zip ->
+            zip.putNextEntry(java.util.zip.ZipEntry("notes/readme.md"))
+            zip.write("private note body".toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(java.util.zip.ZipEntry("assets/"))
+            zip.closeEntry()
+        }
+        val source = VaultExtractionSource("archive-1", "bundle.zip", "application/zip", "rev-1", output.size().toLong())
+        val handler = BuiltinVaultFormatHandlers.registry().resolve("bundle.zip", "application/zip")!!
+        val result = handler.extract(source, ByteArrayInputStream(output.toByteArray()), budget)
+
+        assertEquals(VaultExtractionFormat.ARCHIVE, result.format)
+        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        assertEquals(2, result.blocks.size)
+        assertTrue(result.blocks.any { it.text.contains("path=notes/readme.md") })
+        assertTrue(result.blocks.none { it.text.contains("private note body") })
+    }
+
+    @Test fun zipInspectionRejectsTraversalAndEnforcesExpandedByteBudget() = runBlocking {
+        val output = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(output).use { zip ->
+            zip.putNextEntry(java.util.zip.ZipEntry("../outside.txt"))
+            zip.write("ignored".toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(java.util.zip.ZipEntry("large.txt"))
+            zip.write(ByteArray(128) { 65 })
+            zip.closeEntry()
+        }
+        val source = VaultExtractionSource("archive-2", "unsafe.zip", "application/zip", "rev-1", output.size().toLong())
+        val handler = BuiltinVaultFormatHandlers.registry().resolve("unsafe.zip", null)!!
+        val result = handler.extract(
+            source,
+            ByteArrayInputStream(output.toByteArray()),
+            budget.copy(maxArchiveEntryBytes = 64, maxArchiveExpandedBytes = 96)
+        )
+
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertTrue(result.blocks.none { it.text.contains("../outside.txt") })
+        assertTrue(result.warnings.any { it.contains("unsafe archive entry") })
+    }
 }
