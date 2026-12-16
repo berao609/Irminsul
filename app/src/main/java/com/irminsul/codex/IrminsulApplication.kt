@@ -132,6 +132,7 @@ class IrminsulApplication : Application() {
             settingsRepository = providerRepository,
             credentialRepository = providerRepository,
             consentStore = consentStore,
+            capabilityResolver = capabilityResolver,
             executor = executor
         )
     }
