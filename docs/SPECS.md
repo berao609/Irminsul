@@ -661,3 +661,26 @@ This direction does not authorize a microservices expansion, Android Rust FFI, u
 - The orchestrator rechecks enablement and authorization immediately before dispatch. A disabled entry cannot be invoked by a model suggestion, workflow, fallback, or stale registry snapshot.
 
 The Agent Library is a user-facing control plane over the provider-neutral specialist registry. It does not imply that all listed specialists or model integrations are already implemented.
+
+
+## 18. Agent orchestration and multimodal reliability safeguards
+
+The following requirements are part of the agreed architecture and apply before the specialist ecosystem expands.
+
+### 18.1 Capability contracts
+Every specialist declares a versioned capability manifest. It must identify accepted input modalities and formats, output contracts, streaming/asynchronous behavior, size and resource limits, provider/model requirements, permissions, data scopes, and capability evidence validity. The orchestrator must route only when the exact configured implementation satisfies the requested capability.
+
+### 18.2 Shared task and evidence protocol
+Assistant and specialist execution use a shared typed task/evidence envelope where appropriate. It carries stable task and parent-task identity, bounded objective and scope, authorized context/evidence references, assigned specialist and exact model identity, status/deadline/cancellation, structured output, provenance, uncertainty, validation, and typed failure information. Specialists exchange structured results, not unrestricted prompt transcripts as an implicit authority channel.
+
+### 18.3 Observable execution
+Users can inspect a truthful execution timeline showing task decomposition, selected specialists/models, meaningful status transitions, evidence sources, validation, partial failures, retries, and cancellation. Sensitive content and credentials must not be exposed in traces. Observability is not permission: traces cannot grant access or authorize actions.
+
+### 18.4 Provider-independent intelligence
+Specialist identity and responsibility remain separate from model/provider identity. Provider adapters are replaceable. Capability evidence is tied to an exact provider/model/version and validity period; provider-family names or model-name patterns are not proof of capability. Fallbacks must satisfy the same capability, consent, scope, and budget requirements.
+
+### 18.5 Data lifecycle boundaries
+Distinguish canonical user-owned vault data; application configuration and registry preferences; operational run/task traces and temporary artifacts; and derived data such as extracted text, embeddings, summaries, and graph projections. Each class requires explicit ownership, encryption, retention, deletion, backup/restore, synchronization, and rebuildability rules. Derived data must not silently become canonical source data.
+
+### 18.6 Baseline continuity
+The mandatory Orchestrator and General Agent remain available without optional specialists, external model providers, or network connectivity. Optional specialists may improve capability but must not become prerequisites for ordinary Assistant operation. Local fallback behavior must remain honest about reduced capabilities.
