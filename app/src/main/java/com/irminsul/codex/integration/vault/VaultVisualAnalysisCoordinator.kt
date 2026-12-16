@@ -15,7 +15,6 @@ import com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisRequest
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisResult
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisTarget
-import com.irminsul.codex.domain.vault.DEFAULT_VAULT_VISUAL_ANALYSIS_TASK
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisExecutor
 import com.irminsul.codex.domain.vault.VaultVisualPagePayload
 import java.util.UUID
