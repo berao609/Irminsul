@@ -134,7 +134,7 @@ class OpenAiCompatibleVaultVisualAnalysisTransport(
     ): String {
         val prompt = buildString {
             append("Analyze only the supplied page image from the user's document. ")
-            append("Describe visible content, structure, and important visual relationships. ")
+            append("Describe visible content and broad layout. ")
             append("Transcribe only text that is legible; mark uncertain readings instead of guessing. ")
             append("Do not invent missing details or infer content outside this page. ")
             append("Return concise plain text, no markdown table. ")
