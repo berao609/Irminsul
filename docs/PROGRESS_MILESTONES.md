@@ -1435,3 +1435,20 @@ ML Kit's task API does not expose a cancellation handle for an in-flight recogni
 - Add tests for exact identity, validity windows, generic-image versus specialist support, request budgets, multi-page limits, missing declarations, and executor side-effect ordering.
 
 **Limitations:** No provider/model declarations are enabled yet; there is no metadata discovery or user-reviewed declaration UI. No concrete image transport adapter or Vault confirmation UI is wired. This is a fail-closed gate, not a claim that any configured model supports visual analysis. Provider-specific multimodal transport and evaluation remain the next implementation work.
+## Milestone 75 — Visual-analysis result integrity and provenance enforcement
+
+**Status:** Implemented on the unified integration branch. Exact-head Android, backend, Rust, and CodeQL verification is pending.
+
+**Delivered scope:**
+- Extend the provider-neutral visual transport result with an explicit `COMPLETE`, `PARTIAL`, or `RESOURCE_LIMITED` state. Failed/cancelled/unsupported states cannot be returned as successful transport results.
+- Enforce the request's output-character budget at the domain execution boundary, including primary block text and alternate representations. This prevents a provider adapter from bypassing limits declared during capability negotiation.
+- Require every returned visual block to retain a page number within the exact selected target set. Missing or out-of-scope page provenance is rejected rather than attached to the source document as if verified.
+- Preserve provider-reported partial/resource-limited states instead of converting every successful HTTP response into `COMPLETE`.
+- Convert an empty provider response that claims `COMPLETE` into an explicit `PARTIAL` result with a warning. Empty output is not evidence that the requested visual content was successfully analyzed.
+- Add regression tests for output-budget overflow, page-provenance mismatch, partial-state propagation, and empty-result truthfulness.
+
+**Security and integrity boundary:** The executor remains the only remote dispatch path. Exact provider/model capability evidence and one-shot source/revision/task/target-bound consent are still checked before transport invocation. This batch does not add a concrete provider image transport, enable any model capability declaration, or claim real-provider support.
+
+**Verification:** No local Gradle execution was possible in this run because the execution environment could not resolve GitHub for a checkout. GitHub Actions has been triggered for the updated exact PR head; results are pending. No emulator or physical-device acceptance is claimed.
+
+**Decision:** Enforce bounds and provenance centrally in the domain executor rather than relying on each provider adapter to behave correctly. This adds one shared validation point and keeps replaceable transports subject to the same integrity contract.
