@@ -405,7 +405,7 @@ private class ZipArchiveInspectionHandler : VaultFormatHandler {
             warnings += "Archive inspection stopped because the ZIP structure is invalid or unsupported."
         }
 
-        if (state == VaultExtractionState.COMPLETE && entryCount > 0) {
+        if (state == VaultExtractionState.COMPLETE) {
             state = VaultExtractionState.PARTIAL
             warnings += "Local ZIP entries were inspected; central-directory completeness was not verified."
         }
