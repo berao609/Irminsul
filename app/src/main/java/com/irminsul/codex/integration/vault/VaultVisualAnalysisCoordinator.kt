@@ -20,6 +20,8 @@ import java.util.UUID
 data class VaultVisualAnalysisPreparation(
     val sourceDocumentId: String,
     val displayName: String,
+    val sourceRelativePath: String,
+    val sourceContentUri: String,
     val sourceRevision: String,
     val providerId: String,
     val modelId: String,
@@ -95,6 +97,8 @@ class VaultVisualAnalysisCoordinator(
         return VaultVisualAnalysisPreparation(
             sourceDocumentId = attachment.documentId,
             displayName = attachment.displayName,
+            sourceRelativePath = attachment.relativePath,
+            sourceContentUri = attachment.contentUri,
             sourceRevision = prepared.sourceRevision!!,
             providerId = configuration.providerId,
             modelId = configuration.model,
@@ -117,7 +121,9 @@ class VaultVisualAnalysisCoordinator(
     ): VaultVisualAnalysisResult {
         require(task.isNotBlank())
         require(attachment.documentId == preparation.sourceDocumentId &&
-            attachment.displayName == preparation.displayName
+            attachment.displayName == preparation.displayName &&
+            attachment.relativePath == preparation.sourceRelativePath &&
+            attachment.contentUri == preparation.sourceContentUri
         ) { "The selected attachment no longer matches the visual-analysis confirmation." }
 
         val configuration = currentConfiguration()
