@@ -686,12 +686,14 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
                     Text("Source: ${preparation.displayName}")
+                    Text("Path: ${preparation.sourceRelativePath}")
+                    Text("Source revision (SHA-256): ${preparation.sourceRevision.removePrefix("sha256:")}")
                     Text("Page: ${preparation.page}")
                     Text("Destination: ${preparation.providerId} · ${preparation.modelId}")
                     Text("Payload: rendered ${preparation.mimeType} image · ${preparation.encodedImageBytes} bytes")
                     Text("Task: ${com.irminsul.codex.integration.vault.VaultVisualAnalysisCoordinator.TASK}")
                     Text(
-                        "Only this rendered page image will be sent. The original attachment stays in your selected storage provider. This is a separate, one-time visual-analysis approval; Assistant chat consent does not authorize this upload.",
+                        "Only a locally rendered image of this page will be sent; the original PDF or image is not uploaded. Review the original attachment before confirming if needed. This is a separate, one-time visual-analysis approval; Assistant chat consent does not authorize this upload.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
