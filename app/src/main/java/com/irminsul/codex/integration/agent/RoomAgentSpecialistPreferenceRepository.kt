@@ -1,7 +1,6 @@
 package com.irminsul.codex.integration.agent
 
 import com.irminsul.codex.data.agent.AgentSpecialistPreferenceDao
-import com.irminsul.codex.data.agent.AgentSpecialistPreferenceEntity
 import com.irminsul.codex.domain.agent.AgentSpecialistManifest
 import com.irminsul.codex.domain.agent.AgentSpecialistPreference
 import com.irminsul.codex.domain.agent.AgentSpecialistPreferenceRepository
@@ -33,13 +32,9 @@ class RoomAgentSpecialistPreferenceRepository(
             "Required baseline agents cannot be changed in Agent Library."
         }
         require(updatedAtEpochMillis >= 0)
-        dao.upsert(
-            AgentSpecialistPreferenceEntity(
-                specialistId = manifest.id,
-                enabled = enabled,
-                updatedAtEpochMillis = updatedAtEpochMillis
-            )
-        )
+        check(
+            dao.upsertIfNotStale(manifest.id, enabled, updatedAtEpochMillis) == 1
+        ) { "A newer specialist preference already exists. Reload before retrying." }
     }
 
     override suspend fun clearOverride(manifest: AgentSpecialistManifest) = withContext(ioDispatcher) {
