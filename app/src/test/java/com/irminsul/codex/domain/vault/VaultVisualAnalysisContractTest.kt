@@ -93,6 +93,7 @@ class VaultVisualAnalysisContractTest {
         )
         assertEquals(source.revision, request.consent.sourceRevision)
         assertEquals(listOf(target), request.consent.targets)
+        assertEquals("https://provider-a.example/v1", request.consent.destinationEndpoint)
     }
 
     @Test fun requestRejectsConsentForDifferentRevisionOrRegion() {
@@ -110,6 +111,13 @@ class VaultVisualAnalysisContractTest {
                 "provider-a", "vision-model", 10_000,
                 consent(targets = listOf(VaultVisualAnalysisTarget(page = 1)))
             )
+        }
+    }
+
+
+    @Test fun consentRequiresAnHttpsDestinationEndpoint() {
+        assertThrows(IllegalArgumentException::class.java) {
+            consent().copy(destinationEndpoint = "http://insecure.example/v1")
         }
     }
 
