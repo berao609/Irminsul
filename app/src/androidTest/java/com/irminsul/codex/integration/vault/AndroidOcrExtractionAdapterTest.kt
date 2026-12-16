@@ -8,7 +8,13 @@ import com.irminsul.codex.domain.vault.VaultExtractionState
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 
 class AndroidOcrExtractionAdapterTest {
     private val source = VaultExtractionSource(
@@ -49,4 +55,77 @@ class AndroidOcrExtractionAdapterTest {
         assertEquals(VaultExtractionState.INVALID, result.state)
         assertEquals(0, result.blocks.size)
     }
+
+    @Test fun selectablePdfTextIsExtractedWithPageProvenanceWithoutRunningOcr() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        PDFBoxResourceLoader.init(context)
+        val pdf = createPdf(context, listOf("Selectable PDF text"))
+        val adapter = AndroidOcrExtractionAdapter(context)
+        val source = this.source.copy(
+            documentId = "pdf-1",
+            displayName = "report.pdf",
+            mimeType = "application/pdf"
+        )
+        val result = adapter.extract(
+            source,
+            ByteArrayInputStream(pdf),
+            VaultExtractionBudget(
+                maxInputBytes = 1024 * 1024,
+                maxOutputCharacters = 4096,
+                maxElapsedMillis = 20_000,
+                maxPages = 5
+            )
+        )
+
+        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        val text = result.blocks.single { it.type == "pdf-text" }
+        assertEquals("Selectable PDF text", text.text.trim())
+        assertEquals(1, text.location?.page)
+        assertEquals("pdfbox-text-layer", text.recognitionMethod)
+        assertTrue(result.blocks.none { it.type == "ocr-text" })
+        assertEquals("2", result.handlerVersion)
+    }
+
+    @Test fun pdfPageLimitPreservesExtractedPagesAndReportsResourceLimit() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        PDFBoxResourceLoader.init(context)
+        val pdf = createPdf(context, listOf("First page", "Second page"))
+        val adapter = AndroidOcrExtractionAdapter(context)
+        val result = adapter.extract(
+            source.copy(documentId = "pdf-2", displayName = "two-pages.pdf", mimeType = "application/pdf"),
+            ByteArrayInputStream(pdf),
+            VaultExtractionBudget(
+                maxInputBytes = 1024 * 1024,
+                maxOutputCharacters = 4096,
+                maxElapsedMillis = 20_000,
+                maxPages = 1
+            )
+        )
+
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertEquals(listOf(1), result.blocks.mapNotNull { it.location?.page })
+        assertTrue(result.warnings.any { it.contains("page budget") })
+    }
+
+    private fun createPdf(context: Context, pageTexts: List<String>): ByteArray {
+        PDFBoxResourceLoader.init(context)
+        return ByteArrayOutputStream().use { output ->
+            PDDocument().use { document ->
+                pageTexts.forEach { text ->
+                    val page = PDPage()
+                    document.addPage(page)
+                    PDPageContentStream(document, page).use { stream ->
+                        stream.beginText()
+                        stream.setFont(PDType1Font.HELVETICA, 12f)
+                        stream.newLineAtOffset(72f, 720f)
+                        stream.showText(text)
+                        stream.endText()
+                    }
+                }
+                document.save(output)
+            }
+            output.toByteArray()
+        }
+    }
+
 }
