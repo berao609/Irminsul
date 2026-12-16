@@ -19,6 +19,14 @@ object BuiltinVaultFormatHandlers {
             HtmlVaultFormatHandler(),
             CssVaultFormatHandler(),
             JsonVaultFormatHandler(),
+            JsonLinesHandler(),
+            StructuredTextHandler(VaultExtractionFormat.XML, setOf("xml"), setOf("application/xml", "text/xml"), "xml-source-line", "markup-source"),
+            StructuredTextHandler(VaultExtractionFormat.YAML, setOf("yaml", "yml"), setOf("application/yaml", "text/yaml", "application/x-yaml"), "yaml-source-line", "configuration-source"),
+            StructuredTextHandler(VaultExtractionFormat.TOML, setOf("toml"), setOf("application/toml", "text/toml"), "toml-source-line", "configuration-source"),
+            StructuredTextHandler(VaultExtractionFormat.SQL, setOf("sql"), setOf("application/sql", "text/sql"), "sql-source-line", "sql-source"),
+            StructuredTextHandler(VaultExtractionFormat.INI, setOf("ini", "cfg", "conf"), setOf("text/ini"), "ini-source-line", "configuration-source"),
+            StructuredTextHandler(VaultExtractionFormat.PROPERTIES, setOf("properties"), setOf("text/x-java-properties"), "properties-source-line", "configuration-source"),
+            StructuredTextHandler(VaultExtractionFormat.LOG, setOf("log"), setOf("text/x-log"), "log-line", "log-entry"),
             DelimitedTextHandler(VaultExtractionFormat.CSV, ',', "csv"),
             DelimitedTextHandler(VaultExtractionFormat.TSV, '\t', "tsv"),
             PlainTextHandler(VaultExtractionFormat.MARKDOWN),
@@ -85,6 +93,176 @@ private class PlainTextHandler(
             source, format, id, version, state, blocks, bounded.bytesRead,
             warnings = if (state == VaultExtractionState.RESOURCE_LIMITED)
                 listOf("Extraction stopped at an input, output, record, or time budget.") else emptyList()
+        )
+    }
+}
+
+
+/**
+ * Bounded line-preserving extraction for structured source formats without executing or
+ * resolving them. YAML anchors, XML entities, SQL statements, and config directives remain inert.
+ */
+private class StructuredTextHandler(
+    override val format: VaultExtractionFormat,
+    private val extensions: Set<String>,
+    private val mimeTypes: Set<String>,
+    private val blockType: String,
+    private val semanticRole: String
+) : VaultFormatHandler {
+    override val id: String = "builtin.${format.name.lowercase()}"
+    override val version: String = "1"
+
+    override fun supports(displayName: String, mimeType: String?): Boolean {
+        val extension = displayName.substringAfterLast('.', "").lowercase()
+        return extension in extensions || mimeType?.lowercase() in mimeTypes
+    }
+
+    override suspend fun extract(
+        source: VaultExtractionSource,
+        input: InputStream,
+        budget: VaultExtractionBudget
+    ): VaultExtractionResult {
+        val bounded = BudgetInputStream(input, budget.maxInputBytes)
+        val reader = BufferedReader(InputStreamReader(bounded, StandardCharsets.UTF_8), 16 * 1024)
+        val blocks = mutableListOf<VaultExtractedBlock>()
+        var characters = 0L
+        var line = 0L
+        val started = System.nanoTime()
+        var state = VaultExtractionState.COMPLETE
+        try {
+            reader.use {
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    if (elapsedMillis(started) > budget.maxElapsedMillis) {
+                        state = VaultExtractionState.RESOURCE_LIMITED
+                        break
+                    }
+                    val raw = reader.readLine() ?: break
+                    line++
+                    val value = if (line == 1L) raw.removePrefix("\uFEFF") else raw
+                    if (blocks.size.toLong() >= budget.maxRecords ||
+                        value.length.toLong() > budget.maxOutputCharacters - characters
+                    ) {
+                        state = VaultExtractionState.RESOURCE_LIMITED
+                        break
+                    }
+                    characters += value.length
+                    if (value.isNotBlank()) {
+                        blocks += VaultExtractedBlock(
+                            type = blockType,
+                            text = value,
+                            location = VaultSourceLocation(lineStart = line, lineEnd = line),
+                            readingOrder = blocks.size,
+                            semanticRole = semanticRole,
+                            recognitionMethod = "line-preserving-source"
+                        )
+                    }
+                }
+            }
+        } catch (_: InputBudgetExceededException) {
+            state = VaultExtractionState.RESOURCE_LIMITED
+        }
+        return VaultExtractionResult(
+            source, format, id, version, state, blocks, bounded.bytesRead,
+            warnings = if (state == VaultExtractionState.RESOURCE_LIMITED)
+                listOf("Structured-source extraction stopped at an input, output, record, or time budget.")
+            else emptyList()
+        )
+    }
+}
+
+/** Parses newline-delimited JSON one record at a time and preserves source line provenance. */
+private class JsonLinesHandler : VaultFormatHandler {
+    override val id = "builtin.jsonl"
+    override val version = "1"
+    override val format = VaultExtractionFormat.JSONL
+
+    override fun supports(displayName: String, mimeType: String?): Boolean {
+        val name = displayName.lowercase()
+        return name.endsWith(".jsonl") || name.endsWith(".ndjson") ||
+            mimeType in setOf("application/x-ndjson", "application/jsonl")
+    }
+
+    override suspend fun extract(
+        source: VaultExtractionSource,
+        input: InputStream,
+        budget: VaultExtractionBudget
+    ): VaultExtractionResult {
+        val bounded = BudgetInputStream(input, budget.maxInputBytes)
+        val reader = BufferedReader(InputStreamReader(bounded, StandardCharsets.UTF_8), 16 * 1024)
+        val blocks = mutableListOf<VaultExtractedBlock>()
+        val warnings = mutableListOf<String>()
+        var outputCharacters = 0L
+        var line = 0L
+        val started = System.nanoTime()
+        var state = VaultExtractionState.COMPLETE
+        try {
+            reader.use {
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val remainingTime = budget.maxElapsedMillis - elapsedMillis(started)
+                    if (remainingTime <= 0 || blocks.size.toLong() >= budget.maxRecords ||
+                        outputCharacters >= budget.maxOutputCharacters
+                    ) {
+                        state = VaultExtractionState.RESOURCE_LIMITED
+                        break
+                    }
+                    val raw = reader.readLine() ?: break
+                    line++
+                    val value = if (line == 1L) raw.removePrefix("\uFEFF") else raw
+                    if (value.isBlank()) continue
+                    val remainingRecords = budget.maxRecords - blocks.size
+                    val lineBudget = budget.copy(
+                        maxInputBytes = budget.maxInputBytes.coerceAtLeast(1),
+                        maxOutputCharacters = (budget.maxOutputCharacters - outputCharacters).coerceAtLeast(1),
+                        maxRecords = remainingRecords.coerceAtLeast(1),
+                        maxElapsedMillis = remainingTime
+                    )
+                    val parser = JsonStreamParser(java.io.StringReader(value), lineBudget)
+                    try {
+                        val parsed = parser.parse()
+                        val located = parsed.map { block ->
+                            block.copy(
+                                location = (block.location ?: VaultSourceLocation()).copy(
+                                    lineStart = line,
+                                    lineEnd = line
+                                ),
+                                readingOrder = blocks.size + (block.readingOrder ?: 0)
+                            )
+                        }
+                        val addedCharacters = located.sumOf { block ->
+                            block.text.length.toLong() + block.alternateRepresentations.values.sumOf { it.length.toLong() }
+                        }
+                        if (located.size.toLong() > budget.maxRecords - blocks.size ||
+                            addedCharacters > budget.maxOutputCharacters - outputCharacters
+                        ) {
+                            state = VaultExtractionState.RESOURCE_LIMITED
+                            break
+                        }
+                        blocks += located
+                        outputCharacters += addedCharacters
+                        warnings += parser.warnings
+                    } catch (error: JsonExtractionLimitException) {
+                        blocks += parser.blocks.map { it.copy(
+                            location = (it.location ?: VaultSourceLocation()).copy(lineStart = line, lineEnd = line)
+                        ) }
+                        warnings += "JSONL line $line: ${error.message ?: "record budget reached"}"
+                        state = VaultExtractionState.RESOURCE_LIMITED
+                        break
+                    } catch (error: IllegalArgumentException) {
+                        warnings += "JSONL line $line is invalid: ${error.message ?: "invalid JSON"}"
+                        state = VaultExtractionState.PARTIAL
+                    }
+                }
+            }
+        } catch (_: InputBudgetExceededException) {
+            state = VaultExtractionState.RESOURCE_LIMITED
+        }
+        return VaultExtractionResult(
+            source, format, id, version, state, blocks, bounded.bytesRead,
+            warnings = warnings + if (state == VaultExtractionState.RESOURCE_LIMITED)
+                listOf("JSONL extraction stopped at an input, output, record, or time budget.")
+            else emptyList()
         )
     }
 }
