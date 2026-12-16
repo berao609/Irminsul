@@ -10,7 +10,7 @@ import com.irminsul.codex.integration.assistant.AssistantProviderSettingsStore
 import com.irminsul.codex.integration.security.AssistantProviderCredentialStore
 import com.irminsul.codex.integration.vault.AndroidVaultVisualPagePreparer
 import com.irminsul.codex.integration.vault.BuiltinVaultVisualAnalysisCapabilityResolver
-import com.irminsul.codex.integration.vault.InMemoryVaultVisualAnalysisConsentStore
+import com.irminsul.codex.domain.vault.InMemoryVaultVisualAnalysisConsentStore
 import com.irminsul.codex.integration.vault.OpenAiCompatibleVaultVisualAnalysisTransport
 import com.irminsul.codex.integration.vault.VaultVisualAnalysisCoordinator
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisExecutor
