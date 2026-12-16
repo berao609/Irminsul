@@ -205,7 +205,7 @@ The first baseline review and applied changes are recorded in [docs/UI_UX_REFERE
 
 **Current limitations:**
 - This is not full Obsidian compatibility, a persistent full-vault index, semantic retrieval, or full Hybrid Graph RAG.
-- A bounded, local-only extraction pipeline is implemented for supported text, JSON, multiline CSV/TSV, XLSX, static HTML/CSS, raster OCR, and scanned-PDF OCR. Embedded PDF text-layer extraction, advanced PDF parsing, semantic attachment indexing, and richer workbook metadata remain incomplete. Conflict-aware multi-device sync, independent backup, and dedicated cloud/NAS adapters are also not implemented.
+- A bounded, local-only extraction pipeline is implemented for supported text, JSON, multiline CSV/TSV, XLSX, static HTML/CSS, raster OCR, and scanned-PDF OCR. Advanced PDF structure parsing, semantic attachment indexing, and richer workbook metadata remain incomplete. Conflict-aware multi-device sync, independent backup, and dedicated cloud/NAS adapters are also not implemented.
 - USB and cloud-backed provider behavior still requires physical-device testing.
 
 **Agreed product direction:**
@@ -252,7 +252,7 @@ The first baseline review and applied changes are recorded in [docs/UI_UX_REFERE
 
 **In progress:** PR #73 adds bounded lexical retrieval across vault paths, filenames, titles, aliases, tags, headings, and Markdown content. Its exact-head automated checks passed; it is not yet merged.
 
-**Not implemented:** A persistent full-vault index, semantic retrieval, full Hybrid Graph RAG, embedded PDF text-layer extraction, advanced PDF structure analysis, complete workbook metadata/formula inspection, full CSS parsing, CSV encoding detection/column profiling, conflict-aware multi-device sync, independent backup, and dedicated cloud/NAS adapters. Physical USB and cloud-provider behavior still requires device/provider testing.
+**Not implemented:** A persistent full-vault index, semantic retrieval, full Hybrid Graph RAG, advanced PDF structure analysis, complete workbook metadata/formula inspection, full CSS parsing, CSV encoding detection/column profiling, conflict-aware multi-device sync, independent backup, and dedicated cloud/NAS adapters. Physical USB and cloud-provider behavior still requires device/provider testing.
 
 ## 6. Backend and deployment
 
@@ -627,6 +627,14 @@ Resolve each decision when its implementation is required. Avoid premature techn
 
 Specialized visual features must report uncertainty and exact page/region provenance. Never fabricate confidence, silently normalize ambiguous equations, infer engineering dimensions from pixels, or represent ordinary OCR as diagram/layout understanding.
 
+
+
+
+**Initial verified visual-provider implementation (Milestone 78):**
+- The first remote visual adapter uses the configured Gemini provider through its OpenAI-compatible chat-completions endpoint and sends locally rendered image bytes as a base64 data URI. It uses the exact `gemini-4-hydrogen` model ID documented for image understanding; provider model-list presence alone is not treated as capability evidence.
+- Capability evidence is exact-pair, time-limited, and deliberately narrow: general document description, one rendered page per request, bounded image bytes/pixels/output. Mathematical notation, handwriting, engineering drawings, chart/table interpretation, multi-page context, and other provider/model pairs remain unavailable until separately verified and evaluated.
+- The initial Vault UI prepares page 1 locally, then discloses the source, page, destination, task, and rendered-image byte size. Only an explicit confirmation creates a one-shot, five-minute visual grant bound to the source SHA-256 revision, page, task, provider, and model. The source is re-staged and revision-checked before dispatch. General Assistant consent does not authorize this visual upload.
+- Provider responses remain derived, uncertain interpretations with page provenance. The original attachment is not modified or persisted by this operation. The initial UI is page-1-only; page selection and multi-page analysis remain follow-up work.
 
 ## 16. Multi-model AI team and mobile execution boundaries
 
