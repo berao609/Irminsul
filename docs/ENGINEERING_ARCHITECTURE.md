@@ -1668,7 +1668,7 @@ The initial reviewed declaration is limited to the exact Gemini 4 Hydrogen model
 
 #### 12.12 Initial Gemini visual-analysis integration
 
-The first remote visual path is intentionally narrow and is not a general multimodal capability claim:
+The first remote visual path is intentionally narrow and is not a general multimodal capability claim. It currently dispatches directly from Android using the existing encrypted provider credential store; this is transitional and not yet routed through the backend worker. Backend migration requires a bounded authenticated multimodal job API and secure per-user credential delegation, not forwarding device API keys. The model path is:
 - The app uses the configured Gemini provider's OpenAI-compatible chat-completions endpoint with a base64 data-URI image payload. The exact `gemini-4-hydrogen` model is documented by Google for image understanding through this compatibility endpoint.
 - The capability resolver binds evidence to the exact `gemini` / `gemini-4-hydrogen` pair, with a 30-day expiry. It currently declares only general document image understanding, one page per request, a 4 MiB encoded-image ceiling, a 12 MP ceiling, and a 4,000-character output ceiling.
 - The UI prepares page 1 locally, discloses source, page, destination, task, and payload size, and requires a separate explicit one-shot visual approval. The grant binds source SHA-256 revision, page, task, provider, model, and exact HTTPS endpoint, expires after five minutes, and is consumed by the domain executor immediately before the network effect.
