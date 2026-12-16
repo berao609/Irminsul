@@ -1,0 +1,343 @@
+package com.irminsul.codex.domain.vault
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import org.xml.sax.Attributes
+import org.xml.sax.EntityResolver
+import org.xml.sax.InputSource
+import org.xml.sax.SAXException
+import org.xml.sax.helpers.DefaultHandler
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.StringReader
+import java.nio.charset.StandardCharsets
+import java.util.zip.ZipEntry
+import java.util.zip.ZipException
+import java.util.zip.ZipInputStream
+import javax.xml.XMLConstants
+import javax.xml.parsers.SAXParserFactory
+
+/**
+ * Text-only extraction for OOXML Word and PowerPoint packages. It never extracts files to disk,
+ * follows relationships, loads external resources, executes macros, or interprets embedded media.
+ */
+class OpenXmlOfficeFormatHandler(
+    override val format: VaultExtractionFormat
+) : VaultFormatHandler {
+    init {
+        require(format == VaultExtractionFormat.DOCX || format == VaultExtractionFormat.PPTX)
+    }
+
+    override val id: String = "builtin.${format.name.lowercase()}"
+    override val version: String = "1"
+
+    override fun supports(displayName: String, mimeType: String?): Boolean {
+        val extension = displayName.substringAfterLast('.', "").lowercase()
+        return when (format) {
+            VaultExtractionFormat.DOCX ->
+                extension == "docx" || mimeType == DOCX_MIME
+            VaultExtractionFormat.PPTX ->
+                extension == "pptx" || mimeType == PPTX_MIME
+            else -> false
+        }
+    }
+
+    override suspend fun extract(
+        source: VaultExtractionSource,
+        input: InputStream,
+        budget: VaultExtractionBudget
+    ): VaultExtractionResult = withContext(Dispatchers.IO) {
+        val startedAtNanos = System.nanoTime()
+        val bounded = OfficeInputBudgetStream(input, budget.maxInputBytes)
+        val selectedParts = linkedMapOf<String, ByteArray>()
+        val warnings = mutableListOf<String>()
+        var expandedBytes = 0L
+        var entryCount = 0
+        var state = VaultExtractionState.COMPLETE
+
+        try {
+            ZipInputStream(bounded, StandardCharsets.UTF_8).use { zip ->
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    checkElapsed(startedAtNanos, budget)
+                    val entry = zip.nextEntry ?: break
+                    entryCount++
+                    if (entryCount > budget.maxArchiveEntries) {
+                        throw OfficeArchiveBudgetException("The OOXML package has too many entries.")
+                    }
+                    val safeName = isSafeEntryName(entry.name)
+                    if (!safeName) {
+                        warnings += "An unsafe ZIP entry path was ignored."
+                    }
+                    val selected = safeName && isRelevantPart(entry.name)
+                    val entryOutput = if (selected) ByteArrayOutputStream() else null
+                    var entryBytes = 0L
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        checkElapsed(startedAtNanos, budget)
+                        val count = zip.read(buffer)
+                        if (count < 0) break
+                        entryBytes += count
+                        expandedBytes += count
+                        if (entryBytes > budget.maxArchiveEntryBytes ||
+                            expandedBytes > budget.maxArchiveExpandedBytes
+                        ) {
+                            throw OfficeArchiveBudgetException("The OOXML package exceeded its expanded-data budget.")
+                        }
+                        entryOutput?.write(buffer, 0, count)
+                    }
+                    zip.closeEntry()
+                    if (selected && entryOutput != null) {
+                        if (selectedParts.containsKey(entry.name)) {
+                            warnings += "A duplicate OOXML part was ignored: ${entry.name}."
+                            state = VaultExtractionState.PARTIAL
+                        } else {
+                            selectedParts[entry.name] = entryOutput.toByteArray()
+                        }
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: OfficeInputBudgetExceededException) {
+            state = VaultExtractionState.RESOURCE_LIMITED
+            warnings += "OOXML extraction stopped at the compressed input-byte budget."
+        } catch (_: OfficeArchiveBudgetException) {
+            state = VaultExtractionState.RESOURCE_LIMITED
+            warnings += "OOXML extraction stopped at an archive-entry, expanded-byte, or time budget."
+        } catch (_: OfficeTimeLimitException) {
+            state = VaultExtractionState.RESOURCE_LIMITED
+            warnings += "OOXML extraction exceeded its elapsed-time budget."
+        } catch (error: ZipException) {
+            state = VaultExtractionState.INVALID
+            warnings += error.message ?: "The Office document is not a valid ZIP package."
+        } catch (error: IOException) {
+            state = VaultExtractionState.INVALID
+            warnings += error.message ?: "The Office document could not be read."
+        }
+
+        val orderedParts = orderParts(selectedParts.keys)
+        if (orderedParts.isEmpty() && state == VaultExtractionState.COMPLETE) {
+            state = VaultExtractionState.INVALID
+            warnings += "The Office package does not contain the expected document or slide XML parts."
+        }
+
+        val blocks = mutableListOf<VaultExtractedBlock>()
+        var outputCharacters = 0L
+        val job = currentCoroutineContext()[Job]
+        for (part in orderedParts) {
+            currentCoroutineContext().ensureActive()
+            if (state == VaultExtractionState.RESOURCE_LIMITED) break
+            try {
+                checkElapsed(startedAtNanos, budget)
+                val parsed = parsePart(
+                    part = part,
+                    bytes = selectedParts.getValue(part),
+                    job = job,
+                    startedAtNanos = startedAtNanos,
+                    budget = budget,
+                    initialBlockCount = blocks.size,
+                    initialCharacters = outputCharacters
+                )
+                val partCharacters = parsed.sumOf { it.text.length.toLong() }
+                blocks += parsed
+                outputCharacters += partCharacters
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: OfficeTimeLimitException) {
+                state = VaultExtractionState.RESOURCE_LIMITED
+                warnings += "OOXML text extraction exceeded its elapsed-time budget."
+            } catch (_: OfficeOutputBudgetException) {
+                state = VaultExtractionState.RESOURCE_LIMITED
+                warnings += "OOXML text extraction reached its output or record budget."
+            } catch (error: Exception) {
+                state = if (blocks.isEmpty()) VaultExtractionState.INVALID else VaultExtractionState.PARTIAL
+                warnings += "Could not parse $part: ${error.message ?: "invalid XML"}."
+            }
+        }
+
+        if (blocks.isEmpty() && state == VaultExtractionState.COMPLETE) {
+            state = VaultExtractionState.PARTIAL
+            warnings += "The Office document contains no extractable paragraph text."
+        }
+        VaultExtractionResult(
+            source = source,
+            format = format,
+            handlerId = id,
+            handlerVersion = version,
+            state = state,
+            blocks = blocks,
+            inputBytesRead = bounded.bytesRead,
+            warnings = warnings
+        )
+    }
+
+    private fun isRelevantPart(name: String): Boolean = when (format) {
+        VaultExtractionFormat.DOCX ->
+            name == "word/document.xml" ||
+                name == "word/footnotes.xml" ||
+                name == "word/endnotes.xml" ||
+                Regex("word/(header|footer)[0-9]+\\.xml").matches(name)
+        VaultExtractionFormat.PPTX ->
+            Regex("ppt/slides/slide[0-9]+\\.xml").matches(name)
+        else -> false
+    }
+
+    private fun orderParts(names: Set<String>): List<String> = when (format) {
+        VaultExtractionFormat.DOCX -> names.sortedWith(
+            compareBy<String> {
+                when {
+                    it == "word/document.xml" -> 0
+                    it == "word/footnotes.xml" -> 1
+                    it == "word/endnotes.xml" -> 2
+                    it.startsWith("word/header") -> 3
+                    else -> 4
+                }
+            }.thenBy { it }
+        )
+        VaultExtractionFormat.PPTX -> names.sortedBy {
+            Regex("slide([0-9]+)\\.xml").find(it)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE
+        }
+        else -> names.toList()
+    }
+
+    private fun parsePart(
+        part: String,
+        bytes: ByteArray,
+        job: Job?,
+        startedAtNanos: Long,
+        budget: VaultExtractionBudget,
+        initialBlockCount: Int,
+        initialCharacters: Long
+    ): List<VaultExtractedBlock> {
+        val output = mutableListOf<VaultExtractedBlock>()
+        val paragraphTag = if (format == VaultExtractionFormat.DOCX) "p" else "p"
+        val textTag = "t"
+        var paragraphIndex = 0
+        var depth = 0
+        var paragraph: StringBuilder? = null
+        var collectingText = false
+        var outputCharacters = initialCharacters
+
+        val handler = object : DefaultHandler() {
+            override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes?) {
+                job?.ensureActive()
+                checkElapsed(startedAtNanos, budget)
+                depth++
+                if (depth > budget.maxNestingDepth) throw OfficeOutputBudgetException()
+                val tag = localName?.takeIf { it.isNotBlank() } ?: qName.orEmpty().substringAfter(':')
+                when (tag) {
+                    paragraphTag -> {
+                        paragraphIndex++
+                        paragraph = StringBuilder()
+                    }
+                    textTag -> if (paragraph != null) collectingText = true
+                    "tab" -> if (paragraph != null) paragraph?.append('\t')
+                    "br" -> if (paragraph != null) paragraph?.append('\n')
+                }
+            }
+
+            override fun characters(ch: CharArray, start: Int, length: Int) {
+                job?.ensureActive()
+                checkElapsed(startedAtNanos, budget)
+                if (collectingText && paragraph != null) paragraph?.append(ch, start, length)
+            }
+
+            override fun endElement(uri: String?, localName: String?, qName: String?) {
+                job?.ensureActive()
+                checkElapsed(startedAtNanos, budget)
+                val tag = localName?.takeIf { it.isNotBlank() } ?: qName.orEmpty().substringAfter(':')
+                when (tag) {
+                    textTag -> collectingText = false
+                    paragraphTag -> {
+                        val text = paragraph?.toString()?.trim().orEmpty()
+                        if (text.isNotEmpty()) {
+                            if (initialBlockCount + output.size >= budget.maxRecords ||
+                                text.length.toLong() > budget.maxOutputCharacters - outputCharacters
+                            ) throw OfficeOutputBudgetException()
+                            outputCharacters += text.length
+                            output += VaultExtractedBlock(
+                                type = if (format == VaultExtractionFormat.DOCX) "docx-paragraph" else "pptx-paragraph",
+                                text = text,
+                                location = VaultSourceLocation(selector = "$part:p[$paragraphIndex]"),
+                                readingOrder = initialBlockCount + output.size,
+                                semanticRole = if (format == VaultExtractionFormat.DOCX) "document-paragraph" else "slide-text",
+                                recognitionMethod = "openxml-sax"
+                            )
+                        }
+                        paragraph = null
+                    }
+                }
+                depth--
+            }
+        }
+
+        val factory = SAXParserFactory.newInstance().apply {
+            isNamespaceAware = true
+            isXIncludeAware = false
+            setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            setFeature("http://xml.org/sax/features/external-general-entities", false)
+            setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+            setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
+        }
+        val reader = factory.newSAXParser().xmlReader
+        reader.entityResolver = EntityResolver { _, _ -> InputSource(StringReader("")) }
+        reader.contentHandler = handler
+        reader.parse(InputSource(ByteArrayInputStream(bytes)))
+        return output
+    }
+
+    private fun isSafeEntryName(name: String): Boolean {
+        if (name.isBlank() || name.startsWith('/') || name.startsWith('\\') ||
+            name.contains('\\') || name.contains(':') || name.contains('\u0000')
+        ) return false
+        return name.split('/').none { it == ".." || it == "." }
+    }
+
+    private fun checkElapsed(startedAtNanos: Long, budget: VaultExtractionBudget) {
+        if ((System.nanoTime() - startedAtNanos) / 1_000_000L > budget.maxElapsedMillis) {
+            throw OfficeTimeLimitException()
+        }
+    }
+
+    companion object {
+        const val DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        const val PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    }
+}
+
+private class OfficeInputBudgetStream(input: InputStream, private val maxBytes: Long) : FilterInputStream(input) {
+    var bytesRead: Long = 0
+        private set
+
+    override fun read(): Int {
+        val value = super.read()
+        if (value >= 0) count(1)
+        return value
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        val value = super.read(buffer, offset, length)
+        if (value > 0) count(value)
+        return value
+    }
+
+    private fun count(count: Int) {
+        bytesRead += count
+        if (bytesRead > maxBytes) throw OfficeInputBudgetExceededException()
+    }
+}
+
+private class OfficeInputBudgetExceededException : IOException()
+private class OfficeArchiveBudgetException(message: String) : IOException(message)
+private class OfficeTimeLimitException : IOException()
+private class OfficeOutputBudgetException : IOException()
