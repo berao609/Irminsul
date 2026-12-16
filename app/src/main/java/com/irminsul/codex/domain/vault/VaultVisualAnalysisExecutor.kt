@@ -137,21 +137,27 @@ class VaultVisualAnalysisExecutor(
         // and the adapter invocation. The verifier consumes the one-shot grant.
         val response = transport.analyze(request, pages)
         val allowedPages = request.targets.mapTo(mutableSetOf()) { it.page }
-        if (response.blocks.any { it.location?.page !in allowedPages }) {
+        if (response.blocks.any { block ->
+                block.location?.page?.let(allowedPages::contains) != true
+            }) {
             return VaultVisualAnalysisExecutionResult.Rejected(
                 VaultVisualAnalysisExecutionResult.Rejection.TARGET_MISMATCH
             )
         }
-        val outputCharacters = response.blocks.fold(0L) { total, block ->
-            val blockCharacters = block.text.length.toLong() +
-                block.alternateRepresentations.values.sumOf { it.length.toLong() }
-            if (blockCharacters > request.maxOutputCharacters - total) {
-                request.maxOutputCharacters + 1
-            } else {
-                total + blockCharacters
+        var remainingOutputCharacters = request.maxOutputCharacters
+        var outputExceeded = false
+        response.blocks.forEach { block ->
+            val outputParts = sequenceOf(block.text) + block.alternateRepresentations.values.asSequence()
+            outputParts.forEach { part ->
+                val length = part.length.toLong()
+                if (length > remainingOutputCharacters) {
+                    outputExceeded = true
+                } else if (!outputExceeded) {
+                    remainingOutputCharacters -= length
+                }
             }
         }
-        if (outputCharacters > request.maxOutputCharacters) {
+        if (outputExceeded) {
             return VaultVisualAnalysisExecutionResult.Rejected(
                 VaultVisualAnalysisExecutionResult.Rejection.RESOURCE_LIMIT
             )
