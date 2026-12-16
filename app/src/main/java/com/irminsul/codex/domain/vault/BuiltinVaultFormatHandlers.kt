@@ -7,6 +7,7 @@ import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
+import java.util.zip.ZipInputStream
 
 /**
  * Small, dependency-free handlers for formats that can be analysed as UTF-8 text.
@@ -29,6 +30,8 @@ object BuiltinVaultFormatHandlers {
             StructuredTextHandler(VaultExtractionFormat.INI, setOf("ini", "cfg", "conf"), setOf("text/ini"), "ini-source-line", "configuration-source"),
             StructuredTextHandler(VaultExtractionFormat.PROPERTIES, setOf("properties"), setOf("text/x-java-properties"), "properties-source-line", "configuration-source"),
             StructuredTextHandler(VaultExtractionFormat.LOG, setOf("log"), setOf("text/x-log"), "log-line", "log-entry"),
+            StructuredTextHandler(VaultExtractionFormat.SOURCE_CODE, setOf("kt", "kts", "java", "py", "rs", "js", "jsx", "ts", "tsx", "c", "h", "cc", "cpp", "hpp", "cs", "go", "rb", "php", "swift", "sh", "bash", "sql"), emptySet(), "source-code-line", "source-code"),
+            ZipArchiveInspectionHandler(),
             DelimitedTextHandler(VaultExtractionFormat.CSV, ',', "csv"),
             DelimitedTextHandler(VaultExtractionFormat.TSV, '\t', "tsv"),
             PlainTextHandler(VaultExtractionFormat.MARKDOWN),
@@ -273,6 +276,120 @@ private class JsonLinesHandler : VaultFormatHandler {
             warnings = warnings + if (state == VaultExtractionState.RESOURCE_LIMITED)
                 listOf("JSONL extraction stopped at an input, output, record, or time budget.")
             else emptyList()
+        )
+    }
+}
+
+/**
+ * Inspects ZIP archive structure without extracting files or executing archive content.
+ * Every entry is streamed through independent compressed-input and expanded-byte budgets.
+ */
+private class ZipArchiveInspectionHandler : VaultFormatHandler {
+    override val id = "builtin.zip-inspection"
+    override val version = "1"
+    override val format = VaultExtractionFormat.ARCHIVE
+
+    override fun supports(displayName: String, mimeType: String?): Boolean =
+        displayName.endsWith(".zip", ignoreCase = true) ||
+            mimeType?.lowercase() in setOf("application/zip", "application/x-zip-compressed")
+
+    override suspend fun extract(
+        source: VaultExtractionSource,
+        input: InputStream,
+        budget: VaultExtractionBudget
+    ): VaultExtractionResult {
+        val bounded = BudgetInputStream(input, budget.maxInputBytes)
+        val blocks = mutableListOf<VaultExtractedBlock>()
+        val warnings = mutableListOf<String>()
+        val names = mutableSetOf<String>()
+        var expandedTotal = 0L
+        var entryCount = 0
+        var outputCharacters = 0L
+        var state = VaultExtractionState.COMPLETE
+        val started = System.nanoTime()
+
+        try {
+            ZipInputStream(bounded, StandardCharsets.UTF_8).use { archive ->
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    if (elapsedMillis(started) > budget.maxElapsedMillis) {
+                        state = VaultExtractionState.RESOURCE_LIMITED
+                        warnings += "Archive inspection reached its time budget."
+                        break
+                    }
+                    val entry = archive.nextEntry ?: break
+                    entryCount++
+                    if (entryCount > budget.maxArchiveEntries || blocks.size.toLong() >= budget.maxRecords) {
+                        state = VaultExtractionState.RESOURCE_LIMITED
+                        warnings += "Archive inspection reached its entry or record budget."
+                        break
+                    }
+
+                    val safeName = entry.name.replace("\\", "/")
+                    val segments = safeName.split("/")
+                    val unsafe = safeName.startsWith("/") || safeName.startsWith("//") ||
+                        Regex("^[A-Za-z]:").containsMatchIn(safeName) ||
+                        segments.any { it == ".." || it == "." } ||
+                        safeName.any { it == '\u0000' || it.code < 0x20 }
+                    val unique = names.add(safeName)
+                    if (unsafe) warnings += "Skipped unsafe archive entry path at entry $entryCount."
+                    if (!unique) warnings += "Skipped duplicate archive entry at entry $entryCount."
+
+                    var entryBytes = 0L
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        if (elapsedMillis(started) > budget.maxElapsedMillis) {
+                            state = VaultExtractionState.RESOURCE_LIMITED
+                            break
+                        }
+                        val count = archive.read(buffer)
+                        if (count < 0) break
+                        if (count == 0) continue
+                        if (count.toLong() > budget.maxArchiveEntryBytes - entryBytes ||
+                            count.toLong() > budget.maxArchiveExpandedBytes - expandedTotal
+                        ) {
+                            state = VaultExtractionState.RESOURCE_LIMITED
+                            warnings += "Archive inspection stopped at an entry or expanded-byte budget."
+                            break
+                        }
+                        entryBytes += count
+                        expandedTotal += count
+                    }
+                    if (state == VaultExtractionState.RESOURCE_LIMITED) break
+
+                    if (!unsafe && unique) {
+                        val escapedName = safeName.replace("\n", "\\n").replace("\r", "\\r")
+                        val description = "path=$escapedName; directory=${entry.isDirectory}; expandedBytes=$entryBytes; declaredBytes=${entry.size}; compressedBytes=${entry.compressedSize}"
+                        if (description.length.toLong() > budget.maxOutputCharacters - outputCharacters) {
+                            state = VaultExtractionState.RESOURCE_LIMITED
+                            warnings += "Archive inspection reached its output-character budget."
+                            break
+                        }
+                        outputCharacters += description.length
+                        blocks += VaultExtractedBlock(
+                            type = "archive-entry",
+                            text = description,
+                            location = VaultSourceLocation(selector = safeName),
+                            readingOrder = blocks.size,
+                            semanticRole = "archive-metadata",
+                            recognitionMethod = "bounded-zip-directory-inspection"
+                        )
+                    }
+                }
+            }
+        } catch (_: InputBudgetExceededException) {
+            state = VaultExtractionState.RESOURCE_LIMITED
+            warnings += "Archive inspection reached its compressed-input budget."
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            state = if (blocks.isEmpty()) VaultExtractionState.INVALID else VaultExtractionState.PARTIAL
+            warnings += "Archive inspection stopped because the ZIP structure is invalid or unsupported."
+        }
+
+        return VaultExtractionResult(
+            source, format, id, version, state, blocks, bounded.bytesRead, warnings
         )
     }
 }
