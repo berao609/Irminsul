@@ -1406,7 +1406,7 @@ class VaultViewModel(
     class Factory(
         private val repository: VaultRepository,
         private val attachmentExtractor: VaultAttachmentExtractor? = null,
-        private val visualAnalysisCoordinator: VaultVisualAnalysisCoordinator? = null
+        private val visualAnalysisCoordinator: VaultVisualAnalysisService? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
