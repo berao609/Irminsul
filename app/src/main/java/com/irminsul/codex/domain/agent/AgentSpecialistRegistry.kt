@@ -103,7 +103,7 @@ object AgentSpecialistEligibilityPolicy {
         require(preference == null || preference.specialistId == manifest.id) {
             "Preference belongs to a different specialist."
         }
-        val enabled = manifest.isRequired || preference?.enabled ?: manifest.defaultEnabled
+        val enabled = manifest.isRequired || (preference?.enabled ?: manifest.defaultEnabled)
         return AgentSpecialistEligibility(enabled = enabled, availability = availability)
     }
 }
