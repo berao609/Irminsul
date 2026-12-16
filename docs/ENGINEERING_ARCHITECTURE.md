@@ -1641,17 +1641,7 @@ Send the original page image or selected visual region to a capable model, along
 
 The Android integration now has a local-only page preparation adapter for raster images and PDFs. The initial provider path is a bounded OpenAI-compatible visual transport for the exact Gemini 4 Hydrogen model, using base64 image data URIs and one page per request. A time-limited exact provider/model capability declaration enables only the general-document profile; unsupported specialist profiles and model pairs fail closed. It stages a source in the app-private cache under a byte budget, computes SHA-256 over the complete staged source, and rejects a revision mismatch before producing page payloads. It renders only requested one-based PDF pages (or page 1 for a raster image), enforces page-count, pixel-count, maximum-dimension, and encoded-byte limits, and optionally crops a region only when its coordinate space and dimensions match the rendered source. Prepared outputs are JPEG payloads with page, region, and source-revision provenance. Temporary source files are deleted on completion, failure, or cancellation. This adapter performs no network access and does not itself authorize or dispatch provider requests.
 
-#### 12.9 Initial Gemini visual-analysis integration
-
-The first remote visual path is intentionally narrow and is not a general multimodal capability claim:
-- The app uses the configured Gemini provider's OpenAI-compatible chat-completions endpoint with a base64 data-URI image payload. The exact `gemini-4-hydrogen` model is documented by Google for image understanding through this compatibility endpoint.
-- The capability resolver binds evidence to the exact `gemini` / `gemini-4-hydrogen` pair, with a 30-day expiry. It currently declares only general document image understanding, one page per request, a 4 MiB encoded-image ceiling, a 12 MP ceiling, and a 4,000-character output ceiling.
-- The UI prepares page 1 locally, discloses source, page, destination, task, and payload size, and requires a separate explicit one-shot visual approval. The grant binds source SHA-256 revision, page, task, provider, and model, expires after five minutes, and is consumed by the domain executor immediately before the network effect.
-- The source is re-staged and revision-checked after confirmation. The provider transport rechecks the configured provider/model and credential, disables redirects, caps request/response sizes, and retains exact page provenance. No original source file is uploaded or changed; only the rendered page image is sent.
-- This first path does not claim mathematical/LaTeX recognition, handwriting, engineering drawing interpretation, chart/table semantics, spatial reasoning, multi-page context, or capability for any other model. Those remain disabled until exact capability evidence and evaluation exist.
-
 The preparation budget is independent of the extraction budget. The first local preparation computes the source SHA-256 for disclosure; after explicit confirmation, the source is staged and hashed again against that revision before a one-shot visual grant is issued. The domain executor consumes and revalidates that authorization immediately before remote dispatch. The initial Vault UI sends only page 1 and discloses the rendered image, destination, and task; multi-page selection remains open. Do not persist prepared images as canonical vault content. A revision mismatch, invalid region, unsupported source, resource limit, or decode failure must remain explicit rather than silently falling back to a different page or the whole document.
-
 
 #### 12.9 One-shot visual-analysis authorization lifecycle
 
@@ -1664,7 +1654,7 @@ This store is not a substitute for the confirmation UI or provider-side dispatch
 
 All remote visual-analysis effects must pass through `VaultVisualAnalysisExecutor`. It validates that payload page numbers exactly match the authorized target pages, every page carries the exact source revision, page count and byte budgets are respected, and only then asks the consent verifier to revalidate and consume the grant. The provider adapter is invoked immediately after successful verification. Invalid authorization or payloads must not reach the adapter. Page bytes are transient payloads and must not be persisted in consent metadata, logs, or canonical vault storage.
 
-This executor is the intended sole dispatch boundary, not a provider implementation. Do not wire UI actions directly to provider adapters. Before enabling user-facing dispatch, add provider/model capability negotiation, a confirmation surface that discloses exact source/pages/task/destination/outbound content, and concrete adapters with bounded response handling. The generic Assistant provider consent is not a substitute for this one-shot visual-analysis consent.
+This executor is the sole dispatch boundary for the initial visual-analysis path. UI actions call the coordinator, which prepares the source and then routes through this executor; they never call provider adapters directly. The first enabled path is Gemini 4 Hydrogen for one general-document page, with a separate confirmation surface and bounded OpenAI-compatible transport. The generic Assistant provider consent is not a substitute for this one-shot visual-analysis consent.
 
 
 #### 12.11 Exact model capability evidence and pre-consent negotiation
@@ -1673,7 +1663,7 @@ Visual-analysis capability evidence is now bound to an exact provider ID and exa
 
 The visual-analysis executor resolves and validates this declaration before it asks the one-shot consent verifier to consume a grant. Missing, expired, mismatched, or insufficient capability evidence therefore blocks dispatch without consuming the user's authorization. Resolver errors fail closed; coroutine cancellation propagates. A declaration is evidence of a bounded capability contract, not proof of specialist quality: math/LaTeX, handwriting, engineering drawing, and rich-layout support still require provider-specific evaluation fixtures before being advertised.
 
-No provider/model declarations are populated by assumption. Until a real metadata-backed or explicitly reviewed declaration source is connected, visual dispatch remains unavailable. This milestone does not add an image transport adapter or confirmation UI.
+The initial reviewed declaration is limited to the exact Gemini 4 Hydrogen model and expires after 30 days. The corresponding image transport and separate confirmation UI are now connected. Every other provider/model pair and specialist profile remains unavailable until its exact capability evidence and representative evaluation are added.
 
 
 ## Multi-model orchestration and resource-aware execution
@@ -1793,3 +1783,12 @@ Define encryption, access scope, retention, deletion propagation, backup/restore
 
 ### Offline baseline invariant
 The mandatory Orchestrator and General Agent must preserve ordinary Assistant operation with optional specialists disabled and with external providers/network unavailable. The app must communicate reduced functionality honestly; optional agents must never become hidden dependencies of the baseline.
+
+#### 12.12 Initial Gemini visual-analysis integration
+
+The first remote visual path is intentionally narrow and is not a general multimodal capability claim:
+- The app uses the configured Gemini provider's OpenAI-compatible chat-completions endpoint with a base64 data-URI image payload. The exact `gemini-4-hydrogen` model is documented by Google for image understanding through this compatibility endpoint.
+- The capability resolver binds evidence to the exact `gemini` / `gemini-4-hydrogen` pair, with a 30-day expiry. It currently declares only general document image understanding, one page per request, a 4 MiB encoded-image ceiling, a 12 MP ceiling, and a 4,000-character output ceiling.
+- The UI prepares page 1 locally, discloses source, page, destination, task, and payload size, and requires a separate explicit one-shot visual approval. The grant binds source SHA-256 revision, page, task, provider, and model, expires after five minutes, and is consumed by the domain executor immediately before the network effect.
+- The source is re-staged and revision-checked after confirmation. The provider transport rechecks the configured provider/model and credential, disables redirects, caps request/response sizes, and retains exact page provenance. No original source file is uploaded or changed; only the rendered page image is sent.
+- This first path does not claim mathematical/LaTeX recognition, handwriting, engineering drawing interpretation, chart/table semantics, spatial reasoning, multi-page context, or capability for any other model. Those remain disabled until exact capability evidence and evaluation exist.
