@@ -10,8 +10,9 @@ import com.irminsul.codex.domain.vault.VaultAttachmentExtractor
 import com.irminsul.codex.domain.vault.VaultExtractionBudget
 import com.irminsul.codex.domain.vault.VaultExtractionResult
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisResult
-import com.irminsul.codex.integration.vault.VaultVisualAnalysisCoordinator
-import com.irminsul.codex.integration.vault.VaultVisualAnalysisPreparation
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisPreparation
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisService
+import com.irminsul.codex.domain.vault.DEFAULT_VAULT_VISUAL_ANALYSIS_TASK
 import com.irminsul.codex.domain.vault.VaultCachedIndex
 import com.irminsul.codex.domain.vault.VaultCacheUsage
 import com.irminsul.codex.domain.vault.VaultListing
@@ -105,7 +106,7 @@ data class VaultStreamedNote(
 class VaultViewModel(
     private val repository: VaultRepository,
     private val attachmentExtractor: VaultAttachmentExtractor? = null,
-    private val visualAnalysisCoordinator: VaultVisualAnalysisCoordinator? = null
+    private val visualAnalysisCoordinator: VaultVisualAnalysisService? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(VaultUiState())
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
@@ -310,7 +311,7 @@ class VaultViewModel(
                 val result = coordinator.analyze(
                     attachment = attachment,
                     preparation = preparation,
-                    task = VaultVisualAnalysisCoordinator.TASK
+                    task = DEFAULT_VAULT_VISUAL_ANALYSIS_TASK
                 )
                 if (generation != visualAnalysisGeneration) return@launch
                 val stillCurrent = _uiState.value.attachments.any {
