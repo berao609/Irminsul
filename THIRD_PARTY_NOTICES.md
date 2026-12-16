@@ -40,3 +40,12 @@ SOFTWARE.
 - Upstream project: https://pdfbox.apache.org/
 - License: Apache License 2.0
 - Usage: bounded local extraction of selectable PDF text. Irminsul does not execute PDF actions, follow links, or fetch external resources. The PDF parser uses a private temporary directory and page/output limits.
+
+
+## Bouncy Castle 1.73 (transitive PDFBox-Android dependencies)
+
+- Maven coordinates: `org.bouncycastle:bcprov-jdk15to18:1.73`, `org.bouncycastle:bcpkix-jdk15to18:1.73`, and `org.bouncycastle:bcutil-jdk15to18:1.73`.
+- Project: https://www.bouncycastle.org/
+- License: Bouncy Castle License (read in the same way as the MIT License).
+- License text: https://www.bouncycastle.org/license.html
+- Usage: transitive cryptographic support included by PDFBox-Android. Irminsul does not expose these APIs directly.
