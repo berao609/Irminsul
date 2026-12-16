@@ -53,6 +53,16 @@ class OpenAiCompatibleVaultVisualAnalysisTransport(
         request: VaultVisualAnalysisRequest,
         pages: List<com.irminsul.codex.domain.vault.VaultVisualPagePayload>
     ): VaultVisualAnalysisTransportResult {
+        if (request.providerId != BuiltinVaultVisualAnalysisCapabilityResolver.GEMINI_PROVIDER_ID ||
+            request.modelId != BuiltinVaultVisualAnalysisCapabilityResolver.GEMINI_VISION_MODEL_ID ||
+            request.profile != com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.GENERAL_DOCUMENT ||
+            pages.size != 1 ||
+            pages.map { it.page }.toSet() != request.targets.map { it.page }.toSet() ||
+            pages.any { it.sourceRevision != request.source.revision } ||
+            pages.sumOf { it.bytes.size.toLong() } > BuiltinVaultVisualAnalysisCapabilityResolver.MAX_IMAGE_BYTES
+        ) {
+            throw IOException("The visual request is outside the verified single-page Gemini capability.")
+        }
         val configuration = settingsRepository.loadConfiguration()
             ?: throw IOException("No AI provider is configured for visual analysis.")
         if (configuration.providerId != request.providerId || configuration.model != request.modelId ||
@@ -138,7 +148,9 @@ class OpenAiCompatibleVaultVisualAnalysisTransport(
             append("Describe visible content and broad layout. ")
             append("Transcribe only text that is legible; mark uncertain readings instead of guessing. ")
             append("Do not invent missing details or infer content outside this page. ")
-            append("Return concise plain text, no markdown table. ")
+            append("User task: ")
+            append(request.task)
+            append(" Return concise plain text, no markdown table. ")
             append("Keep the response under ")
             append(minOf(request.maxOutputCharacters, MAX_PAGE_OUTPUT_CHARACTERS))
             append(" characters. This is source page ")
