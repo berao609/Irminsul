@@ -1528,6 +1528,7 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Only Gemini 4 Hydrogen is declared. Other Gemini models and all other providers fail closed until their exact image capabilities are verified.
 - Only general document description is enabled. Math/LaTeX, handwriting, engineering drawings, spatial/diagram analysis, chart/table interpretation, and multi-page context remain unsupported.
 - UI page selection, multi-page context, capability evaluation against real representative documents, and provider-specific retry/backoff remain open.
+- The first provider call currently uses the existing Android-side encrypted provider settings/credential store and dispatches directly to Google's official Gemini endpoint. This is a transitional integration, not backend-orchestrated execution. Moving visual dispatch behind the backend requires a bounded multimodal job API and a secure per-user provider-credential delegation design; never upload device credentials as a shortcut.
 - Remote provider behavior cannot be fully validated without a configured Gemini credential. No live provider request or physical-device acceptance is claimed.
 - Exact-head CI and Android instrumentation results are pending. No local Gradle/device execution is claimed.
 
