@@ -75,6 +75,7 @@ class OpenXmlOfficeFormatHandler(
                     val safeName = isSafeEntryName(entry.name)
                     if (!safeName) {
                         warnings += "An unsafe ZIP entry path was ignored."
+                        state = VaultExtractionState.PARTIAL
                     }
                     val selected = safeName && isRelevantPart(entry.name)
                     val entryOutput = if (selected) ByteArrayOutputStream() else null
