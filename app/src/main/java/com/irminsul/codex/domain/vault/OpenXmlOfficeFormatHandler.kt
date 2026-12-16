@@ -352,5 +352,5 @@ private class OfficeInputBudgetStream(input: InputStream, private val maxBytes: 
 
 private class OfficeInputBudgetExceededException : IOException()
 private class OfficeArchiveBudgetException(message: String) : IOException(message)
-private class OfficeTimeLimitException : IOException()
-private class OfficeOutputBudgetException : IOException()
+private class OfficeTimeLimitException : SAXException()
+private class OfficeOutputBudgetException : SAXException()
