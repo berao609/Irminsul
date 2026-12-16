@@ -57,6 +57,8 @@ class VaultVisualAnalysisCoordinator(
         require(credentialRepository.hasApiKey(configuration.providerId)) {
             "The selected provider credential is unavailable. Configure it in Assistant settings."
         }
+        val declaration = capabilityResolver.resolve(configuration.providerId, configuration.model)
+            ?: throw IllegalStateException("The selected provider/model capability evidence is unavailable or expired.")
         val targets = listOf(VaultVisualAnalysisTarget(page = 1))
         val prepared = pagePreparer.prepare(
             attachment = attachment,
@@ -71,7 +73,6 @@ class VaultVisualAnalysisCoordinator(
                 ?: "The first page could not be prepared within the local visual-analysis limits."
         }
         val page = prepared.pages.single()
-        val declaration = capabilityResolver.resolve(configuration.providerId, configuration.model)
         val payload = com.irminsul.codex.domain.vault.VaultVisualPagePayload(
             page = page.page,
             mimeType = page.mimeType,
