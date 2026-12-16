@@ -170,6 +170,7 @@ class AndroidVaultVisualPagePreparer(
                     checkElapsed(startedAtNanos, budget)
                     targets.forEach { target ->
                         currentCoroutineContext().ensureActive()
+                        checkElapsed(startedAtNanos, budget)
                         if (target.page != 1) {
                             warnings += "Raster images contain only page 1."
                         } else {
