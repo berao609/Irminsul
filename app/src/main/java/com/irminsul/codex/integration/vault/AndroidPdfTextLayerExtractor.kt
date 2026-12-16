@@ -19,7 +19,8 @@ internal data class PdfTextLayerResult(
     val blocks: List<VaultExtractedBlock>,
     val pagesWithText: Set<Int>,
     val state: VaultExtractionState,
-    val warnings: List<String>
+    val warnings: List<String>,
+    val outputCharactersUsed: Long
 )
 
 /**
@@ -50,7 +51,8 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
             (budget.maxOutputCharacters - alreadyUsedOutputCharacters).coerceAtLeast(0)
         val started = System.nanoTime()
 
-        val memory = MemoryUsageSetting.setupTempFileOnly().setTempDir(temporaryDirectory)
+        val scratchLimit = minOf(budget.maxInputBytes.coerceAtMost(32L * 1024 * 1024) * 4, 128L * 1024 * 1024)
+        val memory = MemoryUsageSetting.setupTempFileOnly(scratchLimit).setTempDir(temporaryDirectory)
         try {
             PDDocument.load(file, memory).use { document ->
                 val pageLimit = minOf(document.numberOfPages, budget.maxPages)
@@ -92,7 +94,7 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
                             recognitionMethod = "pdfbox-text-layer"
                         )
                         pagesWithText += pageIndex + 1
-                        remainingCharacters -= text.length.toLong()
+                        remainingCharacters -= writer.charactersWritten
                     }
                     if (pageOverflow || elapsedMillis(started) >= budget.maxElapsedMillis) {
                         state = VaultExtractionState.RESOURCE_LIMITED
@@ -104,9 +106,8 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
                         break
                     }
                 }
-                if (state == VaultExtractionState.COMPLETE && document.numberOfPages > budget.maxPages) {
-                    state = VaultExtractionState.RESOURCE_LIMITED
-                    warnings += "PDF page count exceeded the configured page budget."
+                if (document.numberOfPages > budget.maxPages) {
+                    warnings += "PDF has more pages than the configured page budget; later pages were not processed."
                 }
             }
         } catch (error: com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException) {
@@ -116,19 +117,20 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
             throw error
         }
 
-        return PdfTextLayerResult(blocks, pagesWithText, state, warnings)
+        return PdfTextLayerResult(blocks, pagesWithText, state, warnings, budget.maxOutputCharacters - remainingCharacters)
     }
 
     private class BoundedTextWriter(private val limit: Long) : Writer() {
         private val value = StringBuilder()
-        private var written = 0L
+        var charactersWritten: Long = 0
+            private set
 
         override fun write(buffer: CharArray, offset: Int, length: Int) {
             require(offset >= 0 && length >= 0 && offset + length <= buffer.size)
-            val allowed = minOf(length.toLong(), (limit - written).coerceAtLeast(0)).toInt()
+            val allowed = minOf(length.toLong(), (limit - charactersWritten).coerceAtLeast(0)).toInt()
             if (allowed > 0) {
                 value.append(buffer, offset, allowed)
-                written += allowed
+                charactersWritten += allowed
             }
             if (allowed < length) throw PdfTextOutputLimitException()
         }
