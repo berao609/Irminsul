@@ -69,8 +69,8 @@ class StructuredTextFormatHandlersTest {
 
         assertEquals(VaultExtractionFormat.JSONL, result.format)
         assertEquals(VaultExtractionState.COMPLETE, result.state)
-        assertTrue(result.blocks.any { it.text == "1" && it.location?.lineStart == 1L })
-        assertTrue(result.blocks.any { it.text == "2" && it.location?.lineStart == 2L })
+        assertTrue(result.blocks.any { it.text.endsWith("[number]: 1") && it.location?.lineStart == 1L })
+        assertTrue(result.blocks.any { it.text.endsWith("[number]: 2") && it.location?.lineStart == 2L })
     }
 
     @Test fun malformedJsonLinesProducePartialResultWithoutDiscardingValidRecords() = runBlocking {
@@ -82,8 +82,8 @@ class StructuredTextFormatHandlersTest {
             .extract(source, ByteArrayInputStream(jsonl.toByteArray()), budget)
 
         assertEquals(VaultExtractionState.PARTIAL, result.state)
-        assertTrue(result.blocks.any { it.text == "1" })
-        assertTrue(result.blocks.any { it.text == "3" })
+        assertTrue(result.blocks.any { it.text.endsWith("[number]: 1") })
+        assertTrue(result.blocks.any { it.text.endsWith("[number]: 3") })
         assertTrue(result.warnings.any { it.contains("line 2") })
     }
 }
