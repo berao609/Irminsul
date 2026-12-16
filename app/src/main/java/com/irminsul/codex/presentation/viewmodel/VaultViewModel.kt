@@ -9,6 +9,9 @@ import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultAttachmentExtractor
 import com.irminsul.codex.domain.vault.VaultExtractionBudget
 import com.irminsul.codex.domain.vault.VaultExtractionResult
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisResult
+import com.irminsul.codex.integration.vault.VaultVisualAnalysisCoordinator
+import com.irminsul.codex.integration.vault.VaultVisualAnalysisPreparation
 import com.irminsul.codex.domain.vault.VaultCachedIndex
 import com.irminsul.codex.domain.vault.VaultCacheUsage
 import com.irminsul.codex.domain.vault.VaultListing
@@ -64,6 +67,11 @@ data class VaultUiState(
     val isExtracting: Boolean = false,
     val extractionAttachmentId: String? = null,
     val extractionResult: VaultExtractionResult? = null,
+    val isPreparingVisualAnalysis: Boolean = false,
+    val visualAnalysisAttachmentId: String? = null,
+    val visualAnalysisPreparation: VaultVisualAnalysisPreparation? = null,
+    val isRunningVisualAnalysis: Boolean = false,
+    val visualAnalysisResult: VaultVisualAnalysisResult? = null,
     val searchResults: List<com.irminsul.codex.domain.vault.VaultSearchResult> = emptyList(),
     val searchCoverage: com.irminsul.codex.domain.vault.VaultSearchCoverage? = null,
     val searchQuery: String = "",
@@ -96,7 +104,8 @@ data class VaultStreamedNote(
 
 class VaultViewModel(
     private val repository: VaultRepository,
-    private val attachmentExtractor: VaultAttachmentExtractor? = null
+    private val attachmentExtractor: VaultAttachmentExtractor? = null,
+    private val visualAnalysisCoordinator: VaultVisualAnalysisCoordinator? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(VaultUiState())
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
@@ -106,6 +115,9 @@ class VaultViewModel(
     private var noteIndexJob: Job? = null
     private var extractionJob: Job? = null
     private var extractionGeneration: Long = 0
+    private var visualAnalysisJob: Job? = null
+    private var visualAnalysisGeneration: Long = 0
+    private var pendingVisualAttachment: VaultAttachment? = null
     init { refresh() }
 
     fun refresh() = refreshInternal(forceRebuild = false)
@@ -191,6 +203,169 @@ class VaultViewModel(
                 }
             }
         }
+    }
+
+
+    fun canAnalyzeVisually(attachment: VaultAttachment): Boolean =
+        visualAnalysisCoordinator?.supports(attachment) == true
+
+    /** Stages and hashes one page locally. It does not create consent or contact a provider. */
+    fun prepareVisualAnalysis(attachment: VaultAttachment) {
+        val coordinator = visualAnalysisCoordinator ?: return
+        val current = _uiState.value
+        if (current.providerStatus != VaultProviderStatus.AVAILABLE ||
+            current.isPreparingVisualAnalysis || current.isRunningVisualAnalysis
+        ) return
+        if (current.attachments.none {
+                it.documentId == attachment.documentId &&
+                    it.contentUri == attachment.contentUri &&
+                    it.relativePath == attachment.relativePath
+            }) {
+            _uiState.update { it.copy(error = "The attachment is no longer in the current vault listing. Refresh before analyzing it.") }
+            return
+        }
+        val generation = ++visualAnalysisGeneration
+        visualAnalysisJob?.cancel()
+        pendingVisualAttachment = attachment
+        _uiState.update {
+            it.copy(
+                isPreparingVisualAnalysis = true,
+                visualAnalysisAttachmentId = attachment.documentId,
+                visualAnalysisPreparation = null,
+                visualAnalysisResult = null,
+                error = null,
+                message = null
+            )
+        }
+        visualAnalysisJob = viewModelScope.launch {
+            try {
+                val preparation = coordinator.prepare(attachment)
+                if (generation != visualAnalysisGeneration) return@launch
+                val stillCurrent = _uiState.value.attachments.any {
+                    it.documentId == attachment.documentId &&
+                        it.contentUri == attachment.contentUri &&
+                        it.relativePath == attachment.relativePath
+                }
+                if (!stillCurrent) {
+                    pendingVisualAttachment = null
+                    _uiState.update {
+                        it.copy(
+                            isPreparingVisualAnalysis = false,
+                            visualAnalysisAttachmentId = null,
+                            visualAnalysisPreparation = null,
+                            message = "The vault listing changed during preparation. Review the source and try again."
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isPreparingVisualAnalysis = false,
+                            visualAnalysisPreparation = preparation
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                if (generation == visualAnalysisGeneration) {
+                    _uiState.update { it.copy(isPreparingVisualAnalysis = false, visualAnalysisAttachmentId = null) }
+                }
+                throw cancelled
+            } catch (error: Exception) {
+                if (generation == visualAnalysisGeneration) {
+                    pendingVisualAttachment = null
+                    _uiState.update {
+                        it.copy(
+                            isPreparingVisualAnalysis = false,
+                            visualAnalysisAttachmentId = null,
+                            visualAnalysisPreparation = null,
+                            error = error.message ?: "Could not prepare visual analysis."
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** Called only from the user's explicit confirmation action in the disclosure dialog. */
+    fun confirmVisualAnalysis() {
+        val coordinator = visualAnalysisCoordinator ?: return
+        val preparation = _uiState.value.visualAnalysisPreparation ?: return
+        val attachment = pendingVisualAttachment ?: return
+        if (_uiState.value.isRunningVisualAnalysis) return
+        val generation = ++visualAnalysisGeneration
+        _uiState.update { it.copy(isRunningVisualAnalysis = true, error = null, message = null) }
+        visualAnalysisJob = viewModelScope.launch {
+            try {
+                val result = coordinator.analyze(
+                    attachment = attachment,
+                    preparation = preparation,
+                    task = VaultVisualAnalysisCoordinator.TASK
+                )
+                if (generation != visualAnalysisGeneration) return@launch
+                val stillCurrent = _uiState.value.attachments.any {
+                    it.documentId == attachment.documentId &&
+                        it.contentUri == attachment.contentUri &&
+                        it.relativePath == attachment.relativePath
+                }
+                pendingVisualAttachment = null
+                if (!stillCurrent) {
+                    _uiState.update {
+                        it.copy(
+                            isRunningVisualAnalysis = false,
+                            visualAnalysisAttachmentId = null,
+                            visualAnalysisPreparation = null,
+                            visualAnalysisResult = null,
+                            message = "The source listing changed during analysis. The result was discarded."
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isRunningVisualAnalysis = false,
+                            visualAnalysisAttachmentId = null,
+                            visualAnalysisPreparation = null,
+                            visualAnalysisResult = result
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                if (generation == visualAnalysisGeneration) {
+                    _uiState.update { it.copy(isRunningVisualAnalysis = false) }
+                }
+                throw cancelled
+            } catch (error: Exception) {
+                if (generation == visualAnalysisGeneration) {
+                    pendingVisualAttachment = null
+                    _uiState.update {
+                        it.copy(
+                            isRunningVisualAnalysis = false,
+                            visualAnalysisAttachmentId = null,
+                            visualAnalysisPreparation = null,
+                            error = error.message ?: "Visual analysis failed."
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun cancelVisualAnalysis() {
+        visualAnalysisGeneration++
+        visualAnalysisJob?.cancel()
+        visualAnalysisJob = null
+        pendingVisualAttachment = null
+        _uiState.update {
+            it.copy(
+                isPreparingVisualAnalysis = false,
+                isRunningVisualAnalysis = false,
+                visualAnalysisAttachmentId = null,
+                visualAnalysisPreparation = null
+            )
+        }
+    }
+
+    fun clearVisualAnalysisResult() {
+        cancelVisualAnalysis()
+        _uiState.update { it.copy(visualAnalysisResult = null) }
     }
 
     fun cancelExtraction() {
@@ -1217,12 +1392,13 @@ class VaultViewModel(
 
     class Factory(
         private val repository: VaultRepository,
-        private val attachmentExtractor: VaultAttachmentExtractor? = null
+        private val attachmentExtractor: VaultAttachmentExtractor? = null,
+        private val visualAnalysisCoordinator: VaultVisualAnalysisCoordinator? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(VaultViewModel::class.java))
-            return VaultViewModel(repository, attachmentExtractor) as T
+            return VaultViewModel(repository, attachmentExtractor, visualAnalysisCoordinator) as T
         }
     }
 
