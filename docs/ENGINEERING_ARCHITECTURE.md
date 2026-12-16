@@ -1666,6 +1666,15 @@ The visual-analysis executor resolves and validates this declaration before it a
 The initial reviewed declaration is limited to the exact Gemini 4 Hydrogen model and expires after 30 days. The corresponding image transport and separate confirmation UI are now connected. Every other provider/model pair and specialist profile remains unavailable until its exact capability evidence and representative evaluation are added.
 
 
+#### 12.12 Initial Gemini visual-analysis integration
+
+The first remote visual path is intentionally narrow and is not a general multimodal capability claim:
+- The app uses the configured Gemini provider's OpenAI-compatible chat-completions endpoint with a base64 data-URI image payload. The exact `gemini-4-hydrogen` model is documented by Google for image understanding through this compatibility endpoint.
+- The capability resolver binds evidence to the exact `gemini` / `gemini-4-hydrogen` pair, with a 30-day expiry. It currently declares only general document image understanding, one page per request, a 4 MiB encoded-image ceiling, a 12 MP ceiling, and a 4,000-character output ceiling.
+- The UI prepares page 1 locally, discloses source, page, destination, task, and payload size, and requires a separate explicit one-shot visual approval. The grant binds source SHA-256 revision, page, task, provider, and model, expires after five minutes, and is consumed by the domain executor immediately before the network effect.
+- The source is re-staged and revision-checked after confirmation. The provider transport rechecks the configured provider/model and credential, disables redirects, caps request/response sizes, and retains exact page provenance. No original source file is uploaded or changed; only the rendered page image is sent.
+- This first path does not claim mathematical/LaTeX recognition, handwriting, engineering drawing interpretation, chart/table semantics, spatial reasoning, multi-page context, or capability for any other model. Those remain disabled until exact capability evidence and evaluation exist.
+
 ## Multi-model orchestration and resource-aware execution
 
 **Architecture decision:** Irminsul may coordinate multiple provider-backed models as a team of task-specific specialists. The Android application must remain a lightweight client and control surface; it must not become the default host for several large model runtimes.
@@ -1783,12 +1792,3 @@ Define encryption, access scope, retention, deletion propagation, backup/restore
 
 ### Offline baseline invariant
 The mandatory Orchestrator and General Agent must preserve ordinary Assistant operation with optional specialists disabled and with external providers/network unavailable. The app must communicate reduced functionality honestly; optional agents must never become hidden dependencies of the baseline.
-
-#### 12.12 Initial Gemini visual-analysis integration
-
-The first remote visual path is intentionally narrow and is not a general multimodal capability claim:
-- The app uses the configured Gemini provider's OpenAI-compatible chat-completions endpoint with a base64 data-URI image payload. The exact `gemini-4-hydrogen` model is documented by Google for image understanding through this compatibility endpoint.
-- The capability resolver binds evidence to the exact `gemini` / `gemini-4-hydrogen` pair, with a 30-day expiry. It currently declares only general document image understanding, one page per request, a 4 MiB encoded-image ceiling, a 12 MP ceiling, and a 4,000-character output ceiling.
-- The UI prepares page 1 locally, discloses source, page, destination, task, and payload size, and requires a separate explicit one-shot visual approval. The grant binds source SHA-256 revision, page, task, provider, and model, expires after five minutes, and is consumed by the domain executor immediately before the network effect.
-- The source is re-staged and revision-checked after confirmation. The provider transport rechecks the configured provider/model and credential, disables redirects, caps request/response sizes, and retains exact page provenance. No original source file is uploaded or changed; only the rendered page image is sent.
-- This first path does not claim mathematical/LaTeX recognition, handwriting, engineering drawing interpretation, chart/table semantics, spatial reasoning, multi-page context, or capability for any other model. Those remain disabled until exact capability evidence and evaluation exist.
