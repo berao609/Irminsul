@@ -114,7 +114,8 @@ class StructuredTextFormatHandlersTest {
         val result = handler.extract(source, ByteArrayInputStream(output.toByteArray()), budget)
 
         assertEquals(VaultExtractionFormat.ARCHIVE, result.format)
-        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        assertEquals(VaultExtractionState.PARTIAL, result.state)
+        assertTrue(result.warnings.any { it.contains("central-directory completeness") })
         assertEquals(2, result.blocks.size)
         assertTrue(result.blocks.any { it.text.contains("path=notes/readme.md") })
         assertTrue(result.blocks.none { it.text.contains("private note body") })
