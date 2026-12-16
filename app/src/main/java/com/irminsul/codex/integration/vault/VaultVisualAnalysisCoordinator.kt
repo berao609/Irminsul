@@ -3,6 +3,7 @@ package com.irminsul.codex.integration.vault
 import com.irminsul.codex.domain.assistant.AssistantProviderConfiguration
 import com.irminsul.codex.domain.assistant.AssistantProviderCredentialRepository
 import com.irminsul.codex.domain.assistant.AssistantProviderSettingsRepository
+import com.irminsul.codex.domain.vault.InMemoryVaultVisualAnalysisConsentStore
 import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultExtractionSource
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisConsent
