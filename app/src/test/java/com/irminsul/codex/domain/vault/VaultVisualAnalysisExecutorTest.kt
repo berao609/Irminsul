@@ -123,4 +123,63 @@ class VaultVisualAnalysisExecutorTest {
             (executor.execute(request, listOf(page)) as VaultVisualAnalysisExecutionResult.Rejected).reason)
         assertFalse(checked)
     }
+    @Test fun providerOutputBeyondDeclaredBudgetIsRejected() = runBlocking {
+        val executor = VaultVisualAnalysisExecutor(
+            VaultVisualAnalysisConsentVerifier { _, _ -> true },
+            object : VaultVisualAnalysisTransport {
+                override suspend fun analyze(
+                    request: VaultVisualAnalysisRequest,
+                    pages: List<VaultVisualPagePayload>
+                ) = VaultVisualAnalysisTransportResult(
+                    null,
+                    listOf(VaultExtractedBlock("text", "x".repeat(2001), VaultSourceLocation(page = 1)))
+                )
+            },
+            VaultVisualAnalysisCapabilityResolver { _, _ -> testDeclaration() },
+            { 1_800_000_000_000 }, 2, 1024, 2048
+        )
+        val result = executor.execute(request, listOf(page)) as VaultVisualAnalysisExecutionResult.Rejected
+        assertEquals(VaultVisualAnalysisExecutionResult.Rejection.RESOURCE_LIMIT, result.reason)
+    }
+
+    @Test fun providerBlocksMustRetainSelectedPageProvenance() = runBlocking {
+        val executor = VaultVisualAnalysisExecutor(
+            VaultVisualAnalysisConsentVerifier { _, _ -> true },
+            object : VaultVisualAnalysisTransport {
+                override suspend fun analyze(
+                    request: VaultVisualAnalysisRequest,
+                    pages: List<VaultVisualPagePayload>
+                ) = VaultVisualAnalysisTransportResult(
+                    null,
+                    listOf(VaultExtractedBlock("text", "equation", VaultSourceLocation(page = 2)))
+                )
+            },
+            VaultVisualAnalysisCapabilityResolver { _, _ -> testDeclaration() },
+            { 1_800_000_000_000 }, 2, 1024, 2048
+        )
+        val result = executor.execute(request, listOf(page)) as VaultVisualAnalysisExecutionResult.Rejected
+        assertEquals(VaultVisualAnalysisExecutionResult.Rejection.TARGET_MISMATCH, result.reason)
+    }
+
+    @Test fun partialProviderResultIsNeverReportedAsComplete() = runBlocking {
+        val executor = VaultVisualAnalysisExecutor(
+            VaultVisualAnalysisConsentVerifier { _, _ -> true },
+            object : VaultVisualAnalysisTransport {
+                override suspend fun analyze(
+                    request: VaultVisualAnalysisRequest,
+                    pages: List<VaultVisualPagePayload>
+                ) = VaultVisualAnalysisTransportResult(
+                    null,
+                    listOf(VaultExtractedBlock("equation", "x = 1", VaultSourceLocation(page = 1))),
+                    warnings = listOf("Some visual content was not resolved."),
+                    state = VaultVisualAnalysisState.PARTIAL
+                )
+            },
+            VaultVisualAnalysisCapabilityResolver { _, _ -> testDeclaration() },
+            { 1_800_000_000_000 }, 2, 1024, 2048
+        )
+        val result = executor.execute(request, listOf(page)) as VaultVisualAnalysisExecutionResult.Success
+        assertEquals(VaultVisualAnalysisState.PARTIAL, result.result.state)
+    }
+
 }
