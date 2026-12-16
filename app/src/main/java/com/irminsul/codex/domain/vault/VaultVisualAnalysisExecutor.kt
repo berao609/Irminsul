@@ -22,8 +22,17 @@ data class VaultVisualPagePayload(
 data class VaultVisualAnalysisTransportResult(
     val modelVersion: String?,
     val blocks: List<VaultExtractedBlock>,
-    val warnings: List<String> = emptyList()
-)
+    val warnings: List<String> = emptyList(),
+    val state: VaultVisualAnalysisState = VaultVisualAnalysisState.COMPLETE
+) {
+    init {
+        require(state in setOf(
+            VaultVisualAnalysisState.COMPLETE,
+            VaultVisualAnalysisState.PARTIAL,
+            VaultVisualAnalysisState.RESOURCE_LIMITED
+        )) { "A successful transport result must describe a usable, non-failed result." }
+    }
+}
 
 /** Integration-owned provider adapter. It must not persist page bytes or bypass the executor. */
 interface VaultVisualAnalysisTransport {
@@ -127,6 +136,26 @@ class VaultVisualAnalysisExecutor(
         // No suspending work or other side effect is allowed between successful verification
         // and the adapter invocation. The verifier consumes the one-shot grant.
         val response = transport.analyze(request, pages)
+        val allowedPages = request.targets.mapTo(mutableSetOf()) { it.page }
+        if (response.blocks.any { it.location?.page !in allowedPages }) {
+            return VaultVisualAnalysisExecutionResult.Rejected(
+                VaultVisualAnalysisExecutionResult.Rejection.TARGET_MISMATCH
+            )
+        }
+        val outputCharacters = response.blocks.fold(0L) { total, block ->
+            val blockCharacters = block.text.length.toLong() +
+                block.alternateRepresentations.values.sumOf { it.length.toLong() }
+            if (blockCharacters > request.maxOutputCharacters - total) {
+                request.maxOutputCharacters + 1
+            } else {
+                total + blockCharacters
+            }
+        }
+        if (outputCharacters > request.maxOutputCharacters) {
+            return VaultVisualAnalysisExecutionResult.Rejected(
+                VaultVisualAnalysisExecutionResult.Rejection.RESOURCE_LIMIT
+            )
+        }
         return VaultVisualAnalysisExecutionResult.Success(
             VaultVisualAnalysisResult(
                 source = request.source,
@@ -134,7 +163,7 @@ class VaultVisualAnalysisExecutor(
                 providerId = request.providerId,
                 modelId = request.modelId,
                 modelVersion = response.modelVersion,
-                state = VaultVisualAnalysisState.COMPLETE,
+                state = response.state,
                 blocks = response.blocks,
                 warnings = response.warnings
             )
