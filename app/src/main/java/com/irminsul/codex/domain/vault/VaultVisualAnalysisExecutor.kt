@@ -162,6 +162,8 @@ class VaultVisualAnalysisExecutor(
                 VaultVisualAnalysisExecutionResult.Rejection.RESOURCE_LIMIT
             )
         }
+        val emptyCompleteResponse = response.blocks.isEmpty() &&
+            response.state == VaultVisualAnalysisState.COMPLETE
         return VaultVisualAnalysisExecutionResult.Success(
             VaultVisualAnalysisResult(
                 source = request.source,
@@ -169,9 +171,13 @@ class VaultVisualAnalysisExecutor(
                 providerId = request.providerId,
                 modelId = request.modelId,
                 modelVersion = response.modelVersion,
-                state = response.state,
+                state = if (emptyCompleteResponse) VaultVisualAnalysisState.PARTIAL else response.state,
                 blocks = response.blocks,
-                warnings = response.warnings
+                warnings = if (emptyCompleteResponse) {
+                    response.warnings + "The provider returned no provenance-linked visual content."
+                } else {
+                    response.warnings
+                }
             )
         )
     }
