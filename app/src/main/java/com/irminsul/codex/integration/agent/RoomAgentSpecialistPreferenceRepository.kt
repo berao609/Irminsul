@@ -33,7 +33,7 @@ class RoomAgentSpecialistPreferenceRepository(
         }
         require(updatedAtEpochMillis >= 0)
         check(
-            dao.upsertIfNotStale(manifest.id, enabled, updatedAtEpochMillis) == 1
+            dao.upsertIfNotStale(manifest.id, enabled, updatedAtEpochMillis)
         ) { "A newer specialist preference already exists. Reload before retrying." }
     }
 
