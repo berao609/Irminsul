@@ -219,6 +219,6 @@ class VaultVisualAnalysisCoordinator(
     companion object {
         const val MAX_SOURCE_BYTES = 32L * 1024 * 1024
         const val MAX_IMAGE_DIMENSION = 4096
-        const val TASK = "Describe the page's visible content and structure. Transcribe legible text, identify tables or diagrams when present, and clearly mark uncertainty. Do not infer missing details."
+        const val TASK = "Describe visible content and broad layout. Transcribe legible text. Mention prominent visual elements only at a high level and clearly mark uncertainty. Do not reconstruct tables, charts, diagrams, equations, or infer missing details."
     }
 }
