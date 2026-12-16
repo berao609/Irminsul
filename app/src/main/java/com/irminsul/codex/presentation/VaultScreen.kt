@@ -41,6 +41,7 @@ import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolderTree
 import com.irminsul.codex.domain.vault.VaultLinkIndex
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisState
+import com.irminsul.codex.domain.vault.DEFAULT_VAULT_VISUAL_ANALYSIS_TASK
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 import com.irminsul.codex.presentation.viewmodel.VaultProviderStatus
 import com.irminsul.codex.presentation.viewmodel.VaultIndexFreshness
@@ -692,7 +693,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                     Text("Destination: ${preparation.providerId} · ${preparation.modelId}")
                     Text("Endpoint: ${preparation.destinationEndpoint}")
                     Text("Payload: rendered ${preparation.mimeType} image · ${preparation.encodedImageBytes} bytes")
-                    Text("Task: ${com.irminsul.codex.integration.vault.VaultVisualAnalysisCoordinator.TASK}")
+                    Text("Task: ${DEFAULT_VAULT_VISUAL_ANALYSIS_TASK}")
                     Text(
                         "Only a locally rendered image of this page will be sent; the original PDF or image is not uploaded. Review the original attachment before confirming if needed. This is a separate, one-time visual-analysis approval; Assistant chat consent does not authorize this upload.",
                         style = MaterialTheme.typography.bodySmall,
