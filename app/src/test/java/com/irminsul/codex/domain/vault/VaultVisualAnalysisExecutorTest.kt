@@ -53,7 +53,9 @@ class VaultVisualAnalysisExecutorTest {
                 }
             }, VaultVisualAnalysisCapabilityResolver { _, _ -> testDeclaration() }, { 1_800_000_000_000 }, 2, 1024, 2048
         )
-        assertTrue(executor.execute(request, listOf(page)) is VaultVisualAnalysisExecutionResult.Success)
+        val result = executor.execute(request, listOf(page)) as VaultVisualAnalysisExecutionResult.Success
+        assertEquals(VaultVisualAnalysisState.PARTIAL, result.result.state)
+        assertTrue(result.result.warnings.isNotEmpty())
         assertTrue(dispatched)
     }
 
