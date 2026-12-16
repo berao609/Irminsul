@@ -1722,3 +1722,36 @@ Before enabling multi-specialist execution by default, measure representative wo
 - Correctness, provenance retention, stale-source rejection, permission revocation, partial failure, and no-duplicate-side-effect behavior.
 
 Set numeric budgets only from reproducible baselines. A performance optimization is accepted only when end-to-end measurements improve without weakening privacy, source integrity, consent, cancellation, or recovery.
+
+
+### 6. User-managed Agent & Specialist Library
+
+Provide an Obsidian-inspired catalogue in Settings (for example, **AI & Agents → Agent Library**) where users can inspect and enable/disable available built-in specialists.
+
+This is a managed capability catalogue, not an unrestricted executable plugin marketplace.
+
+#### Catalogue entry contract
+
+Each entry declares:
+- Stable agent/capability ID, display name, description, category, version, origin (built-in or approved integration), and lifecycle status.
+- Supported task types and required capability evidence.
+- Required model/provider configuration, local dependencies, permissions, data classes, and network destinations.
+- Resource profile and independent input/output/time/concurrency limits.
+- Dependencies and conflicts with other entries.
+- Whether it is optional, recommended, or required infrastructure.
+
+#### User controls and runtime semantics
+
+- Users can enable or disable optional specialists from the catalogue. Disabled means the orchestrator must never select or invoke that specialist, including as an automatic fallback.
+- Show availability separately from enabled state: a specialist may be enabled but unavailable because its provider is unconfigured, its model capability is unverified/expired, or a dependency is missing.
+- Explain why an entry is unavailable and provide a direct route to its relevant configuration.
+- Offer per-specialist settings for configured model, provider, task eligibility, resource/cost policy, and permitted data scopes where supported.
+- Allow a task/workflow to use only enabled specialists. A manual invocation must not silently override a disabled state; enabling it is an explicit user action.
+- Provide sensible defaults, but do not silently re-enable a user-disabled specialist after app updates, provider changes, or registry refreshes.
+- Persist user enablement preferences independently from the built-in catalogue/version. Preserve preferences across upgrades; handle removed or incompatible entries explicitly.
+- Core safety, consent, authorization, orchestration, and validation infrastructure is not an optional specialist and cannot be disabled through this catalogue. Disabling a specialist must not disable its underlying safety controls.
+- A specialist entry does not itself grant source access, provider credentials, network permission, or approval for consequential actions. Existing per-source consent and exact-action approval remain mandatory.
+- Registry metadata and manifests are data, not trusted instructions. Validate schemas, versions, permissions, dependencies, and resource limits before registration.
+- Initial implementation should include built-in, app-owned entries only. Third-party executable extensions, remote marketplaces, and arbitrary downloaded code require a separate security architecture and explicit approval.
+
+The catalogue is the user's control plane for optional AI capabilities. The orchestrator is the enforcement point: it must recheck the current enabled state and applicable permissions immediately before dispatch, so stale UI or cached registry state cannot invoke a disabled specialist.
