@@ -37,6 +37,20 @@ class VaultVisualAnalysisConsentStoreTest {
         assertTrue(store.isCurrent(consent, source))
     }
 
+
+    @Test fun changedDestinationEndpointCannotConsumeGrant() = runBlocking {
+        val store = store()
+        assertTrue(store.authorize(consent))
+        assertFalse(
+            store.isCurrent(
+                consent.copy(destinationEndpoint = "https://different.example/v1"),
+                source
+            )
+        )
+        assertEquals(1, store.pendingCount())
+        assertTrue(store.isCurrent(consent, source))
+    }
+
     @Test fun expiredGrantIsRejectedAndPurged() = runBlocking {
         val store = store()
         assertTrue(store.authorize(consent))
