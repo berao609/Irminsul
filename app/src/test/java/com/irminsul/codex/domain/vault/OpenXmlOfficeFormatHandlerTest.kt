@@ -1,0 +1,108 @@
+package com.irminsul.codex.domain.vault
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class OpenXmlOfficeFormatHandlerTest {
+    private val budget = VaultExtractionBudget(
+        maxInputBytes = 1024 * 1024,
+        maxOutputCharacters = 32 * 1024,
+        maxElapsedMillis = 2_000,
+        maxArchiveEntries = 32,
+        maxArchiveEntryBytes = 128 * 1024,
+        maxArchiveExpandedBytes = 512 * 1024
+    )
+
+    @Test fun registryResolvesDocxAndPptx() {
+        val registry = BuiltinVaultFormatHandlers.registry()
+        assertEquals(VaultExtractionFormat.DOCX, registry.resolve("report.docx", null)?.format)
+        assertEquals(VaultExtractionFormat.PPTX, registry.resolve("deck.pptx", null)?.format)
+        assertEquals(VaultExtractionFormat.DOCX, registry.resolve("report", OpenXmlOfficeFormatHandler.DOCX_MIME)?.format)
+        assertEquals(VaultExtractionFormat.PPTX, registry.resolve("deck", OpenXmlOfficeFormatHandler.PPTX_MIME)?.format)
+    }
+
+    @Test fun docxExtractsParagraphsAndTableCellTextWithPartProvenance() = runBlocking {
+        val xml = """
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+              <w:body>
+                <w:p><w:r><w:t>Quarterly report</w:t></w:r></w:p>
+                <w:tbl><w:tr><w:tc><w:p><w:r><w:t>Revenue</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+              </w:body>
+            </w:document>
+        """.trimIndent()
+        val source = VaultExtractionSource("docx-1", "report.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-1", null)
+
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source,
+            ByteArrayInputStream(zip("word/document.xml" to xml)),
+            budget
+        )
+
+        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        assertEquals(listOf("Quarterly report", "Revenue"), result.blocks.map { it.text })
+        assertTrue(result.blocks.all { it.location?.selector?.startsWith("word/document.xml:p[") == true })
+        assertEquals(listOf(0, 1), result.blocks.map { it.readingOrder })
+    }
+
+    @Test fun pptxSlidesAreExtractedInNumericSlideOrder() = runBlocking {
+        val slideOne = """<p:sld xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>First slide</a:t></a:r></a:p></p:sld>"""
+        val slideTwo = """<p:sld xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>Second slide</a:t></a:r></a:p></p:sld>"""
+        val source = VaultExtractionSource("pptx-1", "deck.pptx", OpenXmlOfficeFormatHandler.PPTX_MIME, "rev-1", null)
+
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.PPTX).extract(
+            source,
+            ByteArrayInputStream(zip("ppt/slides/slide2.xml" to slideTwo, "ppt/slides/slide1.xml" to slideOne)),
+            budget
+        )
+
+        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        assertEquals(listOf("First slide", "Second slide"), result.blocks.map { it.text })
+        assertTrue(result.blocks.first().location?.selector?.startsWith("ppt/slides/slide1.xml") == true)
+    }
+
+    @Test fun xmlDtdAndExternalEntitiesAreRejectedWithoutResolution() = runBlocking {
+        val xml = """<!DOCTYPE w:document [<!ENTITY secret SYSTEM "file:///etc/passwd">]><w:document xmlns:w="w"><w:p><w:r><w:t>&secret;</w:t></w:r></w:p></w:document>"""
+        val source = VaultExtractionSource("docx-2", "unsafe.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-1", null)
+
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source,
+            ByteArrayInputStream(zip("word/document.xml" to xml)),
+            budget
+        )
+
+        assertEquals(VaultExtractionState.INVALID, result.state)
+        assertFalse(result.blocks.any { it.text.contains("root:") || it.text.contains("secret") })
+    }
+
+    @Test fun expandedEntryBudgetStopsZipBombStyleContent() = runBlocking {
+        val xml = "<w:document xmlns:w=\"w\">" + "<w:p><w:r><w:t>large</w:t></w:r></w:p>".repeat(200) + "</w:document>"
+        val source = VaultExtractionSource("docx-3", "large.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-1", null)
+        val tightBudget = budget.copy(maxArchiveEntryBytes = 128, maxArchiveExpandedBytes = 256)
+
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source,
+            ByteArrayInputStream(zip("word/document.xml" to xml)),
+            tightBudget
+        )
+
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertTrue(result.inputBytesRead <= tightBudget.maxInputBytes)
+    }
+
+    private fun zip(vararg entries: Pair<String, String>): ByteArray {
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            entries.forEach { (name, content) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(content.toByteArray())
+                zip.closeEntry()
+            }
+        }
+        return output.toByteArray()
+    }
+}
