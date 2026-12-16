@@ -1489,3 +1489,23 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Mandatory offline baseline: Orchestrator and General Agent continue ordinary Assistant operation when optional specialists, external providers, or network connectivity are unavailable.
 
 **Implementation order:** complete the active multimodal file-analysis workstream and its verification first; then complete registry/runtime dispatch enforcement and Agent Library experience; then add specialist provider adapters and bounded collaboration. These are coherent implementation batches, not permission to mark a workstream complete based on documentation alone.
+
+
+## Milestone 77 — Selectable PDF text extraction with scanned-page OCR fallback
+
+**Status:** Implemented on the unified integration branch. Exact-head CI and device verification are pending.
+
+**Delivered scope:**
+- Added PDFBox-Android 2.0.27.1 as a local-only PDF text parser, using its security-hardened Android fork and Apache-2.0 license.
+- Stage PDF input only within the existing byte budget. PDFBox scratch files use the app-private cache directory and a bounded temporary-storage allowance.
+- Extract selectable text one page at a time and preserve page provenance, reading order, semantic role, and the `pdfbox-text-layer` recognition method.
+- For mixed PDFs, skip OCR on pages with selectable text and retain the existing ML Kit OCR path for pages with no extracted text. Image-only/scanned PDFs continue through OCR.
+- Apply page, output-character, elapsed-time, and temporary-storage limits. Password-protected PDFs return the typed `PASSWORD_PROTECTED` state. Original files remain untouched.
+- Bump the PDF handler version to 2 so downstream derived extraction can distinguish the new behavior.
+- Add Android instrumentation fixtures for selectable text, page provenance, OCR bypass for text pages, page limits, and output-character limits.
+
+**Known limitations:**
+- PDF text extraction is page-level, not word/line bounding-box extraction. Visual layout, tables, handwriting, equations, diagrams, and reading-order reconstruction beyond PDFBox's position sorting remain specialist visual-analysis work.
+- The PDFBox parser cannot be force-interrupted mid-page; the elapsed-time budget is checked between pages and immediately after each page returns.
+- Password entry, PDF/A validation, signatures, annotations, form semantics, and embedded-file extraction are not implemented.
+- Exact-head Android build/instrumentation, dependency security review, and physical SAF-provider verification remain pending. No local Gradle or physical-device result is claimed.
