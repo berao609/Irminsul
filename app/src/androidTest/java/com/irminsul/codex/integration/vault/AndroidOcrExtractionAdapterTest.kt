@@ -108,6 +108,27 @@ class AndroidOcrExtractionAdapterTest {
         assertTrue(result.warnings.any { it.contains("page budget") })
     }
 
+
+    @Test fun pdfTextExtractionStopsAtOutputBudgetWithoutExceedingIt() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val pdf = createPdf(context, listOf("Selectable PDF text"))
+        val adapter = AndroidOcrExtractionAdapter(context)
+        val result = adapter.extract(
+            source.copy(documentId = "pdf-3", displayName = "bounded.pdf", mimeType = "application/pdf"),
+            ByteArrayInputStream(pdf),
+            VaultExtractionBudget(
+                maxInputBytes = 1024 * 1024,
+                maxOutputCharacters = 4,
+                maxElapsedMillis = 20_000,
+                maxPages = 5
+            )
+        )
+
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertTrue(result.blocks.sumOf { it.text.length } <= 4)
+        assertTrue(result.warnings.any { it.contains("output-character budget") })
+    }
+
     private fun createPdf(context: Context, pageTexts: List<String>): ByteArray {
         PDFBoxResourceLoader.init(context)
         return ByteArrayOutputStream().use { output ->
