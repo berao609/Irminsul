@@ -5,6 +5,15 @@ import com.irminsul.codex.data.memory.IrminsulDatabase
 import com.irminsul.codex.domain.vault.VaultRepository
 import com.irminsul.codex.integration.vault.AndroidVaultRepository
 import com.irminsul.codex.integration.vault.AndroidVaultAttachmentExtractor
+import com.irminsul.codex.integration.assistant.AssistantProviderSettingsRepositoryImpl
+import com.irminsul.codex.integration.assistant.AssistantProviderSettingsStore
+import com.irminsul.codex.integration.security.AssistantProviderCredentialStore
+import com.irminsul.codex.integration.vault.AndroidVaultVisualPagePreparer
+import com.irminsul.codex.integration.vault.BuiltinVaultVisualAnalysisCapabilityResolver
+import com.irminsul.codex.integration.vault.InMemoryVaultVisualAnalysisConsentStore
+import com.irminsul.codex.integration.vault.OpenAiCompatibleVaultVisualAnalysisTransport
+import com.irminsul.codex.integration.vault.VaultVisualAnalysisCoordinator
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisExecutor
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.memory.MemoryArchiveService
 import com.irminsul.codex.domain.memory.MemoryRepository
@@ -94,6 +103,37 @@ class IrminsulApplication : Application() {
     /** Local, bounded extraction for provider-backed attachments. Original files remain canonical. */
     val vaultAttachmentExtractor by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AndroidVaultAttachmentExtractor(this)
+    }
+
+
+    /** Shares the same provider settings and Keystore credentials used by Assistant chat. */
+    private val visualAnalysisProviderRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        AssistantProviderSettingsRepositoryImpl(
+            AssistantProviderSettingsStore(this),
+            AssistantProviderCredentialStore(this)
+        )
+    }
+
+    /** One-shot visual consent and the only provider dispatch route for Vault visual analysis. */
+    val vaultVisualAnalysisCoordinator: VaultVisualAnalysisCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        val consentStore = InMemoryVaultVisualAnalysisConsentStore()
+        val capabilityResolver = BuiltinVaultVisualAnalysisCapabilityResolver()
+        val providerRepository = visualAnalysisProviderRepository
+        val executor = VaultVisualAnalysisExecutor(
+            consentVerifier = consentStore,
+            transport = OpenAiCompatibleVaultVisualAnalysisTransport(providerRepository, providerRepository),
+            capabilityResolver = capabilityResolver,
+            maxPages = 1,
+            maxBytesPerPage = BuiltinVaultVisualAnalysisCapabilityResolver.MAX_IMAGE_BYTES.toInt(),
+            maxTotalBytes = BuiltinVaultVisualAnalysisCapabilityResolver.MAX_IMAGE_BYTES
+        )
+        VaultVisualAnalysisCoordinator(
+            pagePreparer = AndroidVaultVisualPagePreparer(this),
+            settingsRepository = providerRepository,
+            credentialRepository = providerRepository,
+            consentStore = consentStore,
+            executor = executor
+        )
     }
 
     val documentRepository: DocumentRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
