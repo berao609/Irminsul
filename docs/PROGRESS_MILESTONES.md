@@ -1475,3 +1475,17 @@ ML Kit's task API does not expose a cancellation handle for an in-flight recogni
 **Verification:** GitHub Actions has been triggered for the exact updated PR head; results are pending. No local Gradle execution or physical-device acceptance is claimed.
 
 **Decision:** Store the small user-owned toggle state in Room, separate from registry definitions. This makes the choice durable and observable while allowing manifest defaults to evolve without silently overriding explicit user choices.
+
+
+## Agreed architecture safeguards — implementation pending
+
+The following safeguards were accepted before expanding the multi-model specialist ecosystem. They are requirements, not claims of implementation:
+
+- Versioned capability manifests for every agent, with exact provider/model evidence, supported modalities/formats, typed I/O, limits, permissions, and availability.
+- A shared typed task/evidence protocol with parent-child identity, bounded scope, source revisions, cancellation, structured results, provenance, uncertainty, and validation.
+- User-visible, privacy-filtered execution timelines that explain specialist/model participation, status, evidence, retries, partial failures, and cancellation.
+- Strict separation of agent identity from replaceable provider/model assignments; fallback must satisfy equivalent capability, consent, scope, and budget constraints.
+- Explicit lifecycle classes for canonical user data, application configuration, operational traces/temporary artifacts, and derived data, each with retention, deletion, backup/restore, encryption, and synchronization rules.
+- Mandatory offline baseline: Orchestrator and General Agent continue ordinary Assistant operation when optional specialists, external providers, or network connectivity are unavailable.
+
+**Implementation order:** complete the active multimodal file-analysis workstream and its verification first; then complete registry/runtime dispatch enforcement and Agent Library experience; then add specialist provider adapters and bounded collaboration. These are coherent implementation batches, not permission to mark a workstream complete based on documentation alone.
