@@ -152,6 +152,10 @@ dependencies {
     implementation(libs.mlkit.text.recognition)
     implementation(libs.jsoup)
     implementation(libs.pdfbox.android)
+    // Override PDFBox-Android's older transitive cryptography modules with the current patched line.
+    implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.87")
+    implementation("org.bouncycastle:bcutil-jdk15to18:1.87")
 
     testImplementation(libs.junit)
     testImplementation(libs.json)
