@@ -12,7 +12,7 @@ data class VaultExtractionSource(
 )
 
 enum class VaultExtractionFormat {
-    MARKDOWN, PLAIN_TEXT, PDF, IMAGE, JSON, CSV, TSV, XLSX, HTML, CSS, OTHER
+    MARKDOWN, PLAIN_TEXT, PDF, IMAGE, JSON, JSONL, CSV, TSV, XLSX, HTML, CSS, XML, YAML, TOML, SQL, INI, PROPERTIES, LOG, OTHER
 }
 
 /**
