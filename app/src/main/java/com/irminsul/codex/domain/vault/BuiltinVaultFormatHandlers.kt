@@ -308,19 +308,22 @@ private class ZipArchiveInspectionHandler : VaultFormatHandler {
         var outputCharacters = 0L
         var state = VaultExtractionState.COMPLETE
         val started = System.nanoTime()
+        var prefixed: PushbackInputStream? = null
 
         try {
-            val prefixed = PushbackInputStream(bounded, 4)
+            val archiveInput = PushbackInputStream(bounded, 4)
+            prefixed = archiveInput
             val signature = ByteArray(4)
-            val signatureBytes = prefixed.read(signature)
+            val signatureBytes = archiveInput.read(signature)
             if (signatureBytes != 4 || !isZipSignature(signature)) {
+                archiveInput.close()
                 return VaultExtractionResult(
                     source, format, id, version, VaultExtractionState.INVALID, emptyList(),
                     bounded.bytesRead, listOf("The file does not contain a supported ZIP signature.")
                 )
             }
-            prefixed.unread(signature)
-            ZipInputStream(prefixed, StandardCharsets.UTF_8).use { archive ->
+            archiveInput.unread(signature)
+            ZipInputStream(archiveInput, StandardCharsets.UTF_8).use { archive ->
                 while (true) {
                     currentCoroutineContext().ensureActive()
                     if (elapsedMillis(started) > budget.maxElapsedMillis) {
@@ -390,11 +393,14 @@ private class ZipArchiveInspectionHandler : VaultFormatHandler {
                 }
             }
         } catch (_: InputBudgetExceededException) {
+            runCatching { prefixed?.close() }
             state = VaultExtractionState.RESOURCE_LIMITED
             warnings += "Archive inspection reached its compressed-input budget."
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            runCatching { prefixed?.close() }
             throw cancelled
         } catch (error: Exception) {
+            runCatching { prefixed?.close() }
             state = if (blocks.isEmpty()) VaultExtractionState.INVALID else VaultExtractionState.PARTIAL
             warnings += "Archive inspection stopped because the ZIP structure is invalid or unsupported."
         }
