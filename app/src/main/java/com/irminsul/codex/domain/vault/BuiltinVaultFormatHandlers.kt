@@ -405,6 +405,10 @@ private class ZipArchiveInspectionHandler : VaultFormatHandler {
             warnings += "Archive inspection stopped because the ZIP structure is invalid or unsupported."
         }
 
+        if (state == VaultExtractionState.COMPLETE && entryCount > 0) {
+            state = VaultExtractionState.PARTIAL
+            warnings += "Local ZIP entries were inspected; central-directory completeness was not verified."
+        }
         return VaultExtractionResult(
             source, format, id, version, state, blocks, bounded.bytesRead, warnings
         )
@@ -413,8 +417,7 @@ private class ZipArchiveInspectionHandler : VaultFormatHandler {
 
 private fun isZipSignature(bytes: ByteArray): Boolean =
     bytes.contentEquals(byteArrayOf(0x50, 0x4b, 0x03, 0x04)) ||
-        bytes.contentEquals(byteArrayOf(0x50, 0x4b, 0x05, 0x06)) ||
-        bytes.contentEquals(byteArrayOf(0x50, 0x4b, 0x07, 0x08))
+        bytes.contentEquals(byteArrayOf(0x50, 0x4b, 0x05, 0x06))
 
 private class DelimitedTextHandler(
     override val format: VaultExtractionFormat,
