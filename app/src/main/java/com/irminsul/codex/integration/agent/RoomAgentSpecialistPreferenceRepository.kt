@@ -22,7 +22,7 @@ class RoomAgentSpecialistPreferenceRepository(
         }
 
     override fun observePreferences(): Flow<List<AgentSpecialistPreference>> =
-        dao.observeAll().map { rows -> rows.map(AgentSpecialistPreferenceEntity::toDomain) }
+        dao.observeAll().map { rows -> rows.map { it.toDomain() } }
 
     override suspend fun setEnabled(
         manifest: AgentSpecialistManifest,
