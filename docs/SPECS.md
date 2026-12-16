@@ -644,3 +644,20 @@ Specialized visual features must report uncertainty and exact page/region proven
 - Measure end-to-end latency, queue time, provider time, mobile memory/CPU/battery, backend throughput, and cancellation behavior before setting budgets or enabling parallel execution by default.
 
 This direction does not authorize a microservices expansion, Android Rust FFI, unrestricted autonomous agents, or automatic multi-provider data sharing. Those require separate measured decisions and explicit user controls. See the Multi-model orchestration and resource-aware execution section in `docs/ENGINEERING_ARCHITECTURE.md`.
+
+
+## 17. User-managed Agent & Specialist Library
+
+**Agreed product decision:** Expose optional internal agents and specialist capabilities in a Settings catalogue inspired by Obsidian's plugin listing. Users can inspect entries and toggle optional specialists on or off.
+
+- Add an **AI & Agents → Agent Library** settings destination (final navigation placement may follow the existing Settings structure).
+- Catalogue entries show name, purpose, category, origin, version, enabled state, availability, required provider/model, permissions/data scopes, and dependencies.
+- Users can enable or disable optional specialists. A disabled specialist is never eligible for automatic routing, sequential delegation, parallel execution, or fallback.
+- Enabled and available are different states. Missing credentials, unavailable providers, unverified model capability, expired evidence, or missing dependencies must be visible and must fail closed.
+- Users can configure supported model/provider assignments and task eligibility per specialist. Per-agent configuration must not bypass global privacy, source-consent, resource, or action-approval controls.
+- User choices persist across application updates and registry refreshes. Updates must not silently re-enable a disabled specialist.
+- The core orchestrator, authorization, consent, validation, and safety mechanisms are required infrastructure, not toggleable agents.
+- The initial catalogue contains built-in Irminsul capabilities. It is not a third-party executable plugin marketplace; downloaded code, remote marketplaces, and arbitrary extensions are explicitly out of scope until a separate threat model and sandbox design are approved.
+- The orchestrator rechecks enablement and authorization immediately before dispatch. A disabled entry cannot be invoked by a model suggestion, workflow, fallback, or stale registry snapshot.
+
+The Agent Library is a user-facing control plane over the provider-neutral specialist registry. It does not imply that all listed specialists or model integrations are already implemented.
