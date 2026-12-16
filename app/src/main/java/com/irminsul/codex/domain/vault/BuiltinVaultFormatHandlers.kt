@@ -254,6 +254,10 @@ private class JsonLinesHandler : VaultFormatHandler {
                         state = VaultExtractionState.RESOURCE_LIMITED
                         break
                     } catch (error: IllegalArgumentException) {
+                        if (warnings.size >= JSONL_MAX_WARNINGS) {
+                            state = VaultExtractionState.RESOURCE_LIMITED
+                            break
+                        }
                         warnings += "JSONL line $line is invalid: ${error.message ?: "invalid JSON"}"
                         state = VaultExtractionState.PARTIAL
                     }
@@ -536,6 +540,8 @@ private class JsonVaultFormatHandler : VaultFormatHandler {
         }
     }
 }
+
+private const val JSONL_MAX_WARNINGS = 100
 
 private class JsonExtractionLimitException(message: String) : IllegalStateException(message)
 
