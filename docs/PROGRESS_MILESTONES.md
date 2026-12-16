@@ -1570,5 +1570,5 @@ The following safeguards were accepted before expanding the multi-model speciali
 - The visual-analysis ViewModel now depends on a domain service contract rather than the Android integration coordinator. Preparation metadata is a domain value.
 - Corrected JSONL tests to assert the parser's JSON Pointer and typed-value provenance instead of assuming raw scalar output.
 - Exact-head Android, CodeQL, backend, and Rust CI remain pending. No local Gradle or physical-device verification is claimed.
-- Archive support is limited to ZIP metadata inspection. It does not extract, preview, recursively inspect, or execute archived content.
+- Archive support is limited to ZIP metadata inspection. It does not extract, preview, recursively inspect, or execute archived content. ZIP results remain PARTIAL because the streaming reader does not verify central-directory completeness.
 
