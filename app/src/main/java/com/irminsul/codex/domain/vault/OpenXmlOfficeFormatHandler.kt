@@ -83,15 +83,17 @@ class OpenXmlOfficeFormatHandler(
                     while (true) {
                         currentCoroutineContext().ensureActive()
                         checkElapsed(startedAtNanos, budget)
-                        val count = zip.read(buffer)
+                        val remainingEntry = budget.maxArchiveEntryBytes - entryBytes
+                        val remainingArchive = budget.maxArchiveExpandedBytes - expandedBytes
+                        val readLimit = minOf(buffer.size.toLong(), remainingEntry, remainingArchive)
+                            .coerceAtLeast(1L).toInt()
+                        val count = zip.read(buffer, 0, readLimit)
                         if (count < 0) break
-                        entryBytes += count
-                        expandedBytes += count
-                        if (entryBytes > budget.maxArchiveEntryBytes ||
-                            expandedBytes > budget.maxArchiveExpandedBytes
-                        ) {
+                        if (count.toLong() > remainingEntry || count.toLong() > remainingArchive) {
                             throw OfficeArchiveBudgetException("The OOXML package exceeded its expanded-data budget.")
                         }
+                        entryBytes += count
+                        expandedBytes += count
                         entryOutput?.write(buffer, 0, count)
                     }
                     zip.closeEntry()
@@ -320,20 +322,25 @@ private class OfficeInputBudgetStream(input: InputStream, private val maxBytes: 
         private set
 
     override fun read(): Int {
+        if (bytesRead >= maxBytes) {
+            if (super.read() < 0) return -1
+            throw OfficeInputBudgetExceededException()
+        }
         val value = super.read()
-        if (value >= 0) count(1)
+        if (value >= 0) bytesRead++
         return value
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-        val value = super.read(buffer, offset, length)
-        if (value > 0) count(value)
+        if (length == 0) return 0
+        val remaining = maxBytes - bytesRead
+        if (remaining <= 0) {
+            if (super.read() < 0) return -1
+            throw OfficeInputBudgetExceededException()
+        }
+        val value = super.read(buffer, offset, minOf(length.toLong(), remaining).toInt())
+        if (value > 0) bytesRead += value
         return value
-    }
-
-    private fun count(count: Int) {
-        bytesRead += count
-        if (bytesRead > maxBytes) throw OfficeInputBudgetExceededException()
     }
 }
 
