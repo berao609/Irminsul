@@ -114,7 +114,7 @@ private class StructuredTextHandler(
 
     override fun supports(displayName: String, mimeType: String?): Boolean {
         val extension = displayName.substringAfterLast('.', "").lowercase()
-        return extension in extensions || mimeType?.lowercase() in mimeTypes
+        return extension in extensions || mimeType?.lowercase()?.let { it in mimeTypes } == true
     }
 
     override suspend fun extract(
@@ -141,7 +141,7 @@ private class StructuredTextHandler(
                     line++
                     val value = if (line == 1L) raw.removePrefix("\uFEFF") else raw
                     if (blocks.size.toLong() >= budget.maxRecords ||
-                        value.length.toLong() > budget.maxOutputCharacters - characters
+                        value.length.toLong() > minOf(1_000_000L, budget.maxOutputCharacters - characters)
                     ) {
                         state = VaultExtractionState.RESOURCE_LIMITED
                         break
@@ -211,9 +211,13 @@ private class JsonLinesHandler : VaultFormatHandler {
                     line++
                     val value = if (line == 1L) raw.removePrefix("\uFEFF") else raw
                     if (value.isBlank()) continue
+                    if (value.length.toLong() > minOf(1_000_000L, budget.maxOutputCharacters - outputCharacters)) {
+                        state = VaultExtractionState.RESOURCE_LIMITED
+                        warnings += "JSONL line $line exceeds the single-record character budget."
+                        break
+                    }
                     val remainingRecords = budget.maxRecords - blocks.size
                     val lineBudget = budget.copy(
-                        maxInputBytes = budget.maxInputBytes.coerceAtLeast(1),
                         maxOutputCharacters = (budget.maxOutputCharacters - outputCharacters).coerceAtLeast(1),
                         maxRecords = remainingRecords.coerceAtLeast(1),
                         maxElapsedMillis = remainingTime
