@@ -130,7 +130,7 @@ class OpenAiCompatibleVaultVisualAnalysisTransportTest {
             sourceRevision = source.revision,
             providerId = "gemini",
             modelId = "gemini-4-hydrogen",
-            destinationEndpoint = configuration().endpoint,
+            destinationEndpoint = configuration().endpoint.trimEnd('/') + "/chat/completions",
             task = "Describe this page.",
             targets = listOf(target),
             issuedAtEpochMillis = 1_797_379_200_000L
