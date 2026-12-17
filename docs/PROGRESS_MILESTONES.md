@@ -1572,3 +1572,17 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Exact-head Android, CodeQL, backend, and Rust CI remain pending. No local Gradle or physical-device verification is claimed.
 - Archive support is limited to ZIP metadata inspection. It does not extract, preview, recursively inspect, or execute archived content. ZIP results remain PARTIAL because the streaming reader does not verify central-directory completeness.
 
+
+## Milestone 82 — Authenticated ephemeral visual-provider dispatch contract
+
+**Status:** Initial backend dispatch endpoint implemented. Exact-head backend tests and security review pending. Android client integration intentionally not enabled.
+
+- Added authenticated `POST /v1/visual-analysis` for one locally rendered page.
+- Restricted provider/model to the exact Gemini capability declaration and a fixed Google endpoint; no caller-supplied URL, model, redirects, or tools.
+- Required recent consent assertion, disclosure version, source document/revision, page, task, and provider identity.
+- Enforced image-byte, pixel, task, response-byte, output-character, and consent-age limits.
+- Provider credential and image remain request-scoped in process memory; neither is written to SQLite, durable queues, or application logs.
+- Provider response is streamed with a strict byte cap and returned with source/page/model provenance.
+- Added backend tests for device authentication, missing/expired consent, fixed endpoint dispatch, provenance, pixel limits, and non-persistence.
+
+**Important boundary:** this is a synchronous single-page dispatch contract, not a durable asynchronous visual-job queue. The current Android consent UI does not yet disclose backend credential delegation, so the client must not call this endpoint until that disclosure and secure delegation flow are implemented. Consent is authenticated as a paired-device assertion, not cryptographic proof of UI state against a compromised client. Live-provider and physical-device acceptance remain outstanding.
