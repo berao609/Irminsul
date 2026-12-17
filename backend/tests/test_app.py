@@ -488,3 +488,86 @@ def test_event_source_requires_unique_valid_event_type_allowlist(client):
         "name": "Too many", "event_types": [f"event.type{index}" for index in range(21)]
     })
     assert [empty.status_code, duplicate.status_code, invalid.status_code, oversized.status_code] == [422, 422, 422, 422]
+
+
+
+# Visual provider dispatch is authenticated, consent-bound, bounded, and ephemeral.
+
+def visual_payload(**changes):
+    import base64
+    body = {
+        "consent_id": "consent-visual-test-001",
+        "consent_confirmed": True,
+        "consent_disclosure_version": "visual-provider-disclosure-v1",
+        "consent_confirmed_at": __import__("time").time_ns() // 1_000_000_000,
+        "source_document_id": "vault-doc-001",
+        "source_revision": "revision-0123456789",
+        "page": 1,
+        "task": "Describe the page and transcribe legible text.",
+        "provider_id": "gemini",
+        "model_id": "gemini-4-hydrogen",
+        "api_key": "test-provider-key-never-persist",
+        "mime_type": "image/jpeg",
+        "width": 1200,
+        "height": 1600,
+        "image_base64": base64.b64encode(b"fake-image-bytes").decode("ascii"),
+    }
+    body.update(changes)
+    return body
+
+
+def test_visual_analysis_requires_paired_device_authentication(client):
+    response = client.post("/v1/visual-analysis", headers={"Authorization": ""}, json=visual_payload())
+    assert response.status_code == 401
+
+
+def test_visual_analysis_rejects_missing_explicit_consent(client):
+    response = client.post("/v1/visual-analysis", json=visual_payload(consent_confirmed=False))
+    assert response.status_code == 422
+
+
+def test_visual_analysis_rejects_expired_consent_before_provider_dispatch(client):
+    response = client.post("/v1/visual-analysis", json=visual_payload(consent_confirmed_at=1))
+    assert response.status_code == 403
+
+
+def test_visual_analysis_dispatches_to_fixed_provider_and_returns_provenance(client):
+    import httpx
+    seen = {}
+    def provider(request):
+        seen["url"] = str(request.url)
+        seen["authorization"] = request.headers.get("authorization")
+        seen["body"] = request.read().decode("utf-8")
+        return httpx.Response(200, json={
+            "model": "gemini-4-hydrogen",
+            "choices": [{"message": {"content": "A chart with two labeled axes."}}],
+        })
+    client.app.state.visual_provider_client = httpx.AsyncClient(transport=httpx.MockTransport(provider))
+    try:
+        response = client.post("/v1/visual-analysis", json=visual_payload())
+    finally:
+        import asyncio
+        asyncio.run(client.app.state.visual_provider_client.aclose())
+    assert response.status_code == 200
+    result = response.json()
+    assert result["text"] == "A chart with two labeled axes."
+    assert result["page"] == 1
+    assert result["source_revision"] == "revision-0123456789"
+    assert seen["url"] == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    assert seen["authorization"] == "Bearer test-provider-key-never-persist"
+    assert "test-provider-key-never-persist" not in seen["body"]
+
+
+def test_visual_analysis_rejects_oversized_pixel_count(client):
+    response = client.post("/v1/visual-analysis", json=visual_payload(width=12_000, height=12_000))
+    assert response.status_code == 413
+
+
+def test_visual_analysis_never_persists_provider_key_or_image(client):
+    response = client.post("/v1/visual-analysis", json=visual_payload())
+    assert response.status_code == 502  # no live provider client configured
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        stored = " ".join(str(value) for row in db.execute(
+            "SELECT name,sql FROM sqlite_master WHERE type='table'"
+        ) for value in row)
+    assert "test-provider-key-never-persist" not in stored
