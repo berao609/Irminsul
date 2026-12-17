@@ -49,8 +49,7 @@ class BackendVaultVisualAnalysisTransport(
         request: VaultVisualAnalysisRequest,
         pages: List<VaultVisualPagePayload>
     ): VaultVisualAnalysisTransportResult {
-        require(request.providerId == BuiltinVaultVisualAnalysisCapabilityResolver.GEMINI_PROVIDER_ID)
-        require(request.modelId == BuiltinVaultVisualAnalysisCapabilityResolver.GEMINI_VISION_MODEL_ID)
+        require(request.providerId == BuiltinVaultVisualAnalysisCapabilityResolver.OPENROUTER_PROVIDER_ID)
         require(pages.size == 1 && pages.single().page == request.targets.singleOrNull()?.page) {
             "The backend visual endpoint currently accepts exactly one authorized page."
         }
@@ -60,8 +59,8 @@ class BackendVaultVisualAnalysisTransport(
             ?: throw IOException("Connect Irminsul to its backend before using remote visual analysis.")
         val token = connection.accessToken()?.takeIf(String::isNotBlank)
             ?: throw IOException("This device is not paired with the Irminsul backend.")
-        val apiKey = credentialRepository.getApiKey(request.providerId)?.takeIf(String::isNotBlank)
-            ?: throw IOException("The saved Gemini credential is unavailable.")
+        val apiKey = credentialRepository.getApiKey(BuiltinVaultVisualAnalysisCapabilityResolver.OPENROUTER_PROVIDER_ID)?.takeIf(String::isNotBlank)
+            ?: throw IOException("The saved OpenRouter credential is unavailable.")
         val endpoint = validatedEndpoint(base)
         val payload = JSONObject()
             .put("consent_id", request.consent.consentId)
