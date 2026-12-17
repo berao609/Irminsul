@@ -417,6 +417,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health():
         return {"status": "ok", "service": "irminsul-automation"}
 
+    @app.post("/v1/visual-analysis", status_code=200)
+    async def analyze_visual(payload: VisualAnalysisInput, _: Device):
+        # Provider key and rendered image exist only for this authenticated request.
+        # Neither is written to SQLite, queue records, or application logs.
+        return await dispatch_visual_analysis(
+            payload, getattr(app.state, "visual_provider_client", None), now_epoch_seconds=now_epoch()
+        )
+
     @app.post("/v1/devices/enroll", status_code=201)
     def enroll(x_pairing_token: Annotated[str | None, Header()] = None):
         if not config.pairing_secret or not x_pairing_token or not secrets.compare_digest(
