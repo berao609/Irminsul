@@ -243,6 +243,7 @@ def initialize(path: str) -> None:
                 device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
                 provider_id TEXT NOT NULL,
                 credential_ciphertext TEXT NOT NULL,
+                credential_fingerprint TEXT NOT NULL,
                 updated_at INTEGER NOT NULL,
                 PRIMARY KEY(device_id, provider_id)
             );
@@ -442,12 +443,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if provider_id != "openrouter" or payload.provider_id != provider_id:
             raise HTTPException(404, "Provider credential type is not supported.")
         ciphertext = cipher.encrypt(payload.api_key, f"provider-credential/{device_id}/{provider_id}")
+        fingerprint = hashlib.sha256(payload.api_key.encode("utf-8")).hexdigest()
         with database(config.database_path) as db:
             db.execute(
-                """INSERT INTO provider_credentials(device_id,provider_id,credential_ciphertext,updated_at)
-                   VALUES(?,?,?,?) ON CONFLICT(device_id,provider_id) DO UPDATE SET
-                   credential_ciphertext=excluded.credential_ciphertext,updated_at=excluded.updated_at""",
-                (device_id, provider_id, ciphertext, now_epoch()),
+                """INSERT INTO provider_credentials(
+                       device_id,provider_id,credential_ciphertext,credential_fingerprint,updated_at
+                   ) VALUES(?,?,?,?,?) ON CONFLICT(device_id,provider_id) DO UPDATE SET
+                   credential_ciphertext=excluded.credential_ciphertext,
+                   credential_fingerprint=excluded.credential_fingerprint,updated_at=excluded.updated_at""",
+                (device_id, provider_id, ciphertext, fingerprint, now_epoch()),
             )
         return Response(status_code=204)
 
@@ -457,10 +461,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "Provider credential type is not supported.")
         with database(config.database_path) as db:
             row = db.execute(
-                "SELECT updated_at FROM provider_credentials WHERE device_id=? AND provider_id=?",
+                "SELECT updated_at,credential_fingerprint FROM provider_credentials WHERE device_id=? AND provider_id=?",
                 (device_id, provider_id),
             ).fetchone()
         return {"provider_id": provider_id, "configured": row is not None,
+                "fingerprint": row["credential_fingerprint"] if row else None,
                 "updated_at": row["updated_at"] if row else None}
 
     @app.delete("/v1/provider-credentials/{provider_id}", status_code=204)
