@@ -1575,10 +1575,10 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 ## Milestone 82 — Authenticated ephemeral visual-provider dispatch contract
 
-**Status:** Initial backend dispatch endpoint implemented. Exact-head backend tests and security review pending. Android client integration intentionally not enabled.
+**Status:** Initial backend dispatch endpoint implemented; corrected in Milestone 83 to use the shared OpenRouter gateway. Exact-head tests and security review pending.
 
 - Added authenticated `POST /v1/visual-analysis` for one locally rendered page.
-- Restricted provider/model to the exact Gemini capability declaration and a fixed Google endpoint; no caller-supplied URL, model, redirects, or tools.
+- Initial Gemini-only fixed endpoint/model restriction was superseded by Milestone 83's OpenRouter gateway contract. The client supplies an allowlisted model ID, never an endpoint URL or tool definition.
 - Required recent consent assertion, disclosure version, source document/revision, page, task, and provider identity.
 - Enforced image-byte, pixel, task, response-byte, output-character, and consent-age limits.
 - Provider credential and image remain request-scoped in process memory; neither is written to SQLite, durable queues, or application logs.
@@ -1588,12 +1588,11 @@ The following safeguards were accepted before expanding the multi-model speciali
 **Important boundary:** this is a synchronous single-page dispatch contract, not a durable asynchronous visual-job queue. The current Android consent UI does not yet disclose backend credential delegation, so the client must not call this endpoint until that disclosure and secure delegation flow are implemented. Consent is authenticated as a paired-device assertion, not cryptographic proof of UI state against a compromised client. Live-provider and physical-device acceptance remain outstanding.
 
 
-### Backend visual dispatch client integration — Milestone 83
+### Provider-neutral visual gateway correction — Milestone 83
 
-- Replaced the Android-side direct Gemini transport in application wiring with an authenticated Irminsul backend transport for Vault visual analysis.
-- The client uses the separately stored device bearer token only for backend authentication and sends the selected provider credential only in the bounded HTTPS request body required by the backend contract. Neither credential is written to visual task records by this client.
-- Preserves the one-page verified model boundary, one-shot visual consent, source revision/page/task/provider/model binding, and cancellation propagation to the HTTP call.
-- Validates the backend response against the exact consent ID, source document/revision, page, provider, and model before creating a provenance-linked extraction block.
-- Reuses the same encrypted backend connection store as automation; no duplicate device-token store was introduced.
-- Added MockWebServer coverage for authenticated request shape, response provenance, and HTTPS-only backend enforcement.
-- **Boundary:** This connects the client to the backend contract; it does not claim a live configured backend/provider round trip, physical-device verification, multi-page context, or visual quality acceptance. The backend endpoint remains synchronous and one-page only. A paired backend connection is now required for remote visual analysis.
+- Replaced the Gemini-only backend provider/model constants with the OpenRouter chat-completions gateway and explicit model selection.
+- Uses the single `openrouter` credential namespace for multiple approved model families; the current curated visual allowlist includes `google/gemini-4-hydrogen` and `anthropic/claude-opus-4.8`.
+- Kept model identity explicit and returned gateway/model provenance; generic image input is not treated as proof of specialist competence for handwriting, math, charts, tables, or engineering drawings.
+- Preserved the authenticated backend transport, one-shot consent, source revision/page/task/model binding, bounded request/response, cancellation, HTTPS enforcement, and response validation.
+- Updated Android and backend tests for OpenRouter model routing.
+- **Boundary:** This removes the Gemini-specific architecture lock-in but does not complete multi-model orchestration or Agent Library runtime. The selected OpenRouter key is still forwarded request-scoped from Android to the backend; backend-owned encrypted per-user credential delegation remains required before production acceptance. Exact-head CI, live provider round trip, model capability revalidation, visual quality evaluation, and physical-device acceptance remain pending. Visual context remains one page per request.
