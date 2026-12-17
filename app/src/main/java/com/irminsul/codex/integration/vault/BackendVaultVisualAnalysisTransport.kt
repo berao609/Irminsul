@@ -23,6 +23,7 @@ import okio.Buffer
 import org.json.JSONObject
 import java.io.IOException
 import java.util.Base64
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
@@ -61,7 +62,8 @@ class BackendVaultVisualAnalysisTransport(
             ?: throw IOException("This device is not paired with the Irminsul backend.")
         val apiKey = credentialRepository.getApiKey(BuiltinVaultVisualAnalysisCapabilityResolver.OPENROUTER_PROVIDER_ID)?.takeIf(String::isNotBlank)
             ?: throw IOException("The saved OpenRouter credential is unavailable.")
-        val endpoint = validatedEndpoint(base)
+        val endpoint = validatedEndpoint(base, "v1/visual-analysis")
+        ensureCredentialProvisioned(base, token, apiKey)
         val payload = JSONObject()
             .put("consent_id", request.consent.consentId)
             .put("consent_confirmed", true)
@@ -73,7 +75,6 @@ class BackendVaultVisualAnalysisTransport(
             .put("task", request.task)
             .put("provider_id", request.providerId)
             .put("model_id", request.modelId)
-            .put("api_key", apiKey)
             .put("mime_type", page.mimeType)
             .put("width", page.width)
             .put("height", page.height)
@@ -159,14 +160,48 @@ class BackendVaultVisualAnalysisTransport(
             })
         }.getOrThrow()
 
-    private fun validatedEndpoint(base: String): String {
+    private suspend fun ensureCredentialProvisioned(base: String, token: String, apiKey: String) {
+        val credentialUrl = validatedEndpoint(base, "v1/provider-credentials/openrouter")
+        val statusRequest = Request.Builder()
+            .url(credentialUrl)
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        val status = execute(statusRequest)
+        if (status.code !in 200..299) {
+            throw IOException("The backend could not check the saved OpenRouter credential.")
+        }
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest(apiKey.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val current = JSONObject(status.body)
+        if (current.optBoolean("configured") && current.optString("fingerprint") == fingerprint) return
+
+        val provision = JSONObject()
+            .put("provider_id", "openrouter")
+            .put("api_key", apiKey)
+            .toString()
+        val request = Request.Builder()
+            .url(credentialUrl)
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/json")
+            .put(provision.toRequestBody(JSON))
+            .build()
+        val result = execute(request)
+        if (result.code !in 200..299) {
+            throw IOException("The backend could not securely provision the OpenRouter credential.")
+        }
+    }
+
+    private fun validatedEndpoint(base: String, path: String): String {
         val parsed = base.toHttpUrlOrNull()
             ?: throw IOException("The configured Irminsul backend URL is invalid.")
         if (!parsed.isHttps || parsed.username.isNotEmpty() || parsed.password.isNotEmpty() ||
             parsed.query != null || parsed.fragment != null || parsed.encodedPath !in listOf("", "/")) {
             throw IOException("Remote visual analysis requires a trusted HTTPS backend origin.")
         }
-        return parsed.newBuilder().addPathSegments("v1/visual-analysis").build().toString()
+        return parsed.newBuilder().addPathSegments(path).build().toString()
     }
 
     private data class HttpResult(val code: Int, val body: String)
