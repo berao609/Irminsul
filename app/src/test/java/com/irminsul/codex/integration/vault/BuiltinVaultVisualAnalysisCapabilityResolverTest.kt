@@ -22,6 +22,7 @@ class BuiltinVaultVisualAnalysisCapabilityResolverTest {
         assertNull(resolver.resolve("openai", "google/gemini-4-hydrogen"))
         assertNull(resolver.resolve("openrouter", "google/gemini-4-hydrogen-preview"))
         assertNull(resolver.resolve("openrouter", "google/gemini-4-neon"))
+        assertNotNull(resolver.resolve("openrouter", BuiltinVaultVisualAnalysisCapabilityResolver.CLAUDE_VISION_MODEL_ID))
     }
 
     @Test fun expiredCapabilityEvidenceFailsClosed() = runBlocking {
