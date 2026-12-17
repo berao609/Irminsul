@@ -17,7 +17,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import BaseModel, Field, field_validator
 
-from .visual import VisualAnalysisInput, dispatch_visual_analysis
+from .visual import CONSENT_MAX_AGE_SECONDS, VisualAnalysisInput, dispatch_visual_analysis
 
 logger = logging.getLogger("irminsul.automation")
 
@@ -481,6 +481,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/v1/visual-analysis", status_code=200)
     async def analyze_visual(payload: VisualAnalysisInput, device_id: Device):
+        confirmed_age = now_epoch() - payload.consent_confirmed_at
+        if confirmed_age < 0 or confirmed_age > CONSENT_MAX_AGE_SECONDS:
+            raise HTTPException(403, "Visual-analysis consent is expired. Review and confirm again.")
         with database(config.database_path) as db:
             row = db.execute(
                 "SELECT credential_ciphertext FROM provider_credentials WHERE device_id=? AND provider_id=?",
