@@ -504,8 +504,8 @@ def visual_payload(**changes):
         "source_revision": "revision-0123456789",
         "page": 1,
         "task": "Describe the page and transcribe legible text.",
-        "provider_id": "gemini",
-        "model_id": "gemini-4-hydrogen",
+        "provider_id": "openrouter",
+        "model_id": "google/gemini-4-hydrogen",
         "api_key": "test-provider-key-never-persist",
         "mime_type": "image/jpeg",
         "width": 1200,
@@ -539,7 +539,7 @@ def test_visual_analysis_dispatches_to_fixed_provider_and_returns_provenance(cli
         seen["authorization"] = request.headers.get("authorization")
         seen["body"] = request.read().decode("utf-8")
         return httpx.Response(200, json={
-            "model": "gemini-4-hydrogen",
+            "model": "google/gemini-4-hydrogen",
             "choices": [{"message": {"content": "A chart with two labeled axes."}}],
         })
     client.app.state.visual_provider_client = httpx.AsyncClient(transport=httpx.MockTransport(provider))
@@ -553,7 +553,7 @@ def test_visual_analysis_dispatches_to_fixed_provider_and_returns_provenance(cli
     assert result["text"] == "A chart with two labeled axes."
     assert result["page"] == 1
     assert result["source_revision"] == "revision-0123456789"
-    assert seen["url"] == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    assert seen["url"] == "https://openrouter.ai/api/v1/chat/completions"
     assert seen["authorization"] == "Bearer test-provider-key-never-persist"
     assert "test-provider-key-never-persist" not in seen["body"]
 
