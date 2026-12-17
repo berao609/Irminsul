@@ -47,14 +47,14 @@ class BackendVaultVisualAnalysisTransportTest {
 
     @Test fun sendsAuthenticatedBoundedRequestAndValidatesReturnedProvenance() = runBlocking {
         server.enqueue(MockResponse().setBody(
-            """{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"sha256:0123456789abcdef","provider_id":"gemini","model_id":"gemini-4-hydrogen","model_version":"gemini-4-hydrogen","page":2,"text":"A scanned invoice."}"""
+            """{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"sha256:0123456789abcdef","provider_id":"openrouter","model_id":"google/gemini-4-hydrogen","model_version":"gemini-4-hydrogen","page":2,"text":"A scanned invoice."}"""
         ))
 
         val result = transport.analyze(request(), listOf(page()))
 
         assertEquals("A scanned invoice.", result.blocks.single().text)
         assertEquals(2, result.blocks.single().location?.page)
-        assertEquals("gemini/gemini-4-hydrogen", result.blocks.single().recognitionMethod)
+        assertEquals("openrouter/google/gemini-4-hydrogen", result.blocks.single().recognitionMethod)
         val recorded = server.takeRequest(2, TimeUnit.SECONDS)!!
         assertEquals("POST", recorded.method)
         assertEquals("/v1/visual-analysis", recorded.path)
@@ -68,7 +68,7 @@ class BackendVaultVisualAnalysisTransportTest {
 
     @Test fun rejectsResponseWithMismatchedSourceRevision() = runBlocking {
         server.enqueue(MockResponse().setBody(
-            """{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"different-revision","provider_id":"gemini","model_id":"gemini-4-hydrogen","page":2,"text":"Untrusted result"}"""
+            """{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"different-revision","provider_id":"openrouter","model_id":"google/gemini-4-hydrogen","page":2,"text":"Untrusted result"}"""
         ))
         try {
             transport.analyze(request(), listOf(page()))
@@ -102,9 +102,9 @@ class BackendVaultVisualAnalysisTransportTest {
             consentId = "consent-123456789",
             sourceDocumentId = source.documentId,
             sourceRevision = source.revision,
-            providerId = "gemini",
-            modelId = "gemini-4-hydrogen",
-            destinationEndpoint = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+            providerId = "openrouter",
+            modelId = "google/gemini-4-hydrogen",
+            destinationEndpoint = "https://openrouter.ai/api/v1/chat/completions",
             task = "Describe this page.",
             targets = listOf(target),
             issuedAtEpochMillis = 1_797_379_200_000L
