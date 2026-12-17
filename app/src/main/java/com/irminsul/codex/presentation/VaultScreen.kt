@@ -695,7 +695,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                     Text("Payload: rendered ${preparation.mimeType} image · ${preparation.encodedImageBytes} bytes")
                     Text("Task: ${DEFAULT_VAULT_VISUAL_ANALYSIS_TASK}")
                     Text(
-                        "Only a locally rendered image of this page will be sent; the original PDF or image is not uploaded. Review the original attachment before confirming if needed. This is a separate, one-time visual-analysis approval; Assistant chat consent does not authorize this upload.",
+                        "Only a locally rendered image of this page will be sent; the original PDF or image is not uploaded. If needed, the OpenRouter credential is provisioned over HTTPS to this paired Irminsul backend and stored encrypted there; it is not included in the page-analysis request. Backend operators with access to the service encryption key can access stored credentials. Review the original attachment before confirming if needed. This is a separate, one-time visual-analysis approval; Assistant chat consent does not authorize this upload.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
