@@ -11,7 +11,7 @@ import com.irminsul.codex.integration.security.AssistantProviderCredentialStore
 import com.irminsul.codex.integration.vault.AndroidVaultVisualPagePreparer
 import com.irminsul.codex.integration.vault.BuiltinVaultVisualAnalysisCapabilityResolver
 import com.irminsul.codex.domain.vault.InMemoryVaultVisualAnalysisConsentStore
-import com.irminsul.codex.integration.vault.OpenAiCompatibleVaultVisualAnalysisTransport
+import com.irminsul.codex.integration.vault.BackendVaultVisualAnalysisTransport
 import com.irminsul.codex.integration.vault.VaultVisualAnalysisCoordinator
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisExecutor
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
@@ -114,6 +114,11 @@ class IrminsulApplication : Application() {
         )
     }
 
+    /** Shared encrypted backend connection used by automation and bounded multimodal dispatch. */
+    val automationConnectionStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        AutomationConnectionStore(this)
+    }
+
     /** One-shot visual consent and the only provider dispatch route for Vault visual analysis. */
     val vaultVisualAnalysisCoordinator: VaultVisualAnalysisCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         val consentStore = InMemoryVaultVisualAnalysisConsentStore()
@@ -121,7 +126,7 @@ class IrminsulApplication : Application() {
         val providerRepository = visualAnalysisProviderRepository
         val executor = VaultVisualAnalysisExecutor(
             consentVerifier = consentStore,
-            transport = OpenAiCompatibleVaultVisualAnalysisTransport(providerRepository, providerRepository),
+            transport = BackendVaultVisualAnalysisTransport(automationConnectionStore, providerRepository),
             capabilityResolver = capabilityResolver,
             maxPages = 1,
             maxBytesPerPage = BuiltinVaultVisualAnalysisCapabilityResolver.MAX_IMAGE_BYTES.toInt(),
@@ -223,7 +228,7 @@ class IrminsulApplication : Application() {
     }
 
     val automationRepository: AutomationRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        AutomationServiceRepository(AutomationConnectionStore(this))
+        AutomationServiceRepository(automationConnectionStore)
     }
 
     val assistantCapabilityGrantRepository: AssistantCapabilityGrantRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
