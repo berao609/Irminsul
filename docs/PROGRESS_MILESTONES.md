@@ -1597,7 +1597,7 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Kept model identity explicit and returned gateway/model provenance; generic image input is not treated as proof of specialist competence for handwriting, math, charts, tables, or engineering drawings.
 - Preserved the authenticated backend transport, one-shot consent, source revision/page/task/model binding, bounded request/response, cancellation, HTTPS enforcement, and response validation.
 - Updated Android and backend tests for OpenRouter model routing.
-- **Boundary:** This removes the Gemini-specific architecture lock-in but does not complete multi-model orchestration or Agent Library runtime. The selected OpenRouter key is still forwarded request-scoped from Android to the backend; backend-owned encrypted per-user credential delegation remains required before production acceptance. Exact-head CI, live provider round trip, model capability revalidation, visual quality evaluation, and physical-device acceptance remain pending. Visual context remains one page per request.
+- **Historical boundary (superseded by Milestone 84):** At this milestone, the selected OpenRouter key was still forwarded request-scoped from Android to the backend. Milestone 84 replaced this with encrypted device-scoped backend credential storage and removed the key from visual-analysis request bodies. Multi-model orchestration and Agent Library runtime remain open. Exact-head CI, live provider round trip, model capability revalidation, visual quality evaluation, and physical-device acceptance remain pending. Visual context remains one page per request.
 
 
 ## Milestone 84 — Encrypted device-scoped provider credential delegation
