@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: ["main", "architecture/**", "feat/**", "feature/**", "fix/**"]
+    branches: ["main", "integration/**", "architecture/**", "feat/**", "feature/**", "fix/**"]
     paths:
       - "backend/rust/**"
       - ".github/workflows/rust-backend.yml"
