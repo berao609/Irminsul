@@ -938,6 +938,30 @@ This document proposes an engineering roadmap. It does not authorize an immediat
 - Record material technology choices in the appropriate architecture decision section of `docs/SPECS.md`.
 - Do not duplicate detailed implementation status across documents.
 
+## Multi-model orchestration and shared inference gateway
+
+### Preferred hosted path
+
+Use OpenRouter as the initial shared hosted-model gateway. A single OpenRouter credential can access multiple model families through its unified API; each request still pins an explicit model ID unless the user has separately authorized a defined router policy. Model routing and upstream provider routing are distinct decisions. Keep both visible in provenance where available.
+
+The application should store one OpenRouter connection, not a separate credential for every model family. The Orchestrator selects task-specific models from a curated capability registry. Examples include general reasoning, vision/document interpretation, coding, embeddings, reranking, and speech. These are specialist roles, not permanent vendor assignments. Models can be replaced without changing the role contract.
+
+### Provider-neutral contracts
+
+- Domain requests identify gateway, exact model ID, task/profile, source revision, data scope, consent ID, and resource budget.
+- Gateway adapters translate normalized requests to the selected gateway API. Provider-specific request/response differences stay behind adapters.
+- Capability evidence is exact-model and modality-specific. A catalog entry showing image input does not prove handwriting, mathematical notation, engineering drawing, chart, or table accuracy.
+- Record requested model, returned model/version, gateway, upstream provider/endpoint when available, usage/cost, latency, and validation outcome.
+- No silent model or upstream-provider substitution after a consent decision. If a fallback changes the disclosed destination or data policy, stop and request fresh consent.
+- Use bounded parallel specialists only when the task benefits from independent evidence; synthesize with provenance and uncertainty. Never fan out every request to every model.
+- Direct provider adapters remain available for features or policies not adequately supported through the gateway.
+
+### Credential and privacy boundary
+
+The OpenRouter key is a high-value user credential. Prefer backend-managed, per-user encrypted credential storage and short-lived dispatch authorization once the backend identity/secret-management contract exists. Do not put the key in durable job payloads, SQLite run records, logs, traces, crash reports, or model context. The current visual endpoint still receives the key in a request-scoped Android-to-backend body; this is transitional only and is not the final credential architecture. Do not broaden this pattern to general agent jobs. Before production acceptance, implement backend-owned credential delegation or explicitly choose a secure alternative, then test redaction, access isolation, rotation, revocation, and request cancellation.
+
+OpenRouter forwards inputs to the selected model provider, and provider data practices differ. User consent must disclose the gateway and intended model/provider destination and must be bound to source revision, task, data scope, and expiry. Review the selected model/provider's retention and training policies; do not assume a gateway makes every upstream provider zero-retention.
+
 ## Retrieval evaluation
 
 ### Purpose
