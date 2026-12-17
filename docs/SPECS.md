@@ -77,15 +77,16 @@ The selected external vault is canonical. Derived metadata and semantic indexes 
 
 The Android app should support cached memory search, viewing cached projects, creating notes/tasks offline, and queuing permitted changes where practical. Resolve synchronization conflicts explicitly; never silently overwrite newer user edits.
 
+### 3.7 Replaceable intelligence
+
+AI providers, models, embeddings, databases, and hosting environments are replaceable infrastructure. Keep provider-specific protocols behind adapters. Core data and workflows must not depend on one model.
+
 ### 3.8 Shared model gateway and specialist routing
 
 OpenRouter is the preferred shared gateway for hosted model inference. One user-configured OpenRouter connection may serve multiple approved model families and specialist roles through the same API credential. Irminsul selects an exact model per task using a capability registry; the gateway does not make every model interchangeable. Direct provider connections remain an optional extension where a provider-specific feature, contractual requirement, privacy policy, or reliability need justifies them.
 
 Model routing must be capability- and policy-driven. Verify exact model ID, input/output modalities, tool/structured-output support, context and payload limits, and evidence freshness. Keep specialist roles separate from model identity so a user can replace the model without rewriting workflows. Parallel or sequential model collaboration is bounded and task-justified, not the default for every request. Provider/model substitutions are never silent after consent; any change in destination requires renewed authorization.
 
-### 3.7 Replaceable intelligence
-
-AI providers, models, embeddings, databases, and hosting environments are replaceable infrastructure. Keep provider-specific protocols behind adapters. Core data and workflows must not depend on one model.
 
 ## 4. System architecture
 
