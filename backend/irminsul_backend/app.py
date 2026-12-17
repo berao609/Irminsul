@@ -15,7 +15,9 @@ from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from pydantic import BaseModel, Field, field_validator\n\nfrom .visual import VisualAnalysisInput, dispatch_visual_analysis
+from pydantic import BaseModel, Field, field_validator
+
+from .visual import VisualAnalysisInput, dispatch_visual_analysis
 
 logger = logging.getLogger("irminsul.automation")
 
