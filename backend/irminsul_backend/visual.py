@@ -10,9 +10,8 @@ import httpx
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-GEMINI_PROVIDER_ID = "gemini"
-GEMINI_MODEL_ID = "gemini-4-hydrogen"
-GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+OPENROUTER_PROVIDER_ID = "openrouter"
+OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 MAX_IMAGE_PIXELS = 12_000_000
 MAX_OUTPUT_CHARS = 4_000
@@ -31,8 +30,8 @@ class VisualAnalysisInput(BaseModel):
     source_revision: str = Field(min_length=16, max_length=128)
     page: int = Field(ge=1, le=100_000)
     task: str = Field(min_length=1, max_length=MAX_TASK_CHARS)
-    provider_id: Literal[GEMINI_PROVIDER_ID]
-    model_id: Literal[GEMINI_MODEL_ID]
+    provider_id: Literal[OPENROUTER_PROVIDER_ID]
+    model_id: str = Field(min_length=3, max_length=160, pattern=r"^[a-z0-9][a-z0-9._-]*/[a-zA-Z0-9][a-zA-Z0-9._:-]*$")
     api_key: str = Field(min_length=1, max_length=MAX_CREDENTIAL_CHARS)
     mime_type: Literal["image/jpeg", "image/png", "image/webp"]
     width: int = Field(gt=0, le=12_000)
@@ -93,7 +92,7 @@ async def dispatch_visual_analysis(
         }},
     ]
     body = {
-        "model": GEMINI_MODEL_ID,
+        "model": payload.model_id,
         "messages": [{"role": "user", "content": content}],
         "temperature": 0,
         "max_tokens": 1_400,
@@ -108,7 +107,7 @@ async def dispatch_visual_analysis(
     async def send(active_client: httpx.AsyncClient) -> tuple[int, bytes]:
         try:
             async with active_client.stream(
-                "POST", GEMINI_ENDPOINT, headers=headers, json=body,
+                "POST", OPENROUTER_ENDPOINT, headers=headers, json=body,
                 timeout=httpx.Timeout(75.0, connect=15.0),
             ) as response:
                 chunks: list[bytes] = []
@@ -168,8 +167,8 @@ async def dispatch_visual_analysis(
         "consent_id": payload.consent_id,
         "source_document_id": payload.source_document_id,
         "source_revision": payload.source_revision,
-        "provider_id": GEMINI_PROVIDER_ID,
-        "model_id": GEMINI_MODEL_ID,
+        "provider_id": payload.provider_id,
+        "model_id": payload.model_id,
         "model_version": model_version if isinstance(model_version, str) else None,
         "page": payload.page,
         "text": result_text[:MAX_OUTPUT_CHARS],
