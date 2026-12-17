@@ -1,0 +1,137 @@
+package com.irminsul.codex.integration.vault
+
+import com.irminsul.codex.domain.assistant.AssistantProviderCredentialRepository
+import com.irminsul.codex.domain.vault.VaultExtractionSource
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisConsent
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisRequest
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisTarget
+import com.irminsul.codex.domain.vault.VaultVisualPagePayload
+import com.irminsul.codex.integration.security.AutomationConnectionCredentials
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import java.util.concurrent.TimeUnit
+
+class BackendVaultVisualAnalysisTransportTest {
+    private val server = MockWebServer()
+    private lateinit var transport: BackendVaultVisualAnalysisTransport
+
+    @Before fun setUp() {
+        val certificate = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
+        val serverCertificates = HandshakeCertificates.Builder().heldCertificate(certificate).build()
+        val clientCertificates = HandshakeCertificates.Builder()
+            .addTrustedCertificate(certificate.certificate)
+            .build()
+        server.useHttps(serverCertificates.sslSocketFactory(), false)
+        server.start()
+        val client = OkHttpClient.Builder()
+            .sslSocketFactory(clientCertificates.sslSocketFactory(), clientCertificates.trustManager)
+            .build()
+        transport = BackendVaultVisualAnalysisTransport(
+            FakeConnection(server.url("/").toString().trimEnd('/')),
+            FakeCredentials(),
+            client
+        )
+    }
+
+    @After fun tearDown() { server.shutdown() }
+
+    @Test fun sendsAuthenticatedBoundedRequestAndValidatesReturnedProvenance() = runBlocking {
+        server.enqueue(MockResponse().setBody(
+            """{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"sha256:0123456789abcdef","provider_id":"gemini","model_id":"gemini-4-hydrogen","model_version":"gemini-4-hydrogen","page":2,"text":"A scanned invoice."}"""
+        ))
+
+        val result = transport.analyze(request(), listOf(page()))
+
+        assertEquals("A scanned invoice.", result.blocks.single().text)
+        assertEquals(2, result.blocks.single().location?.page)
+        assertEquals("gemini/gemini-4-hydrogen", result.blocks.single().recognitionMethod)
+        val recorded = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST", recorded.method)
+        assertEquals("/v1/visual-analysis", recorded.path)
+        assertEquals("Bearer device-token", recorded.getHeader("Authorization"))
+        val body = JSONObject(recorded.body.readUtf8())
+        assertEquals("provider-secret", body.getString("api_key"))
+        assertEquals("consent-123456789", body.getString("consent_id"))
+        assertEquals("visual-provider-disclosure-v1", body.getString("consent_disclosure_version"))
+        assertEquals("AQID", body.getString("image_base64"))
+    }
+
+    @Test fun rejectsResponseWithMismatchedSourceRevision() = runBlocking {
+        server.enqueue(MockResponse().setBody(
+            """{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"different-revision","provider_id":"gemini","model_id":"gemini-4-hydrogen","page":2,"text":"Untrusted result"}"""
+        ))
+        try {
+            transport.analyze(request(), listOf(page()))
+            fail("Expected mismatched provenance to be rejected.")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("provenance"))
+        }
+    }
+
+    @Test fun refusesNonHttpsBackendBeforeSendingCredentials() = runBlocking {
+        val insecure = BackendVaultVisualAnalysisTransport(
+            FakeConnection("http://example.test"),
+            FakeCredentials()
+        )
+        try {
+            insecure.analyze(request(), listOf(page()))
+            fail("Expected non-HTTPS backend to be rejected.")
+        } catch (expected: java.io.IOException) {
+            assertTrue(expected.message.orEmpty().contains("HTTPS"))
+        }
+        assertEquals(0, server.requestCount)
+    }
+
+    private fun request(): VaultVisualAnalysisRequest {
+        val source = VaultExtractionSource(
+            "doc-1", "scan.pdf", "application/pdf",
+            "sha256:0123456789abcdef", 123L
+        )
+        val target = VaultVisualAnalysisTarget(2)
+        val consent = VaultVisualAnalysisConsent(
+            consentId = "consent-123456789",
+            sourceDocumentId = source.documentId,
+            sourceRevision = source.revision,
+            providerId = "gemini",
+            modelId = "gemini-4-hydrogen",
+            destinationEndpoint = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+            task = "Describe this page.",
+            targets = listOf(target),
+            issuedAtEpochMillis = 1_797_379_200_000L
+        )
+        return VaultVisualAnalysisRequest(
+            source, VaultVisualAnalysisProfile.GENERAL_DOCUMENT, consent.task,
+            listOf(target), consent.providerId, consent.modelId, 4_000L, consent
+        )
+    }
+
+    private fun page() = VaultVisualPagePayload(
+        2, "image/jpeg", 1, 1, byteArrayOf(1, 2, 3),
+        "sha256:0123456789abcdef"
+    )
+
+    private class FakeConnection(private val url: String) : AutomationConnectionCredentials {
+        override fun baseUrl() = url
+        override fun accessToken() = "device-token"
+        override fun saveBaseUrl(value: String) = Unit
+        override fun saveAccessToken(value: String) = Unit
+        override fun clear() = Unit
+    }
+
+    private class FakeCredentials : AssistantProviderCredentialRepository {
+        override suspend fun getApiKey(providerId: String) = "provider-secret"
+        override suspend fun hasApiKey(providerId: String) = true
+        override suspend fun saveApiKey(providerId: String, apiKey: String) = Unit
+        override suspend fun clearApiKey(providerId: String) = Unit
+    }
+}
