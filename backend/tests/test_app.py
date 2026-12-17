@@ -507,7 +507,6 @@ def visual_payload(**changes):
         "task": "Describe the page and transcribe legible text.",
         "provider_id": "openrouter",
         "model_id": "google/gemini-4-hydrogen",
-        "api_key": "test-provider-key-never-persist",
         "mime_type": "image/jpeg",
         "width": 1200,
         "height": 1600,
@@ -551,6 +550,10 @@ def test_visual_analysis_dispatches_selected_openrouter_model_and_returns_proven
             "choices": [{"message": {"content": "A chart with two labeled axes."}}],
         })
     client.app.state.visual_provider_client = httpx.AsyncClient(transport=httpx.MockTransport(provider))
+    credential = client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    })
+    assert credential.status_code == 204
     try:
         response = client.post("/v1/visual-analysis", json=visual_payload(model_id=model_id))
     finally:
@@ -567,6 +570,7 @@ def test_visual_analysis_dispatches_selected_openrouter_model_and_returns_proven
     assert json.loads(seen["body"])["model"] == model_id
     assert seen["authorization"] == "Bearer test-provider-key-never-persist"
     assert "test-provider-key-never-persist" not in seen["body"]
+    assert "api_key" not in seen["body"]
 
 
 def test_visual_analysis_rejects_oversized_pixel_count(client):
@@ -579,6 +583,9 @@ def test_visual_analysis_never_persists_provider_key_or_image(client):
     client.app.state.visual_provider_client = httpx.AsyncClient(transport=httpx.MockTransport(
         lambda request: httpx.Response(502, json={"error": "test"})
     ))
+    client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    })
     try:
         response = client.post("/v1/visual-analysis", json=visual_payload())
     finally:
@@ -590,3 +597,48 @@ def test_visual_analysis_never_persists_provider_key_or_image(client):
             "SELECT name,sql FROM sqlite_master WHERE type='table'"
         ) for value in row)
     assert "test-provider-key-never-persist" not in stored
+
+
+def test_provider_credentials_are_encrypted_and_device_scoped(client):
+    secret = "test-provider-key-never-persist"
+    stored = client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": secret
+    })
+    assert stored.status_code == 204
+    status = client.get("/v1/provider-credentials/openrouter")
+    assert status.status_code == 200 and status.json()["configured"] is True
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        row = db.execute(
+            "SELECT credential_ciphertext FROM provider_credentials WHERE provider_id='openrouter'"
+        ).fetchone()
+    assert row and secret not in row[0]
+    assert client.delete("/v1/provider-credentials/openrouter").status_code == 204
+    assert client.get("/v1/provider-credentials/openrouter").json()["configured"] is False
+
+
+def test_visual_analysis_requires_device_scoped_provider_credential(client):
+    response = client.post("/v1/visual-analysis", json=visual_payload())
+    assert response.status_code == 409
+
+
+def test_device_revocation_removes_provider_credentials(client):
+    assert client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    }).status_code == 204
+    assert client.delete("/v1/devices/me").status_code == 204
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        assert db.execute("SELECT COUNT(*) FROM provider_credentials").fetchone()[0] == 0
+
+
+def test_provider_credential_cannot_be_read_by_another_device(client):
+    assert client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    }).status_code == 204
+    other = client.post("/v1/devices/enroll", headers={
+        "X-Pairing-Token": "test-pairing-secret"
+    }).json()
+    status = client.get("/v1/provider-credentials/openrouter", headers={
+        "Authorization": f"Bearer {other['access_token']}"
+    })
+    assert status.status_code == 200
+    assert status.json()["configured"] is False
