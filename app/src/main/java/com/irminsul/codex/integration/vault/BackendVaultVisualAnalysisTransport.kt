@@ -1,0 +1,190 @@
+package com.irminsul.codex.integration.vault
+
+import com.irminsul.codex.domain.assistant.AssistantProviderCredentialRepository
+import com.irminsul.codex.domain.vault.VaultExtractedBlock
+import com.irminsul.codex.domain.vault.VaultSourceLocation
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisRequest
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisState
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisTransport
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisTransportResult
+import com.irminsul.codex.domain.vault.VaultVisualPagePayload
+import com.irminsul.codex.integration.security.AutomationConnectionCredentials
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okio.Buffer
+import org.json.JSONObject
+import java.io.IOException
+import java.util.Base64
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+
+/**
+ * Routes visual analysis through the authenticated Irminsul backend. The provider key and
+ * rendered page are request-scoped; the backend contract explicitly forbids persistence/logging.
+ * The device bearer token is used only for backend authentication and is never used as a provider key.
+ */
+class BackendVaultVisualAnalysisTransport(
+    private val connection: AutomationConnectionCredentials,
+    private val credentialRepository: AssistantProviderCredentialRepository,
+    client: OkHttpClient = defaultClient()
+) : VaultVisualAnalysisTransport {
+    private val http = client.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(80, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(90, TimeUnit.SECONDS)
+        .build()
+
+    override suspend fun analyze(
+        request: VaultVisualAnalysisRequest,
+        pages: List<VaultVisualPagePayload>
+    ): VaultVisualAnalysisTransportResult {
+        require(request.providerId == BuiltinVaultVisualAnalysisCapabilityResolver.GEMINI_PROVIDER_ID)
+        require(request.modelId == BuiltinVaultVisualAnalysisCapabilityResolver.GEMINI_VISION_MODEL_ID)
+        require(pages.size == 1 && pages.single().page == request.targets.singleOrNull()?.page) {
+            "The backend visual endpoint currently accepts exactly one authorized page."
+        }
+        val page = pages.single()
+        require(page.sourceRevision == request.source.revision)
+        val base = connection.baseUrl()?.trimEnd('/')
+            ?: throw IOException("Connect Irminsul to its backend before using remote visual analysis.")
+        val token = connection.accessToken()?.takeIf(String::isNotBlank)
+            ?: throw IOException("This device is not paired with the Irminsul backend.")
+        val apiKey = credentialRepository.getApiKey(request.providerId)?.takeIf(String::isNotBlank)
+            ?: throw IOException("The saved Gemini credential is unavailable.")
+        val endpoint = validatedEndpoint(base)
+        val payload = JSONObject()
+            .put("consent_id", request.consent.consentId)
+            .put("consent_confirmed", true)
+            .put("consent_disclosure_version", "visual-provider-disclosure-v1")
+            .put("consent_confirmed_at", request.consent.issuedAtEpochMillis / 1000L)
+            .put("source_document_id", request.source.documentId)
+            .put("source_revision", request.source.revision)
+            .put("page", page.page)
+            .put("task", request.task)
+            .put("provider_id", request.providerId)
+            .put("model_id", request.modelId)
+            .put("api_key", apiKey)
+            .put("mime_type", page.mimeType)
+            .put("width", page.width)
+            .put("height", page.height)
+            .put("image_base64", Base64.getEncoder().encodeToString(page.bytes))
+            .toString()
+        require(payload.toByteArray(Charsets.UTF_8).size <= MAX_REQUEST_BYTES) {
+            "The visual-analysis request exceeds the backend request budget."
+        }
+        val httpRequest = Request.Builder()
+            .url(endpoint)
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/json")
+            .post(payload.toRequestBody(JSON))
+            .build()
+        val response = execute(httpRequest)
+        if (response.code !in 200..299) {
+            throw IOException(when (response.code) {
+                401 -> "The backend device authorization expired. Reconnect this device."
+                403 -> "The backend rejected the visual-analysis consent."
+                413 -> "The rendered page exceeds the backend visual-analysis limit."
+                422 -> "The backend rejected the visual-analysis request."
+                503 -> "The visual provider is rate-limited or temporarily unavailable."
+                504 -> "The visual provider request timed out."
+                in 500..599 -> "The Irminsul backend could not complete visual analysis."
+                else -> "The Irminsul backend returned HTTP ${response.code}."
+            })
+        }
+        val json = JSONObject(response.body)
+        require(json.optString("consent_id") == request.consent.consentId &&
+            json.optString("source_document_id") == request.source.documentId &&
+            json.optString("source_revision") == request.source.revision &&
+            json.optInt("page", -1) == page.page &&
+            json.optString("provider_id") == request.providerId &&
+            json.optString("model_id") == request.modelId
+        ) { "The backend visual response provenance did not match the authorized request." }
+        val text = json.optString("text").trim()
+        if (text.isEmpty()) throw IOException("The visual provider returned no analysis text.")
+        val modelVersion = json.optString("model_version").takeIf { it.isNotBlank() && it != "null" }
+        return VaultVisualAnalysisTransportResult(
+            modelVersion = modelVersion,
+            blocks = listOf(VaultExtractedBlock(
+                type = "visual-analysis",
+                text = text,
+                location = VaultSourceLocation(page = page.page),
+                readingOrder = 0,
+                semanticRole = "visual-interpretation",
+                recognitionMethod = "${request.providerId}/${request.modelId}"
+            ))
+        )
+    }
+
+    private suspend fun execute(request: Request): HttpResult =
+        suspendCancellableCoroutine { continuation ->
+            val call = http.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, error: IOException) {
+                    if (continuation.isActive) continuation.resume(Result.failure(error))
+                }
+                override fun onResponse(call: Call, response: Response) {
+                    val result = try {
+                        response.use {
+                            val body = it.body ?: throw IOException("The backend returned an empty response.")
+                            if (body.contentLength() > MAX_RESPONSE_BYTES) {
+                                throw IOException("The backend visual response exceeded its size limit.")
+                            }
+                            val buffer = Buffer()
+                            val source = body.source()
+                            var total = 0L
+                            while (true) {
+                                val count = source.read(buffer, minOf(8192L, MAX_RESPONSE_BYTES - total + 1))
+                                if (count == -1L) break
+                                total += count
+                                if (total > MAX_RESPONSE_BYTES) throw IOException("The backend visual response exceeded its size limit.")
+                            }
+                            Result.success(HttpResult(it.code, buffer.readUtf8()))
+                        }
+                    } catch (error: Exception) {
+                        Result.failure(error)
+                    }
+                    if (continuation.isActive) continuation.resume(result)
+                }
+            })
+        }.getOrThrow()
+
+    private fun validatedEndpoint(base: String): String {
+        val parsed = okhttp3.HttpUrl.Companion.toHttpUrlOrNull(base)
+            ?: throw IOException("The configured Irminsul backend URL is invalid.")
+        if (!parsed.isHttps || parsed.username.isNotEmpty() || parsed.password.isNotEmpty() ||
+            parsed.query != null || parsed.fragment != null || parsed.encodedPath !in listOf("", "/")) {
+            throw IOException("Remote visual analysis requires a trusted HTTPS backend origin.")
+        }
+        return parsed.newBuilder().addPathSegments("v1/visual-analysis").build().toString()
+    }
+
+    private data class HttpResult(val code: Int, val body: String)
+
+    companion object {
+        private val JSON = "application/json; charset=utf-8".toMediaType()
+        private const val MAX_REQUEST_BYTES = 12 * 1024 * 1024
+        private const val MAX_RESPONSE_BYTES = 128 * 1024L
+        private fun defaultClient() = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(80, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(90, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+    }
+}
