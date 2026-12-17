@@ -20,6 +20,7 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.TimeUnit
+import java.security.MessageDigest
 
 class BackendVaultVisualAnalysisTransportTest {
     private val server = MockWebServer()
@@ -73,6 +74,27 @@ class BackendVaultVisualAnalysisTransportTest {
         assertEquals("consent-123456789", body.getString("consent_id"))
         assertEquals("visual-provider-disclosure-v1", body.getString("consent_disclosure_version"))
         assertEquals("AQID", body.getString("image_base64"))
+    }
+
+    @Test fun reusesMatchingBackendCredentialWithoutReprovisioning() = runBlocking {
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest("provider-secret".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        server.enqueue(MockResponse().setBody(
+            """{"provider_id":"openrouter","configured":true,"fingerprint":"$fingerprint"}"""
+        ))
+        server.enqueue(MockResponse().setBody(
+            """{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"sha256:0123456789abcdef","provider_id":"openrouter","model_id":"google/gemini-4-hydrogen","page":2,"text":"Reused credential."}"""
+        ))
+
+        val result = transport.analyze(request(), listOf(page()))
+
+        assertEquals("Reused credential.", result.blocks.single().text)
+        assertEquals(2, server.requestCount)
+        assertEquals("GET", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+        val visual = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST", visual.method)
+        assertFalse(JSONObject(visual.body.readUtf8()).has("api_key"))
     }
 
     @Test fun rejectsResponseWithMismatchedSourceRevision() = runBlocking {
