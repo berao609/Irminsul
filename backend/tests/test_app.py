@@ -574,6 +574,9 @@ def test_visual_analysis_dispatches_selected_openrouter_model_and_returns_proven
 
 
 def test_visual_analysis_rejects_oversized_pixel_count(client):
+    client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    })
     response = client.post("/v1/visual-analysis", json=visual_payload(width=12_000, height=12_000))
     assert response.status_code == 413
 
