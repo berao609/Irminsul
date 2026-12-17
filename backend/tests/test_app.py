@@ -531,7 +531,7 @@ def test_visual_analysis_rejects_expired_consent_before_provider_dispatch(client
     assert response.status_code == 403
 
 
-def test_visual_analysis_dispatches_to_fixed_provider_and_returns_provenance(client):
+def test_visual_analysis_dispatches_selected_openrouter_model_and_returns_provenance(client):
     import httpx
     seen = {}
     def provider(request):
@@ -554,6 +554,7 @@ def test_visual_analysis_dispatches_to_fixed_provider_and_returns_provenance(cli
     assert result["page"] == 1
     assert result["source_revision"] == "revision-0123456789"
     assert seen["url"] == "https://openrouter.ai/api/v1/chat/completions"
+    assert json.loads(seen["body"])["model"] == "google/gemini-4-hydrogen"
     assert seen["authorization"] == "Bearer test-provider-key-never-persist"
     assert "test-provider-key-never-persist" not in seen["body"]
 
