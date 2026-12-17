@@ -498,11 +498,11 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                                 Text(
                                     if (state.visualAnalysisAttachmentId == attachment.documentId &&
                                         (state.isPreparingVisualAnalysis || state.isRunningVisualAnalysis)
-                                    ) "Preparing visual analysis…" else "Analyze visually with Gemini"
+                                    ) "Preparing visual analysis…" else "Analyze visually with selected model"
                                 )
                             }
                             Text(
-                                "Prepares page 1 locally. A rendered image is sent to Gemini only after you review and confirm the exact destination.",
+                                "Prepares page 1 locally. A rendered image is sent through OpenRouter to the selected model only after you review and confirm the destination.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -611,7 +611,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
                     Text(
-                        if (state.isPreparingVisualAnalysis) "Preparing page locally…" else "Analyzing the confirmed page with Gemini…",
+                        if (state.isPreparingVisualAnalysis) "Preparing page locally…" else "Analyzing the confirmed page with the selected model…",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -711,7 +711,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                 TextButton(
                     enabled = !state.isRunningVisualAnalysis,
                     onClick = viewModel::confirmVisualAnalysis
-                ) { Text("Send page to Gemini") }
+                ) { Text("Send page to selected model") }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::cancelVisualAnalysis) { Text("Cancel") }
