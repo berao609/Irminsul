@@ -20,6 +20,7 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.TimeUnit
+import java.security.MessageDigest
 
 class BackendVaultVisualAnalysisTransportTest {
     private val server = MockWebServer()
@@ -46,6 +47,8 @@ class BackendVaultVisualAnalysisTransportTest {
     @After fun tearDown() { server.shutdown() }
 
     @Test fun sendsAuthenticatedBoundedRequestAndValidatesReturnedProvenance() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"provider_id":"openrouter","configured":false}"""))
+        server.enqueue(MockResponse().setResponseCode(204))
         server.enqueue(MockResponse().setBody(
             """{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"sha256:0123456789abcdef","provider_id":"openrouter","model_id":"google/gemini-4-hydrogen","model_version":"gemini-4-hydrogen","page":2,"text":"A scanned invoice."}"""
         ))
@@ -55,18 +58,27 @@ class BackendVaultVisualAnalysisTransportTest {
         assertEquals("A scanned invoice.", result.blocks.single().text)
         assertEquals(2, result.blocks.single().location?.page)
         assertEquals("openrouter/google/gemini-4-hydrogen", result.blocks.single().recognitionMethod)
-        val recorded = server.takeRequest(2, TimeUnit.SECONDS)!!
-        assertEquals("POST", recorded.method)
-        assertEquals("/v1/visual-analysis", recorded.path)
-        assertEquals("Bearer device-token", recorded.getHeader("Authorization"))
-        val body = JSONObject(recorded.body.readUtf8())
-        assertEquals("provider-secret", body.getString("api_key"))
+        val status = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("GET", status.method)
+        assertEquals("/v1/provider-credentials/openrouter", status.path)
+        val provision = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("PUT", provision.method)
+        val provisionBody = JSONObject(provision.body.readUtf8())
+        assertEquals("provider-secret", provisionBody.getString("api_key"))
+        val visual = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST", visual.method)
+        assertEquals("/v1/visual-analysis", visual.path)
+        assertEquals("Bearer device-token", visual.getHeader("Authorization"))
+        val body = JSONObject(visual.body.readUtf8())
+        assertFalse(body.has("api_key"))
         assertEquals("consent-123456789", body.getString("consent_id"))
         assertEquals("visual-provider-disclosure-v1", body.getString("consent_disclosure_version"))
         assertEquals("AQID", body.getString("image_base64"))
     }
 
     @Test fun rejectsResponseWithMismatchedSourceRevision() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"provider_id":"openrouter","configured":false}"""))
+        server.enqueue(MockResponse().setResponseCode(204))
         server.enqueue(MockResponse().setBody(
             """{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"different-revision","provider_id":"openrouter","model_id":"google/gemini-4-hydrogen","page":2,"text":"Untrusted result"}"""
         ))
