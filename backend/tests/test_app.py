@@ -564,8 +564,16 @@ def test_visual_analysis_rejects_oversized_pixel_count(client):
 
 
 def test_visual_analysis_never_persists_provider_key_or_image(client):
-    response = client.post("/v1/visual-analysis", json=visual_payload())
-    assert response.status_code == 502  # no live provider client configured
+    import httpx
+    client.app.state.visual_provider_client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(502, json={"error": "test"})
+    ))
+    try:
+        response = client.post("/v1/visual-analysis", json=visual_payload())
+    finally:
+        import asyncio
+        asyncio.run(client.app.state.visual_provider_client.aclose())
+    assert response.status_code == 502  # provider failure is sanitized
     with sqlite3.connect(client.app.state.settings.database_path) as db:
         stored = " ".join(str(value) for row in db.execute(
             "SELECT name,sql FROM sqlite_master WHERE type='table'"
