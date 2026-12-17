@@ -1586,3 +1586,14 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added backend tests for device authentication, missing/expired consent, fixed endpoint dispatch, provenance, pixel limits, and non-persistence.
 
 **Important boundary:** this is a synchronous single-page dispatch contract, not a durable asynchronous visual-job queue. The current Android consent UI does not yet disclose backend credential delegation, so the client must not call this endpoint until that disclosure and secure delegation flow are implemented. Consent is authenticated as a paired-device assertion, not cryptographic proof of UI state against a compromised client. Live-provider and physical-device acceptance remain outstanding.
+
+
+### Backend visual dispatch client integration — Milestone 83
+
+- Replaced the Android-side direct Gemini transport in application wiring with an authenticated Irminsul backend transport for Vault visual analysis.
+- The client uses the separately stored device bearer token only for backend authentication and sends the selected provider credential only in the bounded HTTPS request body required by the backend contract. Neither credential is written to visual task records by this client.
+- Preserves the one-page verified model boundary, one-shot visual consent, source revision/page/task/provider/model binding, and cancellation propagation to the HTTP call.
+- Validates the backend response against the exact consent ID, source document/revision, page, provider, and model before creating a provenance-linked extraction block.
+- Reuses the same encrypted backend connection store as automation; no duplicate device-token store was introduced.
+- Added MockWebServer coverage for authenticated request shape, response provenance, and HTTPS-only backend enforcement.
+- **Boundary:** This connects the client to the backend contract; it does not claim a live configured backend/provider round trip, physical-device verification, multi-page context, or visual quality acceptance. The backend endpoint remains synchronous and one-page only. A paired backend connection is now required for remote visual analysis.
