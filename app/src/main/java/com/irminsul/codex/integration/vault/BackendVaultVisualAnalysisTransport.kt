@@ -10,11 +10,10 @@ import com.irminsul.codex.domain.vault.VaultVisualAnalysisTransportResult
 import com.irminsul.codex.domain.vault.VaultVisualPagePayload
 import com.irminsul.codex.integration.security.AutomationConnectionCredentials
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -162,7 +161,7 @@ class BackendVaultVisualAnalysisTransport(
         }.getOrThrow()
 
     private fun validatedEndpoint(base: String): String {
-        val parsed = okhttp3.HttpUrl.Companion.toHttpUrlOrNull(base)
+        val parsed = base.toHttpUrlOrNull()
             ?: throw IOException("The configured Irminsul backend URL is invalid.")
         if (!parsed.isHttps || parsed.username.isNotEmpty() || parsed.password.isNotEmpty() ||
             parsed.query != null || parsed.fragment != null || parsed.encodedPath !in listOf("", "/")) {
