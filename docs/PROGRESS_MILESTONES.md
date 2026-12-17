@@ -1511,7 +1511,9 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Exact-head Android build/instrumentation, dependency security review, and physical SAF-provider verification remain pending. No local Gradle or physical-device result is claimed.
 
 
-## Milestone 78 — Explicit Gemini visual-analysis path
+## Milestone 78 — Explicit Gemini visual-analysis path (historical)
+
+**Status:** Superseded by Milestone 83's provider-neutral OpenRouter gateway correction. The details below record the original implementation and are not the current routing architecture.
 
 **Status:** Implemented on the unified integration branch. Exact-head CI, Android instrumentation, dependency review, and physical-device acceptance remain pending.
 
