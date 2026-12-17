@@ -536,20 +536,22 @@ def test_visual_analysis_rejects_model_outside_server_allowlist(client):
     assert response.status_code == 422
 
 
-def test_visual_analysis_dispatches_selected_openrouter_model_and_returns_provenance(client):
+@pytest.mark.parametrize("model_id", ["google/gemini-4-hydrogen", "anthropic/claude-opus-4.8"])
+def test_visual_analysis_dispatches_selected_openrouter_model_and_returns_provenance(client, model_id):
     import httpx
     seen = {}
     def provider(request):
         seen["url"] = str(request.url)
         seen["authorization"] = request.headers.get("authorization")
         seen["body"] = request.read().decode("utf-8")
+        requested_model = json.loads(seen["body"])["model"]
         return httpx.Response(200, json={
-            "model": "google/gemini-4-hydrogen",
+            "model": requested_model,
             "choices": [{"message": {"content": "A chart with two labeled axes."}}],
         })
     client.app.state.visual_provider_client = httpx.AsyncClient(transport=httpx.MockTransport(provider))
     try:
-        response = client.post("/v1/visual-analysis", json=visual_payload())
+        response = client.post("/v1/visual-analysis", json=visual_payload(model_id=model_id))
     finally:
         import asyncio
         asyncio.run(client.app.state.visual_provider_client.aclose())
@@ -559,9 +561,9 @@ def test_visual_analysis_dispatches_selected_openrouter_model_and_returns_proven
     assert result["page"] == 1
     assert result["source_revision"] == "revision-0123456789"
     assert result["provider_id"] == "openrouter"
-    assert result["model_id"] == "google/gemini-4-hydrogen"
+    assert result["model_id"] == model_id
     assert seen["url"] == "https://openrouter.ai/api/v1/chat/completions"
-    assert json.loads(seen["body"])["model"] == "google/gemini-4-hydrogen"
+    assert json.loads(seen["body"])["model"] == model_id
     assert seen["authorization"] == "Bearer test-provider-key-never-persist"
     assert "test-provider-key-never-persist" not in seen["body"]
 
