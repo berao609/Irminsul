@@ -1598,3 +1598,16 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Preserved the authenticated backend transport, one-shot consent, source revision/page/task/model binding, bounded request/response, cancellation, HTTPS enforcement, and response validation.
 - Updated Android and backend tests for OpenRouter model routing.
 - **Boundary:** This removes the Gemini-specific architecture lock-in but does not complete multi-model orchestration or Agent Library runtime. The selected OpenRouter key is still forwarded request-scoped from Android to the backend; backend-owned encrypted per-user credential delegation remains required before production acceptance. Exact-head CI, live provider round trip, model capability revalidation, visual quality evaluation, and physical-device acceptance remain pending. Visual context remains one page per request.
+
+
+## Milestone 84 — Encrypted device-scoped provider credential delegation
+
+**Status:** Initial implementation committed on the unified integration branch. Exact-head backend/Android CI, security review, live-provider verification, and physical-device acceptance remain pending.
+
+- Added authenticated OpenRouter credential provisioning, status, replacement, and revocation endpoints.
+- Stored credentials as AES-GCM ciphertext using the existing backend encryption key and device/provider-bound associated data. The database stores a SHA-256 fingerprint only for detecting local credential rotation; the fingerprint is never used as a credential.
+- Scoped every credential lookup to the authenticated device. Device revocation deletes that device's provider credentials.
+- Android checks the backend's non-secret fingerprint and provisions only when missing or changed. Visual-analysis payloads no longer contain provider credentials.
+- Added backend coverage for encryption-at-rest, device isolation, missing credentials, explicit revocation, device revocation, and provider dispatch using the stored credential. Updated Android transport tests for separate provisioning and visual requests.
+
+**Security boundary:** The credential is transmitted once during provisioning over the configured HTTPS backend connection and then encrypted at rest. The backend process must be protected, IRMINSUL_ENCRYPTION_KEY must be managed as a production secret, request bodies must not be logged by proxies/APM, and credential rotation/revocation must be available to the user. This is not hardware-backed KMS/HSM storage or end-to-end encryption; operators with access to the running service and encryption key can decrypt credentials.
