@@ -33,13 +33,12 @@ class VisualAnalysisInput(BaseModel):
     task: str = Field(min_length=1, max_length=MAX_TASK_CHARS)
     provider_id: Literal[OPENROUTER_PROVIDER_ID]
     model_id: str = Field(min_length=3, max_length=160, pattern=r"^[a-z0-9][a-z0-9._-]*/[a-zA-Z0-9][a-zA-Z0-9._:-]*$")
-    api_key: str = Field(min_length=1, max_length=MAX_CREDENTIAL_CHARS)
     mime_type: Literal["image/jpeg", "image/png", "image/webp"]
     width: int = Field(gt=0, le=12_000)
     height: int = Field(gt=0, le=12_000)
     image_base64: str = Field(min_length=1, max_length=5_600_000)
 
-    @field_validator("consent_id", "source_document_id", "source_revision", "task", "api_key")
+    @field_validator("consent_id", "source_document_id", "source_revision", "task")
     @classmethod
     def reject_blank_values(cls, value: str) -> str:
         if not value.strip():
@@ -76,6 +75,7 @@ async def dispatch_visual_analysis(
     payload: VisualAnalysisInput,
     client: httpx.AsyncClient | None = None,
     *,
+    api_key: str,
     now_epoch_seconds: int,
 ) -> dict:
     if now_epoch_seconds - payload.consent_confirmed_at < 0 or (
@@ -107,7 +107,7 @@ async def dispatch_visual_analysis(
         "stream": False,
     }
     headers = {
-        "Authorization": f"Bearer {payload.api_key}",
+        "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
         "Accept": "application/json",
     }
