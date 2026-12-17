@@ -105,28 +105,35 @@ async def dispatch_visual_analysis(
         "Accept": "application/json",
     }
 
-    async def send(active_client: httpx.AsyncClient) -> httpx.Response:
+    async def send(active_client: httpx.AsyncClient) -> tuple[int, bytes]:
         try:
-            response = await active_client.post(
-                GEMINI_ENDPOINT, headers=headers, json=body,
+            async with active_client.stream(
+                "POST", GEMINI_ENDPOINT, headers=headers, json=body,
                 timeout=httpx.Timeout(75.0, connect=15.0),
-            )
+            ) as response:
+                chunks: list[bytes] = []
+                total = 0
+                async for chunk in response.aiter_bytes():
+                    total += len(chunk)
+                    if total > MAX_RESPONSE_BYTES:
+                        raise HTTPException(502, "Visual-analysis provider response exceeded the size limit.")
+                    chunks.append(chunk)
+                return response.status_code, b"".join(chunks)
+        except HTTPException:
+            raise
         except httpx.TimeoutException as error:
             raise HTTPException(504, "Visual-analysis provider request timed out.") from error
         except httpx.HTTPError as error:
             raise HTTPException(502, "Visual-analysis provider could not be reached.") from error
-        return response
 
     if client is None:
         async with httpx.AsyncClient(follow_redirects=False) as owned:
-            response = await send(owned)
+            status_code, response_body = await send(owned)
     else:
-        response = await send(client)
+        status_code, response_body = await send(client)
 
-    if len(response.content) > MAX_RESPONSE_BYTES:
-        raise HTTPException(502, "Visual-analysis provider response exceeded the size limit.")
-    if response.status_code < 200 or response.status_code >= 300:
-        status = response.status_code
+    if status_code < 200 or status_code >= 300:
+        status = status_code
         if status in (401, 403):
             raise HTTPException(502, "Visual-analysis provider rejected the supplied credential.")
         if status == 429:
@@ -138,7 +145,7 @@ async def dispatch_visual_analysis(
         raise HTTPException(502, f"Visual-analysis provider returned HTTP {status}.")
 
     try:
-        data = response.json()
+        data = json.loads(response_body)
         choices = data["choices"]
         message = choices[0]["message"]
         content_value = message["content"]
