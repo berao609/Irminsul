@@ -211,13 +211,13 @@ class VaultVisualAnalysisCoordinator(
         require(configuration.validationError() == null) {
             "The configured AI provider settings are invalid."
         }
-        val geminiProvider = AssistantProviderRegistry.get(BuiltinVaultVisualAnalysisCapabilityResolver.GEMINI_PROVIDER_ID)
-        require(configuration.providerId == BuiltinVaultVisualAnalysisCapabilityResolver.GEMINI_PROVIDER_ID &&
-            configuration.model == BuiltinVaultVisualAnalysisCapabilityResolver.GEMINI_VISION_MODEL_ID &&
-            geminiProvider != null &&
-            configuration.endpoint.trimEnd('/') == geminiProvider.defaultEndpoint.trimEnd('/')
+        val gateway = AssistantProviderRegistry.get(BuiltinVaultVisualAnalysisCapabilityResolver.OPENROUTER_PROVIDER_ID)
+        require(configuration.providerId == BuiltinVaultVisualAnalysisCapabilityResolver.OPENROUTER_PROVIDER_ID &&
+            configuration.model in BuiltinVaultVisualAnalysisCapabilityResolver.VERIFIED_OPENROUTER_VISION_MODELS &&
+            gateway != null &&
+            configuration.endpoint.trimEnd('/') == gateway.defaultEndpoint.trimEnd('/')
         ) {
-            "Visual analysis currently requires the official Gemini endpoint and verified Gemini 4 Hydrogen model. Custom endpoints and other models remain unavailable until separately verified."
+            "Visual analysis requires the OpenRouter gateway and an exact model in the verified visual capability allowlist."
         }
         return configuration
     }
