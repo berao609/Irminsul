@@ -20,7 +20,6 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.TimeUnit
-import java.security.MessageDigest
 
 class BackendVaultVisualAnalysisTransportTest {
     private val server = MockWebServer()
