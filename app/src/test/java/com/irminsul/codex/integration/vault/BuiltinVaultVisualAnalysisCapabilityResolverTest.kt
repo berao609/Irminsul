@@ -10,7 +10,7 @@ class BuiltinVaultVisualAnalysisCapabilityResolverTest {
         val now = BuiltinVaultVisualAnalysisCapabilityResolver.VERIFIED_AT_EPOCH_MILLIS + 1
         val resolver = BuiltinVaultVisualAnalysisCapabilityResolver { now }
 
-        val declaration = resolver.resolve("gemini", "gemini-4-hydrogen")
+        val declaration = resolver.resolve("openrouter", "google/gemini-4-hydrogen")
 
         assertNotNull(declaration)
         assertTrue(declaration!!.capabilities.supportsImages)
@@ -19,9 +19,9 @@ class BuiltinVaultVisualAnalysisCapabilityResolverTest {
         assertFalse(declaration.capabilities.supports(VaultVisualAnalysisProfile.ENGINEERING_DRAWING))
         assertFalse(declaration.capabilities.supportsMultiPageContext)
         assertEquals(1, declaration.capabilities.maxPagesPerRequest)
-        assertNull(resolver.resolve("openai", "gemini-4-hydrogen"))
-        assertNull(resolver.resolve("gemini", "gemini-4-hydrogen-preview"))
-        assertNull(resolver.resolve("gemini", "gemini-4-neon"))
+        assertNull(resolver.resolve("openai", "google/gemini-4-hydrogen"))
+        assertNull(resolver.resolve("openrouter", "google/gemini-4-hydrogen-preview"))
+        assertNull(resolver.resolve("openrouter", "google/gemini-4-neon"))
     }
 
     @Test fun expiredCapabilityEvidenceFailsClosed() = runBlocking {
@@ -30,6 +30,6 @@ class BuiltinVaultVisualAnalysisCapabilityResolverTest {
                 BuiltinVaultVisualAnalysisCapabilityResolver.EVIDENCE_TTL_MILLIS
         }
 
-        assertNull(resolver.resolve("gemini", "gemini-4-hydrogen"))
+        assertNull(resolver.resolve("openrouter", "google/gemini-4-hydrogen"))
     }
 }
