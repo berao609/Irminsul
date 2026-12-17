@@ -66,6 +66,19 @@ class PayloadCipher:
         except Exception as error:
             raise ValueError("Encrypted automation data failed authentication.") from error
 
+class ProviderCredentialInput(BaseModel):
+    provider_id: str = Field(pattern=r"^openrouter$")
+    api_key: str = Field(min_length=16, max_length=8192)
+
+    @field_validator("api_key")
+    @classmethod
+    def valid_api_key(cls, value: str) -> str:
+        value = value.strip()
+        if not value or any(ch.isspace() for ch in value):
+            raise ValueError("Provider credential must be a non-empty token without whitespace.")
+        return value
+
+
 class AutomationInput(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     agent_id: str = Field(min_length=1, max_length=128)
@@ -225,6 +238,13 @@ def initialize(path: str) -> None:
             CREATE TABLE IF NOT EXISTS devices (
                 id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE,
                 created_at INTEGER NOT NULL, revoked_at INTEGER
+            );
+            CREATE TABLE IF NOT EXISTS provider_credentials (
+                device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+                provider_id TEXT NOT NULL,
+                credential_ciphertext TEXT NOT NULL,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY(device_id, provider_id)
             );
             CREATE TABLE IF NOT EXISTS event_sources (
                 id TEXT PRIMARY KEY, device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
@@ -417,12 +437,62 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health():
         return {"status": "ok", "service": "irminsul-automation"}
 
+    @app.put("/v1/provider-credentials/{provider_id}", status_code=204)
+    def store_provider_credential(provider_id: str, payload: ProviderCredentialInput, device_id: Device):
+        if provider_id != "openrouter" or payload.provider_id != provider_id:
+            raise HTTPException(404, "Provider credential type is not supported.")
+        ciphertext = cipher.encrypt(payload.api_key, f"provider-credential/{device_id}/{provider_id}")
+        with database(config.database_path) as db:
+            db.execute(
+                """INSERT INTO provider_credentials(device_id,provider_id,credential_ciphertext,updated_at)
+                   VALUES(?,?,?,?) ON CONFLICT(device_id,provider_id) DO UPDATE SET
+                   credential_ciphertext=excluded.credential_ciphertext,updated_at=excluded.updated_at""",
+                (device_id, provider_id, ciphertext, now_epoch()),
+            )
+        return Response(status_code=204)
+
+    @app.get("/v1/provider-credentials/{provider_id}")
+    def provider_credential_status(provider_id: str, device_id: Device):
+        if provider_id != "openrouter":
+            raise HTTPException(404, "Provider credential type is not supported.")
+        with database(config.database_path) as db:
+            row = db.execute(
+                "SELECT updated_at FROM provider_credentials WHERE device_id=? AND provider_id=?",
+                (device_id, provider_id),
+            ).fetchone()
+        return {"provider_id": provider_id, "configured": row is not None,
+                "updated_at": row["updated_at"] if row else None}
+
+    @app.delete("/v1/provider-credentials/{provider_id}", status_code=204)
+    def revoke_provider_credential(provider_id: str, device_id: Device):
+        if provider_id != "openrouter":
+            raise HTTPException(404, "Provider credential type is not supported.")
+        with database(config.database_path) as db:
+            db.execute(
+                "DELETE FROM provider_credentials WHERE device_id=? AND provider_id=?",
+                (device_id, provider_id),
+            )
+        return Response(status_code=204)
+
     @app.post("/v1/visual-analysis", status_code=200)
-    async def analyze_visual(payload: VisualAnalysisInput, _: Device):
-        # Provider key and rendered image exist only for this authenticated request.
-        # Neither is written to SQLite, queue records, or application logs.
+    async def analyze_visual(payload: VisualAnalysisInput, device_id: Device):
+        with database(config.database_path) as db:
+            row = db.execute(
+                "SELECT credential_ciphertext FROM provider_credentials WHERE device_id=? AND provider_id=?",
+                (device_id, payload.provider_id),
+            ).fetchone()
+        if row is None:
+            raise HTTPException(409, "The selected provider credential is not configured for this device.")
+        try:
+            provider_key = cipher.decrypt(
+                row["credential_ciphertext"], f"provider-credential/{device_id}/{payload.provider_id}"
+            )
+        except ValueError as error:
+            logger.error("Provider credential decryption failed for device %s.", device_id)
+            raise HTTPException(503, "The stored provider credential is unavailable.") from error
         return await dispatch_visual_analysis(
-            payload, getattr(app.state, "visual_provider_client", None), now_epoch_seconds=now_epoch()
+            payload, getattr(app.state, "visual_provider_client", None),
+            api_key=provider_key, now_epoch_seconds=now_epoch()
         )
 
     @app.post("/v1/devices/enroll", status_code=201)
@@ -447,6 +517,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with database(config.database_path) as db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("UPDATE devices SET revoked_at=? WHERE id=?", (now, device_id))
+            db.execute("DELETE FROM provider_credentials WHERE device_id=?", (device_id,))
             db.execute(
                 "UPDATE event_sources SET revoked_at=? WHERE device_id=? AND revoked_at IS NULL",
                 (now, device_id),
