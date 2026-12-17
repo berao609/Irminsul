@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 
 OPENROUTER_PROVIDER_ID = "openrouter"
 OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
+SUPPORTED_VISUAL_MODELS = {"google/gemini-4-hydrogen", "anthropic/claude-opus-4.8"}
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 MAX_IMAGE_PIXELS = 12_000_000
 MAX_OUTPUT_CHARS = 4_000
@@ -43,6 +44,13 @@ class VisualAnalysisInput(BaseModel):
     def reject_blank_values(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("Value must not be blank.")
+        return value
+
+    @field_validator("model_id")
+    @classmethod
+    def supported_model(cls, value: str) -> str:
+        if value not in SUPPORTED_VISUAL_MODELS:
+            raise ValueError("Visual model is not in the server-approved capability allowlist.")
         return value
 
     @field_validator("source_revision")
