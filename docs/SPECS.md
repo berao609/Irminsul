@@ -708,7 +708,7 @@ The local attachment extractor now also accepts XML, YAML/YML, TOML, SQL, INI/CF
 
 ### Office-document attachment extraction
 
-The built-in local registry now extracts text paragraphs from DOCX and PPTX packages without extracting files to disk. DOCX paragraph and table-cell text retain part/paragraph selectors; PPTX slide paragraphs retain slide-file/paragraph selectors and are emitted in numeric slide-file order. This is text-only extraction: embedded images, charts, notes, layout, and exact page/slide geometry are not reconstructed.
+The local registry extracts text paragraphs from DOCX and PPTX packages. On Android, a bounded adapter also inspects image parts under the expected `word/media/` and `ppt/media/` paths and runs local ML Kit OCR. OCR blocks retain the embedded package-part path as a provenance selector. The adapter caps processing at 12 images and 4 MiB per image, in addition to archive, aggregate media, output, record, and time budgets. It does not follow relationships or map images to exact slide/paragraph positions. DOCX paragraph and table-cell text retain part/paragraph selectors; PPTX slide paragraphs retain slide-file/paragraph selectors and are emitted in numeric slide-file order. Charts, vector drawings, notes, layout, and exact page/slide geometry are not reconstructed.
 
 Legacy binary DOC/PPT/XLS, macro-enabled DOCM/PPTM, encrypted Office packages, and full Office formula/layout semantics are not included in this initial scope.
 
