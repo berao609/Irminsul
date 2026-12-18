@@ -281,7 +281,7 @@ internal class CssVaultFormatHandler : VaultFormatHandler {
 }
 
 
-private class MarkupLineLimitException : IllegalStateException()
+private class MarkupLineLimitException(message: String) : IllegalStateException(message)
 
 private class BudgetedMarkupLineReader(
     private val reader: BufferedReader,
@@ -296,7 +296,7 @@ private class BudgetedMarkupLineReader(
             if (value.length > 0 && value.length % 4096 == 0) {
                 currentCoroutineContext().ensureActive()
                 if ((System.nanoTime() - startedNanos) / 1_000_000L > maxElapsedMillis) {
-                    throw MarkupLineLimitException()
+                    throw MarkupLineLimitException("CSS line scanning exceeded the elapsed-time budget.")
                 }
             }
             val next = reader.read()
@@ -311,7 +311,7 @@ private class BudgetedMarkupLineReader(
                     return value.toString()
                 }
                 else -> {
-                    if (value.length.toLong() >= maxCharacters) throw MarkupLineLimitException()
+                    if (value.length.toLong() >= maxCharacters) throw MarkupLineLimitException("A CSS line exceeded the configured line-character budget.")
                     value.append(next.toChar())
                 }
             }
