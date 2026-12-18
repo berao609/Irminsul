@@ -112,6 +112,21 @@ class BuiltinVaultFormatHandlersTest {
         assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
     }
 
+    @Test fun markdownStopsBeforeAllocatingAnOversizedLine() = runBlocking {
+        val result = BuiltinVaultFormatHandlers.registry().resolve("notes.md", null)!!
+            .extract(source, ByteArrayInputStream("x".repeat(128).toByteArray()), budget.copy(maxLineCharacters = 16))
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertTrue(result.blocks.isEmpty())
+    }
+
+    @Test fun csvHonorsConfiguredRecordCharacterBudget() = runBlocking {
+        val csv = "a,b\\n" + "x".repeat(40) + ",y"
+        val result = BuiltinVaultFormatHandlers.registry().resolve("data.csv", "text/csv")!!
+            .extract(source.copy(displayName = "data.csv"), ByteArrayInputStream(csv.toByteArray()), budget.copy(maxLineCharacters = 16))
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertEquals(1, result.blocks.size)
+    }
+
     @Test fun extractionStopsAtInputBudget() = runBlocking {
         val small = budget.copy(maxInputBytes = 8)
         val result = BuiltinVaultFormatHandlers.registry().resolve("notes.md", null)!!
