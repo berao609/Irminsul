@@ -169,6 +169,52 @@ class AndroidOcrExtractionAdapterTest {
         assertEquals(VaultExtractionState.PARTIAL, result.state)
     }
 
+    @Test fun pptxEmbeddedImagesUseTheSameBoundedOcrPath() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val registry = AndroidVaultFormatHandlers.registry(context)
+        val handler = registry.resolve(
+            "deck.pptx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        ) ?: error("PPTX handler was not registered")
+        val result = handler.extract(
+            source.copy(
+                documentId = "pptx-1",
+                displayName = "deck.pptx",
+                mimeType = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            ),
+            ByteArrayInputStream(createPptxWithEmbeddedImage()),
+            VaultExtractionBudget(
+                maxInputBytes = 1024 * 1024,
+                maxOutputCharacters = 4096,
+                maxElapsedMillis = 30_000
+            )
+        )
+
+        assertEquals("android.pptx.embedded-image-ocr", result.handlerId)
+        assertTrue(result.blocks.any { it.type == "pptx-paragraph" && it.text == "Slide text" })
+        assertTrue(result.warnings.any { it.contains("ppt/media/image1.png") })
+        assertEquals(VaultExtractionState.PARTIAL, result.state)
+    }
+
+    private fun createPptxWithEmbeddedImage(): ByteArray = ByteArrayOutputStream().use { output ->
+        ZipOutputStream(output).use { zip ->
+            zip.putNextEntry(ZipEntry("ppt/slides/slide1.xml"))
+            zip.write(
+                """<?xml version="1.0" encoding="UTF-8"?>
+                    <p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
+                           xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+                      <p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Slide text</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld>
+                    </p:sld>
+                """.trimIndent().toByteArray()
+            )
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("ppt/media/image1.png"))
+            zip.write("not-a-real-image".toByteArray())
+            zip.closeEntry()
+        }
+        output.toByteArray()
+    }
+
     private fun createDocxWithEmbeddedImage(): ByteArray = ByteArrayOutputStream().use { output ->
         ZipOutputStream(output).use { zip ->
             zip.putNextEntry(ZipEntry("word/document.xml"))
