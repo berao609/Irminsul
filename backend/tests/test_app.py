@@ -806,7 +806,6 @@ def test_visual_analysis_job_is_scoped_to_owning_device(client):
 def test_visual_analysis_job_cancellation_and_restart_recovery_are_conservative(client):
     import uuid
     job_id = str(uuid.uuid4())
-    device_id = client.app.state.database_device_id if hasattr(client.app.state, "database_device_id") else None
     with sqlite3.connect(client.app.state.settings.database_path) as db:
         device_id = db.execute("SELECT id FROM devices LIMIT 1").fetchone()[0]
         db.execute(
