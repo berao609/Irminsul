@@ -781,9 +781,15 @@ private class JsonStreamParser(
         )
     }
 
-    private fun readString(): String {
+    private suspend fun readString(): String {
         val out = StringBuilder()
         while (true) {
+            if (out.length > 0 && out.length % 4096 == 0) {
+                currentCoroutineContext().ensureActive()
+                if (elapsedMillis(started) > budget.maxElapsedMillis) {
+                    throw JsonExtractionLimitException("JSON string scanning reached the time budget.")
+                }
+            }
             val value = readChar()
             require(value >= 0) { "Unterminated JSON string." }
             when (value.toChar()) {
@@ -848,14 +854,22 @@ private class JsonStreamParser(
         }
     }
 
-    private fun skipWhitespace() {
+    private suspend fun skipWhitespace() {
+        var scanned = 0L
         while (true) {
+            if (scanned > 0 && scanned % 4096L == 0L) {
+                currentCoroutineContext().ensureActive()
+                if (elapsedMillis(started) > budget.maxElapsedMillis) {
+                    throw JsonExtractionLimitException("JSON whitespace scanning reached the time budget.")
+                }
+            }
             val value = readChar()
             if (value < 0) return
             if (value.toChar() !in charArrayOf(' ', '\n', '\r', '\t')) {
                 reader.unread(value)
                 return
             }
+            scanned++
         }
     }
 
