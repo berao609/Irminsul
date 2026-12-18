@@ -129,9 +129,29 @@ class BackendVaultVisualAnalysisTransport(
         val jobId = JSONObject(submitted.body).optString("job_id")
             .takeIf { it.matches(Regex("[0-9a-fA-F-]{36}")) }
             ?: throw IOException("The backend returned an invalid visual-analysis job identifier.")
-        onJobProgress(VaultVisualAnalysisJobProgress(jobId, VaultVisualAnalysisJobStatus.PENDING, System.currentTimeMillis()))
+        val reportProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit = { progress ->
+            try {
+                onJobProgress(progress)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                withContext(NonCancellable) {
+                    runCatching {
+                        val cancel = Request.Builder()
+                            .url(validatedEndpoint(base, "v1/visual-analysis/jobs/$jobId"))
+                            .header("Authorization", "Bearer $token")
+                            .header("Accept", "application/json")
+                            .delete()
+                            .build()
+                        execute(cancel)
+                    }
+                }
+                throw IOException("The accepted job could not be saved locally. Irminsul requested backend cancellation; check job history before submitting again.", error)
+            }
+        }
         val json = try {
-            awaitJobResult(base, token, jobId, onJobProgress)
+            reportProgress(VaultVisualAnalysisJobProgress(jobId, VaultVisualAnalysisJobStatus.PENDING, System.currentTimeMillis()))
+            awaitJobResult(base, token, jobId, reportProgress)
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) {
                 runCatching {
@@ -148,7 +168,7 @@ class BackendVaultVisualAnalysisTransport(
                         "CANCEL_REQUESTED" -> VaultVisualAnalysisJobStatus.CANCEL_REQUESTED
                         else -> VaultVisualAnalysisJobStatus.CANCEL_REQUESTED
                     }
-                    onJobProgress(VaultVisualAnalysisJobProgress(jobId, status, System.currentTimeMillis()))
+                    runCatching { reportProgress(VaultVisualAnalysisJobProgress(jobId, status, System.currentTimeMillis())) }
                 }
             }
             throw cancelled
