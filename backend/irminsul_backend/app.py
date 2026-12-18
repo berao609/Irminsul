@@ -52,6 +52,7 @@ class PayloadCipher:
         if len(key) != 32:
             raise ValueError("IRMINSUL_ENCRYPTION_KEY must decode to exactly 32 bytes.")
         self._cipher = AESGCM(key)
+
     def fingerprint(self, value: str) -> str:
         # High-entropy provider keys are used as HMAC keys so Android can compute
         # the same opaque rotation fingerprint without sharing the backend key.
