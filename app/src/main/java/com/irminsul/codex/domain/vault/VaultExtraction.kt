@@ -44,7 +44,7 @@ data class VaultExtractionBudget(
     val maxPages: Int = 500,
     val maxImagePixels: Long = 40_000_000,
     val visualProfile: VaultVisualAnalysisProfile = VaultVisualAnalysisProfile.GENERAL_DOCUMENT,
-    /** Maximum decoded characters retained for one line or delimited record fragment. */
+    /** Maximum decoded characters retained for one line. */
     val maxLineCharacters: Long = 1_000_000
 ) {
     init {
