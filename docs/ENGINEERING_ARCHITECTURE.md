@@ -1840,3 +1840,14 @@ The OpenRouter adapter sends up to three locally rendered page images as separat
 The JVM evaluation corpus exercises representative Markdown, CSV, JSONL, YAML, SQL, HTML, XLSX, DOCX, and PPTX fixtures. Assertions cover canonical source identity and revision, handler identity/version, explicit extraction state, bounded input accounting, and source provenance (line, DOM selector, sheet/cell, Office package part, and slide order). Adversarial fixtures include malformed and unsafe Office ZIP packages. Resource-limit fixtures must return an explicit limited state; partial or rejected extraction must not be reported as complete.
 
 These deterministic tests validate parser contracts and provenance, not OCR or model quality. Android ML Kit dispatch/failure tests, real-device OCR quality, and live remote visual-provider evaluation remain separate acceptance gates. No deterministic fixture result should be presented as handwriting, mathematical notation, chart, or engineering-drawing recognition evidence.
+
+## Durable multimodal job execution
+
+Visual-analysis jobs are accepted only after device authentication, current provider-credential presence, bounded payload validation, and one-shot consent-age validation. The backend stores the serialized request using AES-GCM with job-specific associated data; result payloads use a separate job/result context. Plaintext images, tasks, and model output must not be written to logs or SQLite.
+
+The backend queue is device-scoped and currently admits at most three active jobs per device. A backend scheduler claims PENDING jobs and dispatches them using the provider credential fetched at execution time. The existing synchronous endpoint remains as a compatibility path while Android adopts submission and polling.
+
+Job states are PENDING, RUNNING, CANCEL_REQUESTED, SUCCEEDED, FAILED, CANCELLED, and OUTCOME_UNKNOWN. Queued cancellation is immediate. A running cancellation is cooperative: the provider request may already be in flight, and the worker discards any eventual result. It does not claim that the remote provider request was undone.
+
+After process restart, RUNNING and CANCEL_REQUESTED jobs become OUTCOME_UNKNOWN. They must not be blindly retried because the remote provider may have accepted the request before the interruption. A future explicit retry must require a new user action and fresh consent. Production deployment still needs a retention/cleanup policy, bounded worker concurrency, and lease/ownership semantics before horizontal scaling.
+
