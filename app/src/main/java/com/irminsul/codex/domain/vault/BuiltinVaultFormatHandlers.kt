@@ -278,9 +278,9 @@ private class JsonLinesHandler : VaultFormatHandler {
             }
         } catch (_: InputBudgetExceededException) {
             state = VaultExtractionState.RESOURCE_LIMITED
-        } catch (_: ExtractionLineLimitException) {
+        } catch (error: ExtractionLineLimitException) {
             state = VaultExtractionState.RESOURCE_LIMITED
-            warnings += "JSONL record exceeded the configured line-character budget."
+            warnings += error.message ?: "JSONL line scanning reached a resource budget."
         }
         return VaultExtractionResult(
             source, format, id, version, state, blocks, bounded.bytesRead,
@@ -616,7 +616,7 @@ private class DelimitedTextHandler(
 }
 
 
-private class ExtractionLineLimitException : IllegalStateException()
+private class ExtractionLineLimitException(message: String) : IllegalStateException(message)
 
 /** Reads one line without allowing readLine() to allocate an unbounded intermediate string. */
 private class BudgetedLineReader(
@@ -632,7 +632,7 @@ private class BudgetedLineReader(
             if (value.length > 0 && value.length % 4096 == 0) {
                 currentCoroutineContext().ensureActive()
                 if (elapsedMillis(startedNanos) > maxElapsedMillis) {
-                    throw ExtractionLineLimitException()
+                    throw ExtractionLineLimitException("Line scanning exceeded the elapsed-time budget.")
                 }
             }
             val next = reader.read()
@@ -647,7 +647,7 @@ private class BudgetedLineReader(
                     return value.toString()
                 }
                 else -> {
-                    if (value.length.toLong() >= maxCharacters) throw ExtractionLineLimitException()
+                    if (value.length.toLong() >= maxCharacters) throw ExtractionLineLimitException("A line exceeded the configured line-character budget.")
                     value.append(next.toChar())
                 }
             }
