@@ -15,6 +15,7 @@ junit = "4.13.2"
 json = "20240303"
 mlkitTextRecognition = "19.0.2"
 jsoup = "1.24.1"
+kxml2 = "2.3.0"
 pdfboxAndroid = "2.0.27.1"
 androidxTestCore = "1.7.0"
 androidxTestRunner = "1.7.0"
@@ -48,6 +49,7 @@ junit = { group = "junit", name = "junit", version.ref = "junit" }
 json = { group = "org.json", name = "json", version.ref = "json" }
 mlkit-text-recognition = { group = "com.google.android.gms", name = "play-services-mlkit-text-recognition", version.ref = "mlkitTextRecognition" }
 jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
+kxml2 = { group = "net.sf.kxml", name = "kxml2", version.ref = "kxml2" }
 pdfbox-android = { group = "com.dineshdev", name = "pdfbox-android", version.ref = "pdfboxAndroid" }
 androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
