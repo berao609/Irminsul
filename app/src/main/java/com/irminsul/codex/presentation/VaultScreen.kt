@@ -654,11 +654,18 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                             )
                             com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.PENDING,
                             com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.RUNNING,
-                            com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.CANCEL_REQUESTED -> Text(
-                                "Last known server status. The job record is saved on this device. Reopening the app does not submit a duplicate request.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.CANCEL_REQUESTED -> Column(
+                                verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
+                            ) {
+                                Text(
+                                    "Last known server status. Irminsul checks this saved job after app restart. It does not submit a duplicate request.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                TextButton(onClick = { viewModel.checkVisualAnalysisJob(job) }) {
+                                    Text("Check server status")
+                                }
+                            }
                             com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.FAILED -> Text(
                                 "The backend reported a failure" + (job.errorCode?.let { " (" + it + ")." } ?: "."),
                                 style = MaterialTheme.typography.bodySmall,
