@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.irminsul.codex.data.memory.IrminsulDatabase
+import com.irminsul.codex.integration.security.AgentCipher
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobRecord
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus
 import kotlinx.coroutines.flow.first
@@ -23,7 +24,7 @@ class RoomVaultVisualAnalysisJobRepositoryTest {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         database = Room.inMemoryDatabaseBuilder(context, IrminsulDatabase::class.java).build()
-        repository = RoomVaultVisualAnalysisJobRepository(database.vaultVisualAnalysisJobDao())
+        repository = RoomVaultVisualAnalysisJobRepository(database.vaultVisualAnalysisJobDao(), AgentCipher(context))
     }
 
     @After
@@ -48,9 +49,12 @@ class RoomVaultVisualAnalysisJobRepositoryTest {
         assertEquals(listOf(2, 4), restored.selectedPages)
 
         val raw = database.vaultVisualAnalysisJobDao().get(pending.jobId)!!
-        assertFalse(raw.toString().contains("device-token"))
-        assertFalse(raw.toString().contains("openrouter-secret"))
-        assertFalse(raw.toString().contains("base64-image-data"))
+        assertFalse(raw.encryptedPayload.contains("engineering-scan.pdf"))
+        assertFalse(raw.encryptedPayload.contains("projects/engineering-scan.pdf"))
+        assertFalse(raw.encryptedPayload.contains("Describe visible content"))
+        assertFalse(raw.encryptedPayload.contains("device-token"))
+        assertFalse(raw.encryptedPayload.contains("openrouter-secret"))
+        assertFalse(raw.encryptedPayload.contains("base64-image-data"))
         assertEquals(pending.jobId, repository.observeJobs().first().single().jobId)
     }
 
