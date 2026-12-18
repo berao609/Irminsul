@@ -6,23 +6,19 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import org.xml.sax.Attributes
-import org.xml.sax.EntityResolver
-import org.xml.sax.InputSource
+import android.util.Xml
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserException
 import org.xml.sax.SAXException
-import org.xml.sax.helpers.DefaultHandler
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
-import java.io.StringReader
 import java.nio.charset.StandardCharsets
 import java.util.zip.ZipEntry
 import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
-import javax.xml.XMLConstants
-import javax.xml.parsers.SAXParserFactory
 
 /**
  * Text-only extraction for OOXML Word and PowerPoint packages. It never extracts files to disk,
@@ -227,82 +223,70 @@ class OpenXmlOfficeFormatHandler(
         initialCharacters: Long
     ): List<VaultExtractedBlock> {
         val output = mutableListOf<VaultExtractedBlock>()
-        val paragraphTag = if (format == VaultExtractionFormat.DOCX) "p" else "p"
-        val textTag = "t"
+        val outputTag = "p"
         var paragraphIndex = 0
         var depth = 0
         var paragraph: StringBuilder? = null
         var collectingText = false
         var outputCharacters = initialCharacters
 
-        val handler = object : DefaultHandler() {
-            override fun startElement(uri: String?, localName: String?, qName: String, attributes: Attributes) {
-                job?.ensureActive()
-                checkElapsed(startedAtNanos, budget)
-                depth++
-                if (depth > budget.maxNestingDepth) throw OfficeOutputBudgetException()
-                val tag = localName?.takeIf { it.isNotBlank() } ?: qName.orEmpty().substringAfter(':')
-                when (tag) {
-                    paragraphTag -> {
-                        paragraphIndex++
-                        paragraph = StringBuilder()
-                    }
-                    textTag -> if (paragraph != null) collectingText = true
-                    "tab" -> if (paragraph != null) paragraph?.append('\t')
-                    "br" -> if (paragraph != null) paragraph?.append('\n')
-                }
-            }
+        // Android's platform SAX implementation does not support several JAXP
+        // security feature URIs. Use the platform pull parser and disable DTD
+        // processing explicitly; reject any DOCTYPE event as an additional guard.
+        val parser = Xml.newPullParser().apply {
+            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+            setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+            setInput(ByteArrayInputStream(bytes), null)
+        }
 
-            override fun characters(ch: CharArray, start: Int, length: Int) {
-                job?.ensureActive()
-                checkElapsed(startedAtNanos, budget)
-                if (collectingText && paragraph != null) paragraph?.append(ch, start, length)
-            }
-
-            override fun endElement(uri: String?, localName: String?, qName: String) {
-                job?.ensureActive()
-                checkElapsed(startedAtNanos, budget)
-                val tag = localName?.takeIf { it.isNotBlank() } ?: qName.orEmpty().substringAfter(':')
-                when (tag) {
-                    textTag -> collectingText = false
-                    paragraphTag -> {
-                        val text = paragraph?.toString()?.trim().orEmpty()
-                        if (text.isNotEmpty()) {
-                            if (initialBlockCount + output.size >= budget.maxRecords ||
-                                text.length.toLong() > budget.maxOutputCharacters - outputCharacters
-                            ) throw OfficeOutputBudgetException()
-                            outputCharacters += text.length
-                            output += VaultExtractedBlock(
-                                type = if (format == VaultExtractionFormat.DOCX) "docx-paragraph" else "pptx-paragraph",
-                                text = text,
-                                location = VaultSourceLocation(selector = "$part:p[$paragraphIndex]"),
-                                readingOrder = initialBlockCount + output.size,
-                                semanticRole = if (format == VaultExtractionFormat.DOCX) "document-paragraph" else "slide-text",
-                                recognitionMethod = "openxml-sax"
-                            )
+        while (true) {
+            job?.ensureActive()
+            checkElapsed(startedAtNanos, budget)
+            when (parser.next()) {
+                XmlPullParser.START_TAG -> {
+                    depth++
+                    if (depth > budget.maxNestingDepth) throw OfficeOutputBudgetException()
+                    when (parser.name) {
+                        outputTag -> {
+                            paragraphIndex++
+                            paragraph = StringBuilder()
                         }
-                        paragraph = null
+                        "t" -> if (paragraph != null) collectingText = true
+                        "tab" -> if (paragraph != null) paragraph?.append('\\t')
+                        "br" -> if (paragraph != null) paragraph?.append('\\n')
                     }
                 }
-                depth--
+                XmlPullParser.TEXT, XmlPullParser.CDSECT -> {
+                    if (collectingText && paragraph != null) paragraph?.append(parser.text)
+                }
+                XmlPullParser.END_TAG -> {
+                    when (parser.name) {
+                        "t" -> collectingText = false
+                        outputTag -> {
+                            val text = paragraph?.toString()?.trim().orEmpty()
+                            if (text.isNotEmpty()) {
+                                if (initialBlockCount + output.size >= budget.maxRecords ||
+                                    text.length.toLong() > budget.maxOutputCharacters - outputCharacters
+                                ) throw OfficeOutputBudgetException()
+                                outputCharacters += text.length
+                                output += VaultExtractedBlock(
+                                    type = if (format == VaultExtractionFormat.DOCX) "docx-paragraph" else "pptx-paragraph",
+                                    text = text,
+                                    location = VaultSourceLocation(selector = "$part:p[$paragraphIndex]"),
+                                    readingOrder = initialBlockCount + output.size,
+                                    semanticRole = if (format == VaultExtractionFormat.DOCX) "document-paragraph" else "slide-text",
+                                    recognitionMethod = "openxml-pull"
+                                )
+                            }
+                            paragraph = null
+                        }
+                    }
+                    depth--
+                }
+                XmlPullParser.DOCDECL -> throw SAXException("DOCTYPE declarations are not permitted.")
+                XmlPullParser.END_DOCUMENT -> return output
             }
         }
-
-        val factory = SAXParserFactory.newInstance().apply {
-            isNamespaceAware = true
-            // Android SAX implementations may not expose JAXP secure-processing.
-            // Keep the explicit DOCTYPE/entity protections below; extraction is also
-            // bounded by input, expanded-byte, depth, output, and elapsed-time budgets.
-            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-            setFeature("http://xml.org/sax/features/external-general-entities", false)
-            setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-            setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
-        }
-        val reader = factory.newSAXParser().xmlReader
-        reader.entityResolver = EntityResolver { _, _ -> InputSource(StringReader("")) }
-        reader.contentHandler = handler
-        reader.parse(InputSource(ByteArrayInputStream(bytes)))
-        return output
     }
 
     private fun isSafeEntryName(name: String): Boolean {
