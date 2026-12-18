@@ -234,6 +234,7 @@ class BackendVaultVisualAnalysisTransport(
     ): JSONObject {
         val url = validatedEndpoint(base, "v1/visual-analysis/jobs/$jobId")
         val deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(5)
+        var lastReportedStatus: VaultVisualAnalysisJobStatus? = null
         while (System.nanoTime() < deadline) {
             val poll = Request.Builder()
                 .url(url)
@@ -257,12 +258,15 @@ class BackendVaultVisualAnalysisTransport(
                 "OUTCOME_UNKNOWN" -> VaultVisualAnalysisJobStatus.OUTCOME_UNKNOWN
                 else -> throw IOException("The backend returned an unknown visual-analysis job state.")
             }
-            onJobProgress(VaultVisualAnalysisJobProgress(
-                jobId = jobId,
-                status = lifecycle,
-                updatedAtEpochMillis = System.currentTimeMillis(),
-                errorCode = status.optString("error_code").takeIf { it.isNotBlank() && it != "null" }
-            ))
+            if (lifecycle != lastReportedStatus) {
+                onJobProgress(VaultVisualAnalysisJobProgress(
+                    jobId = jobId,
+                    status = lifecycle,
+                    updatedAtEpochMillis = System.currentTimeMillis(),
+                    errorCode = status.optString("error_code").takeIf { it.isNotBlank() && it != "null" }
+                ))
+                lastReportedStatus = lifecycle
+            }
             when (statusName) {
                 "SUCCEEDED" -> return status.optJSONObject("result")
                     ?: throw IOException("The completed visual-analysis job has no result.")
