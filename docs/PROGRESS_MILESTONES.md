@@ -1639,4 +1639,18 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Integrated local PDF text-layer extraction with PDFBox before raster OCR. Selectable text is emitted with page provenance; pages without selectable text fall back to the existing on-device ML Kit OCR path. PDFBox scratch storage, page count, output characters, elapsed time, and cancellation are bounded. Instrumentation tests cover selectable-text extraction, page provenance, OCR avoidance for text pages, page limits, and output limits.
 - Added backend regression tests for multi-page dispatch, duplicate/unsorted page selection, and out-of-scope model page results; added Android transport coverage for multi-page provenance.
 
-**Boundary:** OpenRouter documents multi-image messages, but provider-specific image-count limits and actual model quality still require live round-trip evaluation. The backend remains synchronous; durable asynchronous multimodal jobs, embedded Office image OCR, legacy Office formats, large-file streaming, representative quality evaluation, live provider evaluation, and physical-device acceptance remain open. No live provider or device test is claimed.
+**Boundary:** OpenRouter documents multi-image messages, but provider-specific image-count limits and actual model quality still require live round-trip evaluation. The backend remains synchronous; durable asynchronous multimodal jobs, legacy Office formats, large-file streaming, representative quality evaluation, live provider evaluation, and physical-device acceptance remain open. No live provider or device test is claimed.
+
+
+## Milestone 87 — Bounded embedded-image OCR for DOCX/PPTX
+
+**Status:** Implementation and regression coverage committed on the unified integration branch; exact-head CI and physical-device acceptance pending.
+
+- Routed Android DOCX/PPTX extraction through a platform adapter that preserves existing OpenXML paragraph extraction and additionally inspects embedded media parts.
+- OCRs only image parts under the expected `word/media/` and `ppt/media/` package paths. It does not follow relationships, resolve external targets, execute macros, or extract archive paths to disk.
+- Retains image-part path as provenance selector on OCR blocks. This is package-part provenance, not a claim that each image has been mapped to a rendered page or slide position.
+- Applies package input, ZIP entry, aggregate expanded-byte, selected-media byte, per-image byte, image-count, output-character, record, and elapsed-time budgets. Caps embedded-image processing at 12 images and 4 MiB per image.
+- Keeps text extraction results when an embedded image cannot be decoded or OCR-processed and reports a partial result/warning rather than silently dropping the failure.
+- Added Android instrumentation coverage verifying DOCX text remains available and an embedded image is routed through the bounded OCR path.
+
+**Boundary:** ML Kit OCR quality and first-use model availability still require device testing. Relationship-based image-to-slide/paragraph mapping, charts and vector drawing interpretation, legacy binary Office formats, embedded Office image visual reasoning, representative quality evaluation, and physical-device acceptance remain open. No live provider or device test is claimed.
