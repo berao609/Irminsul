@@ -128,9 +128,9 @@ class IrminsulApplication : Application() {
             consentVerifier = consentStore,
             transport = BackendVaultVisualAnalysisTransport(automationConnectionStore, providerRepository),
             capabilityResolver = capabilityResolver,
-            maxPages = 1,
+            maxPages = BuiltinVaultVisualAnalysisCapabilityResolver.MAX_PAGES_PER_REQUEST,
             maxBytesPerPage = BuiltinVaultVisualAnalysisCapabilityResolver.MAX_IMAGE_BYTES.toInt(),
-            maxTotalBytes = BuiltinVaultVisualAnalysisCapabilityResolver.MAX_IMAGE_BYTES
+            maxTotalBytes = BuiltinVaultVisualAnalysisCapabilityResolver.MAX_TOTAL_IMAGE_BYTES
         )
         VaultVisualAnalysisCoordinator(
             pagePreparer = AndroidVaultVisualPagePreparer(this),

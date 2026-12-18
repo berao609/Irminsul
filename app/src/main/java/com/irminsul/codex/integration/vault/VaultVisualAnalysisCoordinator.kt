@@ -42,7 +42,7 @@ class VaultVisualAnalysisCoordinator(
     }
 
     /** Local-only preparation. No provider request or consent grant is created here. */
-    override suspend fun prepare(attachment: VaultAttachment): VaultVisualAnalysisPreparation {
+    override suspend fun prepare(attachment: VaultAttachment, selectedPages: List<Int>): VaultVisualAnalysisPreparation {
         require(supports(attachment)) { "Only PDF pages and raster images support visual analysis." }
         val configuration = currentConfiguration()
         require(credentialRepository.hasApiKey(configuration.providerId)) {
@@ -50,7 +50,10 @@ class VaultVisualAnalysisCoordinator(
         }
         val declaration = capabilityResolver.resolve(configuration.providerId, configuration.model)
             ?: throw IllegalStateException("The selected provider/model capability evidence is unavailable or expired.")
-        val targets = listOf(VaultVisualAnalysisTarget(page = 1))
+        require(selectedPages.isNotEmpty() && selectedPages.size <= MAX_SELECTED_PAGES && selectedPages == selectedPages.distinct().sorted()) {
+            "Select one to three distinct PDF pages in ascending order."
+        }
+        val targets = selectedPages.map(::VaultVisualAnalysisTarget)
         val prepared = pagePreparer.prepare(
             attachment = attachment,
             expectedRevision = null,
@@ -58,25 +61,20 @@ class VaultVisualAnalysisCoordinator(
             budget = preparationBudget()
         )
         require(prepared.state == VaultVisualPreparationState.COMPLETE &&
-            prepared.pages.size == 1 && !prepared.sourceRevision.isNullOrBlank()
+            prepared.pages.size == selectedPages.size && !prepared.sourceRevision.isNullOrBlank()
         ) {
             prepared.warnings.firstOrNull()
                 ?: "The first page could not be prepared within the local visual-analysis limits."
         }
-        val page = prepared.pages.single()
-        val payload = com.irminsul.codex.domain.vault.VaultVisualPagePayload(
-            page = page.page,
-            mimeType = page.mimeType,
-            width = page.width,
-            height = page.height,
-            bytes = page.bytes,
-            sourceRevision = page.sourceRevision
-        )
+        val payloads = prepared.pages.map { page ->
+            VaultVisualPagePayload(page = page.page, mimeType = page.mimeType, width = page.width,
+                height = page.height, bytes = page.bytes, sourceRevision = page.sourceRevision)
+        }
         require(declaration?.supports(
             configuration.providerId,
             configuration.model,
             com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.GENERAL_DOCUMENT,
-            listOf(payload),
+            payloads,
             BuiltinVaultVisualAnalysisCapabilityResolver.MAX_OUTPUT_CHARACTERS,
             System.currentTimeMillis()
         ) == true) {
@@ -91,10 +89,11 @@ class VaultVisualAnalysisCoordinator(
             providerId = configuration.providerId,
             modelId = configuration.model,
             destinationEndpoint = visualEndpoint(configuration),
-            page = page.page,
-            mimeType = page.mimeType,
-            encodedImageBytes = page.bytes.size,
-            warnings = prepared.warnings
+            page = prepared.pages.first().page,
+            mimeType = prepared.pages.first().mimeType,
+            encodedImageBytes = prepared.pages.first().bytes.size,
+            warnings = prepared.warnings,
+            pages = prepared.pages.map { VaultVisualAnalysisPagePreparation(it.page, it.mimeType, it.bytes.size) }
         )
     }
 
@@ -124,24 +123,28 @@ class VaultVisualAnalysisCoordinator(
             "The selected provider credential is no longer available."
         }
 
-        val target = VaultVisualAnalysisTarget(page = preparation.page)
+        val disclosedPages = preparation.pages.ifEmpty {
+            listOf(VaultVisualAnalysisPagePreparation(preparation.page, preparation.mimeType, preparation.encodedImageBytes))
+        }
+        require(disclosedPages.size <= MAX_SELECTED_PAGES &&
+            disclosedPages.map { it.page } == disclosedPages.map { it.page }.distinct().sorted())
+        val targets = disclosedPages.map { VaultVisualAnalysisTarget(it.page) }
         val prepared = pagePreparer.prepare(
             attachment = attachment,
             expectedRevision = preparation.sourceRevision,
-            targets = listOf(target),
+            targets = targets,
             budget = preparationBudget()
         )
         require(prepared.state == VaultVisualPreparationState.COMPLETE &&
-            prepared.pages.size == 1 && prepared.sourceRevision == preparation.sourceRevision
+            prepared.pages.size == disclosedPages.size && prepared.pages.map { it.page } == disclosedPages.map { it.page } && prepared.sourceRevision == preparation.sourceRevision
         ) {
             prepared.warnings.firstOrNull()
                 ?: "The source changed or could not be prepared. Review the attachment and confirm again."
         }
 
-        val page = prepared.pages.single()
-        require(page.bytes.size == preparation.encodedImageBytes) {
-            "The rendered page changed after confirmation. Prepare and confirm the source again."
-        }
+        require(prepared.pages.zip(disclosedPages).all { (page, disclosed) ->
+            page.bytes.size == disclosed.encodedImageBytes && page.mimeType == disclosed.mimeType
+        }) { "A rendered page changed after confirmation. Prepare and confirm the source again." }
         val source = VaultExtractionSource(
             documentId = attachment.documentId,
             displayName = attachment.displayName,
@@ -158,7 +161,7 @@ class VaultVisualAnalysisCoordinator(
             modelId = configuration.model,
             destinationEndpoint = preparation.destinationEndpoint,
             task = task,
-            targets = listOf(target),
+            targets = targets,
             issuedAtEpochMillis = issuedAt
         )
         check(consentStore.authorize(consent)) {
@@ -174,16 +177,10 @@ class VaultVisualAnalysisCoordinator(
             maxOutputCharacters = BuiltinVaultVisualAnalysisCapabilityResolver.MAX_OUTPUT_CHARACTERS,
             consent = consent
         )
-        val pages = listOf(
-            VaultVisualPagePayload(
-                page = page.page,
-                mimeType = page.mimeType,
-                width = page.width,
-                height = page.height,
-                bytes = page.bytes,
-                sourceRevision = page.sourceRevision
-            )
-        )
+        val pages = prepared.pages.map { page ->
+            VaultVisualPagePayload(page = page.page, mimeType = page.mimeType, width = page.width,
+                height = page.height, bytes = page.bytes, sourceRevision = page.sourceRevision)
+        }
         return try {
             when (val result = executor.execute(request, pages)) {
                 is VaultVisualAnalysisExecutionResult.Success -> result.result
@@ -224,7 +221,7 @@ class VaultVisualAnalysisCoordinator(
 
     private fun preparationBudget() = VaultVisualPreparationBudget(
         maxSourceBytes = MAX_SOURCE_BYTES,
-        maxPages = 1,
+        maxPages = MAX_SELECTED_PAGES,
         maxPixelsPerPage = BuiltinVaultVisualAnalysisCapabilityResolver.MAX_IMAGE_PIXELS,
         maxDimension = MAX_IMAGE_DIMENSION,
         maxEncodedBytesPerPage = BuiltinVaultVisualAnalysisCapabilityResolver.MAX_IMAGE_BYTES.toInt()
@@ -233,5 +230,6 @@ class VaultVisualAnalysisCoordinator(
     companion object {
         const val MAX_SOURCE_BYTES = 32L * 1024 * 1024
         const val MAX_IMAGE_DIMENSION = 4096
+        const val MAX_SELECTED_PAGES = 3
     }
 }

@@ -490,10 +490,23 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (viewModel.canAnalyzeVisually(attachment)) {
+                            val isPdf = attachment.mimeType.equals("application/pdf", true) || attachment.displayName.endsWith(".pdf", true)
+                            var visualPageSelection by remember(attachment.documentId) { mutableStateOf("1") }
+                            if (isPdf) {
+                                OutlinedTextField(
+                                    value = visualPageSelection,
+                                    onValueChange = { visualPageSelection = it.filter { char -> char.isDigit() || char == ',' }.take(12) },
+                                    label = { Text("PDF pages (comma-separated, max 3)") },
+                                    supportingText = { Text("Example: 1,3,5. Only these rendered pages are sent.") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                             TextButton(
                                 enabled = state.providerStatus == VaultProviderStatus.AVAILABLE &&
                                     !state.isPreparingVisualAnalysis && !state.isRunningVisualAnalysis,
-                                onClick = { viewModel.prepareVisualAnalysis(attachment) }
+                                onClick = { viewModel.prepareVisualAnalysis(attachment, if (isPdf) visualPageSelection else "1") }
                             ) {
                                 Text(
                                     if (state.visualAnalysisAttachmentId == attachment.documentId &&
@@ -502,7 +515,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                                 )
                             }
                             Text(
-                                "Prepares page 1 locally. A rendered image is sent through OpenRouter to the selected model only after you review and confirm the destination.",
+                                if (isPdf) "Prepares the selected pages locally (maximum 3). Rendered images are sent through OpenRouter only after you review and confirm." else "Prepares this image locally. It is sent through OpenRouter only after you review and confirm.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -611,7 +624,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
                     Text(
-                        if (state.isPreparingVisualAnalysis) "Preparing page locally…" else "Analyzing the confirmed page with the selected model…",
+                        if (state.isPreparingVisualAnalysis) "Preparing selected pages locally…" else "Analyzing the confirmed pages with the selected model…",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -619,7 +632,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                         if (state.isPreparingVisualAnalysis)
                             "The source is being staged and rendered on this device. No provider receives data during preparation."
                         else
-                            "Only the confirmed rendered page image is being sent. The original attachment is not uploaded or changed.",
+                            "Only the confirmed rendered page images are being sent. The original attachment is not uploaded or changed.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -689,13 +702,13 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                     Text("Source: ${preparation.displayName}")
                     Text("Path: ${preparation.sourceRelativePath}")
                     Text("Source revision (SHA-256): ${preparation.sourceRevision.removePrefix("sha256:")}")
-                    Text("Page: ${preparation.page}")
+                    Text("Pages: ${preparation.pages.joinToString { it.page.toString() }.ifBlank { preparation.page.toString() }}")
                     Text("Destination: ${preparation.providerId} · ${preparation.modelId}")
                     Text("Endpoint: ${preparation.destinationEndpoint}")
-                    Text("Payload: rendered ${preparation.mimeType} image · ${preparation.encodedImageBytes} bytes")
+                    Text("Payload: ${preparation.pages.size.coerceAtLeast(1)} rendered image(s) · ${preparation.pages.sumOf { it.encodedImageBytes }.takeIf { it > 0 } ?: preparation.encodedImageBytes} bytes total")
                     Text("Task: ${DEFAULT_VAULT_VISUAL_ANALYSIS_TASK}")
                     Text(
-                        "Only a locally rendered image of this page will be sent; the original PDF or image is not uploaded. If needed, the OpenRouter credential is provisioned over HTTPS to this paired Irminsul backend and stored encrypted there; it is not included in the page-analysis request. Backend operators with access to the service encryption key can access stored credentials. Review the original attachment before confirming if needed. This is a separate, one-time visual-analysis approval; Assistant chat consent does not authorize this upload.",
+                        "Only locally rendered images of the selected pages will be sent; the original PDF or image is not uploaded. If needed, the OpenRouter credential is provisioned over HTTPS to this paired Irminsul backend and stored encrypted there; it is not included in the page-analysis request. Backend operators with access to the service encryption key can access stored credentials. Review the original attachment before confirming if needed. This is a separate, one-time visual-analysis approval; Assistant chat consent does not authorize this upload.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -711,7 +724,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                 TextButton(
                     enabled = !state.isRunningVisualAnalysis,
                     onClick = viewModel::confirmVisualAnalysis
-                ) { Text("Send page to selected model") }
+                ) { Text("Send selected pages to model") }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::cancelVisualAnalysis) { Text("Cancel") }

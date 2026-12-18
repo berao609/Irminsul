@@ -161,6 +161,14 @@ fun interface VaultVisualAnalysisConsentVerifier {
 }
 
 
+data class VaultVisualAnalysisPagePreparation(
+    val page: Int,
+    val mimeType: String,
+    val encodedImageBytes: Int
+) {
+    init { require(page >= 1 && mimeType.isNotBlank() && encodedImageBytes > 0) }
+}
+
 /** Metadata disclosed before a visual-analysis request. Image bytes are never retained here. */
 data class VaultVisualAnalysisPreparation(
     val sourceDocumentId: String,
@@ -174,13 +182,14 @@ data class VaultVisualAnalysisPreparation(
     val page: Int,
     val mimeType: String,
     val encodedImageBytes: Int,
-    val warnings: List<String>
+    val warnings: List<String>,
+    val pages: List<VaultVisualAnalysisPagePreparation> = emptyList()
 )
 
 /** Presentation depends on this domain contract, not on Android or provider implementation classes. */
 interface VaultVisualAnalysisService {
     fun supports(attachment: VaultAttachment): Boolean
-    suspend fun prepare(attachment: VaultAttachment): VaultVisualAnalysisPreparation
+    suspend fun prepare(attachment: VaultAttachment, selectedPages: List<Int> = listOf(1)): VaultVisualAnalysisPreparation
     suspend fun analyze(
         attachment: VaultAttachment,
         preparation: VaultVisualAnalysisPreparation,

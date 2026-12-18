@@ -132,6 +132,17 @@ class VaultViewModel(
     /** Extracts one provider-backed attachment locally. Results remain transient and are never persisted. */
     fun extractAttachment(attachment: VaultAttachment) {
         val extractor = attachmentExtractor ?: return
+        val selectedPages = try {
+            val parsed = pageSelection.split(',').map { it.trim().toInt() }
+            require(parsed.isNotEmpty() && parsed.size <= 3 && parsed.all { it > 0 } &&
+                parsed == parsed.distinct().sorted()) {
+                "Enter one to three unique PDF page numbers in ascending order, separated by commas."
+            }
+            parsed
+        } catch (error: Exception) {
+            _uiState.update { it.copy(error = error.message ?: "Invalid page selection.") }
+            return
+        }
         val current = _uiState.value
         if (current.providerStatus != VaultProviderStatus.AVAILABLE || current.isExtracting ||
             current.isPreparingVisualAnalysis || current.isRunningVisualAnalysis
@@ -212,8 +223,8 @@ class VaultViewModel(
     fun canAnalyzeVisually(attachment: VaultAttachment): Boolean =
         visualAnalysisCoordinator?.supports(attachment) == true
 
-    /** Stages and hashes one page locally. It does not create consent or contact a provider. */
-    fun prepareVisualAnalysis(attachment: VaultAttachment) {
+    /** Stages and hashes the selected pages locally. It does not create consent or contact a provider. */
+    fun prepareVisualAnalysis(attachment: VaultAttachment, pageSelection: String = "1") {
         val coordinator = visualAnalysisCoordinator ?: return
         val current = _uiState.value
         if (current.providerStatus != VaultProviderStatus.AVAILABLE || current.isExtracting ||
@@ -242,7 +253,7 @@ class VaultViewModel(
         }
         visualAnalysisJob = viewModelScope.launch {
             try {
-                val preparation = coordinator.prepare(attachment)
+                val preparation = coordinator.prepare(attachment, selectedPages)
                 if (generation != visualAnalysisGeneration) return@launch
                 val stillCurrent = _uiState.value.attachments.any {
                     it.documentId == attachment.documentId &&
