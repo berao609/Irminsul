@@ -10,6 +10,9 @@ import com.irminsul.codex.domain.vault.VaultVisualAnalysisTransportResult
 import com.irminsul.codex.domain.vault.VaultVisualPagePayload
 import com.irminsul.codex.integration.security.AutomationConnectionCredentials
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -70,7 +73,7 @@ class BackendVaultVisualAnalysisTransport(
             ?: throw IOException("This device is not paired with the Irminsul backend.")
         val apiKey = credentialRepository.getApiKey(BuiltinVaultVisualAnalysisCapabilityResolver.OPENROUTER_PROVIDER_ID)?.takeIf(String::isNotBlank)
             ?: throw IOException("The saved OpenRouter credential is unavailable.")
-        val endpoint = validatedEndpoint(base, "v1/visual-analysis")
+        val endpoint = validatedEndpoint(base, "v1/visual-analysis/jobs")
         ensureCredentialProvisioned(base, token, apiKey)
         val payload = JSONObject()
             .put("consent_id", request.consent.consentId)
@@ -101,26 +104,43 @@ class BackendVaultVisualAnalysisTransport(
         require(payload.toByteArray(Charsets.UTF_8).size <= MAX_REQUEST_BYTES) {
             "The visual-analysis request exceeds the backend request budget."
         }
-        val httpRequest = Request.Builder()
+        val submitRequest = Request.Builder()
             .url(endpoint)
             .header("Authorization", "Bearer $token")
             .header("Accept", "application/json")
             .post(payload.toRequestBody(JSON))
             .build()
-        val response = execute(httpRequest)
-        if (response.code !in 200..299) {
-            throw IOException(when (response.code) {
+        val submitted = execute(submitRequest)
+        if (submitted.code !in 200..299) {
+            throw IOException(when (submitted.code) {
                 401 -> "The backend device authorization expired. Reconnect this device."
                 403 -> "The backend rejected the visual-analysis consent."
                 413 -> "The rendered page exceeds the backend visual-analysis limit."
                 422 -> "The backend rejected the visual-analysis request."
-                503 -> "The visual provider is rate-limited or temporarily unavailable."
-                504 -> "The visual provider request timed out."
-                in 500..599 -> "The Irminsul backend could not complete visual analysis."
-                else -> "The Irminsul backend returned HTTP ${response.code}."
+                429 -> "The backend visual-analysis queue is full. Try again later."
+                in 500..599 -> "The Irminsul backend could not queue visual analysis."
+                else -> "The Irminsul backend returned HTTP ${submitted.code}."
             })
         }
-        val json = JSONObject(response.body)
+        val jobId = JSONObject(submitted.body).optString("job_id")
+            .takeIf { it.matches(Regex("[0-9a-fA-F-]{36}")) }
+            ?: throw IOException("The backend returned an invalid visual-analysis job identifier.")
+        val json = try {
+            awaitJobResult(base, token, jobId)
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                runCatching {
+                    val cancel = Request.Builder()
+                        .url(validatedEndpoint(base, "v1/visual-analysis/jobs/$jobId"))
+                        .header("Authorization", "Bearer $token")
+                        .header("Accept", "application/json")
+                        .delete()
+                        .build()
+                    execute(cancel)
+                }
+            }
+            throw cancelled
+        }
         require(json.optString("consent_id") == request.consent.consentId &&
             json.optString("source_document_id") == request.source.documentId &&
             json.optString("source_revision") == request.source.revision &&
@@ -164,6 +184,36 @@ class BackendVaultVisualAnalysisTransport(
             state = if (partial) VaultVisualAnalysisState.PARTIAL else VaultVisualAnalysisState.COMPLETE,
             warnings = if (partial) listOf("The model did not return usable analysis for every selected page.") else emptyList()
         )
+    }
+
+    private suspend fun awaitJobResult(base: String, token: String, jobId: String): JSONObject {
+        val url = validatedEndpoint(base, "v1/visual-analysis/jobs/$jobId")
+        val deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(5)
+        while (System.nanoTime() < deadline) {
+            val poll = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            val response = execute(poll)
+            if (response.code !in 200..299) {
+                throw IOException("The backend could not retrieve visual-analysis job status (HTTP ${response.code}).")
+            }
+            val status = JSONObject(response.body)
+            when (status.optString("status")) {
+                "SUCCEEDED" -> return status.optJSONObject("result")
+                    ?: throw IOException("The completed visual-analysis job has no result.")
+                "FAILED" -> throw IOException("Visual analysis failed (${status.optString("error_code", "unknown")}).")
+                "CANCELLED" -> throw CancellationException("Visual analysis was cancelled.")
+                "OUTCOME_UNKNOWN" -> throw IOException(
+                    "The backend lost the provider-call outcome during restart. Review the source and confirm a new request before retrying."
+                )
+                "PENDING", "RUNNING", "CANCEL_REQUESTED" -> delay(750)
+                else -> throw IOException("The backend returned an unknown visual-analysis job state.")
+            }
+        }
+        throw IOException("Visual analysis is still running. Check the job again before submitting another request.")
     }
 
     private suspend fun execute(request: Request): HttpResult =
