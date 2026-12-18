@@ -229,12 +229,15 @@ class OpenXmlOfficeFormatHandler(
         var collectingText = false
         var outputCharacters = initialCharacters
 
-        // Android's platform SAX implementation does not support several JAXP
-        // security feature URIs. Use the platform pull parser and disable DTD
-        // processing explicitly; reject any DOCTYPE event as an additional guard.
+        // Reject DTD declarations before parsing. KXmlParser does not implement
+        // FEATURE_PROCESS_DOCDECL; do not request an unsupported feature or allow
+        // parser-dependent entity handling. XML markup keywords are ASCII, so
+        // inspect UTF-8/ASCII and UTF-16 byte encodings before creating the parser.
+        if (containsDoctypeDeclaration(bytes)) {
+            throw SAXException("DOCTYPE declarations are not permitted.")
+        }
         val parser = KXmlParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
-            setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
             setInput(ByteArrayInputStream(bytes), null)
         }
 
@@ -284,6 +287,21 @@ class OpenXmlOfficeFormatHandler(
                 }
                 XmlPullParser.DOCDECL -> throw SAXException("DOCTYPE declarations are not permitted.")
                 XmlPullParser.END_DOCUMENT -> return output
+            }
+        }
+    }
+
+    private fun containsDoctypeDeclaration(bytes: ByteArray): Boolean {
+        val token = "<!DOCTYPE"
+        val encodings = listOf(
+            token.toByteArray(Charsets.US_ASCII),
+            token.toByteArray(Charsets.UTF_16LE),
+            token.toByteArray(Charsets.UTF_16BE)
+        )
+        return encodings.any { pattern ->
+            if (bytes.size < pattern.size) return@any false
+            (0..bytes.size - pattern.size).any { start ->
+                pattern.indices.all { offset -> bytes[start + offset] == pattern[offset] }
             }
         }
     }
