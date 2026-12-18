@@ -13,6 +13,8 @@ import com.irminsul.codex.integration.vault.BuiltinVaultVisualAnalysisCapability
 import com.irminsul.codex.domain.vault.InMemoryVaultVisualAnalysisConsentStore
 import com.irminsul.codex.integration.vault.BackendVaultVisualAnalysisTransport
 import com.irminsul.codex.integration.vault.VaultVisualAnalysisCoordinator
+import com.irminsul.codex.integration.vault.RoomVaultVisualAnalysisJobRepository
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobRepository
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisExecutor
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.memory.MemoryArchiveService
@@ -94,6 +96,10 @@ class IrminsulApplication : Application() {
 
     val projectRepository: ProjectRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         RoomProjectRepository(database.projectDao(), ProjectCipher(this))
+    }
+
+    val vaultVisualAnalysisJobRepository: VaultVisualAnalysisJobRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        RoomVaultVisualAnalysisJobRepository(database.vaultVisualAnalysisJobDao())
     }
 
     val vaultRepository: VaultRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
