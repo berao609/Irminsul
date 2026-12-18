@@ -51,3 +51,11 @@ interface VaultVisualAnalysisJobRepository {
     suspend fun get(jobId: String): VaultVisualAnalysisJobRecord?
     suspend fun delete(jobId: String)
 }
+
+/** One server-reported lifecycle transition. */
+data class VaultVisualAnalysisJobProgress(
+    val jobId: String,
+    val status: VaultVisualAnalysisJobStatus,
+    val updatedAtEpochMillis: Long,
+    val errorCode: String? = null
+)
