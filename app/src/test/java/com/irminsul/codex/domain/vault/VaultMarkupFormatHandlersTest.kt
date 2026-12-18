@@ -89,6 +89,17 @@ class VaultMarkupFormatHandlersTest {
         assertTrue(result.inputBytesRead <= 8)
     }
 
+    @Test fun cssStopsBeforeAllocatingAnOversizedLine() = runBlocking {
+        val css = ".card { " + "x".repeat(128) + " }"
+        val result = CssVaultFormatHandler().extract(
+            source.copy(displayName = "theme.css", mimeType = "text/css"),
+            ByteArrayInputStream(css.toByteArray()),
+            budget.copy(maxLineCharacters = 16)
+        )
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertTrue(result.blocks.isEmpty())
+    }
+
     @Test fun builtInRegistryIncludesMarkupHandlers() {
         val registry = BuiltinVaultFormatHandlers.registry()
         assertEquals("builtin.html", registry.resolve("page.html", null)?.id)
