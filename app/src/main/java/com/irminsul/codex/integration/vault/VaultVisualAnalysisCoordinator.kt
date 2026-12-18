@@ -225,6 +225,55 @@ class VaultVisualAnalysisCoordinator(
     }
 
 
+    /** Reattaches to a saved job. It performs status/result GET requests only. */
+    override suspend fun resume(
+        job: VaultVisualAnalysisJobRecord,
+        onJobUpdate: suspend (VaultVisualAnalysisJobRecord) -> Unit
+    ): VaultVisualAnalysisResult {
+        val targets = job.selectedPages.map { VaultVisualAnalysisTarget(it) }
+        val source = VaultExtractionSource(
+            documentId = job.sourceDocumentId,
+            displayName = job.sourceDisplayName,
+            mimeType = job.sourceMimeType,
+            revision = job.sourceRevision,
+            sizeBytes = job.sourceSizeBytes
+        )
+        val consent = VaultVisualAnalysisConsent(
+            consentId = job.consentId,
+            sourceDocumentId = source.documentId,
+            sourceRevision = source.revision,
+            providerId = job.providerId,
+            modelId = job.modelId,
+            destinationEndpoint = job.destinationEndpoint,
+            task = job.task,
+            targets = targets,
+            issuedAtEpochMillis = job.consentIssuedAtEpochMillis
+        )
+        val request = VaultVisualAnalysisRequest(
+            source = source,
+            profile = VaultVisualAnalysisProfile.GENERAL_DOCUMENT,
+            task = job.task,
+            targets = targets,
+            providerId = job.providerId,
+            modelId = job.modelId,
+            maxOutputCharacters = BuiltinVaultVisualAnalysisCapabilityResolver.MAX_OUTPUT_CHARACTERS,
+            consent = consent
+        )
+        return when (val result = executor.resume(request, job.jobId) { progress ->
+            onJobUpdate(
+                job.copy(
+                    status = progress.status,
+                    updatedAtEpochMillis = progress.updatedAtEpochMillis.coerceAtLeast(job.createdAtEpochMillis),
+                    errorCode = progress.errorCode
+                )
+            )
+        }) {
+            is VaultVisualAnalysisExecutionResult.Success -> result.result
+            is VaultVisualAnalysisExecutionResult.Rejected ->
+                throw IllegalStateException("The saved visual-analysis result failed validation: ${result.reason.name.lowercase().replace('_', ' ')}.")
+        }
+    }
+
     private fun visualEndpoint(configuration: AssistantProviderConfiguration): String =
         configuration.endpoint.trimEnd('/') + "/chat/completions"
 
