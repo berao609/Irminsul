@@ -162,7 +162,7 @@ internal class AndroidOpenXmlOfficeFormatHandler(
                             if (state == VaultExtractionState.COMPLETE) state = VaultExtractionState.PARTIAL
                         }
                     }
-                    if (isImage && imageCount >= MAX_EMBEDDED_IMAGES) {
+                    if (isImage && capture == null && imageCount >= MAX_EMBEDDED_IMAGES) {
                         state = VaultExtractionState.PARTIAL
                         warnings += "Additional embedded images were not processed; the per-document image-count cap was reached."
                     }
