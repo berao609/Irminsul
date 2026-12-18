@@ -744,6 +744,7 @@ private class JsonStreamParser(
             skipWhitespace()
             require(readChar() == ':'.code) { "A JSON object key must be followed by a colon." }
             val child = "$path/${escapePointer(key)}"
+            enforcePathBudget(child)
             parseValue(child, depth)
             skipWhitespace()
             if (consumeIf('}')) return
@@ -756,7 +757,9 @@ private class JsonStreamParser(
         if (consumeIf(']')) return
         var index = 0
         while (true) {
-            parseValue("$path/$index", depth)
+            val child = "$path/$index"
+            enforcePathBudget(child)
+            parseValue(child, depth)
             index++
             skipWhitespace()
             if (consumeIf(']')) return
@@ -813,8 +816,8 @@ private class JsonStreamParser(
                     out.append(value.toChar())
                 }
             }
-            if (out.length.toLong() > budget.maxOutputCharacters) {
-                throw JsonExtractionLimitException("A JSON string exceeds the output-character budget.")
+            if (out.length.toLong() > budget.maxTokenCharacters) {
+                throw JsonExtractionLimitException("A JSON string or object key exceeds the token-character budget.")
             }
         }
     }
@@ -861,6 +864,12 @@ private class JsonStreamParser(
         if (value == expected.code) return true
         if (value >= 0) reader.unread(value)
         return false
+    }
+
+    private fun enforcePathBudget(path: String) {
+        if (path.length > budget.maxPathCharacters) {
+            throw JsonExtractionLimitException("A JSON Pointer exceeds the configured path-character budget.")
+        }
     }
 
     private fun readChar(): Int = reader.read()
