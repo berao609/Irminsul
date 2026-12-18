@@ -204,7 +204,7 @@ internal class CssVaultFormatHandler : VaultFormatHandler {
                     state = VaultExtractionState.RESOURCE_LIMITED
                     break
                 }
-                val raw = reader.readLine() ?: break
+                val raw = BudgetedMarkupLineReader(reader, budget.maxLineCharacters, budget.maxElapsedMillis, started).readLine() ?: break
                 line++
                 val clean = StringBuilder()
                 var index = 0
@@ -260,12 +260,53 @@ internal class CssVaultFormatHandler : VaultFormatHandler {
             }
         } catch (_: MarkupInputLimitException) {
             state = VaultExtractionState.RESOURCE_LIMITED
+        } catch (_: MarkupLineLimitException) {
+            state = VaultExtractionState.RESOURCE_LIMITED
         }
         return VaultExtractionResult(
             source, format, id, version, state, blocks, bounded.bytesRead,
             warnings = if (state == VaultExtractionState.RESOURCE_LIMITED)
                 listOf("CSS extraction stopped at an input, output, record, or time budget.") else emptyList()
         )
+    }
+}
+
+
+private class MarkupLineLimitException : IllegalStateException()
+
+private class BudgetedMarkupLineReader(
+    private val reader: BufferedReader,
+    private val maxCharacters: Long,
+    private val maxElapsedMillis: Long,
+    private val startedNanos: Long
+) {
+    suspend fun readLine(): String? {
+        val value = StringBuilder(minOf(maxCharacters, 8_192L).toInt())
+        var consumed = false
+        while (true) {
+            if (value.length > 0 && value.length % 4096 == 0) {
+                currentCoroutineContext().ensureActive()
+                if ((System.nanoTime() - startedNanos) / 1_000_000L > maxElapsedMillis) {
+                    throw MarkupLineLimitException()
+                }
+            }
+            val next = reader.read()
+            if (next < 0) return if (consumed) value.toString() else null
+            consumed = true
+            when (next.toChar()) {
+                '\\n' -> return value.toString()
+                '\\r' -> {
+                    reader.mark(1)
+                    val following = reader.read()
+                    if (following >= 0 && following != '\\n'.code) reader.reset()
+                    return value.toString()
+                }
+                else -> {
+                    if (value.length.toLong() >= maxCharacters) throw MarkupLineLimitException()
+                    value.append(next.toChar())
+                }
+            }
+        }
     }
 }
 
