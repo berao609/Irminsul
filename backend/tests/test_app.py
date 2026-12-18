@@ -787,6 +787,10 @@ def test_visual_analysis_job_is_encrypted_durable_and_pollable(client):
 
 
 def test_visual_analysis_job_is_scoped_to_owning_device(client):
+    import httpx
+    client.app.state.visual_provider_client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(502, json={"error": "test"})
+    ))
     payload = visual_payload()
     assert client.put("/v1/provider-credentials/openrouter", json={
         "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
@@ -801,6 +805,26 @@ def test_visual_analysis_job_is_scoped_to_owning_device(client):
         headers={"Authorization": f"Bearer {other['access_token']}"},
     )
     assert response.status_code == 404
+    import asyncio
+    asyncio.run(client.app.state.visual_provider_client.aclose())
+
+
+def test_visual_analysis_job_queue_is_bounded_per_device(client):
+    assert client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    }).status_code == 204
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        device_id = db.execute("SELECT id FROM devices LIMIT 1").fetchone()[0]
+        for index in range(3):
+            db.execute(
+                """INSERT INTO visual_analysis_jobs(
+                    id,device_id,status,request_ciphertext,created_at,updated_at
+                ) VALUES(?,?,'PENDING','encrypted-placeholder',1,1)""",
+                (f"queued-{index}", device_id),
+            )
+        db.commit()
+    response = client.post("/v1/visual-analysis/jobs", json=visual_payload())
+    assert response.status_code == 429
 
 
 def test_visual_analysis_job_cancellation_and_restart_recovery_are_conservative(client):
