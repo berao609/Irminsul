@@ -151,6 +151,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.mlkit.text.recognition)
     implementation(libs.jsoup)
+    implementation(libs.kxml2)
     implementation(libs.pdfbox.android)
     // Override PDFBox-Android's older transitive cryptography modules with the current patched line.
     implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
