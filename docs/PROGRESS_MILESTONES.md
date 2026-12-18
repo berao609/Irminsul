@@ -1696,3 +1696,34 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 **Boundary:** Result content remains transient in memory after recovery. Backend job retention, process-kill verification on a physical Android device, live-provider quality, exact-head CI, and security review remain open. A successful build does not complete physical-device acceptance.
 
+
+
+## Milestone 91 — Visual-job worker capacity and retention
+
+**Status:** Implemented and exact-head CI passed at commit 90ce39a. Multi-process worker coordination and physical-device acceptance remain open.
+
+- Added configurable per-process worker concurrency. Jobs wait for capacity before the worker claims them as RUNNING.
+- Added a database-transaction-protected global active-job admission limit across devices, in addition to the per-device cap.
+- Added retention cleanup for expired terminal jobs only. RUNNING and unfinished jobs are preserved.
+- Added tests for global admission and terminal-only retention.
+
+## Milestone 92 — Caller-enforced XLSX archive budgets
+
+**Status:** Implemented. Exact-head CI passed before the next extraction batch.
+
+- Enforced caller-supplied ZIP entry count, per-entry expanded bytes, selected workbook bytes, and total expanded bytes.
+- Applied per-entry limits to ignored package parts as well as retained workbook parts.
+- Bumped the XLSX handler version and added regression tests for each configurable limit.
+
+## Milestone 93 — Cross-format token, path, and line budgets
+
+**Status:** Implementation committed to PR #132. Exact-head CI is pending.
+
+- Added independent maxTokenCharacters, maxPathCharacters, and maxLineCharacters extraction limits.
+- JSON and JSONL now cap decoded strings/object keys and JSON Pointer paths. JSON token and whitespace scans check coroutine cancellation and elapsed time periodically.
+- Markdown, plain text, structured source, JSONL, and CSS use bounded line readers. These readers stop before building an oversized line and check cancellation/time during long scans.
+- CSV/TSV records now honor the configured record-character ceiling. CSS checks cancellation during long line processing.
+- Bumped affected handler versions so derived extraction output can be invalidated when parser semantics change.
+- Added adversarial tests for oversized JSON values/keys/paths and oversized Markdown, structured text, JSONL, CSS, and CSV records.
+
+**Boundary:** This improves intermediate allocation and cancellation bounds. It does not yet add encrypted chunk caching, end-to-end streaming extraction persistence, OCR quality guarantees, or physical-device acceptance.
