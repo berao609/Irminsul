@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
 import sqlite3
 
@@ -645,3 +646,21 @@ def test_provider_credential_cannot_be_read_by_another_device(client):
     })
     assert status.status_code == 200
     assert status.json()["configured"] is False
+
+
+
+def test_provider_credential_fingerprint_is_keyed_and_stable(client):
+    secret = "test-provider-key-never-persist"
+    assert client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": secret
+    }).status_code == 204
+    first = client.get("/v1/provider-credentials/openrouter").json()["fingerprint"]
+
+    encryption_key = base64.urlsafe_b64decode(TEST_KEY)
+    fingerprint_key = hmac.new(
+        encryption_key, b"irminsul/provider-credential-fingerprint/v1", hashlib.sha256
+    ).digest()
+    expected = hmac.new(fingerprint_key, secret.encode("utf-8"), hashlib.sha256).hexdigest()
+    assert first == expected
+    assert first != hashlib.sha256(secret.encode("utf-8")).hexdigest()
+    assert client.get("/v1/provider-credentials/openrouter").json()["fingerprint"] == first
