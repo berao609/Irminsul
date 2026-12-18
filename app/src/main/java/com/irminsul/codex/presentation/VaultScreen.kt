@@ -620,6 +620,57 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             }
         }
 
+        if (state.visualAnalysisJobs.isNotEmpty()) item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(IrminsulSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
+                ) {
+                    Text("Visual analysis jobs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    state.visualAnalysisJobs.take(5).forEach { job ->
+                        Text(job.sourceDisplayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text(
+                            job.status.name.replace('_', ' ') + " · " + job.providerId + " / " + job.modelId,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = when (job.status) {
+                                com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.FAILED,
+                                com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.OUTCOME_UNKNOWN ->
+                                    MaterialTheme.colorScheme.error
+                                com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.SUCCEEDED ->
+                                    MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                        Text(
+                            "Pages " + job.selectedPages.joinToString() + " · source revision " + job.sourceRevision.take(24),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        when (job.status) {
+                            com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.OUTCOME_UNKNOWN -> Text(
+                                "The provider may have processed this request, but the backend cannot confirm the result. Review the original source before you submit a new request. Irminsul will not retry it automatically.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.PENDING,
+                            com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.RUNNING,
+                            com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.CANCEL_REQUESTED -> Text(
+                                "Last known server status. The job record is saved on this device. Reopening the app does not submit a duplicate request.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.FAILED -> Text(
+                                "The backend reported a failure" + (job.errorCode?.let { " (" + it + ")." } ?: "."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+        }
+
         if (state.isPreparingVisualAnalysis || state.isRunningVisualAnalysis) item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
