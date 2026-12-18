@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
 class RoomVaultVisualAnalysisJobRepository(
@@ -17,7 +18,7 @@ class RoomVaultVisualAnalysisJobRepository(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : VaultVisualAnalysisJobRepository {
     override fun observeJobs(): Flow<List<VaultVisualAnalysisJobRecord>> =
-        dao.observeAll().map { rows -> rows.map(cipher::decryptVisualAnalysisJob) }
+        dao.observeAll().map { rows -> rows.map(cipher::decryptVisualAnalysisJob) }.flowOn(ioDispatcher)
 
     override suspend fun upsert(job: VaultVisualAnalysisJobRecord) = withContext(ioDispatcher) {
         dao.upsert(
