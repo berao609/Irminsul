@@ -67,9 +67,12 @@ internal class XlsxVaultFormatHandler : VaultFormatHandler {
         var entryCount = 0
         val warnings = mutableListOf<String>()
         var expanded = 0L
+        var selectedExpanded = 0L
         var state = VaultExtractionState.COMPLETE
-        val maxExpanded = minOf(64L * 1024 * 1024, safeMultiply(budget.maxInputBytes, 8))
-        val maxEntry = minOf(8L * 1024 * 1024, budget.maxInputBytes)
+        val maxExpanded = minOf(budget.maxArchiveExpandedBytes, safeMultiply(budget.maxInputBytes, 8))
+        val maxSelected = minOf(budget.maxArchiveSelectedBytes, maxExpanded)
+        val maxEntry = minOf(budget.maxArchiveEntryBytes, budget.maxInputBytes)
+        val maxEntries = minOf(MAX_ENTRIES, budget.maxArchiveEntries)
         val compressedInput = XlsxInputBudgetStream(input, budget.maxInputBytes)
         val zip = ZipInputStream(compressedInput)
         try {
@@ -79,7 +82,7 @@ internal class XlsxVaultFormatHandler : VaultFormatHandler {
                 val entry = zip.nextEntry ?: break
                 val name = entry.name
                 entryCount++
-                if (entryCount > MAX_ENTRIES) throw XlsxLimit("The workbook contains too many ZIP entries.")
+                if (entryCount > maxEntries) throw XlsxLimit("The workbook contains too many ZIP entries.")
                 if (!seenEntries.add(name)) throw IllegalArgumentException("The workbook contains duplicate ZIP entries.")
                 if (entry.isDirectory) {
                     zip.closeEntry()
@@ -105,8 +108,9 @@ internal class XlsxVaultFormatHandler : VaultFormatHandler {
                         if (count == 0) continue
                         entryBytes += count
                         expanded += count
-                        if (entryBytes > maxEntry || expanded > maxExpanded) {
-                            throw XlsxLimit("Workbook expanded content exceeded its resource budget.")
+                        selectedExpanded += count
+                        if (entryBytes > maxEntry || selectedExpanded > maxSelected || expanded > maxExpanded) {
+                            throw XlsxLimit("Workbook selected or expanded content exceeded its resource budget.")
                         }
                         bytes.write(buffer, 0, count)
                     }
@@ -115,14 +119,18 @@ internal class XlsxVaultFormatHandler : VaultFormatHandler {
                     // Drain ignored package parts under the same expansion ceiling. No media,
                     // macros, external links, or embedded objects are retained or interpreted.
                     val buffer = ByteArray(16 * 1024)
+                    var entryBytes = 0L
                     while (true) {
                         job?.ensureActive()
                         if (elapsed(started) > budget.maxElapsedMillis) throw XlsxLimit("Workbook parsing reached its time budget.")
                         val count = zip.read(buffer)
                         if (count < 0) break
                         if (count == 0) continue
+                        entryBytes += count
                         expanded += count
-                        if (expanded > maxExpanded) throw XlsxLimit("Workbook expanded content exceeded its resource budget.")
+                        if (entryBytes > maxEntry || expanded > maxExpanded) {
+                            throw XlsxLimit("Workbook archive entry or expanded content exceeded its resource budget.")
+                        }
                     }
                 }
                 zip.closeEntry()
