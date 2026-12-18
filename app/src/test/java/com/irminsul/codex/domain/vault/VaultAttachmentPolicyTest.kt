@@ -20,7 +20,7 @@ class VaultAttachmentPolicyTest {
         )
         assertEquals("image/bmp", VaultAttachmentPolicy.mimeType("scan.bmp"))
         listOf("data.csv", "page.html", "theme.css", "book.xlsx", "data.tsv").forEach {
-            assertFalse("$it is analysis-only, not a passive preview", VaultAttachmentPolicy.isPreviewable(it))
+            assertFalse("$it is not supported by the passive attachment preview", VaultAttachmentPolicy.isPreviewable(it))
         }
     }
 
