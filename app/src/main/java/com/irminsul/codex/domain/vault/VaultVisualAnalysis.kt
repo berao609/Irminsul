@@ -193,7 +193,8 @@ interface VaultVisualAnalysisService {
     suspend fun analyze(
         attachment: VaultAttachment,
         preparation: VaultVisualAnalysisPreparation,
-        task: String
+        task: String,
+        onJobUpdate: suspend (VaultVisualAnalysisJobRecord) -> Unit = {}
     ): VaultVisualAnalysisResult
 }
 
