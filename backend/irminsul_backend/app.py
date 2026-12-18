@@ -593,7 +593,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return Response(status_code=204)
 
     @app.post("/v1/visual-analysis/jobs", status_code=202)
-    def enqueue_visual_analysis(payload: VisualAnalysisInput, device_id: Device):
+    async def enqueue_visual_analysis(payload: VisualAnalysisInput, device_id: Device):
         age = now_epoch() - payload.consent_confirmed_at
         if age < 0 or age > CONSENT_MAX_AGE_SECONDS:
             raise HTTPException(403, "Visual-analysis consent is expired. Review and confirm again.")
