@@ -732,7 +732,7 @@ The backend exposes authenticated device-scoped job operations:
 - GET /v1/visual-analysis/jobs/{job_id} returns state and, only after success, the decrypted result to the owning device.
 - DELETE /v1/visual-analysis/jobs/{job_id} cancels queued work or requests cooperative cancellation for an in-flight request.
 
-The backend encrypts queued request and result payloads at rest. It limits each device to three active jobs and uses the existing OpenRouter credential delegation, retrieving the current credential only at dispatch time. Consent is checked when the job is accepted; queue delay does not invalidate that accepted one-shot operation.
+The backend encrypts queued request and result payloads at rest. It limits each device to three active jobs and uses the existing OpenRouter credential delegation, retrieving the current credential only at dispatch time. Credential deletion and device revocation cancel queued jobs and request cooperative cancellation for in-flight jobs. Consent is checked when the job is accepted; queue delay does not invalidate that accepted one-shot operation.
 
 The state machine includes OUTCOME_UNKNOWN for process interruption during a provider call. Such work is not automatically replayed. The synchronous endpoint remains temporarily supported for compatibility. Android now submits jobs, polls results, and requests cancellation on coroutine cancellation. Production acceptance additionally requires retention/cleanup, worker concurrency/lease controls, and user-visible lifecycle states.
 
