@@ -6,9 +6,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import android.util.Xml
+import org.kxml2.io.KXmlParser
 import org.xmlpull.v1.XmlPullParser
-import org.xmlpull.v1.XmlPullParserException
 import org.xml.sax.SAXException
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -233,7 +232,7 @@ class OpenXmlOfficeFormatHandler(
         // Android's platform SAX implementation does not support several JAXP
         // security feature URIs. Use the platform pull parser and disable DTD
         // processing explicitly; reject any DOCTYPE event as an additional guard.
-        val parser = Xml.newPullParser().apply {
+        val parser = KXmlParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
             setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
             setInput(ByteArrayInputStream(bytes), null)
