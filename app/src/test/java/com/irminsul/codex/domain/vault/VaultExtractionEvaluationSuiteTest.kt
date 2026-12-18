@@ -40,6 +40,7 @@ class VaultExtractionEvaluationSuiteTest {
             Triple("events.jsonl", "application/x-ndjson", "{\"event\":\"created\"}\n".toByteArray()),
             Triple("config.yaml", "application/yaml", "service:\n  enabled: true".toByteArray()),
             Triple("source.sql", "application/sql", "SELECT 1;".toByteArray())
+        )
 
         for ((name, mime, bytes) in cases) {
             val original = source(name, mime)
