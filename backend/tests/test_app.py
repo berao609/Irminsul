@@ -664,3 +664,78 @@ def test_provider_credential_fingerprint_is_keyed_and_stable(client):
     assert first == expected
     assert first != hashlib.sha256(secret.encode("utf-8")).hexdigest()
     assert client.get("/v1/provider-credentials/openrouter").json()["fingerprint"] == first
+
+def test_visual_analysis_dispatches_multiple_pages_with_page_provenance(client):
+    import base64
+    import httpx
+    seen = {}
+    def provider(request):
+        body = json.loads(request.read().decode("utf-8"))
+        seen["body"] = body
+        return httpx.Response(200, json={
+            "model": body["model"],
+            "choices": [{"message": {"content": json.dumps({
+                "pages": [{"page": 2, "text": "Page two."}, {"page": 4, "text": "Page four."}]
+            })}}],
+        })
+    client.app.state.visual_provider_client = httpx.AsyncClient(transport=httpx.MockTransport(provider))
+    assert client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    }).status_code == 204
+    first = visual_payload()
+    pages = [
+        {"page": 2, "mime_type": "image/jpeg", "width": 1200, "height": 1600,
+         "image_base64": first["image_base64"]},
+        {"page": 4, "mime_type": "image/jpeg", "width": 1200, "height": 1600,
+         "image_base64": base64.b64encode(b"second-page-image").decode("ascii")},
+    ]
+    try:
+        response = client.post("/v1/visual-analysis", json=visual_payload(page=2, pages=pages))
+    finally:
+        import asyncio
+        asyncio.run(client.app.state.visual_provider_client.aclose())
+    assert response.status_code == 200
+    result = response.json()
+    assert result["state"] == "complete"
+    assert result["pages"] == [{"page": 2, "text": "Page two."}, {"page": 4, "text": "Page four."}]
+    assert sum(part["type"] == "image_url" for part in seen["body"]["messages"][0]["content"]) == 2
+
+
+def test_visual_analysis_rejects_page_output_outside_authorized_selection(client):
+    import httpx
+    client.app.state.visual_provider_client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json={"model": "google/gemini-4-hydrogen",
+            "choices": [{"message": {"content": '{"pages":[{"page":99,"text":"out of scope"}]}'}}]})
+    ))
+    client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    })
+    first = visual_payload()
+    pages = [
+        {"page": 1, "mime_type": "image/jpeg", "width": 1200, "height": 1600, "image_base64": first["image_base64"]},
+        {"page": 2, "mime_type": "image/jpeg", "width": 1200, "height": 1600, "image_base64": first["image_base64"]},
+    ]
+    try:
+        response = client.post("/v1/visual-analysis", json=visual_payload(pages=pages))
+    finally:
+        import asyncio
+        asyncio.run(client.app.state.visual_provider_client.aclose())
+    assert response.status_code == 502
+
+
+def test_visual_analysis_rejects_duplicate_page_selection(client):
+    first = visual_payload()
+    page = {"page": 1, "mime_type": "image/jpeg", "width": 1200, "height": 1600,
+            "image_base64": first["image_base64"]}
+    response = client.post("/v1/visual-analysis", json=visual_payload(pages=[page, page]))
+    assert response.status_code == 422
+
+
+def test_visual_analysis_rejects_unsorted_page_selection(client):
+    first = visual_payload()
+    pages = [
+        {"page": 3, "mime_type": "image/jpeg", "width": 1200, "height": 1600, "image_base64": first["image_base64"]},
+        {"page": 2, "mime_type": "image/jpeg", "width": 1200, "height": 1600, "image_base64": first["image_base64"]},
+    ]
+    response = client.post("/v1/visual-analysis", json=visual_payload(page=3, pages=pages))
+    assert response.status_code == 422
