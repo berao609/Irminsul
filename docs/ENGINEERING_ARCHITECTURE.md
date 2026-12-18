@@ -1582,20 +1582,19 @@ The vault is a file workspace, not a Markdown-only import feature. Separate four
 - Preserve reading order uncertainty, tables, columns, handwriting limitations, and mixed-language uncertainty instead of inventing a clean structure.
 - Include tests for rotated pages, low-resolution scans, multi-column layouts, mixed scripts, blank pages, corrupt/encrypted PDFs, oversized images, and OCR cancellation.
 
-#### 12.4 Structured and web/code formats
+#### 12.4 Structured source formats
 
 Initial handler families should include:
 
-- **JSON:** streaming/token-aware parsing where practical; validate syntax; expose objects, arrays, paths, scalar values, and schema summaries. Handle large arrays without materializing the entire document. Never deserialize into executable object types.
 - **Source/configuration text:** design the registry to accept additional text formats such as XML, YAML, TOML, SQL, JavaScript/TypeScript, Kotlin, Python, logs, and Markdown code blocks. Add handlers based on actual user workflows and safe parser availability; do not promise every extension is fully understood.
 - **Archives and binary formats:** keep archive inspection separate from extraction. Enforce entry-count, nesting, expansion-ratio, total-expanded-size, and path-traversal limits. Do not auto-extract or execute unknown files.
 
 #### 12.5 Analysis tools and user-facing behavior
 
-- Provide format-aware summaries and inspection tools: JSON tree/path queries; CSV column profiling and row filtering; workbook sheet/cell/formula inspection; HTML structure/link/table inspection; CSS selector/property inspection; PDF page summaries and OCR text; image OCR and metadata.
-- Distinguish deterministic parsing from model-generated interpretation. Show source references and exact page/sheet/row/line/selector locations for claims.
-- Let users request deeper analysis of a selected file or bounded subset. Do not automatically send an entire workbook, source tree, or large document to a model.
-- The Vault attachment list can invoke the local extraction registry directly. The UI shows bounded transient results, source locations, warnings, and whether the complete source revision was verified. A complete parser result becomes partial when the adapter cannot verify the full source stream. It must not persist results or upload content.
+- Provide focused summaries for retained capabilities: PDF page text and OCR evidence, plus image OCR and metadata. Do not imply structured analysis for removed document formats.
+- Distinguish deterministic parsing from model-generated interpretation. Show source references and exact page, line, document-part, or image-region locations for claims.
+- Let users request deeper analysis of a selected file or bounded subset. Do not automatically send an entire source tree or large document to a model.
+- The Vault attachment list can invoke the local extraction registry for retained formats only. The UI shows bounded transient results, source locations, warnings, and whether the complete source revision was verified. A complete parser result becomes partial when the adapter cannot verify the full source stream. It must not persist results or upload content.
 - Expose extraction states: not supported, queued, extracting, partially extracted, complete, stale, cancelled, failed, password-protected, and resource-limited.
 - Keep extracted data searchable only when the user enables the relevant source/index consent. Deletion, permission revocation, and source changes must invalidate derived passages and embeddings.
 - Add per-format fixtures, adversarial malformed inputs, resource-exhaustion tests, revision-change tests, and privacy tests. Physical SAF provider tests remain separate from parser unit tests.
