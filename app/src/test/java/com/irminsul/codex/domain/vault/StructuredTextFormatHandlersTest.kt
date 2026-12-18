@@ -87,6 +87,40 @@ class StructuredTextFormatHandlersTest {
         assertTrue(result.warnings.any { it.contains("line 2") })
     }
 
+    @Test fun jsonRejectsStringTokensLargerThanTheConfiguredTokenBudget() = runBlocking {
+        val source = VaultExtractionSource("json-token", "token.json", "application/json", "rev-1", null)
+        val result = BuiltinVaultFormatHandlers.registry().resolve("token.json", null)!!
+            .extract(source, ByteArrayInputStream("""{"value":"123456789"}""".toByteArray()),
+                budget.copy(maxTokenCharacters = 8))
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertTrue(result.warnings.any { it.contains("token-character budget") })
+    }
+
+    @Test fun jsonRejectsObjectKeysLargerThanTheConfiguredTokenBudget() = runBlocking {
+        val source = VaultExtractionSource("json-key", "key.json", "application/json", "rev-1", null)
+        val result = BuiltinVaultFormatHandlers.registry().resolve("key.json", null)!!
+            .extract(source, ByteArrayInputStream("""{"long-object-key":1}""".toByteArray()),
+                budget.copy(maxTokenCharacters = 8))
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+    }
+
+    @Test fun jsonRejectsPointersLargerThanTheConfiguredPathBudget() = runBlocking {
+        val source = VaultExtractionSource("json-path", "path.json", "application/json", "rev-1", null)
+        val result = BuiltinVaultFormatHandlers.registry().resolve("path.json", null)!!
+            .extract(source, ByteArrayInputStream("""{"a":{"b":{"c":1}}}""".toByteArray()),
+                budget.copy(maxPathCharacters = 5))
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertTrue(result.warnings.any { it.contains("Pointer") })
+    }
+
+    @Test fun jsonLinesUseTheSameTokenAndPathBudgets() = runBlocking {
+        val source = VaultExtractionSource("jsonl-token", "events.jsonl", "application/x-ndjson", "rev-1", null)
+        val result = BuiltinVaultFormatHandlers.registry().resolve("events.jsonl", null)!!
+            .extract(source, ByteArrayInputStream("""{"long-key":1}""".toByteArray()),
+                budget.copy(maxTokenCharacters = 4))
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+    }
+
     @Test fun sourceCodeIsPreservedAsInertLineProvenance() = runBlocking {
         val source = VaultExtractionSource("code-1", "sample.kt", "text/plain", "rev-1", null)
         val code = "fun main() {\n    println(\"hello\")\n}"
