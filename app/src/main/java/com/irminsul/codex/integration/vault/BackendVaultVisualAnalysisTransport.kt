@@ -33,9 +33,10 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
 /**
- * Routes visual analysis through the authenticated Irminsul backend. The provider key and
- * rendered page are request-scoped; the backend contract explicitly forbids persistence/logging.
- * The device bearer token is used only for backend authentication and is never used as a provider key.
+ * Routes visual analysis through authenticated, encrypted backend jobs. The provider key is sent
+ * only through the separate credential-provisioning endpoint. The backend stores job payloads
+ * encrypted at rest; plaintext request and result data must never be logged.
+ * The device bearer token is only for backend authentication.
  */
 class BackendVaultVisualAnalysisTransport(
     private val connection: AutomationConnectionCredentials,
@@ -213,7 +214,7 @@ class BackendVaultVisualAnalysisTransport(
                 else -> throw IOException("The backend returned an unknown visual-analysis job state.")
             }
         }
-        throw IOException("Visual analysis is still running. Check the job again before submitting another request.")
+        throw IOException("Visual-analysis job $jobId is still running. Do not submit a duplicate request; the backend retains its state.")
     }
 
     private suspend fun execute(request: Request): HttpResult =
