@@ -164,7 +164,7 @@ class AndroidOcrExtractionAdapterTest {
         )
 
         assertEquals("android.docx.embedded-image-ocr", result.handlerId)
-        assertTrue(result.blocks.any { it.type == "docx-paragraph" && it.text == "Embedded text" })
+        assertTrue("DOCX extraction state=${result.state}; warnings=${result.warnings}; blocks=${result.blocks}" , result.blocks.any { it.type == "docx-paragraph" && it.text == "Embedded text" })
         assertTrue(result.warnings.any { it.contains("word/media/image1.png") })
         assertEquals(VaultExtractionState.PARTIAL, result.state)
     }
@@ -191,7 +191,7 @@ class AndroidOcrExtractionAdapterTest {
         )
 
         assertEquals("android.pptx.embedded-image-ocr", result.handlerId)
-        assertTrue(result.blocks.any { it.type == "pptx-paragraph" && it.text == "Slide text" })
+        assertTrue("PPTX extraction state=${result.state}; warnings=${result.warnings}; blocks=${result.blocks}", result.blocks.any { it.type == "pptx-paragraph" && it.text == "Slide text" })
         assertTrue(result.warnings.any { it.contains("ppt/media/image1.png") })
         assertEquals(VaultExtractionState.PARTIAL, result.state)
     }
