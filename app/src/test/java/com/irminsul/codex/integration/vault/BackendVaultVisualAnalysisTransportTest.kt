@@ -51,8 +51,9 @@ class BackendVaultVisualAnalysisTransportTest {
     @Test fun sendsAuthenticatedBoundedRequestAndValidatesReturnedProvenance() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"provider_id":"openrouter","configured":false}"""))
         server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setResponseCode(202).setBody("""{"job_id":"123e4567-e89b-12d3-a456-426614174000","status":"PENDING"}"""))
         server.enqueue(MockResponse().setBody(
-            """{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"sha256:0123456789abcdef","provider_id":"openrouter","model_id":"google/gemini-4-hydrogen","model_version":"gemini-4-hydrogen","page":2,"text":"A scanned invoice."}"""
+            """{"job_id":"123e4567-e89b-12d3-a456-426614174000","status":"SUCCEEDED","result":{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"sha256:0123456789abcdef","provider_id":"openrouter","model_id":"google/gemini-4-hydrogen","model_version":"gemini-4-hydrogen","page":2,"text":"A scanned invoice."}}"""
         ))
 
         val result = transport.analyze(request(), listOf(page()))
@@ -69,13 +70,16 @@ class BackendVaultVisualAnalysisTransportTest {
         assertEquals("provider-secret", provisionBody.getString("api_key"))
         val visual = server.takeRequest(2, TimeUnit.SECONDS)!!
         assertEquals("POST", visual.method)
-        assertEquals("/v1/visual-analysis", visual.path)
+        assertEquals("/v1/visual-analysis/jobs", visual.path)
         assertEquals("Bearer device-token", visual.getHeader("Authorization"))
         val body = JSONObject(visual.body.readUtf8())
         assertFalse(body.has("api_key"))
         assertEquals("consent-123456789", body.getString("consent_id"))
         assertEquals("visual-provider-disclosure-v1", body.getString("consent_disclosure_version"))
         assertEquals("AQID", body.getString("image_base64"))
+        val poll = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("GET", poll.method)
+        assertEquals("/v1/visual-analysis/jobs/123e4567-e89b-12d3-a456-426614174000", poll.path)
     }
 
     @Test fun reusesMatchingBackendCredentialWithoutReprovisioning() = runBlocking {
@@ -87,25 +91,30 @@ class BackendVaultVisualAnalysisTransportTest {
         server.enqueue(MockResponse().setBody(
             """{"provider_id":"openrouter","configured":true,"fingerprint":"$fingerprint"}"""
         ))
+        server.enqueue(MockResponse().setResponseCode(202).setBody("""{"job_id":"123e4567-e89b-12d3-a456-426614174000","status":"PENDING"}"""))
         server.enqueue(MockResponse().setBody(
-            """{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"sha256:0123456789abcdef","provider_id":"openrouter","model_id":"google/gemini-4-hydrogen","page":2,"text":"Reused credential."}"""
+            """{"job_id":"123e4567-e89b-12d3-a456-426614174000","status":"SUCCEEDED","result":{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"sha256:0123456789abcdef","provider_id":"openrouter","model_id":"google/gemini-4-hydrogen","page":2,"text":"Reused credential."}}"""
         ))
 
         val result = transport.analyze(request(), listOf(page()))
 
         assertEquals("Reused credential.", result.blocks.single().text)
-        assertEquals(2, server.requestCount)
+        assertEquals(3, server.requestCount)
         assertEquals("GET", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
         val visual = server.takeRequest(2, TimeUnit.SECONDS)!!
         assertEquals("POST", visual.method)
+        assertEquals("/v1/visual-analysis/jobs", visual.path)
         assertFalse(JSONObject(visual.body.readUtf8()).has("api_key"))
+        val poll = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("GET", poll.method)
     }
 
     @Test fun rejectsResponseWithMismatchedSourceRevision() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"provider_id":"openrouter","configured":false}"""))
         server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setResponseCode(202).setBody("""{"job_id":"123e4567-e89b-12d3-a456-426614174000","status":"PENDING"}"""))
         server.enqueue(MockResponse().setBody(
-            """{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"different-revision","provider_id":"openrouter","model_id":"google/gemini-4-hydrogen","page":2,"text":"Untrusted result"}"""
+            """{"job_id":"123e4567-e89b-12d3-a456-426614174000","status":"SUCCEEDED","result":{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"different-revision","provider_id":"openrouter","model_id":"google/gemini-4-hydrogen","page":2,"text":"Untrusted result"}}"""
         ))
         try {
             transport.analyze(request(), listOf(page()))
@@ -118,8 +127,9 @@ class BackendVaultVisualAnalysisTransportTest {
     @Test fun sendsSelectedPagesAndMapsPageSpecificResults() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"provider_id":"openrouter","configured":false}"""))
         server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setResponseCode(202).setBody("""{"job_id":"123e4567-e89b-12d3-a456-426614174000","status":"PENDING"}"""))
         server.enqueue(MockResponse().setBody(
-            """{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"sha256:0123456789abcdef","provider_id":"openrouter","model_id":"google/gemini-4-hydrogen","model_version":"gemini-4-hydrogen","pages":[{"page":2,"text":"Page two."},{"page":4,"text":"Page four."}],"state":"complete"}"""
+            """{"job_id":"123e4567-e89b-12d3-a456-426614174000","status":"SUCCEEDED","result":{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"sha256:0123456789abcdef","provider_id":"openrouter","model_id":"google/gemini-4-hydrogen","model_version":"gemini-4-hydrogen","pages":[{"page":2,"text":"Page two."},{"page":4,"text":"Page four."}],"state":"complete"}}"""
         ))
         val base = request()
         val targets = listOf(VaultVisualAnalysisTarget(2), VaultVisualAnalysisTarget(4))
