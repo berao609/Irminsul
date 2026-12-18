@@ -290,7 +290,9 @@ class OpenXmlOfficeFormatHandler(
 
         val factory = SAXParserFactory.newInstance().apply {
             isNamespaceAware = true
-            setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+            // Android SAX implementations may not expose JAXP secure-processing.
+            // Keep the explicit DOCTYPE/entity protections below; extraction is also
+            // bounded by input, expanded-byte, depth, output, and elapsed-time budgets.
             setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
             setFeature("http://xml.org/sax/features/external-general-entities", false)
             setFeature("http://xml.org/sax/features/external-parameter-entities", false)
