@@ -1613,3 +1613,15 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Backend test suite passed: 42 tests. Backend source compilation also passed; container build/Compose validation and exact-head Android/CodeQL runs remain pending.
 
 **Security boundary:** The credential is transmitted once during provisioning over the configured HTTPS backend connection and then encrypted at rest. The backend process must be protected, IRMINSUL_ENCRYPTION_KEY must be managed as a production secret, request bodies must not be logged by proxies/APM, and credential rotation/revocation must be available to the user. This is not hardware-backed KMS/HSM storage or end-to-end encryption; operators with access to the running service and encryption key can decrypt credentials.
+
+## Milestone 85 — Keyed provider-credential fingerprints
+
+**Status:** Implemented on the unified integration branch; exact-head backend CI and security scan pending.
+
+- Replaced the unkeyed SHA-256 digest of provisioned OpenRouter credentials with a domain-separated HMAC-SHA-256 fingerprint derived from the backend encryption key.
+- Kept fingerprints useful only for detecting whether the device's locally held credential differs from the backend copy. The raw credential remains AES-GCM encrypted at rest and scoped by device/provider.
+- Added a regression test for the keyed fingerprint, separation from the previous unkeyed digest, and stable status reads.
+- Existing rows created with the previous unkeyed fingerprint intentionally appear changed once; the Android client will re-provision its already-held credential over the authenticated HTTPS provisioning endpoint. No schema migration or plaintext credential recovery is required.
+- Updated backend deployment/visual-dispatch documentation to reflect the current OpenRouter delegation contract and remaining synchronous single-page limitation.
+
+**Verification boundary:** Source and tests are committed in this batch. No local Python test execution is claimed; exact-head Backend Service, CodeQL, Android, and Rust workflows must be checked separately. No live-provider or physical-device acceptance is claimed.
