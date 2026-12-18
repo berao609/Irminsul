@@ -8,18 +8,39 @@ from typing import Literal
 
 import httpx
 from fastapi import HTTPException
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 OPENROUTER_PROVIDER_ID = "openrouter"
 OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 SUPPORTED_VISUAL_MODELS = {"google/gemini-4-hydrogen", "anthropic/claude-opus-4.8"}
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 MAX_IMAGE_PIXELS = 12_000_000
+MAX_VISUAL_PAGES = 3
+MAX_TOTAL_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_OUTPUT_CHARS = 4_000
 MAX_RESPONSE_BYTES = 64 * 1024
 MAX_TASK_CHARS = 2_000
 CONSENT_MAX_AGE_SECONDS = 5 * 60
 
+
+class VisualPageInput(BaseModel):
+    page: int = Field(ge=1, le=100_000)
+    mime_type: Literal["image/jpeg", "image/png", "image/webp"]
+    width: int = Field(gt=0, le=12_000)
+    height: int = Field(gt=0, le=12_000)
+    image_base64: str = Field(min_length=1, max_length=5_600_000)
+    pages: list[VisualPageInput] | None = Field(default=None, min_length=1, max_length=MAX_VISUAL_PAGES)
+
+    @field_validator("image_base64")
+    @classmethod
+    def valid_base64(cls, value: str) -> str:
+        try:
+            decoded = base64.b64decode(value, validate=True)
+        except (binascii.Error, ValueError) as error:
+            raise ValueError("Image payload must be valid base64.") from error
+        if not decoded or len(decoded) > MAX_IMAGE_BYTES:
+            raise ValueError("Each rendered page is limited to 4 MiB.")
+        return value
 
 class VisualAnalysisInput(BaseModel):
     consent_id: str = Field(min_length=16, max_length=128)
@@ -36,6 +57,20 @@ class VisualAnalysisInput(BaseModel):
     width: int = Field(gt=0, le=12_000)
     height: int = Field(gt=0, le=12_000)
     image_base64: str = Field(min_length=1, max_length=5_600_000)
+
+    @model_validator(mode="after")
+    def validate_page_set(self):
+        if self.pages is None:
+            self.pages = [VisualPageInput(page=self.page, mime_type=self.mime_type, width=self.width, height=self.height, image_base64=self.image_base64)]
+        numbers = [item.page for item in self.pages]
+        if len(set(numbers)) != len(numbers) or numbers != sorted(numbers):
+            raise ValueError("Selected pages must be unique and in ascending order.")
+        first = self.pages[0]
+        if (first.page, first.mime_type, first.width, first.height, first.image_base64) != (self.page, self.mime_type, self.width, self.height, self.image_base64):
+            raise ValueError("Legacy first-page fields must match the first selected page.")
+        if sum(len(base64.b64decode(item.image_base64)) for item in self.pages) > MAX_TOTAL_IMAGE_BYTES:
+            raise ValueError("Selected pages exceed the 8 MiB aggregate image budget.")
+        return self
 
     @field_validator("consent_id", "source_document_id", "source_revision", "task")
     @classmethod
@@ -81,28 +116,41 @@ async def dispatch_visual_analysis(
         now_epoch_seconds - payload.consent_confirmed_at > CONSENT_MAX_AGE_SECONDS
     ):
         raise HTTPException(403, "Visual-analysis consent is expired. Review and confirm again.")
-    if payload.width * payload.height > MAX_IMAGE_PIXELS:
-        raise HTTPException(413, "Rendered page exceeds the verified pixel limit.")
+    pages = payload.pages or []
+    if not pages or len(pages) > MAX_VISUAL_PAGES:
+        raise HTTPException(413, "Selected page count exceeds the visual-analysis limit.")
+    if any(page.width * page.height > MAX_IMAGE_PIXELS for page in pages):
+        raise HTTPException(413, "A rendered page exceeds the verified pixel limit.")
+    if sum(len(base64.b64decode(page.image_base64, validate=True)) for page in pages) > MAX_TOTAL_IMAGE_BYTES:
+        raise HTTPException(413, "Selected pages exceed the aggregate image-byte limit.")
 
-    image = base64.b64decode(payload.image_base64, validate=True)
-    prompt = (
-        "Analyze only the supplied page image from the user's document. Describe visible content "
-        "and broad layout. Transcribe only legible text and mark uncertain readings instead of "
-        "guessing. Do not invent missing details or infer content outside this page. "
-        f"User task: {payload.task}. Return concise plain text under {MAX_OUTPUT_CHARS} characters. "
-        f"This is source page {payload.page}."
-    )
-    content = [
-        {"type": "text", "text": prompt},
-        {"type": "image_url", "image_url": {
-            "url": f"data:{payload.mime_type};base64,{payload.image_base64}"
-        }},
-    ]
+    if len(pages) == 1:
+        prompt = (
+            "Analyze only the supplied page image from the user's document. Describe visible content "
+            "and broad layout. Transcribe only legible text and mark uncertain readings instead of "
+            "guessing. Do not invent missing details or infer content outside this page. "
+            f"User task: {payload.task}. Return concise plain text under {MAX_OUTPUT_CHARS} characters. "
+            f"This is source page {pages[0].page}."
+        )
+    else:
+        page_list = ", ".join(str(page.page) for page in pages)
+        prompt = (
+            "Analyze the supplied pages as a bounded multi-page set. Keep every page distinct; "
+            "do not infer missing content or merge facts across pages. Transcribe only legible text "
+            "and mark uncertainty. Return ONLY JSON shaped as {\"pages\":[{\"page\":2,\"text\":\"...\"}]}, "
+            "with one entry per supplied page and the exact source page numbers. "
+            f"User task: {payload.task}. Supplied source pages: {page_list}. "
+            f"Keep combined text under {MAX_OUTPUT_CHARS} characters."
+        )
+    content = [{"type": "text", "text": prompt}]
+    for page in pages:
+        content.append({"type": "text", "text": f"Source page {page.page}:"})
+        content.append({"type": "image_url", "image_url": {"url": f"data:{page.mime_type};base64,{page.image_base64}"}})
     body = {
         "model": payload.model_id,
         "messages": [{"role": "user", "content": content}],
         "temperature": 0,
-        "max_tokens": 1_400,
+        "max_tokens": 2_400 if len(pages) > 1 else 1_400,
         "stream": False,
     }
     headers = {
@@ -169,14 +217,34 @@ async def dispatch_visual_analysis(
         raise HTTPException(502, "Visual-analysis provider returned an unsupported response.") from error
     if not result_text:
         raise HTTPException(502, "Visual-analysis provider returned no text result.")
-
-    return {
-        "consent_id": payload.consent_id,
-        "source_document_id": payload.source_document_id,
-        "source_revision": payload.source_revision,
-        "provider_id": payload.provider_id,
-        "model_id": payload.model_id,
-        "model_version": model_version if isinstance(model_version, str) else None,
-        "page": payload.page,
-        "text": result_text[:MAX_OUTPUT_CHARS],
-    }
+    common = {"consent_id": payload.consent_id, "source_document_id": payload.source_document_id,
+              "source_revision": payload.source_revision, "provider_id": payload.provider_id,
+              "model_id": payload.model_id, "model_version": model_version if isinstance(model_version, str) else None}
+    if len(pages) == 1:
+        return {**common, "page": pages[0].page, "text": result_text[:MAX_OUTPUT_CHARS]}
+    try:
+        returned = json.loads(result_text)["pages"]
+        if not isinstance(returned, list):
+            raise ValueError("pages must be a list")
+        allowed = {page.page for page in pages}
+        seen = set()
+        results = []
+        remaining = MAX_OUTPUT_CHARS
+        for item in returned:
+            if not isinstance(item, dict) or type(item.get("page")) is not int:
+                raise ValueError("invalid page result")
+            number, text_value = item["page"], item.get("text")
+            if number not in allowed or number in seen or not isinstance(text_value, str):
+                raise ValueError("page result outside authorized scope")
+            seen.add(number)
+            cleaned = text_value.strip()
+            if cleaned:
+                if len(cleaned) > remaining:
+                    raise ValueError("combined output exceeds budget")
+                remaining -= len(cleaned)
+                results.append({"page": number, "text": cleaned})
+        if not results:
+            raise ValueError("no page-specific results")
+    except (ValueError, KeyError, TypeError) as error:
+        raise HTTPException(502, "Visual-analysis provider returned invalid page-specific output.") from error
+    return {**common, "pages": results, "state": "complete" if seen == allowed else "partial"}
