@@ -136,7 +136,8 @@ class VaultViewModel(
                         it.status in setOf(
                             VaultVisualAnalysisJobStatus.PENDING,
                             VaultVisualAnalysisJobStatus.RUNNING,
-                            VaultVisualAnalysisJobStatus.CANCEL_REQUESTED
+                            VaultVisualAnalysisJobStatus.CANCEL_REQUESTED,
+                            VaultVisualAnalysisJobStatus.SUCCEEDED
                         )
                     }.forEach(::checkVisualAnalysisJob)
                 }
@@ -418,7 +419,8 @@ class VaultViewModel(
         if (job.status !in setOf(
                 VaultVisualAnalysisJobStatus.PENDING,
                 VaultVisualAnalysisJobStatus.RUNNING,
-                VaultVisualAnalysisJobStatus.CANCEL_REQUESTED
+                VaultVisualAnalysisJobStatus.CANCEL_REQUESTED,
+                VaultVisualAnalysisJobStatus.SUCCEEDED
             )) return
         if (!resumingVisualJobIds.add(job.jobId)) return
         viewModelScope.launch {
