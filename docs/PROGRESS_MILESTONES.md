@@ -1676,7 +1676,7 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Persisted the complete request and completed result as AES-GCM ciphertext using job-specific associated data. Rendered images, task text, and model output are not stored as plaintext in SQLite.
 - Enforced a maximum of three active jobs per device. Jobs are processed by the backend application scheduler; the existing synchronous endpoint remains available for compatibility during client migration.
 - Revalidated consent age when the job is accepted. The worker honors that enqueue-time authorization rather than expiring a legitimately queued job while it waits.
-- Re-read the device-scoped provider credential at execution time. Revoked or missing credentials fail closed.
+- Re-read the device-scoped provider credential at execution time. Revoked or missing credentials fail closed. Deleting the credential or revoking the device cancels queued jobs and requests cooperative cancellation for in-flight jobs.
 - Cancellation of a queued job is immediate. Cancellation of a running job becomes CANCEL_REQUESTED; the provider request may already be in flight, so the worker discards the result after completion rather than claiming the remote request was undone.
 - On process restart, RUNNING/CANCEL_REQUESTED jobs transition to OUTCOME_UNKNOWN. They are not automatically replayed because the provider may already have accepted the request and a retry could incur duplicate cost.
 - Added backend tests for encrypted persistence, successful polling, device isolation, queued cancellation, and conservative restart recovery.
