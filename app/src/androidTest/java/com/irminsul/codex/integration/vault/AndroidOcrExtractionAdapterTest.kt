@@ -16,6 +16,8 @@ import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class AndroidOcrExtractionAdapterTest {
     private val source = VaultExtractionSource(
@@ -136,6 +138,52 @@ class AndroidOcrExtractionAdapterTest {
         assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
         assertTrue(result.blocks.sumOf { it.text.length } <= 4)
         assertTrue(result.warnings.any { it.contains("output-character budget") })
+    }
+
+    @Test fun docxEmbeddedImagesAreSentThroughBoundedOcrAndTextIsPreserved() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val registry = AndroidVaultFormatHandlers.registry(context)
+        val handler = registry.resolve(
+            "report.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        ) ?: error("DOCX handler was not registered")
+        val docx = createDocxWithEmbeddedImage()
+        val result = handler.extract(
+            source.copy(
+                documentId = "docx-1",
+                displayName = "report.docx",
+                mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            ),
+            ByteArrayInputStream(docx),
+            VaultExtractionBudget(
+                maxInputBytes = 1024 * 1024,
+                maxOutputCharacters = 4096,
+                maxElapsedMillis = 30_000
+            )
+        )
+
+        assertEquals("android.docx.embedded-image-ocr", result.handlerId)
+        assertTrue(result.blocks.any { it.type == "docx-paragraph" && it.text == "Embedded text" })
+        assertTrue(result.warnings.any { it.contains("word/media/image1.png") })
+        assertTrue(result.state == VaultExtractionState.PARTIAL || result.state == VaultExtractionState.COMPLETE)
+    }
+
+    private fun createDocxWithEmbeddedImage(): ByteArray = ByteArrayOutputStream().use { output ->
+        ZipOutputStream(output).use { zip ->
+            zip.putNextEntry(ZipEntry("word/document.xml"))
+            zip.write(
+                """<?xml version="1.0" encoding="UTF-8"?>
+                    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+                      <w:body><w:p><w:r><w:t>Embedded text</w:t></w:r></w:p></w:body>
+                    </w:document>
+                """.trimIndent().toByteArray()
+            )
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("word/media/image1.png"))
+            zip.write("not-a-real-image".toByteArray())
+            zip.closeEntry()
+        }
+        output.toByteArray()
     }
 
     private fun createPdf(context: Context, pageTexts: List<String>): ByteArray {
