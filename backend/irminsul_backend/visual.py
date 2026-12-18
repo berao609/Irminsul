@@ -29,7 +29,6 @@ class VisualPageInput(BaseModel):
     width: int = Field(gt=0, le=12_000)
     height: int = Field(gt=0, le=12_000)
     image_base64: str = Field(min_length=1, max_length=5_600_000)
-    pages: list[VisualPageInput] | None = Field(default=None, min_length=1, max_length=MAX_VISUAL_PAGES)
 
     @field_validator("image_base64")
     @classmethod
@@ -57,6 +56,7 @@ class VisualAnalysisInput(BaseModel):
     width: int = Field(gt=0, le=12_000)
     height: int = Field(gt=0, le=12_000)
     image_base64: str = Field(min_length=1, max_length=5_600_000)
+    pages: list[VisualPageInput] | None = Field(default=None, min_length=1, max_length=MAX_VISUAL_PAGES)
 
     @model_validator(mode="after")
     def validate_page_set(self):

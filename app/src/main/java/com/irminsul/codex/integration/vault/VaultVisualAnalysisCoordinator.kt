@@ -9,6 +9,7 @@ import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultExtractionSource
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisConsent
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisPreparation
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisPagePreparation
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisService
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisExecutionResult
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile
@@ -171,7 +172,7 @@ class VaultVisualAnalysisCoordinator(
             source = source,
             profile = VaultVisualAnalysisProfile.GENERAL_DOCUMENT,
             task = task,
-            targets = listOf(target),
+            targets = targets,
             providerId = configuration.providerId,
             modelId = configuration.model,
             maxOutputCharacters = BuiltinVaultVisualAnalysisCapabilityResolver.MAX_OUTPUT_CHARACTERS,
