@@ -16,6 +16,7 @@ import com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisRequest
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisResult
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisTarget
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobRecord
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisExecutor
 import com.irminsul.codex.domain.vault.VaultVisualPagePayload
 import java.util.UUID
@@ -106,7 +107,8 @@ class VaultVisualAnalysisCoordinator(
     override suspend fun analyze(
         attachment: VaultAttachment,
         preparation: VaultVisualAnalysisPreparation,
-        task: String
+        task: String,
+        onJobUpdate: suspend (VaultVisualAnalysisJobRecord) -> Unit
     ): VaultVisualAnalysisResult {
         require(task.isNotBlank())
         require(attachment.documentId == preparation.sourceDocumentId &&
@@ -183,7 +185,30 @@ class VaultVisualAnalysisCoordinator(
                 height = page.height, bytes = page.bytes, sourceRevision = page.sourceRevision)
         }
         return try {
-            when (val result = executor.execute(request, pages)) {
+            when (val result = executor.execute(request, pages) { progress ->
+                onJobUpdate(
+                    VaultVisualAnalysisJobRecord(
+                        jobId = progress.jobId,
+                        sourceDocumentId = source.documentId,
+                        sourceDisplayName = source.displayName,
+                        sourceRelativePath = attachment.relativePath,
+                        sourceMimeType = source.mimeType,
+                        sourceRevision = source.revision,
+                        sourceSizeBytes = source.sizeBytes,
+                        providerId = request.providerId,
+                        modelId = request.modelId,
+                        task = request.task,
+                        consentId = consent.consentId,
+                        destinationEndpoint = consent.destinationEndpoint,
+                        consentIssuedAtEpochMillis = consent.issuedAtEpochMillis,
+                        selectedPages = request.targets.map { it.page },
+                        status = progress.status,
+                        createdAtEpochMillis = consent.issuedAtEpochMillis,
+                        updatedAtEpochMillis = progress.updatedAtEpochMillis.coerceAtLeast(consent.issuedAtEpochMillis),
+                        errorCode = progress.errorCode
+                    )
+                )
+            }) {
                 is VaultVisualAnalysisExecutionResult.Success -> result.result
                 is VaultVisualAnalysisExecutionResult.Rejected -> {
                     consentStore.revoke(consent.consentId)
