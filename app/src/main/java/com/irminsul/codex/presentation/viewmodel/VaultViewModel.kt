@@ -14,6 +14,7 @@ import com.irminsul.codex.domain.vault.VaultVisualAnalysisPreparation
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisService
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobRecord
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobRepository
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus
 import com.irminsul.codex.domain.vault.DEFAULT_VAULT_VISUAL_ANALYSIS_TASK
 import com.irminsul.codex.domain.vault.VaultCachedIndex
 import com.irminsul.codex.domain.vault.VaultCacheUsage
@@ -124,12 +125,20 @@ class VaultViewModel(
     private var visualAnalysisJob: Job? = null
     private var visualAnalysisGeneration: Long = 0
     private var pendingVisualAttachment: VaultAttachment? = null
+    private val resumingVisualJobIds = mutableSetOf<String>()
     init {
         refresh()
         visualAnalysisJobRepository?.let { jobRepository ->
             viewModelScope.launch {
                 jobRepository.observeJobs().collect { jobs ->
                     _uiState.update { it.copy(visualAnalysisJobs = jobs) }
+                    jobs.filter {
+                        it.status in setOf(
+                            VaultVisualAnalysisJobStatus.PENDING,
+                            VaultVisualAnalysisJobStatus.RUNNING,
+                            VaultVisualAnalysisJobStatus.CANCEL_REQUESTED
+                        )
+                    }.forEach(::checkVisualAnalysisJob)
                 }
             }
         }
@@ -396,6 +405,41 @@ class VaultViewModel(
                         )
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Polls an already accepted backend job. This never resubmits page data or consumes consent.
+     * The job ID and provenance come from the local Room journal.
+     */
+    fun checkVisualAnalysisJob(job: VaultVisualAnalysisJobRecord) {
+        val coordinator = visualAnalysisCoordinator ?: return
+        if (job.status !in setOf(
+                VaultVisualAnalysisJobStatus.PENDING,
+                VaultVisualAnalysisJobStatus.RUNNING,
+                VaultVisualAnalysisJobStatus.CANCEL_REQUESTED
+            )) return
+        if (!resumingVisualJobIds.add(job.jobId)) return
+        viewModelScope.launch {
+            try {
+                val result = coordinator.resume(job) { update ->
+                    visualAnalysisJobRepository?.upsert(update)
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        visualAnalysisResult = result,
+                        message = "Recovered visual-analysis result for ${job.sourceDisplayName}. Verify important details against the original source."
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { state ->
+                    state.copy(error = error.message ?: "Could not check the saved visual-analysis job.")
+                }
+            } finally {
+                resumingVisualJobIds.remove(job.jobId)
             }
         }
     }
