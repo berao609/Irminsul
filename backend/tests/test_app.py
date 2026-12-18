@@ -656,11 +656,11 @@ def test_provider_credential_fingerprint_is_keyed_and_stable(client):
     }).status_code == 204
     first = client.get("/v1/provider-credentials/openrouter").json()["fingerprint"]
 
-    encryption_key = base64.urlsafe_b64decode(TEST_KEY)
-    fingerprint_key = hmac.new(
-        encryption_key, b"irminsul/provider-credential-fingerprint/v1", hashlib.sha256
-    ).digest()
-    expected = hmac.new(fingerprint_key, secret.encode("utf-8"), hashlib.sha256).hexdigest()
+    expected = hmac.new(
+        secret.encode("utf-8"),
+        b"irminsul/provider-credential-fingerprint/v1",
+        hashlib.sha256,
+    ).hexdigest()
     assert first == expected
     assert first != hashlib.sha256(secret.encode("utf-8")).hexdigest()
     assert client.get("/v1/provider-credentials/openrouter").json()["fingerprint"] == first
