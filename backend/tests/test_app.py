@@ -9,7 +9,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from irminsul_backend.app import Settings, create_app, enqueue_due, initialize
+from irminsul_backend.app import Settings, cleanup_visual_analysis_jobs, create_app, enqueue_due, initialize
 
 TEST_KEY = base64.urlsafe_b64encode(b"k" * 32).decode("ascii")
 
@@ -838,6 +838,52 @@ def test_visual_analysis_job_queue_is_bounded_per_device(client):
         db.commit()
     response = client.post("/v1/visual-analysis/jobs", json=visual_payload())
     assert response.status_code == 429
+
+
+def test_visual_job_cleanup_deletes_only_expired_terminal_rows(client):
+    import uuid
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        device_id = db.execute("SELECT id FROM devices LIMIT 1").fetchone()[0]
+        for status, finished in (("SUCCEEDED", 100), ("FAILED", 100), ("CANCELLED", 100),
+                                 ("OUTCOME_UNKNOWN", 100), ("RUNNING", 100), ("SUCCEEDED", 950)):
+            db.execute(
+                """INSERT INTO visual_analysis_jobs(
+                    id,device_id,status,request_ciphertext,created_at,updated_at,finished_at
+                ) VALUES(?,?,?,'encrypted-placeholder',1,1,?)""",
+                (str(uuid.uuid4()), device_id, status, finished),
+            )
+        db.commit()
+    removed = cleanup_visual_analysis_jobs(
+        client.app.state.settings.database_path, now=1000, retention_seconds=200
+    )
+    assert removed == 4
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        states = sorted(row[0] for row in db.execute("SELECT status FROM visual_analysis_jobs"))
+    assert states == ["RUNNING", "SUCCEEDED"]
+
+
+def test_visual_job_global_queue_limit_applies_across_devices(client):
+    assert client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    }).status_code == 204
+    client.post("/v1/devices/enroll", headers={
+        "X-Pairing-Token": "test-pairing-secret"
+    })
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        devices = [row[0] for row in db.execute("SELECT id FROM devices ORDER BY created_at,id")]
+        for index, device_id in enumerate(devices):
+            for offset in range(2):
+                db.execute(
+                    """INSERT INTO visual_analysis_jobs(
+                        id,device_id,status,request_ciphertext,created_at,updated_at
+                    ) VALUES(?,?,'PENDING','encrypted-placeholder',1,1)""",
+                    (f"global-{index}-{offset}", device_id),
+                )
+        db.commit()
+    client.app.state.settings.visual_job_global_active_limit = 4
+    response = client.post("/v1/visual-analysis/jobs", json=visual_payload())
+    assert response.status_code == 429
+    assert "queue is at capacity" in response.json()["detail"]
 
 
 def test_visual_analysis_job_cancellation_and_restart_recovery_are_conservative(client):
