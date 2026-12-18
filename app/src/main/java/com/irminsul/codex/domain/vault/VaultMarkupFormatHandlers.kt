@@ -210,6 +210,13 @@ internal class CssVaultFormatHandler : VaultFormatHandler {
                 val clean = StringBuilder()
                 var index = 0
                 while (index < raw.length) {
+                    if (index > 0 && index % 4096 == 0) {
+                        currentCoroutineContext().ensureActive()
+                        if ((System.nanoTime() - started) / 1_000_000L > budget.maxElapsedMillis) {
+                            state = VaultExtractionState.RESOURCE_LIMITED
+                            break
+                        }
+                    }
                     val current = raw[index]
                     if (inComment) {
                         if (current == '*' && raw.getOrNull(index + 1) == '/') {
@@ -240,6 +247,7 @@ internal class CssVaultFormatHandler : VaultFormatHandler {
                         index++
                     }
                 }
+                if (state != VaultExtractionState.COMPLETE) break
                 val text = clean.toString().trim()
                 if (text.isNotEmpty()) {
                     if (blocks.size.toLong() >= budget.maxRecords ||
