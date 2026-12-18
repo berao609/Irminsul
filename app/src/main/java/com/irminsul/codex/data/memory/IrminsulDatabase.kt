@@ -246,23 +246,10 @@ abstract class IrminsulDatabase : RoomDatabase() {
                 db.execSQL("""
                     CREATE TABLE IF NOT EXISTS vault_visual_analysis_jobs (
                         jobId TEXT NOT NULL,
-                        sourceDocumentId TEXT NOT NULL,
-                        sourceDisplayName TEXT NOT NULL,
-                        sourceRelativePath TEXT NOT NULL,
-                        sourceMimeType TEXT NOT NULL,
-                        sourceRevision TEXT NOT NULL,
-                        sourceSizeBytes INTEGER,
-                        providerId TEXT NOT NULL,
-                        modelId TEXT NOT NULL,
-                        task TEXT NOT NULL,
-                        consentId TEXT NOT NULL,
-                        destinationEndpoint TEXT NOT NULL,
-                        consentIssuedAtEpochMillis INTEGER NOT NULL,
-                        selectedPagesCsv TEXT NOT NULL,
                         status TEXT NOT NULL,
                         createdAtEpochMillis INTEGER NOT NULL,
                         updatedAtEpochMillis INTEGER NOT NULL,
-                        errorCode TEXT,
+                        encryptedPayload TEXT NOT NULL,
                         PRIMARY KEY(jobId)
                     )
                 """.trimIndent())
