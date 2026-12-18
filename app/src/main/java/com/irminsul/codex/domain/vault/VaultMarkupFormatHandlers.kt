@@ -176,7 +176,7 @@ internal class HtmlVaultFormatHandler : VaultFormatHandler {
 /** Extracts CSS source rules as inert text; it never evaluates selectors, URLs, or declarations. */
 internal class CssVaultFormatHandler : VaultFormatHandler {
     override val id = "builtin.css"
-    override val version = "1"
+    override val version = "2"
     override val format = VaultExtractionFormat.CSS
 
     override fun supports(displayName: String, mimeType: String?): Boolean =
@@ -197,6 +197,7 @@ internal class CssVaultFormatHandler : VaultFormatHandler {
         var escaped = false
         var state = VaultExtractionState.COMPLETE
         val started = System.nanoTime()
+        val lineReader = BudgetedMarkupLineReader(reader, budget.maxLineCharacters, budget.maxElapsedMillis, started)
         try {
             while (true) {
                 currentCoroutineContext().ensureActive()
@@ -204,7 +205,7 @@ internal class CssVaultFormatHandler : VaultFormatHandler {
                     state = VaultExtractionState.RESOURCE_LIMITED
                     break
                 }
-                val raw = BudgetedMarkupLineReader(reader, budget.maxLineCharacters, budget.maxElapsedMillis, started).readLine() ?: break
+                val raw = lineReader.readLine() ?: break
                 line++
                 val clean = StringBuilder()
                 var index = 0
