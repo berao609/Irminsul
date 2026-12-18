@@ -845,7 +845,7 @@ def test_visual_job_cleanup_deletes_only_expired_terminal_rows(client):
     with sqlite3.connect(client.app.state.settings.database_path) as db:
         device_id = db.execute("SELECT id FROM devices LIMIT 1").fetchone()[0]
         for status, finished in (("SUCCEEDED", 100), ("FAILED", 100), ("CANCELLED", 100),
-                                 ("OUTCOME_UNKNOWN", 100), ("RUNNING", 100), ("SUCCEEDED", 950)):
+                                 ("OUTCOME_UNKNOWN", 100), ("RUNNING", 100), ("SUCCEEDED", 9_500)):
             db.execute(
                 """INSERT INTO visual_analysis_jobs(
                     id,device_id,status,request_ciphertext,created_at,updated_at,finished_at
