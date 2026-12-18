@@ -24,5 +24,5 @@ object VaultAttachmentPolicy {
     )
     fun mimeType(name: String): String? = mimeTypes[name.substringAfterLast('.', "").lowercase()]
     fun isPreviewable(name: String): Boolean = mimeType(name) != null &&
-        name.substringAfterLast('.', "").lowercase() !in setOf("html", "htm", "css", "tsv", "xlsx", "xls")
+        name.substringAfterLast('.', "").lowercase() !in setOf("csv", "html", "htm", "css", "tsv", "xlsx", "xls")
 }
