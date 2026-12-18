@@ -45,7 +45,7 @@ private class PlainTextHandler(
     override val format: VaultExtractionFormat
 ) : VaultFormatHandler {
     override val id: String = if (format == VaultExtractionFormat.MARKDOWN) "builtin.markdown" else "builtin.text"
-    override val version: String = "1"
+    override val version: String = "2"
 
     override fun supports(displayName: String, mimeType: String?): Boolean {
         val name = displayName.lowercase()
@@ -67,6 +67,7 @@ private class PlainTextHandler(
         var characters = 0L
         var line = 0L
         val started = System.nanoTime()
+        val lineReader = BudgetedLineReader(reader, budget.maxLineCharacters, budget.maxElapsedMillis, started)
         var state = VaultExtractionState.COMPLETE
         try {
             while (true) {
@@ -75,7 +76,7 @@ private class PlainTextHandler(
                     state = VaultExtractionState.RESOURCE_LIMITED
                     break
                 }
-                val value = BudgetedLineReader(reader, budget.maxLineCharacters, budget.maxElapsedMillis, started).readLine() ?: break
+                val value = lineReader.readLine() ?: break
                 line++
                 if (blocks.size.toLong() >= budget.maxRecords ||
                     value.length.toLong() > budget.maxOutputCharacters - characters
@@ -118,7 +119,7 @@ private class StructuredTextHandler(
     private val semanticRole: String
 ) : VaultFormatHandler {
     override val id: String = "builtin.${format.name.lowercase()}"
-    override val version: String = "1"
+    override val version: String = "2"
 
     override fun supports(displayName: String, mimeType: String?): Boolean {
         val extension = displayName.substringAfterLast('.', "").lowercase()
@@ -136,6 +137,7 @@ private class StructuredTextHandler(
         var characters = 0L
         var line = 0L
         val started = System.nanoTime()
+        val lineReader = BudgetedLineReader(reader, budget.maxLineCharacters, budget.maxElapsedMillis, started)
         var state = VaultExtractionState.COMPLETE
         try {
             reader.use {
@@ -145,7 +147,7 @@ private class StructuredTextHandler(
                         state = VaultExtractionState.RESOURCE_LIMITED
                         break
                     }
-                    val raw = BudgetedLineReader(reader, budget.maxLineCharacters, budget.maxElapsedMillis, started).readLine() ?: break
+                    val raw = lineReader.readLine() ?: break
                     line++
                     val value = if (line == 1L) raw.removePrefix("\uFEFF") else raw
                     if (blocks.size.toLong() >= budget.maxRecords ||
@@ -169,6 +171,8 @@ private class StructuredTextHandler(
             }
         } catch (_: InputBudgetExceededException) {
             state = VaultExtractionState.RESOURCE_LIMITED
+        } catch (_: ExtractionLineLimitException) {
+            state = VaultExtractionState.RESOURCE_LIMITED
         }
         return VaultExtractionResult(
             source, format, id, version, state, blocks, bounded.bytesRead,
@@ -182,7 +186,7 @@ private class StructuredTextHandler(
 /** Parses newline-delimited JSON one record at a time and preserves source line provenance. */
 private class JsonLinesHandler : VaultFormatHandler {
     override val id = "builtin.jsonl"
-    override val version = "1"
+    override val version = "2"
     override val format = VaultExtractionFormat.JSONL
 
     override fun supports(displayName: String, mimeType: String?): Boolean {
@@ -203,6 +207,7 @@ private class JsonLinesHandler : VaultFormatHandler {
         var outputCharacters = 0L
         var line = 0L
         val started = System.nanoTime()
+        val lineReader = BudgetedLineReader(reader, budget.maxLineCharacters, budget.maxElapsedMillis, started)
         var state = VaultExtractionState.COMPLETE
         try {
             reader.use {
@@ -215,7 +220,7 @@ private class JsonLinesHandler : VaultFormatHandler {
                         state = VaultExtractionState.RESOURCE_LIMITED
                         break
                     }
-                    val raw = BudgetedLineReader(reader, budget.maxLineCharacters, budget.maxElapsedMillis, started).readLine() ?: break
+                    val raw = lineReader.readLine() ?: break
                     line++
                     val value = if (line == 1L) raw.removePrefix("\uFEFF") else raw
                     if (value.isBlank()) continue
@@ -451,7 +456,7 @@ private class DelimitedTextHandler(
         val blocks = mutableListOf<VaultExtractedBlock>()
         val fields = mutableListOf<String>()
         val field = StringBuilder()
-        val maxRecordCharacters = minOf(1_000_000L, budget.maxOutputCharacters)
+        val maxRecordCharacters = minOf(1_000_000L, budget.maxOutputCharacters, budget.maxLineCharacters)
             .coerceAtLeast(1).toInt()
         var outputCharacters = 0L
         var recordCharacters = 0
@@ -686,7 +691,7 @@ private fun elapsedMillis(startedNanos: Long): Long =
 
 private class JsonVaultFormatHandler : VaultFormatHandler {
     override val id = "builtin.json"
-    override val version = "1"
+    override val version = "2"
     override val format = VaultExtractionFormat.JSON
 
     override fun supports(displayName: String, mimeType: String?): Boolean =
