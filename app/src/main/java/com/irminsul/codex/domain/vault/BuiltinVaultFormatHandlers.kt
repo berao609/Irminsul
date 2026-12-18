@@ -435,7 +435,7 @@ private class DelimitedTextHandler(
     private val suffix: String
 ) : VaultFormatHandler {
     override val id: String = "builtin.$suffix"
-    override val version: String = "2"
+    override val version: String = "3"
 
     override fun supports(displayName: String, mimeType: String?): Boolean {
         val name = displayName.lowercase()
