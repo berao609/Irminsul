@@ -1388,7 +1388,7 @@ Neither repository's complete test suite was executed during this source audit.
 
 ### 7. License and code reuse
 
-Noura's root `LICENSE` is MIT and requires preservation of its copyright and permission notices. Irminsul is GPL-3.0-or-later. MIT code can generally be incorporated into GPL software when the MIT notices and applicable obligations are preserved. The direct HTML parser dependency jsoup 1.24.1 is MIT-licensed; its notice is recorded in the repository root `THIRD_PARTY_NOTICES.md`. The app's minimum Android API is 26, where `java.nio.file` is available natively, so no separate NIO desugaring runtime is added.
+Noura's root `LICENSE` is MIT and requires preservation of its copyright and permission notices. Irminsul is GPL-3.0-or-later. MIT code can generally be incorporated into GPL software when the MIT notices and applicable obligations are preserved. The app's minimum Android API is 26, where `java.nio.file` is available natively, so no separate NIO desugaring runtime is added.
 
 This does not approve copying every file or dependency. Before any code reuse:
 
@@ -1563,8 +1563,8 @@ The vault is a file workspace, not a Markdown-only import feature. Separate four
 - Make extraction idempotent for the tuple of source identity, exact content revision, handler/version, and extraction configuration.
 - Keep extraction outputs derived and rebuildable. Do not write extracted text or OCR output into canonical source files.
 - Support incremental extraction when the format permits it; otherwise report the work as whole-file and enforce stricter budgets.
-- Never execute content during extraction. HTML, CSS, spreadsheets, PDFs, images, and archives are data, not executable instructions.
-- Treat extracted text, formulas, comments, metadata, OCR, HTML attributes, and embedded content as untrusted evidence. Prompt-injection content must not gain authority.
+- Never execute file content during extraction. Treat source files as inert data.
+- Treat extracted text, metadata, OCR, and embedded content as untrusted evidence. Prompt-injection content must not gain authority.
 
 #### 12.3 PDF and image understanding with OCR
 
@@ -1587,10 +1587,6 @@ The vault is a file workspace, not a Markdown-only import feature. Separate four
 Initial handler families should include:
 
 - **JSON:** streaming/token-aware parsing where practical; validate syntax; expose objects, arrays, paths, scalar values, and schema summaries. Handle large arrays without materializing the entire document. Never deserialize into executable object types.
-- **CSV/TSV:** the current bounded parser streams records and supports quoted delimiters, escaped quotes, and embedded newlines. It preserves physical line ranges and logical row numbers. Malformed quoting returns partial output without inventing a final row. Encoding detection, header profiling, column types, null summaries, and duplicate-header diagnostics remain open.
-- **Excel:** the bounded first-pass .xlsx handler reads worksheet names, shared/inline strings, cell values, formulas, and cached formula values. It preserves sheet/cell provenance and never evaluates formulas, macros, or external links. It rejects unsafe package paths and external worksheet relationships, disables XML external entities, and bounds compressed input, expanded ZIP content, entries, nesting, records, output, and elapsed time. Styles, dimensions, comments, merged-cell semantics, hidden-sheet metadata, and legacy .xls remain open. Legacy .xls requires a separately selected, reviewed parser and test corpus.
-- **HTML:** implemented with jsoup 1.24.1 as a bounded static DOM parser. It extracts title, metadata, visible text, headings, raw link references, table rows, image alt text, and structural selectors. Scripts, styles, templates, forms, frames, embedded objects, and active content are removed from the parse tree. No network APIs, URL resolution, remote resource loads, or link following are used. The HTML input cap is 4 MiB in addition to per-operation output, record, and time budgets. Source selectors are DOM paths, not byte-accurate source offsets.
-- **CSS:** parse selectors, declarations, at-rules, custom properties, imports, and rule locations. Do not fetch imports or execute embedded content. Provide diagnostics for malformed syntax and unresolved references.
 - **Source/configuration text:** design the registry to accept additional text formats such as XML, YAML, TOML, SQL, JavaScript/TypeScript, Kotlin, Python, logs, and Markdown code blocks. Add handlers based on actual user workflows and safe parser availability; do not promise every extension is fully understood.
 - **Archives and binary formats:** keep archive inspection separate from extraction. Enforce entry-count, nesting, expansion-ratio, total-expanded-size, and path-traversal limits. Do not auto-extract or execute unknown files.
 
@@ -1610,9 +1606,6 @@ Implement this as staged capabilities rather than a single unbounded “read eve
 1. Replace fixed-size Markdown reads with streaming/chunked access and large-file regression tests. The Vault reader now streams provider-reported notes above the 32 MiB whole-note budget into lazy, read-only line pages, with incremental UTF-8 decoding and final revision verification; Markdown parser continuity and large-note editing remain follow-up work.
 2. Establish the versioned extraction contract and registry, with deterministic text/Markdown extraction.
 3. Add PDF text-layer extraction and selective OCR. Bounded Android on-device OCR for raster images and PDF pages is implemented; selective OCR and text-layer extraction remain open.
-4. Add JSON and CSV/TSV analysis.
-5. Add .xlsx workbook analysis. The first bounded cell/formula reader is implemented; richer workbook metadata and physical-provider acceptance remain open. Decide .xls only after parser/license/security review.
-6. HTML DOM extraction is implemented with jsoup. CSS parsing remains open: the current handler emits bounded inert source text and removes comments; selector/declaration/at-rule parsing and diagnostics are not yet implemented.
 7. Add further formats (XML, YAML, TOML, source code, logs, archives) according to demand and tested handlers.
 8. Integrate extracted blocks with consent-gated Hybrid Graph RAG, source revision checks, and provenance-preserving citations.
 
@@ -1626,7 +1619,6 @@ Irminsul uses a **local-first, provider-delegated** model for visual document un
 **Local deterministic responsibilities (Kotlin/Android):**
 - SAF access, source identity/revision checks, lifecycle, cancellation, temporary-file handling, Android Keystore, and cache policy.
 - Bounded PDF text-layer extraction, page rendering, image decoding/resizing/cropping, ordinary OCR, and format-specific parsing.
-- JSON, CSV/TSV, workbook, HTML/CSS, metadata, page/region segmentation, reading-order hints, provenance, chunking, indexing, and cache invalidation.
 - Safe preparation of only the selected pages or regions for a delegated request. Keep source-read, extraction, indexing, temporary-buffer, and offline-retention budgets independent.
 
 **Delegated multimodal responsibilities:**
@@ -1820,7 +1812,7 @@ The mandatory Orchestrator and General Agent must preserve ordinary Assistant op
 
 #### Bounded structured-text extensions
 
-The built-in local registry includes line-preserving handlers for XML, YAML/YML, TOML, SQL, INI/CFG/CONF, Java properties, and LOG, plus a JSONL/NDJSON record parser. These are deliberately inert: SQL is never executed; YAML aliases and configuration directives are not expanded; XML DTDs/external entities are not resolved; and no referenced resources are fetched. All handlers use the common input/output/record/time budgets and retain line provenance. This is source extraction, not a claim of full language parsing or semantic validation.
+The built-in local registry retains line-preserving handlers for XML, YAML/YML, TOML, SQL, INI/CFG/CONF, Java properties, and LOG. These handlers are deliberately inert: SQL is never executed; YAML aliases and configuration directives are not expanded; XML DTDs/external entities are not resolved; and no referenced resources are fetched. They use common input/output/record/time budgets and retain line provenance. This is source extraction, not full language parsing or semantic validation.
 
 
 #### Bounded DOCX/PPTX extraction
@@ -1837,7 +1829,7 @@ The OpenRouter adapter sends up to three locally rendered page images as separat
 
 ### Deterministic extraction evaluation
 
-The JVM evaluation corpus exercises representative Markdown, CSV, JSONL, YAML, SQL, HTML, XLSX, DOCX, and PPTX fixtures. Assertions cover canonical source identity and revision, handler identity/version, explicit extraction state, bounded input accounting, and source provenance (line, DOM selector, sheet/cell, Office package part, and slide order). Adversarial fixtures include malformed and unsafe Office ZIP packages. Resource-limit fixtures must return an explicit limited state; partial or rejected extraction must not be reported as complete.
+The JVM evaluation corpus covers retained Markdown, structured source, archive, DOCX, and PPTX fixtures. Assertions cover canonical source identity and revision, handler identity/version, extraction state, bounded input accounting, and line/Office package-part/slide provenance. Adversarial fixtures include malformed and unsafe Office ZIP packages. Resource-limit fixtures must return an explicit limited state; partial or rejected extraction must not be reported as complete.
 
 These deterministic tests validate parser contracts and provenance, not OCR or model quality. Android ML Kit dispatch/failure tests, real-device OCR quality, and live remote visual-provider evaluation remain separate acceptance gates. No deterministic fixture result should be presented as handwriting, mathematical notation, chart, or engineering-drawing recognition evidence.
 
@@ -1857,9 +1849,8 @@ After process restart, RUNNING and CANCEL_REQUESTED jobs become OUTCOME_UNKNOWN.
 
 Every handler receives a validated VaultExtractionBudget. Keep independent limits for compressed input bytes, expanded archive bytes, selected archive content, individual archive entries, output characters, records, nesting depth, pages, image pixels, elapsed time, JSON token characters, JSON Pointer length, and decoded line/record length. Do not treat the total input-byte ceiling as a substitute for limits on intermediate strings, parser paths, expanded archive data, or retained output.
 
-JSON and JSONL parsers must enforce maxTokenCharacters on decoded string values and object keys, and maxPathCharacters before retaining JSON Pointer provenance. JSON whitespace and string scans must periodically observe coroutine cancellation and elapsed-time limits; do not rely only on checks between top-level values.
 
-Line-oriented handlers must not call an unbounded readLine() on untrusted input. Use a bounded line reader that stops after maxLineCharacters, checks cancellation and elapsed time during long lines, and preserves CR, LF, and CRLF line boundaries. CSV/TSV must separately cap a complete logical record because quoted fields may span physical lines. CSS scanning must also observe cancellation while processing a large retained line.
+Line-oriented handlers must not call an unbounded readLine() on untrusted input. Use a bounded line reader that stops after maxLineCharacters, checks cancellation and elapsed time during long lines, and preserves CR, LF, and CRLF line boundaries.
 
 When a handler's extraction semantics or resource-limit behavior changes, increment its handler version. Derived extraction output must remain bound to source revision plus handler ID/version and budget policy; never reuse output from an incompatible parser version or a stricter/looser budget without an explicit compatibility rule. Resource-limit exhaustion must produce RESOURCE_LIMITED or PARTIAL with a warning, never a false COMPLETE result.
 
@@ -1882,7 +1873,7 @@ These are the only active content-processing capability groups for this focused 
 
 ### Explicitly out of active scope
 
-CSV, XLSX, JSON, HTML, CSS, broad website analytics, general-purpose data analytics, full Office rendering, PPTX extraction expansion, CAD/blueprint reconstruction, and unrestricted document automation are not active implementation targets. Existing handlers and tests may remain; do not delete working code solely because a capability is deferred, and do not expand deferred handlers without a new owner decision.
+Dedicated CSV/TSV, XLSX, JSON/JSONL, HTML, and CSS document-analysis/extraction handlers, registrations, format-specific tests, and format-only dependencies are removed. Preserve generic JSON serialization, API payload handling, and HTML/CSS UI rendering where unrelated app code requires them. Do not reintroduce document extraction for these formats without a new owner decision. Broad website/document analytics, general-purpose data analytics, full Office rendering, PPTX extraction expansion, CAD/blueprint reconstruction, and unrestricted document automation remain outside the active scope.
 
 ### Quality, privacy, and safety requirements
 
