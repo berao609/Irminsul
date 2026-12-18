@@ -121,6 +121,22 @@ class StructuredTextFormatHandlersTest {
         assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
     }
 
+    @Test fun structuredTextStopsBeforeAllocatingAnOversizedLine() = runBlocking {
+        val source = VaultExtractionSource("yaml-line", "settings.yaml", "application/yaml", "rev-1", null)
+        val result = BuiltinVaultFormatHandlers.registry().resolve("settings.yaml", null)!!
+            .extract(source, ByteArrayInputStream("x".repeat(128).toByteArray()), budget.copy(maxLineCharacters = 16))
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertTrue(result.blocks.isEmpty())
+    }
+
+    @Test fun jsonLinesStopBeforeAllocatingAnOversizedRecord() = runBlocking {
+        val source = VaultExtractionSource("jsonl-line", "events.jsonl", "application/x-ndjson", "rev-1", null)
+        val result = BuiltinVaultFormatHandlers.registry().resolve("events.jsonl", null)!!
+            .extract(source, ByteArrayInputStream("""{"v":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}""".toByteArray()), budget.copy(maxLineCharacters = 16))
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertTrue(result.warnings.any { it.contains("line-character budget") })
+    }
+
     @Test fun sourceCodeIsPreservedAsInertLineProvenance() = runBlocking {
         val source = VaultExtractionSource("code-1", "sample.kt", "text/plain", "rev-1", null)
         val code = "fun main() {\n    println(\"hello\")\n}"
