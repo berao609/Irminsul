@@ -276,6 +276,9 @@ class BackendVaultVisualAnalysisTransport(
                 throw IOException("The backend could not retrieve visual-analysis job status (HTTP ${response.code}).")
             }
             val status = JSONObject(response.body)
+            if (status.optString("job_id") != jobId) {
+                throw IOException("The backend returned status for a different visual-analysis job.")
+            }
             val statusName = status.optString("status")
             val lifecycle = when (statusName) {
                 "PENDING" -> VaultVisualAnalysisJobStatus.PENDING
