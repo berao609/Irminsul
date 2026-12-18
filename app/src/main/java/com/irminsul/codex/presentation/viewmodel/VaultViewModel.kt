@@ -297,6 +297,7 @@ class VaultViewModel(
         visualAnalysisJob = viewModelScope.launch {
             try {
                 val preparation = coordinator.prepare(attachment, selectedPages)
+                analysisCompleted = true
                 if (generation != visualAnalysisGeneration) return@launch
                 val stillCurrent = _uiState.value.attachments.any {
                     it.documentId == attachment.documentId &&
@@ -362,6 +363,7 @@ class VaultViewModel(
         _uiState.update { it.copy(isRunningVisualAnalysis = true, error = null, message = null) }
         visualAnalysisJob = viewModelScope.launch {
             var acceptedJobId: String? = null
+            var analysisCompleted = false
             try {
                 val result = coordinator.analyze(
                     attachment = attachment,
@@ -418,7 +420,14 @@ class VaultViewModel(
                     }
                 }
             } finally {
-                acceptedJobId?.let(activeVisualJobIds::remove)
+                acceptedJobId?.let { jobId ->
+                    activeVisualJobIds.remove(jobId)
+                    if (!analysisCompleted) {
+                        viewModelScope.launch {
+                            visualAnalysisJobRepository?.get(jobId)?.let(::checkVisualAnalysisJob)
+                        }
+                    }
+                }
             }
         }
     }
