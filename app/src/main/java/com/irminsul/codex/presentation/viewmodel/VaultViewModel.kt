@@ -431,6 +431,7 @@ class VaultViewModel(
                 VaultVisualAnalysisJobStatus.CANCEL_REQUESTED,
                 VaultVisualAnalysisJobStatus.SUCCEEDED
             )) return
+        if (job.jobId in activeVisualJobIds) return
         if (!resumingVisualJobIds.add(job.jobId)) return
         viewModelScope.launch {
             try {
