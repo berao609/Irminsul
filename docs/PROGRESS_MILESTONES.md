@@ -1681,5 +1681,5 @@ The following safeguards were accepted before expanding the multi-model speciali
 - On process restart, RUNNING/CANCEL_REQUESTED jobs transition to OUTCOME_UNKNOWN. They are not automatically replayed because the provider may already have accepted the request and a retry could incur duplicate cost.
 - Added backend tests for encrypted persistence, successful polling, device isolation, queued cancellation, and conservative restart recovery.
 
-**Boundary:** The Android transport still calls the synchronous endpoint. Android job submission/polling, lifecycle-aware cancellation, user-visible progress/recovery states, backend multi-worker concurrency/lease ownership, retention/cleanup policy, and exact-head CI remain open. No live OpenRouter round trip or physical-device acceptance is claimed.
+**Boundary:** Android now submits jobs, polls status/results, and requests cancellation when its coroutine is cancelled. Detailed user-visible progress/recovery presentation, backend multi-worker lease ownership, retention/cleanup policy, exact-head CI, live-provider evaluation, and physical-device acceptance remain open. The synchronous endpoint remains only as a compatibility path.
 
