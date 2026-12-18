@@ -739,3 +739,100 @@ def test_visual_analysis_rejects_unsorted_page_selection(client):
     ]
     response = client.post("/v1/visual-analysis", json=visual_payload(page=3, pages=pages))
     assert response.status_code == 422
+
+
+def test_visual_analysis_job_is_encrypted_durable_and_pollable(client):
+    import time
+    import httpx
+
+    def provider(request):
+        body = json.loads(request.read().decode("utf-8"))
+        return httpx.Response(200, json={
+            "model": body["model"],
+            "choices": [{"message": {"content": "Queued page analysis."}}],
+        })
+
+    client.app.state.visual_provider_client = httpx.AsyncClient(transport=httpx.MockTransport(provider))
+    assert client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    }).status_code == 204
+    payload = visual_payload()
+    try:
+        accepted = client.post("/v1/visual-analysis/jobs", json=payload)
+        assert accepted.status_code == 202
+        job_id = accepted.json()["job_id"]
+        assert accepted.json()["status"] == "PENDING"
+
+        deadline = time.monotonic() + 5
+        status = None
+        while time.monotonic() < deadline:
+            status = client.get(f"/v1/visual-analysis/jobs/{job_id}")
+            if status.json()["status"] in {"SUCCEEDED", "FAILED", "OUTCOME_UNKNOWN"}:
+                break
+            time.sleep(0.025)
+        assert status is not None and status.status_code == 200
+        assert status.json()["status"] == "SUCCEEDED"
+        assert status.json()["result"]["text"] == "Queued page analysis."
+        assert status.json()["result"]["source_revision"] == payload["source_revision"]
+
+        with sqlite3.connect(client.app.state.settings.database_path) as db:
+            ciphertext = db.execute(
+                "SELECT request_ciphertext FROM visual_analysis_jobs WHERE id=?", (job_id,)
+            ).fetchone()[0]
+        assert payload["image_base64"] not in ciphertext
+        assert payload["task"] not in ciphertext
+    finally:
+        import asyncio
+        asyncio.run(client.app.state.visual_provider_client.aclose())
+
+
+def test_visual_analysis_job_is_scoped_to_owning_device(client):
+    payload = visual_payload()
+    assert client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    }).status_code == 204
+    accepted = client.post("/v1/visual-analysis/jobs", json=payload)
+    assert accepted.status_code == 202
+    other = client.post("/v1/devices/enroll", headers={
+        "X-Pairing-Token": "test-pairing-secret"
+    }).json()
+    response = client.get(
+        f"/v1/visual-analysis/jobs/{accepted.json()['job_id']}",
+        headers={"Authorization": f"Bearer {other['access_token']}"},
+    )
+    assert response.status_code == 404
+
+
+def test_visual_analysis_job_cancellation_and_restart_recovery_are_conservative(client):
+    import uuid
+    job_id = str(uuid.uuid4())
+    device_id = client.app.state.database_device_id if hasattr(client.app.state, "database_device_id") else None
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        device_id = db.execute("SELECT id FROM devices LIMIT 1").fetchone()[0]
+        db.execute(
+            """INSERT INTO visual_analysis_jobs(
+                id,device_id,status,request_ciphertext,created_at,updated_at
+            ) VALUES(?,?,'PENDING','encrypted-placeholder',1,1)""",
+            (job_id, device_id),
+        )
+        db.commit()
+    cancelled = client.delete(f"/v1/visual-analysis/jobs/{job_id}")
+    assert cancelled.status_code == 202
+    assert cancelled.json()["status"] == "CANCELLED"
+
+    interrupted_id = str(uuid.uuid4())
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        db.execute(
+            """INSERT INTO visual_analysis_jobs(
+                id,device_id,status,request_ciphertext,created_at,updated_at
+            ) VALUES(?,?,'RUNNING','encrypted-placeholder',1,1)""",
+            (interrupted_id, device_id),
+        )
+        db.commit()
+    initialize(client.app.state.settings.database_path)
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        status = db.execute(
+            "SELECT status,error_code FROM visual_analysis_jobs WHERE id=?", (interrupted_id,)
+        ).fetchone()
+    assert status == ("OUTCOME_UNKNOWN", "worker_interrupted")
+    assert client.get(f"/v1/visual-analysis/jobs/{interrupted_id}").json()["status"] == "OUTCOME_UNKNOWN"
