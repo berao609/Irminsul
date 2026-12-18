@@ -43,7 +43,7 @@ class OpenXmlOfficeFormatHandlerTest {
             budget
         )
 
-        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        assertEquals("warnings=${result.warnings}", VaultExtractionState.COMPLETE, result.state)
         assertEquals(listOf("Quarterly report", "Revenue"), result.blocks.map { it.text })
         assertTrue(result.blocks.all { it.location?.selector?.startsWith("word/document.xml:p[") == true })
         assertEquals(listOf(0, 1), result.blocks.map { it.readingOrder })
@@ -91,7 +91,7 @@ class OpenXmlOfficeFormatHandlerTest {
             budget.copy(maxOutputCharacters = 4)
         )
 
-        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertEquals("warnings=${result.warnings}", VaultExtractionState.RESOURCE_LIMITED, result.state)
         assertTrue(result.blocks.isEmpty())
     }
 
