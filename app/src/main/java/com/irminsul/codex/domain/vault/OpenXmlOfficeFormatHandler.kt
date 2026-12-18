@@ -252,8 +252,8 @@ class OpenXmlOfficeFormatHandler(
                             paragraph = StringBuilder()
                         }
                         "t" -> if (paragraph != null) collectingText = true
-                        "tab" -> if (paragraph != null) paragraph?.append('\\t')
-                        "br" -> if (paragraph != null) paragraph?.append('\\n')
+                        "tab" -> if (paragraph != null) paragraph?.append('\t')
+                        "br" -> if (paragraph != null) paragraph?.append('\n')
                     }
                 }
                 XmlPullParser.TEXT, XmlPullParser.CDSECT -> {
