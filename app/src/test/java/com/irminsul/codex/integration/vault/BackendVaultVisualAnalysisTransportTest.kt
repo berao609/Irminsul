@@ -20,7 +20,8 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.TimeUnit
-import java.security.MessageDigest
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 class BackendVaultVisualAnalysisTransportTest {
     private val server = MockWebServer()
@@ -77,9 +78,11 @@ class BackendVaultVisualAnalysisTransportTest {
     }
 
     @Test fun reusesMatchingBackendCredentialWithoutReprovisioning() = runBlocking {
-        val fingerprint = MessageDigest.getInstance("SHA-256")
-            .digest("provider-secret".toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+        val fingerprintMac = Mac.getInstance("HmacSHA256")
+        fingerprintMac.init(SecretKeySpec("provider-secret".toByteArray(Charsets.UTF_8), "HmacSHA256"))
+        val fingerprint = fingerprintMac.doFinal(
+            "irminsul/provider-credential-fingerprint/v1".toByteArray(Charsets.UTF_8)
+        ).joinToString("") { "%02x".format(it) }
         server.enqueue(MockResponse().setBody(
             """{"provider_id":"openrouter","configured":true,"fingerprint":"$fingerprint"}"""
         ))
