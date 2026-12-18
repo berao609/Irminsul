@@ -133,14 +133,18 @@ class VaultViewModel(
             viewModelScope.launch {
                 jobRepository.observeJobs().collect { jobs ->
                     _uiState.update { it.copy(visualAnalysisJobs = jobs) }
-                    jobs.filter {
+                    val recoverableJobs = jobs.filter {
                         it.status in setOf(
                             VaultVisualAnalysisJobStatus.PENDING,
                             VaultVisualAnalysisJobStatus.RUNNING,
-                            VaultVisualAnalysisJobStatus.CANCEL_REQUESTED,
-                            VaultVisualAnalysisJobStatus.SUCCEEDED
+                            VaultVisualAnalysisJobStatus.CANCEL_REQUESTED
                         )
-                    }.filterNot { it.jobId in activeVisualJobIds }
+                    }.take(3)
+                    val recentCompletedJobs = jobs.filter {
+                        it.status == VaultVisualAnalysisJobStatus.SUCCEEDED
+                    }.take(5)
+                    (recoverableJobs + recentCompletedJobs)
+                        .filterNot { it.jobId in activeVisualJobIds }
                         .forEach(::checkVisualAnalysisJob)
                 }
             }
