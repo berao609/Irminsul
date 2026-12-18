@@ -572,7 +572,6 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                                 val sourceLocation = block.location
                                 val location = listOfNotNull(
                                     sourceLocation?.page?.let { "page $it" },
-                                    sourceLocation?.sheet?.let { "sheet $it" },                                    sourceLocation?.row?.let { "row $it" },
                                     sourceLocation?.lineStart?.let { line ->
                                         if (sourceLocation.lineEnd != null && sourceLocation.lineEnd != line)
                                             "lines $line–${sourceLocation.lineEnd}" else "line $line"
