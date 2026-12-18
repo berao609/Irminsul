@@ -1845,7 +1845,7 @@ These deterministic tests validate parser contracts and provenance, not OCR or m
 
 Visual-analysis jobs are accepted only after device authentication, current provider-credential presence, bounded payload validation, and one-shot consent-age validation. The backend stores the serialized request using AES-GCM with job-specific associated data; result payloads use a separate job/result context. Plaintext images, tasks, and model output must not be written to logs or SQLite.
 
-The backend queue is device-scoped and currently admits at most three active jobs per device. A backend scheduler claims PENDING jobs and dispatches them using the provider credential fetched at execution time. The existing synchronous endpoint remains as a compatibility path. Android now submits jobs and polls for terminal results; detailed UI progress and recovery presentation remain outstanding.
+The backend queue is device-scoped and currently admits at most three active jobs per device. A backend scheduler claims PENDING jobs and dispatches them using the provider credential fetched at execution time. Deleting a provider credential or revoking its device cancels queued jobs and requests cooperative cancellation for running jobs. The existing synchronous endpoint remains as a compatibility path. Android now submits jobs and polls for terminal results; detailed UI progress and recovery presentation remain outstanding.
 
 Job states are PENDING, RUNNING, CANCEL_REQUESTED, SUCCEEDED, FAILED, CANCELLED, and OUTCOME_UNKNOWN. Queued cancellation is immediate. A running cancellation is cooperative: the provider request may already be in flight, and the worker discards any eventual result. It does not claim that the remote provider request was undone.
 
