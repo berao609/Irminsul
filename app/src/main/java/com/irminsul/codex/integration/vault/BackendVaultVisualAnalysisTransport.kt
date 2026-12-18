@@ -21,6 +21,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okio.Buffer
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.IOException
 import java.util.Base64
 import javax.crypto.Mac
@@ -52,11 +53,17 @@ class BackendVaultVisualAnalysisTransport(
         pages: List<VaultVisualPagePayload>
     ): VaultVisualAnalysisTransportResult {
         require(request.providerId == BuiltinVaultVisualAnalysisCapabilityResolver.OPENROUTER_PROVIDER_ID)
-        require(pages.size == 1 && pages.single().page == request.targets.singleOrNull()?.page) {
-            "The backend visual endpoint currently accepts exactly one authorized page."
+        require(pages.isNotEmpty() && pages.size <= BuiltinVaultVisualAnalysisCapabilityResolver.MAX_PAGES_PER_REQUEST &&
+            pages.map { it.page } == request.targets.map { it.page } &&
+            pages.map { it.page }.distinct().size == pages.size) {
+            "The rendered pages must exactly match the bounded authorized page selection."
         }
-        val page = pages.single()
-        require(page.sourceRevision == request.source.revision)
+        require(pages.all { it.sourceRevision == request.source.revision &&
+            it.bytes.size <= BuiltinVaultVisualAnalysisCapabilityResolver.MAX_IMAGE_BYTES.toInt() } &&
+            pages.sumOf { it.bytes.size.toLong() } <= BuiltinVaultVisualAnalysisCapabilityResolver.MAX_TOTAL_IMAGE_BYTES) {
+            "The selected page images exceed the negotiated source or resource budget."
+        }
+        val page = pages.first()
         val base = connection.baseUrl()?.trimEnd('/')
             ?: throw IOException("Connect Irminsul to its backend before using remote visual analysis.")
         val token = connection.accessToken()?.takeIf(String::isNotBlank)
@@ -80,6 +87,16 @@ class BackendVaultVisualAnalysisTransport(
             .put("width", page.width)
             .put("height", page.height)
             .put("image_base64", Base64.getEncoder().encodeToString(page.bytes))
+            .put("pages", JSONArray().apply {
+                pages.forEach { selected ->
+                    put(JSONObject()
+                        .put("page", selected.page)
+                        .put("mime_type", selected.mimeType)
+                        .put("width", selected.width)
+                        .put("height", selected.height)
+                        .put("image_base64", Base64.getEncoder().encodeToString(selected.bytes)))
+                }
+            })
             .toString()
         require(payload.toByteArray(Charsets.UTF_8).size <= MAX_REQUEST_BYTES) {
             "The visual-analysis request exceeds the backend request budget."
@@ -107,23 +124,45 @@ class BackendVaultVisualAnalysisTransport(
         require(json.optString("consent_id") == request.consent.consentId &&
             json.optString("source_document_id") == request.source.documentId &&
             json.optString("source_revision") == request.source.revision &&
-            json.optInt("page", -1) == page.page &&
             json.optString("provider_id") == request.providerId &&
             json.optString("model_id") == request.modelId
         ) { "The backend visual response provenance did not match the authorized request." }
-        val text = json.optString("text").trim()
-        if (text.isEmpty()) throw IOException("The visual provider returned no analysis text.")
         val modelVersion = json.optString("model_version").takeIf { it.isNotBlank() && it != "null" }
-        return VaultVisualAnalysisTransportResult(
-            modelVersion = modelVersion,
-            blocks = listOf(VaultExtractedBlock(
-                type = "visual-analysis",
-                text = text,
-                location = VaultSourceLocation(page = page.page),
-                readingOrder = 0,
-                semanticRole = "visual-interpretation",
+        val allowedPages = pages.map { it.page }.toSet()
+        val blocks = mutableListOf<VaultExtractedBlock>()
+        val responsePages = json.optJSONArray("pages")
+        if (responsePages == null) {
+            require(pages.size == 1 && json.optInt("page", -1) == page.page) {
+                "The backend returned a single-page response for a multi-page request."
+            }
+            val text = json.optString("text").trim()
+            if (text.isNotEmpty()) blocks += VaultExtractedBlock(
+                type = "visual-analysis", text = text, location = VaultSourceLocation(page = page.page),
+                readingOrder = 0, semanticRole = "visual-interpretation",
                 recognitionMethod = "${request.providerId}/${request.modelId}"
-            ))
+            )
+        } else {
+            val seen = mutableSetOf<Int>()
+            for (index in 0 until responsePages.length()) {
+                val item = responsePages.optJSONObject(index) ?: throw IOException("The backend returned an invalid page result.")
+                val sourcePage = item.optInt("page", -1)
+                val text = item.optString("text").trim()
+                if (sourcePage !in allowedPages || !seen.add(sourcePage)) {
+                    throw IOException("The backend returned page provenance outside the authorized selection.")
+                }
+                if (text.isNotEmpty()) blocks += VaultExtractedBlock(
+                    type = "visual-analysis", text = text, location = VaultSourceLocation(page = sourcePage),
+                    readingOrder = index, semanticRole = "visual-interpretation",
+                    recognitionMethod = "${request.providerId}/${request.modelId}"
+                )
+            }
+        }
+        if (blocks.isEmpty()) throw IOException("The visual provider returned no page analysis.")
+        val partial = json.optString("state") == "partial" || blocks.mapNotNull { it.location?.page }.toSet() != allowedPages
+        return VaultVisualAnalysisTransportResult(
+            modelVersion = modelVersion, blocks = blocks,
+            state = if (partial) VaultVisualAnalysisState.PARTIAL else VaultVisualAnalysisState.COMPLETE,
+            warnings = if (partial) listOf("The model did not return usable analysis for every selected page.") else emptyList()
         )
     }
 
