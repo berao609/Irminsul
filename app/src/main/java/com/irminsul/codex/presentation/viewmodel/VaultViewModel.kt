@@ -142,7 +142,7 @@ class VaultViewModel(
                     }.take(3)
                     val recentCompletedJobs = jobs.filter {
                         it.status == VaultVisualAnalysisJobStatus.SUCCEEDED
-                    }.take(5)
+                    }.take(1)
                     (recoverableJobs + recentCompletedJobs)
                         .filterNot { it.jobId in activeVisualJobIds }
                         .forEach(::checkVisualAnalysisJob)
