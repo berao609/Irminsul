@@ -1667,3 +1667,19 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Keeps deterministic parser contract tests separate from Android ML Kit OCR quality and remote visual-model quality evaluation.
 
 **Boundary:** This suite does not establish OCR recognition accuracy, handwriting/math/diagram understanding, provider-specific live behavior, or physical-device acceptance. Existing Android OCR instrumentation coverage remains a separate dispatch/failure-path check; CI may skip instrumentation when no emulator is available.
+
+## Milestone 89 — Durable asynchronous visual-analysis jobs
+
+**Status:** Backend queue/API and regression tests committed on the unified integration branch. Exact-head CI and Android client integration remain pending.
+
+- Added authenticated per-device visual-analysis job submission (POST /v1/visual-analysis/jobs), status/result polling (GET /v1/visual-analysis/jobs/{job_id}), and cancellation (DELETE).
+- Persisted the complete request and completed result as AES-GCM ciphertext using job-specific associated data. Rendered images, task text, and model output are not stored as plaintext in SQLite.
+- Enforced a maximum of three active jobs per device. Jobs are processed by the backend application scheduler; the existing synchronous endpoint remains available for compatibility during client migration.
+- Revalidated consent age when the job is accepted. The worker honors that enqueue-time authorization rather than expiring a legitimately queued job while it waits.
+- Re-read the device-scoped provider credential at execution time. Revoked or missing credentials fail closed.
+- Cancellation of a queued job is immediate. Cancellation of a running job becomes CANCEL_REQUESTED; the provider request may already be in flight, so the worker discards the result after completion rather than claiming the remote request was undone.
+- On process restart, RUNNING/CANCEL_REQUESTED jobs transition to OUTCOME_UNKNOWN. They are not automatically replayed because the provider may already have accepted the request and a retry could incur duplicate cost.
+- Added backend tests for encrypted persistence, successful polling, device isolation, queued cancellation, and conservative restart recovery.
+
+**Boundary:** The Android transport still calls the synchronous endpoint. Android job submission/polling, lifecycle-aware cancellation, user-visible progress/recovery states, backend multi-worker concurrency/lease ownership, retention/cleanup policy, and exact-head CI remain open. No live OpenRouter round trip or physical-device acceptance is claimed.
+
