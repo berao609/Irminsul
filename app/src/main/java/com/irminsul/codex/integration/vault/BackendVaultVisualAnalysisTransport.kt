@@ -153,6 +153,29 @@ class BackendVaultVisualAnalysisTransport(
             }
             throw cancelled
         }
+        return parseResult(request, pages.map { it.page }, json)
+    }
+
+    /** Reconnects to an accepted job using GET only. It never provisions a key or submits a request. */
+    override suspend fun resume(
+        request: VaultVisualAnalysisRequest,
+        jobId: String,
+        onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit
+    ): VaultVisualAnalysisTransportResult {
+        require(jobId.matches(Regex("[0-9a-fA-F-]{36}"))) { "Invalid visual-analysis job identifier." }
+        val base = connection.baseUrl()?.trimEnd('/')
+            ?: throw IOException("Connect Irminsul to its backend before checking this visual-analysis job.")
+        val token = connection.accessToken()?.takeIf(String::isNotBlank)
+            ?: throw IOException("This device is not paired with the Irminsul backend.")
+        val json = awaitJobResult(base, token, jobId, onJobProgress)
+        return parseResult(request, request.targets.map { it.page }, json)
+    }
+
+    private fun parseResult(
+        request: VaultVisualAnalysisRequest,
+        selectedPages: List<Int>,
+        json: JSONObject
+    ): VaultVisualAnalysisTransportResult {
         require(json.optString("consent_id") == request.consent.consentId &&
             json.optString("source_document_id") == request.source.documentId &&
             json.optString("source_revision") == request.source.revision &&
@@ -160,23 +183,26 @@ class BackendVaultVisualAnalysisTransport(
             json.optString("model_id") == request.modelId
         ) { "The backend visual response provenance did not match the authorized request." }
         val modelVersion = json.optString("model_version").takeIf { it.isNotBlank() && it != "null" }
-        val allowedPages = pages.map { it.page }.toSet()
+        val allowedPages = selectedPages.toSet()
+        val firstPage = selectedPages.firstOrNull()
+            ?: throw IOException("The saved visual-analysis job has no selected pages.")
         val blocks = mutableListOf<VaultExtractedBlock>()
         val responsePages = json.optJSONArray("pages")
         if (responsePages == null) {
-            require(pages.size == 1 && json.optInt("page", -1) == page.page) {
+            require(selectedPages.size == 1 && json.optInt("page", -1) == firstPage) {
                 "The backend returned a single-page response for a multi-page request."
             }
             val text = json.optString("text").trim()
             if (text.isNotEmpty()) blocks += VaultExtractedBlock(
-                type = "visual-analysis", text = text, location = VaultSourceLocation(page = page.page),
+                type = "visual-analysis", text = text, location = VaultSourceLocation(page = firstPage),
                 readingOrder = 0, semanticRole = "visual-interpretation",
                 recognitionMethod = "${request.providerId}/${request.modelId}"
             )
         } else {
             val seen = mutableSetOf<Int>()
             for (index in 0 until responsePages.length()) {
-                val item = responsePages.optJSONObject(index) ?: throw IOException("The backend returned an invalid page result.")
+                val item = responsePages.optJSONObject(index)
+                    ?: throw IOException("The backend returned an invalid page result.")
                 val sourcePage = item.optInt("page", -1)
                 val text = item.optString("text").trim()
                 if (sourcePage !in allowedPages || !seen.add(sourcePage)) {
@@ -190,9 +216,11 @@ class BackendVaultVisualAnalysisTransport(
             }
         }
         if (blocks.isEmpty()) throw IOException("The visual provider returned no page analysis.")
-        val partial = json.optString("state") == "partial" || blocks.mapNotNull { it.location?.page }.toSet() != allowedPages
+        val partial = json.optString("state") == "partial" ||
+            blocks.mapNotNull { it.location?.page }.toSet() != allowedPages
         return VaultVisualAnalysisTransportResult(
-            modelVersion = modelVersion, blocks = blocks,
+            modelVersion = modelVersion,
+            blocks = blocks,
             state = if (partial) VaultVisualAnalysisState.PARTIAL else VaultVisualAnalysisState.COMPLETE,
             warnings = if (partial) listOf("The model did not return usable analysis for every selected page.") else emptyList()
         )
