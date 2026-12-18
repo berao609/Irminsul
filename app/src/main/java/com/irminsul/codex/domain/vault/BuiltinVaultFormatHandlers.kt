@@ -75,7 +75,7 @@ private class PlainTextHandler(
                     state = VaultExtractionState.RESOURCE_LIMITED
                     break
                 }
-                val value = reader.readLine() ?: break
+                val value = BudgetedLineReader(reader, budget.maxLineCharacters, budget.maxElapsedMillis, started).readLine() ?: break
                 line++
                 if (blocks.size.toLong() >= budget.maxRecords ||
                     value.length.toLong() > budget.maxOutputCharacters - characters
@@ -93,6 +93,8 @@ private class PlainTextHandler(
                 }
             }
         } catch (_: InputBudgetExceededException) {
+            state = VaultExtractionState.RESOURCE_LIMITED
+        } catch (_: ExtractionLineLimitException) {
             state = VaultExtractionState.RESOURCE_LIMITED
         }
         return VaultExtractionResult(
@@ -143,7 +145,7 @@ private class StructuredTextHandler(
                         state = VaultExtractionState.RESOURCE_LIMITED
                         break
                     }
-                    val raw = reader.readLine() ?: break
+                    val raw = BudgetedLineReader(reader, budget.maxLineCharacters, budget.maxElapsedMillis, started).readLine() ?: break
                     line++
                     val value = if (line == 1L) raw.removePrefix("\uFEFF") else raw
                     if (blocks.size.toLong() >= budget.maxRecords ||
@@ -213,7 +215,7 @@ private class JsonLinesHandler : VaultFormatHandler {
                         state = VaultExtractionState.RESOURCE_LIMITED
                         break
                     }
-                    val raw = reader.readLine() ?: break
+                    val raw = BudgetedLineReader(reader, budget.maxLineCharacters, budget.maxElapsedMillis, started).readLine() ?: break
                     line++
                     val value = if (line == 1L) raw.removePrefix("\uFEFF") else raw
                     if (value.isBlank()) continue
@@ -271,6 +273,9 @@ private class JsonLinesHandler : VaultFormatHandler {
             }
         } catch (_: InputBudgetExceededException) {
             state = VaultExtractionState.RESOURCE_LIMITED
+        } catch (_: ExtractionLineLimitException) {
+            state = VaultExtractionState.RESOURCE_LIMITED
+            warnings += "JSONL record exceeded the configured line-character budget."
         }
         return VaultExtractionResult(
             source, format, id, version, state, blocks, bounded.bytesRead,
@@ -602,6 +607,46 @@ private class DelimitedTextHandler(
                 listOf("Delimited-text extraction stopped at an input, record, output, or time budget.")
             else emptyList()
         )
+    }
+}
+
+
+private class ExtractionLineLimitException : IllegalStateException()
+
+/** Reads one line without allowing readLine() to allocate an unbounded intermediate string. */
+private class BudgetedLineReader(
+    private val reader: BufferedReader,
+    private val maxCharacters: Long,
+    private val maxElapsedMillis: Long,
+    private val startedNanos: Long
+) {
+    suspend fun readLine(): String? {
+        val value = StringBuilder(minOf(maxCharacters, 8_192L).toInt())
+        var consumed = false
+        while (true) {
+            if (value.length > 0 && value.length % 4096 == 0) {
+                currentCoroutineContext().ensureActive()
+                if (elapsedMillis(startedNanos) > maxElapsedMillis) {
+                    throw ExtractionLineLimitException()
+                }
+            }
+            val next = reader.read()
+            if (next < 0) return if (consumed) value.toString() else null
+            consumed = true
+            when (next.toChar()) {
+                '\\n' -> return value.toString()
+                '\\r' -> {
+                    reader.mark(1)
+                    val following = reader.read()
+                    if (following >= 0 && following != '\\n'.code) reader.reset()
+                    return value.toString()
+                }
+                else -> {
+                    if (value.length.toLong() >= maxCharacters) throw ExtractionLineLimitException()
+                    value.append(next.toChar())
+                }
+            }
+        }
     }
 }
 
