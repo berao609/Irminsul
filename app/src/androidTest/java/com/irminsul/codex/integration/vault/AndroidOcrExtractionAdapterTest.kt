@@ -35,6 +35,7 @@ class AndroidOcrExtractionAdapterTest {
 
         assertEquals("2", registry.resolve("sample.pdf", "application/pdf")?.version)
         assertEquals("1", registry.resolve("scan.png", "image/png")?.version)
+        assertEquals("2", registry.resolve("report.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")?.version)
     }
 
     @Test fun rejectsSourceBeforeDecodingWhenInputBudgetIsExceeded() = runBlocking {
@@ -165,7 +166,7 @@ class AndroidOcrExtractionAdapterTest {
         assertEquals("android.docx.embedded-image-ocr", result.handlerId)
         assertTrue(result.blocks.any { it.type == "docx-paragraph" && it.text == "Embedded text" })
         assertTrue(result.warnings.any { it.contains("word/media/image1.png") })
-        assertTrue(result.state == VaultExtractionState.PARTIAL || result.state == VaultExtractionState.COMPLETE)
+        assertEquals(VaultExtractionState.PARTIAL, result.state)
     }
 
     private fun createDocxWithEmbeddedImage(): ByteArray = ByteArrayOutputStream().use { output ->
