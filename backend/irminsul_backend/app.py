@@ -52,13 +52,14 @@ class PayloadCipher:
         if len(key) != 32:
             raise ValueError("IRMINSUL_ENCRYPTION_KEY must decode to exactly 32 bytes.")
         self._cipher = AESGCM(key)
-        # Domain-separated key prevents offline guessing of provider credentials.
-        self._fingerprint_key = hmac.new(
-            key, b"irminsul/provider-credential-fingerprint/v1", hashlib.sha256
-        ).digest()
-
     def fingerprint(self, value: str) -> str:
-        return hmac.new(self._fingerprint_key, value.encode("utf-8"), hashlib.sha256).hexdigest()
+        # High-entropy provider keys are used as HMAC keys so Android can compute
+        # the same opaque rotation fingerprint without sharing the backend key.
+        return hmac.new(
+            value.encode("utf-8"),
+            b"irminsul/provider-credential-fingerprint/v1",
+            hashlib.sha256,
+        ).hexdigest()
 
     def encrypt(self, value: str, context: str) -> str:
         nonce = secrets.token_bytes(12)
