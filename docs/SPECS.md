@@ -259,7 +259,7 @@ The first baseline review and applied changes are recorded in [docs/UI_UX_REFERE
 
 **In progress:** PR #73 adds bounded lexical retrieval across vault paths, filenames, titles, aliases, tags, headings, and Markdown content. Its exact-head automated checks passed; it is not yet merged.
 
-**Not implemented:** A persistent full-vault index, semantic retrieval, full Hybrid Graph RAG, advanced PDF structure analysis, complete workbook metadata/formula inspection, full CSS parsing, CSV encoding detection/column profiling, conflict-aware multi-device sync, independent backup, and dedicated cloud/NAS adapters. Physical USB and cloud-provider behavior still requires device/provider testing.
+**Not implemented:** A persistent full-vault index, semantic retrieval, full Hybrid Graph RAG, advanced PDF structure analysis, conflict-aware multi-device sync, independent backup, and dedicated cloud/NAS adapters. CSV/TSV, XLSX, JSON/JSONL, HTML, and CSS document-analysis/extraction support is removed. Physical USB and cloud-provider behavior still requires device/provider testing.
 
 ## 6. Backend and deployment
 
