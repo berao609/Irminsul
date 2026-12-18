@@ -40,8 +40,8 @@ class VaultVisualAnalysisJobMigrationTest {
                 while (cursor.moveToNext()) columns += cursor.getString(nameIndex)
             }
             assertTrue(columns.containsAll(setOf(
-                "jobId", "sourceDocumentId", "sourceRevision", "consentId",
-                "selectedPagesCsv", "status", "updatedAtEpochMillis"
+                "jobId", "status", "createdAtEpochMillis",
+                "updatedAtEpochMillis", "encryptedPayload"
             )))
             val indexes = mutableSetOf<String>()
             db.query("PRAGMA index_list(vault_visual_analysis_jobs)").use { cursor ->
