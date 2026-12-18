@@ -1729,14 +1729,19 @@ The following safeguards were accepted before expanding the multi-model speciali
 **Boundary:** This improves intermediate allocation and cancellation bounds. It does not yet add encrypted chunk caching, end-to-end streaming extraction persistence, OCR quality guarantees, or physical-device acceptance.
 
 
-## Scope decision — focused multimodal analysis (2026-12-18)
+## Scope decision — focused knowledge-vault content processing (2026-12-18)
 
-**Owner direction:** Reduce active multimodal analysis to exactly four capability groups:
+**Owner direction:** Implement only the first-priority content capabilities needed for a practical, domain-neutral AI-powered second brain and knowledge vault.
+
+**Active capability scope:**
 1. Markdown and LaTeX rendering.
-2. PDF text and equation extraction.
-3. Image OCR and mathematical recognition.
-4. DOCX extraction.
+2. PDF text and equation extraction with page-level provenance.
+3. Image OCR and mathematical recognition, including a separately evaluated path for handwritten mathematical notation.
+4. DOCX text and supported equation extraction with bounded archive/XML processing.
+5. Practical recognition and explanation of common charts and diagrams in knowledge materials, gated by exact provider/model capability evidence and representative evaluation.
 
-**Deferred:** CSV analysis, XLSX analysis, JSON document analysis, HTML analysis, and CSS analysis. These formats are not current acceptance targets. Existing handlers, tests, and historical milestones remain intact; do not delete working code solely because the formats are deferred. Do not extend or optimize these handlers unless the owner explicitly reopens the scope.
+**Out of active scope:** CSV, XLSX, JSON, HTML, CSS, broad website/document analytics, general-purpose data analytics, PPTX expansion, CAD/blueprint reconstruction, and unrelated format-processing work. Existing handlers, tests, and historical milestones remain intact; do not delete working code solely because a capability is deferred. Do not extend deferred handlers during this focused workstream.
 
-**Execution boundary:** Prioritize reliable rendering, extraction, mathematical recognition, provenance, resource limits, cancellation, source-revision integrity, privacy/consent, and representative quality evaluation for the four active groups. Generic OCR is not evidence of equation-recognition quality. DOCX does not imply PPTX support. Do not expand into handwriting, diagrams, charts, or engineering drawing interpretation without a separate scope decision.
+**Execution requirements:** Keep the product language and architecture domain-neutral. Preserve original files as canonical sources. Bind derived results to exact source revisions and page/region provenance. Keep local extraction separate from provider upload; require explicit per-operation authorization and revalidate it before dispatch. Evaluate ordinary OCR, printed math, handwritten math, charts, and diagrams separately. Enforce resource budgets, cancellation, uncertainty reporting, stale-result invalidation, and adversarial input tests. Generic vision support is not evidence of specialist quality. DOCX does not imply PPTX support.
+
+**Boundary:** This scope does not authorize broader study automation, autonomous tutoring, multi-agent expansion, or general-purpose analytics. Complete and verify these first-priority capabilities before expanding the content-processing workstream.
