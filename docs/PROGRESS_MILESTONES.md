@@ -1125,7 +1125,9 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Remaining:** Implement provider-capability-aware pagination only where stable continuation semantics can be established, with duplicate/missing-entry detection and scan-generation consistency. Test representative local and cloud-backed providers on physical devices. Until then, oversized vaults are not fully semantically indexed; demand-driven indexing is not a background watcher.
 
 
-## Milestone 48 — Future-proof large-file access and multimodal document extraction
+## Milestone 48 — Future-proof large-file access and multimodal document extraction (superseded scope)
+
+**Current scope correction:** The historical CSV/TSV, XLSX, JSON/JSONL, HTML, and CSS plan items were removed by owner direction in Milestone 94. This section records the original plan, not current capability.
 
 **Status:** Agreed product and architecture direction for implementation on the unified integration branch. This milestone records scope; it does not claim the capabilities are implemented.
 
@@ -1157,6 +1159,8 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 
 ## Milestone 50 — Streaming vault graph reads and built-in text/structured extraction
+
+**Current status:** Markdown/plain-text and retained structured-source handling remain. CSV/TSV and JSON document handlers described in this historical milestone were removed in Milestone 94.
 
 **Implemented on the integration branch:** The Vault graph snapshot now reads Markdown through the repository's bounded streaming API, computes a second streamed revision check, and only materializes eligible note content within the existing 256 KiB per-note / 8 MiB aggregate graph budget. The ordinary note viewer remains on the legacy in-memory API pending a streaming reader design.
 
@@ -1230,7 +1234,9 @@ Built-in Markdown and plain-text handlers use bounded input streams, output-char
 **Still open:** Notes with unknown or inaccurate provider size metadata may still enter the bounded whole-note path first; incremental Markdown parsing across constructs such as fenced code blocks is not yet implemented (the streamed view renders a safe basic subset); streamed content is not yet part of backlink indexing; large-note editing is intentionally disabled. Exact-head CI, UTF-8 boundary tests, cancellation/error tests, and physical-device/SAF provider acceptance remain required.
 
 
-## Milestone 58 — Bounded static HTML and CSS extraction
+## Milestone 58 — Bounded static HTML and CSS extraction (retired)
+
+**Current status:** Historical implementation only. HTML/CSS extraction handlers and tests were removed in Milestone 94.
 
 **Implemented on the integration branch:** The versioned extraction registry now includes deterministic, read-only HTML and CSS handlers. HTML extraction emits visible text with line provenance while excluding comments, script/style/noscript bodies, and tag attributes; a small safe entity set is decoded. CSS extraction emits inert source lines while removing block comments. Both handlers stream UTF-8 input through explicit byte, output-character, record, and elapsed-time budgets, check coroutine cancellation, and return a resource-limited state rather than silently treating truncated output as complete. Attachment MIME classification now recognizes HTML, CSS, TSV, XLSX, and legacy XLS while keeping active markup and workbook files out of the passive attachment preview path.
 
