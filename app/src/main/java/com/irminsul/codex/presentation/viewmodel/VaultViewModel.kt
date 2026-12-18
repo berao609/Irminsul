@@ -126,6 +126,7 @@ class VaultViewModel(
     private var visualAnalysisGeneration: Long = 0
     private var pendingVisualAttachment: VaultAttachment? = null
     private val resumingVisualJobIds = mutableSetOf<String>()
+    private val activeVisualJobIds = mutableSetOf<String>()
     init {
         refresh()
         visualAnalysisJobRepository?.let { jobRepository ->
@@ -139,7 +140,8 @@ class VaultViewModel(
                             VaultVisualAnalysisJobStatus.CANCEL_REQUESTED,
                             VaultVisualAnalysisJobStatus.SUCCEEDED
                         )
-                    }.forEach(::checkVisualAnalysisJob)
+                    }.filterNot { it.jobId in activeVisualJobIds }
+                        .forEach(::checkVisualAnalysisJob)
                 }
             }
         }
@@ -355,12 +357,17 @@ class VaultViewModel(
         val generation = ++visualAnalysisGeneration
         _uiState.update { it.copy(isRunningVisualAnalysis = true, error = null, message = null) }
         visualAnalysisJob = viewModelScope.launch {
+            var acceptedJobId: String? = null
             try {
                 val result = coordinator.analyze(
                     attachment = attachment,
                     preparation = preparation,
                     task = DEFAULT_VAULT_VISUAL_ANALYSIS_TASK,
-                    onJobUpdate = { job -> visualAnalysisJobRepository?.upsert(job) }
+                    onJobUpdate = { job ->
+                        acceptedJobId = job.jobId
+                        activeVisualJobIds.add(job.jobId)
+                        visualAnalysisJobRepository?.upsert(job)
+                    }
                 )
                 if (generation != visualAnalysisGeneration) return@launch
                 val stillCurrent = _uiState.value.attachments.any {
@@ -406,6 +413,8 @@ class VaultViewModel(
                         )
                     }
                 }
+            } finally {
+                acceptedJobId?.let(activeVisualJobIds::remove)
             }
         }
     }
