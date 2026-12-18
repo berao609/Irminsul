@@ -28,7 +28,6 @@ object BuiltinVaultFormatHandlers {
             StructuredTextHandler(VaultExtractionFormat.LOG, setOf("log"), setOf("text/x-log"), "log-line", "log-entry"),
             StructuredTextHandler(VaultExtractionFormat.SOURCE_CODE, setOf("kt", "kts", "java", "py", "rs", "js", "jsx", "ts", "tsx", "c", "h", "cc", "cpp", "hpp", "cs", "go", "rb", "php", "swift", "sh", "bash", "sql"), emptySet(), "source-code-line", "source-code"),
             ZipArchiveInspectionHandler(),
-            DelimitedTextHandler(VaultExtractionFormat.TSV, '\t', "tsv"),
             PlainTextHandler(VaultExtractionFormat.MARKDOWN),
             PlainTextHandler(VaultExtractionFormat.PLAIN_TEXT)
         )
