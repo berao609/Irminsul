@@ -1651,6 +1651,6 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Retains image-part path as provenance selector on OCR blocks. This is package-part provenance, not a claim that each image has been mapped to a rendered page or slide position.
 - Applies package input, ZIP entry, aggregate expanded-byte, selected-media byte, per-image byte, image-count, output-character, record, and elapsed-time budgets. Caps embedded-image processing at 12 images and 4 MiB per image.
 - Keeps text extraction results when an embedded image cannot be decoded or OCR-processed and reports a partial result/warning rather than silently dropping the failure.
-- Added Android instrumentation coverage verifying DOCX text remains available and an embedded image is routed through the bounded OCR path.
+- Added Android instrumentation coverage verifying DOCX paragraph text and PPTX slide text remain available while embedded image parts are routed through the bounded OCR path.
 
 **Boundary:** ML Kit OCR quality and first-use model availability still require device testing. Relationship-based image-to-slide/paragraph mapping, charts and vector drawing interpretation, legacy binary Office formats, embedded Office image visual reasoning, representative quality evaluation, and physical-device acceptance remain open. No live provider or device test is claimed.
