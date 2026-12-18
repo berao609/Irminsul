@@ -297,7 +297,6 @@ class VaultViewModel(
         visualAnalysisJob = viewModelScope.launch {
             try {
                 val preparation = coordinator.prepare(attachment, selectedPages)
-                analysisCompleted = true
                 if (generation != visualAnalysisGeneration) return@launch
                 val stillCurrent = _uiState.value.attachments.any {
                     it.documentId == attachment.documentId &&
@@ -375,6 +374,7 @@ class VaultViewModel(
                         visualAnalysisJobRepository?.upsert(job)
                     }
                 )
+                analysisCompleted = true
                 if (generation != visualAnalysisGeneration) return@launch
                 val stillCurrent = _uiState.value.attachments.any {
                     it.documentId == attachment.documentId &&
