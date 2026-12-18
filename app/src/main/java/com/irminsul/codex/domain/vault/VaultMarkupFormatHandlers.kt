@@ -294,11 +294,11 @@ private class BudgetedMarkupLineReader(
             if (next < 0) return if (consumed) value.toString() else null
             consumed = true
             when (next.toChar()) {
-                '\\n' -> return value.toString()
-                '\\r' -> {
+                '\n' -> return value.toString()
+                '\r' -> {
                     reader.mark(1)
                     val following = reader.read()
-                    if (following >= 0 && following != '\\n'.code) reader.reset()
+                    if (following >= 0 && following != '\n'.code) reader.reset()
                     return value.toString()
                 }
                 else -> {
