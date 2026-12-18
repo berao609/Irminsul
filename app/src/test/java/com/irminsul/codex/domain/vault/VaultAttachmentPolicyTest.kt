@@ -19,7 +19,7 @@ class VaultAttachmentPolicyTest {
             VaultAttachmentPolicy.mimeType("book.xlsx")
         )
         assertEquals("image/bmp", VaultAttachmentPolicy.mimeType("scan.bmp"))
-        listOf("page.html", "theme.css", "book.xlsx", "data.tsv").forEach {
+        listOf("data.csv", "page.html", "theme.css", "book.xlsx", "data.tsv").forEach {
             assertFalse("$it is analysis-only, not a passive preview", VaultAttachmentPolicy.isPreviewable(it))
         }
     }
