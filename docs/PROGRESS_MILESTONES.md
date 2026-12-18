@@ -1625,3 +1625,17 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Updated backend deployment/visual-dispatch documentation to reflect the current OpenRouter delegation contract and remaining synchronous single-page limitation.
 
 **Verification boundary:** Source and tests are committed in this batch. No local Python test execution is claimed; exact-head Backend Service, CodeQL, Android, and Rust workflows must be checked separately. No live-provider or physical-device acceptance is claimed.
+
+
+## Milestone 86 — User-selected bounded multi-page visual analysis
+
+**Status:** Implementation committed on the unified integration branch; exact-head CI and live/device acceptance pending.
+
+- Added a PDF page selector accepting one to three unique, ascending page numbers.
+- The confirmation now discloses the complete selected page set and aggregate rendered-image size. The source is re-staged and its revision plus each rendered payload size are revalidated before consent is issued.
+- Extended the Android domain, executor, and backend transport contracts to carry multiple page payloads while preserving page-specific result provenance.
+- Extended the OpenRouter backend request to include multiple image content parts. Multi-page responses must be page-keyed JSON; out-of-scope, duplicate, malformed, or over-budget results are rejected. Missing page results are marked PARTIAL.
+- Enforced three pages, 4 MiB per image, 8 MiB aggregate image bytes, 12 million pixels per page, and 4,000 combined output characters.
+- Added backend regression tests for multi-page dispatch, duplicate/unsorted page selection, and out-of-scope model page results; added Android transport coverage for multi-page provenance.
+
+**Boundary:** OpenRouter documents multi-image messages, but provider-specific image-count limits and actual model quality still require live round-trip evaluation. The backend remains synchronous; durable asynchronous multimodal jobs, PDF text-layer/OCR selection integration, embedded Office image OCR, legacy Office formats, large-file streaming, representative quality evaluation, and physical-device acceptance remain open. No live provider or device test is claimed.

@@ -250,7 +250,7 @@ class BackendVaultVisualAnalysisTransport(
 
     companion object {
         private val JSON = "application/json; charset=utf-8".toMediaType()
-        private const val MAX_REQUEST_BYTES = 12 * 1024 * 1024
+        private const val MAX_REQUEST_BYTES = 20 * 1024 * 1024
         private const val MAX_RESPONSE_BYTES = 128 * 1024L
         private fun defaultClient() = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)

@@ -114,6 +114,30 @@ class BackendVaultVisualAnalysisTransportTest {
         }
     }
 
+    @Test fun sendsSelectedPagesAndMapsPageSpecificResults() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"provider_id":"openrouter","configured":false}"""))
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setBody(
+            """{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"sha256:0123456789abcdef","provider_id":"openrouter","model_id":"google/gemini-4-hydrogen","model_version":"gemini-4-hydrogen","pages":[{"page":2,"text":"Page two."},{"page":4,"text":"Page four."}],"state":"complete"}"""
+        ))
+        val base = request()
+        val targets = listOf(VaultVisualAnalysisTarget(2), VaultVisualAnalysisTarget(4))
+        val consent = base.consent.copy(targets = targets)
+        val multiRequest = base.copy(targets = targets, consent = consent)
+        val pages = listOf(page(), page().copy(page = 4, bytes = byteArrayOf(4, 5, 6)))
+        val result = transport.analyze(multiRequest, pages)
+        assertEquals(listOf(2, 4), result.blocks.map { it.location?.page })
+        assertEquals(listOf("Page two.", "Page four."), result.blocks.map { it.text })
+        assertEquals(VaultVisualAnalysisState.COMPLETE, result.state)
+        val status = server.takeRequest(2, TimeUnit.SECONDS)!!
+        val provision = server.takeRequest(2, TimeUnit.SECONDS)!!
+        val visual = server.takeRequest(2, TimeUnit.SECONDS)!!
+        val payload = JSONObject(visual.body.readUtf8())
+        assertEquals(2, payload.getJSONArray("pages").length())
+        assertEquals(4, payload.getJSONArray("pages").getJSONObject(1).getInt("page"))
+        assertFalse(payload.has("api_key"))
+    }
+
     @Test fun refusesNonHttpsBackendBeforeSendingCredentials() = runBlocking {
         val insecure = BackendVaultVisualAnalysisTransport(
             FakeConnection("http://example.test"),

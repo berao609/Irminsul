@@ -711,3 +711,8 @@ The local attachment extractor now also accepts XML, YAML/YML, TOML, SQL, INI/CF
 The built-in local registry now extracts text paragraphs from DOCX and PPTX packages without extracting files to disk. DOCX paragraph and table-cell text retain part/paragraph selectors; PPTX slide paragraphs retain slide-file/paragraph selectors and are emitted in numeric slide-file order. This is text-only extraction: embedded images, charts, notes, layout, and exact page/slide geometry are not reconstructed.
 
 Legacy binary DOC/PPT/XLS, macro-enabled DOCM/PPTM, encrypted Office packages, and full Office formula/layout semantics are not included in this initial scope.
+
+
+### Multi-page visual analysis
+
+The Vault may prepare a user-selected set of one to three PDF pages locally. The confirmation binds the complete ordered page set to the source revision, task, provider/model, and destination. Only the rendered page images are sent; the original PDF remains in its selected provider. Each page is capped at 4 MiB and 12 million pixels, with an 8 MiB aggregate image budget and a 4,000-character combined result budget. Multi-page output must carry explicit source-page provenance. Missing page results are marked PARTIAL; out-of-selection, duplicate, or malformed page references are rejected. The model capability declaration is exact-pair and expiring; multi-image request support does not imply specialist accuracy for handwriting, equations, tables, charts, or engineering drawings. The backend endpoint remains synchronous; durable asynchronous jobs are a separate unfinished workstream.
