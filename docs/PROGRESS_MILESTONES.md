@@ -1727,3 +1727,16 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added adversarial tests for oversized JSON values/keys/paths and oversized Markdown, structured text, JSONL, CSS, and CSV records.
 
 **Boundary:** This improves intermediate allocation and cancellation bounds. It does not yet add encrypted chunk caching, end-to-end streaming extraction persistence, OCR quality guarantees, or physical-device acceptance.
+
+
+## Scope decision — focused multimodal analysis (2026-12-18)
+
+**Owner direction:** Reduce active multimodal analysis to exactly four capability groups:
+1. Markdown and LaTeX rendering.
+2. PDF text and equation extraction.
+3. Image OCR and mathematical recognition.
+4. DOCX extraction.
+
+**Deferred:** CSV analysis, XLSX analysis, JSON document analysis, HTML analysis, and CSS analysis. These formats are not current acceptance targets. Existing handlers, tests, and historical milestones remain intact; do not delete working code solely because the formats are deferred. Do not extend or optimize these handlers unless the owner explicitly reopens the scope.
+
+**Execution boundary:** Prioritize reliable rendering, extraction, mathematical recognition, provenance, resource limits, cancellation, source-revision integrity, privacy/consent, and representative quality evaluation for the four active groups. Generic OCR is not evidence of equation-recognition quality. DOCX does not imply PPTX support. Do not expand into handwriting, diagrams, charts, or engineering drawing interpretation without a separate scope decision.
