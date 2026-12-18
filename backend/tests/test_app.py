@@ -854,7 +854,7 @@ def test_visual_job_cleanup_deletes_only_expired_terminal_rows(client):
             )
         db.commit()
     removed = cleanup_visual_analysis_jobs(
-        client.app.state.settings.database_path, now=1000, retention_seconds=200
+        client.app.state.settings.database_path, now=10_000, retention_seconds=3_600
     )
     assert removed == 4
     with sqlite3.connect(client.app.state.settings.database_path) as db:
