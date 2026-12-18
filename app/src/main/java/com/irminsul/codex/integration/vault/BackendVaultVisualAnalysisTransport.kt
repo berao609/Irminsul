@@ -164,11 +164,20 @@ class BackendVaultVisualAnalysisTransport(
                     val cancelled = execute(cancel)
                     val response = runCatching { JSONObject(cancelled.body) }.getOrNull()
                     val status = when (response?.optString("status")) {
-                        "CANCELLED" -> VaultVisualAnalysisJobStatus.CANCELLED
+                        "PENDING" -> VaultVisualAnalysisJobStatus.PENDING
+                        "RUNNING" -> VaultVisualAnalysisJobStatus.RUNNING
                         "CANCEL_REQUESTED" -> VaultVisualAnalysisJobStatus.CANCEL_REQUESTED
+                        "SUCCEEDED" -> VaultVisualAnalysisJobStatus.SUCCEEDED
+                        "FAILED" -> VaultVisualAnalysisJobStatus.FAILED
+                        "CANCELLED" -> VaultVisualAnalysisJobStatus.CANCELLED
+                        "OUTCOME_UNKNOWN" -> VaultVisualAnalysisJobStatus.OUTCOME_UNKNOWN
                         else -> VaultVisualAnalysisJobStatus.CANCEL_REQUESTED
                     }
-                    runCatching { reportProgress(VaultVisualAnalysisJobProgress(jobId, status, System.currentTimeMillis())) }
+                    val errorCode = response?.optString("error_code")
+                        ?.takeIf { it.isNotBlank() && it != "null" }
+                    runCatching {
+                        reportProgress(VaultVisualAnalysisJobProgress(jobId, status, System.currentTimeMillis(), errorCode))
+                    }
                 }
             }
             throw cancelled
