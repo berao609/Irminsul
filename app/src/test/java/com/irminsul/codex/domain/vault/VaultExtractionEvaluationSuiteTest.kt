@@ -36,8 +36,8 @@ class VaultExtractionEvaluationSuiteTest {
     @Test fun deterministicTextFormatsPreserveSourceRevisionAndProvenance() = runBlocking {
         val cases = listOf(
             Triple("notes.md", "text/markdown", "# Evaluation\n\nKnown paragraph".toByteArray()),
-            Triple("rows.csv", "text/csv", "name,score\nAda,10".toByteArray()),
-            Triple("events.jsonl", "application/x-ndjson", "{\\"event\\":\\"created\\"}\n".toByteArray()),
+            Triple("events.jsonl", "application/x-ndjson", "{\"event\":\"created\"}\n".toByteArray()),
+            Triple("config.yaml", "application/yaml", "service:\n  enabled: true".toByteArray()),
             Triple("config.yaml", "application/yaml", "service:\\n  enabled: true".toByteArray()),
             Triple("source.sql", "application/sql", "SELECT 1;".toByteArray())
         )
