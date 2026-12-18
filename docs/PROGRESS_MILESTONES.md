@@ -1136,25 +1136,20 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 **Planned formats and capabilities:**
 - PDF: extract existing text layers; OCR scanned pages with page-level provenance.
 - Images: bounded on-device OCR with region coordinates and confidence where available.
-- JSON: structured tree, paths, values, and schema summaries.
-- CSV/TSV: streaming row access, column profiling, and bounded previews.
-- Excel: .xlsx workbook/sheet/cell/formula analysis; legacy .xls requires a separate parser and security review.
-- HTML: static structure, text, metadata, links, and tables without script execution or remote resource loading.
-- CSS: selectors, declarations, custom properties, at-rules, and source locations.
 - Future handler families may include XML, YAML, TOML, SQL, source code, logs, and bounded archive inspection.
 
 **Safety and privacy:** Enforce per-operation byte, memory, time, page, pixel, row, cell, nesting, expansion, and output budgets. Support cancellation, partial results, explicit unsupported/failed states, and source-revision validation. Prefer on-device OCR and extraction. Any cloud processing requires explicit opt-in and destination disclosure. Never execute file contents or treat extracted text as instructions.
 
-**Delivery order:** large-file Markdown access; extraction contract/registry; PDF and image OCR; JSON and CSV; .xlsx; static HTML and CSS; additional formats by demand; consent-gated retrieval integration.
+**Delivery order:** large-file Markdown access; extraction contract/registry; PDF and image OCR; additional formats by demand; consent-gated retrieval integration.
 
-**Acceptance:** large files remain accessible without unbounded memory use; originals remain unchanged; partial extraction and OCR uncertainty are visible; analysis claims cite page/sheet/row/line/selector locations; derived content is invalidated on source changes or consent revocation; and parser/resource/privacy tests pass. Physical provider and device acceptance remain separate gates.
+**Acceptance:** large files remain accessible without unbounded memory use; originals remain unchanged; partial extraction and OCR uncertainty are visible; analysis claims cite page/line/document-part locations; derived content is invalidated on source changes or consent revocation; and parser/resource/privacy tests pass. Physical provider and device acceptance remain separate gates.
 
 
 ## Milestone 49 — Streaming vault read foundation and extraction contracts
 
 **Implemented on the integration branch:** `VaultRepository` now exposes a bounded-chunk Markdown stream contract. The Android SAF implementation reads sequentially without materializing the complete source, checks cancellation, enforces the caller-supplied total-byte budget, and returns the exact SHA-256 revision and byte count. The legacy `VaultNote` editor API no longer has the 2 MiB ceiling; its in-memory budget is 32 MiB to limit heap pressure. Durable create/update journal writes remain at 2 MiB because the current recovery journal stores before/after byte arrays and has not yet been redesigned for chunked records.
 
-**Implemented extraction foundation:** a provider-neutral `VaultFormatHandler` contract, stable handler registry, source/revision identity, independent resource-budget model, structured extraction states, typed output blocks, OCR confidence field, and page/sheet/cell/row/line/selector/region provenance model. Unit tests cover registry resolution, duplicate handler rejection, budget validation, and provenance fields. No concrete PDF/OCR/JSON/CSV/Excel/HTML/CSS handler is implemented yet.
+**Implemented extraction foundation:** a provider-neutral `VaultFormatHandler` contract, stable handler registry, source/revision identity, independent resource-budget model, structured extraction states, typed output blocks, OCR confidence field, and page/line/document-part/region provenance model. Unit tests cover registry resolution, duplicate handler rejection, budget validation, and provenance fields. No concrete PDF/OCR/JSON/CSV/Excel/HTML/CSS handler is implemented yet.
 
 **Offline cache:** the former 2 MiB per-note ceiling is removed. An individual offline note can use up to the current 20 MiB per-vault cache budget. Offline copies now use independently encrypted 256 KiB chunks and an encrypted manifest committed after every chunk is durably written. The legacy whole-note encrypted JSON format remains readable during migration. Reads still reconstruct the complete note in memory; streaming offline viewing is not yet implemented. The cache remains opt-in and read-only.
 
@@ -1165,9 +1160,9 @@ A plan is not implementation. A source change is not a passing test. CI/emulator
 
 **Implemented on the integration branch:** The Vault graph snapshot now reads Markdown through the repository's bounded streaming API, computes a second streamed revision check, and only materializes eligible note content within the existing 256 KiB per-note / 8 MiB aggregate graph budget. The ordinary note viewer remains on the legacy in-memory API pending a streaming reader design.
 
-Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input streams, output-character and record budgets, elapsed-time/depth checks, and coroutine cancellation checks. Output blocks retain line, row, or JSON Pointer provenance. CSV/TSV parsing supports quoted delimiters and escaped quotes; multiline quoted records are explicitly reported as partial. JSON is parsed incrementally and emits scalar values with escaped JSON Pointer locations. Handlers never execute source content or fetch remote resources.
+Built-in Markdown and plain-text handlers use bounded input streams, output-character and record budgets, elapsed-time checks, and coroutine cancellation checks. Output blocks retain line provenance. Handlers never execute source content or fetch remote resources.
 
-**Tests added:** registry selection, Markdown line provenance, CSV quoting and partial multiline behavior, JSON pointer escaping and scalar extraction, malformed JSON, nesting limits, and input-budget enforcement.
+**Tests added:** registry selection, Markdown line provenance, bounded-line handling, and input-budget enforcement.
 
 **Not yet implemented:** PDF/text-layer extraction, OCR, .xlsx, static HTML/CSS, streaming large-note viewer and streaming semantic indexing, and physical provider acceptance. The latest commit's CI must be checked before claiming build or test verification.
 
@@ -1321,7 +1316,9 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 
 **Safety boundary:** This change does not attempt automatic restoration when journal data is unreadable. It preserves the source and reports the unresolved recovery state. Physical SAF provider acceptance and exact-head CI remain required.
 
-## Milestone 67 — Bounded XLSX workbook extraction
+## Milestone 67 — Bounded XLSX workbook extraction (retired)
+
+**Current status:** Historical implementation only. The XLSX document-analysis handler and its tests were removed in Milestone 94.
 
 **Status:** Implemented on the integration branch. Automated verification is pending.
 
@@ -1363,7 +1360,9 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 - Exact-head Android build, unit tests, instrumentation, Rust/backend checks, and CodeQL are pending.
 - No local Gradle execution or physical SAF-provider acceptance is claimed.
 
-## Milestone 69 — Multiline-aware CSV and TSV extraction
+## Milestone 69 — Multiline-aware CSV and TSV extraction (retired)
+
+**Current status:** Historical implementation only. CSV/TSV document extraction and its tests were removed in Milestone 94.
 
 **Status:** Implemented on the integration branch. Automated verification is pending.
 
@@ -1381,7 +1380,9 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 
 **Limitations:** Encoding detection, duplicate-header diagnostics, column profiling, and schema inference remain open. Exact-head CI is pending; no local Gradle or physical-provider verification is claimed.
 
-## Milestone 70 — Bounded static HTML DOM extraction
+## Milestone 70 — Bounded static HTML DOM extraction (retired)
+
+**Current status:** Historical implementation only. HTML/CSS extraction and the jsoup dependency were removed in Milestone 94.
 
 **Status:** Implemented on the integration branch. Automated verification is pending.
 
@@ -1401,7 +1402,7 @@ Built-in Markdown, plain-text, CSV, TSV, and JSON handlers use bounded input str
 **Remaining:** CSS grammar parsing, byte-accurate source offsets, and deeper semantic/visual interpretation remain open. Exact-head CI is pending; no local Gradle or physical-device result is claimed.
 
 
-### Milestone 71 implementation update — bounded static markup parser hardening
+### Milestone 71 implementation update — bounded static markup parser hardening (retired)
 
 The HTML parser's jsoup recovery diagnostics now use the parser's Kotlin property accessor, correcting the compile-time API mismatch identified by the first exact-head Android lint/CodeQL build. CSS comment removal now tracks quoted strings, escaped characters, and comments across physical lines, so comment-like text inside quoted content and URL values is preserved as inert source. Unterminated comments or strings produce an explicit PARTIAL extraction state instead of silently claiming completeness. Regression tests cover quoted comment markers, escaped quotes, multiline comments, and incomplete input. CSS remains static source extraction: no selectors, declarations, imports, or URLs are evaluated or fetched. CI is relaunched on the updated head; no local Gradle or device result is claimed.
 
@@ -1707,7 +1708,9 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added retention cleanup for expired terminal jobs only. RUNNING and unfinished jobs are preserved.
 - Added tests for global admission and terminal-only retention.
 
-## Milestone 92 — Caller-enforced XLSX archive budgets
+## Milestone 92 — Caller-enforced XLSX archive budgets (retired)
+
+**Current status:** XLSX-specific handler and tests were removed in Milestone 94. Shared archive budgets remain for retained Office processing.
 
 **Status:** Implemented. Exact-head CI passed before the next extraction batch.
 
@@ -1715,16 +1718,14 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Applied per-entry limits to ignored package parts as well as retained workbook parts.
 - Bumped the XLSX handler version and added regression tests for each configurable limit.
 
-## Milestone 93 — Cross-format token, path, and line budgets
+## Milestone 93 — Cross-format line budgets
 
 **Status:** Implementation committed to PR #132. Exact-head CI is pending.
 
-- Added independent maxTokenCharacters, maxPathCharacters, and maxLineCharacters extraction limits.
-- JSON and JSONL now cap decoded strings/object keys and JSON Pointer paths. JSON token and whitespace scans check coroutine cancellation and elapsed time periodically.
-- Markdown, plain text, structured source, JSONL, and CSS use bounded line readers. These readers stop before building an oversized line and check cancellation/time during long scans.
-- CSV/TSV records now honor the configured record-character ceiling. CSS checks cancellation during long line processing.
+- Added the shared maxLineCharacters extraction limit for retained line-oriented handlers.
+- Markdown, plain text, and retained structured source handlers use bounded line readers. These readers stop before building an oversized line and check cancellation/time during long scans.
 - Bumped affected handler versions so derived extraction output can be invalidated when parser semantics change.
-- Added adversarial tests for oversized JSON values/keys/paths and oversized Markdown, structured text, JSONL, CSS, and CSV records.
+- Added adversarial tests for oversized Markdown and structured-source lines.
 
 **Boundary:** This improves intermediate allocation and cancellation bounds. It does not yet add encrypted chunk caching, end-to-end streaming extraction persistence, OCR quality guarantees, or physical-device acceptance.
 
@@ -1740,8 +1741,25 @@ The following safeguards were accepted before expanding the multi-model speciali
 4. DOCX text and supported equation extraction with bounded archive/XML processing.
 5. Practical recognition and explanation of common charts and diagrams in knowledge materials, gated by exact provider/model capability evidence and representative evaluation.
 
-**Out of active scope:** CSV, XLSX, JSON, HTML, CSS, broad website/document analytics, general-purpose data analytics, PPTX expansion, CAD/blueprint reconstruction, and unrelated format-processing work. Existing handlers, tests, and historical milestones remain intact; do not delete working code solely because a capability is deferred. Do not extend deferred handlers during this focused workstream.
+**Removed by owner direction (2026-12-18):** Dedicated CSV/TSV, XLSX, JSON/JSONL, HTML, and CSS document-analysis/extraction handlers, their registrations, format-specific tests, and the jsoup dependency. Generic JSON serialization and HTML/CSS UI rendering remain where other app functions require them. Historical milestone entries record past implementation and are not current capabilities.
+
+**Other out-of-scope work:** broad website/document analytics, general-purpose data analytics, PPTX expansion, CAD/blueprint reconstruction, and unrelated format-processing work.
 
 **Execution requirements:** Keep the product language and architecture domain-neutral. Preserve original files as canonical sources. Bind derived results to exact source revisions and page/region provenance. Keep local extraction separate from provider upload; require explicit per-operation authorization and revalidate it before dispatch. Evaluate ordinary OCR, printed math, handwritten math, charts, and diagrams separately. Enforce resource budgets, cancellation, uncertainty reporting, stale-result invalidation, and adversarial input tests. Generic vision support is not evidence of specialist quality. DOCX does not imply PPTX support.
 
 **Boundary:** This scope does not authorize broader study automation, autonomous tutoring, multi-agent expansion, or general-purpose analytics. Complete and verify these first-priority capabilities before expanding the content-processing workstream.
+
+
+## Milestone 94 — Remove retired document-analysis formats
+
+**Status:** Implementation committed to PR #132. Exact-head CI verification is pending.
+
+- Removed CSV/TSV delimited-record extraction and its parser tests.
+- Removed XLSX workbook extraction, its handler, and workbook-specific tests.
+- Removed JSON/JSONL document parsing and JSON-only token/path budgets. Kept generic JSON serialization and API/persistence contracts.
+- Removed HTML/CSS document extraction, markup parser tests, and the jsoup runtime dependency and third-party notice. Kept unrelated HTML/CSS rendering and styling.
+- Removed retired format registrations and spreadsheet-only provenance fields from extraction contracts and UI.
+- Preserved Markdown/plain text, retained inert structured source handlers, archive inspection, DOCX/PPTX Office processing, PDF text extraction, and image/scanned-PDF OCR.
+- Retained XML parser dependencies required by DOCX/PPTX, PDF/OCR dependencies, and generic JSON dependencies still used elsewhere.
+
+**Acceptance:** Verify the exact PR head with Android build, lint, unit tests, instrumentation compilation/tests, dependency resolution, and CodeQL. Confirm the removed formats do not resolve in either platform registry. Confirm internal JSON, app HTML/CSS, DOCX, PDF, and OCR behavior still compiles and passes its tests.
