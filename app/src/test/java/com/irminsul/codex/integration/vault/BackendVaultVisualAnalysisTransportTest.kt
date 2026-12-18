@@ -6,6 +6,8 @@ import com.irminsul.codex.domain.vault.VaultVisualAnalysisConsent
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisRequest
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisState
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobProgress
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisTarget
 import com.irminsul.codex.domain.vault.VaultVisualPagePayload
 import com.irminsul.codex.integration.security.AutomationConnectionCredentials
@@ -147,6 +149,25 @@ class BackendVaultVisualAnalysisTransportTest {
         assertEquals(2, payload.getJSONArray("pages").length())
         assertEquals(4, payload.getJSONArray("pages").getJSONObject(1).getInt("page"))
         assertFalse(payload.has("api_key"))
+    }
+
+    @Test fun resumesAcceptedJobWithGetOnlyAndReportsTerminalState() = runBlocking {
+        server.enqueue(MockResponse().setBody(
+            """{"job_id":"123e4567-e89b-12d3-a456-426614174000","status":"SUCCEEDED","result":{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"sha256:0123456789abcdef","provider_id":"openrouter","model_id":"google/gemini-4-hydrogen","model_version":"gemini-4-hydrogen","page":2,"text":"Recovered page result."}}"""
+        ))
+        val updates = mutableListOf<VaultVisualAnalysisJobProgress>()
+        val result = transport.resume(
+            request(),
+            "123e4567-e89b-12d3-a456-426614174000"
+        ) { updates += it }
+
+        assertEquals(listOf("Recovered page result."), result.blocks.map { it.text })
+        assertEquals(VaultVisualAnalysisJobStatus.SUCCEEDED, updates.single().status)
+        val poll = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("GET", poll.method)
+        assertEquals("/v1/visual-analysis/jobs/123e4567-e89b-12d3-a456-426614174000", poll.path)
+        assertEquals("Bearer device-token", poll.getHeader("Authorization"))
+        assertEquals(1, server.requestCount)
     }
 
     @Test fun refusesNonHttpsBackendBeforeSendingCredentials() = runBlocking {
