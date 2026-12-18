@@ -1644,7 +1644,7 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 ## Milestone 87 — Bounded embedded-image OCR for DOCX/PPTX
 
-**Status:** Implementation and regression coverage committed on the unified integration branch; exact-head CI and physical-device acceptance pending.
+**Status:** Implementation and regression coverage committed on the unified integration branch. Exact-head Android Lint, unit tests, Debug APK packaging/signature, and CodeQL passed at commit 3e9e357; instrumentation tests were skipped by CI, and physical-device acceptance remains pending.
 
 - Routed Android DOCX/PPTX extraction through a platform adapter that preserves existing OpenXML paragraph extraction and additionally inspects embedded media parts.
 - OCRs only image parts under the expected `word/media/` and `ppt/media/` package paths. It does not follow relationships, resolve external targets, execute macros, or extract archive paths to disk.
@@ -1654,3 +1654,16 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added Android instrumentation coverage verifying DOCX paragraph text and PPTX slide text remain available while embedded image parts are routed through the bounded OCR path.
 
 **Boundary:** ML Kit OCR quality and first-use model availability still require device testing. Relationship-based image-to-slide/paragraph mapping, charts and vector drawing interpretation, legacy binary Office formats, embedded Office image visual reasoning, representative quality evaluation, and physical-device acceptance remain open. No live provider or device test is claimed.
+
+
+## Milestone 88 — Deterministic multimodal extraction evaluation suite
+
+**Status:** Cross-format JVM evaluation fixtures committed; exact-head test execution pending.
+
+- Added a deterministic evaluation corpus spanning Markdown, CSV, JSONL, YAML, SQL, HTML, XLSX, DOCX, and PPTX.
+- Asserts source identity/revision, handler identity/version, extraction state, bounded input accounting, and format-specific provenance (line, selector, sheet/cell, package part, and slide order).
+- Includes malformed and unsafe Office package fixtures plus a resource-limit case that must report RESOURCE_LIMITED rather than silently claim completion.
+- Confirms spreadsheet formulas remain inert source evidence and are not evaluated; HTML active content is not executed or fetched.
+- Keeps deterministic parser contract tests separate from Android ML Kit OCR quality and remote visual-model quality evaluation.
+
+**Boundary:** This suite does not establish OCR recognition accuracy, handwriting/math/diagram understanding, provider-specific live behavior, or physical-device acceptance. Existing Android OCR instrumentation coverage remains a separate dispatch/failure-path check; CI may skip instrumentation when no emulator is available.
