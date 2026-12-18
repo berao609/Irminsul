@@ -1851,3 +1851,16 @@ Job states are PENDING, RUNNING, CANCEL_REQUESTED, SUCCEEDED, FAILED, CANCELLED,
 
 After process restart, RUNNING and CANCEL_REQUESTED jobs become OUTCOME_UNKNOWN. They must not be blindly retried because the remote provider may have accepted the request before the interruption. A future explicit retry must require a new user action and fresh consent. Production deployment still needs a retention/cleanup policy, bounded worker concurrency, and lease/ownership semantics before horizontal scaling.
 
+
+
+### Shared extraction budgets and parser cancellation
+
+Every handler receives a validated VaultExtractionBudget. Keep independent limits for compressed input bytes, expanded archive bytes, selected archive content, individual archive entries, output characters, records, nesting depth, pages, image pixels, elapsed time, JSON token characters, JSON Pointer length, and decoded line/record length. Do not treat the total input-byte ceiling as a substitute for limits on intermediate strings, parser paths, expanded archive data, or retained output.
+
+JSON and JSONL parsers must enforce maxTokenCharacters on decoded string values and object keys, and maxPathCharacters before retaining JSON Pointer provenance. JSON whitespace and string scans must periodically observe coroutine cancellation and elapsed-time limits; do not rely only on checks between top-level values.
+
+Line-oriented handlers must not call an unbounded readLine() on untrusted input. Use a bounded line reader that stops after maxLineCharacters, checks cancellation and elapsed time during long lines, and preserves CR, LF, and CRLF line boundaries. CSV/TSV must separately cap a complete logical record because quoted fields may span physical lines. CSS scanning must also observe cancellation while processing a large retained line.
+
+When a handler's extraction semantics or resource-limit behavior changes, increment its handler version. Derived extraction output must remain bound to source revision plus handler ID/version and budget policy; never reuse output from an incompatible parser version or a stricter/looser budget without an explicit compatibility rule. Resource-limit exhaustion must produce RESOURCE_LIMITED or PARTIAL with a warning, never a false COMPLETE result.
+
+These controls bound parser intermediates; they do not replace encrypted chunk caching, durable extraction checkpoints, or streaming persistence. Add those as a separate design with explicit encryption, retention, cancellation, cleanup, and source-revision invalidation.
