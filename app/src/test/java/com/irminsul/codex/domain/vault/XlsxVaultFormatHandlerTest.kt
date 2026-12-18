@@ -111,9 +111,9 @@ class XlsxVaultFormatHandlerTest {
     }
 
     @Test fun enforcesCallerSuppliedPerEntryByteBudgetForIgnoredEntries() = runBlocking {
-        val large = workbook(mapOf("custom/media.bin" to "x".repeat(512)))
+        val large = workbook(mapOf("custom/media.bin" to "x".repeat(2048)))
         val result = XlsxVaultFormatHandler().extract(source, large.inputStream(),
-            budget.copy(maxArchiveEntryBytes = 128))
+            budget.copy(maxArchiveEntryBytes = 1024))
         assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
     }
 
