@@ -14,8 +14,13 @@ import java.io.InputStream
 object AndroidVaultFormatHandlers {
     fun registry(context: Context): VaultFormatHandlerRegistry {
         val ocr = AndroidOcrExtractionAdapter(context.applicationContext)
+        val builtins = BuiltinVaultFormatHandlers.registry().handlers().filterNot {
+            it.format == VaultExtractionFormat.DOCX || it.format == VaultExtractionFormat.PPTX
+        }
         return VaultFormatHandlerRegistry(
-            BuiltinVaultFormatHandlers.registry().handlers() + listOf(
+            builtins + listOf(
+                AndroidOpenXmlOfficeFormatHandler(context.applicationContext, VaultExtractionFormat.DOCX, ocr),
+                AndroidOpenXmlOfficeFormatHandler(context.applicationContext, VaultExtractionFormat.PPTX, ocr),
                 OcrHandler(ocr, VaultExtractionFormat.IMAGE),
                 OcrHandler(ocr, VaultExtractionFormat.PDF)
             )
