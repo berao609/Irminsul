@@ -45,7 +45,8 @@ class VaultVisualAnalysisExecutorTest {
             object : VaultVisualAnalysisTransport {
                 override suspend fun analyze(
                     request: VaultVisualAnalysisRequest,
-                    pages: List<VaultVisualPagePayload>
+                    pages: List<VaultVisualPagePayload>,
+                    onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit
                 ): VaultVisualAnalysisTransportResult {
                     assertTrue(verified)
                     dispatched = true
@@ -64,7 +65,7 @@ class VaultVisualAnalysisExecutorTest {
         val executor = VaultVisualAnalysisExecutor(
             VaultVisualAnalysisConsentVerifier { _, _ -> false },
             object : VaultVisualAnalysisTransport {
-                override suspend fun analyze(request: VaultVisualAnalysisRequest, pages: List<VaultVisualPagePayload>): VaultVisualAnalysisTransportResult {
+                override suspend fun analyze(request: VaultVisualAnalysisRequest, pages: List<VaultVisualPagePayload>, onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit): VaultVisualAnalysisTransportResult {
                     dispatched = true
                     return VaultVisualAnalysisTransportResult(null, emptyList())
                 }
@@ -81,7 +82,7 @@ class VaultVisualAnalysisExecutorTest {
         val executor = VaultVisualAnalysisExecutor(
             VaultVisualAnalysisConsentVerifier { _, _ -> checked = true; true },
             object : VaultVisualAnalysisTransport {
-                override suspend fun analyze(request: VaultVisualAnalysisRequest, pages: List<VaultVisualPagePayload>) =
+                override suspend fun analyze(request: VaultVisualAnalysisRequest, pages: List<VaultVisualPagePayload>, onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit) =
                     VaultVisualAnalysisTransportResult(null, emptyList())
             }, VaultVisualAnalysisCapabilityResolver { _, _ -> testDeclaration() }, { 1_800_000_000_000 }, 2, 1024, 2048
         )
@@ -98,7 +99,7 @@ class VaultVisualAnalysisExecutorTest {
         val executor = VaultVisualAnalysisExecutor(
             VaultVisualAnalysisConsentVerifier { _, _ -> consentChecked = true; true },
             object : VaultVisualAnalysisTransport {
-                override suspend fun analyze(request: VaultVisualAnalysisRequest, pages: List<VaultVisualPagePayload>): VaultVisualAnalysisTransportResult {
+                override suspend fun analyze(request: VaultVisualAnalysisRequest, pages: List<VaultVisualPagePayload>, onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit): VaultVisualAnalysisTransportResult {
                     dispatched = true
                     return VaultVisualAnalysisTransportResult(null, emptyList())
                 }
@@ -117,7 +118,7 @@ class VaultVisualAnalysisExecutorTest {
         val executor = VaultVisualAnalysisExecutor(
             VaultVisualAnalysisConsentVerifier { _, _ -> checked = true; true },
             object : VaultVisualAnalysisTransport {
-                override suspend fun analyze(request: VaultVisualAnalysisRequest, pages: List<VaultVisualPagePayload>) =
+                override suspend fun analyze(request: VaultVisualAnalysisRequest, pages: List<VaultVisualPagePayload>, onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit) =
                     VaultVisualAnalysisTransportResult(null, emptyList())
             }, VaultVisualAnalysisCapabilityResolver { _, _ -> testDeclaration() }, { 1_800_000_000_000 }, 2, 2, 2
         )
@@ -131,7 +132,8 @@ class VaultVisualAnalysisExecutorTest {
             object : VaultVisualAnalysisTransport {
                 override suspend fun analyze(
                     request: VaultVisualAnalysisRequest,
-                    pages: List<VaultVisualPagePayload>
+                    pages: List<VaultVisualPagePayload>,
+                    onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit
                 ) = VaultVisualAnalysisTransportResult(
                     null,
                     listOf(VaultExtractedBlock("text", "x".repeat(2001), VaultSourceLocation(page = 1)))
@@ -150,7 +152,8 @@ class VaultVisualAnalysisExecutorTest {
             object : VaultVisualAnalysisTransport {
                 override suspend fun analyze(
                     request: VaultVisualAnalysisRequest,
-                    pages: List<VaultVisualPagePayload>
+                    pages: List<VaultVisualPagePayload>,
+                    onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit
                 ) = VaultVisualAnalysisTransportResult(
                     null,
                     listOf(VaultExtractedBlock("text", "equation", VaultSourceLocation(page = 2)))
@@ -169,7 +172,8 @@ class VaultVisualAnalysisExecutorTest {
             object : VaultVisualAnalysisTransport {
                 override suspend fun analyze(
                     request: VaultVisualAnalysisRequest,
-                    pages: List<VaultVisualPagePayload>
+                    pages: List<VaultVisualPagePayload>,
+                    onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit
                 ) = VaultVisualAnalysisTransportResult(
                     null,
                     listOf(VaultExtractedBlock("equation", "x = 1", VaultSourceLocation(page = 1))),
