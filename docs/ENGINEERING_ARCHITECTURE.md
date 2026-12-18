@@ -1866,24 +1866,30 @@ When a handler's extraction semantics or resource-limit behavior changes, increm
 These controls bound parser intermediates; they do not replace encrypted chunk caching, durable extraction checkpoints, or streaming persistence. Add those as a separate design with explicit encryption, retention, cancellation, cleanup, and source-revision invalidation.
 
 
-## Focused multimodal scope — owner decision (2026-12-18)
+## Focused knowledge-vault content scope — owner decision (2026-12-18)
 
-The active product scope contains exactly four capability groups:
+Irminsul is a flexible, AI-powered second brain and knowledge vault. Prioritize reliable workflows for capturing, rendering, extracting, organizing, and understanding user-owned knowledge materials. Keep implementation domain-neutral; do not hard-code assumptions about a particular course, profession, examination, or subject area.
+
+### Active implementation scope
 
 1. **Markdown and LaTeX rendering.** Render Markdown and supported inline/display LaTeX. Preserve source text and define explicit behavior for unsupported or malformed math.
-2. **PDF text and equation extraction.** Extract selectable text with page provenance and recognize equations as a distinct capability. Scanned pages may require OCR/visual recognition; text-layer extraction alone is not equation extraction.
-3. **Image OCR and mathematical recognition.** Support ordinary text OCR and mathematical notation recognition for supported images. Preserve region provenance and confidence/uncertainty when available.
-4. **DOCX extraction.** Extract paragraphs and table-cell text with bounded archive/XML processing and provenance. DOCX support does not imply PPTX support.
+2. **PDF text and equation extraction.** Extract selectable text with page provenance. Treat equation recognition as a separate capability; scanned pages may require OCR or visual recognition.
+3. **Image OCR and mathematical recognition.** Recognize printed text and mathematical notation in supported images. Include handwritten mathematical notation as a distinct evaluated capability. Preserve region provenance and report uncertainty.
+4. **DOCX extraction.** Extract paragraphs, table-cell text, and supported mathematical content with bounded archive/XML processing and provenance. DOCX support does not imply PPTX support.
+5. **Practical chart and diagram understanding.** Recognize and explain common charts and diagrams embedded in knowledge materials when the configured provider/model has demonstrated the exact capability. Preserve source-region provenance, distinguish observed content from interpretation, and report ambiguity. This is not general-purpose CAD, blueprint, or engineering-drawing reconstruction.
 
-### Deferred formats
+These are the only active content-processing capability groups for this focused workstream. Do not add general-purpose analytics or unrelated format-processing work.
 
-CSV analysis, XLSX analysis, JSON document analysis, HTML analysis, and CSS analysis are deferred. Existing handlers and tests may remain as legacy/available code, but they are not active product commitments or acceptance gates. Do not extend, optimize, or expand these handlers during the focused multimodal workstream unless the owner explicitly reopens the scope. Do not remove existing code solely because it is deferred.
+### Explicitly out of active scope
 
-### Quality and safety requirements
+CSV, XLSX, JSON, HTML, CSS, broad website analytics, general-purpose data analytics, full Office rendering, PPTX extraction expansion, CAD/blueprint reconstruction, and unrestricted document automation are not active implementation targets. Existing handlers and tests may remain; do not delete working code solely because a capability is deferred, and do not expand deferred handlers without a new owner decision.
+
+### Quality, privacy, and safety requirements
 
 - Keep original files canonical; extraction and recognition results are derived, revision-bound, provenance-bearing, and rebuildable.
 - Keep deterministic local extraction separate from optional provider reasoning. Local extraction never grants permission to upload source content.
-- Mathematical recognition requires its own representative evaluation corpus and quality/uncertainty reporting. Ordinary OCR, generic image understanding, or model capability labels do not prove equation recognition.
+- Evaluate text OCR, printed math, handwritten math, charts, and diagrams as separate capabilities. Ordinary OCR, generic image input, or model capability labels do not prove specialist quality.
 - Enforce bounded input, output, time, memory, page/image, archive, and concurrency budgets; propagate cancellation; invalidate stale derived results after source revision or deletion.
 - Preserve explicit per-operation consent and revalidate authorization immediately before remote dispatch.
-- Do not claim handwriting, chart, diagram, or engineering-drawing understanding within this scope.
+- Distinguish extracted facts from model interpretation. Preserve uncertainty and never fabricate confidence, silently repair ambiguous equations, or infer unsupported details from an image.
+- Verify representative inputs, malformed files, partial results, resource limits, cancellation, and physical-device behavior before claiming support.
