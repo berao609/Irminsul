@@ -48,7 +48,7 @@ private class XlsxInputBudgetStream(
 
 internal class XlsxVaultFormatHandler : VaultFormatHandler {
     override val id = "builtin.xlsx"
-    override val version = "1"
+    override val version = "2"
     override val format = VaultExtractionFormat.XLSX
 
     override fun supports(displayName: String, mimeType: String?): Boolean =
