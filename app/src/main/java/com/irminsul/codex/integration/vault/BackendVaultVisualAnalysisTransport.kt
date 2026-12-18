@@ -5,6 +5,8 @@ import com.irminsul.codex.domain.vault.VaultExtractedBlock
 import com.irminsul.codex.domain.vault.VaultSourceLocation
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisRequest
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisState
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobProgress
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisTransport
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisTransportResult
 import com.irminsul.codex.domain.vault.VaultVisualPagePayload
@@ -54,7 +56,8 @@ class BackendVaultVisualAnalysisTransport(
 
     override suspend fun analyze(
         request: VaultVisualAnalysisRequest,
-        pages: List<VaultVisualPagePayload>
+        pages: List<VaultVisualPagePayload>,
+        onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit
     ): VaultVisualAnalysisTransportResult {
         require(request.providerId == BuiltinVaultVisualAnalysisCapabilityResolver.OPENROUTER_PROVIDER_ID)
         require(pages.isNotEmpty() && pages.size <= BuiltinVaultVisualAnalysisCapabilityResolver.MAX_PAGES_PER_REQUEST &&
@@ -126,8 +129,9 @@ class BackendVaultVisualAnalysisTransport(
         val jobId = JSONObject(submitted.body).optString("job_id")
             .takeIf { it.matches(Regex("[0-9a-fA-F-]{36}")) }
             ?: throw IOException("The backend returned an invalid visual-analysis job identifier.")
+        onJobProgress(VaultVisualAnalysisJobProgress(jobId, VaultVisualAnalysisJobStatus.PENDING, System.currentTimeMillis()))
         val json = try {
-            awaitJobResult(base, token, jobId)
+            awaitJobResult(base, token, jobId, onJobProgress)
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) {
                 runCatching {
@@ -137,7 +141,14 @@ class BackendVaultVisualAnalysisTransport(
                         .header("Accept", "application/json")
                         .delete()
                         .build()
-                    execute(cancel)
+                    val cancelled = execute(cancel)
+                    val response = runCatching { JSONObject(cancelled.body) }.getOrNull()
+                    val status = when (response?.optString("status")) {
+                        "CANCELLED" -> VaultVisualAnalysisJobStatus.CANCELLED
+                        "CANCEL_REQUESTED" -> VaultVisualAnalysisJobStatus.CANCEL_REQUESTED
+                        else -> VaultVisualAnalysisJobStatus.CANCEL_REQUESTED
+                    }
+                    onJobProgress(VaultVisualAnalysisJobProgress(jobId, status, System.currentTimeMillis()))
                 }
             }
             throw cancelled
@@ -187,7 +198,12 @@ class BackendVaultVisualAnalysisTransport(
         )
     }
 
-    private suspend fun awaitJobResult(base: String, token: String, jobId: String): JSONObject {
+    private suspend fun awaitJobResult(
+        base: String,
+        token: String,
+        jobId: String,
+        onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit
+    ): JSONObject {
         val url = validatedEndpoint(base, "v1/visual-analysis/jobs/$jobId")
         val deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(5)
         while (System.nanoTime() < deadline) {
@@ -202,7 +218,24 @@ class BackendVaultVisualAnalysisTransport(
                 throw IOException("The backend could not retrieve visual-analysis job status (HTTP ${response.code}).")
             }
             val status = JSONObject(response.body)
-            when (status.optString("status")) {
+            val statusName = status.optString("status")
+            val lifecycle = when (statusName) {
+                "PENDING" -> VaultVisualAnalysisJobStatus.PENDING
+                "RUNNING" -> VaultVisualAnalysisJobStatus.RUNNING
+                "CANCEL_REQUESTED" -> VaultVisualAnalysisJobStatus.CANCEL_REQUESTED
+                "SUCCEEDED" -> VaultVisualAnalysisJobStatus.SUCCEEDED
+                "FAILED" -> VaultVisualAnalysisJobStatus.FAILED
+                "CANCELLED" -> VaultVisualAnalysisJobStatus.CANCELLED
+                "OUTCOME_UNKNOWN" -> VaultVisualAnalysisJobStatus.OUTCOME_UNKNOWN
+                else -> throw IOException("The backend returned an unknown visual-analysis job state.")
+            }
+            onJobProgress(VaultVisualAnalysisJobProgress(
+                jobId = jobId,
+                status = lifecycle,
+                updatedAtEpochMillis = System.currentTimeMillis(),
+                errorCode = status.optString("error_code").takeIf { it.isNotBlank() && it != "null" }
+            ))
+            when (statusName) {
                 "SUCCEEDED" -> return status.optJSONObject("result")
                     ?: throw IOException("The completed visual-analysis job has no result.")
                 "FAILED" -> throw IOException("Visual analysis failed (${status.optString("error_code", "unknown")}).")
