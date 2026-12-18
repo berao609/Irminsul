@@ -1688,11 +1688,11 @@ The following safeguards were accepted before expanding the multi-model speciali
 **Status:** Implementation committed to PR #132. Exact-head Android CI and recovery verification are pending.
 
 - Added Room schema version 10 and migration 9→10 for visual-job metadata.
-- Persisted the backend job ID, source revision, selected pages, consent identity, provider/model, and server status. The journal does not store image bytes, provider credentials, or device bearer tokens.
+- Persisted the backend job ID, source revision, selected pages, consent identity, provider/model, and server status. AES-GCM encrypts source names, paths, task text, and consent metadata in Room. The journal does not store image bytes, provider credentials, or device bearer tokens.
 - Reported PENDING, RUNNING, CANCEL_REQUESTED, SUCCEEDED, FAILED, CANCELLED, and OUTCOME_UNKNOWN transitions from the backend transport.
 - Added Vault UI history for recent jobs and an explicit OUTCOME_UNKNOWN explanation. The UI warns users to review the original source before they submit a new request.
 - Added read-only recovery. After process recreation, the app polls saved job IDs with authenticated GET requests. It does not re-submit images, re-provision provider credentials, or consume consent again.
-- Added tests for Room persistence, state transitions, and GET-only recovery.
+- Added tests for encrypted Room persistence, the version 9→10 migration, state transitions, and GET-only recovery.
 
 **Boundary:** Result content remains transient in memory after recovery. Backend job retention, process-kill verification on a physical Android device, live-provider quality, exact-head CI, and security review remain open. A successful build does not complete physical-device acceptance.
 
