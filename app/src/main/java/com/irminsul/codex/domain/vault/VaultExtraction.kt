@@ -47,7 +47,9 @@ data class VaultExtractionBudget(
     /** Maximum decoded size of one JSON string/key token, independent of total input size. */
     val maxTokenCharacters: Long = 1_000_000,
     /** Maximum JSON Pointer length retained for any extracted leaf. */
-    val maxPathCharacters: Int = 8_192
+    val maxPathCharacters: Int = 8_192,
+    /** Maximum decoded characters retained for one line or delimited record fragment. */
+    val maxLineCharacters: Long = 1_000_000
 ) {
     init {
         require(maxInputBytes > 0)
@@ -61,6 +63,7 @@ data class VaultExtractionBudget(
         require(maxImagePixels > 0)
         require(maxTokenCharacters > 0)
         require(maxPathCharacters > 0)
+        require(maxLineCharacters > 0)
     }
 }
 
