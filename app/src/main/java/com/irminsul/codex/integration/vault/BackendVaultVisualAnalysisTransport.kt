@@ -23,7 +23,8 @@ import okio.Buffer
 import org.json.JSONObject
 import java.io.IOException
 import java.util.Base64
-import java.security.MessageDigest
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
@@ -172,9 +173,11 @@ class BackendVaultVisualAnalysisTransport(
         if (status.code !in 200..299) {
             throw IOException("The backend could not check the saved OpenRouter credential.")
         }
-        val fingerprint = MessageDigest.getInstance("SHA-256")
-            .digest(apiKey.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+        val fingerprintMac = Mac.getInstance("HmacSHA256")
+        fingerprintMac.init(SecretKeySpec(apiKey.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+        val fingerprint = fingerprintMac.doFinal(
+            "irminsul/provider-credential-fingerprint/v1".toByteArray(Charsets.UTF_8)
+        ).joinToString("") { "%02x".format(it) }
         val current = JSONObject(status.body)
         if (current.optBoolean("configured") && current.optString("fingerprint") == fingerprint) return
 
