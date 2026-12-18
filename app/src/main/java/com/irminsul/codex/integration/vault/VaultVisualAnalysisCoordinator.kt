@@ -192,7 +192,7 @@ class VaultVisualAnalysisCoordinator(
                         sourceDocumentId = source.documentId,
                         sourceDisplayName = source.displayName,
                         sourceRelativePath = attachment.relativePath,
-                        sourceMimeType = source.mimeType,
+                        sourceMimeType = attachment.mimeType,
                         sourceRevision = source.revision,
                         sourceSizeBytes = source.sizeBytes,
                         providerId = request.providerId,
