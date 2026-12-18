@@ -111,10 +111,11 @@ async def dispatch_visual_analysis(
     *,
     api_key: str,
     now_epoch_seconds: int,
+    consent_prevalidated: bool = False,
 ) -> dict:
-    if now_epoch_seconds - payload.consent_confirmed_at < 0 or (
+    if not consent_prevalidated and (now_epoch_seconds - payload.consent_confirmed_at < 0 or (
         now_epoch_seconds - payload.consent_confirmed_at > CONSENT_MAX_AGE_SECONDS
-    ):
+    )):
         raise HTTPException(403, "Visual-analysis consent is expired. Review and confirm again.")
     pages = payload.pages or []
     if not pages or len(pages) > MAX_VISUAL_PAGES:
