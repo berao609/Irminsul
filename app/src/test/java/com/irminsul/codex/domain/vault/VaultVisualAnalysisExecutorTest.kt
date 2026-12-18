@@ -32,6 +32,42 @@ class VaultVisualAnalysisExecutorTest {
         expiresAtEpochMillis = 1_900_000_000_000
     )
 
+    @Test fun resumePollsExistingJobWithoutRecheckingConsentOrSubmittingAgain() = runBlocking {
+        var consentChecked = false
+        var resumedJobId: String? = null
+        val executor = VaultVisualAnalysisExecutor(
+            VaultVisualAnalysisConsentVerifier { _, _ -> consentChecked = true; false },
+            object : VaultVisualAnalysisTransport {
+                override suspend fun analyze(
+                    request: VaultVisualAnalysisRequest,
+                    pages: List<VaultVisualPagePayload>,
+                    onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit
+                ): VaultVisualAnalysisTransportResult = error("Resume must not submit a new job.")
+
+                override suspend fun resume(
+                    request: VaultVisualAnalysisRequest,
+                    jobId: String,
+                    onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit
+                ): VaultVisualAnalysisTransportResult {
+                    resumedJobId = jobId
+                    return VaultVisualAnalysisTransportResult(
+                        "v1",
+                        listOf(VaultExtractedBlock("text", "Recovered result", VaultSourceLocation(page = 1)))
+                    )
+                }
+            },
+            VaultVisualAnalysisCapabilityResolver { _, _ -> null },
+            { 1_800_000_000_000 }, 2, 1024, 2048
+        )
+
+        val result = executor.resume(request, "123e4567-e89b-12d3-a456-426614174000")
+            as VaultVisualAnalysisExecutionResult.Success
+
+        assertEquals("123e4567-e89b-12d3-a456-426614174000", resumedJobId)
+        assertFalse(consentChecked)
+        assertEquals("Recovered result", result.result.blocks.single().text)
+    }
+
     @Test fun transportIsCalledOnlyAfterOneShotConsentVerification() = runBlocking {
         var verified = false
         var dispatched = false
