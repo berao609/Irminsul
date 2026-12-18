@@ -45,7 +45,7 @@ class VaultExtractionEvaluationSuiteTest {
         for ((name, mime, bytes) in cases) {
             val original = source(name, mime)
             val handler = BuiltinVaultFormatHandlers.registry().resolve(name, mime)
-                ?: fail("No handler for $name")
+                ?: throw AssertionError("No handler for $name")
             val result = handler.extract(original, ByteArrayInputStream(bytes), budget)
 
             assertEquals(name, original, result.source)
