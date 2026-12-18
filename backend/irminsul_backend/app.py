@@ -34,12 +34,17 @@ def digest_token(value: str) -> str:
 
 class Settings:
     def __init__(self, database_path: str | None = None, pairing_secret: str | None = None,
-                 worker_token: str | None = None, encryption_key: str | None = None, scheduler_interval_seconds: int = 15):
+                 worker_token: str | None = None, encryption_key: str | None = None, scheduler_interval_seconds: int = 15,
+                 visual_worker_concurrency: int = 2, visual_job_global_active_limit: int = 24,
+                 visual_job_retention_seconds: int = 7 * 24 * 60 * 60):
         self.database_path = database_path or os.getenv("IRMINSUL_DATABASE_PATH", "data/irminsul.db")
         self.pairing_secret = pairing_secret if pairing_secret is not None else os.getenv("IRMINSUL_PAIRING_SECRET", "")
         self.worker_token = worker_token if worker_token is not None else os.getenv("IRMINSUL_WORKER_TOKEN", "")
         self.encryption_key = encryption_key if encryption_key is not None else os.getenv("IRMINSUL_ENCRYPTION_KEY", "")
         self.scheduler_interval_seconds = scheduler_interval_seconds
+        self.visual_worker_concurrency = max(1, min(8, visual_worker_concurrency))
+        self.visual_job_global_active_limit = max(3, min(100, visual_job_global_active_limit))
+        self.visual_job_retention_seconds = max(60 * 60, visual_job_retention_seconds)
 
 
 
@@ -394,12 +399,24 @@ def enqueue_due(path: str, cipher: PayloadCipher, current: int | None = None) ->
     return created
 
 
+def cleanup_visual_analysis_jobs(path: str, now: int, retention_seconds: int) -> int:
+    cutoff = now - max(60 * 60, retention_seconds)
+    with database(path) as db:
+        return db.execute(
+            """DELETE FROM visual_analysis_jobs
+               WHERE status IN ('SUCCEEDED','FAILED','CANCELLED','OUTCOME_UNKNOWN')
+                 AND finished_at IS NOT NULL AND finished_at < ?""",
+            (cutoff,),
+        ).rowcount
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     config = settings or Settings()
     cipher = PayloadCipher(config.encryption_key)
+    visual_job_semaphore = asyncio.Semaphore(config.visual_worker_concurrency)
     initialize(config.database_path)
 
-    async def process_visual_job_once():
+    async def _process_visual_job_once():
         now = now_epoch()
         with database(config.database_path) as db:
             db.execute("BEGIN IMMEDIATE")
@@ -476,11 +493,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     db.execute("UPDATE visual_analysis_jobs SET status='FAILED',error_code='internal_error',updated_at=?,finished_at=? WHERE id=?",
                                (now_epoch(), now_epoch(), job_id))
 
+    async def process_visual_job_once():
+        # Acquire capacity before claiming a row. Waiting jobs remain PENDING in SQLite.
+        async with visual_job_semaphore:
+            await _process_visual_job_once()
+
     async def scheduler_loop():
         while True:
             try:
                 await asyncio.to_thread(enqueue_due, config.database_path, cipher)
                 await process_visual_job_once()
+                await asyncio.to_thread(
+                    cleanup_visual_analysis_jobs, config.database_path, now_epoch(),
+                    config.visual_job_retention_seconds,
+                )
             except Exception:
                 logger.exception("Automation scheduler pass failed.")
             await asyncio.sleep(max(5, config.scheduler_interval_seconds))
@@ -624,6 +650,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ).fetchone()["count"]
             if active >= 3:
                 raise HTTPException(429, "This device already has the maximum number of active visual-analysis jobs.")
+            global_active = db.execute(
+                "SELECT COUNT(*) AS count FROM visual_analysis_jobs WHERE status IN ('PENDING','RUNNING','CANCEL_REQUESTED')"
+            ).fetchone()["count"]
+            if global_active >= config.visual_job_global_active_limit:
+                raise HTTPException(429, "The visual-analysis queue is at capacity. Wait for an existing job to finish.")
             job_id = str(uuid.uuid4())
             serialized = payload.model_dump_json()
             if len(serialized.encode("utf-8")) > 20 * 1024 * 1024:
