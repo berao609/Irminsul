@@ -59,6 +59,35 @@ class RoomVaultVisualAnalysisJobRepositoryTest {
     }
 
     @Test
+    fun jobJournalSurvivesDatabaseAndRepositoryRecreation() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "visual-job-recovery-${System.nanoTime()}.db"
+        var persistent = Room.databaseBuilder(context, IrminsulDatabase::class.java, name).build()
+        try {
+            val original = record(VaultVisualAnalysisJobStatus.RUNNING)
+            RoomVaultVisualAnalysisJobRepository(
+                persistent.vaultVisualAnalysisJobDao(),
+                AgentCipher(context)
+            ).upsert(original)
+            persistent.close()
+
+            persistent = Room.databaseBuilder(context, IrminsulDatabase::class.java, name).build()
+            val restored = RoomVaultVisualAnalysisJobRepository(
+                persistent.vaultVisualAnalysisJobDao(),
+                AgentCipher(context)
+            ).get(original.jobId)
+
+            assertNotNull(restored)
+            assertEquals(VaultVisualAnalysisJobStatus.RUNNING, restored!!.status)
+            assertEquals(original.sourceRevision, restored.sourceRevision)
+            assertEquals(original.selectedPages, restored.selectedPages)
+        } finally {
+            persistent.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
     fun preservesOutcomeUnknownAsTerminalStateWithoutRetryMetadata() = runBlocking {
         val uncertain = record(VaultVisualAnalysisJobStatus.OUTCOME_UNKNOWN).copy(
             errorCode = "provider_outcome_unknown"
