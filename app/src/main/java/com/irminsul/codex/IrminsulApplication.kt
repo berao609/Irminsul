@@ -99,7 +99,7 @@ class IrminsulApplication : Application() {
     }
 
     val vaultVisualAnalysisJobRepository: VaultVisualAnalysisJobRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        RoomVaultVisualAnalysisJobRepository(database.vaultVisualAnalysisJobDao())
+        RoomVaultVisualAnalysisJobRepository(database.vaultVisualAnalysisJobDao(), AgentCipher(this))
     }
 
     val vaultRepository: VaultRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
