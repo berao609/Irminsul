@@ -1833,3 +1833,10 @@ DOCX output includes document paragraphs, table-cell paragraphs, footnotes/endno
 ### Bounded multi-page visual dispatch
 
 The OpenRouter adapter sends up to three locally rendered page images as separate image content parts in one request. Irminsul imposes a stricter three-page / 8 MiB aggregate budget regardless of provider context size. Each image is independently capped at 4 MiB and 12 million pixels. Multi-page responses must be strict page-keyed JSON; the backend validates every returned page against the consented set and the Android adapter preserves per-page provenance. Missing page outputs produce PARTIAL state. The source is re-staged and its SHA-256 revision checked after the confirmation dialog and before dispatch. This remains a synchronous operation with a bounded network timeout; it is not the durable async job API.
+
+
+### Deterministic extraction evaluation
+
+The JVM evaluation corpus exercises representative Markdown, CSV, JSONL, YAML, SQL, HTML, XLSX, DOCX, and PPTX fixtures. Assertions cover canonical source identity and revision, handler identity/version, explicit extraction state, bounded input accounting, and source provenance (line, DOM selector, sheet/cell, Office package part, and slide order). Adversarial fixtures include malformed and unsafe Office ZIP packages. Resource-limit fixtures must return an explicit limited state; partial or rejected extraction must not be reported as complete.
+
+These deterministic tests validate parser contracts and provenance, not OCR or model quality. Android ML Kit dispatch/failure tests, real-device OCR quality, and live remote visual-provider evaluation remain separate acceptance gates. No deterministic fixture result should be presented as handwriting, mathematical notation, chart, or engineering-drawing recognition evidence.
