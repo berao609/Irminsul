@@ -12,7 +12,7 @@ data class VaultExtractionSource(
 )
 
 enum class VaultExtractionFormat {
-    MARKDOWN, PLAIN_TEXT, SOURCE_CODE, ARCHIVE, PDF, IMAGE, JSON, JSONL, CSV, TSV, XLSX, HTML, CSS, XML, YAML, TOML, SQL, INI, PROPERTIES, LOG, DOCX, PPTX, OTHER
+    MARKDOWN, PLAIN_TEXT, SOURCE_CODE, ARCHIVE, PDF, IMAGE, XML, YAML, TOML, SQL, INI, PROPERTIES, LOG, DOCX, PPTX, OTHER
 }
 
 /**
@@ -44,10 +44,6 @@ data class VaultExtractionBudget(
     val maxPages: Int = 500,
     val maxImagePixels: Long = 40_000_000,
     val visualProfile: VaultVisualAnalysisProfile = VaultVisualAnalysisProfile.GENERAL_DOCUMENT,
-    /** Maximum decoded size of one JSON string/key token, independent of total input size. */
-    val maxTokenCharacters: Long = 1_000_000,
-    /** Maximum JSON Pointer length retained for any extracted leaf. */
-    val maxPathCharacters: Int = 8_192,
     /** Maximum decoded characters retained for one line or delimited record fragment. */
     val maxLineCharacters: Long = 1_000_000
 ) {
@@ -61,17 +57,12 @@ data class VaultExtractionBudget(
         require(maxArchiveEntryBytes > 0 && maxArchiveSelectedBytes > 0 && maxArchiveExpandedBytes > 0)
         require(maxPages > 0)
         require(maxImagePixels > 0)
-        require(maxTokenCharacters > 0)
-        require(maxPathCharacters > 0)
         require(maxLineCharacters > 0)
     }
 }
 
 data class VaultSourceLocation(
     val page: Int? = null,
-    val sheet: String? = null,
-    val cell: String? = null,
-    val row: Long? = null,
     val lineStart: Long? = null,
     val lineEnd: Long? = null,
     val selector: String? = null,
