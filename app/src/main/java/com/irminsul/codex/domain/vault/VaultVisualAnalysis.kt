@@ -196,6 +196,12 @@ interface VaultVisualAnalysisService {
         task: String,
         onJobUpdate: suspend (VaultVisualAnalysisJobRecord) -> Unit = {}
     ): VaultVisualAnalysisResult
+
+    /** Reattaches to an accepted backend job. This operation only polls; it never resubmits. */
+    suspend fun resume(
+        job: VaultVisualAnalysisJobRecord,
+        onJobUpdate: suspend (VaultVisualAnalysisJobRecord) -> Unit = {}
+    ): VaultVisualAnalysisResult
 }
 
 const val DEFAULT_VAULT_VISUAL_ANALYSIS_TASK =
