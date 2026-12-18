@@ -716,3 +716,10 @@ Legacy binary DOC/PPT/XLS, macro-enabled DOCM/PPTM, encrypted Office packages, a
 ### Multi-page visual analysis
 
 The Vault may prepare a user-selected set of one to three PDF pages locally. The confirmation binds the complete ordered page set to the source revision, task, provider/model, and destination. Only the rendered page images are sent; the original PDF remains in its selected provider. Each page is capped at 4 MiB and 12 million pixels, with an 8 MiB aggregate image budget and a 4,000-character combined result budget. Multi-page output must carry explicit source-page provenance. Missing page results are marked PARTIAL; out-of-selection, duplicate, or malformed page references are rejected. The model capability declaration is exact-pair and expiring; multi-image request support does not imply specialist accuracy for handwriting, equations, tables, charts, or engineering drawings. The backend endpoint remains synchronous; durable asynchronous jobs are a separate unfinished workstream.
+
+
+### Extraction evaluation and quality boundaries
+
+Supported local extraction formats must have deterministic fixture coverage for representative content, source revision and handler provenance, malformed input, and configured resource limits. Office archive tests must include unsafe package paths and malformed packages. Formula expressions and HTML references remain inert data; extraction never executes source content or fetches linked resources.
+
+Parser correctness, OCR dispatch, OCR recognition quality, and remote visual-model quality are distinct evidence categories. Passing JVM parser fixtures does not establish OCR accuracy or specialist visual understanding. OCR and provider quality claims require representative, privacy-reviewed evaluation and explicit device/provider verification.
