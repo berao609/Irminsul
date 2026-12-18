@@ -5,6 +5,7 @@ import com.irminsul.codex.domain.vault.VaultExtractionSource
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisConsent
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisRequest
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisState
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisTarget
 import com.irminsul.codex.domain.vault.VaultVisualPagePayload
 import com.irminsul.codex.integration.security.AutomationConnectionCredentials
