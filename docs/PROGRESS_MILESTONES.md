@@ -1618,7 +1618,7 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 **Status:** Implemented on the unified integration branch; exact-head backend CI and security scan pending.
 
-- Replaced the unkeyed SHA-256 digest of provisioned OpenRouter credentials with a domain-separated HMAC-SHA-256 fingerprint derived from the backend encryption key.
+- Replaced the unkeyed SHA-256 digest of provisioned OpenRouter credentials with a domain-separated HMAC-SHA-256 fingerprint keyed by the high-entropy provider credential.
 - Kept fingerprints useful only for detecting whether the device's locally held credential differs from the backend copy. The raw credential remains AES-GCM encrypted at rest and scoped by device/provider.
 - Added a regression test for the keyed fingerprint, separation from the previous unkeyed digest, and stable status reads.
 - Existing rows created with the previous unkeyed fingerprint intentionally appear changed once; the Android client will re-provision its already-held credential over the authenticated HTTPS provisioning endpoint. No schema migration or plaintext credential recovery is required.
