@@ -41,6 +41,13 @@ interface VaultVisualAnalysisTransport {
         pages: List<VaultVisualPagePayload>,
         onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit = {}
     ): VaultVisualAnalysisTransportResult
+
+    /** Reattaches to a server job by identifier. Implementations must only poll, never submit. */
+    suspend fun resume(
+        request: VaultVisualAnalysisRequest,
+        jobId: String,
+        onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit = {}
+    ): VaultVisualAnalysisTransportResult = throw UnsupportedOperationException("This transport cannot resume accepted jobs.")
 }
 
 sealed interface VaultVisualAnalysisExecutionResult {
@@ -67,6 +74,48 @@ class VaultVisualAnalysisExecutor(
 ) {
     init {
         require(maxPages > 0 && maxBytesPerPage > 0 && maxTotalBytes > 0)
+    }
+
+    /** Polls an already accepted job. It does not revalidate or consume consent again. */
+    suspend fun resume(
+        request: VaultVisualAnalysisRequest,
+        jobId: String,
+        onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit = {}
+    ): VaultVisualAnalysisExecutionResult {
+        require(jobId.isNotBlank())
+        val response = transport.resume(request, jobId, onJobProgress)
+        val allowedPages = request.targets.mapTo(mutableSetOf()) { it.page }
+        if (response.blocks.any { it.location?.page?.let(allowedPages::contains) != true }) {
+            return VaultVisualAnalysisExecutionResult.Rejected(
+                VaultVisualAnalysisExecutionResult.Rejection.TARGET_MISMATCH
+            )
+        }
+        var remainingOutputCharacters = request.maxOutputCharacters
+        var outputExceeded = false
+        response.blocks.forEach { block ->
+            (sequenceOf(block.text) + block.alternateRepresentations.values.asSequence()).forEach { part ->
+                val length = part.length.toLong()
+                if (length > remainingOutputCharacters) outputExceeded = true
+                else if (!outputExceeded) remainingOutputCharacters -= length
+            }
+        }
+        if (outputExceeded) {
+            return VaultVisualAnalysisExecutionResult.Rejected(
+                VaultVisualAnalysisExecutionResult.Rejection.RESOURCE_LIMIT
+            )
+        }
+        return VaultVisualAnalysisExecutionResult.Success(
+            VaultVisualAnalysisResult(
+                source = request.source,
+                profile = request.profile,
+                providerId = request.providerId,
+                modelId = request.modelId,
+                modelVersion = response.modelVersion,
+                state = response.state,
+                blocks = response.blocks,
+                warnings = response.warnings
+            )
+        )
     }
 
     suspend fun execute(
