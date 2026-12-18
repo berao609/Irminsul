@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import hashlib
+import hmac
 import logging
 import json
 import math
@@ -51,6 +52,13 @@ class PayloadCipher:
         if len(key) != 32:
             raise ValueError("IRMINSUL_ENCRYPTION_KEY must decode to exactly 32 bytes.")
         self._cipher = AESGCM(key)
+        # Domain-separated key prevents offline guessing of provider credentials.
+        self._fingerprint_key = hmac.new(
+            key, b"irminsul/provider-credential-fingerprint/v1", hashlib.sha256
+        ).digest()
+
+    def fingerprint(self, value: str) -> str:
+        return hmac.new(self._fingerprint_key, value.encode("utf-8"), hashlib.sha256).hexdigest()
 
     def encrypt(self, value: str, context: str) -> str:
         nonce = secrets.token_bytes(12)
@@ -443,7 +451,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if provider_id != "openrouter" or payload.provider_id != provider_id:
             raise HTTPException(404, "Provider credential type is not supported.")
         ciphertext = cipher.encrypt(payload.api_key, f"provider-credential/{device_id}/{provider_id}")
-        fingerprint = hashlib.sha256(payload.api_key.encode("utf-8")).hexdigest()
+        fingerprint = cipher.fingerprint(payload.api_key)
         with database(config.database_path) as db:
             db.execute(
                 """INSERT INTO provider_credentials(
