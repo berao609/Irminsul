@@ -120,7 +120,7 @@ class BuiltinVaultFormatHandlersTest {
     }
 
     @Test fun csvHonorsConfiguredRecordCharacterBudget() = runBlocking {
-        val csv = "a,b\\n" + "x".repeat(40) + ",y"
+        val csv = "a,b\n" + "x".repeat(40) + ",y"
         val result = BuiltinVaultFormatHandlers.registry().resolve("data.csv", "text/csv")!!
             .extract(source.copy(displayName = "data.csv"), ByteArrayInputStream(csv.toByteArray()), budget.copy(maxLineCharacters = 16))
         assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
