@@ -257,6 +257,22 @@ def initialize(path: str) -> None:
                 updated_at INTEGER NOT NULL,
                 PRIMARY KEY(device_id, provider_id)
             );
+            CREATE TABLE IF NOT EXISTS visual_analysis_jobs (
+                id TEXT PRIMARY KEY,
+                device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+                status TEXT NOT NULL CHECK(status IN ('PENDING','RUNNING','CANCEL_REQUESTED','SUCCEEDED','FAILED','CANCELLED','OUTCOME_UNKNOWN')),
+                request_ciphertext TEXT NOT NULL,
+                result_ciphertext TEXT,
+                error_code TEXT,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                started_at INTEGER,
+                finished_at INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS index_visual_jobs_queue
+                ON visual_analysis_jobs(status,created_at,id);
+            CREATE INDEX IF NOT EXISTS index_visual_jobs_device
+                ON visual_analysis_jobs(device_id,created_at);
             CREATE TABLE IF NOT EXISTS event_sources (
                 id TEXT PRIMARY KEY, device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
                 name TEXT NOT NULL, event_types_json TEXT NOT NULL DEFAULT '[]',
@@ -301,6 +317,15 @@ def initialize(path: str) -> None:
         if "event_trigger_id" not in columns:
             db.execute("ALTER TABLE runs ADD COLUMN event_trigger_id TEXT REFERENCES event_triggers(id) ON DELETE SET NULL")
         db.execute("CREATE INDEX IF NOT EXISTS index_runs_event_trigger ON runs(event_trigger_id,created_at)")
+        # A provider request may already have been accepted when the process died.
+        # Never replay it automatically: the outcome is ambiguous and could incur a duplicate charge.
+        db.execute("""
+            UPDATE visual_analysis_jobs
+            SET status='OUTCOME_UNKNOWN', error_code='worker_interrupted',
+                updated_at=CAST(strftime('%s','now') AS INTEGER),
+                finished_at=CAST(strftime('%s','now') AS INTEGER)
+            WHERE status IN ('RUNNING','CANCEL_REQUESTED')
+        """)
 
 
 def automation_view(row: sqlite3.Row, cipher: PayloadCipher) -> dict[str, Any]:
@@ -374,10 +399,88 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     cipher = PayloadCipher(config.encryption_key)
     initialize(config.database_path)
 
+    async def process_visual_job_once():
+        now = now_epoch()
+        with database(config.database_path) as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT * FROM visual_analysis_jobs WHERE status='PENDING' ORDER BY created_at,id LIMIT 1"
+            ).fetchone()
+            if row is None:
+                db.commit()
+                return
+            changed = db.execute(
+                "UPDATE visual_analysis_jobs SET status='RUNNING',started_at=?,updated_at=? WHERE id=? AND status='PENDING'",
+                (now, now, row["id"]),
+            ).rowcount
+            db.commit()
+            if changed != 1:
+                return
+        job_id = str(row["id"])
+        try:
+            request_json = cipher.decrypt(row["request_ciphertext"], f"visual-job/{job_id}/request")
+            payload = VisualAnalysisInput.model_validate_json(request_json)
+            with database(config.database_path) as db:
+                credential = db.execute(
+                    "SELECT credential_ciphertext FROM provider_credentials WHERE device_id=? AND provider_id=?",
+                    (row["device_id"], payload.provider_id),
+                ).fetchone()
+            if credential is None:
+                raise HTTPException(409, "Provider credential is no longer configured.")
+            provider_key = cipher.decrypt(
+                credential["credential_ciphertext"],
+                f"provider-credential/{row['device_id']}/{payload.provider_id}",
+            )
+            result = await dispatch_visual_analysis(
+                payload, getattr(app.state, "visual_provider_client", None),
+                api_key=provider_key, now_epoch_seconds=now_epoch(), consent_prevalidated=True,
+            )
+            with database(config.database_path) as db:
+                current = db.execute(
+                    "SELECT status FROM visual_analysis_jobs WHERE id=? AND device_id=?",
+                    (job_id, row["device_id"]),
+                ).fetchone()
+                if current is None:
+                    return
+                if current["status"] == "CANCEL_REQUESTED":
+                    db.execute(
+                        "UPDATE visual_analysis_jobs SET status='CANCELLED',error_code=NULL,updated_at=?,finished_at=? WHERE id=?",
+                        (now_epoch(), now_epoch(), job_id),
+                    )
+                elif current["status"] == "RUNNING":
+                    sealed = cipher.encrypt(
+                        json.dumps(result, ensure_ascii=False, separators=(",", ":")),
+                        f"visual-job/{job_id}/result",
+                    )
+                    db.execute(
+                        "UPDATE visual_analysis_jobs SET status='SUCCEEDED',result_ciphertext=?,error_code=NULL,updated_at=?,finished_at=? WHERE id=? AND status='RUNNING'",
+                        (sealed, now_epoch(), now_epoch(), job_id),
+                    )
+        except HTTPException as error:
+            with database(config.database_path) as db:
+                current = db.execute("SELECT status FROM visual_analysis_jobs WHERE id=?", (job_id,)).fetchone()
+                if current and current["status"] == "CANCEL_REQUESTED":
+                    db.execute("UPDATE visual_analysis_jobs SET status='CANCELLED',updated_at=?,finished_at=? WHERE id=?",
+                               (now_epoch(), now_epoch(), job_id))
+                elif current and current["status"] == "RUNNING":
+                    db.execute("UPDATE visual_analysis_jobs SET status='FAILED',error_code=?,updated_at=?,finished_at=? WHERE id=?",
+                               (f"request_rejected_{error.status_code}", now_epoch(), now_epoch(), job_id))
+        except Exception:
+            logger.exception("Visual-analysis job %s failed.", job_id)
+            with database(config.database_path) as db:
+                current = db.execute("SELECT status FROM visual_analysis_jobs WHERE id=?", (job_id,)).fetchone()
+                if current and current["status"] == "CANCEL_REQUESTED":
+                    db.execute("UPDATE visual_analysis_jobs SET status='CANCELLED',updated_at=?,finished_at=? WHERE id=?",
+                               (now_epoch(), now_epoch(), job_id))
+                elif current and current["status"] == "RUNNING":
+                    db.execute("UPDATE visual_analysis_jobs SET status='FAILED',error_code='internal_error',updated_at=?,finished_at=? WHERE id=?",
+                               (now_epoch(), now_epoch(), job_id))
+
     async def scheduler_loop():
         while True:
             try:
                 await asyncio.to_thread(enqueue_due, config.database_path, cipher)
+                await process_visual_job_once()
             except Exception:
                 logger.exception("Automation scheduler pass failed.")
             await asyncio.sleep(max(5, config.scheduler_interval_seconds))
@@ -488,6 +591,89 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 (device_id, provider_id),
             )
         return Response(status_code=204)
+
+    @app.post("/v1/visual-analysis/jobs", status_code=202)
+    def enqueue_visual_analysis(payload: VisualAnalysisInput, device_id: Device):
+        age = now_epoch() - payload.consent_confirmed_at
+        if age < 0 or age > CONSENT_MAX_AGE_SECONDS:
+            raise HTTPException(403, "Visual-analysis consent is expired. Review and confirm again.")
+        with database(config.database_path) as db:
+            db.execute("BEGIN IMMEDIATE")
+            credential = db.execute(
+                "SELECT 1 FROM provider_credentials WHERE device_id=? AND provider_id=?",
+                (device_id, payload.provider_id),
+            ).fetchone()
+            if credential is None:
+                raise HTTPException(409, "The selected provider credential is not configured for this device.")
+            active = db.execute(
+                "SELECT COUNT(*) AS count FROM visual_analysis_jobs WHERE device_id=? AND status IN ('PENDING','RUNNING','CANCEL_REQUESTED')",
+                (device_id,),
+            ).fetchone()["count"]
+            if active >= 3:
+                raise HTTPException(429, "This device already has the maximum number of active visual-analysis jobs.")
+            job_id = str(uuid.uuid4())
+            serialized = payload.model_dump_json()
+            if len(serialized.encode("utf-8")) > 20 * 1024 * 1024:
+                raise HTTPException(413, "Visual-analysis job payload exceeds the request budget.")
+            sealed = cipher.encrypt(serialized, f"visual-job/{job_id}/request")
+            db.execute(
+                """INSERT INTO visual_analysis_jobs(id,device_id,status,request_ciphertext,created_at,updated_at)
+                   VALUES(?,?,'PENDING',?,?,?)""",
+                (job_id, device_id, sealed, now_epoch(), now_epoch()),
+            )
+            db.commit()
+        # Start promptly in this process; the durable PENDING row is also picked up after restart.
+        asyncio.create_task(process_visual_job_once())
+        return {"job_id": job_id, "status": "PENDING"}
+
+    @app.get("/v1/visual-analysis/jobs/{job_id}")
+    def get_visual_analysis_job(job_id: str, device_id: Device):
+        with database(config.database_path) as db:
+            row = db.execute(
+                "SELECT * FROM visual_analysis_jobs WHERE id=? AND device_id=?",
+                (job_id, device_id),
+            ).fetchone()
+        if row is None:
+            raise HTTPException(404, "Visual-analysis job not found.")
+        response = {"job_id": job_id, "status": row["status"], "created_at": row["created_at"],
+                    "updated_at": row["updated_at"], "error_code": row["error_code"]}
+        if row["status"] == "SUCCEEDED" and row["result_ciphertext"]:
+            try:
+                response["result"] = json.loads(cipher.decrypt(
+                    row["result_ciphertext"], f"visual-job/{job_id}/result"
+                ))
+            except (ValueError, json.JSONDecodeError) as error:
+                logger.error("Visual-analysis job result authentication failed for job %s.", job_id)
+                raise HTTPException(503, "Stored visual-analysis result is unavailable.") from error
+        return response
+
+    @app.delete("/v1/visual-analysis/jobs/{job_id}", status_code=202)
+    def cancel_visual_analysis_job(job_id: str, device_id: Device):
+        now = now_epoch()
+        with database(config.database_path) as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT status FROM visual_analysis_jobs WHERE id=? AND device_id=?",
+                (job_id, device_id),
+            ).fetchone()
+            if row is None:
+                raise HTTPException(404, "Visual-analysis job not found.")
+            if row["status"] == "PENDING":
+                db.execute(
+                    "UPDATE visual_analysis_jobs SET status='CANCELLED',updated_at=?,finished_at=? WHERE id=? AND status='PENDING'",
+                    (now, now, job_id),
+                )
+                status = "CANCELLED"
+            elif row["status"] == "RUNNING":
+                db.execute(
+                    "UPDATE visual_analysis_jobs SET status='CANCEL_REQUESTED',updated_at=? WHERE id=? AND status='RUNNING'",
+                    (now, job_id),
+                )
+                status = "CANCEL_REQUESTED"
+            else:
+                raise HTTPException(409, "Visual-analysis job is no longer cancellable.")
+            db.commit()
+        return {"job_id": job_id, "status": status}
 
     @app.post("/v1/visual-analysis", status_code=200)
     async def analyze_visual(payload: VisualAnalysisInput, device_id: Device):
