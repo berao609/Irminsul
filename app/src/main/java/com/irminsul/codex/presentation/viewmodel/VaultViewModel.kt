@@ -12,6 +12,8 @@ import com.irminsul.codex.domain.vault.VaultExtractionResult
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisResult
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisPreparation
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisService
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobRecord
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobRepository
 import com.irminsul.codex.domain.vault.DEFAULT_VAULT_VISUAL_ANALYSIS_TASK
 import com.irminsul.codex.domain.vault.VaultCachedIndex
 import com.irminsul.codex.domain.vault.VaultCacheUsage
@@ -34,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -73,6 +76,7 @@ data class VaultUiState(
     val visualAnalysisPreparation: VaultVisualAnalysisPreparation? = null,
     val isRunningVisualAnalysis: Boolean = false,
     val visualAnalysisResult: VaultVisualAnalysisResult? = null,
+    val visualAnalysisJobs: List<VaultVisualAnalysisJobRecord> = emptyList(),
     val searchResults: List<com.irminsul.codex.domain.vault.VaultSearchResult> = emptyList(),
     val searchCoverage: com.irminsul.codex.domain.vault.VaultSearchCoverage? = null,
     val searchQuery: String = "",
@@ -106,7 +110,8 @@ data class VaultStreamedNote(
 class VaultViewModel(
     private val repository: VaultRepository,
     private val attachmentExtractor: VaultAttachmentExtractor? = null,
-    private val visualAnalysisCoordinator: VaultVisualAnalysisService? = null
+    private val visualAnalysisCoordinator: VaultVisualAnalysisService? = null,
+    private val visualAnalysisJobRepository: VaultVisualAnalysisJobRepository? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(VaultUiState())
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
@@ -119,7 +124,16 @@ class VaultViewModel(
     private var visualAnalysisJob: Job? = null
     private var visualAnalysisGeneration: Long = 0
     private var pendingVisualAttachment: VaultAttachment? = null
-    init { refresh() }
+    init {
+        refresh()
+        visualAnalysisJobRepository?.let { jobRepository ->
+            viewModelScope.launch {
+                jobRepository.observeJobs().collect { jobs ->
+                    _uiState.update { it.copy(visualAnalysisJobs = jobs) }
+                }
+            }
+        }
+    }
 
     fun refresh() = refreshInternal(forceRebuild = false)
 
@@ -335,7 +349,8 @@ class VaultViewModel(
                 val result = coordinator.analyze(
                     attachment = attachment,
                     preparation = preparation,
-                    task = DEFAULT_VAULT_VISUAL_ANALYSIS_TASK
+                    task = DEFAULT_VAULT_VISUAL_ANALYSIS_TASK,
+                    onJobUpdate = { job -> visualAnalysisJobRepository?.upsert(job) }
                 )
                 if (generation != visualAnalysisGeneration) return@launch
                 val stillCurrent = _uiState.value.attachments.any {
@@ -1430,12 +1445,13 @@ class VaultViewModel(
     class Factory(
         private val repository: VaultRepository,
         private val attachmentExtractor: VaultAttachmentExtractor? = null,
-        private val visualAnalysisCoordinator: VaultVisualAnalysisService? = null
+        private val visualAnalysisCoordinator: VaultVisualAnalysisService? = null,
+        private val visualAnalysisJobRepository: VaultVisualAnalysisJobRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(VaultViewModel::class.java))
-            return VaultViewModel(repository, attachmentExtractor, visualAnalysisCoordinator) as T
+            return VaultViewModel(repository, attachmentExtractor, visualAnalysisCoordinator, visualAnalysisJobRepository) as T
         }
     }
 
