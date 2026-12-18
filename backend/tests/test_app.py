@@ -625,13 +625,26 @@ def test_visual_analysis_requires_device_scoped_provider_credential(client):
     assert response.status_code == 409
 
 
-def test_device_revocation_removes_provider_credentials(client):
+def test_device_revocation_removes_provider_credentials_and_cancels_visual_jobs(client):
+    import uuid
     assert client.put("/v1/provider-credentials/openrouter", json={
         "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
     }).status_code == 204
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        device_id = db.execute("SELECT id FROM devices LIMIT 1").fetchone()[0]
+        for status in ("PENDING", "RUNNING"):
+            db.execute(
+                """INSERT INTO visual_analysis_jobs(
+                    id,device_id,status,request_ciphertext,created_at,updated_at
+                ) VALUES(?,?,?,'encrypted-placeholder',1,1)""",
+                (str(uuid.uuid4()), device_id, status),
+            )
+        db.commit()
     assert client.delete("/v1/devices/me").status_code == 204
     with sqlite3.connect(client.app.state.settings.database_path) as db:
         assert db.execute("SELECT COUNT(*) FROM provider_credentials").fetchone()[0] == 0
+        states = sorted(row[0] for row in db.execute("SELECT status FROM visual_analysis_jobs"))
+    assert states == ["CANCELLED", "CANCEL_REQUESTED"]
 
 
 def test_provider_credential_cannot_be_read_by_another_device(client):
