@@ -585,11 +585,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def revoke_provider_credential(provider_id: str, device_id: Device):
         if provider_id != "openrouter":
             raise HTTPException(404, "Provider credential type is not supported.")
+        now = now_epoch()
         with database(config.database_path) as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute(
                 "DELETE FROM provider_credentials WHERE device_id=? AND provider_id=?",
                 (device_id, provider_id),
             )
+            db.execute(
+                """UPDATE visual_analysis_jobs SET status='CANCELLED',updated_at=?,finished_at=?
+                   WHERE device_id=? AND status='PENDING'""",
+                (now, now, device_id),
+            )
+            db.execute(
+                """UPDATE visual_analysis_jobs SET status='CANCEL_REQUESTED',updated_at=?
+                   WHERE device_id=? AND status='RUNNING'""",
+                (now, device_id),
+            )
+            db.commit()
         return Response(status_code=204)
 
     @app.post("/v1/visual-analysis/jobs", status_code=202)
@@ -722,6 +735,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             db.execute("BEGIN IMMEDIATE")
             db.execute("UPDATE devices SET revoked_at=? WHERE id=?", (now, device_id))
             db.execute("DELETE FROM provider_credentials WHERE device_id=?", (device_id,))
+            db.execute(
+                """UPDATE visual_analysis_jobs SET status='CANCELLED',updated_at=?,finished_at=?
+                   WHERE device_id=? AND status='PENDING'""",
+                (now, now, device_id),
+            )
+            db.execute(
+                """UPDATE visual_analysis_jobs SET status='CANCEL_REQUESTED',updated_at=?
+                   WHERE device_id=? AND status='RUNNING'""",
+                (now, device_id),
+            )
             db.execute(
                 "UPDATE event_sources SET revoked_at=? WHERE device_id=? AND revoked_at IS NULL",
                 (now, device_id),
