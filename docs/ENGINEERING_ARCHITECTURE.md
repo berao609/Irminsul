@@ -1543,7 +1543,7 @@ The vault is a file workspace, not a Markdown-only import feature. Separate four
 
 1. **Provider access:** enumerate and open user-authorized SAF documents using opaque provider identities. Stream bytes where possible. Do not assume a filesystem path, stable ordering, seek support, or atomic operations.
 2. **Format detection and extraction:** identify content using extension, MIME type, and conservative signature checks. Dispatch to versioned format handlers. Never trust extension or MIME metadata alone.
-3. **Normalized extracted representation:** emit typed, bounded content blocks with source identity, revision/hash, format, extraction version, page/sheet/row/selector/line location, and warnings. Preserve original files unchanged.
+3. **Normalized extracted representation:** emit typed, bounded content blocks with source identity, revision/hash, format, extraction version, page/line/document-part/region location, and warnings. Preserve original files unchanged.
 4. **Analysis and retrieval:** expose extracted blocks to preview, search, graph projection, and AI tools only under source permissions and per-turn consent. Extraction does not itself authorize remote sharing or indexing.
 
 #### 12.1 Large Markdown and text files
@@ -1638,7 +1638,7 @@ Send the original page image or selected visual region to a capable model, along
 **Consent and privacy boundary:**
 - Local parsing/OCR does not imply permission to upload. Remote visual analysis requires a fresh, explicit per-operation authorization bound to the source identity and revision, selected pages/regions, destination provider/model, and task.
 - Before dispatch, disclose what source content will leave the device and where it will be sent. Revalidate consent immediately before the network effect; cancellation or revocation prevents any not-yet-started dispatch and stops cancellable work.
-- Do not silently send an entire PDF, workbook, vault, or attachment because the user enabled general Assistant retrieval. Page/region selection and output limits are explicit.
+- Do not silently send an entire PDF, vault, or attachment because the user enabled general Assistant retrieval. Page/region selection and output limits are explicit.
 - Treat provider responses and all source content as untrusted. Keep credentials in existing protected storage and use existing provider adapters rather than introducing a parallel transport stack.
 
 **Derived-output and cache identity:**
