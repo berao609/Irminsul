@@ -43,6 +43,7 @@ internal class AndroidOpenXmlOfficeFormatHandler(
         val started = System.nanoTime()
         val packageFile = File.createTempFile("office-", if (format == VaultExtractionFormat.DOCX) ".docx" else ".pptx", tempDirectory)
         var packageBytes = 0L
+        var baseResult: VaultExtractionResult? = null
         try {
             FileOutputStream(packageFile).use { output ->
                 val buffer = ByteArray(32 * 1024)
@@ -59,6 +60,7 @@ internal class AndroidOpenXmlOfficeFormatHandler(
             }
 
             val base = FileInputStream(packageFile).use { delegate.extract(source, it, budget) }
+            baseResult = base
             if (base.state != VaultExtractionState.COMPLETE && base.state != VaultExtractionState.PARTIAL) {
                 return base.copy(handlerId = id, handlerVersion = version)
             }
@@ -179,9 +181,16 @@ internal class AndroidOpenXmlOfficeFormatHandler(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: OfficePackageLimitException) {
-            return VaultExtractionResult(
+            val warning = error.message ?: "Office package exceeded its processing budget."
+            return baseResult?.copy(
+                handlerId = id,
+                handlerVersion = version,
+                state = VaultExtractionState.RESOURCE_LIMITED,
+                inputBytesRead = packageBytes,
+                warnings = baseResult.warnings + warning
+            ) ?: VaultExtractionResult(
                 source, format, id, version, VaultExtractionState.RESOURCE_LIMITED,
-                emptyList(), packageBytes, listOf(error.message ?: "Office package exceeded its input budget.")
+                emptyList(), packageBytes, listOf(warning)
             )
         } finally {
             packageFile.delete()
