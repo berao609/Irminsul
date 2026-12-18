@@ -15,6 +15,8 @@ import com.irminsul.codex.data.agent.AgentSpecialistPreferenceDao
 import com.irminsul.codex.data.agent.AgentSpecialistPreferenceEntity
 import com.irminsul.codex.data.document.DocumentDao
 import com.irminsul.codex.data.document.DocumentEntity
+import com.irminsul.codex.data.vault.VaultVisualAnalysisJobDao
+import com.irminsul.codex.data.vault.VaultVisualAnalysisJobEntity
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -36,9 +38,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AgentExecutionStepRecord::class,
         AgentSpecialistPreferenceEntity::class,
         TaskStatusOperationReceipt::class,
-        DocumentEntity::class
+        DocumentEntity::class,
+        VaultVisualAnalysisJobEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class IrminsulDatabase : RoomDatabase() {
@@ -49,6 +52,7 @@ abstract class IrminsulDatabase : RoomDatabase() {
     abstract fun agentDao(): AgentDao
     abstract fun agentSpecialistPreferenceDao(): AgentSpecialistPreferenceDao
     abstract fun documentDao(): DocumentDao
+    abstract fun vaultVisualAnalysisJobDao(): VaultVisualAnalysisJobDao
 
     companion object {
         const val DATABASE_NAME = "irminsul_memory.db"
@@ -236,13 +240,43 @@ abstract class IrminsulDatabase : RoomDatabase() {
             }
         }
 
+        /** Stores non-secret metadata for resumable visual-analysis jobs. */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS vault_visual_analysis_jobs (
+                        jobId TEXT NOT NULL,
+                        sourceDocumentId TEXT NOT NULL,
+                        sourceDisplayName TEXT NOT NULL,
+                        sourceRelativePath TEXT NOT NULL,
+                        sourceMimeType TEXT NOT NULL,
+                        sourceRevision TEXT NOT NULL,
+                        sourceSizeBytes INTEGER,
+                        providerId TEXT NOT NULL,
+                        modelId TEXT NOT NULL,
+                        task TEXT NOT NULL,
+                        consentId TEXT NOT NULL,
+                        destinationEndpoint TEXT NOT NULL,
+                        consentIssuedAtEpochMillis INTEGER NOT NULL,
+                        selectedPagesCsv TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        createdAtEpochMillis INTEGER NOT NULL,
+                        updatedAtEpochMillis INTEGER NOT NULL,
+                        errorCode TEXT,
+                        PRIMARY KEY(jobId)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_vault_visual_analysis_jobs_status_updatedAtEpochMillis ON vault_visual_analysis_jobs(status, updatedAtEpochMillis)")
+            }
+        }
+
         fun create(context: Context): IrminsulDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 IrminsulDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                 .build()
     }
 }
