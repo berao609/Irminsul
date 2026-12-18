@@ -671,6 +671,9 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.SUCCEEDED -> TextButton(
+                                onClick = { viewModel.checkVisualAnalysisJob(job) }
+                            ) { Text("Restore result") }
                             else -> Unit
                         }
                     }
