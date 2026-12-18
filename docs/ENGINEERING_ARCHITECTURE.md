@@ -1864,3 +1864,26 @@ Line-oriented handlers must not call an unbounded readLine() on untrusted input.
 When a handler's extraction semantics or resource-limit behavior changes, increment its handler version. Derived extraction output must remain bound to source revision plus handler ID/version and budget policy; never reuse output from an incompatible parser version or a stricter/looser budget without an explicit compatibility rule. Resource-limit exhaustion must produce RESOURCE_LIMITED or PARTIAL with a warning, never a false COMPLETE result.
 
 These controls bound parser intermediates; they do not replace encrypted chunk caching, durable extraction checkpoints, or streaming persistence. Add those as a separate design with explicit encryption, retention, cancellation, cleanup, and source-revision invalidation.
+
+
+## Focused multimodal scope — owner decision (2026-12-18)
+
+The active product scope contains exactly four capability groups:
+
+1. **Markdown and LaTeX rendering.** Render Markdown and supported inline/display LaTeX. Preserve source text and define explicit behavior for unsupported or malformed math.
+2. **PDF text and equation extraction.** Extract selectable text with page provenance and recognize equations as a distinct capability. Scanned pages may require OCR/visual recognition; text-layer extraction alone is not equation extraction.
+3. **Image OCR and mathematical recognition.** Support ordinary text OCR and mathematical notation recognition for supported images. Preserve region provenance and confidence/uncertainty when available.
+4. **DOCX extraction.** Extract paragraphs and table-cell text with bounded archive/XML processing and provenance. DOCX support does not imply PPTX support.
+
+### Deferred formats
+
+CSV analysis, XLSX analysis, JSON document analysis, HTML analysis, and CSS analysis are deferred. Existing handlers and tests may remain as legacy/available code, but they are not active product commitments or acceptance gates. Do not extend, optimize, or expand these handlers during the focused multimodal workstream unless the owner explicitly reopens the scope. Do not remove existing code solely because it is deferred.
+
+### Quality and safety requirements
+
+- Keep original files canonical; extraction and recognition results are derived, revision-bound, provenance-bearing, and rebuildable.
+- Keep deterministic local extraction separate from optional provider reasoning. Local extraction never grants permission to upload source content.
+- Mathematical recognition requires its own representative evaluation corpus and quality/uncertainty reporting. Ordinary OCR, generic image understanding, or model capability labels do not prove equation recognition.
+- Enforce bounded input, output, time, memory, page/image, archive, and concurrency budgets; propagate cancellation; invalidate stale derived results after source revision or deletion.
+- Preserve explicit per-operation consent and revalidate authorization immediately before remote dispatch.
+- Do not claim handwriting, chart, diagram, or engineering-drawing understanding within this scope.
