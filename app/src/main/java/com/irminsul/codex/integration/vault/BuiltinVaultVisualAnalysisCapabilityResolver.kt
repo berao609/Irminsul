@@ -46,8 +46,6 @@ class BuiltinVaultVisualAnalysisCapabilityResolver(
         const val MAX_IMAGE_BYTES = 4L * 1024 * 1024
         const val MAX_PAGES_PER_REQUEST = 3
         const val MAX_TOTAL_IMAGE_BYTES = 8L * 1024 * 1024
-        const val MAX_PAGES_PER_REQUEST = 3
-        const val MAX_TOTAL_IMAGE_BYTES = 8L * 1024 * 1024
         const val MAX_IMAGE_PIXELS = 12_000_000L
         const val MAX_OUTPUT_CHARACTERS = 4_000L
         const val VERIFIED_AT_EPOCH_MILLIS = 1_797_379_200_000L // 2026-12-16T00:00:00Z
