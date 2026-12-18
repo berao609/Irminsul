@@ -98,6 +98,31 @@ class XlsxVaultFormatHandlerTest {
         assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
     }
 
+    @Test fun enforcesCallerSuppliedArchiveEntryCountBudget() = runBlocking {
+        val result = XlsxVaultFormatHandler().extract(source, workbook().inputStream(),
+            budget.copy(maxArchiveEntries = 2))
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+    }
+
+    @Test fun enforcesCallerSuppliedSelectedEntryByteBudget() = runBlocking {
+        val result = XlsxVaultFormatHandler().extract(source, workbook().inputStream(),
+            budget.copy(maxArchiveSelectedBytes = 64))
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+    }
+
+    @Test fun enforcesCallerSuppliedPerEntryByteBudgetForIgnoredEntries() = runBlocking {
+        val large = workbook(mapOf("custom/media.bin" to "x".repeat(512)))
+        val result = XlsxVaultFormatHandler().extract(source, large.inputStream(),
+            budget.copy(maxArchiveEntryBytes = 128))
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+    }
+
+    @Test fun enforcesCallerSuppliedTotalExpandedByteBudget() = runBlocking {
+        val result = XlsxVaultFormatHandler().extract(source, workbook().inputStream(),
+            budget.copy(maxArchiveExpandedBytes = 128))
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+    }
+
     @Test fun limitsExpandedSizeOfIgnoredPackageParts() = runBlocking {
         val large = workbook(mapOf("custom/media.bin" to "x".repeat(10_000)))
         val result = XlsxVaultFormatHandler().extract(source, large.inputStream(),
