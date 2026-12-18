@@ -38,7 +38,8 @@ data class VaultVisualAnalysisTransportResult(
 interface VaultVisualAnalysisTransport {
     suspend fun analyze(
         request: VaultVisualAnalysisRequest,
-        pages: List<VaultVisualPagePayload>
+        pages: List<VaultVisualPagePayload>,
+        onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit = {}
     ): VaultVisualAnalysisTransportResult
 }
 
@@ -70,7 +71,8 @@ class VaultVisualAnalysisExecutor(
 
     suspend fun execute(
         request: VaultVisualAnalysisRequest,
-        pages: List<VaultVisualPagePayload>
+        pages: List<VaultVisualPagePayload>,
+        onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit = {}
     ): VaultVisualAnalysisExecutionResult {
         if (request.consent.sourceDocumentId != request.source.documentId ||
             request.consent.sourceRevision != request.source.revision) {
@@ -135,7 +137,7 @@ class VaultVisualAnalysisExecutor(
 
         // No suspending work or other side effect is allowed between successful verification
         // and the adapter invocation. The verifier consumes the one-shot grant.
-        val response = transport.analyze(request, pages)
+        val response = transport.analyze(request, pages, onJobProgress)
         val allowedPages = request.targets.mapTo(mutableSetOf()) { it.page }
         if (response.blocks.any { block ->
                 block.location?.page?.let(allowedPages::contains) != true
