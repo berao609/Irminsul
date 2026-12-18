@@ -216,10 +216,23 @@ class VaultViewModel(
     fun prepareVisualAnalysis(attachment: VaultAttachment, pageSelection: String = "1") {
         val coordinator = visualAnalysisCoordinator ?: return
         val selectedPages = try {
-            val parsed = pageSelection.split(',').map { it.trim().toInt() }
+            val parsed = pageSelection.split(',').flatMap { token ->
+                val part = token.trim().split('-')
+                require(part.none(String::isBlank) && part.size in 1..2) {
+                    "Use page numbers or short ranges such as 1-3,5."
+                }
+                if (part.size == 1) listOf(part[0].toInt()) else {
+                    val first = part[0].toInt()
+                    val last = part[1].toInt()
+                    require(last >= first && last - first <= 2) {
+                        "Each page range may contain at most three pages."
+                    }
+                    (first..last).toList()
+                }
+            }
             require(parsed.isNotEmpty() && parsed.size <= 3 && parsed.all { it > 0 } &&
                 parsed == parsed.distinct().sorted()) {
-                "Enter one to three unique PDF page numbers in ascending order, separated by commas."
+                "Select one to three unique PDF pages in ascending order."
             }
             parsed
         } catch (error: Exception) {

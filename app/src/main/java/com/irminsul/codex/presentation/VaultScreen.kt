@@ -495,9 +495,9 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                             if (isPdf) {
                                 OutlinedTextField(
                                     value = visualPageSelection,
-                                    onValueChange = { visualPageSelection = it.filter { char -> char.isDigit() || char == ',' }.take(12) },
-                                    label = { Text("PDF pages (comma-separated, max 3)") },
-                                    supportingText = { Text("Example: 1,3,5. Only these rendered pages are sent.") },
+                                    onValueChange = { visualPageSelection = it.filter { char -> char.isDigit() || char == ',' || char == '-' }.take(12) },
+                                    label = { Text("PDF pages or ranges (max 3)") },
+                                    supportingText = { Text("Examples: 1-3 or 1,3,5. Only these rendered pages are sent.") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
