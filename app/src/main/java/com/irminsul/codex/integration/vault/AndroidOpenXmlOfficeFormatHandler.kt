@@ -182,13 +182,15 @@ internal class AndroidOpenXmlOfficeFormatHandler(
             throw cancelled
         } catch (error: OfficePackageLimitException) {
             val warning = error.message ?: "Office package exceeded its processing budget."
-            return baseResult?.copy(
-                handlerId = id,
-                handlerVersion = version,
-                state = VaultExtractionState.RESOURCE_LIMITED,
-                inputBytesRead = packageBytes,
-                warnings = baseResult.warnings + warning
-            ) ?: VaultExtractionResult(
+            return baseResult?.let { previous ->
+                previous.copy(
+                    handlerId = id,
+                    handlerVersion = version,
+                    state = VaultExtractionState.RESOURCE_LIMITED,
+                    inputBytesRead = packageBytes,
+                    warnings = previous.warnings + warning
+                )
+            } ?: VaultExtractionResult(
                 source, format, id, version, VaultExtractionState.RESOURCE_LIMITED,
                 emptyList(), packageBytes, listOf(warning)
             )
