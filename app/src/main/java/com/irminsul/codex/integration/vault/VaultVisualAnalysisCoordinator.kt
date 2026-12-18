@@ -54,7 +54,7 @@ class VaultVisualAnalysisCoordinator(
         require(selectedPages.isNotEmpty() && selectedPages.size <= MAX_SELECTED_PAGES && selectedPages == selectedPages.distinct().sorted()) {
             "Select one to three distinct PDF pages in ascending order."
         }
-        val targets = selectedPages.map(::VaultVisualAnalysisTarget)
+        val targets = selectedPages.map { VaultVisualAnalysisTarget(it) }
         val prepared = pagePreparer.prepare(
             attachment = attachment,
             expectedRevision = null,
