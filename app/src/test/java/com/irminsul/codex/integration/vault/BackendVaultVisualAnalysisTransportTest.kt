@@ -58,8 +58,10 @@ class BackendVaultVisualAnalysisTransportTest {
             """{"job_id":"123e4567-e89b-12d3-a456-426614174000","status":"SUCCEEDED","result":{"consent_id":"consent-123456789","source_document_id":"doc-1","source_revision":"sha256:0123456789abcdef","provider_id":"openrouter","model_id":"google/gemini-4-hydrogen","model_version":"gemini-4-hydrogen","page":2,"text":"A scanned invoice."}}"""
         ))
 
-        val result = transport.analyze(request(), listOf(page()))
+        val progress = mutableListOf<VaultVisualAnalysisJobProgress>()
+        val result = transport.analyze(request(), listOf(page())) { progress += it }
 
+        assertEquals(listOf(VaultVisualAnalysisJobStatus.PENDING, VaultVisualAnalysisJobStatus.SUCCEEDED), progress.map { it.status })
         assertEquals("A scanned invoice.", result.blocks.single().text)
         assertEquals(2, result.blocks.single().location?.page)
         assertEquals("openrouter/google/gemini-4-hydrogen", result.blocks.single().recognitionMethod)
