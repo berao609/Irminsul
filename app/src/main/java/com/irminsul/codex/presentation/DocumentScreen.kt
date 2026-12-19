@@ -142,6 +142,11 @@ fun DocumentScreen(
                                     markdownRenderer.setMarkdown(textView, markdown)
                                 }
                             )
+                            Text(
+                                "LaTeX expressions remain visible as source in this preview.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -167,3 +172,18 @@ fun DocumentScreen(
     }
 }
 
+
+/** Retrieval passages overlap by up to 120 characters; remove that overlap in the preview. */
+private fun reconstructPreviewText(document: DocumentRecord): String {
+    val result = StringBuilder()
+    document.passages.forEach { passage ->
+        val maximumOverlap = minOf(120, result.length, passage.text.length)
+        val overlap = (maximumOverlap downTo 1).firstOrNull { length ->
+            (0 until length).all { offset ->
+                result[result.length - length + offset] == passage.text[offset]
+            }
+        } ?: 0
+        result.append(passage.text, overlap, passage.text.length)
+    }
+    return result.toString()
+}
