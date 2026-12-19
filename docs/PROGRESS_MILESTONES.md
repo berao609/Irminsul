@@ -3603,3 +3603,15 @@ The following safeguards were accepted before expanding the multi-model speciali
 - These tests cover parser contracts and fail-closed resource behavior. They do not establish complete Office compatibility or OCR quality.
 
 **Verification:** Implementation and tests are committed to PR #132. Exact-head Android build, unit tests, instrumentation tests, backend, Rust, and CodeQL checks have not yet completed for the final batch head. Do not mark DOCX acceptance complete until exact-head CI passes and the remaining physical-device requirements are reviewed.
+
+
+### Chart/diagram corpus validation foundation — 2026-12-19
+
+- Add a fact-annotation record contract for separate chart and diagram profiles.
+- Require each case to bind to an image SHA-256 digest and at least two distinct annotator IDs.
+- Use unanimous annotation facts as the reference set. Require a distinct adjudicator and explicit final facts when annotators disagree.
+- Add a stable corpus fingerprint over image digests, profile, annotation identities, labels, and adjudication metadata.
+- Prevent fact-profile evaluation evidence from being qualified using unannotated EvaluationCase values. The evaluation pipeline requires image-bound cases produced under the annotation contract.
+- Add tests for consensus, adjudication, duplicate annotator IDs, missing predictions, invalid image digests, blank facts, stable fingerprints, and fail-closed evidence validation.
+
+**Boundary:** This validates corpus structure and provenance metadata. It cannot prove annotator independence or create representative image data. Actual chart and diagram collection, independent annotation, adjudication, and exact-model evaluation remain open. The evaluator version is now visual-evaluator-v3; no specialist model is qualified or enabled by this work.
