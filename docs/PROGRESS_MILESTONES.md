@@ -1769,3 +1769,31 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Retained XML parser dependencies required by DOCX/PPTX, PDF/OCR dependencies, and generic JSON dependencies still used elsewhere.
 
 **Acceptance:** Verify the exact PR head with Android build, lint, unit tests, instrumentation compilation/tests, dependency resolution, and CodeQL. Confirm the removed formats do not resolve in either platform registry. Confirm internal JSON, app HTML/CSS, DOCX, PDF, and OCR behavior still compiles and passes its tests.
+
+
+## Milestones 95–99 — Combined multimodal implementation batch
+
+**Status:** In progress. The five capabilities are being implemented and verified as one batch. Do not mark these milestones complete yet.
+
+**Implemented on the integration branch:**
+- Added a read-only Markdown preview for imported Markdown documents with Markwon core. The preview removes retrieval-passage overlap and does not rewrite the canonical source.
+- Added separate visual task profiles for printed equations, handwritten mathematics, handwriting, charts, diagrams, and combined chart/diagram requests. The coordinator checks exact provider/model capability evidence before remote dispatch.
+- Updated the local ML Kit Latin print-text OCR adapter to return `UNSUPPORTED` for specialist profiles. It does not claim mathematical, handwriting, chart, or diagram recognition.
+- Added bounded DOCX Office Math Markup Language (OMML) token extraction as separate equation blocks. Blocks retain package-part selectors and a warning that token text is not normalized LaTeX.
+- Added deterministic tests for DOCX equation provenance, task routing, specialist capability requirements, and local OCR fail-closed behavior.
+
+**Dependency and rendering boundary:**
+- Markwon core 4.6.2 provides Markdown rendering under Apache License 2.0.
+- The Markwon LaTeX extension pulls `ru.noties:jlatexmath-android:0.2.0`, which declares GPL-2.0-only. This project uses GPL-3.0. The extension was removed because the published license evidence does not establish compatibility.
+- LaTeX expressions therefore remain visible as source in the current Markdown preview. Select and verify a compatible renderer before implementing LaTeX rendering.
+
+**Specialist capability boundary:**
+- Current OpenRouter model declarations establish general image input only. They do not establish printed-math, handwritten-math, handwriting, chart, or diagram quality.
+- Specialist PDF/image requests now fail closed before provider dispatch when the exact configured model lacks current capability evidence.
+- PDFBox still extracts selectable text with page provenance. It does not recognize equations as mathematical structures.
+- DOCX extraction preserves OMML token order but does not convert the equation structure into LaTeX or a semantic math tree.
+- No representative specialist quality corpus, live provider round-trip, or physical-device acceptance is complete.
+
+**Verification:** New unit and Android instrumentation tests are committed. Exact-head CI, including Android build, lint, unit tests, instrumentation checks, dependency resolution, and CodeQL, remains pending. No local Gradle, emulator, live-provider, or physical-device result is claimed.
+
+**Remaining work:** Complete a license-compatible LaTeX renderer; implement and separately evaluate PDF equation extraction, printed and handwritten image math, and chart/diagram interpretation; then run the full combined verification and physical-device acceptance. Keep milestones 95–99 unchecked until all acceptance criteria pass.
