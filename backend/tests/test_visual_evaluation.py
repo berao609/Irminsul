@@ -53,16 +53,21 @@ def test_math_scoring_ignores_layout_whitespace_but_not_notation_tokens():
     assert score_case(case) == 1.0
 
 
-def test_text_evaluation_rejects_blank_reference_or_prediction():
+def test_text_evaluation_rejects_blank_reference_but_counts_empty_output_as_failure():
     now = datetime(2026, 12, 19, tzinfo=timezone.utc)
-    with pytest.raises(ValueError, match="non-blank reference and prediction"):
+    with pytest.raises(ValueError, match="non-blank reference"):
         evaluate_corpus(
             provider_id="openrouter", model_id="provider/model-version",
             profile="mathematical_equations", dataset_id="reviewed-math",
             dataset_version="1.0.0", dataset_sha256="d" * 64,
-            cases=(EvaluationCase("blank", "mathematical_equations"),),
+            cases=(EvaluationCase("blank-reference", "mathematical_equations"),),
             evaluated_at=now, expires_at=now + timedelta(days=90),
         )
+    missing_output = EvaluationCase(
+        "missing-output", "handwritten_mathematics",
+        reference_text=r"\\frac{x}{y}", predicted_text="",
+    )
+    assert score_case(missing_output) == 0.0
 
 
 def test_handwriting_scoring_normalizes_unicode_composition_and_whitespace():
