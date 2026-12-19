@@ -162,10 +162,8 @@ def evaluate_corpus(
         raise ValueError("Evaluation case IDs must be unique.")
     if any(not case.case_id.strip() for case in cases):
         raise ValueError("Every evaluation case requires a non-blank ID.")
-    if profile in TEXT_PROFILES and any(
-        not case.reference_text.strip() or not case.predicted_text.strip() for case in cases
-    ):
-        raise ValueError("Text-recognition cases require non-blank reference and prediction text.")
+    if profile in TEXT_PROFILES and any(not case.reference_text.strip() for case in cases):
+        raise ValueError("Text-recognition cases require non-blank reference text.")
     if profile in FACT_PROFILES and any(
         not case.reference_facts and not case.predicted_facts for case in cases
     ):
