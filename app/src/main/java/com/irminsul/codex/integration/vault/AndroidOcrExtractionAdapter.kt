@@ -259,7 +259,7 @@ class AndroidOcrExtractionAdapter(
             source = source,
             format = format,
             handlerId = handlerId,
-            handlerVersion = if (isPdf) "3" else "2",
+            handlerVersion = if (isPdf) "4" else "2",
             state = state,
             blocks = blocks,
             inputBytesRead = bytesCopied,
