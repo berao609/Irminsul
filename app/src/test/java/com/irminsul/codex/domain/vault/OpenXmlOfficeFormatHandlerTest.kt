@@ -67,10 +67,11 @@ class OpenXmlOfficeFormatHandlerTest {
         )
         assertEquals("warnings=${result.warnings}", VaultExtractionState.COMPLETE, result.state)
         val equation = result.blocks.single { it.type == "docx-equation" }
-        assertEquals("x + y = z", equation.text)
+        assertEquals("x+y=z", equation.text)
         assertEquals("equation", equation.semanticRole)
         assertTrue(equation.location?.selector.orEmpty().contains(":oMath[1]"))
-        assertTrue(equation.warnings.any { it.contains("not a normalized LaTeX") })
+        assertEquals("openxml-omml-to-latex", equation.recognitionMethod)
+        assertEquals(equation.text, equation.alternateRepresentations["latex"])
     }
 
     @Test fun docxCommonOmmlStructuresProduceExplicitLatexRepresentation() = runBlocking {
