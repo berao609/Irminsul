@@ -88,6 +88,7 @@ class BackendVaultVisualAnalysisTransport(
             .put("source_revision", request.source.revision)
             .put("page", page.page)
             .put("task", request.task)
+            .put("profile", request.profile.name.lowercase())
             .put("provider_id", request.providerId)
             .put("model_id", request.modelId)
             .put("mime_type", page.mimeType)
