@@ -3626,3 +3626,12 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Expanded supported mathematical glyphs for common intersection and dot-product notation.
 - Added 40 labeled selectable-page-text regression fixtures (20 candidate lines and 20 prose/identifier lines) with explicit precision and recall assertions, plus direct inline-math-in-prose regressions.
 - The fixture set is synthetic extracted-line test data. It is not a representative or independently labeled PDF corpus, and its perfect fixture score is not PDF extraction acceptance evidence. Real PDF corpus evaluation, candidate precision/recall review, scanned/handwritten recognition, and provider/device acceptance remain open.
+
+
+### Run-scoped local mutation before-images — 2026-12-20
+
+- Extended encrypted execution-step payloads with an immutable, bounded mutation before-image. It is stored inside the existing AES-GCM authenticated payload; no plaintext schema column or database migration is introduced.
+- Added a journal operation that accepts a before-image only while its step is EXECUTING, is idempotent for the exact same image, and rejects conflicting or late replacement.
+- The shared tool identity now exposes a journal callback. The project task status tool records its prior status, completion timestamp, and revision before applying the idempotent status mutation. The orchestrator reloads the checkpoint before terminal persistence so it cannot overwrite the recorded before-image with a stale in-memory copy.
+- Added transition, orchestrator-ordering, and Android Room encryption/round-trip tests. CI verification is pending for the resulting head.
+- This is the first supported local mutation before-image, not a complete undo system. User-visible mutation history, guarded undo, broader resource coverage, and physical process-kill recovery remain open.
