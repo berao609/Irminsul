@@ -1979,3 +1979,112 @@ The following principles are applicable now because they strengthen work already
 6. **Bounded, honest execution:** propagate cancellation through parsing and provider work; enforce independent input, expanded-content, output, page/image, time, and concurrency budgets; distinguish COMPLETE, PARTIAL, RESOURCE_LIMITED, FAILED, CANCELLED, and OUTCOME_UNKNOWN rather than collapsing them into success/failure.
 
 These are cross-cutting quality rules for the existing PDF, image/OCR, DOCX, chart/diagram, vault-integrity, and retrieval implementations. They do not expand the active format list, authorize new providers, qualify any model, or change the agreed order of multimodal acceptance. The active PR #132 checklist is the implementation tracker; this section is the durable technical rationale and reference index.
+
+
+## Additional repository research — six deep dives (2026-12-20)
+
+This second research round examined six additional repositories at their implementation, documentation, and test boundaries. These findings extend the existing architectural reference; they do not create another roadmap, authorize wholesale adoption, or change the active PR #132 priorities. References are selected source paths, not claims that every file in each repository was audited.
+
+### Matt Pocock — Skills: engineering workflows and module design
+
+Reference: [mattpocock/skills](https://github.com/mattpocock/skills), including [TDD](https://github.com/mattpocock/skills/tree/main/skills/engineering/tdd), [diagnosing bugs](https://github.com/mattpocock/skills/tree/main/skills/engineering/diagnosing-bugs), [code review](https://github.com/mattpocock/skills/tree/main/skills/engineering/code-review), [codebase design](https://github.com/mattpocock/skills/tree/main/skills/engineering/codebase-design), and [implementation from a spec](https://github.com/mattpocock/skills/tree/main/skills/engineering/implement-spec).
+
+Useful patterns:
+- Treat specialist instructions as task-specific workflows with clear triggers, prerequisites, outputs, and shared domain vocabulary, rather than one giant prompt loaded for every task.
+- Diagnose defects with a reproducible, red-capable feedback loop. Establish a minimal failing case before committing to a theory; use observable evidence to distinguish implementation failure from a false assumption or a faulty test.
+- Test behavior through stable module interfaces. Prefer tests that survive internal refactors; avoid tests coupled to private implementation details or mocks of internal collaborators.
+- Deepen modules by concentrating behavior behind a small, coherent interface. Classify dependencies before introducing ports and adapters. A proposed seam should have a real production and test adapter, not merely add indirection.
+- Consider multiple interface designs before committing to a consequential abstraction, then compare depth, locality, and seam placement.
+
+Irminsul application: apply reproducible regression-first diagnosis, public-contract testing, and dependency-aware boundaries to the existing Android/Rust/backend work. Use these ideas to improve the already-approved capability library's instruction packaging. Do not replace the owner's preference for large coherent implementation batches with one-ticket-at-a-time delivery or mandatory parallel subagents; preserve that delivery constraint while retaining testable boundaries inside each batch.
+
+### Simon Willison — LLM: provider contracts, typed multimodal parts, and interaction logs
+
+Reference: [simonw/llm](https://github.com/simonw/llm), especially [model abstractions](https://github.com/simonw/llm/blob/main/llm/models.py), [typed parts](https://github.com/simonw/llm/blob/main/llm/parts.py), [tool execution](https://github.com/simonw/llm/blob/main/llm/models.py), [plugin hooks](https://github.com/simonw/llm/blob/main/llm/hookspecs.py), and [conversation log storage](https://github.com/simonw/llm/blob/main/llm/logs.py).
+
+Useful patterns:
+- Model adapters declare concrete capabilities such as streaming, structured output, tool support, and accepted attachment types. Validate attachments before dispatch rather than inferring support from a provider brand or a generic vision flag.
+- Represent text, reasoning, images, audio, tool calls, and tool results as typed message parts and typed stream events. Preserve provider-specific metadata needed to continue a conversation without flattening every response into plain text.
+- Give tool calls stable call identities and match results to those identities. Keep pre-call and post-call hooks, bounded chain execution, pause/resume semantics, and explicit handling for missing tools.
+- Preserve sync/async behavioral parity where both interfaces exist. Test the same contract across adapters rather than assuming two code paths behave identically.
+- The log store uses content-addressed message chains, shares repeated fragments and attachments, commits a turn atomically, and can re-hash reconstructed messages to detect corrupted or missing referenced content.
+
+Irminsul application: strengthen the existing provider-neutral contract with explicit per-model modality/attachment declarations, typed multimodal inputs and outputs, exact provider/model identity, and consistent failure/cancellation semantics. Keep every tool call behind Irminsul's current permission, approval, durable-run, and effect-reconciliation boundaries. LLM's generic tool executor and executable Python plugin ecosystem are not safe substitutes for those boundaries. Do not import its Python runtime or unencrypted SQLite log store into Android; reuse interface and integrity concepts only.
+
+### Fabric — reusable prompt patterns and sequential workflows
+
+Reference: [danielmiessler/Fabric](https://github.com/danielmiessler/fabric), especially [provider registry](https://github.com/danielmiessler/fabric/blob/main/internal/core/plugin_registry.go), [chat orchestration](https://github.com/danielmiessler/fabric/blob/main/internal/core/chatter.go), [workflow runner](https://github.com/danielmiessler/fabric/blob/main/internal/cli/workflow.go), [session storage](https://github.com/danielmiessler/fabric/blob/main/internal/plugins/db/fsdb/sessions.go), and [filesystem storage](https://github.com/danielmiessler/fabric/blob/main/internal/plugins/db/fsdb/storage.go).
+
+Useful patterns:
+- Separate provider-specific adapters from the common chat request/response contract.
+- Package reusable task instructions as named system/user prompt assets, and compose them with explicit per-step variables and optional model/provider overrides.
+- Validate a workflow definition before execution and identify each step in progress/error output.
+- Keep stream content, usage, and provider errors as distinct event types.
+- Validate storage names and paths, keep private session files private, and use atomic file replacement for filesystem-backed settings.
+
+Important limitations:
+- The inspected workflow runner is sequential; it passes each step's output into the next and does not itself provide a durable DAG, checkpoint/replay contract, or full recovery model.
+- Its per-session mutex is process-local. The source explicitly acknowledges that separate Fabric processes can still lose updates to the same session.
+- Its attachment helper can read complete files into memory. That is not an appropriate large-file strategy for Irminsul's SAF-backed vault.
+
+Irminsul application: borrow task-specific instruction assets, provider adapters, typed stream states, and path/write safety concepts. Keep durable scheduling, checkpoints, idempotency, and recovery in the existing Irminsul orchestrator and encrypted persistence layer.
+
+### LifeOS — memory mutation governance, indexed retrieval, and Replay
+
+Reference: [danielmiessler/LifeOS](https://github.com/danielmiessler/LifeOS), including [MemoryTypes](https://github.com/danielmiessler/LifeOS/blob/main/LifeOS/install/LIFEOS/TOOLS/MemoryTypes.ts), [MutationTier](https://github.com/danielmiessler/LifeOS/blob/main/LifeOS/install/LIFEOS/TOOLS/MutationTier.ts), [MemoryWriter](https://github.com/danielmiessler/LifeOS/blob/main/LifeOS/install/LIFEOS/TOOLS/MemoryWriter.ts), [MemoryRetriever](https://github.com/danielmiessler/LifeOS/blob/main/LifeOS/install/LIFEOS/TOOLS/MemoryRetriever.ts), [Cortex](https://github.com/danielmiessler/LifeOS/blob/main/LifeOS/install/LIFEOS/TOOLS/Cortex.ts), and [Replay record engine](https://github.com/danielmiessler/LifeOS/blob/main/LifeOS/install/LIFEOS/REPLAY/lib/record.ts).
+
+Useful patterns:
+- A typed memory registry can declare storage destination, load timing, write mode, and provenance. Keep the data type separate from the permission tier governing mutations.
+- A destination allowlist with explicit tiers can distinguish automatic writes, logged append-only writes, proposal-only writes, and forbidden destinations. Resolve canonical paths and symlinks before granting a path-based permission.
+- A whole-state replacement can be deterministic and idempotent when it validates the complete replacement, writes to a temporary file, and atomically swaps it into place. Invalid or over-budget replacements should be rejected as a whole rather than partially applied.
+- The MemoryRetriever demonstrates a local BM25-only path with a persisted metadata index and sharded term postings. It tracks writer generations and corpus fingerprints, coalesces rebuilds, publishes postings before metadata, and keeps the previous postings file available during replacement. It reads note bodies only for selected hits and can explicitly serve the last good index on a bounded stale path.
+- Cortex is a separate bounded, read-only BM25 utility with temporal filtering and bounded graph expansion. It is not the same implementation as MemoryRetriever and neither is a complete vector-based Hybrid Graph RAG system.
+- Replay demonstrates append-only records, hash-chain verification, externalized large payloads, consumer cursors, materialized views, and idempotent redaction. A redaction tombstone invalidates derived views so deleted content does not survive only in a projection or checkpoint.
+
+Irminsul application: use typed record/write semantics and explicit mutation authority in the existing memory and durable-execution contracts. Apply generation/fingerprint freshness and safe last-good index publication to the existing retrieval workstream. Keep extraction candidates and proposals distinct from confirmed memory. Replay is a useful reference for recovery, integrity, and redaction invariants, not a mandate to introduce a second filesystem event store alongside encrypted Room. Preserve the existing per-data-family canonical authority and encryption model.
+
+### gstack — agent workflow contracts, handoff continuity, and evidence discipline
+
+Reference: [garrytan/gstack](https://github.com/garrytan/gstack), especially [engineering principles](https://github.com/garrytan/gstack/blob/main/ETHOS.md), [architecture](https://github.com/garrytan/gstack/blob/main/ARCHITECTURE.md), [skill routing/contracts](https://github.com/garrytan/gstack/blob/main/docs/skill-routing-and-contracts.md), [test portfolio](https://github.com/garrytan/gstack/blob/main/docs/TEST_PORTFOLIO.md), [context save](https://github.com/garrytan/gstack/blob/main/context-save/SKILL.md), [context restore](https://github.com/garrytan/gstack/blob/main/context-restore/SKILL.md), and [inventory](https://github.com/garrytan/gstack/blob/main/docs/inventory.md).
+
+Useful patterns:
+- Separate advisory instructions from machine-enforced completion contracts. A contract should define observable outputs and identify when it applies.
+- Preserve a compact checkpoint of binding decisions, reversals, open promises, and workspace identity. Verify project identity and commit drift before resuming.
+- Treat idempotency as a requirement for any action that may be retried after a timeout, process death, or resume.
+- Keep one owner for each evidence claim. Deterministic fixtures, live model behavior, external integrations, and physical-device acceptance prove different things; do not reuse one capture as multiple independent trials.
+- Do not self-certify. Re-run the claimed checks against the exact revision and distinguish mocks, emulators, live provider calls, and physical-device results.
+- Diagnose whether a failed check came from the implementation, evaluator, assumption, or missing/truncated evidence before retrying or changing scope.
+- Measure the context and attention cost of skills and instructions; remove additions that do not earn their cost.
+
+Critical qualification: gstack's own inventory snapshot dated 2026-12-16 reports 1 part helping, 1 with no effect, 22 untested with a plan, 48 untested without a plan, and 4 safety parts. This is a repository-reported inventory, not an independent reproduction, but it is a useful warning against assuming that a large agent workflow collection is automatically effective.
+
+Irminsul application: reinforce exact-head verification, regression evidence, concise handoffs, and separate acceptance evidence in the existing PR #132 process. Use declarative capability contracts and output checks only where they provide concrete value. Do not reproduce gstack's large hook/skill surface, token-heavy always-loaded prompts, or fail-open hook behavior as a security boundary; Irminsul authorization and sensitive mutations remain fail-closed.
+
+### Datasette — resource permissions, request-scoped caching, and SQLite execution
+
+Reference: [simonw/datasette](https://github.com/simonw/datasette), especially [permission evaluation](https://github.com/simonw/datasette/blob/main/datasette/permissions.py), [database execution and schema cache](https://github.com/simonw/datasette/blob/main/datasette/database.py), [plugin loading](https://github.com/simonw/datasette/blob/main/datasette/plugins.py), [default-deny tests](https://github.com/simonw/datasette/blob/main/tests/test_default_deny.py), and [permission decision tests](https://github.com/simonw/datasette/blob/main/tests/test_permission_decisions.py).
+
+Useful patterns:
+- Express authorization as an action against a typed resource, with explicit dependencies between actions. Batch related checks to avoid repeated database round trips.
+- Scope cached permission decisions to the current request, actor, action, and resource. Skip-mode decisions are not cached. A permission decision can be marked used only when the caller actually relies on it, which makes authorization history more meaningful.
+- Keep permission outcomes inspectable with the action, resource, actor, reason, and whether the grant was actually used.
+- Invalidate schema caches when the underlying schema version changes, including changes made outside the current process. Coalesce identical in-flight schema lookups and avoid caching nonexistent resources.
+- Bound database execution by time and result size, and separate concurrent read execution from serialized writes where the runtime requires it.
+
+Important limitation: Datasette's plugin loader executes installed Python code in-process. Its plugin mechanism is extensibility, not a sandbox. Datasette is a server-side SQLite exploration application; its thread and connection model should not be copied wholesale into Android Room or the Rust service.
+
+Irminsul application: use typed action/resource checks and source-scoped request/run cache rules in the existing capability, retrieval, and MCP boundaries. Use schema/generation invalidation and single-flight rebuild ideas in the existing Room/graph/retrieval work. Do not introduce executable third-party plugins or a parallel database service.
+
+### Cross-repository reconciliation with existing Irminsul work
+
+These findings reinforce existing implementation areas rather than create new workstreams:
+
+1. **Provider and multimodal contracts:** Declare exact provider/model capabilities, accepted attachment types, task profiles, typed message/stream parts, and unsupported states. Keep the model declaration separate from prompt instructions. Preserve exact model identity and provenance. Irminsul's runtime remains authoritative for permission, consent, approval, cancellation, and effect execution.
+2. **Capability library:** Keep task-specific instructions versioned and declarative, with activation conditions, dependencies, output expectations, tool allowlists, data scopes, and budgets. Instructions guide behavior; application/backend code enforces authority. Do not install arbitrary executable plugins as agent skills.
+3. **Durable tool execution:** Carry stable run/step/call identities through the actual adapter. Preserve typed call/result identities, pause/resume state, checkpoints, and OUTCOME_UNKNOWN semantics. A missing tool, malformed result, or interrupted call must not be treated as successful or blindly replayed.
+4. **Memory mutation governance:** Keep extraction candidates, proposals, and confirmed knowledge distinct. Use explicit mutation policies for each record family and destination. A derived result must never silently gain authority by being summarized, indexed, or passed through another agent.
+5. **Retrieval/cache freshness:** Bind cache/index identity to corpus/source generation, source revision, index/handler version, embedding/provider identity where applicable, caller scope, and consent. Coalesce duplicate rebuilds, publish replacements only after validation, and retain the previous valid index when a rebuild fails.
+6. **Evidence ownership:** Keep parser mechanics, labeled-corpus quality, exact-provider behavior, security/revocation, process-recovery, and physical-device acceptance as separate evidence classes. Preserve failed attempts and their causes. Do not count synthetic fixtures, mocks, or a single reused live capture as independent acceptance.
+7. **Engineering feedback:** Reproduce defects before changing code, keep regression tests at stable behavior boundaries, verify exact-head results, and preserve concise decisions/reversals/open promises at handoff.
+
+These principles apply within the existing PR #132 workstreams A (durable execution), B (Hybrid Graph RAG), D/F (capability security and agent definitions), and H (multimodal processing). They do not change the active multimodal order, add document formats, authorize new providers, or create a separate implementation plan. The existing PR checklist remains the sole implementation tracker.
