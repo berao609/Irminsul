@@ -128,7 +128,15 @@ class AndroidOcrExtractionAdapter(
                 }
             }
 
-            if (state == VaultExtractionState.COMPLETE) {
+            // A page-count limit is a partial result, not a reason to discard scanned-page
+            // OCR for pages already inside the allowed range. Continue only when the text-layer
+            // pass left output, record, and time capacity; exhausted budgets remain fail-closed.
+            val canContinueBoundedPdfOcr = isPdf &&
+                state == VaultExtractionState.RESOURCE_LIMITED &&
+                outputCharacters < budget.maxOutputCharacters &&
+                blocks.size.toLong() < budget.maxRecords &&
+                elapsedMillis(started) < budget.maxElapsedMillis
+            if (state == VaultExtractionState.COMPLETE || canContinueBoundedPdfOcr) {
                 if (isPdf) {
                     ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
                         PdfRenderer(descriptor).use { renderer ->
