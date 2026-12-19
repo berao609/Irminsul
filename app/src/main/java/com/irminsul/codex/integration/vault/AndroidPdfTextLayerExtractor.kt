@@ -88,7 +88,7 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
 
                     val text = writer.content()
                     remainingCharacters -= writer.charactersWritten
-                    if (text.isNotEmpty()) {
+                    if (text.isNotBlank()) {
                         val segments = com.irminsul.codex.domain.vault.PdfSelectableMathSegmenter.segment(text)
                         for (segment in segments) {
                             if (blocks.size.toLong() >= budget.maxRecords) {
