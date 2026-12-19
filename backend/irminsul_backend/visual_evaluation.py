@@ -37,7 +37,7 @@ PROFILE_GATES: dict[str, tuple[int, float]] = {
     "engineering_drawing": (100, 0.97),
     "visually_rich_screenshot": (75, 0.90),
 }
-EVALUATOR_VERSION = "visual-evaluator-v1"
+EVALUATOR_VERSION = "visual-evaluator-v2"
 
 
 @dataclass(frozen=True)
