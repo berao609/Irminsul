@@ -22,6 +22,52 @@ MAX_RESPONSE_BYTES = 64 * 1024
 MAX_TASK_CHARS = 2_000
 CONSENT_MAX_AGE_SECONDS = 5 * 60
 
+# Specialist profiles stay disabled until each exact model has passed its own evaluation corpus.
+SPECIALIST_PROFILE_MODELS: dict[str, set[str]] = {
+    "mathematical_equations": set(),
+    "handwritten_mathematics": set(),
+    "charts": set(),
+    "diagrams": set(),
+    "charts_and_diagrams": set(),
+    "engineering_drawing": set(),
+    "handwritten_notes": set(),
+    "visually_rich_screenshot": set(),
+}
+PROFILE_INSTRUCTIONS = {
+    "mathematical_equations": (
+        "Transcribe mathematical expressions into LaTeX. Preserve equation order and visible "
+        "symbols. Mark uncertain symbols with an explicit uncertainty note; never silently guess."
+    ),
+    "handwritten_mathematics": (
+        "Transcribe handwritten mathematical expressions into LaTeX. Preserve line and equation "
+        "order. Distinguish uncertain glyphs and never silently normalize ambiguous notation."
+    ),
+    "charts": (
+        "Interpret only visible chart structure. Report chart type, axis labels, units, legend, "
+        "series, and trends. Distinguish directly read values from estimates; do not invent data."
+    ),
+    "diagrams": (
+        "Describe visible components, labels, connectors, direction, and spatial relationships. "
+        "Do not infer hidden components or unsupported causal relationships."
+    ),
+    "charts_and_diagrams": (
+        "Interpret charts and diagrams separately. Preserve labels, units, connectors, directions, "
+        "and spatial relationships. Mark uncertain readings and do not invent missing details."
+    ),
+    "engineering_drawing": (
+        "Transcribe visible drawing annotations and dimensions with units. Distinguish measured "
+        "labels from inferred geometry. Do not infer tolerances or dimensions that are not shown."
+    ),
+    "handwritten_notes": (
+        "Transcribe visible handwriting in reading order. Preserve uncertain words with markers; "
+        "do not silently correct spelling or infer missing text."
+    ),
+    "visually_rich_screenshot": (
+        "Describe page layout and visible UI or document regions, including tables and charts only "
+        "when directly legible. Preserve region boundaries and do not infer hidden content."
+    ),
+}
+
 
 class VisualPageInput(BaseModel):
     page: int = Field(ge=1, le=100_000)
@@ -50,6 +96,11 @@ class VisualAnalysisInput(BaseModel):
     source_revision: str = Field(min_length=16, max_length=128)
     page: int = Field(ge=1, le=100_000)
     task: str = Field(min_length=1, max_length=MAX_TASK_CHARS)
+    profile: Literal[
+        "general_document", "mathematical_equations", "handwritten_mathematics",
+        "charts", "diagrams", "charts_and_diagrams", "engineering_drawing",
+        "handwritten_notes", "visually_rich_screenshot"
+    ] = "general_document"
     provider_id: Literal[OPENROUTER_PROVIDER_ID]
     model_id: str = Field(min_length=3, max_length=160, pattern=r"^[a-z0-9][a-z0-9._-]*/[a-zA-Z0-9][a-zA-Z0-9._:-]*$")
     mime_type: Literal["image/jpeg", "image/png", "image/webp"]
@@ -70,6 +121,12 @@ class VisualAnalysisInput(BaseModel):
             raise ValueError("Legacy first-page fields must match the first selected page.")
         if sum(len(base64.b64decode(item.image_base64)) for item in self.pages) > MAX_TOTAL_IMAGE_BYTES:
             raise ValueError("Selected pages exceed the 8 MiB aggregate image budget.")
+        return self
+
+    @model_validator(mode="after")
+    def verified_profile_model_pair(self):
+        if self.profile != "general_document" and self.model_id not in SPECIALIST_PROFILE_MODELS[self.profile]:
+            raise ValueError("No evaluated capability evidence exists for this specialist profile and exact model.")
         return self
 
     @field_validator("consent_id", "source_document_id", "source_revision", "task")
@@ -125,20 +182,26 @@ async def dispatch_visual_analysis(
     if sum(len(base64.b64decode(page.image_base64, validate=True)) for page in pages) > MAX_TOTAL_IMAGE_BYTES:
         raise HTTPException(413, "Selected pages exceed the aggregate image-byte limit.")
 
+    profile_instruction = PROFILE_INSTRUCTIONS.get(payload.profile)
+    if payload.profile == "general_document":
+        profile_instruction = (
+            "Describe visible content and broad layout. Transcribe only legible text and mark "
+            "uncertain readings instead of guessing. Do not invent missing details or infer content "
+            "outside the supplied page."
+        )
     if len(pages) == 1:
         prompt = (
-            "Analyze only the supplied page image from the user's document. Describe visible content "
-            "and broad layout. Transcribe only legible text and mark uncertain readings instead of "
-            "guessing. Do not invent missing details or infer content outside this page. "
-            f"User task: {payload.task}. Return concise plain text under {MAX_OUTPUT_CHARS} characters. "
+            "Analyze only the supplied page image from the user's document. "
+            f"{profile_instruction} User task: {payload.task}. "
+            f"Return concise plain text under {MAX_OUTPUT_CHARS} characters. "
             f"This is source page {pages[0].page}."
         )
     else:
         page_list = ", ".join(str(page.page) for page in pages)
         prompt = (
             "Analyze the supplied pages as a bounded multi-page set. Keep every page distinct; "
-            "do not infer missing content or merge facts across pages. Transcribe only legible text "
-            "and mark uncertainty. Return ONLY JSON shaped as {\"pages\":[{\"page\":2,\"text\":\"...\"}]}, "
+            "do not infer missing content or merge facts across pages. "
+            f"{profile_instruction} Return ONLY JSON shaped as {{\"pages\":[{{\"page\":2,\"text\":\"...\"}}]}}, "
             "with one entry per supplied page and the exact source page numbers. "
             f"User task: {payload.task}. Supplied source pages: {page_list}. "
             f"Keep combined text under {MAX_OUTPUT_CHARS} characters."
