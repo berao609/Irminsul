@@ -365,7 +365,7 @@ class OpenXmlOfficeFormatHandlerTest {
 
         assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
         assertTrue(result.blocks.isEmpty())
-        assertTrue(result.warnings.any { it.contains("expanded-data budget") })
+        assertTrue(result.warnings.any { it.contains("archive-entry, expanded-byte, or time budget") })
     }
 
     @Test fun xmlNestingDepthBudgetRejectsDeeplyNestedOfficeContent() = runBlocking {
@@ -377,7 +377,7 @@ class OpenXmlOfficeFormatHandlerTest {
 
         assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
         assertTrue(result.blocks.isEmpty())
-        assertTrue(result.warnings.any { it.contains("archive-entry, expanded-byte, or time budget") })
+        assertTrue(result.warnings.any { it.contains("output or record budget") })
     }
 
     @Test fun recordBudgetDoesNotReturnACompleteTruncatedDocument() = runBlocking {
