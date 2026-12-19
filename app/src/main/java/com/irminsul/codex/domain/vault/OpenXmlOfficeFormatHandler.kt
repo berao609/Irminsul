@@ -266,7 +266,7 @@ class OpenXmlOfficeFormatHandler(
                             paragraphIndex++
                             paragraph = StringBuilder()
                         }
-                        parser.name == "t" && paragraph != null && equation == null ->
+                        parser.name == "t" && paragraph != null && equationRoot == null ->
                             collectingText = true
                         parser.name == "tab" && paragraph != null -> paragraph?.append('\t')
                         parser.name == "br" && paragraph != null -> paragraph?.append('\n')
