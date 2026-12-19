@@ -299,8 +299,8 @@ class OpenXmlOfficeFormatHandlerTest {
     @Test fun docxExtractsFootnotesEndnotesHeadersAndFootersInStablePartOrder() = runBlocking {
         val parts = listOf(
             "word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:document>""",
-            "word/footnotes.xml" to """<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:footnote><w:p><w:r><w:t>Footnote</w:t></w:r></w:p></w:footnote></w:footnotes>""",
-            "word/endnotes.xml" to """<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:endnote><w:p><w:r><w:t>Endnote</w:t></w:r></w:p></w:endnotes>""",
+            "word/footnotes.xml" to """<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:footnote><w:p></w:footnotes><w:r><w:t>Footnote</w:t></w:r></w:p></w:footnote></w:footnotes>""",
+            "word/endnotes.xml" to """<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:endnote><w:p><w:r><w:t>Endnote</w:t></w:r></w:p></w:endnote></w:endnotes>""",
             "word/header1.xml" to """<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Header</w:t></w:r></w:p></w:hdr>""",
             "word/footer1.xml" to """<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Footer</w:t></w:r></w:p></w:ftr>"""
         )
