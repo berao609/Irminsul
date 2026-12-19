@@ -654,3 +654,16 @@ def test_evidence_fingerprint_binds_exact_provider_model_profile_and_predictions
     assert evaluate(model="provider/other-model").evidence_sha256 != baseline.evidence_sha256
     assert evaluate(cases=changed_prediction).evidence_sha256 != baseline.evidence_sha256
     assert evaluate(cases=changed_prediction).evaluation_config_sha256 == baseline.evaluation_config_sha256
+
+
+def test_qualification_rejects_dataset_fingerprint_not_bound_to_cases():
+    now = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    records = (_math_record(),)
+    cases = build_math_evaluation_cases(records, {"math-1": r"\\frac{x^2}{2}=y"})
+    with pytest.raises(ValueError, match="exact supplied corpus fingerprint"):
+        evaluate_corpus(
+            provider_id="openrouter", model_id="provider/model-version",
+            profile="mathematical_equations", dataset_id="reviewed-math-corpus",
+            dataset_version="1.0.0", dataset_sha256="f" * 64, cases=cases,
+            evaluated_at=now, expires_at=now + timedelta(days=90),
+        )
