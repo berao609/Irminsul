@@ -743,6 +743,48 @@ def evaluate_corpus(
     )
 
 
+
+def evidence_matches_request(
+    evidence: EvaluationEvidence,
+    *,
+    provider_id: str,
+    model_id: str,
+    profile: VisualProfile,
+    dataset_sha256: str,
+    now: datetime,
+) -> bool:
+    """Return whether evidence is current for this exact provider/model/profile/corpus request.
+
+    This is an evidence freshness/identity check, not a cryptographic signature or an
+    authorization grant. Runtime specialist allowlists remain a separate default-deny gate.
+    """
+    if now.tzinfo is None:
+        raise ValueError("Evidence verification time must be timezone-aware.")
+    if not evidence.qualified or evidence.evaluator_version != EVALUATOR_VERSION:
+        return False
+    if (
+        evidence.provider_id.strip().lower() != provider_id.strip().lower()
+        or evidence.model_id != model_id
+        or evidence.profile != profile
+        or evidence.dataset_sha256.lower() != dataset_sha256.lower()
+    ):
+        return False
+    if not re.fullmatch(r"[a-fA-F0-9]{64}", evidence.evaluation_config_sha256):
+        return False
+    if not re.fullmatch(r"[a-fA-F0-9]{64}", evidence.evidence_sha256):
+        return False
+    try:
+        evaluated_at = datetime.fromisoformat(evidence.evaluated_at)
+        expires_at = datetime.fromisoformat(evidence.expires_at)
+    except ValueError:
+        return False
+    if evaluated_at.tzinfo is None or expires_at.tzinfo is None:
+        return False
+    current = now.astimezone(timezone.utc)
+    return evaluated_at <= current < expires_at
+
+
+
 def region_fact_corpus_fingerprint(records: tuple[RegionFactAnnotationRecord, ...]) -> str:
     """Fingerprint image-bound labels, normalized regions, reviewer identities and adjudication."""
     payload = []
