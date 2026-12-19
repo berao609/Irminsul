@@ -3551,28 +3551,16 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 ## Milestones 95–99 — Combined multimodal implementation batch
 
-**Status:** In progress. The five capabilities are being implemented and verified as one batch. Do not mark these milestones complete yet.
+**Status: in progress. Do not mark these milestones complete.**
 
-**Implemented on the integration branch:**
- / `\\(...\\)` and display `$...$` / `\\[...\\]` formulas.
-- Added separate visual task profiles for printed equations, handwritten mathematics, handwriting, charts, diagrams, and combined chart/diagram requests. The coordinator checks exact provider/model capability evidence before remote dispatch.
-- Updated the local ML Kit Latin print-text OCR adapter to return `UNSUPPORTED` for specialist profiles. It does not claim mathematical, handwriting, chart, or diagram recognition.
-- Added bounded DOCX Office Math Markup Language (OMML) token extraction as separate equation blocks. Blocks retain package-part selectors and a warning that token text is not normalized LaTeX.
-- Added deterministic tests for DOCX equation provenance, task routing, specialist capability requirements, and local OCR fail-closed behavior.
+- **Markdown and LaTeX:** Added a read-only imported-Markdown preview using Markwon core 4.6.2 and native RaTeX 0.1.16 spans. It renders inline and display math delimiters, reconstructs retrieval passages without overlap, and never rewrites canonical source text. Rendering is asynchronous and bounded to 64 formulas / 2,048 characters per formula; parse or native-load failures preserve the original source.
+- **LaTeX dependency review:** Rejected Markwon's ext-latex integration because it brings ru.noties:jlatexmath-android:0.2.0, which declares GPL-2.0-only. This project is GPL-3.0. Selected RaTeX Android instead: MIT-licensed native Canvas renderer, with bundled KaTeX fonts under SIL OFL 1.1. Full notices and license text are in THIRD_PARTY_NOTICES.md. CI must measure native ABI packaging and APK impact.
+- **DOCX equations:** Extended the bounded OOXML parser to convert a reviewed subset of OMML structures to LaTeX: linear runs, fractions, superscripts, subscripts, combined sub/superscripts, square/nth roots, delimiters, n-ary operators, accents, and overlines. The result retains package-part equation selectors and stores the LaTeX representation explicitly. Unsupported structures retain readable source-order tokens, carry a warning, and do not claim a LaTeX representation. Handler versions were incremented to invalidate stale derived output.
+- **DOCX limits:** The converter runs inside the existing bounded ZIP/XML parser. It does not resolve relationships, execute macros, load external resources, or expand archive paths. It is not a complete OMML implementation; uncommon or complex constructs remain explicit fallbacks.
+- **PDF/image specialist routing:** Added distinct task profiles for printed equations, handwritten math, handwriting, charts, diagrams, and combined chart/diagram tasks. The visual coordinator checks exact provider/model capability evidence. The local ML Kit Latin OCR adapter returns UNSUPPORTED for specialist profiles instead of mislabeling ordinary OCR as math or handwriting recognition.
+- **Current provider boundary:** Existing OpenRouter declarations prove general image input only. No production model currently has verified math, handwritten-math, handwriting, chart, or diagram capability evidence. Specialist requests therefore fail closed before provider dispatch. A capability flag alone is not a quality result.
+- **PDF boundary:** PDFBox extracts selectable text with page provenance. Scanned pages use bounded rasterization and local Latin OCR fallback. Neither path recognizes equations as mathematical structures. PDF equation extraction still requires a specialist path and representative evaluation.
+- **Evaluation:** Added deterministic DOCX fixtures for fraction, superscript, radical conversion, source provenance, and unsupported-structure fallback. These are parser contract tests, not evidence of visual-model quality. Separate representative corpora are still required for printed math, handwritten math, handwriting, charts, and diagrams.
+- **Verification:** Implementation and tests are committed. Exact-head CI, native ABI/APK-size measurement, live-provider round-trip, and physical-device acceptance are pending. No local Gradle, emulator, live-provider, or physical-device result is claimed.
 
-**Dependency and rendering boundary:**
-- Markwon core 4.6.2 provides Markdown rendering under Apache License 2.0.
-- RaTeX Android 0.1.16 provides native, offline Canvas-based LaTeX rendering under MIT. Its AAR bundles a Rust native library and KaTeX fonts; the fonts use SIL Open Font License 1.1. Their notices and full license text are included in `THIRD_PARTY_NOTICES.md`.
-- The preview caps rendering at 64 formulas and 2,048 characters per formula. Rendering runs asynchronously. Parse failures and native-library load failures leave the original formula source visible.
-- The Markwon LaTeX extension was rejected because its `ru.noties:jlatexmath-android:0.2.0` dependency declares GPL-2.0-only, which is incompatible with this GPL-3.0 project on the published license evidence.
-
-**Specialist capability boundary:**
-- Current OpenRouter model declarations establish general image input only. They do not establish printed-math, handwritten-math, handwriting, chart, or diagram quality.
-- Specialist PDF/image requests now fail closed before provider dispatch when the exact configured model lacks current capability evidence.
-- PDFBox still extracts selectable text with page provenance. It does not recognize equations as mathematical structures.
-- DOCX extraction preserves OMML token order but does not convert the equation structure into LaTeX or a semantic math tree.
-- No representative specialist quality corpus, live provider round-trip, or physical-device acceptance is complete.
-
-**Verification:** New unit and Android instrumentation tests are committed. Exact-head CI, including Android build, lint, unit tests, instrumentation checks, dependency resolution, and CodeQL, remains pending. No local Gradle, emulator, live-provider, or physical-device result is claimed.
-
-**Remaining work:** Implement and separately evaluate PDF equation extraction, printed and handwritten image math, and chart/diagram interpretation. Measure the native RaTeX APK-size and ABI impact in CI and on device. Then run the full combined verification and physical-device acceptance. Keep milestones 95–99 unchecked until all acceptance criteria pass.
+**Remaining:** Complete PDF equation extraction; establish separately evaluated printed/handwritten math and chart/diagram capabilities for exact models; add representative specialist quality corpora; verify native packaging and formula rendering on supported devices; then run full combined CI and physical-device acceptance. Keep milestones 95–99 unchecked until all acceptance criteria pass.
