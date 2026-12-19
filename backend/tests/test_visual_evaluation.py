@@ -26,6 +26,45 @@ def test_printed_math_scoring_preserves_symbol_level_errors():
     assert 0.0 < score_case(changed_symbol) < 1.0
 
 
+def test_math_scoring_penalizes_missing_superscripts_and_changed_latex_commands():
+    missing_power = EvaluationCase(
+        case_id="math-power",
+        profile="mathematical_equations",
+        reference_text=r"x^{2} + \\frac{1}{y}",
+        predicted_text=r"x + \\frac{1}{y}",
+    )
+    changed_structure = EvaluationCase(
+        case_id="math-fraction",
+        profile="handwritten_mathematics",
+        reference_text=r"\\frac{a}{b}",
+        predicted_text=r"\\sqrt{a}",
+    )
+    assert score_case(missing_power) < 1.0
+    assert score_case(changed_structure) < 1.0
+
+
+def test_math_scoring_ignores_layout_whitespace_but_not_notation_tokens():
+    case = EvaluationCase(
+        case_id="math-spacing",
+        profile="mathematical_equations",
+        reference_text=r"\\frac{x^2}{2} = y",
+        predicted_text=r"\\frac { x ^ 2 } { 2 } = y",
+    )
+    assert score_case(case) == 1.0
+
+
+def test_text_evaluation_rejects_blank_reference_or_prediction():
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    with pytest.raises(ValueError, match="non-blank reference and prediction"):
+        evaluate_corpus(
+            provider_id="openrouter", model_id="provider/model-version",
+            profile="mathematical_equations", dataset_id="reviewed-math",
+            dataset_version="1.0.0", dataset_sha256="d" * 64,
+            cases=(EvaluationCase("blank", "mathematical_equations"),),
+            evaluated_at=now, expires_at=now + timedelta(days=90),
+        )
+
+
 def test_handwriting_scoring_normalizes_unicode_composition_and_whitespace():
     case = EvaluationCase(
         case_id="note-1",
