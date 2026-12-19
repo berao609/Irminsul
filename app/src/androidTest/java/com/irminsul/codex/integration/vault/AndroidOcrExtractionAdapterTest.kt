@@ -2,11 +2,14 @@ package com.irminsul.codex.integration.vault
 
 import androidx.test.core.app.ApplicationProvider
 import android.content.Context
+import android.graphics.Color
+import io.ratex.RaTeXSpan
 import com.irminsul.codex.domain.vault.VaultExtractionBudget
 import com.irminsul.codex.domain.vault.VaultExtractionSource
 import com.irminsul.codex.domain.vault.VaultExtractionState
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
@@ -28,6 +31,20 @@ class AndroidOcrExtractionAdapterTest {
         sizeBytes = null
     )
 
+
+    @Test fun nativeLatexRendererSupportsInlineAndDisplayFormulasOffline() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val inline = RaTeXSpan.create(
+            context = context, latex = "\\frac{1}{2}", fontSize = 16f,
+            color = Color.WHITE, displayMode = false
+        )
+        val display = RaTeXSpan.create(
+            context = context, latex = "\\int_0^1 x^2\\,dx", fontSize = 22f,
+            color = Color.WHITE, displayMode = true
+        )
+        assertNotNull(inline)
+        assertNotNull(display)
+    }
 
     @Test fun pdfHandlerVersionTracksTextLayerImplementation() {
         val context = ApplicationProvider.getApplicationContext<Context>()
