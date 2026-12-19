@@ -10,7 +10,10 @@ data class VaultVisualAnalysisCapabilities(
     val supportsMathematicalNotation: Boolean = false,
     val supportsLatexOutput: Boolean = false,
     val supportsHandwriting: Boolean = false,
+    val supportsHandwrittenMathematics: Boolean = false,
     val supportedHandwritingScripts: Set<String> = emptySet(),
+    val supportsCharts: Boolean = false,
+    val supportsDiagrams: Boolean = false,
     val supportsEngineeringDrawings: Boolean = false,
     val supportsSpatialRelationships: Boolean = false,
     val supportsTables: Boolean = false,
@@ -38,6 +41,10 @@ data class VaultVisualAnalysisCapabilities(
             supportsImages
         VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS ->
             supportsImages && supportsMathematicalNotation
+        VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS ->
+            supportsImages && supportsMathematicalNotation && supportsHandwriting && supportsHandwrittenMathematics
+        VaultVisualAnalysisProfile.CHARTS_AND_DIAGRAMS ->
+            supportsImages && supportsCharts && supportsDiagrams && supportsSpatialRelationships
         VaultVisualAnalysisProfile.ENGINEERING_DRAWING ->
             supportsImages && supportsEngineeringDrawings && supportsSpatialRelationships
         VaultVisualAnalysisProfile.HANDWRITTEN_NOTES ->
