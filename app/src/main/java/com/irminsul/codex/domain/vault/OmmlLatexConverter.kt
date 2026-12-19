@@ -113,9 +113,12 @@ internal object OmmlLatexConverter {
         val value = node.children.firstOrNull { it.name == scriptName }
         if (base == null || value == null) return node.children.joinToString("") { render(it).first } to false
         val b = render(base); val s = render(value)
-        return "${b.first}_".takeIf { scriptName == "sub" }?.plus("{${s.first}}")
-            ?: if (scriptName == "sup") "${b.first}^{${s.first}}" else "${b.first}_{${s.first}}"
-            to (b.second && s.second)
+        val latex = if (scriptName == "sup") {
+            "${b.first}^{${s.first}}"
+        } else {
+            "${b.first}_{${s.first}}"
+        }
+        return latex to (b.second && s.second)
     }
 
     private fun delimiter(value: String): String = when (value) {
