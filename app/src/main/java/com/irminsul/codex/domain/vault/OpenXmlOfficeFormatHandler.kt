@@ -31,7 +31,7 @@ class OpenXmlOfficeFormatHandler(
     }
 
     override val id: String = "builtin.${format.name.lowercase()}"
-    override val version: String = "4"
+    override val version: String = "5"
 
     override fun supports(displayName: String, mimeType: String?): Boolean {
         val extension = displayName.substringAfterLast('.', "").lowercase()
@@ -336,7 +336,10 @@ class OpenXmlOfficeFormatHandler(
                     depth--
                 }
                 XmlPullParser.DOCDECL -> throw SAXException("DOCTYPE declarations are not permitted.")
-                XmlPullParser.END_DOCUMENT -> return output
+                XmlPullParser.END_DOCUMENT -> {
+                    if (depth != 0) throw SAXException("The XML part ended before all elements were closed.")
+                    return output
+                }
             }
         }
     }
