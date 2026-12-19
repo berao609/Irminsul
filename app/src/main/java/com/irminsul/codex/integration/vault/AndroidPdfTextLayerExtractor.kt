@@ -25,8 +25,10 @@ internal data class PdfTextLayerResult(
 
 /**
  * Extracts selectable PDF text locally, one page at a time. PDFBox uses a private temp directory
- * for scratch storage; output is capped before it is retained. It does not render pages or fetch
- * external resources. Empty pages are left for the existing OCR fallback.
+ * for scratch storage; output is capped before it is retained. Selectable text is split into
+ * ordinary text and conservative equation candidates with page/line provenance. Candidates are
+ * heuristic only and do not claim mathematical recognition or LaTeX conversion. The extractor
+ * does not render pages or fetch external resources. Empty pages are left for the existing OCR fallback.
  */
 internal class AndroidPdfTextLayerExtractor(context: Context) {
     private val temporaryDirectory = File(context.cacheDir, "vault-pdfbox").apply {
