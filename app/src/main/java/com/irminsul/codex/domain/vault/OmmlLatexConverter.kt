@@ -38,7 +38,11 @@ internal object OmmlLatexConverter {
                 val rows = node.children.filter { it.name == "mr" }
                 val propertiesSupported = node.children.filterNot { it.name == "mr" }
                     .all { render(it).second }
-                if (rows.isEmpty()) {
+                val columnCounts = rows.map { row -> row.children.count { it.name == "e" } }
+                val rectangular = columnCounts.isNotEmpty() &&
+                    columnCounts.first() > 0 &&
+                    columnCounts.all { it == columnCounts.first() }
+                if (!rectangular) {
                     body to false
                 } else {
                     val renderedRows = rows.map { row ->
