@@ -18,8 +18,8 @@ internal object PdfSelectableMathSegmenter {
     )
 
     private val strongOperators = setOf(
-        '=', '≈', '≠', '≤', '≥', '±', '×', '÷', '∑', '∏', '∫', '√',
-        '∂', '∇', '∞', '∈', '∉', '∝', '→', '↔'
+        '=', '+', '/', '^', '<', '>', '≈', '≠', '≤', '≥', '±', '×', '÷',
+        '∑', '∏', '∫', '√', '∂', '∇', '∞', '∈', '∉', '∝', '→', '↔'
     )
     private val structuralLatex = Regex(
         """\\(?:frac|dfrac|tfrac|sqrt|sum|prod|int|oint|lim|partial|nabla|begin|left|right)\b"""
