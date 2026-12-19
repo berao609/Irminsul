@@ -138,6 +138,8 @@ def test_evidence_never_qualifies_with_too_few_samples():
     assert evidence.sample_count == 1
     assert evidence.required_samples == 100
     assert evidence.evaluator_version == "visual-evaluator-v3"
+    assert len(evidence.evaluation_config_sha256) == 64
+    assert len(evidence.evidence_sha256) == 64
     assert evidence.qualified is False
 
 
@@ -631,3 +633,24 @@ def test_region_fact_fingerprint_binds_region_and_annotation_provenance():
     ))
     assert region_fact_corpus_fingerprint((original,)) != region_fact_corpus_fingerprint((changed,))
 
+
+
+def test_evidence_fingerprint_binds_exact_provider_model_profile_and_predictions():
+    now = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    records = (_math_record(),)
+    exact_cases = build_math_evaluation_cases(records, {"math-1": r"\\frac{x^2}{2}=y"})
+    changed_prediction = build_math_evaluation_cases(records, {"math-1": r"\\frac{x^2}{3}=y"})
+
+    def evaluate(*, provider="openrouter", model="provider/model-version", cases=exact_cases):
+        return evaluate_corpus(
+            provider_id=provider, model_id=model, profile="mathematical_equations",
+            dataset_id="reviewed-math-corpus", dataset_version="1.0.0",
+            dataset_sha256=math_corpus_fingerprint(records), cases=cases,
+            evaluated_at=now, expires_at=now + timedelta(days=90),
+        )
+
+    baseline = evaluate()
+    assert evaluate(provider="another-provider").evidence_sha256 != baseline.evidence_sha256
+    assert evaluate(model="provider/other-model").evidence_sha256 != baseline.evidence_sha256
+    assert evaluate(cases=changed_prediction).evidence_sha256 != baseline.evidence_sha256
+    assert evaluate(cases=changed_prediction).evaluation_config_sha256 == baseline.evaluation_config_sha256
