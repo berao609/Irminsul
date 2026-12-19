@@ -44,6 +44,27 @@ class AndroidOcrExtractionAdapterTest {
         )
         assertNotNull(inline)
         assertNotNull(display)
+
+        // Constructing the span alone does not prove that the native renderer
+        // can measure and draw a formula. Exercise both paths on the emulator.
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            512, 160, android.graphics.Bitmap.Config.ARGB_8888
+        )
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 48f
+        }
+        val inlineWidth = inline.getSize(paint, "x", 0, 1, android.graphics.Paint.FontMetricsInt())
+        assertTrue("Inline formula must have measurable width", inlineWidth > 0)
+        inline.draw(canvas, "x", 0, 1, 8f, 0, 64, 64, paint)
+
+        val displayWidth = display.getSize(paint, "x", 0, 1, android.graphics.Paint.FontMetricsInt())
+        assertTrue("Display formula must have measurable width", displayWidth > 0)
+        display.draw(canvas, "x", 0, 1, 8f, 64, 128, 128, paint)
+        assertTrue("Native renderer must draw non-transparent pixels", (0 until bitmap.height).any { y ->
+            (0 until bitmap.width).any { x -> android.graphics.Color.alpha(bitmap.getPixel(x, y)) > 0 }
+        })
+        bitmap.recycle()
     }
 
     @Test fun pdfHandlerVersionTracksTextLayerImplementation() {
