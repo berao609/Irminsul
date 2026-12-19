@@ -228,7 +228,7 @@ class AndroidOcrExtractionAdapterTest {
             )
         )
 
-        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertEquals("state=${result.state}; warnings=${result.warnings}; blocks=${result.blocks}", VaultExtractionState.RESOURCE_LIMITED, result.state)
         assertTrue(result.blocks.any {
             it.type == "pdf-text" && it.location?.page == 1 &&
                 it.text.contains("Selectable first page")
