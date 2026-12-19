@@ -46,9 +46,9 @@ class VaultExtractionEvaluationSuiteTest {
     }
 
     @Test fun docxAndPptxFixturesPreserveDocumentAndSlideSelectors() = runBlocking {
-        val docx = zip("word/document.xml" to """<w:document xmlns:w="w"><w:body><w:p><w:r><w:t>Document evidence</w:t></w:r></w:p></w:body></w:document>""")
+        val docx = zip("word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Document evidence</w:t></w:r></w:p></w:body></w:document>""")
         val pptx = zip(
-            "ppt/slides/slide2.xml" to """<p:sld xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>Second slide</a:t></a:r></a:p></p:sld>""",
+            "ppt/slides/slide2.xml" to """<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>Second slide</a:t></a:r></a:p></p:sld>""",
             "ppt/slides/slide1.xml" to """<p:sld xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>First slide</a:t></a:r></a:p></p:sld>"""
         )
         val registry = BuiltinVaultFormatHandlers.registry()
