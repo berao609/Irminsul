@@ -59,7 +59,11 @@ class OpenXmlOfficeFormatHandler(
         var state = VaultExtractionState.COMPLETE
 
         try {
-            ZipInputStream(bounded, StandardCharsets.UTF_8).use { zip ->
+            // Buffer only the already-bounded compressed package so the ZIP directory can be
+            // validated after local-entry streaming. This prevents accepting a readable local
+            // entry stream with a missing, truncated, or contradictory central directory.
+            val archiveBytes = bounded.readBytes()
+            ZipInputStream(ByteArrayInputStream(archiveBytes), StandardCharsets.UTF_8).use { zip ->
                 while (true) {
                     currentCoroutineContext().ensureActive()
                     checkElapsed(startedAtNanos, budget)
@@ -108,6 +112,7 @@ class OpenXmlOfficeFormatHandler(
                     }
                 }
             }
+            validateZipDirectory(archiveBytes, entryCount)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: OfficeInputBudgetExceededException) {
@@ -379,6 +384,57 @@ class OpenXmlOfficeFormatHandler(
         private const val DRAWINGML_NAMESPACE = "http://schemas.openxmlformats.org/drawingml/2006/main"
         const val DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         const val PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    }
+}
+
+private fun validateZipDirectory(bytes: ByteArray, parsedEntryCount: Int) {
+    fun u16(offset: Int): Int {
+        if (offset < 0 || offset + 2 > bytes.size) throw ZipException("Truncated ZIP directory.")
+        return (bytes[offset].toInt() and 0xff) or ((bytes[offset + 1].toInt() and 0xff) shl 8)
+    }
+    fun u32(offset: Int): Long {
+        if (offset < 0 || offset + 4 > bytes.size) throw ZipException("Truncated ZIP directory.")
+        return (u16(offset).toLong()) or (u16(offset + 2).toLong() shl 16)
+    }
+
+    val minimum = (bytes.size - 22 - 0xffff).coerceAtLeast(0)
+    var eocd = -1
+    for (offset in bytes.size - 22 downTo minimum) {
+        if (offset >= 0 && u32(offset) == 0x06054b50L &&
+            offset + 22 + u16(offset + 20) == bytes.size
+        ) {
+            eocd = offset
+            break
+        }
+    }
+    if (eocd < 0) throw ZipException("The ZIP end-of-central-directory record is missing or truncated.")
+    if (u16(eocd + 4) != 0 || u16(eocd + 6) != 0) {
+        throw ZipException("Multi-disk ZIP archives are not supported.")
+    }
+    val diskEntries = u16(eocd + 8)
+    val totalEntries = u16(eocd + 10)
+    val directorySize = u32(eocd + 12)
+    val directoryOffset = u32(eocd + 16)
+    if (diskEntries == 0xffff || totalEntries == 0xffff ||
+        directorySize == 0xffffffffL || directoryOffset == 0xffffffffL
+    ) throw ZipException("ZIP64 archives are not supported by this extractor.")
+    if (diskEntries != totalEntries || totalEntries != parsedEntryCount) {
+        throw ZipException("The ZIP directory entry count does not match the streamed entries.")
+    }
+    if (directoryOffset + directorySize != eocd.toLong()) {
+        throw ZipException("The ZIP central-directory boundaries are inconsistent.")
+    }
+    var cursor = directoryOffset.toInt()
+    repeat(totalEntries) {
+        if (u32(cursor) != 0x02014b50L) throw ZipException("The ZIP central directory is malformed.")
+        val nameLength = u16(cursor + 28)
+        val extraLength = u16(cursor + 30)
+        val commentLength = u16(cursor + 32)
+        cursor += 46 + nameLength + extraLength + commentLength
+        if (cursor > eocd) throw ZipException("The ZIP central directory is truncated.")
+    }
+    if (cursor.toLong() != eocd.toLong()) {
+        throw ZipException("The ZIP central-directory size does not match its entries.")
     }
 }
 
