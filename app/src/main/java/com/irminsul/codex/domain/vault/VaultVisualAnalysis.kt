@@ -39,9 +39,9 @@ data class VaultVisualAnalysisCapabilities(
         VaultVisualAnalysisProfile.GENERAL_DOCUMENT ->
             supportsImages
         VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS ->
-            supportsImages && supportsMathematicalNotation
+            supportsImages && supportsMathematicalNotation && supportsLatexOutput
         VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS ->
-            supportsImages && supportsMathematicalNotation && supportsHandwriting && supportsHandwrittenMathematics
+            supportsImages && supportsMathematicalNotation && supportsLatexOutput && supportsHandwriting && supportsHandwrittenMathematics
         VaultVisualAnalysisProfile.CHARTS ->
             supportsImages && supportsCharts
         VaultVisualAnalysisProfile.DIAGRAMS ->
