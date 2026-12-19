@@ -685,3 +685,30 @@ def evaluate_corpus(
         expires_at=expires_at.astimezone(timezone.utc).isoformat(),
         qualified=len(cases) >= required_samples and score >= required_score,
     )
+
+
+def region_fact_corpus_fingerprint(records: tuple[RegionFactAnnotationRecord, ...]) -> str:
+    """Fingerprint image-bound labels, normalized regions, reviewer identities and adjudication."""
+    payload = []
+    for record in sorted(records, key=lambda item: item.case_id):
+        def serialize(facts: tuple[RegionFact, ...]) -> list[dict[str, object]]:
+            return [
+                {
+                    "text": _normalize(fact.text), "kind": fact.kind,
+                    "region": [fact.region.x_min, fact.region.y_min, fact.region.x_max, fact.region.y_max],
+                }
+                for fact in sorted(facts, key=_region_fact_key)
+            ]
+        payload.append({
+            "case_id": record.case_id, "profile": record.profile,
+            "image_sha256": record.image_sha256.lower(),
+            "annotations": [
+                {"annotator_id": item.annotator_id.strip(), "facts": serialize(item.facts)}
+                for item in sorted(record.annotations, key=lambda item: item.annotator_id.strip())
+            ],
+            "adjudicator_id": record.adjudicator_id.strip(),
+            "adjudicated_facts": serialize(record.adjudicated_facts),
+        })
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
