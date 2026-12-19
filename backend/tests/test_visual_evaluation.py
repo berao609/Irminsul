@@ -116,7 +116,7 @@ def test_fact_scoring_is_order_independent_and_case_insensitive():
 def test_evidence_never_qualifies_with_too_few_samples():
     now = datetime(2026, 12, 19, tzinfo=timezone.utc)
     records = (_math_record(),)
-    cases = build_math_evaluation_cases(records, {"math-1": r"\\frac{x^2}{2}=y"})
+    cases = build_math_evaluation_cases(records, {"math-1": r"\frac{x^2}{2}=y"})
     evidence = evaluate_corpus(
         provider_id="openrouter",
         model_id="provider/model-version",
@@ -442,8 +442,8 @@ def _math_record(
         profile=profile,
         image_sha256="e" * 64,
         annotations=annotations or (
-            MathAnnotation("reviewer-a", r"\\frac{x^2}{2}=y"),
-            MathAnnotation("reviewer-b", r"\\frac{x^2}{2}=y"),
+            MathAnnotation("reviewer-a", r"\frac{x^2}{2}=y"),
+            MathAnnotation("reviewer-b", r"\frac{x^2}{2}=y"),
         ),
         adjudicator_id=adjudicator_id,
         adjudicated_transcription=adjudicated_transcription,
@@ -452,7 +452,7 @@ def _math_record(
 
 def test_math_corpus_requires_two_image_bound_annotators_and_exact_predictions():
     records = (_math_record(),)
-    cases = build_math_evaluation_cases(records, {"math-1": r"\\frac{x^2}{2}=y"})
+    cases = build_math_evaluation_cases(records, {"math-1": r"\frac{x^2}{2}=y"})
     assert cases[0].annotation_count == 2
     assert cases[0].image_sha256 == "e" * 64
     assert cases[0].adjudicated is True
@@ -468,23 +468,23 @@ def test_math_corpus_keeps_printed_and_handwritten_profiles_separate():
             {"math-1": "x", "handwritten-1": "x"},
         )
     handwritten = (_math_record(profile="handwritten_mathematics"),)
-    cases = build_math_evaluation_cases(handwritten, {"math-1": r"\\frac{x^2}{2}=y"})
+    cases = build_math_evaluation_cases(handwritten, {"math-1": r"\frac{x^2}{2}=y"})
     assert cases[0].profile == "handwritten_mathematics"
 
 
 def test_math_disagreement_requires_distinct_adjudicator_and_final_transcription():
     disputed = _math_record(annotations=(
-        MathAnnotation("reviewer-a", r"\\frac{x}{2}"),
-        MathAnnotation("reviewer-b", r"\\frac{x}{3}"),
+        MathAnnotation("reviewer-a", r"\frac{x}{2}"),
+        MathAnnotation("reviewer-b", r"\frac{x}{3}"),
     ))
     with pytest.raises(ValueError, match="distinct adjudicator"):
-        build_math_evaluation_cases((disputed,), {"math-1": r"\\frac{x}{2}"})
+        build_math_evaluation_cases((disputed,), {"math-1": r"\frac{x}{2}"})
     adjudicated = _math_record(
         annotations=disputed.annotations,
         adjudicator_id="reviewer-c",
-        adjudicated_transcription=r"\\frac{x}{2}",
+        adjudicated_transcription=r"\frac{x}{2}",
     )
-    cases = build_math_evaluation_cases((adjudicated,), {"math-1": r"\\frac{x}{2}"})
+    cases = build_math_evaluation_cases((adjudicated,), {"math-1": r"\frac{x}{2}"})
     assert score_case(cases[0]) == 1.0
 
 
