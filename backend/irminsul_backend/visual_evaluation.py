@@ -97,6 +97,13 @@ def _character_similarity(reference: str, prediction: str) -> float:
 _MATH_TOKEN = re.compile(r"\\[A-Za-z]+|\\.|[A-Za-z]+|\d+(?:\.\d+)?|[^\s]")
 
 
+def _math_character_similarity(reference: str, prediction: str) -> float:
+    # TeX whitespace is layout syntax in these transcription fixtures, not a symbol.
+    left = re.sub(r"\\s+", "", unicodedata.normalize("NFC", reference))
+    right = re.sub(r"\\s+", "", unicodedata.normalize("NFC", prediction))
+    return _character_similarity(left, right)
+
+
 def _math_tokens(value: str) -> list[str]:
     # Keep LaTeX commands, braces, operators, digits, and identifiers distinct.
     # This scores transcription fidelity; it does not prove mathematical equivalence.
@@ -128,7 +135,7 @@ def score_case(case: EvaluationCase) -> float:
         # Require both character-level and notation-token fidelity. A high score is
         # transcription agreement only, never a proof of mathematical equivalence.
         return min(
-            _character_similarity(case.reference_text, case.predicted_text),
+            _math_character_similarity(case.reference_text, case.predicted_text),
             _math_token_similarity(case.reference_text, case.predicted_text),
         )
     if case.profile == "handwritten_notes":
