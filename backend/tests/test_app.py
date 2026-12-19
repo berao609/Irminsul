@@ -537,7 +537,6 @@ def test_visual_analysis_rejects_model_outside_server_allowlist(client):
     assert response.status_code == 422
 
 
-@pytest.mark.parametrize("model_id", ["google/gemini-4-hydrogen", "anthropic/claude-opus-4.8"])
 @pytest.mark.parametrize("profile", [
     "mathematical_equations",
     "handwritten_mathematics",
@@ -561,6 +560,7 @@ def test_visual_analysis_accepts_general_document_profile_by_default(client):
     assert parsed.profile == "general_document"
 
 
+@pytest.mark.parametrize("model_id", ["google/gemini-4-hydrogen", "anthropic/claude-opus-4.8"])
 def test_visual_analysis_dispatches_selected_openrouter_model_and_returns_provenance(client, model_id):
     import httpx
     seen = {}
