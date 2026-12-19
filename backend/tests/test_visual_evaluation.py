@@ -4,7 +4,11 @@ import pytest
 
 from irminsul_backend.visual_evaluation import (
     EvaluationCase,
+    FactAnnotation,
+    FactAnnotationRecord,
+    build_fact_evaluation_cases,
     evaluate_corpus,
+    fact_corpus_fingerprint,
     score_case,
 )
 
@@ -121,7 +125,7 @@ def test_evidence_never_qualifies_with_too_few_samples():
     assert evidence.score == 1.0
     assert evidence.sample_count == 1
     assert evidence.required_samples == 100
-    assert evidence.evaluator_version == "visual-evaluator-v2"
+    assert evidence.evaluator_version == "visual-evaluator-v3"
     assert evidence.qualified is False
 
 
@@ -146,7 +150,10 @@ def test_evidence_rejects_mixed_profile_corpus():
 
 def test_evidence_requires_valid_fingerprint_and_expiry():
     now = datetime(2026, 12, 19, tzinfo=timezone.utc)
-    case = EvaluationCase("chart-1", "charts", reference_facts=("axis: x",), predicted_facts=("axis: x",))
+    case = EvaluationCase(
+        "chart-1", "charts", reference_facts=("axis: x",), predicted_facts=("axis: x",),
+        annotation_count=2, image_sha256="c" * 64, adjudicated=True,
+    )
     with pytest.raises(ValueError, match="SHA-256"):
         evaluate_corpus(
             provider_id="openrouter", model_id="provider/model-version", profile="charts",
@@ -160,3 +167,99 @@ def test_evidence_requires_valid_fingerprint_and_expiry():
             dataset_id="reviewed-chart-corpus", dataset_version="1.0.0",
             dataset_sha256="c" * 64, cases=(case,), evaluated_at=now, expires_at=now,
         )
+
+def _chart_record(*, case_id="chart-1", annotations=None, adjudicator_id="", adjudicated_facts=()):
+    return FactAnnotationRecord(
+        case_id=case_id,
+        profile="charts",
+        image_sha256="a" * 64,
+        annotations=annotations or (
+            FactAnnotation("annotator-a", ("x-axis: month", "peak: July")),
+            FactAnnotation("annotator-b", ("x-axis: month", "peak: July")),
+        ),
+        adjudicator_id=adjudicator_id,
+        adjudicated_facts=adjudicated_facts,
+    )
+
+
+def test_fact_cases_require_two_independent_annotators_and_bind_image_digest():
+    records = (_chart_record(),)
+    cases = build_fact_evaluation_cases(records, {"chart-1": ("x-axis: month", "peak: July")})
+
+    assert len(cases) == 1
+    assert cases[0].annotation_count == 2
+    assert cases[0].image_sha256 == "a" * 64
+    assert cases[0].adjudicated is True
+    assert cases[0].reference_facts == ("x-axis: month", "peak: July")
+
+
+def test_fact_case_disagreement_requires_a_distinct_adjudicator():
+    disagreement = _chart_record(
+        annotations=(
+            FactAnnotation("annotator-a", ("x-axis: month", "peak: July")),
+            FactAnnotation("annotator-b", ("x-axis: month", "peak: June")),
+        )
+    )
+    with pytest.raises(ValueError, match="distinct adjudicator"):
+        build_fact_evaluation_cases((disagreement,), {"chart-1": ("x-axis: month",)})
+
+    adjudicated = _chart_record(
+        annotations=disagreement.annotations,
+        adjudicator_id="reviewer-c",
+        adjudicated_facts=("x-axis: month", "peak: July"),
+    )
+    cases = build_fact_evaluation_cases((adjudicated,), {"chart-1": ("x-axis: month", "peak: July")})
+    assert cases[0].reference_facts == ("x-axis: month", "peak: July")
+
+
+def test_fact_case_rejects_reused_annotator_identity_and_missing_prediction():
+    repeated = _chart_record(annotations=(
+        FactAnnotation("same-person", ("fact",)),
+        FactAnnotation("same-person", ("fact",)),
+    ))
+    with pytest.raises(ValueError, match="annotator IDs must be unique"):
+        build_fact_evaluation_cases((repeated,), {"chart-1": ("fact",)})
+    with pytest.raises(ValueError, match="exactly one result"):
+        build_fact_evaluation_cases((_chart_record(),), {})
+
+
+def test_fact_case_rejects_invalid_image_digest_and_blank_facts():
+    invalid_digest = FactAnnotationRecord(
+        "chart-1", "charts", "not-a-digest",
+        (FactAnnotation("a", ("fact",)), FactAnnotation("b", ("fact",))),
+    )
+    with pytest.raises(ValueError, match="image SHA-256"):
+        build_fact_evaluation_cases((invalid_digest,), {"chart-1": ("fact",)})
+    blank_fact = _chart_record(annotations=(
+        FactAnnotation("a", (" ",)),
+        FactAnnotation("b", (" ",)),
+    ))
+    with pytest.raises(ValueError, match="non-blank facts"):
+        build_fact_evaluation_cases((blank_fact,), {"chart-1": ("fact",)})
+
+
+def test_fact_corpus_fingerprint_is_stable_across_record_and_annotator_order():
+    first = _chart_record(case_id="chart-a")
+    second = _chart_record(case_id="chart-b")
+    reversed_first = FactAnnotationRecord(
+        case_id=first.case_id,
+        profile=first.profile,
+        image_sha256=first.image_sha256,
+        annotations=tuple(reversed(first.annotations)),
+    )
+    assert fact_corpus_fingerprint((first, second)) == fact_corpus_fingerprint((second, reversed_first))
+
+
+def test_fact_evidence_rejects_unannotated_cases_even_when_score_is_perfect():
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    with pytest.raises(ValueError, match="independently annotated"):
+        evaluate_corpus(
+            provider_id="openrouter", model_id="provider/model-version",
+            profile="charts", dataset_id="reviewed-chart-corpus",
+            dataset_version="1.0.0", dataset_sha256="d" * 64,
+            cases=(EvaluationCase(
+                "chart-1", "charts", reference_facts=("axis: x",), predicted_facts=("axis: x",),
+            ),),
+            evaluated_at=now, expires_at=now + timedelta(days=90),
+        )
+
