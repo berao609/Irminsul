@@ -65,7 +65,7 @@ def test_text_evaluation_rejects_blank_reference_but_counts_empty_output_as_fail
         )
     missing_output = EvaluationCase(
         "missing-output", "handwritten_mathematics",
-        reference_text=r"\\frac{x}{y}", predicted_text="",
+        reference_text=r"\frac{x}{y}", predicted_text="",
     )
     assert score_case(missing_output) == 0.0
 
