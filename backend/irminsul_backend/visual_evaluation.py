@@ -202,15 +202,24 @@ def _math_token_similarity(reference: str, prediction: str) -> float:
 
 
 def _fact_f1(reference: tuple[str, ...], prediction: tuple[str, ...]) -> float:
-    expected = {_normalize(item).casefold() for item in reference if _normalize(item)}
-    actual = {_normalize(item).casefold() for item in prediction if _normalize(item)}
+    # Treat annotations as a set of facts but predictions as a multiset: repeating a
+    # correct fact is still an extra model claim and must reduce precision. Blank output
+    # items are also false claims rather than silently disappearing during normalization.
+    from collections import Counter
+
+    expected_items = [_normalize(item).casefold() for item in reference]
+    predicted_items = [_normalize(item).casefold() for item in prediction]
+    if any(not item for item in expected_items):
+        raise ValueError("Reference facts must not contain blank values.")
+    expected = Counter(expected_items)
+    actual = Counter(predicted_items)
     if not expected and not actual:
         return 1.0
     if not expected or not actual:
         return 0.0
-    true_positive = len(expected & actual)
-    precision = true_positive / len(actual)
-    recall = true_positive / len(expected)
+    true_positive = sum((expected & actual).values())
+    precision = true_positive / sum(actual.values())
+    recall = true_positive / sum(expected.values())
     return 2 * precision * recall / (precision + recall) if precision + recall else 0.0
 
 
