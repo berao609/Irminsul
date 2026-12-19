@@ -1885,3 +1885,12 @@ Dedicated CSV/TSV, XLSX, JSON/JSONL, HTML, and CSS document-analysis/extraction 
 - Preserve explicit per-operation consent and revalidate authorization immediately before remote dispatch.
 - Distinguish extracted facts from model interpretation. Preserve uncertainty and never fabricate confidence, silently repair ambiguous equations, or infer unsupported details from an image.
 - Verify representative inputs, malformed files, partial results, resource limits, cancellation, and physical-device behavior before claiming support.
+
+
+## PDF equation candidates and specialist visual task profiles
+
+PDFBox text-layer extraction segments selectable page text into ordinary text blocks and conservative equation-candidate blocks. Candidate blocks preserve the page number, extracted-text line range, reading order, and the heuristic recognition method. The classifier uses visible mathematical operators, LaTeX command tokens, and subscript/superscript patterns. It is not a mathematical recognizer: it must not emit normalized LaTeX, confidence scores, or a claim of equation correctness. Every candidate includes a review warning. Ordinary prose remains in separate blocks, and the original PDF remains canonical.
+
+Scanned pages continue through bounded rasterization and the local ML Kit Latin OCR fallback. This OCR engine is not approved for mathematical notation or handwriting. Do not suppress specialist review merely because a page contains some selectable text; mixed text/image pages may still contain unrecognized visual material.
+
+Visual task profiles are explicit in the Android-to-backend request contract. The backend maintains a separate exact-model allowlist for each specialist profile and rejects all specialist requests until evaluation evidence is recorded. General image-input support does not grant math, handwriting, chart, diagram, engineering-drawing, or layout capability. Specialist prompt templates must remain profile-specific. Add an exact model only after its profile has passed a representative, independently scored corpus; record evidence date and expiry in the Android resolver and backend policy together.
