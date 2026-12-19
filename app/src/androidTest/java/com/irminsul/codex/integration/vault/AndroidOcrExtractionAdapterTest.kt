@@ -71,7 +71,7 @@ class AndroidOcrExtractionAdapterTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val registry = AndroidVaultFormatHandlers.registry(context)
 
-        assertEquals("3", registry.resolve("sample.pdf", "application/pdf")?.version)
+        assertEquals("4", registry.resolve("sample.pdf", "application/pdf")?.version)
         assertEquals("2", registry.resolve("scan.png", "image/png")?.version)
         assertEquals("4", registry.resolve("report.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")?.version)
     }
@@ -155,6 +155,32 @@ class AndroidOcrExtractionAdapterTest {
         assertEquals("pdfbox-text-layer", text.recognitionMethod)
         assertTrue(result.blocks.none { it.type == "ocr-text" })
         assertEquals("3", result.handlerVersion)
+    }
+
+    @Test fun selectablePdfEquationsAreExtractedWithPageAndCharacterProvenance() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val pdf = createPdf(context, listOf("Introductory text", "x^2 + y^2 = z^2"))
+        val adapter = AndroidOcrExtractionAdapter(context)
+        val result = adapter.extract(
+            source.copy(documentId = "pdf-equation-1", displayName = "equations.pdf", mimeType = "application/pdf"),
+            ByteArrayInputStream(pdf),
+            VaultExtractionBudget(
+                maxInputBytes = 1024 * 1024,
+                maxOutputCharacters = 4096,
+                maxElapsedMillis = 20_000,
+                maxPages = 5
+            )
+        )
+
+        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        val equation = result.blocks.single { it.type == "pdf-equation-candidate" }
+        assertEquals("x^2 + y^2 = z^2", equation.text)
+        assertEquals(2, equation.location?.page)
+        assertEquals(1L, equation.location?.lineStart)
+        assertEquals(1L, equation.location?.lineEnd)
+        assertTrue(equation.location?.selector?.startsWith("page-text-utf16:") == true)
+        assertEquals("pdfbox-selectable-text-candidate-heuristic", equation.recognitionMethod)
+        assertTrue(equation.warnings.any { it.contains("not verified mathematical recognition") })
     }
 
     @Test fun pdfPageLimitPreservesExtractedPagesAndReportsResourceLimit() = runBlocking {
