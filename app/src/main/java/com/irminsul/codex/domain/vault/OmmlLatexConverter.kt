@@ -34,6 +34,27 @@ internal object OmmlLatexConverter {
             "oMath", "oMathPara", "e", "num", "den", "sub", "sup", "fName",
             "r", "t", "arg", "lim" ->
                 (node.text.toString() + body) to childrenSupported
+            "m" -> {
+                val rows = node.children.filter { it.name == "mr" }
+                val propertiesSupported = node.children.filterNot { it.name == "mr" }
+                    .all { render(it).second }
+                if (rows.isEmpty()) {
+                    body to false
+                } else {
+                    val renderedRows = rows.map { row ->
+                        val cells = row.children.filter { it.name == "e" }
+                        val renderedCells = cells.map(::render)
+                        val rowSupported = cells.isNotEmpty() &&
+                            row.children.all { it.name == "e" } &&
+                            renderedCells.all { it.second }
+                        renderedCells.joinToString(" & ") { it.first } to rowSupported
+                    }
+                    val latex = "\\\\begin{matrix}" +
+                        renderedRows.joinToString(" \\\\\\\\ ") { it.first } +
+                        "\\\\end{matrix}"
+                    latex to (propertiesSupported && renderedRows.all { it.second })
+                }
+            }
             "f" -> {
                 val numerator = node.children.firstOrNull { it.name == "num" }
                 val denominator = node.children.firstOrNull { it.name == "den" }
@@ -108,7 +129,8 @@ internal object OmmlLatexConverter {
             }
             "ctrlPr", "rPr", "pPr", "oMathParaPr", "fPr", "radPr", "sSubPr", "sSupPr",
             "sSubSupPr", "dPr", "naryPr", "accPr", "barPr", "begChr", "endChr", "chr",
-            "pos", "deg", "degHide", "type", "limLoc", "subHide", "supHide", "grow", "shp" ->
+            "pos", "deg", "degHide", "type", "limLoc", "subHide", "supHide", "grow", "shp",
+            "mPr", "baseJc", "plcHide" ->
                 body to childrenSupported
             else -> body to false
         }
