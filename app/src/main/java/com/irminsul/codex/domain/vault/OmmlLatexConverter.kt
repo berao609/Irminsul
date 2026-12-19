@@ -24,7 +24,7 @@ internal object OmmlLatexConverter {
         return OmmlLatexConversion(rendered.first, rendered.second && rendered.first.isNotBlank())
     }
 
-    fun tokenText(root: OmmlNode): String = buildString { appendTokens(root) }.trim()
+    fun tokenText(root: OmmlNode): String = buildString { root.appendTokens(this) }.trim()
 
     private fun render(node: OmmlNode): Pair<String, Boolean> {
         val children = node.children.map(::render)
