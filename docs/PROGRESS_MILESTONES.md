@@ -3568,3 +3568,14 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 - **Specialist evaluation harness:** Added deterministic scoring for exact-model specialist evaluations. Printed/handwritten text profiles use Unicode-normalized character error rate; charts, diagrams, engineering drawings, and rich screenshots use fact-level precision/recall F1 against human-labelled references. Evidence records bind exact provider/model/profile, dataset fingerprint/version, evaluator version, sample count, score, thresholds, and expiry.
 - **Evaluation boundary:** Synthetic unit tests validate evaluator mechanics only. They are not representative image corpora and do not qualify any model. Specialist backend allowlists remain empty. Human-labelled corpus creation, annotation review, hard-case coverage, and independent model runs remain required before enabling a specialist profile.
+
+
+### PDF equation extraction continuation — page-local source selectors (2026-12-19)
+
+- Extract selectable PDF text into separate ordinary-text and equation-candidate blocks. Candidate text is retained as extracted content, not merely a boolean classification.
+- Preserve the PDF page number, original extracted line range, reading order, and zero-based UTF-16 start/end offsets into that page's PDFBox text output. Blank lines remain segment boundaries.
+- Mark page-count, elapsed-time, record, and output-character truncation as resource-limited results. Do not report a truncated page set as complete.
+- Keep scanned-page OCR separate. The local ML Kit Latin recognizer is not a mathematical recognizer; no printed-math or handwriting capability is claimed.
+- Expand tests for exact page offsets, adjacent equation grouping, blank-line boundaries, and ordinary-prose false positives.
+
+**Boundary:** Equation candidates are heuristic extraction from selectable text. They are not verified mathematical expressions, normalized LaTeX, or recognition of scanned/handwritten equations. Visual and specialist recognition remains gated on independent evaluation.
