@@ -71,6 +71,52 @@ class FactAnnotationRecord:
     adjudicated_facts: tuple[str, ...] = ()
 
 
+
+
+@dataclass(frozen=True, order=True)
+class PdfEquationSpan:
+    """One exact equation-candidate span in a PDF page's extracted UTF-16 text."""
+    page: int
+    start_utf16: int
+    end_utf16: int
+
+    def __post_init__(self) -> None:
+        if self.page < 1 or self.start_utf16 < 0 or self.end_utf16 <= self.start_utf16:
+            raise ValueError("PDF equation spans require a page and a non-empty UTF-16 range.")
+
+
+@dataclass(frozen=True)
+class PdfEquationAnnotation:
+    annotator_id: str
+    spans: tuple[PdfEquationSpan, ...]
+
+
+@dataclass(frozen=True)
+class PdfEquationAnnotationRecord:
+    """Human labels for one PDF page, bound to exact source and page-text digests."""
+    case_id: str
+    pdf_sha256: str
+    page: int
+    page_text_sha256: str
+    annotations: tuple[PdfEquationAnnotation, ...]
+    adjudicator_id: str = ""
+    adjudicated_spans: tuple[PdfEquationSpan, ...] = ()
+
+
+@dataclass(frozen=True)
+class PdfEquationCandidateMetrics:
+    true_positive: int
+    false_positive: int
+    false_negative: int
+    precision: float
+    recall: float
+    f1: float
+    page_count: int
+    labeled_equation_count: int
+    predicted_candidate_count: int
+    corpus_sha256: str
+
+
 @dataclass(frozen=True)
 class EvaluationEvidence:
     provider_id: str
@@ -259,6 +305,103 @@ def fact_corpus_fingerprint(records: tuple[FactAnnotationRecord, ...]) -> str:
     canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
+
+
+def evaluate_pdf_equation_candidates(
+    records: tuple[PdfEquationAnnotationRecord, ...],
+    predictions: dict[str, tuple[PdfEquationSpan, ...]],
+) -> PdfEquationCandidateMetrics:
+    """Measure exact page+UTF-16-span detection precision/recall against adjudicated labels.
+
+    This evaluates candidate segmentation only. It does not score OCR, equation transcription,
+    mathematical correctness, or semantic equivalence. Empty-label pages are valid hard negatives.
+    """
+    if not records:
+        raise ValueError("PDF equation corpus must contain at least one labeled page.")
+    case_ids = [record.case_id for record in records]
+    if any(not value.strip() for value in case_ids) or len(set(case_ids)) != len(case_ids):
+        raise ValueError("PDF equation case IDs must be non-blank and unique.")
+    if set(predictions) != set(case_ids):
+        raise ValueError("Predictions must contain exactly one result for every PDF page case.")
+
+    true_positive = false_positive = false_negative = 0
+    canonical_records = []
+    for record in records:
+        if not re.fullmatch(r"[a-fA-F0-9]{64}", record.pdf_sha256):
+            raise ValueError(f"Case {record.case_id} requires the source PDF SHA-256 digest.")
+        if not re.fullmatch(r"[a-fA-F0-9]{64}", record.page_text_sha256):
+            raise ValueError(f"Case {record.case_id} requires the exact page-text SHA-256 digest.")
+        if record.page < 1 or not record.annotations:
+            raise ValueError(f"Case {record.case_id} requires a valid page and at least two annotations.")
+        annotators = [item.annotator_id.strip() for item in record.annotations]
+        if len(annotators) < 2 or any(not value for value in annotators):
+            raise ValueError(f"Case {record.case_id} requires at least two named annotators.")
+        if len(set(annotators)) != len(annotators):
+            raise ValueError(f"Case {record.case_id} annotator IDs must be unique.")
+
+        normalized: list[frozenset[PdfEquationSpan]] = []
+        for annotation in record.annotations:
+            spans = annotation.spans
+            if len(set(spans)) != len(spans) or any(span.page != record.page for span in spans):
+                raise ValueError(f"Case {record.case_id} annotation spans must be unique and match its page.")
+            normalized.append(frozenset(spans))
+        unanimous = all(value == normalized[0] for value in normalized[1:])
+        if unanimous:
+            gold = normalized[0]
+            if record.adjudicated_spans and frozenset(record.adjudicated_spans) != gold:
+                raise ValueError(f"Case {record.case_id} adjudication conflicts with unanimous labels.")
+        else:
+            adjudicator = record.adjudicator_id.strip()
+            if not adjudicator or adjudicator in set(annotators) or not record.adjudicated_spans:
+                raise ValueError(f"Case {record.case_id} disagreement requires a distinct adjudicator and final spans.")
+            if len(set(record.adjudicated_spans)) != len(record.adjudicated_spans) or any(
+                span.page != record.page for span in record.adjudicated_spans
+            ):
+                raise ValueError(f"Case {record.case_id} adjudicated spans must be unique and match its page.")
+            gold = frozenset(record.adjudicated_spans)
+
+        predicted = predictions[record.case_id]
+        if len(set(predicted)) != len(predicted) or any(span.page != record.page for span in predicted):
+            raise ValueError(f"Case {record.case_id} predicted spans must be unique and match its page.")
+        true_positive += len(gold & set(predicted))
+        false_positive += len(set(predicted) - gold)
+        false_negative += len(gold - set(predicted))
+        canonical_records.append({
+            "case_id": record.case_id,
+            "pdf_sha256": record.pdf_sha256.lower(),
+            "page": record.page,
+            "page_text_sha256": record.page_text_sha256.lower(),
+            "annotators": sorted(
+                ({"id": item.annotator_id.strip(), "spans": sorted(
+                    (span.page, span.start_utf16, span.end_utf16) for span in item.spans
+                )} for item in record.annotations),
+                key=lambda item: item["id"],
+            ),
+            "adjudicator_id": record.adjudicator_id.strip(),
+            "adjudicated_spans": sorted(
+                (span.page, span.start_utf16, span.end_utf16) for span in record.adjudicated_spans
+            ),
+        })
+
+    predicted_count = true_positive + false_positive
+    labeled_count = true_positive + false_negative
+    precision = true_positive / predicted_count if predicted_count else (1.0 if labeled_count == 0 else 0.0)
+    recall = true_positive / labeled_count if labeled_count else (1.0 if predicted_count == 0 else 0.0)
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    canonical = json.dumps(sorted(canonical_records, key=lambda item: item["case_id"]),
+                           ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return PdfEquationCandidateMetrics(
+        true_positive=true_positive,
+        false_positive=false_positive,
+        false_negative=false_negative,
+        precision=precision,
+        recall=recall,
+        f1=f1,
+        page_count=len(records),
+        labeled_equation_count=labeled_count,
+        predicted_candidate_count=predicted_count,
+        corpus_sha256=hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+    )
 
 def evaluate_corpus(
     *,
