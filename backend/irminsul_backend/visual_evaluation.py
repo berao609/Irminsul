@@ -174,6 +174,8 @@ def build_fact_evaluation_cases(
     """Build fact-scoring cases only from image-bound, independently annotated records."""
     if not records:
         raise ValueError("Fact corpus must contain at least one annotated image.")
+    if len({record.profile for record in records}) != 1:
+        raise ValueError("A fact corpus must contain exactly one specialist profile.")
     case_ids = [record.case_id for record in records]
     if any(not case_id.strip() for case_id in case_ids) or len(set(case_ids)) != len(case_ids):
         raise ValueError("Fact corpus case IDs must be non-blank and unique.")
