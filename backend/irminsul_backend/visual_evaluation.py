@@ -79,6 +79,45 @@ class MathAnnotationRecord:
 
 
 @dataclass(frozen=True)
+class VisualRegion:
+    """Normalized image region; coordinates are fractions of image width and height."""
+    x_min: float
+    y_min: float
+    x_max: float
+    y_max: float
+
+    def __post_init__(self) -> None:
+        values = (self.x_min, self.y_min, self.x_max, self.y_max)
+        if not all(math.isfinite(value) and 0.0 <= value <= 1.0 for value in values):
+            raise ValueError("Visual region coordinates must be finite normalized values.")
+        if self.x_min >= self.x_max or self.y_min >= self.y_max:
+            raise ValueError("Visual regions must have positive width and height.")
+
+
+@dataclass(frozen=True)
+class RegionFact:
+    """A claim tied to an image region and explicitly classified as observed or inferred."""
+    text: str
+    kind: Literal["observation", "interpretation"]
+    region: VisualRegion
+
+
+@dataclass(frozen=True)
+class RegionFactAnnotation:
+    annotator_id: str
+    facts: tuple[RegionFact, ...]
+
+
+@dataclass(frozen=True)
+class RegionFactAnnotationRecord:
+    case_id: str
+    profile: Literal["charts", "diagrams"]
+    image_sha256: str
+    annotations: tuple[RegionFactAnnotation, ...]
+    adjudicator_id: str = ""
+    adjudicated_facts: tuple[RegionFact, ...] = ()
+
+@dataclass(frozen=True)
 class FactAnnotationRecord:
     case_id: str
     profile: Literal["charts", "diagrams"]
