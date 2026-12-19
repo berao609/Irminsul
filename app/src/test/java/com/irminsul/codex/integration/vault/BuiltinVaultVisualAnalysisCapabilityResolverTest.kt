@@ -25,6 +25,15 @@ class BuiltinVaultVisualAnalysisCapabilityResolverTest {
         assertNotNull(resolver.resolve("openrouter", BuiltinVaultVisualAnalysisCapabilityResolver.CLAUDE_VISION_MODEL_ID))
     }
 
+    @Test fun taskProfilesSeparateMathHandwritingAndChartDiagramRequests() {
+        assertEquals(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, profileForTask("Extract equations and LaTeX formulas"))
+        assertEquals(VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS, profileForTask("Recognize handwritten mathematical equations"))
+        assertEquals(VaultVisualAnalysisProfile.HANDWRITTEN_NOTES, profileForTask("Transcribe handwritten notes"))
+        assertEquals(VaultVisualAnalysisProfile.CHARTS_AND_DIAGRAMS, profileForTask("Interpret this chart and diagram"))
+        assertEquals(VaultVisualAnalysisProfile.ENGINEERING_DRAWING, profileForTask("Read this engineering drawing"))
+        assertEquals(VaultVisualAnalysisProfile.GENERAL_DOCUMENT, profileForTask("Summarize the page"))
+    }
+
     @Test fun expiredCapabilityEvidenceFailsClosed() = runBlocking {
         val resolver = BuiltinVaultVisualAnalysisCapabilityResolver {
             BuiltinVaultVisualAnalysisCapabilityResolver.VERIFIED_AT_EPOCH_MILLIS +
