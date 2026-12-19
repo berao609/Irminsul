@@ -202,7 +202,7 @@ def build_fact_evaluation_cases(
             raise ValueError(f"Case {record.case_id} annotator IDs must be unique.")
         if record.adjudicator_id.strip() and record.adjudicator_id.strip() in set(annotator_ids):
             raise ValueError(f"Case {record.case_id} adjudicator must be distinct from annotators.")
-        normalized_annotations: list[frozenset[str]] =
+        normalized_annotations: list[frozenset[str]] = []
         for annotation in record.annotations:
             facts = [_normalize(fact).casefold() for fact in annotation.facts]
             if not facts or any(not fact for fact in facts):
