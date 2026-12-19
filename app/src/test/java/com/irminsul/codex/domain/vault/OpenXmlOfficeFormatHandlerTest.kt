@@ -73,6 +73,39 @@ class OpenXmlOfficeFormatHandlerTest {
         assertTrue(equation.warnings.any { it.contains("not a normalized LaTeX") })
     }
 
+    @Test fun docxCommonOmmlStructuresProduceExplicitLatexRepresentation() = runBlocking {
+        val xml = """
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+                xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+              <w:body>
+                <w:p><m:oMath>
+                  <m:f><m:num><m:r><m:t>x</m:t></m:r></m:num><m:den><m:r><m:t>y</m:t></m:r></m:den></m:f>
+                </m:oMath></w:p>
+                <w:p><m:oMath>
+                  <m:sSup><m:e><m:r><m:t>a</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup>
+                </m:oMath></w:p>
+                <w:p><m:oMath>
+                  <m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg/><m:e><m:r><m:t>z</m:t></m:r></m:e></m:rad>
+                </m:oMath></w:p>
+              </w:body>
+            </w:document>
+        """.trimIndent()
+        val source = VaultExtractionSource("docx-latex", "equations.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-latex", null)
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(zip("word/document.xml" to xml)), budget
+        )
+
+        assertEquals("warnings=${result.warnings}", VaultExtractionState.COMPLETE, result.state)
+        val equations = result.blocks.filter { it.type == "docx-equation" }
+        assertEquals(3, equations.size)
+        assertEquals("\\frac{x}{y}", equations[0].text)
+        assertEquals("a^{2}", equations[1].text)
+        assertEquals("\\sqrt{z}", equations[2].text)
+        assertTrue(equations.all { it.alternateRepresentations["latex"] == it.text })
+        assertTrue(equations.all { it.recognitionMethod == "openxml-omml-to-latex" })
+        assertTrue(equations.all { it.location?.selector?.contains("oMath[") == true })
+    }
+
     @Test fun pptxSlidesAreExtractedInNumericSlideOrder() = runBlocking {
         val slideOne = """<p:sld xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>First slide</a:t></a:r></a:p></p:sld>"""
         val slideTwo = """<p:sld xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>Second slide</a:t></a:r></a:p></p:sld>"""
