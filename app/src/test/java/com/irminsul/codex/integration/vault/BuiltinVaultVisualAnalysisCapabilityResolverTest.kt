@@ -37,6 +37,7 @@ class BuiltinVaultVisualAnalysisCapabilityResolverTest {
         assertEquals(VaultVisualAnalysisProfile.HANDWRITTEN_NOTES, profileForTask("Transcribe handwritten notes"))
         assertEquals(VaultVisualAnalysisProfile.CHARTS, profileForTask("Interpret this chart"))
         assertEquals(VaultVisualAnalysisProfile.DIAGRAMS, profileForTask("Interpret this diagram"))
+        assertEquals(VaultVisualAnalysisProfile.DIAGRAMS, profileForTask("Interpret this flowchart"))
         assertEquals(VaultVisualAnalysisProfile.CHARTS_AND_DIAGRAMS, profileForTask("Interpret this chart and diagram"))
         assertEquals(VaultVisualAnalysisProfile.ENGINEERING_DRAWING, profileForTask("Read this engineering drawing"))
         assertEquals(VaultVisualAnalysisProfile.GENERAL_DOCUMENT, profileForTask("Summarize the page"))
