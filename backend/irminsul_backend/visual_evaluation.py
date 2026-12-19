@@ -167,6 +167,13 @@ def score_case(case: EvaluationCase) -> float:
 
 
 
+def image_content_sha256(image_bytes: bytes) -> str:
+    """Return the digest of the exact image bytes used by an annotation case."""
+    if not image_bytes:
+        raise ValueError("Evaluation images must not be empty.")
+    return hashlib.sha256(image_bytes).hexdigest()
+
+
 def build_fact_evaluation_cases(
     records: tuple[FactAnnotationRecord, ...],
     predictions: dict[str, tuple[str, ...]],
