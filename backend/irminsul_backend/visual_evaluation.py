@@ -99,8 +99,8 @@ _MATH_TOKEN = re.compile(r"\\[A-Za-z]+|\\.|[A-Za-z]+|\d+(?:\.\d+)?|[^\s]")
 
 def _math_character_similarity(reference: str, prediction: str) -> float:
     # TeX whitespace is layout syntax in these transcription fixtures, not a symbol.
-    left = re.sub(r"\\s+", "", unicodedata.normalize("NFC", reference))
-    right = re.sub(r"\\s+", "", unicodedata.normalize("NFC", prediction))
+    left = re.sub(r"\s+", "", unicodedata.normalize("NFC", reference))
+    right = re.sub(r"\s+", "", unicodedata.normalize("NFC", prediction))
     return _character_similarity(left, right)
 
 
