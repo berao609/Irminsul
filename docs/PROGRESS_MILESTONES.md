@@ -3592,3 +3592,14 @@ The following safeguards were accepted before expanding the multi-model speciali
 - No representative corpus has been independently annotated or scored. No provider/model/profile pair is qualified or enabled; specialist routing remains fail-closed.
 
 **Verification:** Exact-head backend, Android, Rust, and CodeQL workflows are running for this implementation batch. No live provider or physical-device acceptance is claimed.
+
+
+### DOCX/PPTX parser hardening continuation — 2026-12-19
+
+- Require canonical WordprocessingML namespaces for DOCX paragraphs/text and DrawingML namespaces for PPTX slide paragraphs/text. Foreign extension elements with matching local tag names are not treated as document content.
+- Increment the built-in OOXML handler version to 4 and Android embedded-image OOXML handler version to 5 so derived output is not reused across the parser-semantic change.
+- Add deterministic tests for stable DOCX body/footnote/endnote/header/footer ordering and package-part provenance; malformed later parts preserve earlier blocks but return PARTIAL.
+- Add adversarial tests for archive-entry count, selected-XML bytes, XML nesting depth, output-record limits, UTF-16 DOCTYPE declarations, and ignored external relationships.
+- These tests cover parser contracts and fail-closed resource behavior. They do not establish complete Office compatibility or OCR quality.
+
+**Verification:** Implementation and tests are committed to PR #132. Exact-head Android build, unit tests, instrumentation tests, backend, Rust, and CodeQL checks have not yet completed for the final batch head. Do not mark DOCX acceptance complete until exact-head CI passes and the remaining physical-device requirements are reviewed.
