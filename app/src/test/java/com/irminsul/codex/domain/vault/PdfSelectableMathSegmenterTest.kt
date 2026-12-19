@@ -63,6 +63,36 @@ class PdfSelectableMathSegmenterTest {
         assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("\\frac{x+1}{y}"))
     }
 
+
+    @Test fun provenanceOffsetsRemainUtf16BasedAfterSupplementaryUnicode() {
+        val page = "🧭 cover\nE = mc^2\n"
+        val equation = PdfSelectableMathSegmenter.segment(page)
+            .single { it.kind == PdfSelectableMathSegmenter.Kind.EQUATION_CANDIDATE }
+
+        val expectedStart = page.indexOf("E = mc^2")
+        assertEquals(expectedStart.toLong(), equation.characterStart)
+        assertEquals((expectedStart + "E = mc^2".length).toLong(), equation.characterEnd)
+        assertEquals("E = mc^2", page.substring(
+            equation.characterStart.toInt(), equation.characterEnd.toInt()
+        ))
+    }
+
+    @Test fun crlfPageBoundariesPreserveExactOffsetsAndLineNumbers() {
+        val page = "Introduction\r\nE = mc^2\r\nConclusion"
+        val segments = PdfSelectableMathSegmenter.segment(page)
+        val equation = segments.single {
+            it.kind == PdfSelectableMathSegmenter.Kind.EQUATION_CANDIDATE
+        }
+
+        assertEquals(2L, equation.lineStart)
+        assertEquals(2L, equation.lineEnd)
+        assertEquals(page.indexOf("E = mc^2").toLong(), equation.characterStart)
+        assertEquals((page.indexOf("E = mc^2") + "E = mc^2".length).toLong(), equation.characterEnd)
+        assertEquals("E = mc^2", page.substring(
+            equation.characterStart.toInt(), equation.characterEnd.toInt()
+        ))
+    }
+
     @Test fun blankPageTextProducesNoSegments() {
         assertTrue(PdfSelectableMathSegmenter.segment(" \n\t\n ").isEmpty())
     }
