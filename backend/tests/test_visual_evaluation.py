@@ -16,6 +16,7 @@ from irminsul_backend.visual_evaluation import (
     RegionFactAnnotationRecord,
     VisualRegion,
     build_region_fact_evaluation_cases,
+    region_fact_corpus_fingerprint,
     evaluate_pdf_equation_candidates,
     build_fact_evaluation_cases,
     evaluate_corpus,
@@ -616,4 +617,17 @@ def test_region_fact_corpus_rejects_blank_text_and_requires_region_provenance():
     ))
     with pytest.raises(ValueError, match="non-blank text"):
         build_region_fact_evaluation_cases((record,), {"region-chart-1": ("claim",)})
+
+
+
+def test_region_fact_fingerprint_binds_region_and_annotation_provenance():
+    original = _region_chart_record()
+    reordered = _region_chart_record(annotations=tuple(reversed(original.annotations)))
+    assert region_fact_corpus_fingerprint((original,)) == region_fact_corpus_fingerprint((reordered,))
+    changed_region = RegionFact("July is the peak", "observation", VisualRegion(0.25, 0.1, 0.8, 0.9))
+    changed = _region_chart_record(annotations=(
+        RegionFactAnnotation("reviewer-a", (changed_region,)),
+        RegionFactAnnotation("reviewer-b", (changed_region,)),
+    ))
+    assert region_fact_corpus_fingerprint((original,)) != region_fact_corpus_fingerprint((changed,))
 
