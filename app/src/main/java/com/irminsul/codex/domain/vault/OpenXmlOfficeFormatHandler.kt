@@ -31,7 +31,7 @@ class OpenXmlOfficeFormatHandler(
     }
 
     override val id: String = "builtin.${format.name.lowercase()}"
-    override val version: String = "5"
+    override val version: String = "6"
 
     override fun supports(displayName: String, mimeType: String?): Boolean {
         val extension = displayName.substringAfterLast('.', "").lowercase()
@@ -253,6 +253,20 @@ class OpenXmlOfficeFormatHandler(
                 XmlPullParser.START_TAG -> {
                     depth++
                     if (depth > budget.maxNestingDepth) throw OfficeOutputBudgetException()
+                    if (depth == 1) {
+                        val expectedRoot = when {
+                            format == VaultExtractionFormat.PPTX -> "sld" to PRESENTATIONML_NAMESPACE
+                            part == "word/document.xml" -> "document" to WORDPROCESSING_NAMESPACE
+                            part == "word/footnotes.xml" -> "footnotes" to WORDPROCESSING_NAMESPACE
+                            part == "word/endnotes.xml" -> "endnotes" to WORDPROCESSING_NAMESPACE
+                            part.startsWith("word/header") -> "hdr" to WORDPROCESSING_NAMESPACE
+                            part.startsWith("word/footer") -> "ftr" to WORDPROCESSING_NAMESPACE
+                            else -> throw SAXException("The OOXML part has no supported root contract.")
+                        }
+                        if (parser.name != expectedRoot.first || parser.namespace != expectedRoot.second) {
+                            throw SAXException("The OOXML part root element or namespace is invalid.")
+                        }
+                    }
                     when {
                         parser.namespace == OFFICE_MATH_NAMESPACE && parser.name == "oMath" -> {
                             equationRoot = OmmlNode("oMath")
@@ -381,6 +395,7 @@ class OpenXmlOfficeFormatHandler(
         private const val OFFICE_MATH_NAMESPACE =
             "http://schemas.openxmlformats.org/officeDocument/2006/math"
         private const val WORDPROCESSING_NAMESPACE = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        private const val PRESENTATIONML_NAMESPACE = "http://schemas.openxmlformats.org/presentationml/2006/main"
         private const val DRAWINGML_NAMESPACE = "http://schemas.openxmlformats.org/drawingml/2006/main"
         const val DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         const val PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
