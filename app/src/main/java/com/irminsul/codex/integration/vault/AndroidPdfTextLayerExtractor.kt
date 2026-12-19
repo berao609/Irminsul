@@ -86,7 +86,7 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
                         pageOverflow = true
                     }
 
-                    val text = writer.content().trim()
+                    val text = writer.content()
                     remainingCharacters -= writer.charactersWritten
                     if (text.isNotEmpty()) {
                         val segments = com.irminsul.codex.domain.vault.PdfSelectableMathSegmenter.segment(text)
@@ -104,7 +104,8 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
                                 location = VaultSourceLocation(
                                     page = pageIndex + 1,
                                     lineStart = segment.lineStart,
-                                    lineEnd = segment.lineEnd
+                                    lineEnd = segment.lineEnd,
+                                    selector = "page-text-utf16:${segment.characterStart}-${segment.characterEnd}"
                                 ),
                                 readingOrder = blocks.size,
                                 semanticRole = if (isEquationCandidate) "equation-candidate" else "text",
@@ -131,6 +132,7 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
                     }
                 }
                 if (document.numberOfPages > budget.maxPages) {
+                    state = VaultExtractionState.RESOURCE_LIMITED
                     warnings += "PDF has more pages than the configured page budget; later pages were not processed."
                 }
             }
