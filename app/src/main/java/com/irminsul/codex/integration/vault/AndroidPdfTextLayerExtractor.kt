@@ -87,14 +87,35 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
                     val text = writer.content().trim()
                     remainingCharacters -= writer.charactersWritten
                     if (text.isNotEmpty()) {
-                        blocks += VaultExtractedBlock(
-                            type = "pdf-text",
-                            text = text,
-                            location = VaultSourceLocation(page = pageIndex + 1),
-                            readingOrder = pageIndex,
-                            semanticRole = "text",
-                            recognitionMethod = "pdfbox-text-layer"
-                        )
+                        val segments = com.irminsul.codex.domain.vault.PdfSelectableMathSegmenter.segment(text)
+                        for (segment in segments) {
+                            if (blocks.size.toLong() >= budget.maxRecords) {
+                                state = VaultExtractionState.RESOURCE_LIMITED
+                                warnings += "PDF text segmentation reached the record budget."
+                                break
+                            }
+                            val isEquationCandidate =
+                                segment.kind == com.irminsul.codex.domain.vault.PdfSelectableMathSegmenter.Kind.EQUATION_CANDIDATE
+                            blocks += VaultExtractedBlock(
+                                type = if (isEquationCandidate) "pdf-equation-candidate" else "pdf-text",
+                                text = segment.text,
+                                location = VaultSourceLocation(
+                                    page = pageIndex + 1,
+                                    lineStart = segment.lineStart,
+                                    lineEnd = segment.lineEnd
+                                ),
+                                readingOrder = blocks.size,
+                                semanticRole = if (isEquationCandidate) "equation-candidate" else "text",
+                                recognitionMethod = if (isEquationCandidate) {
+                                    "pdfbox-selectable-text-candidate-heuristic"
+                                } else {
+                                    "pdfbox-text-layer"
+                                },
+                                warnings = if (isEquationCandidate) listOf(
+                                    "Candidate identified from selectable text symbols only. Verify the equation against the source page; no mathematical or LaTeX recognition is claimed."
+                                ) else emptyList()
+                            )
+                        }
                         pagesWithText += pageIndex + 1
                     }
                     if (pageOverflow || elapsedMillis(started) >= budget.maxElapsedMillis) {
