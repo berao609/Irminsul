@@ -317,7 +317,7 @@ def test_perfect_fact_score_does_not_qualify_a_small_annotated_corpus():
 
 
 def test_image_digest_is_computed_from_exact_nonempty_bytes():
-    assert image_content_sha256(b"image-bytes") == "e8a1d3fc3e6d9f0a4e0a4c5c4a8c6a0f9b9e8b6d8e4f2a8b8b6a9a3f4d0b4a3"
+    assert image_content_sha256(b"image-bytes") == "2c8648d103e3dd7ad87660da0f126a1443b6d21ac1bd3ec000c5e24e2373a90c"
     with pytest.raises(ValueError, match="must not be empty"):
         image_content_sha256(b"")
 
