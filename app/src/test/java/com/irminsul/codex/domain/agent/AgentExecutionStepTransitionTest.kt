@@ -94,5 +94,11 @@ class AgentExecutionStepTransitionTest {
                 prepared.copy(mutationBeforeImageJson = """{"status":"OPEN"}""")
             )
         }
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentExecutionStepTransition.validate(
+                executing,
+                executing.copy(updatedAtEpochMillis = 102)
+            )
+        }
     }
 }

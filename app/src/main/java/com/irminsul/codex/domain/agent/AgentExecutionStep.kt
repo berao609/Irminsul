@@ -67,6 +67,13 @@ object AgentExecutionStepTransition {
                 "A mutation before-image must be recorded while the step is executing."
             }
         }
+        if (previous.status == AgentExecutionStepStatus.EXECUTING &&
+            next.status == AgentExecutionStepStatus.EXECUTING
+        ) {
+            require(previous.mutationBeforeImageJson == null && next.mutationBeforeImageJson != null) {
+                "An in-flight checkpoint may only update in place to persist its first mutation before-image."
+            }
+        }
 
         val allowed = when (previous.status) {
             AgentExecutionStepStatus.PREPARED ->
