@@ -19,13 +19,23 @@ internal object PdfSelectableMathSegmenter {
 
     private val strongOperators = setOf(
         '=', '+', '/', '^', '<', '>', '≈', '≠', '≤', '≥', '±', '×', '÷',
-        '∑', '∏', '∫', '√', '∂', '∇', '∞', '∈', '∉', '∝', '→', '↔'
+        '∑', '∏', '∫', '√', '∂', '∇', '∞', '∈', '∉', '∝', '→', '↔', '·', '∩'
     )
     private val structuralLatex = Regex(
         """\\(?:frac|dfrac|tfrac|sqrt|sum|prod|int|oint|lim|partial|nabla|begin|left|right)\b"""
     )
     private val superscriptOrSubscript = Regex("""[\p{L}\p{N})]\s*[_^]\s*(?:[\p{L}\p{N}]|\{)""")
-    private val equationShape = Regex("""^[\p{L}\p{N}\s{}()\[\].,;:+*/=<>≤≥≠≈±×÷∑∏∫√∂∇∞_^|\\-]{2,160}$""")
+    private val equationShape = Regex("""^[\p{L}\p{N}\s{}()\[\].,;:+*/=<>≤≥≠≈±×÷∑∏∫√∂∇∞_^|·∩\\-]{2,160}$""")
+    private val proseWord = Regex("""[\p{L}]{3,}""")
+    private val proseIndicators = setOf(
+        "the", "is", "are", "was", "were", "this", "that", "these", "those",
+        "when", "where", "while", "with", "from", "for", "and", "but", "as",
+        "into", "onto", "upon", "between", "among", "in", "on", "to", "of", "by",
+        "be", "been", "being", "use", "used", "using", "please", "before", "after",
+        "appears", "shown", "above", "below", "described", "contains", "result",
+        "value", "equation", "formula", "paragraph", "sentence", "chapter", "read",
+        "pages", "updated", "pipeline", "method", "example"
+    )
 
     fun segment(pageText: String): List<Segment> {
         val result = mutableListOf<Segment>()
@@ -81,6 +91,10 @@ internal object PdfSelectableMathSegmenter {
     fun isEquationCandidate(line: String): Boolean {
         val value = line.trim()
         if (value.length !in 2..512) return false
+        // Inline notation inside natural-language lines is not a standalone equation block.
+        // Keep it in the ordinary text block so the heuristic does not relabel whole paragraphs.
+        val words = proseWord.findAll(value).map { it.value.lowercase() }.toList()
+        if (words.size >= 2 && words.any { it in proseIndicators }) return false
         if (structuralLatex.containsMatchIn(value) || superscriptOrSubscript.containsMatchIn(value)) return true
         if (!equationShape.matches(value)) return false
         val operators = value.count { it in strongOperators }

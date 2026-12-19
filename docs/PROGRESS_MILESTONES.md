@@ -3619,3 +3619,10 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 
 **Verification evidence (2026-12-19):** The exact PR head passed Build Debug APK, Backend Service, Rust Backend, and CodeQL Advanced. The Android workflow ran lint, unit tests, connected instrumentation tests, RaTeX native packaging verification, APK build, and signature verification. The final Android test-only commit triggered instrumentation execution. Focused source/dependency inspection found no retired parser registrations in either platform registry, no retired parser dependencies in Gradle catalogs/build files, and no jsoup notice. The README's obsolete capability list was corrected. This is CI and source inspection evidence; physical-device, real-provider, and cloud/local SAF acceptance remain separate.
+
+### PDF equation-candidate heuristic regression update — 2026-12-20
+
+- Reduced false positives where inline notation appears inside natural-language PDF lines. A conservative prose guard now keeps these lines in ordinary text blocks rather than relabeling an entire sentence as an equation candidate.
+- Expanded supported mathematical glyphs for common intersection and dot-product notation.
+- Added 40 labeled selectable-page-text regression fixtures (20 candidate lines and 20 prose/identifier lines) with explicit precision and recall assertions, plus direct inline-math-in-prose regressions.
+- The fixture set is synthetic extracted-line test data. It is not a representative or independently labeled PDF corpus, and its perfect fixture score is not PDF extraction acceptance evidence. Real PDF corpus evaluation, candidate precision/recall review, scanned/handwritten recognition, and provider/device acceptance remain open.

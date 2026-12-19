@@ -66,4 +66,71 @@ class PdfSelectableMathSegmenterTest {
     @Test fun blankPageTextProducesNoSegments() {
         assertTrue(PdfSelectableMathSegmenter.segment(" \n\t\n ").isEmpty())
     }
+
+    @Test fun inlineMathematicsInsideNaturalLanguageRemainsOrdinaryText() {
+        assertFalse(PdfSelectableMathSegmenter.isEquationCandidate("This equation is x^2 in the paragraph."))
+        assertFalse(PdfSelectableMathSegmenter.isEquationCandidate("The formula x = 3 appears in this sentence."))
+        assertFalse(PdfSelectableMathSegmenter.isEquationCandidate("Please calculate 2 + 2 = 4 before continuing."))
+        assertFalse(PdfSelectableMathSegmenter.isEquationCandidate("The value of \\frac{x}{y} is described below."))
+        assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("x^2 + y^2 = z^2"))
+    }
+
+    @Test fun labeledSelectablePageTextRegressionFixturesMeetPrecisionAndRecallGate() {
+        // These are labeled extracted-line fixtures for heuristic regression, not a representative PDF corpus.
+        val fixtures = listOf(
+            true to "E = mc^2",
+            true to "x^2 + y^2 = z^2",
+            true to "\\frac{a}{b} = c",
+            true to "\\sqrt{x^2 + 1}",
+            true to "\\sum_{i=1}^{n} i",
+            true to "∫_0^1 x dx",
+            true to "x < 5",
+            true to "2 + 2 = 4",
+            true to "f(x) = x^2",
+            true to "∂f/∂x = 0",
+            true to "3.14 × 2 = 6.28",
+            true to "v_0 = 10 m/s",
+            true to "\\lim_{x\\to 0} \\frac{\\sin x}{x}",
+            true to "a+b=c",
+            true to "y = mx + b",
+            true to "∇ · F = 0",
+            true to "x_1 + x_2 = 10",
+            true to "√(x^2 + y^2)",
+            true to "P(A|B) = P(A∩B)/P(B)",
+            true to "A = πr^2",
+            false to "This equation is x^2 in the paragraph.",
+            false to "The result is approximately equal to the previous value.",
+            false to "The state-of-the-art extraction pipeline is ready.",
+            false to "This sentence contains 2026 and a date.",
+            false to "Use version_2 for the updated API.",
+            false to "The formula x = 3 appears in this sentence.",
+            false to "Please calculate 2 + 2 = 4 before continuing.",
+            false to "The value of \\frac{x}{y} is described below.",
+            false to "Temperature is 20 C in the experiment.",
+            false to "The ratio a/b is shown in the next section.",
+            false to "Chapter 2: Introduction to mathematics.",
+            false to "A short explanatory paragraph about the method.",
+            false to "Read pages 10-12 for more details.",
+            false to "The variable x_1 is used as an identifier.",
+            false to "Email user@example.com for support.",
+            false to "This is a normal sentence with no equation.",
+            false to "An example of a chart title: Revenue by month.",
+            false to "The equation is shown above.",
+            false to "Use x^2 when describing the squared value.",
+            false to "The sequence starts at 1 and ends at 10."
+        )
+        val truePositives = fixtures.count { (expected, line) ->
+            expected && PdfSelectableMathSegmenter.isEquationCandidate(line)
+        }
+        val falsePositives = fixtures.count { (expected, line) ->
+            !expected && PdfSelectableMathSegmenter.isEquationCandidate(line)
+        }
+        val falseNegatives = fixtures.count { (expected, line) ->
+            expected && !PdfSelectableMathSegmenter.isEquationCandidate(line)
+        }
+        val precision = truePositives.toDouble() / (truePositives + falsePositives)
+        val recall = truePositives.toDouble() / (truePositives + falseNegatives)
+        assertEquals(1.0, precision, 0.0001)
+        assertEquals(1.0, recall, 0.0001)
+    }
 }
