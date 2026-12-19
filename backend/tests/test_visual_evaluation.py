@@ -6,6 +6,10 @@ from irminsul_backend.visual_evaluation import (
     EvaluationCase,
     FactAnnotation,
     FactAnnotationRecord,
+    PdfEquationAnnotation,
+    PdfEquationAnnotationRecord,
+    PdfEquationSpan,
+    evaluate_pdf_equation_candidates,
     build_fact_evaluation_cases,
     evaluate_corpus,
     fact_corpus_fingerprint,
@@ -321,3 +325,104 @@ def test_image_digest_is_computed_from_exact_nonempty_bytes():
     with pytest.raises(ValueError, match="must not be empty"):
         image_content_sha256(b"")
 
+
+
+
+def _pdf_page_record(*, case_id="pdf-page-1", page=1, annotations=None, adjudicator_id="", adjudicated_spans=()):
+    return PdfEquationAnnotationRecord(
+        case_id=case_id,
+        pdf_sha256="a" * 64,
+        page=page,
+        page_text_sha256="b" * 64,
+        annotations=annotations or (
+            PdfEquationAnnotation("reviewer-a", (PdfEquationSpan(page, 10, 20),)),
+            PdfEquationAnnotation("reviewer-b", (PdfEquationSpan(page, 10, 20),)),
+        ),
+        adjudicator_id=adjudicator_id,
+        adjudicated_spans=adjudicated_spans,
+    )
+
+
+def test_pdf_equation_candidate_evaluation_reports_exact_micro_precision_recall_and_f1():
+    records = (
+        _pdf_page_record(),
+        _pdf_page_record(
+            case_id="pdf-hard-negative",
+            page=2,
+            annotations=(
+                PdfEquationAnnotation("reviewer-a", ()),
+                PdfEquationAnnotation("reviewer-b", ()),
+            ),
+        ),
+        _pdf_page_record(
+            case_id="pdf-page-3",
+            page=3,
+            annotations=(
+                PdfEquationAnnotation("reviewer-a", (PdfEquationSpan(3, 5, 12), PdfEquationSpan(3, 30, 40))),
+                PdfEquationAnnotation("reviewer-b", (PdfEquationSpan(3, 5, 12), PdfEquationSpan(3, 30, 40))),
+            ),
+        ),
+    )
+    metrics = evaluate_pdf_equation_candidates(records, {
+        "pdf-page-1": (PdfEquationSpan(1, 10, 20), PdfEquationSpan(1, 25, 29)),
+        "pdf-hard-negative": (PdfEquationSpan(2, 1, 8),),
+        "pdf-page-3": (PdfEquationSpan(3, 5, 12),),
+    })
+
+    assert (metrics.true_positive, metrics.false_positive, metrics.false_negative) == (2, 2, 1)
+    assert metrics.precision == pytest.approx(0.5)
+    assert metrics.recall == pytest.approx(2 / 3)
+    assert metrics.f1 == pytest.approx(4 / 7)
+    assert metrics.page_count == 3
+    assert metrics.labeled_equation_count == 3
+    assert metrics.predicted_candidate_count == 4
+    assert len(metrics.corpus_sha256) == 64
+
+
+def test_pdf_equation_annotations_require_adjudication_when_reviewers_disagree():
+    record = _pdf_page_record(annotations=(
+        PdfEquationAnnotation("reviewer-a", (PdfEquationSpan(1, 10, 20),)),
+        PdfEquationAnnotation("reviewer-b", (PdfEquationSpan(1, 11, 20),)),
+    ))
+    with pytest.raises(ValueError, match="distinct adjudicator"):
+        evaluate_pdf_equation_candidates((record,), {"pdf-page-1": (PdfEquationSpan(1, 10, 20),)})
+
+    adjudicated = _pdf_page_record(
+        annotations=record.annotations,
+        adjudicator_id="reviewer-c",
+        adjudicated_spans=(PdfEquationSpan(1, 10, 20),),
+    )
+    metrics = evaluate_pdf_equation_candidates(
+        (adjudicated,), {"pdf-page-1": (PdfEquationSpan(1, 10, 20),)}
+    )
+    assert metrics.f1 == 1.0
+
+
+def test_pdf_equation_evaluator_rejects_bad_provenance_ranges_and_missing_predictions():
+    with pytest.raises(ValueError, match="source PDF SHA-256"):
+        bad_digest = PdfEquationAnnotationRecord(
+            "bad", "not-a-digest", 1, "b" * 64,
+            (PdfEquationAnnotation("a", ()), PdfEquationAnnotation("b", ())),
+        )
+        evaluate_pdf_equation_candidates((bad_digest,), {"bad": ()})
+
+    with pytest.raises(ValueError, match="exactly one result"):
+        evaluate_pdf_equation_candidates((_pdf_page_record(),), {})
+
+    with pytest.raises(ValueError, match="match its page"):
+        evaluate_pdf_equation_candidates(
+            (_pdf_page_record(),),
+            {"pdf-page-1": (PdfEquationSpan(2, 10, 20),)},
+        )
+
+
+def test_pdf_equation_empty_predictions_and_empty_gold_have_defined_metrics():
+    record = _pdf_page_record(
+        annotations=(
+            PdfEquationAnnotation("reviewer-a", ()),
+            PdfEquationAnnotation("reviewer-b", ()),
+        )
+    )
+    metrics = evaluate_pdf_equation_candidates((record,), {"pdf-page-1": ()})
+    assert metrics.true_positive == metrics.false_positive == metrics.false_negative == 0
+    assert metrics.precision == metrics.recall == metrics.f1 == 1.0
