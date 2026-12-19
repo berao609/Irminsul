@@ -73,7 +73,11 @@ class VaultVisualAnalysisModelDeclarationTest {
             supportsDiagrams = true,
             supportsSpatialRelationships = true
         )
+        assertTrue(charts.supports(VaultVisualAnalysisProfile.CHARTS))
+        assertTrue(charts.supports(VaultVisualAnalysisProfile.DIAGRAMS))
         assertTrue(charts.supports(VaultVisualAnalysisProfile.CHARTS_AND_DIAGRAMS))
+        assertFalse(capabilities.supports(VaultVisualAnalysisProfile.CHARTS))
+        assertFalse(capabilities.supports(VaultVisualAnalysisProfile.DIAGRAMS))
         assertFalse(capabilities.supports(VaultVisualAnalysisProfile.CHARTS_AND_DIAGRAMS))
     }
 
