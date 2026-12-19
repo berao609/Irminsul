@@ -224,18 +224,14 @@ class OpenXmlOfficeFormatHandler(
         val output = mutableListOf<VaultExtractedBlock>()
         val outputTag = "p"
         var paragraphIndex = 0
+        var equationIndex = 0
         var depth = 0
         var paragraph: StringBuilder? = null
+        var equation: StringBuilder? = null
         var collectingText = false
         var collectingEquationText = false
-        var equation: StringBuilder? = null
-        var equationIndex = 0
         var outputCharacters = initialCharacters
 
-        // Reject DTD declarations before parsing. KXmlParser does not implement
-        // FEATURE_PROCESS_DOCDECL; do not request an unsupported feature or allow
-        // parser-dependent entity handling. XML markup keywords are ASCII, so
-        // inspect UTF-8/ASCII and UTF-16 byte encodings before creating the parser.
         if (containsDoctypeDeclaration(bytes)) {
             throw SAXException("DOCTYPE declarations are not permitted.")
         }
@@ -256,15 +252,16 @@ class OpenXmlOfficeFormatHandler(
                             equation = StringBuilder()
                             equationIndex++
                         }
-                        parser.namespace == OFFICE_MATH_NAMESPACE && parser.name == "t" && equation != null ->
-                            collectingEquationText = true
+                        parser.namespace == OFFICE_MATH_NAMESPACE &&
+                            parser.name == "t" && equation != null -> collectingEquationText = true
                         parser.name == outputTag && paragraph == null -> {
                             paragraphIndex++
                             paragraph = StringBuilder()
                         }
-                        parser.name == "t" && paragraph != null && equation == null -> collectingText = true
-                        parser.name == "tab" && paragraph != null -> paragraph?.append('\\t')
-                        parser.name == "br" && paragraph != null -> paragraph?.append('\\n')
+                        parser.name == "t" && paragraph != null && equation == null ->
+                            collectingText = true
+                        parser.name == "tab" && paragraph != null -> paragraph?.append('\t')
+                        parser.name == "br" && paragraph != null -> paragraph?.append('\n')
                     }
                 }
                 XmlPullParser.TEXT, XmlPullParser.CDSECT -> {
@@ -293,13 +290,33 @@ class OpenXmlOfficeFormatHandler(
                                     readingOrder = initialBlockCount + output.size,
                                     semanticRole = "equation",
                                     recognitionMethod = "openxml-omml-token-text",
-                                    warnings = listOf("Equation tokens are extracted in source order; this is not a normalized LaTeX transcription.")
+                                    warnings = listOf(
+                                        "Equation tokens are extracted in source order; this is not a normalized LaTeX transcription."
+                                    )
                                 )
                             }
                             equation = null
                         }
                         parser.name == "t" -> collectingText = false
                         parser.name == outputTag -> {
+                            val text = paragraph?.toString()?.trim().orEmpty()
+                            if (text.isNotEmpty()) {
+                                if (initialBlockCount + output.size >= budget.maxRecords ||
+                                    text.length.toLong() > budget.maxOutputCharacters - outputCharacters
+                                ) throw OfficeOutputBudgetException()
+                                outputCharacters += text.length
+                                output += VaultExtractedBlock(
+                                    type = if (format == VaultExtractionFormat.DOCX) "docx-paragraph" else "pptx-paragraph",
+                                    text = text,
+                                    location = VaultSourceLocation(selector = "$part:p[$paragraphIndex]"),
+                                    readingOrder = initialBlockCount + output.size,
+                                    semanticRole = if (format == VaultExtractionFormat.DOCX) "document-paragraph" else "slide-text",
+                                    recognitionMethod = "openxml-pull"
+                                )
+                            }
+                            paragraph = null
+                        }
+                    }
                     depth--
                 }
                 XmlPullParser.DOCDECL -> throw SAXException("DOCTYPE declarations are not permitted.")
