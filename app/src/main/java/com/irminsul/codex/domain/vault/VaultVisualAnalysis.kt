@@ -12,7 +12,6 @@ data class VaultVisualAnalysisCapabilities(
     val supportsHandwriting: Boolean = false,
     val supportsHandwrittenMathematics: Boolean = false,
     val supportedHandwritingScripts: Set<String> = emptySet(),
-    val supportsCharts: Boolean = false,
     val supportsDiagrams: Boolean = false,
     val supportsEngineeringDrawings: Boolean = false,
     val supportsSpatialRelationships: Boolean = false,
