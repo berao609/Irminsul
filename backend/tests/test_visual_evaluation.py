@@ -6,6 +6,8 @@ from irminsul_backend.visual_evaluation import (
     EvaluationCase,
     FactAnnotation,
     FactAnnotationRecord,
+    MathAnnotation,
+    MathAnnotationRecord,
     PdfEquationAnnotation,
     PdfEquationAnnotationRecord,
     PdfEquationSpan,
@@ -14,6 +16,8 @@ from irminsul_backend.visual_evaluation import (
     evaluate_corpus,
     fact_corpus_fingerprint,
     image_content_sha256,
+    build_math_evaluation_cases,
+    math_corpus_fingerprint,
     score_case,
 )
 
@@ -111,19 +115,16 @@ def test_fact_scoring_is_order_independent_and_case_insensitive():
 
 def test_evidence_never_qualifies_with_too_few_samples():
     now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    records = (_math_record(),)
+    cases = build_math_evaluation_cases(records, {"math-1": r"\\frac{x^2}{2}=y"})
     evidence = evaluate_corpus(
         provider_id="openrouter",
         model_id="provider/model-version",
         profile="mathematical_equations",
         dataset_id="reviewed-math-corpus",
         dataset_version="1.0.0",
-        dataset_sha256="a" * 64,
-        cases=(EvaluationCase(
-            case_id="case-1",
-            profile="mathematical_equations",
-            reference_text="x + 1 = 2",
-            predicted_text="x + 1 = 2",
-        ),),
+        dataset_sha256=math_corpus_fingerprint(records),
+        cases=cases,
         evaluated_at=now,
         expires_at=now + timedelta(days=90),
     )
@@ -426,3 +427,108 @@ def test_pdf_equation_empty_predictions_and_empty_gold_have_defined_metrics():
     metrics = evaluate_pdf_equation_candidates((record,), {"pdf-page-1": ()})
     assert metrics.true_positive == metrics.false_positive == metrics.false_negative == 0
     assert metrics.precision == metrics.recall == metrics.f1 == 1.0
+
+
+def _math_record(
+    *,
+    case_id="math-1",
+    profile="mathematical_equations",
+    annotations=None,
+    adjudicator_id="",
+    adjudicated_transcription="",
+):
+    return MathAnnotationRecord(
+        case_id=case_id,
+        profile=profile,
+        image_sha256="e" * 64,
+        annotations=annotations or (
+            MathAnnotation("reviewer-a", r"\\frac{x^2}{2}=y"),
+            MathAnnotation("reviewer-b", r"\\frac{x^2}{2}=y"),
+        ),
+        adjudicator_id=adjudicator_id,
+        adjudicated_transcription=adjudicated_transcription,
+    )
+
+
+def test_math_corpus_requires_two_image_bound_annotators_and_exact_predictions():
+    records = (_math_record(),)
+    cases = build_math_evaluation_cases(records, {"math-1": r"\\frac{x^2}{2}=y"})
+    assert cases[0].annotation_count == 2
+    assert cases[0].image_sha256 == "e" * 64
+    assert cases[0].adjudicated is True
+    assert score_case(cases[0]) == 1.0
+    with pytest.raises(ValueError, match="exactly one result"):
+        build_math_evaluation_cases(records, {})
+
+
+def test_math_corpus_keeps_printed_and_handwritten_profiles_separate():
+    with pytest.raises(ValueError, match="exactly one supported specialist profile"):
+        build_math_evaluation_cases(
+            (_math_record(), _math_record(case_id="handwritten-1", profile="handwritten_mathematics")),
+            {"math-1": "x", "handwritten-1": "x"},
+        )
+    handwritten = (_math_record(profile="handwritten_mathematics"),)
+    cases = build_math_evaluation_cases(handwritten, {"math-1": r"\\frac{x^2}{2}=y"})
+    assert cases[0].profile == "handwritten_mathematics"
+
+
+def test_math_disagreement_requires_distinct_adjudicator_and_final_transcription():
+    disputed = _math_record(annotations=(
+        MathAnnotation("reviewer-a", r"\\frac{x}{2}"),
+        MathAnnotation("reviewer-b", r"\\frac{x}{3}"),
+    ))
+    with pytest.raises(ValueError, match="distinct adjudicator"):
+        build_math_evaluation_cases((disputed,), {"math-1": r"\\frac{x}{2}"})
+    adjudicated = _math_record(
+        annotations=disputed.annotations,
+        adjudicator_id="reviewer-c",
+        adjudicated_transcription=r"\\frac{x}{2}",
+    )
+    cases = build_math_evaluation_cases((adjudicated,), {"math-1": r"\\frac{x}{2}"})
+    assert score_case(cases[0]) == 1.0
+
+
+def test_math_annotations_reject_duplicate_reviewers_blank_labels_and_bad_digests():
+    duplicate = _math_record(annotations=(
+        MathAnnotation("same", "x=1"), MathAnnotation("same", "x=1")
+    ))
+    with pytest.raises(ValueError, match="annotator IDs must be unique"):
+        build_math_evaluation_cases((duplicate,), {"math-1": "x=1"})
+    blank = _math_record(annotations=(
+        MathAnnotation("a", " "), MathAnnotation("b", " ")
+    ))
+    with pytest.raises(ValueError, match="non-blank transcriptions"):
+        build_math_evaluation_cases((blank,), {"math-1": "x=1"})
+    invalid_digest = MathAnnotationRecord(
+        "math-1", "mathematical_equations", "invalid",
+        (MathAnnotation("a", "x=1"), MathAnnotation("b", "x=1")),
+    )
+    with pytest.raises(ValueError, match="image SHA-256"):
+        build_math_evaluation_cases((invalid_digest,), {"math-1": "x=1"})
+
+
+def test_math_corpus_fingerprint_is_stable_and_binds_labels_and_profile():
+    first = _math_record()
+    reordered = _math_record(annotations=tuple(reversed(first.annotations)))
+    assert math_corpus_fingerprint((first,)) == math_corpus_fingerprint((reordered,))
+    different = _math_record(profile="handwritten_mathematics")
+    assert math_corpus_fingerprint((first,)) != math_corpus_fingerprint((different,))
+
+
+def test_math_model_qualification_rejects_unannotated_perfect_predictions():
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    with pytest.raises(ValueError, match="image-bound, independently annotated"):
+        evaluate_corpus(
+            provider_id="openrouter",
+            model_id="provider/model-version",
+            profile="mathematical_equations",
+            dataset_id="unreviewed",
+            dataset_version="1",
+            dataset_sha256="f" * 64,
+            cases=(EvaluationCase(
+                "unreviewed", "mathematical_equations",
+                reference_text="x=1", predicted_text="x=1",
+            ),),
+            evaluated_at=now,
+            expires_at=now + timedelta(days=90),
+        )
