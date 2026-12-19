@@ -188,6 +188,8 @@ class EvaluationEvidence:
     required_samples: int
     evaluated_at: str
     expires_at: str
+    evaluation_config_sha256: str
+    evidence_sha256: str
     qualified: bool
 
 
@@ -669,6 +671,52 @@ def evaluate_corpus(
         raise ValueError("Math-recognition evidence requires image-bound, independently annotated and adjudicated cases.")
     required_samples, required_score = PROFILE_GATES[profile]
     score = math.fsum(score_case(case) for case in cases) / len(cases)
+    # Freeze the scoring contract and the exact evaluated material. This makes evidence
+    # distinguishable when the profile gate, evaluator implementation, labels, predictions,
+    # provider/model identity, or evaluation window changes.
+    config_payload = {
+        "evaluator_version": EVALUATOR_VERSION,
+        "profile": profile,
+        "gate": {"required_samples": required_samples, "required_score": required_score},
+        "scoring": {
+            "mathematical_equations": "min(nfc-no-whitespace-character-similarity,latex-token-edit-similarity)",
+            "handwritten_mathematics": "min(nfc-no-whitespace-character-similarity,latex-token-edit-similarity)",
+            "handwritten_notes": "nfc-whitespace-normalized-character-edit-similarity",
+            "fact_profiles": "casefolded-fact-multiset-micro-f1-per-case-mean",
+        },
+    }
+    config_canonical = json.dumps(config_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    config_sha256 = hashlib.sha256(config_canonical.encode("utf-8")).hexdigest()
+    evaluated_at_utc = evaluated_at.astimezone(timezone.utc).isoformat()
+    expires_at_utc = expires_at.astimezone(timezone.utc).isoformat()
+    cases_payload = []
+    for case in sorted(cases, key=lambda item: item.case_id):
+        cases_payload.append({
+            "case_id": case.case_id,
+            "profile": case.profile,
+            "reference_text": case.reference_text,
+            "predicted_text": case.predicted_text,
+            "reference_facts": list(case.reference_facts),
+            "predicted_facts": list(case.predicted_facts),
+            "annotation_count": case.annotation_count,
+            "image_sha256": case.image_sha256.lower(),
+            "adjudicated": case.adjudicated,
+        })
+    evidence_payload = {
+        "provider_id": provider_id.strip().lower(),
+        "model_id": model_id.strip(),
+        "profile": profile,
+        "dataset_id": dataset_id.strip(),
+        "dataset_version": dataset_version.strip(),
+        "dataset_sha256": dataset_sha256.lower(),
+        "evaluation_config_sha256": config_sha256,
+        "cases": cases_payload,
+        "score": format(score, ".17g"),
+        "evaluated_at": evaluated_at_utc,
+        "expires_at": expires_at_utc,
+    }
+    evidence_canonical = json.dumps(evidence_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    evidence_sha256 = hashlib.sha256(evidence_canonical.encode("utf-8")).hexdigest()
     return EvaluationEvidence(
         provider_id=provider_id,
         model_id=model_id,
@@ -681,8 +729,10 @@ def evaluate_corpus(
         score=score,
         required_score=required_score,
         required_samples=required_samples,
-        evaluated_at=evaluated_at.astimezone(timezone.utc).isoformat(),
-        expires_at=expires_at.astimezone(timezone.utc).isoformat(),
+        evaluated_at=evaluated_at_utc,
+        expires_at=expires_at_utc,
+        evaluation_config_sha256=config_sha256,
+        evidence_sha256=evidence_sha256,
         qualified=len(cases) >= required_samples and score >= required_score,
     )
 
