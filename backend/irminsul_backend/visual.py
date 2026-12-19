@@ -162,6 +162,20 @@ class VisualAnalysisInput(BaseModel):
         return value
 
 
+def _validate_returned_model_identity(
+    requested_model_id: str,
+    returned_model_id: object,
+    *,
+    specialist: bool,
+) -> None:
+    """Reject specialist output when the provider does not attest the exact requested model."""
+    if specialist and returned_model_id != requested_model_id:
+        raise HTTPException(
+            502,
+            "Visual-analysis provider model identity did not match the requested specialist model; result rejected.",
+        )
+
+
 async def dispatch_visual_analysis(
     payload: VisualAnalysisInput,
     client: httpx.AsyncClient | None = None,
@@ -281,6 +295,9 @@ async def dispatch_visual_analysis(
         raise HTTPException(502, "Visual-analysis provider returned an unsupported response.") from error
     if not result_text:
         raise HTTPException(502, "Visual-analysis provider returned no text result.")
+    _validate_returned_model_identity(
+        payload.model_id, model_version, specialist=payload.profile != "general_document"
+    )
     common = {"consent_id": payload.consent_id, "source_document_id": payload.source_document_id,
               "source_revision": payload.source_revision, "provider_id": payload.provider_id,
               "model_id": payload.model_id, "model_version": model_version if isinstance(model_version, str) else None}
