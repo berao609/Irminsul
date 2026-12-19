@@ -227,9 +227,9 @@ class OpenXmlOfficeFormatHandler(
         var equationIndex = 0
         var depth = 0
         var paragraph: StringBuilder? = null
-        var equation: StringBuilder? = null
+        var equationRoot: OmmlNode? = null
+        val equationStack = mutableListOf<OmmlNode>()
         var collectingText = false
-        var collectingEquationText = false
         var outputCharacters = initialCharacters
 
         if (containsDoctypeDeclaration(bytes)) {
@@ -249,11 +249,19 @@ class OpenXmlOfficeFormatHandler(
                     if (depth > budget.maxNestingDepth) throw OfficeOutputBudgetException()
                     when {
                         parser.namespace == OFFICE_MATH_NAMESPACE && parser.name == "oMath" -> {
-                            equation = StringBuilder()
+                            equationRoot = OmmlNode("oMath")
+                            equationStack.clear()
+                            equationStack += equationRoot!!
                             equationIndex++
                         }
-                        parser.namespace == OFFICE_MATH_NAMESPACE &&
-                            parser.name == "t" && equation != null -> collectingEquationText = true
+                        equationRoot != null && parser.namespace == OFFICE_MATH_NAMESPACE -> {
+                            val attributes = (0 until parser.attributeCount).associate {
+                                parser.getAttributeName(it) to parser.getAttributeValue(it)
+                            }
+                            val node = OmmlNode(parser.name, attributes)
+                            equationStack.lastOrNull()?.children?.add(node)
+                            equationStack += node
+                        }
                         parser.name == outputTag && paragraph == null -> {
                             paragraphIndex++
                             paragraph = StringBuilder()
@@ -265,37 +273,44 @@ class OpenXmlOfficeFormatHandler(
                     }
                 }
                 XmlPullParser.TEXT, XmlPullParser.CDSECT -> {
-                    if (collectingEquationText && equation != null) {
-                        if (equation!!.isNotEmpty()) equation!!.append(' ')
-                        equation!!.append(parser.text)
+                    if (equationRoot != null && equationStack.lastOrNull()?.name == "t") {
+                        equationStack.last().text.append(parser.text)
                     } else if (collectingText && paragraph != null) {
                         paragraph?.append(parser.text)
                     }
                 }
                 XmlPullParser.END_TAG -> {
                     when {
-                        parser.namespace == OFFICE_MATH_NAMESPACE && parser.name == "t" ->
-                            collectingEquationText = false
                         parser.namespace == OFFICE_MATH_NAMESPACE && parser.name == "oMath" -> {
-                            val expression = equation?.toString()?.trim().orEmpty()
-                            if (expression.isNotEmpty()) {
-                                if (initialBlockCount + output.size >= budget.maxRecords ||
-                                    expression.length.toLong() > budget.maxOutputCharacters - outputCharacters
-                                ) throw OfficeOutputBudgetException()
-                                outputCharacters += expression.length
-                                output += VaultExtractedBlock(
-                                    type = "docx-equation",
-                                    text = expression,
-                                    location = VaultSourceLocation(selector = "$part:oMath[$equationIndex]"),
-                                    readingOrder = initialBlockCount + output.size,
-                                    semanticRole = "equation",
-                                    recognitionMethod = "openxml-omml-token-text",
-                                    warnings = listOf(
-                                        "Equation tokens are extracted in source order; this is not a normalized LaTeX transcription."
+                            val root = equationRoot
+                            if (root != null) {
+                                val conversion = OmmlLatexConverter.convert(root)
+                                val tokenText = OmmlLatexConverter.tokenText(root)
+                                val expression = conversion.latex.ifBlank { tokenText }
+                                if (expression.isNotEmpty()) {
+                                    if (initialBlockCount + output.size >= budget.maxRecords ||
+                                        expression.length.toLong() > budget.maxOutputCharacters - outputCharacters
+                                    ) throw OfficeOutputBudgetException()
+                                    outputCharacters += expression.length
+                                    output += VaultExtractedBlock(
+                                        type = "docx-equation",
+                                        text = expression,
+                                        location = VaultSourceLocation(selector = "$part:oMath[$equationIndex]"),
+                                        readingOrder = initialBlockCount + output.size,
+                                        semanticRole = "equation",
+                                        recognitionMethod = if (conversion.supported) "openxml-omml-to-latex" else "openxml-omml-token-fallback",
+                                        alternateRepresentations = if (conversion.supported) mapOf("latex" to conversion.latex) else emptyMap(),
+                                        warnings = if (conversion.supported) emptyList() else listOf(
+                                            "This equation contains OMML structures that are not fully supported. Token text is preserved; the LaTeX conversion is not claimed as complete."
+                                        )
                                     )
-                                )
+                                }
                             }
-                            equation = null
+                            equationRoot = null
+                            equationStack.clear()
+                        }
+                        equationRoot != null && parser.namespace == OFFICE_MATH_NAMESPACE -> {
+                            if (equationStack.isNotEmpty()) equationStack.removeAt(equationStack.lastIndex)
                         }
                         parser.name == "t" -> collectingText = false
                         parser.name == outputTag -> {
