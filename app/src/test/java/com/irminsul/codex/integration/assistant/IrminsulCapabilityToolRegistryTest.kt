@@ -93,7 +93,7 @@ class IrminsulCapabilityToolRegistryTest {
         assertEquals(ProjectTaskStatus.COMPLETED, projects.tasks.getValue(task.id).status)
         assertNotNull(projects.tasks.getValue(task.id).completedAtEpochMillis)
         assertEquals(1, mutationBeforeImages.size)
-        assertTrue(mutationBeforeImages.single().contains("\"status\":\"OPEN\""))
+        assertTrue(mutationBeforeImages.single().contains("\"status\":\"NOT_STARTED\""))
 
         val stale = update.copy(
             callId = "stale-call",
