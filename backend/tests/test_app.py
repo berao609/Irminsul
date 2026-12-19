@@ -538,6 +538,29 @@ def test_visual_analysis_rejects_model_outside_server_allowlist(client):
 
 
 @pytest.mark.parametrize("model_id", ["google/gemini-4-hydrogen", "anthropic/claude-opus-4.8"])
+@pytest.mark.parametrize("profile", [
+    "mathematical_equations",
+    "handwritten_mathematics",
+    "charts",
+    "diagrams",
+    "charts_and_diagrams",
+    "engineering_drawing",
+    "handwritten_notes",
+    "visually_rich_screenshot",
+])
+def test_visual_analysis_rejects_specialist_profile_without_exact_model_evidence(client, profile):
+    response = client.post("/v1/visual-analysis", json=visual_payload(profile=profile))
+    assert response.status_code == 422
+    assert "No evaluated capability evidence" in response.text
+
+
+def test_visual_analysis_accepts_general_document_profile_by_default(client):
+    from irminsul_backend.visual import VisualAnalysisInput
+    payload = visual_payload()
+    parsed = VisualAnalysisInput.model_validate(payload)
+    assert parsed.profile == "general_document"
+
+
 def test_visual_analysis_dispatches_selected_openrouter_model_and_returns_provenance(client, model_id):
     import httpx
     seen = {}
