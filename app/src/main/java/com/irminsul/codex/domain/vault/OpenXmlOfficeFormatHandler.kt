@@ -31,7 +31,7 @@ class OpenXmlOfficeFormatHandler(
     }
 
     override val id: String = "builtin.${format.name.lowercase()}"
-    override val version: String = "3"
+    override val version: String = "4"
 
     override fun supports(displayName: String, mimeType: String?): Boolean {
         val extension = displayName.substringAfterLast('.', "").lowercase()
@@ -223,6 +223,7 @@ class OpenXmlOfficeFormatHandler(
     ): List<VaultExtractedBlock> {
         val output = mutableListOf<VaultExtractedBlock>()
         val outputTag = "p"
+        val textNamespace = if (format == VaultExtractionFormat.DOCX) WORDPROCESSING_NAMESPACE else DRAWINGML_NAMESPACE
         var paragraphIndex = 0
         var equationIndex = 0
         var depth = 0
@@ -262,14 +263,14 @@ class OpenXmlOfficeFormatHandler(
                             equationStack.lastOrNull()?.children?.add(node)
                             equationStack += node
                         }
-                        parser.name == outputTag && paragraph == null -> {
+                        parser.namespace == textNamespace && parser.name == outputTag && paragraph == null -> {
                             paragraphIndex++
                             paragraph = StringBuilder()
                         }
-                        parser.name == "t" && paragraph != null && equationRoot == null ->
+                        parser.namespace == textNamespace && parser.name == "t" && paragraph != null && equationRoot == null ->
                             collectingText = true
-                        parser.name == "tab" && paragraph != null -> paragraph?.append('\t')
-                        parser.name == "br" && paragraph != null -> paragraph?.append('\n')
+                        parser.namespace == textNamespace && parser.name == "tab" && paragraph != null -> paragraph?.append('\t')
+                        parser.namespace == textNamespace && parser.name == "br" && paragraph != null -> paragraph?.append('\n')
                     }
                 }
                 XmlPullParser.TEXT, XmlPullParser.CDSECT -> {
@@ -312,8 +313,8 @@ class OpenXmlOfficeFormatHandler(
                         equationRoot != null && parser.namespace == OFFICE_MATH_NAMESPACE -> {
                             if (equationStack.isNotEmpty()) equationStack.removeAt(equationStack.lastIndex)
                         }
-                        parser.name == "t" -> collectingText = false
-                        parser.name == outputTag -> {
+                        parser.namespace == textNamespace && parser.name == "t" -> collectingText = false
+                        parser.namespace == textNamespace && parser.name == outputTag -> {
                             val text = paragraph?.toString()?.trim().orEmpty()
                             if (text.isNotEmpty()) {
                                 if (initialBlockCount + output.size >= budget.maxRecords ||
@@ -371,6 +372,8 @@ class OpenXmlOfficeFormatHandler(
     companion object {
         private const val OFFICE_MATH_NAMESPACE =
             "http://schemas.openxmlformats.org/officeDocument/2006/math"
+        private const val WORDPROCESSING_NAMESPACE = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        private const val DRAWINGML_NAMESPACE = "http://schemas.openxmlformats.org/drawingml/2006/main"
         const val DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         const val PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
     }
