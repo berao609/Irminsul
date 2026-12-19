@@ -153,6 +153,7 @@ dependencies {
     implementation(libs.kxml2)
     implementation(libs.pdfbox.android)
     implementation(libs.markwon.core)
+    implementation(libs.ratex.android)
     // Override PDFBox-Android's older transitive cryptography modules with the current patched line.
     implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
     implementation("org.bouncycastle:bcpkix-jdk15to18:1.87")
