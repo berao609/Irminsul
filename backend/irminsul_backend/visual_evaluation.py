@@ -352,6 +352,70 @@ def build_fact_evaluation_cases(
     return tuple(cases)
 
 
+def _region_fact_key(fact: RegionFact) -> tuple[str, str, float, float, float, float]:
+    text = _normalize(fact.text).casefold()
+    if not text:
+        raise ValueError("Region facts must contain non-blank text.")
+    if fact.kind not in {"observation", "interpretation"}:
+        raise ValueError("Region facts must be classified as observation or interpretation.")
+    region = fact.region
+    return (fact.kind, text, region.x_min, region.y_min, region.x_max, region.y_max)
+
+
+def build_region_fact_evaluation_cases(
+    records: tuple[RegionFactAnnotationRecord, ...],
+    predictions: dict[str, tuple[str, ...]],
+) -> tuple[EvaluationCase, ...]:
+    """Build region-grounded chart/diagram cases with separate observation/inference labels."""
+    if not records:
+        raise ValueError("Region fact corpus must contain at least one annotated image.")
+    profiles = {record.profile for record in records}
+    if len(profiles) != 1:
+        raise ValueError("A region fact corpus must contain exactly one specialist profile.")
+    ids = [record.case_id for record in records]
+    if any(not value.strip() for value in ids) or len(set(ids)) != len(ids):
+        raise ValueError("Region fact case IDs must be non-blank and unique.")
+    if set(predictions) != set(ids):
+        raise ValueError("Predictions must contain exactly one result for every region fact case.")
+    cases = []
+    for record in records:
+        if record.profile not in {"charts", "diagrams"}:
+            raise ValueError("Region facts support only chart or diagram profiles.")
+        if not re.fullmatch(r"[a-fA-F0-9]{64}", record.image_sha256):
+            raise ValueError(f"Case {record.case_id} requires an image SHA-256 digest.")
+        annotator_ids = [item.annotator_id.strip() for item in record.annotations]
+        if len(annotator_ids) < 2 or any(not value for value in annotator_ids):
+            raise ValueError(f"Case {record.case_id} requires at least two named annotators.")
+        if len(set(annotator_ids)) != len(annotator_ids):
+            raise ValueError(f"Case {record.case_id} annotator IDs must be unique.")
+        if record.adjudicator_id.strip() in set(annotator_ids) and record.adjudicator_id.strip():
+            raise ValueError(f"Case {record.case_id} adjudicator must be distinct from annotators.")
+        labels = []
+        for annotation in record.annotations:
+            if not annotation.facts:
+                raise ValueError(f"Case {record.case_id} annotations require region-bound facts.")
+            keys = tuple(sorted(_region_fact_key(fact) for fact in annotation.facts))
+            if len(set(keys)) != len(keys):
+                raise ValueError(f"Case {record.case_id} annotations must not repeat region facts.")
+            labels.append(keys)
+        if all(label == labels[0] for label in labels[1:]):
+            reference = record.annotations[0].facts
+            if record.adjudicated_facts and tuple(sorted(_region_fact_key(x) for x in record.adjudicated_facts)) != labels[0]:
+                raise ValueError(f"Case {record.case_id} adjudication conflicts with unanimous annotations.")
+        else:
+            adjudicator = record.adjudicator_id.strip()
+            if not adjudicator or not record.adjudicated_facts:
+                raise ValueError(f"Case {record.case_id} disagreement requires a distinct adjudicator and final region facts.")
+            reference = record.adjudicated_facts
+        encoded = tuple("|".join((kind, text, format(x1, ".8f"), format(y1, ".8f"), format(x2, ".8f"), format(y2, ".8f")))
+                        for kind, text, x1, y1, x2, y2 in sorted(_region_fact_key(x) for x in reference))
+        cases.append(EvaluationCase(
+            case_id=record.case_id, profile=record.profile, reference_facts=encoded,
+            predicted_facts=predictions[record.case_id], annotation_count=len(record.annotations),
+            image_sha256=record.image_sha256.lower(), adjudicated=True,
+        ))
+    return tuple(cases)
+
 def fact_corpus_fingerprint(records: tuple[FactAnnotationRecord, ...]) -> str:
     """Fingerprint image digests and annotation provenance in a stable order."""
     payload = []
