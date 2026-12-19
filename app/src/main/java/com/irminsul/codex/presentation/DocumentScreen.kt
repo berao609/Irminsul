@@ -142,7 +142,7 @@ fun DocumentScreen(
                             }
                         }
                         if (previewDocumentId == document.id) {
-                            val markdown = document.passages.joinToString("\n\n") { it.text }
+                            val markdown = reconstructPreviewText(document)
                             AndroidView(
                                 modifier = Modifier.fillMaxWidth(),
                                 factory = { viewContext ->
@@ -212,4 +212,18 @@ private class LatexFallbackDrawable(private val formula: String) : Drawable() {
 
     override fun getIntrinsicWidth(): Int = (paint.measureText(fallbackText) + 16f).toInt()
     override fun getIntrinsicHeight(): Int = (paint.fontMetrics.bottom - paint.fontMetrics.top + 16f).toInt()
+}
+
+/** Passage segmentation overlaps neighboring chunks for retrieval; remove that overlap in previews. */
+private fun reconstructPreviewText(document: DocumentRecord): String {
+    val result = StringBuilder()
+    document.passages.forEach { passage ->
+        val previous = result.toString()
+        val maximumOverlap = minOf(120, previous.length, passage.text.length)
+        val overlap = (maximumOverlap downTo 1).firstOrNull { length ->
+            previous.takeLast(length) == passage.text.take(length)
+        } ?: 0
+        result.append(passage.text.drop(overlap))
+    }
+    return result.toString()
 }
