@@ -173,3 +173,26 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
+
+
+// Verify the native RaTeX runtime is packaged for every supported release ABI.
+// This catches successful Kotlin compilation with a missing JNI payload.
+tasks.register("verifyDebugLatexNativePackaging") {
+    dependsOn("assembleDebug")
+    doLast {
+        val apkFile = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile
+        check(apkFile.isFile) { "Debug APK was not produced: ${apkFile.absolutePath}" }
+        java.util.zip.ZipFile(apkFile).use { apk ->
+            val supportedAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            val nativeEntries = supportedAbis.map { abi ->
+                val entryName = "lib/$abi/libratex_ffi.so"
+                val entry = apk.getEntry(entryName)
+                    ?: error("RaTeX native runtime is missing for supported ABI $abi")
+                entryName to entry.size
+            }
+            val totalNativeBytes = nativeEntries.sumOf { it.second }
+            println("RaTeX native packaging verified: $nativeEntries")
+            println("RaTeX native payload across supported ABIs: $totalNativeBytes bytes")
+        }
+    }
+}
