@@ -51,7 +51,6 @@ mlkit-text-recognition = { group = "com.google.android.gms", name = "play-servic
 kxml2 = { group = "net.sf.kxml", name = "kxml2", version.ref = "kxml2" }
 pdfbox-android = { group = "com.dineshdev", name = "pdfbox-android", version.ref = "pdfboxAndroid" }
 markwon-core = { group = "io.noties.markwon", name = "core", version.ref = "markwon" }
-markwon-ext-latex = { group = "io.noties.markwon", name = "ext-latex", version.ref = "markwon" }
 androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
 androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExtJunit" }
