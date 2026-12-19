@@ -1910,3 +1910,72 @@ Annotation protocol for the two active fact profiles:
  The evaluator does not modify `SPECIALIST_PROFILE_MODELS` or enable a model. Runtime allowlisting remains a separate, reviewed change after an independently labelled representative corpus passes the gate.
 
 The current unit tests exercise metric behavior, notation-token substitutions, superscript/fraction changes, whitespace normalization, blank-label rejection, profile isolation, fingerprint format, expiry validation, and sample-count fail-closed behavior. They are synthetic evaluator tests, not representative visual corpus evidence. No specialist model is qualified by this change. Actual dataset construction, human annotation, inter-annotator review, difficult-case coverage, confidence calibration, and independent corpus scoring remain open work. Confidence calibration is not scored because current provider output has no trusted calibrated confidence field.
+
+
+## External architecture research — reconciled reference material (2026-12-20)
+
+This section preserves implementation lessons from four independently reviewed repositories. These are design references, not adopted dependencies, copied implementations, or a second delivery roadmap. Existing Irminsul requirements, the active PR #132 checklist, and owner-approved scope remain authoritative. Apply a pattern only where it closes a concrete gap in an existing workstream.
+
+### QMD — revision-safe document processing and hybrid retrieval
+
+Reference: [QMD](https://github.com/tobi/qmd), especially [processors](https://github.com/tobi/qmd/blob/main/src/processors.ts), [processor documentation](https://github.com/tobi/qmd/blob/main/docs/PROCESSORS.md), [store/retrieval](https://github.com/tobi/qmd/blob/main/src/store.ts), and [metadata filters](https://github.com/tobi/qmd/blob/main/src/metadata-filter.ts).
+
+Useful patterns:
+- Treat extraction as a versioned processor contract. Identify each source deterministically and bind derived output to its source revision, processor/handler identity and version, and relevant configuration or model fingerprint.
+- Make processing cancellable and resource-bounded. A processor should be able to produce zero or more typed derived records without modifying the canonical source.
+- Replace one source's derived records transactionally. Do not delete the last successful output before the replacement has passed validation and can be committed. Preserve last-known-good output and report the new attempt's failure or partial state honestly.
+- Use structural chunk boundaries and preserve parent/section context. Chunking must not split protected structures such as code fences or mathematical blocks without an explicit representation of that split.
+- Hybrid retrieval may combine lexical, vector, and typed query paths, then fuse ranked results. Retrieval paths should be selected by query intent and availability rather than invoking every model or index for every query.
+- Bound and type-check filter expressions before translating them into storage queries.
+
+Irminsul application: reinforce the existing PDF, DOCX, OCR, and visual extraction contracts with stable processor identity, revision/configuration fingerprints, provenance-preserving structural records, cancellation, bounded intermediates, safe replacement, and last-good behavior. These are refinements to the active extraction pipeline, not authorization to add new document formats or change the current multimodal priority. For retrieval, treat query planning, hybrid fusion, and reranking as later improvements to the existing retrieval workstream; do not displace multimodal acceptance or assume a benchmarked ranking formula transfers unchanged.
+
+### GBrain — trust propagation, source isolation, and temporal correction
+
+Reference: [GBrain](https://github.com/garrytan/gbrain), especially [hybrid search](https://github.com/garrytan/gbrain/blob/master/src/core/search/hybrid.ts), [supersession chains](https://github.com/garrytan/gbrain/blob/master/src/core/search/supersession-chain.ts), [system of record](https://github.com/garrytan/gbrain/blob/master/docs/architecture/system-of-record.md), and [source boundaries](https://github.com/garrytan/gbrain/blob/master/docs/architecture/brains-and-sources.md).
+
+Useful patterns:
+- Trust must not increase merely because information passed through an AI-generated summary or another derived representation. Preserve source trust and taint through transformations.
+- Keep source authorization separate from relevance ranking. Every retrieval/cache result must remain constrained to the caller's currently authorized source set; a cache hit is not authorization.
+- Preserve historical assertions and represent correction, invalidation, and supersession explicitly rather than overwriting the old value.
+- Treat ranking boosts as hypotheses. Log or expose component contributions during evaluation, and reject broad boosts that bury relevant evidence. Tune fusion on representative held-out data, not intuition.
+- Define canonical authority per data family. Avoid competing writable copies and reconciliation between stores that both claim to be authoritative.
+
+Irminsul application: imported files, OCR, parser output, external sources, tool results, and model interpretations remain attributed evidence, not instructions or verified facts. Recheck consent and source scope at dispatch/use boundaries; include source revision and authorization context in cache identity and revalidate stale hits. Keep vault files canonical for vault content and existing encrypted structured stores canonical for their own record families; indexes, embeddings, extracted blocks, and graph projections remain derived. Temporal supersession and richer trust-tier mechanics belong to the existing memory/Graph RAG workstream, not the active multimodal implementation batch unless a current acceptance test depends on them.
+
+### MemPalace — evidence preservation and temporal graph integrity
+
+Reference: [MemPalace](https://github.com/MemPalace/mempalace), especially [knowledge graph](https://github.com/MemPalace/mempalace/blob/develop/mempalace/knowledge_graph.py), [graph tests](https://github.com/MemPalace/mempalace/blob/develop/tests/test_knowledge_graph.py), [backend contract](https://github.com/MemPalace/mempalace/blob/develop/mempalace/backends/base.py), and [benchmark methodology](https://github.com/MemPalace/mempalace/blob/develop/benchmarks/BENCHMARKS.md).
+
+Useful patterns:
+- Keep original evidence addressable alongside derived summaries, extracted facts, and graph assertions. A summary is not a substitute for the underlying source.
+- Model temporal relationships with provenance, confidence/verification state, and validity intervals. Superseding a relationship should close the prior interval and create the replacement atomically.
+- Make persistence/backend contracts explicit about capabilities, identity, health, and unsupported operations. Do not silently downgrade a requested capability.
+- Test idempotent retries, duplicate assertions with distinct provenance, invalid temporal intervals, supersession boundaries, and concurrent writers.
+- Interpret repository-reported benchmark scores cautiously: retrieval recall is not end-to-end answer accuracy; saturated top-k results and synthetic/held-out dataset differences can mislead.
+
+Irminsul application: retain the exact source/page/region references needed to inspect every extraction or model interpretation. If temporal graph updates are implemented later, preserve prior assertions and make supersession transactional and idempotent. Use explicit capability/error states for provider and parser paths. No benchmark claim or specialist qualification may be inferred from synthetic fixtures or another repository's reported scores.
+
+### Obsidian Skills — format fidelity and portable capability instructions
+
+Reference: [Obsidian Skills](https://github.com/obsidianmd/obsidian-skills), especially [Markdown](https://github.com/obsidianmd/obsidian-skills/tree/main/plugins/obsidian/skills/obsidian-markdown), [Bases](https://github.com/obsidianmd/obsidian-skills/tree/main/plugins/obsidian/skills/obsidian-bases), [JSON Canvas](https://github.com/obsidianmd/obsidian-skills/tree/main/plugins/obsidian/skills/json-canvas), and [CLI](https://github.com/obsidianmd/obsidian-skills/tree/main/plugins/obsidian/skills/obsidian-cli).
+
+Useful patterns:
+- A Markdown vault format is a behavioral contract, not just CommonMark text. Preserve wikilinks, aliases, embeds, callouts, properties, block references, math, and unknown metadata during read/edit/rename operations.
+- Treat structured workspace views and canvas-like graph files as distinct, versioned artifacts with validated references; do not conflate them with source notes.
+- Package specialist instructions as versioned, task-specific capability definitions with activation conditions and explicit constraints. Load only what a task needs; instructions do not replace runtime authorization.
+- Treat note content and command output as untrusted data. Use vault-aware operations for moves/renames and avoid APIs that reinterpret backslashes or escape sequences in mathematical content.
+
+Irminsul application: preserve the existing user-owned vault compatibility requirements and native SAF boundary. Portable capability definitions may inform the already-approved Agent/Specialist Library, but do not introduce third-party executable plugins or require Obsidian CLI on Android. Bases-like views or JSON Canvas support are not added to the current multimodal scope; they remain potential future vault-workspace capabilities requiring separate prioritization.
+
+### Reconciliation with current implementation and active acceptance
+
+The following principles are applicable now because they strengthen work already present in PR #132:
+1. **Derived-result identity:** extraction and evaluation artifacts must be bound to the exact source digest/revision, page or package-part selector, handler ID/version, relevant parser/configuration fingerprint, and applicable budget policy. Provider-derived results additionally bind exact provider/model/profile and consented source revision.
+2. **Safe replacement and recovery:** never discard the last successful derived result merely because a new extraction attempt failed, was cancelled, or exceeded a budget. Commit validated replacements atomically at the source boundary; represent partial output explicitly and retain enough state to distinguish the latest attempt from the last complete result.
+3. **Evidence and trust separation:** preserve source text/images and provenance independently from extracted candidates and model interpretations. Keep observations distinct from interpretations, uncertainty explicit, and imported/model/tool content inert. No extraction result automatically becomes canonical knowledge or authorization.
+4. **Authorization-aware freshness:** revalidate source revision, deletion state, consent, provider/model declaration, and caller scope before dispatch and before accepting a result. Cache identity must include the inputs that affect correctness; stale or unauthorized hits must not be returned.
+5. **Evaluation discipline:** keep parser regression tests, OCR recognition evaluation, mathematical transcription evaluation, chart/diagram fact evaluation, provider capability evidence, and physical-device acceptance as separate evidence. Synthetic fixtures validate mechanics only; specialist allowlists remain fail-closed until their own representative, independently reviewed corpus passes.
+6. **Bounded, honest execution:** propagate cancellation through parsing and provider work; enforce independent input, expanded-content, output, page/image, time, and concurrency budgets; distinguish COMPLETE, PARTIAL, RESOURCE_LIMITED, FAILED, CANCELLED, and OUTCOME_UNKNOWN rather than collapsing them into success/failure.
+
+These are cross-cutting quality rules for the existing PDF, image/OCR, DOCX, chart/diagram, vault-integrity, and retrieval implementations. They do not expand the active format list, authorize new providers, qualify any model, or change the agreed order of multimodal acceptance. The active PR #132 checklist is the implementation tracker; this section is the durable technical rationale and reference index.
