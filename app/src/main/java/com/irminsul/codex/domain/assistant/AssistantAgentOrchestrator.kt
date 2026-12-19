@@ -1,5 +1,12 @@
 package com.irminsul.codex.domain.assistant
 
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
+import com.irminsul.codex.domain.model.StructuredData
+import java.time.Clock
+import java.util.UUID
+
 /**
  * One user invocation. The caller supplies a freshly compiled context and an explicit
  * action policy; this class does not capture UI or account state itself.
@@ -11,14 +18,19 @@ data class AssistantAgentRequest(
     val actionPolicy: AssistantToolExecutionPolicy = AssistantToolExecutionPolicy(
         canExecuteActions = false
     ),
-    val maxToolCalls: Int = AssistantTransportRequest.DEFAULT_MAX_TOOL_CALLS
+    val maxToolCalls: Int = AssistantTransportRequest.DEFAULT_MAX_TOOL_CALLS,
+    /** Existing RUNNING AgentRun to which tool checkpoints should be attached. */
+    val executionRunId: String? = null
 ) {
     init {
         require(userMessage.isNotBlank()) { "User message must not be blank." }
         require(history.size < AssistantTransportRequest.MAX_MESSAGES) {
             "Conversation history leaves no room for the current user message."
         }
-        require(maxToolCalls in 1..AssistantTransportRequest.MAX_MAX_TOOL_CALLS) {
+        require(executionRunId == null || executionRunId.isNotBlank()) {
+            "Execution run ID must not be blank."
+        }
+        require(maxToolCalls in 0..AssistantTransportRequest.MAX_MAX_TOOL_CALLS) {
             "Tool call limit is outside the supported range."
         }
     }
@@ -68,7 +80,10 @@ sealed interface AssistantAgentOutcome {
 class AssistantAgentOrchestrator(
     private val transport: AssistantTransport,
     private val dispatcher: AssistantToolDispatcher,
-    private val authorizer: AssistantExecutionAuthorizer
+    private val authorizer: AssistantExecutionAuthorizer,
+    private val executionJournal: AgentExecutionJournal? = null,
+    private val clock: Clock = Clock.systemUTC(),
+    private val newStepId: () -> String = { UUID.randomUUID().toString() }
 ) {
     suspend fun run(
         request: AssistantAgentRequest,
@@ -83,6 +98,14 @@ class AssistantAgentOrchestrator(
         }
         var executedToolCalls = 0
         val definitions = dispatcher.definitions()
+        val executionRunId = request.executionRunId
+        require(executionRunId == null || executionJournal != null) {
+            "An execution journal is required when an execution run ID is supplied."
+        }
+        var nextStepSequence = if (executionRunId != null) {
+            executionJournal!!.listSteps(executionRunId, AgentExecutionJournal.MAX_PAGE_SIZE)
+                .maxOfOrNull { it.sequence + 1 } ?: 0
+        } else 0
 
         while (true) {
             val requestAuthorization = authorizer.authorize()
@@ -141,6 +164,13 @@ class AssistantAgentOrchestrator(
                             executedToolCalls
                         )
                     }
+                    if (definitions.isEmpty()) {
+                        return protocolFailure(
+                            "The provider requested a tool call, but no tools are available for this turn.",
+                            conversation,
+                            executedToolCalls
+                        )
+                    }
 
                     for (call in toolCalls) {
                         if (executedToolCalls >= request.maxToolCalls) {
@@ -159,9 +189,49 @@ class AssistantAgentOrchestrator(
                             )
                         }
 
+                        var checkpoint: AgentExecutionStep? = null
+                        val definition = definitions.firstOrNull { it.id == call.toolId }
+                        val requiresApproval = definition?.risk?.requiresConfirmation == true
+                        if (executionRunId != null) {
+                            val now = clock.millis()
+                            val step = AgentExecutionStep(
+                                id = newStepId(),
+                                runId = executionRunId,
+                                sequence = nextStepSequence++,
+                                toolCallId = call.callId,
+                                idempotencyKey = "$executionRunId:${nextStepSequence - 1}:${call.callId}",
+                                toolName = call.toolId,
+                                argumentsJson = encodeArguments(call.arguments),
+                                status = AgentExecutionStepStatus.PREPARED,
+                                createdAtEpochMillis = now,
+                                updatedAtEpochMillis = now
+                            )
+                            executionJournal!!.createStep(step)
+                            checkpoint = step
+                            if (requiresApproval) {
+                                checkpoint = advanceStep(step, AgentExecutionStepStatus.AWAITING_APPROVAL)
+                                executionJournal!!.updateStep(checkpoint!!)
+                            } else {
+                                checkpoint = advanceStep(step, AgentExecutionStepStatus.APPROVED)
+                                executionJournal!!.updateStep(checkpoint!!)
+                                checkpoint = advanceStep(checkpoint!!, AgentExecutionStepStatus.EXECUTING)
+                                executionJournal!!.updateStep(checkpoint!!)
+                            }
+                        }
+
+                        val executionIdentity = checkpoint?.let { step ->
+                            AssistantToolExecutionIdentity(
+                                step.runId, step.id, step.toolCallId, step.idempotencyKey
+                            ) { beforeImage ->
+                                executionJournal!!.recordMutationBeforeImage(
+                                    step.id, beforeImage, clock.millis().coerceAtLeast(0)
+                                )
+                            }
+                        }
                         val initialResult = dispatcher.dispatchAsync(
                             call = call,
-                            policy = request.actionPolicy
+                            policy = request.actionPolicy,
+                            executionIdentity = executionIdentity
                         )
                         val finalResult = if (
                             initialResult.status == AssistantToolDispatchStatus.CONFIRMATION_REQUIRED
@@ -169,19 +239,84 @@ class AssistantAgentOrchestrator(
                             val confirmation = confirmationProvider(call, initialResult)
                             val executionAuthorization = authorizer.authorize()
                             if (executionAuthorization is AssistantExecutionAuthorization.Blocked) {
+                                checkpoint?.let {
+                                    val cancelled = advanceStep(it, AgentExecutionStepStatus.CANCELLED)
+                                    executionJournal?.updateStep(cancelled)
+                                }
                                 return AssistantAgentOutcome.Blocked(
                                     executionAuthorization.reason,
                                     conversation.toList(),
                                     executedToolCalls
                                 )
                             }
-                            dispatcher.dispatchAsync(
+                            if (confirmation is AssistantToolConfirmation.Approved) {
+                                checkpoint?.let {
+                                    val approved = advanceStep(it, AgentExecutionStepStatus.APPROVED)
+                                    executionJournal?.updateStep(approved)
+                                    val executing = advanceStep(approved, AgentExecutionStepStatus.EXECUTING)
+                                    executionJournal?.updateStep(executing)
+                                    checkpoint = executing
+                                }
+                            }
+                            val dispatched = dispatcher.dispatchAsync(
                                 call = call,
                                 policy = request.actionPolicy,
-                                confirmation = confirmation
+                                confirmation = confirmation,
+                                executionIdentity = executionIdentity
                             )
+                            if (confirmation is AssistantToolConfirmation.Denied) {
+                                checkpoint?.let {
+                                    val cancelled = advanceStep(it, AgentExecutionStepStatus.CANCELLED)
+                                    executionJournal?.updateStep(cancelled)
+                                }
+                                checkpoint = null
+                            }
+                            dispatched
                         } else {
                             initialResult
+                        }
+
+                        checkpoint?.let { step ->
+                            // A handler may persist a before-image during execution. Reload the
+                            // CAS-owned checkpoint so the terminal update cannot erase that image.
+                            val latestStep = executionJournal?.getStep(step.id) ?: step
+                            when {
+                                latestStep.status == AgentExecutionStepStatus.AWAITING_APPROVAL &&
+                                    finalResult.status == AssistantToolDispatchStatus.CONFIRMATION_REQUIRED -> Unit
+                                latestStep.status == AgentExecutionStepStatus.EXECUTING -> {
+                                    val (status, resultJson, failureReason) = when (finalResult.status) {
+                                        AssistantToolDispatchStatus.SUCCESS -> Triple(
+                                            AgentExecutionStepStatus.SUCCEEDED,
+                                            encodeDispatchResult(finalResult),
+                                            null
+                                        )
+                                        AssistantToolDispatchStatus.OUTCOME_UNKNOWN -> Triple(
+                                            AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                                            null,
+                                            finalResult.message
+                                        )
+                                        AssistantToolDispatchStatus.EXECUTION_FAILED -> Triple(
+                                            AgentExecutionStepStatus.FAILED,
+                                            null,
+                                            finalResult.message
+                                        )
+                                        else -> Triple(
+                                            AgentExecutionStepStatus.FAILED,
+                                            null,
+                                            finalResult.message
+                                        )
+                                    }
+                                    executionJournal?.updateStep(
+                                        advanceStep(latestStep, status, resultJson, failureReason)
+                                    )
+                                }
+                                else -> {
+                                    executionJournal?.updateStep(
+                                        advanceStep(latestStep, AgentExecutionStepStatus.FAILED,
+                                            failureReason = finalResult.message)
+                                    )
+                                }
+                            }
                         }
 
                         conversation += AssistantConversationMessage.ToolResult(
@@ -194,6 +329,58 @@ class AssistantAgentOrchestrator(
                 }
             }
         }
+    }
+
+
+    private fun advanceStep(
+        step: AgentExecutionStep,
+        status: AgentExecutionStepStatus,
+        resultJson: String? = null,
+        failureReason: String? = null
+    ) = step.copy(
+        status = status,
+        resultJson = resultJson,
+        failureReason = failureReason?.take(AgentExecutionStep.MAX_FAILURE_CHARS),
+        updatedAtEpochMillis = maxOf(clock.millis(), step.updatedAtEpochMillis + 1)
+    )
+
+    private fun encodeArguments(value: StructuredData.ObjectValue): String = encodeStructuredData(value)
+
+    private fun encodeDispatchResult(result: AssistantToolDispatchResult): String =
+        """{"status":"${result.status.name}","message":${quoteJson(result.message)},"output":${result.output?.let(::encodeStructuredData) ?: "null"}}"""
+
+    private fun encodeStructuredData(value: StructuredData): String = when (value) {
+        is StructuredData.ObjectValue -> value.fields.toSortedMap().entries.joinToString(
+            prefix = "{", postfix = "}", separator = ","
+        ) { (key, item) -> "${quoteJson(key)}:${encodeStructuredData(item)}" }
+        is StructuredData.ArrayValue -> value.items.joinToString(
+            prefix = "[", postfix = "]", separator = ","
+        ) { encodeStructuredData(it) }
+        is StructuredData.StringValue -> quoteJson(value.value)
+        is StructuredData.NumberValue -> value.value.toBigDecimalOrNull()?.toPlainString()
+            ?: throw IllegalArgumentException("Tool arguments contain an invalid number.")
+        is StructuredData.BooleanValue -> value.value.toString()
+        StructuredData.NullValue -> "null"
+    }
+
+    private fun quoteJson(value: String): String = buildString {
+        append('"')
+        value.forEach { character ->
+            when (character) {
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '\b' -> append("\\b")
+                '\u000C' -> append("\\f")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> if (character.code < 0x20) {
+                    append("\\u")
+                    append(character.code.toString(16).padStart(4, '0'))
+                } else append(character)
+            }
+        }
+        append('"')
     }
 
     private fun protocolFailure(

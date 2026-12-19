@@ -1,8 +1,16 @@
 package com.irminsul.codex.presentation
 
 import android.net.Uri
+import android.text.SpannableStringBuilder
+import android.text.Spanned
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.widget.TextView
+import androidx.compose.ui.viewinterop.AndroidView
+import io.noties.markwon.Markwon
+import io.noties.markwon.core.CorePlugin
+import io.ratex.RaTeXSpan
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,10 +30,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,6 +50,10 @@ fun DocumentScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<DocumentRecord?>(null) }
+    var previewDocumentId by remember { mutableStateOf<String?>(null) }
+    val markdownRenderer = remember(context) {
+        Markwon.builder(context).usePlugin(CorePlugin.create()).build()
+    }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
@@ -107,12 +121,21 @@ fun DocumentScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                            if (document.mediaType == "text/markdown") {
+                                TextButton(onClick = {
+                                    previewDocumentId = if (previewDocumentId == document.id) null else document.id
+                                }) { Text(if (previewDocumentId == document.id) "Hide preview" else "Preview") }
+                            }
                             TextButton(
                                 onClick = { pendingDelete = document },
                                 enabled = state.deletingId != document.id
                             ) {
                                 Text(if (state.deletingId == document.id) "Deleting…" else "Delete")
                             }
+                        }
+                        if (previewDocumentId == document.id) {
+                            val markdown = reconstructPreviewText(document)
+                            MarkdownPreview(markdownRenderer = markdownRenderer, markdown = markdown)
                         }
                     }
                 }
@@ -137,3 +160,120 @@ fun DocumentScreen(
         )
     }
 }
+
+
+/** Retrieval passages overlap by up to 120 characters; remove that overlap in the preview. */
+private fun reconstructPreviewText(document: DocumentRecord): String {
+    val result = StringBuilder()
+    document.passages.forEach { passage ->
+        val maximumOverlap = minOf(120, result.length, passage.text.length)
+        val overlap = (maximumOverlap downTo 1).firstOrNull { length ->
+            (0 until length).all { offset ->
+                result[result.length - length + offset] == passage.text[offset]
+            }
+        } ?: 0
+        result.append(passage.text, overlap, passage.text.length)
+    }
+    return result.toString()
+}
+
+@Composable
+private fun MarkdownPreview(markdownRenderer: Markwon, markdown: String) {
+    val context = LocalContext.current
+    val mathColor = MaterialTheme.colorScheme.onSurface.toArgb()
+    val renderedMarkdown by produceState<CharSequence>(
+        initialValue = markdownRenderer.toMarkdown(markdown),
+        key1 = markdown,
+        key2 = mathColor,
+        key3 = context
+    ) {
+        val matches = LATEX_FORMULA_PATTERN.findAll(markdown)
+            .take(MAX_PREVIEW_LATEX_SCAN)
+            .toList()
+        val tokens = matches.mapIndexed { index, match ->
+            val displayFormula = match.groups[1]?.value ?: match.groups[3]?.value
+            val inlineFormula = match.groups[2]?.value ?: match.groups[4]?.value
+            var placeholder = "IRMINLATEXPLACEHOLDER" + index + "END"
+            while (markdown.contains(placeholder)) placeholder += "X"
+            MarkdownLatexToken(
+                start = match.range.first,
+                endExclusive = match.range.last + 1,
+                placeholder = placeholder,
+                rawSource = match.value,
+                latex = (displayFormula ?: inlineFormula).orEmpty().trim(),
+                displayMode = displayFormula != null,
+                shouldRender = index < MAX_PREVIEW_LATEX_FORMULAS &&
+                    (displayFormula ?: inlineFormula).orEmpty().length <= MAX_PREVIEW_LATEX_CHARACTERS
+            )
+        }
+        val preparedMarkdown = StringBuilder(markdown)
+        tokens.asReversed().forEach { token ->
+            preparedMarkdown.replace(token.start, token.endExclusive, token.placeholder)
+        }
+        val output = SpannableStringBuilder(markdownRenderer.toMarkdown(preparedMarkdown.toString()))
+        tokens.asReversed().forEach { token ->
+            val start = output.indexOf(token.placeholder)
+            if (start < 0) return@forEach
+            val endExclusive = start + token.placeholder.length
+            if (!token.shouldRender || token.latex.isBlank()) {
+                output.replace(start, endExclusive, token.rawSource)
+                return@forEach
+            }
+            val span = try {
+                RaTeXSpan.create(
+                    context = context,
+                    latex = token.latex,
+                    fontSize = if (token.displayMode) 22f else 16f,
+                    color = mathColor,
+                    displayMode = token.displayMode
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                output.replace(start, endExclusive, token.rawSource)
+                return@forEach
+            } catch (_: LinkageError) {
+                output.replace(start, endExclusive, token.rawSource)
+                return@forEach
+            }
+            val replacement = if (token.displayMode) "\n\u200B\n" else "\u200B"
+            output.replace(start, endExclusive, replacement)
+            val spanStart = start + if (token.displayMode) 1 else 0
+            output.setSpan(span, spanStart, spanStart + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        value = output
+    }
+
+    AndroidView(
+        modifier = Modifier.fillMaxWidth(),
+        factory = { viewContext ->
+            TextView(viewContext).apply {
+                textSize = 15f
+                setTextColor(mathColor)
+                setPadding(0, 8, 0, 8)
+            }
+        },
+        update = { textView ->
+            textView.setTextColor(mathColor)
+            textView.text = renderedMarkdown
+        }
+    )
+}
+
+private data class MarkdownLatexToken(
+    val start: Int,
+    val endExclusive: Int,
+    val placeholder: String,
+    val rawSource: String,
+    val latex: String,
+    val displayMode: Boolean,
+    val shouldRender: Boolean
+)
+
+private val LATEX_FORMULA_PATTERN = Regex(
+    """\$\$(.+?)\$\$|(?<!\$)\$(?!\$)(.+?)(?<!\$)\$|\\\[(.+?)\\\]|\\\((.+?)\\\)""",
+    setOf(RegexOption.DOT_MATCHES_ALL)
+)
+private const val MAX_PREVIEW_LATEX_FORMULAS = 64
+private const val MAX_PREVIEW_LATEX_SCAN = 128
+private const val MAX_PREVIEW_LATEX_CHARACTERS = 2048

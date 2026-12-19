@@ -6,7 +6,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.vault.VaultAttachment
+import com.irminsul.codex.domain.vault.VaultAttachmentExtractor
+import com.irminsul.codex.domain.vault.VaultExtractionBudget
+import com.irminsul.codex.domain.vault.VaultExtractionResult
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisResult
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisPreparation
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisService
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobRecord
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobRepository
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus
+import com.irminsul.codex.domain.vault.DEFAULT_VAULT_VISUAL_ANALYSIS_TASK
 import com.irminsul.codex.domain.vault.VaultCachedIndex
+import com.irminsul.codex.domain.vault.VaultCacheUsage
 import com.irminsul.codex.domain.vault.VaultListing
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolder
@@ -18,11 +29,15 @@ import com.irminsul.codex.domain.vault.VaultLinkResolver
 import com.irminsul.codex.domain.vault.VaultMarkdownDocument
 import com.irminsul.codex.domain.vault.VaultMarkdownParser
 import com.irminsul.codex.domain.vault.VaultRepository
+import com.irminsul.codex.domain.vault.VaultReadLimitException
+import com.irminsul.codex.domain.vault.VaultNote
+import com.irminsul.codex.domain.vault.VaultIndexReconciliation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -32,9 +47,16 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Job
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
 
 enum class VaultProviderStatus { NOT_CONNECTED, CHECKING, AVAILABLE, ACCESS_REQUIRED, UNAVAILABLE }
 enum class VaultIndexFreshness { NONE, STALE, CURRENT }
+
+private class VaultIndexReadException(message: String, cause: Throwable? = null) :
+    IllegalStateException(message, cause)
 
 data class VaultUiState(
     val vault: VaultLocation? = null,
@@ -42,15 +64,27 @@ data class VaultUiState(
     val indexFreshness: VaultIndexFreshness = VaultIndexFreshness.NONE,
     val selectedNoteIsOfflineCopy: Boolean = false,
     val selectedNoteHasOfflineCopy: Boolean = false,
+    val cacheUsage: VaultCacheUsage = VaultCacheUsage(),
+    val isManagingCache: Boolean = false,
     val files: List<VaultFile> = emptyList(),
     val folders: List<VaultFolder> = emptyList(),
     val attachments: List<VaultAttachment> = emptyList(),
+    val isExtracting: Boolean = false,
+    val extractionAttachmentId: String? = null,
+    val extractionResult: VaultExtractionResult? = null,
+    val isPreparingVisualAnalysis: Boolean = false,
+    val visualAnalysisAttachmentId: String? = null,
+    val visualAnalysisPreparation: VaultVisualAnalysisPreparation? = null,
+    val isRunningVisualAnalysis: Boolean = false,
+    val visualAnalysisResult: VaultVisualAnalysisResult? = null,
+    val visualAnalysisJobs: List<VaultVisualAnalysisJobRecord> = emptyList(),
     val searchResults: List<com.irminsul.codex.domain.vault.VaultSearchResult> = emptyList(),
     val searchCoverage: com.irminsul.codex.domain.vault.VaultSearchCoverage? = null,
     val searchQuery: String = "",
     val isSearching: Boolean = false,
     val searchError: String? = null,
     val selectedNote: com.irminsul.codex.domain.vault.VaultNote? = null,
+    val streamedNote: VaultStreamedNote? = null,
     val selectedDocument: VaultMarkdownDocument? = null,
     val linkIndex: VaultLinkIndex? = null,
     val graph: VaultGraphIndex? = null,
@@ -66,19 +100,504 @@ data class VaultUiState(
     val message: String? = null
 )
 
-class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
+data class VaultStreamedNote(
+    val file: VaultFile,
+    val linePages: List<List<String>> = emptyList(),
+    val isLoading: Boolean = true,
+    val revision: String? = null,
+    val error: String? = null
+)
+
+class VaultViewModel(
+    private val repository: VaultRepository,
+    private val attachmentExtractor: VaultAttachmentExtractor? = null,
+    private val visualAnalysisCoordinator: VaultVisualAnalysisService? = null,
+    private val visualAnalysisJobRepository: VaultVisualAnalysisJobRepository? = null
+) : ViewModel() {
     private val _uiState = MutableStateFlow(VaultUiState())
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
     private var searchJob: Job? = null
     private var graphJob: Job? = null
     private var openNoteJob: Job? = null
     private var noteIndexJob: Job? = null
-    init { refresh() }
+    private var extractionJob: Job? = null
+    private var extractionGeneration: Long = 0
+    private var visualAnalysisJob: Job? = null
+    private var visualAnalysisGeneration: Long = 0
+    private var pendingVisualAttachment: VaultAttachment? = null
+    private val resumingVisualJobIds = mutableSetOf<String>()
+    private val activeVisualJobIds = mutableSetOf<String>()
+    init {
+        refresh()
+        visualAnalysisJobRepository?.let { jobRepository ->
+            viewModelScope.launch {
+                jobRepository.observeJobs().collect { jobs ->
+                    _uiState.update { it.copy(visualAnalysisJobs = jobs) }
+                    val recoverableJobs = jobs.filter {
+                        it.status in setOf(
+                            VaultVisualAnalysisJobStatus.PENDING,
+                            VaultVisualAnalysisJobStatus.RUNNING,
+                            VaultVisualAnalysisJobStatus.CANCEL_REQUESTED
+                        )
+                    }.take(3)
+                    val recentCompletedJobs = jobs.filter {
+                        it.status == VaultVisualAnalysisJobStatus.SUCCEEDED
+                    }.take(1)
+                    (recoverableJobs + recentCompletedJobs)
+                        .filterNot { it.jobId in activeVisualJobIds }
+                        .forEach(::checkVisualAnalysisJob)
+                }
+            }
+        }
+    }
 
     fun refresh() = refreshInternal(forceRebuild = false)
 
     /** Explicit refresh also rebuilds the graph when a provider failed to report an external edit. */
     fun rebuildIndex() = refreshInternal(forceRebuild = true)
+
+    fun canExtract(attachment: VaultAttachment): Boolean =
+        attachmentExtractor?.supports(attachment) == true
+
+    /** Extracts one provider-backed attachment locally. Results remain transient and are never persisted. */
+    fun extractAttachment(attachment: VaultAttachment) {
+        val extractor = attachmentExtractor ?: return
+        val current = _uiState.value
+        if (current.providerStatus != VaultProviderStatus.AVAILABLE || current.isExtracting ||
+            current.isPreparingVisualAnalysis || current.isRunningVisualAnalysis
+        ) return
+        if (attachment.sizeBytes != null && attachment.sizeBytes > MAX_ATTACHMENT_EXTRACTION_BYTES) {
+            _uiState.update { it.copy(error = "This attachment exceeds the 32 MiB local extraction budget.") }
+            return
+        }
+        if (current.attachments.none {
+                it.documentId == attachment.documentId &&
+                    it.contentUri == attachment.contentUri &&
+                    it.relativePath == attachment.relativePath
+            }) {
+            _uiState.update { it.copy(error = "The attachment is no longer in the current vault listing. Refresh before extracting it.") }
+            return
+        }
+        if (!extractor.supports(attachment)) return
+        val generation = ++extractionGeneration
+        extractionJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isExtracting = true,
+                extractionAttachmentId = attachment.documentId,
+                extractionResult = null,
+                error = null,
+                message = null
+            )
+        }
+        extractionJob = viewModelScope.launch {
+            try {
+                val result = extractor.extract(
+                    attachment,
+                    VaultExtractionBudget(
+                        maxInputBytes = MAX_ATTACHMENT_EXTRACTION_BYTES,
+                        maxOutputCharacters = 250_000,
+                        maxElapsedMillis = 20_000,
+                        maxNestingDepth = 64,
+                        maxRecords = 10_000,
+                        maxPages = 20,
+                        maxImagePixels = 12_000_000
+                    )
+                )
+                if (generation != extractionGeneration) return@launch
+                val stillCurrent = _uiState.value.attachments.any {
+                    it.documentId == attachment.documentId &&
+                        it.contentUri == attachment.contentUri &&
+                        it.relativePath == attachment.relativePath
+                }
+                if (!stillCurrent) {
+                    _uiState.update {
+                        it.copy(isExtracting = false, extractionAttachmentId = null,
+                            extractionResult = null,
+                            message = "The vault listing changed during extraction. The result was discarded.")
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(isExtracting = false, extractionAttachmentId = null,
+                            extractionResult = result)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                if (generation == extractionGeneration) {
+                    _uiState.update { it.copy(isExtracting = false, extractionAttachmentId = null) }
+                }
+                throw cancelled
+            } catch (error: Exception) {
+                if (generation == extractionGeneration) {
+                    _uiState.update {
+                        it.copy(isExtracting = false, extractionAttachmentId = null,
+                            error = error.message ?: "Local attachment extraction failed.")
+                    }
+                }
+            }
+        }
+    }
+
+
+    fun canAnalyzeVisually(attachment: VaultAttachment): Boolean =
+        visualAnalysisCoordinator?.supports(attachment) == true
+
+    /** Stages and hashes the selected pages locally. It does not create consent or contact a provider. */
+    fun prepareVisualAnalysis(attachment: VaultAttachment, pageSelection: String = "1") {
+        val coordinator = visualAnalysisCoordinator ?: return
+        val selectedPages = try {
+            val parsed = pageSelection.split(',').flatMap { token ->
+                val part = token.trim().split('-')
+                require(part.none(String::isBlank) && part.size in 1..2) {
+                    "Use page numbers or short ranges such as 1-3,5."
+                }
+                if (part.size == 1) listOf(part[0].toInt()) else {
+                    val first = part[0].toInt()
+                    val last = part[1].toInt()
+                    require(last >= first && last - first <= 2) {
+                        "Each page range may contain at most three pages."
+                    }
+                    (first..last).toList()
+                }
+            }
+            require(parsed.isNotEmpty() && parsed.size <= 3 && parsed.all { it > 0 } &&
+                parsed == parsed.distinct().sorted()) {
+                "Select one to three unique PDF pages in ascending order."
+            }
+            parsed
+        } catch (error: Exception) {
+            _uiState.update { it.copy(error = error.message ?: "Invalid page selection.") }
+            return
+        }
+        val current = _uiState.value
+        if (current.providerStatus != VaultProviderStatus.AVAILABLE || current.isExtracting ||
+            current.isPreparingVisualAnalysis || current.isRunningVisualAnalysis
+        ) return
+        if (current.attachments.none {
+                it.documentId == attachment.documentId &&
+                    it.contentUri == attachment.contentUri &&
+                    it.relativePath == attachment.relativePath
+            }) {
+            _uiState.update { it.copy(error = "The attachment is no longer in the current vault listing. Refresh before analyzing it.") }
+            return
+        }
+        val generation = ++visualAnalysisGeneration
+        visualAnalysisJob?.cancel()
+        pendingVisualAttachment = attachment
+        _uiState.update {
+            it.copy(
+                isPreparingVisualAnalysis = true,
+                visualAnalysisAttachmentId = attachment.documentId,
+                visualAnalysisPreparation = null,
+                visualAnalysisResult = null,
+                error = null,
+                message = null
+            )
+        }
+        visualAnalysisJob = viewModelScope.launch {
+            try {
+                val preparation = coordinator.prepare(attachment, selectedPages)
+                if (generation != visualAnalysisGeneration) return@launch
+                val stillCurrent = _uiState.value.attachments.any {
+                    it.documentId == attachment.documentId &&
+                        it.contentUri == attachment.contentUri &&
+                        it.relativePath == attachment.relativePath
+                }
+                if (!stillCurrent) {
+                    pendingVisualAttachment = null
+                    _uiState.update {
+                        it.copy(
+                            isPreparingVisualAnalysis = false,
+                            visualAnalysisAttachmentId = null,
+                            visualAnalysisPreparation = null,
+                            message = "The vault listing changed during preparation. Review the source and try again."
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isPreparingVisualAnalysis = false,
+                            visualAnalysisPreparation = preparation
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                if (generation == visualAnalysisGeneration) {
+                    _uiState.update { it.copy(isPreparingVisualAnalysis = false, visualAnalysisAttachmentId = null) }
+                }
+                throw cancelled
+            } catch (error: Exception) {
+                if (generation == visualAnalysisGeneration) {
+                    pendingVisualAttachment = null
+                    _uiState.update {
+                        it.copy(
+                            isPreparingVisualAnalysis = false,
+                            visualAnalysisAttachmentId = null,
+                            visualAnalysisPreparation = null,
+                            error = error.message ?: "Could not prepare visual analysis."
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** Called only from the user's explicit confirmation action in the disclosure dialog. */
+    fun confirmVisualAnalysis() {
+        val coordinator = visualAnalysisCoordinator ?: return
+        val preparation = _uiState.value.visualAnalysisPreparation ?: return
+        val attachment = pendingVisualAttachment ?: return
+        if (_uiState.value.isRunningVisualAnalysis) return
+        val stillCurrentBeforeDispatch = _uiState.value.attachments.any {
+            it.documentId == attachment.documentId &&
+                it.contentUri == attachment.contentUri &&
+                it.relativePath == attachment.relativePath
+        }
+        if (!stillCurrentBeforeDispatch) {
+            cancelVisualAnalysis()
+            _uiState.update { it.copy(error = "The selected attachment changed after confirmation. Review it and prepare again.") }
+            return
+        }
+        val generation = ++visualAnalysisGeneration
+        _uiState.update { it.copy(isRunningVisualAnalysis = true, error = null, message = null) }
+        visualAnalysisJob = viewModelScope.launch {
+            var acceptedJobId: String? = null
+            var analysisCompleted = false
+            try {
+                val result = coordinator.analyze(
+                    attachment = attachment,
+                    preparation = preparation,
+                    task = DEFAULT_VAULT_VISUAL_ANALYSIS_TASK,
+                    onJobUpdate = { job ->
+                        acceptedJobId = job.jobId
+                        activeVisualJobIds.add(job.jobId)
+                        visualAnalysisJobRepository?.upsert(job)
+                    }
+                )
+                analysisCompleted = true
+                if (generation != visualAnalysisGeneration) return@launch
+                val stillCurrent = _uiState.value.attachments.any {
+                    it.documentId == attachment.documentId &&
+                        it.contentUri == attachment.contentUri &&
+                        it.relativePath == attachment.relativePath
+                }
+                pendingVisualAttachment = null
+                if (!stillCurrent) {
+                    _uiState.update {
+                        it.copy(
+                            isRunningVisualAnalysis = false,
+                            visualAnalysisAttachmentId = null,
+                            visualAnalysisPreparation = null,
+                            visualAnalysisResult = null,
+                            message = "The source listing changed during analysis. The result was discarded."
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isRunningVisualAnalysis = false,
+                            visualAnalysisAttachmentId = null,
+                            visualAnalysisPreparation = null,
+                            visualAnalysisResult = result
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                if (generation == visualAnalysisGeneration) {
+                    _uiState.update { it.copy(isRunningVisualAnalysis = false) }
+                }
+                throw cancelled
+            } catch (error: Exception) {
+                if (generation == visualAnalysisGeneration) {
+                    pendingVisualAttachment = null
+                    _uiState.update {
+                        it.copy(
+                            isRunningVisualAnalysis = false,
+                            visualAnalysisAttachmentId = null,
+                            visualAnalysisPreparation = null,
+                            error = error.message ?: "Visual analysis failed."
+                        )
+                    }
+                }
+            } finally {
+                acceptedJobId?.let { jobId ->
+                    activeVisualJobIds.remove(jobId)
+                    if (!analysisCompleted) {
+                        viewModelScope.launch {
+                            visualAnalysisJobRepository?.get(jobId)?.let(::checkVisualAnalysisJob)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Polls an already accepted backend job. This never resubmits page data or consumes consent.
+     * The job ID and provenance come from the local Room journal.
+     */
+    fun checkVisualAnalysisJob(job: VaultVisualAnalysisJobRecord) {
+        val coordinator = visualAnalysisCoordinator ?: return
+        if (job.status !in setOf(
+                VaultVisualAnalysisJobStatus.PENDING,
+                VaultVisualAnalysisJobStatus.RUNNING,
+                VaultVisualAnalysisJobStatus.CANCEL_REQUESTED,
+                VaultVisualAnalysisJobStatus.SUCCEEDED
+            )) return
+        if (job.jobId in activeVisualJobIds) return
+        if (!resumingVisualJobIds.add(job.jobId)) return
+        viewModelScope.launch {
+            try {
+                val result = coordinator.resume(job) { update ->
+                    visualAnalysisJobRepository?.upsert(update)
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        visualAnalysisResult = result,
+                        message = "Recovered visual-analysis result for ${job.sourceDisplayName}. Verify important details against the original source."
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { state ->
+                    state.copy(error = error.message ?: "Could not check the saved visual-analysis job.")
+                }
+            } finally {
+                resumingVisualJobIds.remove(job.jobId)
+            }
+        }
+    }
+
+    fun cancelVisualAnalysis() {
+        visualAnalysisGeneration++
+        visualAnalysisJob?.cancel()
+        visualAnalysisJob = null
+        pendingVisualAttachment = null
+        _uiState.update {
+            it.copy(
+                isPreparingVisualAnalysis = false,
+                isRunningVisualAnalysis = false,
+                visualAnalysisAttachmentId = null,
+                visualAnalysisPreparation = null
+            )
+        }
+    }
+
+    fun clearVisualAnalysisResult() {
+        cancelVisualAnalysis()
+        _uiState.update { it.copy(visualAnalysisResult = null) }
+    }
+
+    fun cancelExtraction() {
+        extractionGeneration++
+        extractionJob?.cancel()
+        extractionJob = null
+        _uiState.update { it.copy(isExtracting = false, extractionAttachmentId = null) }
+    }
+
+    fun clearExtraction() {
+        cancelExtraction()
+        _uiState.update { it.copy(extractionResult = null) }
+    }
+
+    fun loadCacheUsage() {
+        val vault = _uiState.value.vault ?: return
+        viewModelScope.launch {
+            try {
+                val usage = repository.cacheUsage(vault.treeUri)
+                _uiState.update { it.copy(cacheUsage = usage) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(message = "Cache usage is temporarily unavailable.") }
+            }
+        }
+    }
+
+    fun setDerivedCacheBudget(megabytes: Int) {
+        val vault = _uiState.value.vault ?: return
+        if (_uiState.value.isManagingCache) return
+        val bytes = megabytes.coerceIn(1, 64).toLong() * 1024 * 1024
+        _uiState.update { it.copy(isManagingCache = true, error = null, message = null) }
+        viewModelScope.launch {
+            try {
+                repository.setDerivedCacheBudgetBytes(vault.treeUri, bytes)
+                val usage = repository.cacheUsage(vault.treeUri)
+                _uiState.update { it.copy(cacheUsage = usage, isManagingCache = false,
+                    message = "Derived metadata budget updated. An oversized snapshot was discarded and can be rebuilt.") }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { it.copy(isManagingCache = false,
+                    error = error.message ?: "Derived metadata budget could not be changed.") }
+            }
+        }
+    }
+
+    fun setOfflineCacheBudget(megabytes: Int) {
+        val vault = _uiState.value.vault ?: return
+        if (_uiState.value.isManagingCache) return
+        val bytes = megabytes.coerceIn(1, 64).toLong() * 1024 * 1024
+        _uiState.update { it.copy(isManagingCache = true, error = null, message = null) }
+        viewModelScope.launch {
+            try {
+                repository.setOfflineCacheBudgetBytes(vault.treeUri, bytes)
+                val usage = repository.cacheUsage(vault.treeUri)
+                _uiState.update { it.copy(cacheUsage = usage, isManagingCache = false,
+                    message = "Offline cache budget updated. Oldest saved copies were evicted only if required.") }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { it.copy(isManagingCache = false,
+                    error = error.message ?: "Offline cache budget could not be changed.") }
+            }
+        }
+    }
+
+    fun clearDerivedCache() {
+        val vault = _uiState.value.vault ?: return
+        if (_uiState.value.isManagingCache) return
+        _uiState.update { it.copy(isManagingCache = true, error = null, message = null) }
+        viewModelScope.launch {
+            try {
+                repository.clearDerivedCaches(vault.treeUri)
+                _uiState.update {
+                    it.copy(cacheUsage = it.cacheUsage.copy(derivedMetadataBytes = 0),
+                        graph = null, linkIndex = null, indexFreshness = VaultIndexFreshness.NONE,
+                        isManagingCache = false, message = "Derived vault metadata cleared. Original files and offline copies were not changed.")
+                }
+                rebuildIndex()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { it.copy(isManagingCache = false, error = error.message ?: "Derived cache could not be cleared.") }
+            }
+        }
+    }
+
+    fun clearOfflineCopies() {
+        val vault = _uiState.value.vault ?: return
+        if (_uiState.value.isManagingCache) return
+        _uiState.update { it.copy(isManagingCache = true, error = null, message = null) }
+        viewModelScope.launch {
+            try {
+                repository.clearOfflineCopies(vault.treeUri)
+                _uiState.update {
+                    it.copy(cacheUsage = it.cacheUsage.copy(offlineContentBytes = 0, offlineContentItems = 0),
+                        selectedNoteHasOfflineCopy = false,
+                        selectedNote = if (it.selectedNoteIsOfflineCopy) null else it.selectedNote,
+                        selectedDocument = if (it.selectedNoteIsOfflineCopy) null else it.selectedDocument,
+                        isManagingCache = false,
+                        message = "Encrypted offline copies removed. Original vault files were not changed.")
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { it.copy(isManagingCache = false, error = error.message ?: "Offline copies could not be cleared.") }
+            }
+        }
+    }
 
     private fun refreshInternal(forceRebuild: Boolean) {
         if (_uiState.value.isLoading || _uiState.value.isRefreshing) return
@@ -86,10 +605,15 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         graphJob?.cancel()
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
+        extractionGeneration++
+        extractionJob?.cancel()
         _uiState.update {
             it.copy(
                 isLoading = it.graph == null && it.files.isEmpty(),
                 isRefreshing = true,
+                isExtracting = false,
+                extractionAttachmentId = null,
+                extractionResult = null,
                 providerStatus = VaultProviderStatus.CHECKING,
                 error = null,
                 graphError = null
@@ -186,8 +710,6 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                     return@launch
                 }
 
-                val reuseGraph = !forceRebuild && cached != null &&
-                    cached.vaultTreeUri == vault.treeUri && cacheMatches(cached.listing, liveListing)
                 _uiState.update {
                     it.copy(
                         vault = vault,
@@ -197,16 +719,27 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                         isLoading = false,
                         isRefreshing = false,
                         providerStatus = VaultProviderStatus.AVAILABLE,
-                        isBuildingGraph = !reuseGraph,
-                        indexFreshness = if (reuseGraph) VaultIndexFreshness.CURRENT else
-                            if (cached != null) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
+                        isBuildingGraph = true,
+                        indexFreshness = if (cached != null) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
                         graph = cached?.graph ?: it.graph,
                         error = null
                     )
                 }
 
                 try {
-                    val graph = if (reuseGraph) cached!!.graph else buildGraphFor(liveListing.files)
+                    // SAF metadata is not a reliable content revision. Read exact bytes and
+                    // compare SHA-256 before reusing a cached graph.
+                    val snapshot = readGraphSourceSnapshot(liveListing.files)
+                    val verifiedListing = repository.listSnapshot()
+                    if (verifiedListing != liveListing) {
+                        throw VaultIndexReadException(
+                            "The vault changed while Irminsul was indexing it. The previous graph was kept; refresh again."
+                        )
+                    }
+                    val reuseGraph = !forceRebuild && cached != null &&
+                        cached.vaultTreeUri == vault.treeUri &&
+                        VaultIndexReconciliation.isCurrent(cached, liveListing, snapshot.contentRevisions)
+                    val graph = if (reuseGraph) cached!!.graph else buildGraphFor(liveListing.files, snapshot)
                     _uiState.update {
                         it.copy(graph = graph, isBuildingGraph = false,
                             indexFreshness = VaultIndexFreshness.CURRENT, graphError = null)
@@ -214,13 +747,18 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                     val cacheWriteStarted = SystemClock.elapsedRealtime()
                     try {
                         repository.writeCachedIndex(
-                            VaultCachedIndex(vault.treeUri, liveListing, graph, System.currentTimeMillis())
+                            VaultCachedIndex(
+                                vault.treeUri, liveListing, graph, System.currentTimeMillis(),
+                                snapshot.contentRevisions
+                            )
                         )
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        // The live graph remains usable; the disposable cache can be rebuilt later.
+                        // Keep the previous durable cache. A cache write failure never invalidates
+                        // the live graph and the next refresh will verify source bytes again.
                     }
+                    loadCacheUsage()
                     logPerformance("cache-write", cacheWriteStarted)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -249,26 +787,36 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         }
     }
 
-    private fun cacheMatches(cached: VaultListing, live: VaultListing): Boolean {
-        if (cached.files.size != live.files.size ||
-            cached.folders.toSet() != live.folders.toSet() ||
-            cached.attachments.toSet() != live.attachments.toSet()
-        ) return false
+    private data class GraphSourceSnapshot(
+        val notes: Map<String, VaultNote>,
+        val contentRevisions: Map<String, String>,
+        val skippedNoteCount: Int
+    )
 
-        val previous = cached.files.associateBy { it.documentId }
-        return live.files.all { file ->
-            val old = previous[file.documentId] ?: return@all false
-            // Providers that omit metadata cannot safely validate a cached graph.
-            file.sizeBytes != null && file.lastModifiedMillis != null && file.lastModifiedMillis > 0L &&
-                old.sizeBytes == file.sizeBytes &&
-                old.lastModifiedMillis == file.lastModifiedMillis &&
-                old.relativePath == file.relativePath &&
-                old.displayName == file.displayName &&
-                old.isWritable == file.isWritable
+    private suspend fun readGraphNoteFromStream(file: VaultFile): VaultNote {
+        val output = ByteArrayOutputStream()
+        val result = repository.streamMarkdown(file, MAX_GRAPH_NOTE_BYTES) { chunk ->
+            output.write(chunk)
         }
+        val decoder = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+        val content = decoder.decode(ByteBuffer.wrap(output.toByteArray())).toString()
+        return VaultNote(file, content, result.revision)
     }
 
-    private suspend fun buildGraphFor(files: List<VaultFile>): VaultGraphIndex {
+    private suspend fun readGraphRevisionFromStream(file: VaultFile): String {
+        var byteCount = 0L
+        val result = repository.streamMarkdown(file, MAX_GRAPH_NOTE_BYTES) { chunk ->
+            byteCount += chunk.size
+        }
+        if (byteCount != result.byteCount) {
+            throw VaultIndexReadException("The provider returned an inconsistent streamed byte count.")
+        }
+        return result.revision
+    }
+
+    private suspend fun readGraphSourceSnapshot(files: List<VaultFile>): GraphSourceSnapshot {
         val started = SystemClock.elapsedRealtime()
         val candidates = files.take(MAX_GRAPH_NOTES)
         var estimatedBytes = 0L
@@ -290,23 +838,70 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
             eligible.map { file ->
                 async(Dispatchers.IO) {
                     readLimit.withPermit {
-                        try {
-                            file.documentId to repository.readMarkdown(file, MAX_GRAPH_NOTE_BYTES)
+                        val note = try {
+                            readGraphNoteFromStream(file)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
-                        } catch (_: Exception) {
-                            null
+                        } catch (error: Exception) {
+                            throw VaultIndexReadException(
+                                "Could not verify '${file.relativePath}'. The previous graph was kept; retry after the provider is available.",
+                                error
+                            )
+                        }
+                        if (note.revision.isBlank()) {
+                            throw VaultIndexReadException(
+                                "The provider returned no content revision for '${file.relativePath}'."
+                            )
+                        }
+                        file.documentId to note
+                    }
+                }
+            }.awaitAll()
+        }.toMap()
+
+        // Re-read each eligible document after the scan. SAF has no transaction spanning
+        // a folder, so this detects edits made while the snapshot was being collected.
+        val verified = coroutineScope {
+            eligible.map { file ->
+                async(Dispatchers.IO) {
+                    readLimit.withPermit {
+                        val currentRevision = try {
+                            readGraphRevisionFromStream(file)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            throw VaultIndexReadException(
+                                "Could not verify that '${file.relativePath}' stayed unchanged during indexing.",
+                                error
+                            )
+                        }
+                        if (notes[file.documentId]?.revision != currentRevision) {
+                            throw VaultIndexReadException(
+                                "'${file.relativePath}' changed while Irminsul was indexing it. Refresh again."
+                            )
                         }
                     }
                 }
             }.awaitAll()
         }
-        val readFinished = SystemClock.elapsedRealtime()
-        logPerformance("graph-note-reads count=${notes.count { it != null }}", started)
+        logPerformance("graph-note-reads count=${notes.size} verified=${verified.size}", started)
+        return GraphSourceSnapshot(
+            notes = notes,
+            contentRevisions = notes.mapValues { it.value.revision },
+            skippedNoteCount = skipped
+        )
+    }
+
+    private suspend fun buildGraphFor(
+        files: List<VaultFile>,
+        snapshot: GraphSourceSnapshot
+    ): VaultGraphIndex {
+        val started = SystemClock.elapsedRealtime()
         val graph = withContext(Dispatchers.Default) {
             val documents = linkedMapOf<String, VaultMarkdownDocument>()
             var actualBytes = 0L
-            notes.filterNotNull().forEach { (documentId, note) ->
+            var skipped = snapshot.skippedNoteCount
+            snapshot.notes.forEach { (documentId, note) ->
                 val size = note.content.toByteArray(Charsets.UTF_8).size.toLong()
                 if (size <= MAX_GRAPH_NOTE_BYTES && actualBytes + size <= MAX_GRAPH_BYTES) {
                     documents[documentId] = VaultMarkdownParser.parse(note.content, note.file.displayName)
@@ -319,7 +914,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 it.copy(skippedNoteCount = skipped)
             }
         }
-        logPerformance("graph-parse-resolve nodes=${graph.nodes.size} links=${graph.edges.size}", readFinished)
+        logPerformance("graph-parse-resolve nodes=${graph.nodes.size} links=${graph.edges.size}", started)
         return graph
     }
 
@@ -465,18 +1060,25 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         _uiState.update { it.copy(isBuildingGraph = true, graphError = null) }
         graphJob = viewModelScope.launch {
             try {
-                val graph = buildGraphFor(snapshot.files)
+                val listing = VaultListing(snapshot.files, snapshot.folders, snapshot.attachments)
+                val sourceSnapshot = readGraphSourceSnapshot(snapshot.files)
+                if (repository.listSnapshot() != listing) {
+                    throw VaultIndexReadException("The vault changed while the graph was being built. Refresh and retry.")
+                }
+                val graph = buildGraphFor(snapshot.files, sourceSnapshot)
                 _uiState.update { it.copy(graph = graph, isBuildingGraph = false, graphError = null) }
                 runCatching {
                     repository.writeCachedIndex(
                         VaultCachedIndex(
                             vault.treeUri,
-                            VaultListing(snapshot.files, snapshot.folders, snapshot.attachments),
+                            listing,
                             graph,
-                            System.currentTimeMillis()
+                            System.currentTimeMillis(),
+                            sourceSnapshot.contentRevisions
                         )
                     )
                 }
+                loadCacheUsage()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -500,6 +1102,11 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
     }
 
     fun openNote(file: VaultFile) {
+        if ((file.sizeBytes ?: 0L) > MAX_IN_MEMORY_NOTE_BYTES_FOR_READER) {
+            openStreamedNote(file)
+            return
+        }
+        _uiState.update { it.copy(streamedNote = null) }
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
         openNoteJob = viewModelScope.launch {
@@ -510,6 +1117,10 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (providerError: Exception) {
+                    if (providerError is VaultReadLimitException) {
+                        openStreamedNote(file)
+                        return@launch
+                    }
                     val offline = treeUri?.let { repository.readOfflineMarkdown(it, file) }
                     if (offline != null) {
                         val document = withContext(Dispatchers.Default) {
@@ -623,10 +1234,121 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         }
     }
 
+    private fun openStreamedNote(file: VaultFile) {
+        openNoteJob?.cancel()
+        noteIndexJob?.cancel()
+        _uiState.update { it.copy(
+            selectedNote = null, selectedDocument = null, linkIndex = null,
+            streamedNote = VaultStreamedNote(file), selectedNoteIsOfflineCopy = false,
+            selectedNoteHasOfflineCopy = false, error = null, message = null
+        ) }
+        openNoteJob = viewModelScope.launch {
+            val pendingLine = StringBuilder()
+            val pendingLines = mutableListOf<String>()
+            var carry = ByteArray(0)
+            var total = 0L
+            val decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+            val chars = java.nio.CharBuffer.allocate(64 * 1024)
+            fun publishLines(force: Boolean = false) {
+                if (!force && pendingLines.size < 512) return
+                if (pendingLines.isEmpty()) return
+                val batch = pendingLines.toList()
+                pendingLines.clear()
+                _uiState.update { current ->
+                    val streamed = current.streamedNote
+                    if (streamed?.file?.documentId == file.documentId)
+                        current.copy(streamedNote = streamed.copy(linePages = streamed.linePages + listOf(batch)))
+                    else current
+                }
+            }
+            fun acceptText(value: String) {
+                value.forEach { char ->
+                    if (char == '\n') {
+                        pendingLines += pendingLine.toString().removeSuffix("\r")
+                        pendingLine.clear()
+                        publishLines()
+                    } else pendingLine.append(char)
+                }
+            }
+            fun decode(bytes: ByteArray, end: Boolean = false) {
+                val input = ByteBuffer.allocate(carry.size + bytes.size).put(carry).put(bytes)
+                input.flip()
+                while (true) {
+                    val result = decoder.decode(input, chars, end)
+                    chars.flip()
+                    if (chars.hasRemaining()) acceptText(chars.toString())
+                    chars.clear()
+                    if (!result.isOverflow) {
+                        if (result.isError) result.throwException()
+                        break
+                    }
+                }
+                carry = ByteArray(input.remaining()).also { input.get(it) }
+                if (end) {
+                    while (true) {
+                        val result = decoder.flush(chars)
+                        chars.flip()
+                        if (chars.hasRemaining()) acceptText(chars.toString())
+                        chars.clear()
+                        if (!result.isOverflow) break
+                    }
+                }
+            }
+            try {
+                val result = try {
+                    repository.streamMarkdown(file, MAX_STREAMED_NOTE_BYTES) { chunk ->
+                        total += chunk.size
+                        decode(chunk)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (providerError: Exception) {
+                    if (total != 0L) throw providerError
+                    val tree = _uiState.value.vault?.treeUri ?: throw providerError
+                    decoder.reset()
+                    carry = ByteArray(0)
+                    val offline = repository.streamOfflineMarkdown(tree, file, MAX_STREAMED_NOTE_BYTES) { chunk ->
+                        total += chunk.size
+                        decode(chunk)
+                    } ?: throw providerError
+                    _uiState.update { current ->
+                        val streamed = current.streamedNote
+                        if (streamed?.file?.documentId == file.documentId)
+                            current.copy(message = "Opened an encrypted offline copy. It is read-only and may be out of date.")
+                        else current
+                    }
+                    offline
+                }
+                decode(ByteArray(0), end = true)
+                require(total == result.byteCount) { "The streamed note byte count did not match the verified source." }
+                if (pendingLine.isNotEmpty()) pendingLines += pendingLine.toString()
+                publishLines(force = true)
+                _uiState.update { current ->
+                    val streamed = current.streamedNote
+                    if (streamed?.file?.documentId == file.documentId)
+                        current.copy(streamedNote = streamed.copy(isLoading = false, revision = result.revision))
+                    else current
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { current ->
+                    val streamed = current.streamedNote
+                    if (streamed?.file?.documentId == file.documentId)
+                        current.copy(streamedNote = streamed.copy(linePages = emptyList(), isLoading = false,
+                            error = error.message ?: "Could not stream this note."))
+                    else current
+                }
+            }
+        }
+    }
+
     fun closeNote() {
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
-        _uiState.update { it.copy(selectedNote = null, selectedDocument = null, linkIndex = null,
+        _uiState.update { it.copy(selectedNote = null, selectedDocument = null, streamedNote = null, linkIndex = null,
             selectedNoteIsOfflineCopy = false, selectedNoteHasOfflineCopy = false, error = null, message = null) }
     }
 
@@ -644,7 +1366,8 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                     )
                 }
                 repository.cacheOfflineMarkdown(treeUri, latest)
-                _uiState.update { it.copy(selectedNoteHasOfflineCopy = true,
+                val usage = repository.cacheUsage(treeUri)
+                _uiState.update { it.copy(selectedNoteHasOfflineCopy = true, cacheUsage = usage,
                     message = "Encrypted offline copy saved on this device. It is read-only when used offline.") }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
@@ -660,6 +1383,7 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         viewModelScope.launch {
             try {
                 repository.removeOfflineMarkdown(treeUri, note.file)
+                val usage = repository.cacheUsage(treeUri)
                 if (state.selectedNoteIsOfflineCopy) {
                     _uiState.update {
                         it.copy(
@@ -668,11 +1392,12 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
                             linkIndex = null,
                             selectedNoteIsOfflineCopy = false,
                             selectedNoteHasOfflineCopy = false,
+                            cacheUsage = usage,
                             message = "Encrypted offline copy removed. The original vault note was not changed."
                         )
                     }
                 } else {
-                    _uiState.update { it.copy(selectedNoteHasOfflineCopy = false,
+                    _uiState.update { it.copy(selectedNoteHasOfflineCopy = false, cacheUsage = usage,
                         message = "Encrypted offline copy removed. The original vault note was not changed.") }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -786,11 +1511,16 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         }
     }
 
-    class Factory(private val repository: VaultRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val repository: VaultRepository,
+        private val attachmentExtractor: VaultAttachmentExtractor? = null,
+        private val visualAnalysisCoordinator: VaultVisualAnalysisService? = null,
+        private val visualAnalysisJobRepository: VaultVisualAnalysisJobRepository? = null
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(VaultViewModel::class.java))
-            return VaultViewModel(repository) as T
+            return VaultViewModel(repository, attachmentExtractor, visualAnalysisCoordinator, visualAnalysisJobRepository) as T
         }
     }
 
@@ -805,6 +1535,9 @@ class VaultViewModel(private val repository: VaultRepository) : ViewModel() {
         const val MAX_INDEX_BYTES = 8 * 1024 * 1024
         const val MAX_GRAPH_NOTES = 100
         const val MAX_GRAPH_NOTE_BYTES = 256 * 1024L
+        const val MAX_IN_MEMORY_NOTE_BYTES_FOR_READER = 32L * 1024 * 1024
+        const val MAX_STREAMED_NOTE_BYTES = 128L * 1024 * 1024
+        const val MAX_ATTACHMENT_EXTRACTION_BYTES = 32L * 1024 * 1024
         const val MAX_GRAPH_BYTES = 8 * 1024 * 1024L
     }
 }

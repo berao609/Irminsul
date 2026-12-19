@@ -44,3 +44,14 @@ data class ProjectTaskRecord(
     val dueAtEpochMillis: Long?,
     val encryptedPayload: String
 )
+
+ 
+/** Durable receipt for one idempotent task-status mutation. */
+@Entity(tableName = "task_status_operation_receipts")
+data class TaskStatusOperationReceipt(
+    @PrimaryKey val idempotencyKey: String,
+    val taskId: String,
+    val expectedUpdatedAtEpochMillis: Long,
+    val requestedStatus: String,
+    val resultingUpdatedAtEpochMillis: Long
+)

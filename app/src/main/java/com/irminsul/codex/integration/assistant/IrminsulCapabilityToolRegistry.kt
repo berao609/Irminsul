@@ -1,6 +1,8 @@
 package com.irminsul.codex.integration.assistant
 
 import com.irminsul.codex.domain.assistant.AssistantAsyncToolHandler
+import com.irminsul.codex.domain.assistant.AssistantDurableAsyncToolHandler
+import com.irminsul.codex.domain.assistant.AssistantToolExecutionIdentity
 import com.irminsul.codex.domain.assistant.AssistantToolDefinition
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionOutcome
 import com.irminsul.codex.domain.assistant.AssistantToolParameter
@@ -29,6 +31,7 @@ import com.irminsul.codex.domain.project.ProjectTaskStatus
 import com.irminsul.codex.domain.vault.VaultRepository
 import java.time.Clock
 import java.util.UUID
+import org.json.JSONObject
 
 /**
  * Shared catalog of real Irminsul operations. Assistant chat and internal agents
@@ -67,7 +70,7 @@ class IrminsulCapabilityToolRegistry(
             stringParameter("category", MemoryCategory.entries.map { it.name }.toSet()),
             stringParameter("content", maxLength = MAX_CONTENT_CHARS)
         ),
-        handler = object : BaseHandler() {
+        handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Save a candidate memory in ${string(arguments, "category")}: ${string(arguments, "content").trim()}"
 
@@ -91,6 +94,19 @@ class IrminsulCapabilityToolRegistry(
                 return success("Saved a candidate memory. Review and accept it in Memory before treating it as established knowledge.",
                     "record_id" to text(record.id), "status" to text(record.status.name))
             }
+
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome {
+                val now = clock.millis(); val category = MemoryCategory.valueOf(string(arguments, "category"))
+                val content = string(arguments, "content").trim(); val id = stableId(identity)
+                val record = MemoryRecord(id = id, category = category, content = content, createdAtEpochMillis = now,
+                    updatedAtEpochMillis = now, provenance = MemoryProvenance(MemorySourceType.AI_INFERENCE, "assistant-tool", now), status = MemoryStatus.CANDIDATE)
+                val committed = createIdempotently({ memoryRepository.get(id) }, { memoryRepository.create(record) }) {
+                    it.category == category && it.content == content && it.status == MemoryStatus.CANDIDATE &&
+                        it.provenance.sourceType == MemorySourceType.AI_INFERENCE && it.provenance.sourceId == "assistant-tool"
+                }
+                if (!committed) return AssistantToolExecutionOutcome.Failure("The idempotency key is already associated with different memory content.")
+                return success("Saved or recovered the same candidate memory operation.", "record_id" to text(id), "status" to text(MemoryStatus.CANDIDATE.name))
+            }
         }
     )
 
@@ -102,7 +118,7 @@ class IrminsulCapabilityToolRegistry(
             stringParameter("name", maxLength = 160),
             stringParameter("description", required = false, maxLength = 2_000)
         ),
-        handler = object : BaseHandler() {
+        handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Add a proposed ${string(arguments, "type")} entity: ${string(arguments, "name")}" + (optionalString(arguments, "description")?.let { " — $it" } ?: "")
 
@@ -124,6 +140,20 @@ class IrminsulCapabilityToolRegistry(
                 repository.createEntity(entity)
                 return success("Created an AI-inferred graph entity. Its provenance remains unconfirmed.",
                     "entity_id" to text(entity.id), "provenance" to text(entity.provenance.sourceType.name))
+            }
+
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome {
+                val now = clock.millis(); val type = KnowledgeEntityType.valueOf(string(arguments, "type"))
+                val name = string(arguments, "name").trim(); val description = optionalString(arguments, "description")?.trim()?.takeIf(String::isNotBlank)
+                val id = stableId(identity)
+                val entity = KnowledgeEntity(id, type, name, description, now, now,
+                    KnowledgeProvenance(KnowledgeSourceType.AI_INFERENCE, "assistant-tool", now))
+                val committed = createIdempotently({ repository.getEntity(id) }, { repository.createEntity(entity) }) {
+                    it.type == type && it.name == name && it.description == description &&
+                        it.provenance.sourceType == KnowledgeSourceType.AI_INFERENCE && it.provenance.sourceId == "assistant-tool"
+                }
+                if (!committed) return AssistantToolExecutionOutcome.Failure("The idempotency key is already associated with different graph content.")
+                return success("Created or recovered the same proposed graph entity.", "entity_id" to text(id), "provenance" to text(KnowledgeSourceType.AI_INFERENCE.name))
             }
         }
     )
@@ -179,7 +209,7 @@ class IrminsulCapabilityToolRegistry(
             stringParameter("name", maxLength = 120),
             stringParameter("description", required = false, maxLength = 2_000)
         ),
-        handler = object : BaseHandler() {
+        handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Create project '${string(arguments, "name")}'" +
                     (optionalString(arguments, "description")?.let { " — $it" } ?: "")
@@ -198,6 +228,17 @@ class IrminsulCapabilityToolRegistry(
                 return success("Created the project in the local workspace.",
                     "project_id" to text(project.id), "name" to text(project.name))
             }
+
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome {
+                val id = stableId(identity); val name = string(arguments, "name").trim()
+                val description = optionalString(arguments, "description")?.trim()?.takeIf(String::isNotBlank); val now = clock.millis()
+                val project = Project(id, name, description, ProjectStatus.ACTIVE, now, now)
+                val committed = createIdempotently({ repository.getProject(id) }, { repository.createProject(project) }) {
+                    it.name == name && it.description == description && it.status == ProjectStatus.ACTIVE
+                }
+                if (!committed) return AssistantToolExecutionOutcome.Failure("The idempotency key is already associated with different project content.")
+                return success("Created or recovered the same project operation.", "project_id" to text(id), "name" to text(name))
+            }
         }
     )
 
@@ -210,7 +251,7 @@ class IrminsulCapabilityToolRegistry(
             stringParameter("description", required = false, maxLength = 2_000),
             stringParameter("priority", required = false, allowed = ProjectTaskPriority.entries.map { it.name }.toSet())
         ),
-        handler = object : BaseHandler() {
+        handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Create task '${string(arguments, "title")}' in project ${string(arguments, "project_id")}."
 
@@ -234,6 +275,22 @@ class IrminsulCapabilityToolRegistry(
                 return success("Created the task in the selected project.",
                     "task_id" to text(task.id), "project_id" to text(projectId))
             }
+
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome {
+                val projectId = string(arguments, "project_id")
+                if (repository.getProject(projectId) == null) return AssistantToolExecutionOutcome.Failure("The target project no longer exists.")
+                val id = stableId(identity); val title = string(arguments, "title").trim()
+                val description = optionalString(arguments, "description")?.trim()?.takeIf(String::isNotBlank)
+                val priority = optionalString(arguments, "priority")?.let(ProjectTaskPriority::valueOf) ?: ProjectTaskPriority.NORMAL
+                val now = clock.millis()
+                val task = ProjectTask(id = id, projectId = projectId, title = title, description = description,
+                    priority = priority, createdAtEpochMillis = now, updatedAtEpochMillis = now)
+                val committed = createIdempotently({ repository.getTask(id) }, { repository.createTask(task) }) {
+                    it.projectId == projectId && it.title == title && it.description == description && it.priority == priority
+                }
+                if (!committed) return AssistantToolExecutionOutcome.Failure("The idempotency key is already associated with different task content.")
+                return success("Created or recovered the same task operation.", "task_id" to text(id), "project_id" to text(projectId))
+            }
         }
     )
 
@@ -245,28 +302,45 @@ class IrminsulCapabilityToolRegistry(
             numberParameter("expected_updated_at_epoch_ms", integer = true, minimum = "0"),
             stringParameter("status", ProjectTaskStatus.entries.map { it.name }.toSet())
         ),
-        handler = object : BaseHandler() {
+        handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Change task ${string(arguments, "task_id")} to ${string(arguments, "status")}."
 
-            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome =
+                AssistantToolExecutionOutcome.DurableExecutionUnsupported
+
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome {
                 val id = string(arguments, "task_id")
-                val task = repository.getTask(id)
-                    ?: return AssistantToolExecutionOutcome.Failure("The target task no longer exists.")
+                val task = repository.getTask(id) ?: return AssistantToolExecutionOutcome.Failure("The target task no longer exists.")
                 val expected = number(arguments, "expected_updated_at_epoch_ms").toLong()
-                if (task.updatedAtEpochMillis != expected) {
+                val status = ProjectTaskStatus.valueOf(string(arguments, "status"))
+                if (task.updatedAtEpochMillis != expected && task.status != status) {
                     return AssistantToolExecutionOutcome.Failure("The task changed since it was read. Refresh it before retrying.")
                 }
-                val status = ProjectTaskStatus.valueOf(string(arguments, "status"))
                 val now = maxOf(clock.millis(), task.updatedAtEpochMillis + 1)
-                val updated = task.copy(
-                    status = status,
+                val updated = task.copy(status = status,
                     completedAtEpochMillis = if (status == ProjectTaskStatus.COMPLETED) now else null,
-                    updatedAtEpochMillis = now
+                    updatedAtEpochMillis = now)
+                identity.recordMutationBeforeImage(
+                    JSONObject().apply {
+                        put("schema", "irminsul.project-task-status.before-image.v1")
+                        put("resource_type", "project_task")
+                        put("resource_id", task.id)
+                        put("operation", "update_status")
+                        put("status", task.status.name)
+                        put("completed_at_epoch_ms", task.completedAtEpochMillis ?: JSONObject.NULL)
+                        put("updated_at_epoch_ms", task.updatedAtEpochMillis)
+                    }.toString()
                 )
-                repository.updateTask(updated)
-                return success("Updated the task status.",
-                    "task_id" to text(updated.id), "status" to text(updated.status.name))
+                val applied = try {
+                    repository.updateTaskStatusIdempotently(updated, expected, identity.idempotencyKey)
+                } catch (_: IllegalStateException) {
+                    return AssistantToolExecutionOutcome.Failure("The task changed during the update. Refresh it before retrying.")
+                }
+                if (!applied) return AssistantToolExecutionOutcome.Failure("The idempotency key was already used for a different task update.")
+                return success("Updated or recovered the same durable task-status operation.",
+                    "task_id" to text(updated.id), "status" to text(updated.status.name),
+                    "updated_at_epoch_ms" to StructuredData.NumberValue(updated.updatedAtEpochMillis.toString()))
             }
         }
     )
@@ -303,17 +377,23 @@ class IrminsulCapabilityToolRegistry(
 
     private fun vaultNoteUpdate(repository: VaultRepository) = registration(
         id = "vault.note.update",
-        description = "Replace a Markdown note in the selected writable vault. Requires the last-seen SHA-256 revision and rejects changes made since that revision was read.",
+        description = "Replace a Markdown note in the selected writable vault. Requires the last-seen SHA-256 revision and a durable provider operation receipt for safe redelivery.",
         parameters = listOf(
             stringParameter("relative_path", maxLength = 500),
             stringParameter("expected_revision", maxLength = 64),
             stringParameter("content", maxLength = MAX_CONTENT_CHARS)
         ),
-        handler = object : BaseHandler() {
+        handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
-                "Replace '${string(arguments, "relative_path")}' at revision ${string(arguments, "expected_revision")}. Full replacement content:\n${string(arguments, "content")}"
+                "Replace '${string(arguments, "relative_path")}' at revision ${string(arguments, "expected_revision")}. Full replacement content:\\n${string(arguments, "content")}"
 
-            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome =
+                AssistantToolExecutionOutcome.DurableExecutionUnsupported
+
+            override suspend fun executeAsync(
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ): AssistantToolExecutionOutcome {
                 val vault = repository.currentVault()
                     ?: return AssistantToolExecutionOutcome.Failure("No vault is selected.")
                 if (!vault.isAvailable || !vault.isWritable) {
@@ -322,14 +402,12 @@ class IrminsulCapabilityToolRegistry(
                 val path = string(arguments, "relative_path")
                 val file = repository.listMarkdownFiles().firstOrNull { it.relativePath == path }
                     ?: return AssistantToolExecutionOutcome.Failure("The requested note no longer exists in the selected vault.")
-                val current = repository.readMarkdown(file, MAX_SHARED_NOTE_BYTES)
                 val expectedRevision = string(arguments, "expected_revision")
-                if (current.revision != expectedRevision) {
-                    return AssistantToolExecutionOutcome.Failure("The note changed since it was read. Read it again before proposing an update.")
-                }
-                val updated = repository.updateMarkdown(file, expectedRevision, string(arguments, "content"))
+                val updated = repository.updateMarkdownIdempotently(
+                    file, expectedRevision, string(arguments, "content"), identity.idempotencyKey
+                ) ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
                 return success(
-                    "Updated the Markdown note using its verified current revision.",
+                    "Updated or reconciled the same Markdown note operation.",
                     "relative_path" to text(updated.file.relativePath),
                     "revision" to text(updated.revision)
                 )
@@ -367,6 +445,21 @@ class IrminsulCapabilityToolRegistry(
             }
         }
     )
+
+    private fun stableId(identity: AssistantToolExecutionIdentity): String = UUID.nameUUIDFromBytes(
+        ("irminsul-assistant-operation:" + identity.idempotencyKey).toByteArray(Charsets.UTF_8)
+    ).toString()
+
+    private suspend fun <T> createIdempotently(
+        load: suspend () -> T?, create: suspend () -> Unit, matches: (T) -> Boolean
+    ): Boolean {
+        val existing = load()
+        if (existing != null) return matches(existing)
+        return try { create(); true } catch (error: Exception) {
+            val committed = load() ?: throw error
+            matches(committed)
+        }
+    }
 
     private abstract class BaseHandler : AssistantAsyncToolHandler {
         override fun validateCurrentState(arguments: StructuredData.ObjectValue): AssistantToolStateValidation =

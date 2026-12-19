@@ -73,11 +73,20 @@ Agents can read authorized sources and perform bounded work within configured sc
 
 ### 3.6 Offline continuity
 
+The selected external vault is canonical. Derived metadata and semantic indexes are encrypted and rebuildable; full content copies remain explicit, per-item, read-only opt-ins. Cache cleanup must never delete or rewrite canonical source files. The Android Vault screen exposes per-vault derived-metadata/offline-copy usage and separate clear actions. The offline-copy budget is configurable per vault (1–64 MiB, 20 MiB default) with least-recently-used eviction scoped to that vault. Offline notes use independently authenticated encrypted chunks and an encrypted manifest committed only after the complete new generation is written; legacy whole-note entries remain readable. Derived metadata has a separate configurable per-vault budget (1–64 MiB, 16 MiB default), and the Vault screen reports the last successful snapshot time. Oversized snapshots are skipped rather than restricting canonical source reads. Semantic-index usage and confirmed clearing of encrypted derived generations are exposed in embedding settings; consent revocation and provider/model changes continue to clear the index.
+
 The Android app should support cached memory search, viewing cached projects, creating notes/tasks offline, and queuing permitted changes where practical. Resolve synchronization conflicts explicitly; never silently overwrite newer user edits.
 
 ### 3.7 Replaceable intelligence
 
 AI providers, models, embeddings, databases, and hosting environments are replaceable infrastructure. Keep provider-specific protocols behind adapters. Core data and workflows must not depend on one model.
+
+### 3.8 Shared model gateway and specialist routing
+
+OpenRouter is the preferred shared gateway for hosted model inference. One user-configured OpenRouter connection may serve multiple approved model families and specialist roles through the same API credential. Irminsul selects an exact model per task using a capability registry; the gateway does not make every model interchangeable. Direct provider connections remain an optional extension where a provider-specific feature, contractual requirement, privacy policy, or reliability need justifies them.
+
+Model routing must be capability- and policy-driven. Verify exact model ID, input/output modalities, tool/structured-output support, context and payload limits, and evidence freshness. Keep specialist roles separate from model identity so a user can replace the model without rewriting workflows. Parallel or sequential model collaboration is bounded and task-justified, not the default for every request. Provider/model substitutions are never silent after consent; any change in destination requires renewed authorization.
+
 
 ## 4. System architecture
 
@@ -203,7 +212,7 @@ The first baseline review and applied changes are recorded in [docs/UI_UX_REFERE
 
 **Current limitations:**
 - This is not full Obsidian compatibility, a persistent full-vault index, semantic retrieval, or full Hybrid Graph RAG.
-- Attachment text extraction, conflict-aware multi-device sync, independent backup, and dedicated cloud/NAS adapters are not implemented.
+- A bounded, local-only extraction pipeline supports Markdown/plain text, retained structured source formats, DOCX, PDF text, and raster/scanned-PDF OCR. Dedicated CSV/TSV, XLSX, JSON/JSONL, HTML, and CSS document-analysis/extraction handlers have been removed. Conflict-aware multi-device sync, independent backup, and dedicated cloud/NAS adapters are also not implemented.
 - USB and cloud-backed provider behavior still requires physical-device testing.
 
 **Agreed product direction:**
@@ -250,7 +259,7 @@ The first baseline review and applied changes are recorded in [docs/UI_UX_REFERE
 
 **In progress:** PR #73 adds bounded lexical retrieval across vault paths, filenames, titles, aliases, tags, headings, and Markdown content. Its exact-head automated checks passed; it is not yet merged.
 
-**Not implemented:** A persistent full-vault index, semantic retrieval, full Hybrid Graph RAG, attachment text extraction, conflict-aware multi-device sync, independent backup, and dedicated cloud/NAS adapters. Physical USB and cloud-provider behavior still requires device/provider testing.
+**Not implemented:** A persistent full-vault index, semantic retrieval, full Hybrid Graph RAG, advanced PDF structure analysis, conflict-aware multi-device sync, independent backup, and dedicated cloud/NAS adapters. CSV/TSV, XLSX, JSON/JSONL, HTML, and CSS document-analysis/extraction support is removed. Physical USB and cloud-provider behavior still requires device/provider testing.
 
 ## 6. Backend and deployment
 
@@ -593,3 +602,139 @@ Roadmap entries are goals, not implementation claims. Work is grouped into subst
 - Rust Native Core feasibility, interoperability toolchain, and first justified production component; no production adoption is assumed until the benchmark and compatibility gates in Section 5.1 pass.
 
 Resolve each decision when its implementation is required. Avoid premature technology commitments.
+
+
+**File access and analysis direction:** Retire the fixed 2 MiB per-note read ceiling. Large Markdown/text files must use memory-bounded streaming or chunked access. The integration implementation now provides sequential streamed reads for both canonical SAF sources and encrypted offline v2 copies, with caller-supplied byte budgets; offline chunks are authenticated individually and the final revision is verified. The legacy in-memory editor remains capped at 32 MiB. Provider-reported larger notes now use a read-only, 128 MiB-budgeted streamed Vault reader with incremental UTF-8 decoding, line batching, lazy list rendering, and final revision verification; large-note editing and full Markdown parser continuity remain open. File accessibility must be independent from full extraction and indexing budgets. Add a versioned, provider-neutral extraction pipeline that preserves original files and emits provenance-bearing derived blocks. The registry retains Markdown/plain text, selected inert structured source formats, archive inspection, DOCX, PDF text, and raster/scanned-PDF OCR. Dedicated CSV/TSV, XLSX, JSON/JSONL, HTML, and CSS document-analysis/extraction handlers, registrations, tests, and format-only dependencies are removed. Generic JSON serialization and HTML/CSS rendering required by app internals remain. The Android registry now includes bounded on-device OCR for raster images and scanned PDF pages using the unbundled ML Kit Text Recognition v2 model. PDFBox-Android now extracts selectable PDF text page by page and the adapter skips OCR on pages with usable text while retaining OCR for image-only pages. The current recognizer covers Latin print text only; OCR does not yet recognize mathematical notation, handwriting, drawing semantics, or visual screenshot structure. Extraction contracts now carry explicit visual-analysis profiles, semantic roles, recognition method, optional alternate representations (including future LaTeX), and coordinate-space dimensions. Specialized interpretation must use a capable local model or an explicitly consented multimodal provider; ordinary OCR must not be presented as equation transcription or diagram understanding. The handler registry should later accept XML, YAML, TOML, source code, logs, and other formats as demand warrants. Extraction is local-first, cancellable, resource-bounded, never executes file content, and does not authorize cloud upload or AI sharing. The Vault attachment list exposes local-only extraction for supported formats and a separate explicit visual-analysis action for supported images/PDFs. Local extraction never sends source content to an AI provider. The initial remote visual path prepares only page 1 locally, discloses the OpenRouter gateway, exact selected model, rendered payload size, and that the credential is provisioned to the authenticated Irminsul backend, and requires separate one-shot confirmation before dispatch. The Android client provisions its OpenRouter credential over HTTPS only when the backend's non-secret SHA-256 fingerprint differs; the backend stores AES-GCM ciphertext scoped to the paired device and provider. Visual-analysis requests contain no provider key. Credential status, replacement, and revocation are exposed through authenticated backend endpoints; device revocation also deletes its provider credentials. Both outputs are transient, provenance-bearing derived results; neither modifies the original source. See the file extraction and analysis architecture in docs/ENGINEERING_ARCHITECTURE.md.
+
+
+**Focused knowledge-vault content scope (owner decision, 2026-12-18):** Prioritize practical capture, rendering, extraction, and interpretation of Markdown/LaTeX, PDFs, images, and DOCX files. The active capability set includes Markdown and LaTeX rendering; PDF text and equation extraction; image OCR, printed and handwritten mathematical notation recognition; and bounded recognition of common charts and diagrams in knowledge materials. DOCX extraction covers document text and equations. Keep original files canonical and all derived results revision-bound, provenance-bearing, and rebuildable. Dedicated CSV/TSV, XLSX, JSON/JSONL, HTML, and CSS document-analysis/extraction support has been removed. Keep only generic serialization, MIME classification, and UI rendering required by unrelated app functions. Do not restore these extraction handlers without a new scope decision. DOCX does not imply PPTX support. Recognition quality must be evaluated separately for each claimed capability.
+
+## Vault source-of-truth and cache policy
+
+**Agreed:** The selected vault is the only canonical source for its files and edits. Irminsul must remain correct and usable for live source access when all local caches are empty, disabled, or unavailable.
+
+- Do not maintain a mandatory full-vault mirror.
+- Keep encrypted, disposable metadata/graph caches and encrypted, rebuildable semantic indexes where they improve startup or retrieval. Both must retain source identity and revision provenance.
+- Full offline content copies are optional and explicitly selected by the user. They are encrypted, read-only, revision-labelled, and never required for normal browsing or retrieval.
+- Process large sources with bounded streaming/chunking. Temporary plaintext buffers are discarded after use. Source-read, extraction, indexing, and offline-retention budgets are independent.
+- Provide controls for cache categories, storage use, configurable budgets, retention/eviction, clearing, and rebuilding. Clearing caches never changes canonical vault data.
+- Cache corruption, expiration, revocation, or revision mismatch must fail closed to a cache miss or stale state, never to silent source substitution.
+- Kotlin owns Android SAF, lifecycle, Keystore, and local cache policy. Rust may be benchmarked for provider-neutral extraction and CPU-intensive processing, but does not replace Android storage ownership by default.
+
+
+## 15. Hybrid visual document understanding
+
+**Agreed architecture:** Use local deterministic processing plus optional provider-delegated multimodal reasoning. Do not build a full visual-understanding model into the Android app.
+
+- Android/Kotlin owns SAF access, lifecycle, Keystore, bounded decoding/rendering, ordinary OCR, deterministic parsers, page/region provenance, cancellation, and derived-cache policy.
+- Integrated AI providers handle advanced math/LaTeX recognition, handwriting, engineering drawing relationships, rich screenshot layout, chart/table interpretation, and multi-page visual synthesis only when their declared capabilities support the task.
+- For visual tasks, send selected original page images/regions—not only OCR text—plus useful deterministic text and provenance. Preserve the original source as canonical evidence; AI output remains an uncertain, provenance-linked interpretation.
+- Image input support alone does not imply specialist capability. Provider-neutral capability negotiation must separately describe image/PDF input, math, handwriting/scripts, spatial/diagram analysis, layout/tables/charts, and input limits. Keep unsupported capabilities disabled until evaluated.
+- Remote processing is never implied by local extraction, general Assistant consent, or vault indexing consent. Require explicit per-operation authorization bound to source identity/revision, selected pages/regions, destination provider/model, and task. Disclose the data destination and revalidate authorization before dispatch.
+- Keep model interpretations and deterministic extraction as rebuildable derived data. Cache keys include source revision and extractor/version or provider/model/version plus selected regions and request configuration. Invalidate stale outputs.
+- A local vision model may be added later behind the same provider-neutral contract. Rust is only a benchmark-gated option for portable CPU-heavy processing; Kotlin retains Android platform ownership.
+
+Specialized visual features must report uncertainty and exact page/region provenance. Never fabricate confidence, silently normalize ambiguous equations, infer engineering dimensions from pixels, or represent ordinary OCR as diagram/layout understanding.
+
+
+
+
+**Initial verified visual-provider implementation (Milestone 78):**
+- The initial remote visual adapter uses the configured OpenRouter gateway and sends locally rendered image bytes as a base64 data URI. The curated exact-model allowlist includes `google/gemini-4-hydrogen` and `anthropic/claude-opus-4.8`; image input is not treated as proof of specialist quality. Model catalog capability evidence must be refreshed and evaluated before expanding the allowlist.
+- Capability evidence is exact-pair, time-limited, and deliberately narrow: general document description, one rendered page per request, bounded image bytes/pixels/output. Mathematical notation, handwriting, engineering drawings, chart/table interpretation, multi-page context, and other provider/model pairs remain unavailable until separately verified and evaluated.
+- The initial Vault UI prepares page 1 locally, then discloses the source, page, destination, task, and rendered-image byte size. Only an explicit confirmation creates a one-shot, five-minute visual grant bound to the source SHA-256 revision, page, task, provider, model, and exact HTTPS endpoint. The source is re-staged and revision-checked before dispatch. General Assistant consent does not authorize this visual upload.
+- Provider responses remain derived, uncertain interpretations with page provenance. The original attachment is not modified or persisted by this operation. The initial UI is page-1-only; page selection and multi-page analysis remain follow-up work.
+
+## 16. Multi-model AI team and mobile execution boundaries
+
+**Agreed product direction:** Irminsul can use multiple AI models as coordinated specialists. It remains one coherent assistant/workspace to the user; model selection and delegation are internal orchestration decisions unless the user opens execution details.
+
+- A provider-neutral specialist registry identifies each exact configured model, its verified task capabilities, evidence, expiry, limits, cost/latency characteristics, and permitted data classes.
+- The orchestrator uses specialist routing by default, sequential collaboration when one model's result is useful input to another, and bounded parallel collaboration only when justified. It must not call every configured model for every request.
+- Candidate roles include general reasoning, visual understanding, coding, embeddings, and reranking. These are roles, not promises that any configured provider/model supports them.
+- A specialist's output is untrusted, attributed evidence. Preserve provider/model/version, source/page/region references, uncertainty, and validation state. Synthesis must not erase provenance or turn model output into authorization.
+- Remote inference is provider-hosted. Android should coordinate jobs, prepare bounded inputs, show progress/results, and handle permissions; it should not host multiple large model runtimes by default.
+- The backend owns orchestration, bounded queues, worker concurrency, task lifecycle, cancellation, retries, and result validation. Kotlin retains Android UI, lifecycle, SAF, Keystore, and local authorization.
+- Rust is a selective processing engine for measured deterministic CPU-heavy work. It does not make remote inference or network calls inherently faster, and it is not a reason to rewrite the Android app.
+- Enforce independent limits for input bytes, pages, pixels, output, response bytes, time, memory, concurrency, and cost. Apply backpressure and resource-aware scheduling.
+- Require explicit consent for each remote data flow, including the exact source/revision, selected content, provider/model destination, and task. Existing visual-analysis consent remains distinct from general Assistant consent.
+- Measure end-to-end latency, queue time, provider time, mobile memory/CPU/battery, backend throughput, and cancellation behavior before setting budgets or enabling parallel execution by default.
+
+This direction does not authorize a microservices expansion, Android Rust FFI, unrestricted autonomous agents, or automatic multi-provider data sharing. Those require separate measured decisions and explicit user controls. See the Multi-model orchestration and resource-aware execution section in `docs/ENGINEERING_ARCHITECTURE.md`.
+
+
+## 17. User-managed Agent & Specialist Library
+
+**Agreed product decision:** Expose optional internal agents and specialist capabilities in a Settings catalogue inspired by Obsidian's plugin listing. Users can inspect entries and toggle optional specialists on or off. The baseline assistant must remain functional at all times: the orchestrator is required infrastructure and the General Agent is a built-in baseline capability enabled by default. Neither is an optional specialist toggle.
+
+- Add an **AI & Agents → Agent Library** settings destination (final navigation placement may follow the existing Settings structure).
+- Catalogue entries show name, purpose, category, origin, version, enabled state, availability, required provider/model, permissions/data scopes, and dependencies.
+- Users can enable or disable optional specialists. A disabled specialist is never eligible for automatic routing, sequential delegation, parallel execution, or fallback.
+- Enabled and available are different states. Missing credentials, unavailable providers, unverified model capability, expired evidence, or missing dependencies must be visible and must fail closed.
+- Users can configure supported model/provider assignments and task eligibility per specialist. Per-agent configuration must not bypass global privacy, source-consent, resource, or action-approval controls.
+- User choices persist across application updates and registry refreshes. Updates must not silently re-enable a disabled specialist.
+- The orchestrator, authorization, consent, validation, and safety mechanisms are required infrastructure, not toggleable agents. The built-in General Agent is enabled by default and is not removable or disableable through the Agent Library; optional specialists must never be required for ordinary Assistant chat.
+- The initial catalogue contains built-in Irminsul capabilities. It is not a third-party executable plugin marketplace; downloaded code, remote marketplaces, and arbitrary extensions are explicitly out of scope until a separate threat model and sandbox design are approved.
+- The orchestrator rechecks enablement and authorization immediately before dispatch. A disabled entry cannot be invoked by a model suggestion, workflow, fallback, or stale registry snapshot.
+
+The Agent Library is a user-facing control plane over the provider-neutral specialist registry. It does not imply that all listed specialists or model integrations are already implemented.
+
+
+## 18. Agent orchestration and multimodal reliability safeguards
+
+The following requirements are part of the agreed architecture and apply before the specialist ecosystem expands.
+
+### 18.1 Capability contracts
+Every specialist declares a versioned capability manifest. It must identify accepted input modalities and formats, output contracts, streaming/asynchronous behavior, size and resource limits, provider/model requirements, permissions, data scopes, and capability evidence validity. The orchestrator must route only when the exact configured implementation satisfies the requested capability.
+
+### 18.2 Shared task and evidence protocol
+Assistant and specialist execution use a shared typed task/evidence envelope where appropriate. It carries stable task and parent-task identity, bounded objective and scope, authorized context/evidence references, assigned specialist and exact model identity, status/deadline/cancellation, structured output, provenance, uncertainty, validation, and typed failure information. Specialists exchange structured results, not unrestricted prompt transcripts as an implicit authority channel.
+
+### 18.3 Observable execution
+Users can inspect a truthful execution timeline showing task decomposition, selected specialists/models, meaningful status transitions, evidence sources, validation, partial failures, retries, and cancellation. Sensitive content and credentials must not be exposed in traces. Observability is not permission: traces cannot grant access or authorize actions.
+
+### 18.4 Provider-independent intelligence
+Specialist identity and responsibility remain separate from model/provider identity. Provider adapters are replaceable. Capability evidence is tied to an exact provider/model/version and validity period; provider-family names or model-name patterns are not proof of capability. Fallbacks must satisfy the same capability, consent, scope, and budget requirements.
+
+### 18.5 Data lifecycle boundaries
+Distinguish canonical user-owned vault data; application configuration and registry preferences; operational run/task traces and temporary artifacts; and derived data such as extracted text, embeddings, summaries, and graph projections. Each class requires explicit ownership, encryption, retention, deletion, backup/restore, synchronization, and rebuildability rules. Derived data must not silently become canonical source data.
+
+### 18.6 Baseline continuity
+The mandatory Orchestrator and General Agent remain available without optional specialists, external model providers, or network connectivity. Optional specialists may improve capability but must not become prerequisites for ordinary Assistant operation. Local fallback behavior must remain honest about reduced capabilities.
+
+
+### Additional local structured-text formats
+
+The local attachment extractor now also accepts XML, YAML/YML, TOML, SQL, INI/CFG/CONF, Java properties, LOG. These formats are extracted with bounded line provenance. The initial handlers preserve source text as inert data; they do not execute SQL, expand YAML aliases, resolve XML DTDs/external entities, evaluate configuration directives, or fetch referenced resources. 
+
+
+### Office-document attachment extraction
+
+The local registry extracts text paragraphs from DOCX and PPTX packages. On Android, a bounded adapter also inspects image parts under the expected `word/media/` and `ppt/media/` paths and runs local ML Kit OCR. OCR blocks retain the embedded package-part path as a provenance selector. The adapter caps processing at 12 images and 4 MiB per image, in addition to archive, aggregate media, output, record, and time budgets. It does not follow relationships or map images to exact slide/paragraph positions. DOCX paragraph and table-cell text retain part/paragraph selectors; PPTX slide paragraphs retain slide-file/paragraph selectors and are emitted in numeric slide-file order. Charts, vector drawings, notes, layout, and exact page/slide geometry are not reconstructed.
+
+Legacy binary DOC/PPT/XLS, macro-enabled DOCM/PPTM, encrypted Office packages, and full Office formula/layout semantics are not included in this initial scope.
+
+
+### Multi-page visual analysis
+
+The Vault may prepare a user-selected set of one to three PDF pages locally. The confirmation binds the complete ordered page set to the source revision, task, provider/model, and destination. Only the rendered page images are sent; the original PDF remains in its selected provider. Each page is capped at 4 MiB and 12 million pixels, with an 8 MiB aggregate image budget and a 4,000-character combined result budget. Multi-page output must carry explicit source-page provenance. Missing page results are marked PARTIAL; out-of-selection, duplicate, or malformed page references are rejected. The model capability declaration is exact-pair and expiring; multi-image request support does not imply specialist accuracy for handwriting, equations, tables, charts, or engineering drawings. The backend endpoint remains synchronous; durable asynchronous jobs are a separate unfinished workstream.
+
+
+### Extraction evaluation and quality boundaries
+
+Supported local extraction formats must have deterministic fixture coverage for representative content, source revision and handler provenance, malformed input, and configured resource limits. Office archive tests must include unsafe package paths and malformed packages. Extracted source content remains inert; extraction never executes file content or fetches linked resources.
+
+Parser correctness, OCR dispatch, OCR recognition quality, and remote visual-model quality are distinct evidence categories. Passing JVM parser fixtures does not establish OCR accuracy or specialist visual understanding. OCR and provider quality claims require representative, privacy-reviewed evaluation and explicit device/provider verification.
+
+## Asynchronous visual-analysis contract
+
+The backend exposes authenticated device-scoped job operations:
+
+- POST /v1/visual-analysis/jobs accepts a bounded visual-analysis request and returns a job ID with PENDING.
+- GET /v1/visual-analysis/jobs/{job_id} returns state and, only after success, the decrypted result to the owning device.
+- DELETE /v1/visual-analysis/jobs/{job_id} cancels queued work or requests cooperative cancellation for an in-flight request.
+
+The backend encrypts queued request and result payloads at rest. It limits each device to three active jobs and uses the existing OpenRouter credential delegation, retrieving the current credential only at dispatch time. Credential deletion and device revocation cancel queued jobs and request cooperative cancellation for in-flight jobs. Consent is checked when the job is accepted; queue delay does not invalidate that accepted one-shot operation.
+
+The state machine includes OUTCOME_UNKNOWN for process interruption during a provider call. Such work is not automatically replayed. The synchronous endpoint remains temporarily supported for compatibility. Android now submits jobs, polls results, and requests cancellation on coroutine cancellation. Production acceptance additionally requires retention/cleanup, worker concurrency/lease controls, and user-visible lifecycle states.
+

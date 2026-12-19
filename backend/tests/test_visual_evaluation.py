@@ -1,0 +1,323 @@
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from irminsul_backend.visual_evaluation import (
+    EvaluationCase,
+    FactAnnotation,
+    FactAnnotationRecord,
+    build_fact_evaluation_cases,
+    evaluate_corpus,
+    fact_corpus_fingerprint,
+    image_content_sha256,
+    score_case,
+)
+
+
+def test_printed_math_scoring_preserves_symbol_level_errors():
+    exact = EvaluationCase(
+        case_id="math-1",
+        profile="mathematical_equations",
+        reference_text=r"\frac{x^2}{2}=y",
+        predicted_text=r"\frac{x^2}{2}=y",
+    )
+    changed_symbol = EvaluationCase(
+        case_id="math-2",
+        profile="mathematical_equations",
+        reference_text="x^2 + y = 4",
+        predicted_text="x^2 + y = 9",
+    )
+    assert score_case(exact) == 1.0
+    assert 0.0 < score_case(changed_symbol) < 1.0
+
+
+def test_math_scoring_penalizes_missing_superscripts_and_changed_latex_commands():
+    missing_power = EvaluationCase(
+        case_id="math-power",
+        profile="mathematical_equations",
+        reference_text=r"x^{2} + \frac{1}{y}",
+        predicted_text=r"x + \frac{1}{y}",
+    )
+    changed_structure = EvaluationCase(
+        case_id="math-fraction",
+        profile="handwritten_mathematics",
+        reference_text=r"\frac{a}{b}",
+        predicted_text=r"\sqrt{a}",
+    )
+    assert score_case(missing_power) < 1.0
+    assert score_case(changed_structure) < 1.0
+
+
+def test_math_scoring_ignores_layout_whitespace_but_not_notation_tokens():
+    case = EvaluationCase(
+        case_id="math-spacing",
+        profile="mathematical_equations",
+        reference_text=r"\frac{x^2}{2} = y",
+        predicted_text=r"\frac { x ^ 2 } { 2 } = y",
+    )
+    assert score_case(case) == 1.0
+
+
+def test_text_evaluation_rejects_blank_reference_but_counts_empty_output_as_failure():
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    with pytest.raises(ValueError, match="non-blank reference"):
+        evaluate_corpus(
+            provider_id="openrouter", model_id="provider/model-version",
+            profile="mathematical_equations", dataset_id="reviewed-math",
+            dataset_version="1.0.0", dataset_sha256="d" * 64,
+            cases=(EvaluationCase("blank-reference", "mathematical_equations"),),
+            evaluated_at=now, expires_at=now + timedelta(days=90),
+        )
+    missing_output = EvaluationCase(
+        "missing-output", "handwritten_mathematics",
+        reference_text=r"\frac{x}{y}", predicted_text="",
+    )
+    assert score_case(missing_output) == 0.0
+
+
+def test_handwriting_scoring_normalizes_unicode_composition_and_whitespace():
+    case = EvaluationCase(
+        case_id="note-1",
+        profile="handwritten_notes",
+        reference_text="cafe\u0301  notes",
+        predicted_text="café notes",
+    )
+    assert score_case(case) == 1.0
+
+
+def test_chart_and_diagram_fact_scoring_penalizes_missing_and_extra_facts():
+    case = EvaluationCase(
+        case_id="diagram-1",
+        profile="diagrams",
+        reference_facts=("A connects to B", "B connects to C"),
+        predicted_facts=("A connects to B", "C connects to D"),
+    )
+    assert score_case(case) == pytest.approx(0.5)
+
+
+def test_fact_scoring_is_order_independent_and_case_insensitive():
+    case = EvaluationCase(
+        case_id="chart-1",
+        profile="charts",
+        reference_facts=("Revenue: 10", "Units: USD"),
+        predicted_facts=("units: usd", "revenue: 10"),
+    )
+    assert score_case(case) == 1.0
+
+
+def test_evidence_never_qualifies_with_too_few_samples():
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    evidence = evaluate_corpus(
+        provider_id="openrouter",
+        model_id="provider/model-version",
+        profile="mathematical_equations",
+        dataset_id="reviewed-math-corpus",
+        dataset_version="1.0.0",
+        dataset_sha256="a" * 64,
+        cases=(EvaluationCase(
+            case_id="case-1",
+            profile="mathematical_equations",
+            reference_text="x + 1 = 2",
+            predicted_text="x + 1 = 2",
+        ),),
+        evaluated_at=now,
+        expires_at=now + timedelta(days=90),
+    )
+    assert evidence.score == 1.0
+    assert evidence.sample_count == 1
+    assert evidence.required_samples == 100
+    assert evidence.evaluator_version == "visual-evaluator-v3"
+    assert evidence.qualified is False
+
+
+def test_evidence_rejects_mixed_profile_corpus():
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    with pytest.raises(ValueError, match="exactly the requested profile"):
+        evaluate_corpus(
+            provider_id="openrouter",
+            model_id="provider/model-version",
+            profile="charts",
+            dataset_id="reviewed-chart-corpus",
+            dataset_version="1.0.0",
+            dataset_sha256="b" * 64,
+            cases=(
+                EvaluationCase("chart-1", "charts", reference_facts=("axis: x",), predicted_facts=("axis: x",)),
+                EvaluationCase("diagram-1", "diagrams", reference_facts=("A to B",), predicted_facts=("A to B",)),
+            ),
+            evaluated_at=now,
+            expires_at=now + timedelta(days=90),
+        )
+
+
+def test_evidence_requires_valid_fingerprint_and_expiry():
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    case = EvaluationCase(
+        "chart-1", "charts", reference_facts=("axis: x",), predicted_facts=("axis: x",),
+        annotation_count=2, image_sha256="c" * 64, adjudicated=True,
+    )
+    with pytest.raises(ValueError, match="SHA-256"):
+        evaluate_corpus(
+            provider_id="openrouter", model_id="provider/model-version", profile="charts",
+            dataset_id="reviewed-chart-corpus", dataset_version="1.0.0",
+            dataset_sha256="not-a-hash", cases=(case,), evaluated_at=now,
+            expires_at=now + timedelta(days=90),
+        )
+    with pytest.raises(ValueError, match="timezone-aware and ordered"):
+        evaluate_corpus(
+            provider_id="openrouter", model_id="provider/model-version", profile="charts",
+            dataset_id="reviewed-chart-corpus", dataset_version="1.0.0",
+            dataset_sha256="c" * 64, cases=(case,), evaluated_at=now, expires_at=now,
+        )
+
+def _chart_record(*, case_id="chart-1", annotations=None, adjudicator_id="", adjudicated_facts=()):
+    return FactAnnotationRecord(
+        case_id=case_id,
+        profile="charts",
+        image_sha256="a" * 64,
+        annotations=annotations or (
+            FactAnnotation("annotator-a", ("x-axis: month", "peak: July")),
+            FactAnnotation("annotator-b", ("x-axis: month", "peak: July")),
+        ),
+        adjudicator_id=adjudicator_id,
+        adjudicated_facts=adjudicated_facts,
+    )
+
+
+def test_fact_cases_require_two_independent_annotators_and_bind_image_digest():
+    records = (_chart_record(),)
+    cases = build_fact_evaluation_cases(records, {"chart-1": ("x-axis: month", "peak: July")})
+
+    assert len(cases) == 1
+    assert cases[0].annotation_count == 2
+    assert cases[0].image_sha256 == "a" * 64
+    assert cases[0].adjudicated is True
+    assert cases[0].reference_facts == ("x-axis: month", "peak: July")
+
+
+def test_fact_case_disagreement_requires_a_distinct_adjudicator():
+    disagreement = _chart_record(
+        annotations=(
+            FactAnnotation("annotator-a", ("x-axis: month", "peak: July")),
+            FactAnnotation("annotator-b", ("x-axis: month", "peak: June")),
+        )
+    )
+    with pytest.raises(ValueError, match="distinct adjudicator"):
+        build_fact_evaluation_cases((disagreement,), {"chart-1": ("x-axis: month",)})
+
+    adjudicated = _chart_record(
+        annotations=disagreement.annotations,
+        adjudicator_id="reviewer-c",
+        adjudicated_facts=("x-axis: month", "peak: July"),
+    )
+    cases = build_fact_evaluation_cases((adjudicated,), {"chart-1": ("x-axis: month", "peak: July")})
+    assert cases[0].reference_facts == ("x-axis: month", "peak: July")
+
+
+def test_fact_case_rejects_reused_annotator_identity_and_missing_prediction():
+    repeated = _chart_record(annotations=(
+        FactAnnotation("same-person", ("fact",)),
+        FactAnnotation("same-person", ("fact",)),
+    ))
+    with pytest.raises(ValueError, match="annotator IDs must be unique"):
+        build_fact_evaluation_cases((repeated,), {"chart-1": ("fact",)})
+    with pytest.raises(ValueError, match="exactly one result"):
+        build_fact_evaluation_cases((_chart_record(),), {})
+
+
+def test_fact_case_rejects_invalid_image_digest_and_blank_facts():
+    invalid_digest = FactAnnotationRecord(
+        "chart-1", "charts", "not-a-digest",
+        (FactAnnotation("a", ("fact",)), FactAnnotation("b", ("fact",))),
+    )
+    with pytest.raises(ValueError, match="image SHA-256"):
+        build_fact_evaluation_cases((invalid_digest,), {"chart-1": ("fact",)})
+    blank_fact = _chart_record(annotations=(
+        FactAnnotation("a", (" ",)),
+        FactAnnotation("b", (" ",)),
+    ))
+    with pytest.raises(ValueError, match="non-blank facts"):
+        build_fact_evaluation_cases((blank_fact,), {"chart-1": ("fact",)})
+
+
+def test_fact_corpus_fingerprint_is_stable_across_record_and_annotator_order():
+    first = _chart_record(case_id="chart-a")
+    second = _chart_record(case_id="chart-b")
+    reversed_first = FactAnnotationRecord(
+        case_id=first.case_id,
+        profile=first.profile,
+        image_sha256=first.image_sha256,
+        annotations=tuple(
+            FactAnnotation(item.annotator_id, tuple(reversed(item.facts)))
+            for item in reversed(first.annotations)
+        ),
+    )
+    assert fact_corpus_fingerprint((first, second)) == fact_corpus_fingerprint((second, reversed_first))
+
+
+def test_fact_evidence_rejects_unannotated_cases_even_when_score_is_perfect():
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    with pytest.raises(ValueError, match="independently annotated"):
+        evaluate_corpus(
+            provider_id="openrouter", model_id="provider/model-version",
+            profile="charts", dataset_id="reviewed-chart-corpus",
+            dataset_version="1.0.0", dataset_sha256="d" * 64,
+            cases=(EvaluationCase(
+                "chart-1", "charts", reference_facts=("axis: x",), predicted_facts=("axis: x",),
+            ),),
+            evaluated_at=now, expires_at=now + timedelta(days=90),
+        )
+
+
+def test_fact_adjudicator_cannot_reuse_an_annotator_identity():
+    record = _chart_record(adjudicator_id="annotator-a", adjudicated_facts=("x-axis: month", "peak: July"))
+    with pytest.raises(ValueError, match="adjudicator must be distinct"):
+        build_fact_evaluation_cases((record,), {"chart-1": ("x-axis: month",)})
+
+
+def test_chart_and_diagram_records_cannot_share_one_corpus():
+    chart = _chart_record()
+    diagram = FactAnnotationRecord(
+        case_id="diagram-1",
+        profile="diagrams",
+        image_sha256="b" * 64,
+        annotations=(
+            FactAnnotation("annotator-a", ("A connects to B",)),
+            FactAnnotation("annotator-b", ("A connects to B",)),
+        ),
+    )
+    with pytest.raises(ValueError, match="exactly one specialist profile"):
+        build_fact_evaluation_cases(
+            (chart, diagram),
+            {"chart-1": ("x-axis: month", "peak: July"), "diagram-1": ("A connects to B",)},
+        )
+
+
+def test_perfect_fact_score_does_not_qualify_a_small_annotated_corpus():
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    records = (_chart_record(),)
+    cases = build_fact_evaluation_cases(
+        records, {"chart-1": ("x-axis: month", "peak: July")}
+    )
+    evidence = evaluate_corpus(
+        provider_id="openrouter",
+        model_id="provider/model-version",
+        profile="charts",
+        dataset_id="reviewed-chart-corpus",
+        dataset_version="1.0.0",
+        dataset_sha256=fact_corpus_fingerprint(records),
+        cases=cases,
+        evaluated_at=now,
+        expires_at=now + timedelta(days=90),
+    )
+
+    assert evidence.score == 1.0
+    assert evidence.sample_count == 1
+    assert evidence.required_samples == 75
+    assert evidence.qualified is False
+
+
+def test_image_digest_is_computed_from_exact_nonempty_bytes():
+    assert image_content_sha256(b"image-bytes") == "2c8648d103e3dd7ad87660da0f126a1443b6d21ac1bd3ec000c5e24e2373a90c"
+    with pytest.raises(ValueError, match="must not be empty"):
+        image_content_sha256(b"")
+

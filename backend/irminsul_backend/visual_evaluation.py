@@ -1,0 +1,317 @@
+"""Deterministic scoring primitives for specialist visual-model evaluations.
+
+This module scores human-labelled predictions. It does not call providers, create labels,
+or grant runtime capability. A model can be allowlisted only after an independently
+reviewed corpus produces a valid, unexpired evidence record.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+import unicodedata
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Literal
+
+VisualProfile = Literal[
+    "mathematical_equations", "handwritten_mathematics", "charts", "diagrams",
+    "charts_and_diagrams", "engineering_drawing", "handwritten_notes",
+    "visually_rich_screenshot",
+]
+
+TEXT_PROFILES = {
+    "mathematical_equations", "handwritten_mathematics", "handwritten_notes",
+}
+FACT_PROFILES = {
+    "charts", "diagrams", "charts_and_diagrams", "engineering_drawing",
+    "visually_rich_screenshot",
+}
+# These are initial release gates, not claims that any model has met them.
+PROFILE_GATES: dict[str, tuple[int, float]] = {
+    "mathematical_equations": (100, 0.97),
+    "handwritten_mathematics": (100, 0.94),
+    "handwritten_notes": (100, 0.95),
+    "charts": (75, 0.92),
+    "diagrams": (75, 0.92),
+    "charts_and_diagrams": (100, 0.92),
+    "engineering_drawing": (100, 0.97),
+    "visually_rich_screenshot": (75, 0.90),
+}
+EVALUATOR_VERSION = "visual-evaluator-v3"
+
+
+@dataclass(frozen=True)
+class EvaluationCase:
+    case_id: str
+    profile: VisualProfile
+    reference_text: str = ""
+    predicted_text: str = ""
+    reference_facts: tuple[str, ...] = ()
+    predicted_facts: tuple[str, ...] = ()
+    annotation_count: int = 0
+    image_sha256: str = ""
+    adjudicated: bool = False
+
+
+@dataclass(frozen=True)
+class FactAnnotation:
+    annotator_id: str
+    facts: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class FactAnnotationRecord:
+    case_id: str
+    profile: Literal["charts", "diagrams"]
+    image_sha256: str
+    annotations: tuple[FactAnnotation, ...]
+    adjudicator_id: str = ""
+    adjudicated_facts: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class EvaluationEvidence:
+    provider_id: str
+    model_id: str
+    profile: VisualProfile
+    dataset_id: str
+    dataset_version: str
+    dataset_sha256: str
+    evaluator_version: str
+    sample_count: int
+    score: float
+    required_score: float
+    required_samples: int
+    evaluated_at: str
+    expires_at: str
+    qualified: bool
+
+
+def _normalize(value: str) -> str:
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", value)).strip()
+
+
+def _edit_distance(left: list[str], right: list[str]) -> int:
+    previous = list(range(len(right) + 1))
+    for row, token in enumerate(left, start=1):
+        current = [row]
+        for column, other in enumerate(right, start=1):
+            current.append(min(
+                current[-1] + 1,
+                previous[column] + 1,
+                previous[column - 1] + (token != other),
+            ))
+        previous = current
+    return previous[-1]
+
+
+def _character_similarity(reference: str, prediction: str) -> float:
+    """Unicode-codepoint similarity after NFC and whitespace normalization."""
+    left, right = _normalize(reference), _normalize(prediction)
+    if not left:
+        return 1.0 if not right else 0.0
+    return max(0.0, 1.0 - _edit_distance(list(left), list(right)) / len(left))
+
+
+_MATH_TOKEN = re.compile(r"\\[A-Za-z]+|\\.|[A-Za-z]+|\d+(?:\.\d+)?|[^\s]")
+
+
+def _math_character_similarity(reference: str, prediction: str) -> float:
+    # TeX whitespace is layout syntax in these transcription fixtures, not a symbol.
+    left = re.sub(r"\s+", "", unicodedata.normalize("NFC", reference))
+    right = re.sub(r"\s+", "", unicodedata.normalize("NFC", prediction))
+    return _character_similarity(left, right)
+
+
+def _math_tokens(value: str) -> list[str]:
+    # Keep LaTeX commands, braces, operators, digits, and identifiers distinct.
+    # This scores transcription fidelity; it does not prove mathematical equivalence.
+    return _MATH_TOKEN.findall(unicodedata.normalize("NFC", value))
+
+
+def _math_token_similarity(reference: str, prediction: str) -> float:
+    expected, actual = _math_tokens(reference), _math_tokens(prediction)
+    if not expected:
+        return 1.0 if not actual else 0.0
+    return max(0.0, 1.0 - _edit_distance(expected, actual) / len(expected))
+
+
+def _fact_f1(reference: tuple[str, ...], prediction: tuple[str, ...]) -> float:
+    expected = {_normalize(item).casefold() for item in reference if _normalize(item)}
+    actual = {_normalize(item).casefold() for item in prediction if _normalize(item)}
+    if not expected and not actual:
+        return 1.0
+    if not expected or not actual:
+        return 0.0
+    true_positive = len(expected & actual)
+    precision = true_positive / len(actual)
+    recall = true_positive / len(expected)
+    return 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+
+
+def score_case(case: EvaluationCase) -> float:
+    if case.profile in {"mathematical_equations", "handwritten_mathematics"}:
+        # Require both character-level and notation-token fidelity. A high score is
+        # transcription agreement only, never a proof of mathematical equivalence.
+        return min(
+            _math_character_similarity(case.reference_text, case.predicted_text),
+            _math_token_similarity(case.reference_text, case.predicted_text),
+        )
+    if case.profile == "handwritten_notes":
+        return _character_similarity(case.reference_text, case.predicted_text)
+    if case.profile in FACT_PROFILES:
+        return _fact_f1(case.reference_facts, case.predicted_facts)
+    raise ValueError(f"Unsupported specialist profile: {case.profile}")
+
+
+
+def image_content_sha256(image_bytes: bytes) -> str:
+    """Return the digest of the exact image bytes used by an annotation case."""
+    if not image_bytes:
+        raise ValueError("Evaluation images must not be empty.")
+    return hashlib.sha256(image_bytes).hexdigest()
+
+
+def build_fact_evaluation_cases(
+    records: tuple[FactAnnotationRecord, ...],
+    predictions: dict[str, tuple[str, ...]],
+) -> tuple[EvaluationCase, ...]:
+    """Build fact-scoring cases only from image-bound, independently annotated records."""
+    if not records:
+        raise ValueError("Fact corpus must contain at least one annotated image.")
+    if len({record.profile for record in records}) != 1:
+        raise ValueError("A fact corpus must contain exactly one specialist profile.")
+    case_ids = [record.case_id for record in records]
+    if any(not case_id.strip() for case_id in case_ids) or len(set(case_ids)) != len(case_ids):
+        raise ValueError("Fact corpus case IDs must be non-blank and unique.")
+    if set(predictions) != set(case_ids):
+        raise ValueError("Predictions must contain exactly one result for every corpus case.")
+
+    cases: list[EvaluationCase] = []
+    for record in records:
+        if record.profile not in {"charts", "diagrams"}:
+            raise ValueError("Fact annotation records support only separate chart or diagram profiles.")
+        if not re.fullmatch(r"[a-fA-F0-9]{64}", record.image_sha256):
+            raise ValueError(f"Case {record.case_id} requires an image SHA-256 digest.")
+        annotator_ids = [item.annotator_id.strip() for item in record.annotations]
+        if len(annotator_ids) < 2 or any(not value for value in annotator_ids):
+            raise ValueError(f"Case {record.case_id} requires at least two named annotators.")
+        if len(set(annotator_ids)) != len(annotator_ids):
+            raise ValueError(f"Case {record.case_id} annotator IDs must be unique.")
+        if record.adjudicator_id.strip() and record.adjudicator_id.strip() in set(annotator_ids):
+            raise ValueError(f"Case {record.case_id} adjudicator must be distinct from annotators.")
+        normalized_annotations: list[frozenset[str]] = []
+        for annotation in record.annotations:
+            facts = [_normalize(fact).casefold() for fact in annotation.facts]
+            if not facts or any(not fact for fact in facts):
+                raise ValueError(f"Case {record.case_id} annotations require non-blank facts.")
+            if len(set(facts)) != len(facts):
+                raise ValueError(f"Case {record.case_id} annotations must not repeat facts.")
+            normalized_annotations.append(frozenset(facts))
+
+        unanimous = all(value == normalized_annotations[0] for value in normalized_annotations[1:])
+        if unanimous:
+            reference_facts = record.annotations[0].facts
+            if record.adjudicated_facts and {
+                _normalize(fact).casefold() for fact in record.adjudicated_facts
+            } != normalized_annotations[0]:
+                raise ValueError(f"Case {record.case_id} adjudication conflicts with unanimous annotations.")
+        else:
+            adjudicator = record.adjudicator_id.strip()
+            if not adjudicator or adjudicator in set(annotator_ids) or not record.adjudicated_facts:
+                raise ValueError(f"Case {record.case_id} disagreement requires a distinct adjudicator and final facts.")
+            adjudicated_normalized = [_normalize(fact).casefold() for fact in record.adjudicated_facts]
+            if any(not fact for fact in adjudicated_normalized):
+                raise ValueError(f"Case {record.case_id} adjudicated facts must be non-blank.")
+            if len(set(adjudicated_normalized)) != len(adjudicated_normalized):
+                raise ValueError(f"Case {record.case_id} adjudicated facts must not repeat facts.")
+            reference_facts = record.adjudicated_facts
+
+        cases.append(EvaluationCase(
+            case_id=record.case_id,
+            profile=record.profile,
+            reference_facts=tuple(reference_facts),
+            predicted_facts=predictions[record.case_id],
+            annotation_count=len(record.annotations),
+            image_sha256=record.image_sha256.lower(),
+            adjudicated=True,
+        ))
+    return tuple(cases)
+
+
+def fact_corpus_fingerprint(records: tuple[FactAnnotationRecord, ...]) -> str:
+    """Fingerprint image digests and annotation provenance in a stable order."""
+    payload = []
+    for record in sorted(records, key=lambda item: item.case_id):
+        payload.append({
+            "case_id": record.case_id,
+            "profile": record.profile,
+            "image_sha256": record.image_sha256.lower(),
+            "annotations": [
+                {"annotator_id": item.annotator_id.strip(), "facts": sorted(item.facts, key=lambda fact: (_normalize(fact).casefold(), fact))}
+                for item in sorted(record.annotations, key=lambda item: item.annotator_id.strip())
+            ],
+            "adjudicator_id": record.adjudicator_id,
+            "adjudicated_facts": sorted(record.adjudicated_facts, key=lambda fact: (_normalize(fact).casefold(), fact)),
+        })
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def evaluate_corpus(
+    *,
+    provider_id: str,
+    model_id: str,
+    profile: VisualProfile,
+    dataset_id: str,
+    dataset_version: str,
+    dataset_sha256: str,
+    cases: tuple[EvaluationCase, ...],
+    evaluated_at: datetime,
+    expires_at: datetime,
+) -> EvaluationEvidence:
+    if not provider_id.strip() or not model_id.strip() or not dataset_id.strip() or not dataset_version.strip():
+        raise ValueError("Provider, model, dataset ID, and dataset version are required.")
+    if not re.fullmatch(r"[a-fA-F0-9]{64}", dataset_sha256):
+        raise ValueError("Dataset fingerprint must be a SHA-256 hex digest.")
+    if expires_at.tzinfo is None or evaluated_at.tzinfo is None or expires_at <= evaluated_at:
+        raise ValueError("Evaluation and expiry timestamps must be timezone-aware and ordered.")
+    if not cases or any(case.profile != profile for case in cases):
+        raise ValueError("Corpus must contain cases for exactly the requested profile.")
+    if len({case.case_id for case in cases}) != len(cases):
+        raise ValueError("Evaluation case IDs must be unique.")
+    if any(not case.case_id.strip() for case in cases):
+        raise ValueError("Every evaluation case requires a non-blank ID.")
+    if profile in TEXT_PROFILES and any(not case.reference_text.strip() for case in cases):
+        raise ValueError("Text-recognition cases require non-blank reference text.")
+    if profile in FACT_PROFILES and any(
+        not case.reference_facts and not case.predicted_facts for case in cases
+    ):
+        raise ValueError("Fact-recognition cases require at least one reference or predicted fact.")
+    if profile in FACT_PROFILES and any(
+        case.annotation_count < 2
+        or not re.fullmatch(r"[a-fA-F0-9]{64}", case.image_sha256)
+        or not case.adjudicated
+        for case in cases
+    ):
+        raise ValueError("Fact-recognition evidence requires image-bound, independently annotated and adjudicated cases.")
+    required_samples, required_score = PROFILE_GATES[profile]
+    score = math.fsum(score_case(case) for case in cases) / len(cases)
+    return EvaluationEvidence(
+        provider_id=provider_id,
+        model_id=model_id,
+        profile=profile,
+        dataset_id=dataset_id,
+        dataset_version=dataset_version,
+        dataset_sha256=dataset_sha256.lower(),
+        evaluator_version=EVALUATOR_VERSION,
+        sample_count=len(cases),
+        score=score,
+        required_score=required_score,
+        required_samples=required_samples,
+        evaluated_at=evaluated_at.astimezone(timezone.utc).isoformat(),
+        expires_at=expires_at.astimezone(timezone.utc).isoformat(),
+        qualified=len(cases) >= required_samples and score >= required_score,
+    )

@@ -47,6 +47,21 @@ class RoomProjectRepositoryTest {
     }
 
     @Test
+    fun semanticSnapshotPagesAllProjectsAndTasks() = runBlocking {
+        val projects = (0 until 205).map { project("paged-project-$it", "Project $it") }
+        projects.forEach { repository.createProject(it) }
+        val tasks = projects.mapIndexed { index, item -> task("paged-task-$index", item.id, "Task $index") }
+        tasks.forEach { repository.createTask(it) }
+
+        val (pagedProjects, pagedTasks) = repository.allForSemanticIndex(pageSize = 29)
+
+        assertEquals(205, pagedProjects.size)
+        assertEquals(205, pagedTasks.size)
+        assertEquals(projects.map { it.id }.toSet(), pagedProjects.map { it.id }.toSet())
+        assertEquals(tasks.map { it.id }.toSet(), pagedTasks.map { it.id }.toSet())
+    }
+
+    @Test
     fun taskRequiresExistingProjectAndParentInSameProject() {
         runBlocking {
             repository.createProject(project("one", "One"))
@@ -103,6 +118,37 @@ class RoomProjectRepositoryTest {
                 runBlocking { repository.getTask(task.id) }
             }
         }
+    }
+
+
+    @Test
+    fun taskStatusMutationIsAtomicAndIdempotentAcrossRedelivery() = runBlocking {
+        repository.createProject(project("status-project", "Status project"))
+        val original = task("status-task", "status-project", "Status task")
+        repository.createTask(original)
+        val updated = original.copy(
+            status = ProjectTaskStatus.COMPLETED,
+            completedAtEpochMillis = 900,
+            updatedAtEpochMillis = 901
+        )
+
+        assertTrue(repository.updateTaskStatusIdempotently(updated, original.updatedAtEpochMillis, "run:step:call"))
+        val persisted = repository.getTask(original.id)!!
+        assertEquals(ProjectTaskStatus.COMPLETED, persisted.status)
+        assertEquals(901L, persisted.updatedAtEpochMillis)
+
+        // A retry may reconstruct a different candidate timestamp. The durable receipt
+        // resolves it to the original committed mutation, not a second update.
+        val replay = updated.copy(updatedAtEpochMillis = 1_500, completedAtEpochMillis = 1_500)
+        assertTrue(repository.updateTaskStatusIdempotently(replay, original.updatedAtEpochMillis, "run:step:call"))
+        assertEquals(persisted, repository.getTask(original.id))
+
+        val conflicting = updated.copy(
+            status = ProjectTaskStatus.IN_PROGRESS,
+            completedAtEpochMillis = null
+        )
+        assertFalse(repository.updateTaskStatusIdempotently(conflicting, original.updatedAtEpochMillis, "run:step:call"))
+        assertEquals(persisted, repository.getTask(original.id))
     }
 
     private fun project(id: String, name: String) = Project(

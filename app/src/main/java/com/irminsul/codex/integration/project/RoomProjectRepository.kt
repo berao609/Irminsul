@@ -49,6 +49,30 @@ class RoomProjectRepository(
         check(dao.updateTask(task.toRecord()) == 1) { "Project task '${task.id}' no longer exists." }
     }
 
+    override suspend fun updateTaskStatusIdempotently(
+        task: ProjectTask,
+        expectedUpdatedAtEpochMillis: Long,
+        idempotencyKey: String
+    ): Boolean = withContext(ioDispatcher) {
+        require(idempotencyKey.isNotBlank())
+        val current = dao.getTask(task.id) ?: throw ProjectTaskNotFoundException(task.id)
+        require(current.projectId == task.projectId && current.parentTaskId == task.parentTaskId) {
+            "A task's project and parent cannot be changed after creation."
+        }
+        val receipt = TaskStatusOperationReceipt(
+            idempotencyKey, task.id, expectedUpdatedAtEpochMillis, task.status.name,
+            task.updatedAtEpochMillis
+        )
+        if (dao.applyTaskStatusUpdate(receipt, cipher.encryptTask(task))) return@withContext true
+        val prior = dao.getTaskStatusReceipt(idempotencyKey) ?: return@withContext false
+        prior.taskId == receipt.taskId &&
+            prior.expectedUpdatedAtEpochMillis == receipt.expectedUpdatedAtEpochMillis &&
+            prior.requestedStatus == receipt.requestedStatus &&
+            dao.getTask(task.id)?.let(cipher::decryptTask)?.let {
+                it.status == task.status && it.updatedAtEpochMillis == prior.resultingUpdatedAtEpochMillis
+            } == true
+    }
+
     override suspend fun getTask(id: String): ProjectTask? = withContext(ioDispatcher) {
         dao.getTask(id)?.let(cipher::decryptTask)
     }
@@ -58,6 +82,14 @@ class RoomProjectRepository(
             require(limit in 1..ProjectRepository.MAX_PAGE_SIZE)
             dao.tasksForProject(projectId, limit).map(cipher::decryptTask)
         }
+
+    override suspend fun allForSemanticIndex(
+        pageSize: Int
+    ): Pair<List<Project>, List<ProjectTask>> = withContext(ioDispatcher) {
+        require(pageSize in 1..ProjectRepository.MAX_PAGE_SIZE)
+        val (projects, tasks) = dao.getProjectTaskSnapshotPaged(pageSize)
+        projects.map(cipher::decryptProject) to tasks.map(cipher::decryptTask)
+    }
 
     override suspend fun deleteTask(id: String) = withContext(ioDispatcher) {
         dao.deleteTask(id); Unit

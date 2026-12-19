@@ -31,3 +31,29 @@ data class AgentRunRecord(
     val finishedAtEpochMillis: Long?,
     val encryptedPayload: String
 )
+
+@Entity(
+    tableName = "agent_execution_steps",
+    foreignKeys = [ForeignKey(
+        entity = AgentRunRecord::class,
+        parentColumns = ["id"],
+        childColumns = ["runId"],
+        onDelete = ForeignKey.CASCADE
+    )],
+    indices = [
+        Index(value = ["runId", "sequence"], unique = true),
+        Index(value = ["runId", "toolCallId"], unique = true),
+        Index(value = ["idempotencyKey"], unique = true)
+    ]
+)
+data class AgentExecutionStepRecord(
+    @PrimaryKey val id: String,
+    val runId: String,
+    val sequence: Int,
+    val toolCallId: String,
+    val idempotencyKey: String,
+    val status: String,
+    val createdAtEpochMillis: Long,
+    val updatedAtEpochMillis: Long,
+    val encryptedPayload: String
+)

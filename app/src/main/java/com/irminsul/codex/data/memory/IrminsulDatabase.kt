@@ -6,11 +6,17 @@ import com.irminsul.codex.data.knowledge.KnowledgeEntityRecord
 import com.irminsul.codex.data.knowledge.KnowledgeRelationshipRecord
 import com.irminsul.codex.data.project.ProjectRecord
 import com.irminsul.codex.data.project.ProjectTaskRecord
+import com.irminsul.codex.data.project.TaskStatusOperationReceipt
 import com.irminsul.codex.data.agent.AgentDao
 import com.irminsul.codex.data.agent.AgentProfileRecord
 import com.irminsul.codex.data.agent.AgentRunRecord
+import com.irminsul.codex.data.agent.AgentExecutionStepRecord
+import com.irminsul.codex.data.agent.AgentSpecialistPreferenceDao
+import com.irminsul.codex.data.agent.AgentSpecialistPreferenceEntity
 import com.irminsul.codex.data.document.DocumentDao
 import com.irminsul.codex.data.document.DocumentEntity
+import com.irminsul.codex.data.vault.VaultVisualAnalysisJobDao
+import com.irminsul.codex.data.vault.VaultVisualAnalysisJobEntity
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -29,9 +35,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ProjectTaskRecord::class,
         AgentProfileRecord::class,
         AgentRunRecord::class,
-        DocumentEntity::class
+        AgentExecutionStepRecord::class,
+        AgentSpecialistPreferenceEntity::class,
+        TaskStatusOperationReceipt::class,
+        DocumentEntity::class,
+        VaultVisualAnalysisJobEntity::class
     ],
-    version = 6,
+    version = 10,
     exportSchema = false
 )
 abstract class IrminsulDatabase : RoomDatabase() {
@@ -40,7 +50,9 @@ abstract class IrminsulDatabase : RoomDatabase() {
     abstract fun knowledgeGraphDao(): KnowledgeGraphDao
     abstract fun projectDao(): com.irminsul.codex.data.project.ProjectDao
     abstract fun agentDao(): AgentDao
+    abstract fun agentSpecialistPreferenceDao(): AgentSpecialistPreferenceDao
     abstract fun documentDao(): DocumentDao
+    abstract fun vaultVisualAnalysisJobDao(): VaultVisualAnalysisJobDao
 
     companion object {
         const val DATABASE_NAME = "irminsul_memory.db"
@@ -187,13 +199,71 @@ abstract class IrminsulDatabase : RoomDatabase() {
             }
         }
 
+
+        /** Adds encrypted per-tool execution checkpoints; existing run history is unchanged. */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS agent_execution_steps (
+                        id TEXT NOT NULL,
+                        runId TEXT NOT NULL,
+                        sequence INTEGER NOT NULL,
+                        toolCallId TEXT NOT NULL,
+                        idempotencyKey TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        createdAtEpochMillis INTEGER NOT NULL,
+                        updatedAtEpochMillis INTEGER NOT NULL,
+                        encryptedPayload TEXT NOT NULL,
+                        PRIMARY KEY(id),
+                        FOREIGN KEY(runId) REFERENCES agent_runs(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_agent_execution_steps_runId_sequence ON agent_execution_steps(runId, sequence)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_agent_execution_steps_runId_toolCallId ON agent_execution_steps(runId, toolCallId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_agent_execution_steps_idempotencyKey ON agent_execution_steps(idempotencyKey)")
+            }
+        }
+
+        /** Adds atomic idempotency receipts for local task-status mutations. */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS task_status_operation_receipts (idempotencyKey TEXT NOT NULL, taskId TEXT NOT NULL, expectedUpdatedAtEpochMillis INTEGER NOT NULL, requestedStatus TEXT NOT NULL, resultingUpdatedAtEpochMillis INTEGER NOT NULL, PRIMARY KEY(idempotencyKey))")
+            }
+        }
+
+
+        /** Stores optional specialist enablement without coupling it to registry versions. */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS agent_specialist_preferences (specialistId TEXT NOT NULL, enabled INTEGER NOT NULL, updatedAtEpochMillis INTEGER NOT NULL, PRIMARY KEY(specialistId))")
+            }
+        }
+
+        /** Stores encrypted metadata for resumable visual-analysis jobs. */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS vault_visual_analysis_jobs (
+                        jobId TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        createdAtEpochMillis INTEGER NOT NULL,
+                        updatedAtEpochMillis INTEGER NOT NULL,
+                        encryptedPayload TEXT NOT NULL,
+                        PRIMARY KEY(jobId)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_vault_visual_analysis_jobs_status_updatedAtEpochMillis ON vault_visual_analysis_jobs(status, updatedAtEpochMillis)")
+            }
+        }
+
         fun create(context: Context): IrminsulDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 IrminsulDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                 .build()
     }
 }

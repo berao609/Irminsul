@@ -18,6 +18,7 @@ data class AgentProfile(
     }
 
     companion object {
+        const val ASSISTANT_CHAT_AGENT_ID = "__assistant_chat_lifecycle__"
         const val MAX_NAME_CHARS = 80
         const val MAX_ROLE_CHARS = 80
         const val MAX_INSTRUCTION_CHARS = 8_000

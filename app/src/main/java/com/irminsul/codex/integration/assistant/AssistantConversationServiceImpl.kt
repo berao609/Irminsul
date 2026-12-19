@@ -1,6 +1,13 @@
 package com.irminsul.codex.integration.assistant
 
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentProfile
+import com.irminsul.codex.domain.agent.AgentRepository
+import com.irminsul.codex.domain.agent.AgentRun
+import com.irminsul.codex.domain.agent.AgentRunStatus
 import com.irminsul.codex.domain.assistant.AssistantAsyncToolHandler
+import com.irminsul.codex.domain.assistant.AssistantDurableAsyncToolHandler
+import com.irminsul.codex.domain.assistant.AssistantToolExecutionIdentity
 import com.irminsul.codex.domain.assistant.AssistantAgentOrchestrator
 import com.irminsul.codex.domain.assistant.AssistantAgentOutcome
 import com.irminsul.codex.domain.assistant.AssistantAgentRequest
@@ -63,9 +70,13 @@ import com.irminsul.codex.domain.retrieval.RetrievalService
 import com.irminsul.codex.domain.retrieval.RetrievalSource
 import com.irminsul.codex.domain.retrieval.RetrievalSourceState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.time.Clock
 import java.time.Instant
 import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 object DefaultAssistantTransportFactory : AssistantTransportFactory {
     override fun create(
@@ -99,7 +110,9 @@ class AssistantConversationServiceImpl(
     private val enableSharedCapabilityTools: Boolean = false,
     private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
     private val mcpServerRepository: AssistantMcpServerRepository? = null,
-    private val mcpServerTransport: AssistantMcpServerTransport? = null
+    private val mcpServerTransport: AssistantMcpServerTransport? = null,
+    private val executionJournal: AgentExecutionJournal? = null,
+    private val agentRepository: AgentRepository? = null
 ) : AssistantConversationService {
 
     override suspend fun send(
@@ -213,6 +226,20 @@ class AssistantConversationServiceImpl(
         includeRelevantVault, {}, confirmationProvider
     )
 
+    override suspend fun sendWithExecutionJournal(
+        messages: List<AssistantConversationMessage>,
+        includeRelevantLocalMemory: Boolean,
+        includeRelevantKnowledge: Boolean,
+        executionRunId: String,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
+    ): AssistantConversationResult = sendWithConfirmationStreamingInternal(
+        messages, includeRelevantLocalMemory, includeRelevantKnowledge,
+        false, false, false, false, executionRunId, {}, confirmationProvider
+    )
+
     override suspend fun sendWithConfirmationStreaming(
         messages: List<AssistantConversationMessage>,
         includeRelevantLocalMemory: Boolean,
@@ -221,6 +248,26 @@ class AssistantConversationServiceImpl(
         includeRelevantDocuments: Boolean,
         includeRelevantConversations: Boolean,
         includeRelevantVault: Boolean,
+        onTextDelta: (String) -> Unit,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
+    ): AssistantConversationResult = sendWithConfirmationStreamingInternal(
+        messages, includeRelevantLocalMemory, includeRelevantKnowledge,
+        includeRelevantProjects, includeRelevantDocuments, includeRelevantConversations,
+        includeRelevantVault, null, onTextDelta, confirmationProvider
+    )
+
+    private suspend fun sendWithConfirmationStreamingInternal(
+        messages: List<AssistantConversationMessage>,
+        includeRelevantLocalMemory: Boolean,
+        includeRelevantKnowledge: Boolean,
+        includeRelevantProjects: Boolean,
+        includeRelevantDocuments: Boolean,
+        includeRelevantConversations: Boolean,
+        includeRelevantVault: Boolean,
+        executionRunId: String?,
         onTextDelta: (String) -> Unit,
         confirmationProvider: suspend (
             call: AssistantToolCall,
@@ -260,6 +307,17 @@ class AssistantConversationServiceImpl(
         } catch (_: Exception) {
             return AssistantConversationResult.Failure("Assistant context could not be prepared.")
         }
+
+        val ownedChatRun = if (executionRunId == null) {
+            try {
+                startChatRun(latestMessage.text)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return AssistantConversationResult.Failure("A durable Assistant chat run could not be started.")
+            }
+        } else null
+        val effectiveExecutionRunId = executionRunId ?: ownedChatRun?.id
 
         return try {
             val transport = transportFactory.create(
@@ -343,12 +401,112 @@ class AssistantConversationServiceImpl(
                     } else {
                         decision
                     }
-                }
-            )
+                },
+                executionRunId = effectiveExecutionRunId
+            ).also { result -> ownedChatRun?.let { finishChatRun(it, result) } }
         } catch (cancelled: CancellationException) {
+            runCatching {
+                withContext(NonCancellable) {
+                    ownedChatRun?.let { run ->
+                        executionJournal?.recoverInterruptedSteps(run.id, clock.millis().coerceAtLeast(0))
+                        finishChatRun(run, AssistantConversationResult.Failure(
+                            "The chat turn was cancelled. In-flight external effects remain uncertain until verified."
+                        ))
+                    }
+                }
+            }
             throw cancelled
         } catch (_: Exception) {
-            AssistantConversationResult.Failure("The assistant could not complete this request.")
+            val failure = AssistantConversationResult.Failure("The assistant could not complete this request.")
+            ownedChatRun?.let { finishChatRun(it, failure) }
+            failure
+        }
+    }
+
+    private suspend fun startChatRun(prompt: String): AgentRun? {
+        val repository = agentRepository ?: return null
+        if (executionJournal == null) return null
+        val now = clock.millis().coerceAtLeast(0)
+        // A RUNNING chat run not owned by this live service instance survived an
+        // earlier process/session. Reconcile its steps before admitting a new turn.
+        repository.listRuns(AgentProfile.ASSISTANT_CHAT_AGENT_ID, AgentRepository.MAX_PAGE_SIZE)
+            .filter { (it.status == AgentRunStatus.RUNNING || it.status == AgentRunStatus.QUEUED) && it.id !in ACTIVE_CHAT_RUN_IDS }
+            .forEach { interrupted ->
+                executionJournal.recoverInterruptedSteps(interrupted.id, now)
+                repository.updateRun(interrupted.copy(
+                    status = AgentRunStatus.FAILED,
+                    result = "Assistant chat was interrupted. Any external effect without a verified receipt remains uncertain.",
+                    finishedAtEpochMillis = maxOf(now, interrupted.startedAtEpochMillis ?: interrupted.createdAtEpochMillis)
+                ))
+            }
+        if (repository.getAgent(AgentProfile.ASSISTANT_CHAT_AGENT_ID) == null) {
+            val profile = AgentProfile(
+                id = AgentProfile.ASSISTANT_CHAT_AGENT_ID,
+                name = "Assistant Chat",
+                role = "System-owned lifecycle for ordinary Assistant conversations",
+                instructions = "Internal system profile. It records durable Assistant chat turns and their tool execution checkpoints. It is not a user-configurable autonomous agent.",
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now
+            )
+            try {
+                repository.createAgent(profile)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (repository.getAgent(AgentProfile.ASSISTANT_CHAT_AGENT_ID) == null) throw error
+            }
+        }
+        val queued = AgentRun(
+            id = UUID.randomUUID().toString(),
+            agentId = AgentProfile.ASSISTANT_CHAT_AGENT_ID,
+            prompt = prompt.take(AgentRun.MAX_PROMPT_CHARS).ifBlank { "Assistant chat turn" },
+            status = AgentRunStatus.QUEUED,
+            createdAtEpochMillis = now
+        )
+        repository.createRun(queued)
+        val running = queued.copy(
+            status = AgentRunStatus.RUNNING,
+            startedAtEpochMillis = maxOf(now, clock.millis())
+        )
+        try {
+            repository.updateRun(running)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            val failedAt = maxOf(clock.millis(), running.startedAtEpochMillis ?: now) + 1
+            runCatching {
+                repository.updateRun(queued.copy(
+                    status = AgentRunStatus.FAILED,
+                    result = "The Assistant chat run could not enter the running state.",
+                    finishedAtEpochMillis = failedAt
+                ))
+            }
+            throw error
+        }
+        ACTIVE_CHAT_RUN_IDS.add(running.id)
+        return running
+    }
+
+    private suspend fun finishChatRun(run: AgentRun, result: AssistantConversationResult) {
+        val repository = agentRepository ?: return
+        val finishedAt = maxOf(clock.millis(), run.startedAtEpochMillis ?: run.createdAtEpochMillis)
+        val (status, summary) = when (result) {
+            is AssistantConversationResult.Success -> {
+                val finalText = result.messages.filterIsInstance<AssistantConversationMessage.Assistant>()
+                    .lastOrNull()?.text?.takeIf(String::isNotBlank) ?: "Assistant turn completed."
+                AgentRunStatus.COMPLETED to finalText.take(AgentRun.MAX_RESULT_CHARS)
+            }
+            is AssistantConversationResult.Failure ->
+                AgentRunStatus.FAILED to result.message.take(AgentRun.MAX_RESULT_CHARS)
+        }
+        try {
+            repository.updateRun(run.copy(
+                status = status,
+                result = summary,
+                finishedAtEpochMillis = finishedAt
+            ))
+        } finally {
+            ACTIVE_CHAT_RUN_IDS.remove(run.id)
         }
     }
 
@@ -465,7 +623,7 @@ class AssistantConversationServiceImpl(
     ): AssistantToolRegistration {
         val delegate = registration.handler as? AssistantAsyncToolHandler
             ?: throw IllegalStateException("MCP tools must use the guarded asynchronous handler.")
-        return registration.copy(handler = object : AssistantAsyncToolHandler {
+        return registration.copy(handler = object : AssistantDurableAsyncToolHandler {
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
                 delegate.validateCurrentState(arguments)
 
@@ -476,23 +634,33 @@ class AssistantConversationServiceImpl(
                 delegate.validateCurrentStateAsync(arguments)
 
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
-                val stillGranted = try {
-                    capabilityGrantRepository?.loadAll()?.any {
-                        it.capabilityId == capabilityId &&
-                            it.manifestVersion == manifestVersion &&
-                            it.permissions.containsAll(requiredPermissions)
-                    } == true
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    false
+                val grants = capabilityGrantRepository
+                    ?: return AssistantToolExecutionOutcome.Failure("Capability grants are unavailable; execution was denied.")
+                return when (val admission = grants.withActiveGrant(
+                    capabilityId, manifestVersion, requiredPermissions
+                ) { delegate.executeAsync(arguments) }) {
+                    is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted -> admission.value
+                    com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied ->
+                        AssistantToolExecutionOutcome.Failure(
+                            "The MCP capability permission is no longer active. Re-enable it before retrying."
+                        )
                 }
-                if (!stillGranted) {
-                    return AssistantToolExecutionOutcome.Failure(
-                        "The MCP capability permission is no longer active. Re-enable it before retrying."
-                    )
+            }
+
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome {
+                val grants = capabilityGrantRepository
+                    ?: return AssistantToolExecutionOutcome.Failure("Capability grants are unavailable; execution was denied.")
+                val durable = delegate as? AssistantDurableAsyncToolHandler
+                    ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
+                return when (val admission = grants.withActiveGrant(
+                    capabilityId, manifestVersion, requiredPermissions
+                ) { durable.executeAsync(arguments, identity) }) {
+                    is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted -> admission.value
+                    com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied ->
+                        AssistantToolExecutionOutcome.Failure(
+                            "The MCP capability permission is no longer active. Re-enable it before retrying."
+                        )
                 }
-                return delegate.executeAsync(arguments)
             }
         })
     }
@@ -504,7 +672,7 @@ class AssistantConversationServiceImpl(
         val delegate = registration.handler as? AssistantAsyncToolHandler
             ?: throw IllegalStateException("Core capability tools must support guarded asynchronous execution.")
         return registration.copy(
-            handler = object : AssistantAsyncToolHandler {
+            handler = object : AssistantDurableAsyncToolHandler {
                 override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
                     delegate.validateCurrentState(arguments)
 
@@ -515,23 +683,33 @@ class AssistantConversationServiceImpl(
                     delegate.validateCurrentStateAsync(arguments)
 
                 override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
-                    val stillGranted = try {
-                        capabilityGrantRepository?.loadAll()?.any { grant ->
-                            grant.capabilityId == CORE_CAPABILITY_ID &&
-                                grant.manifestVersion == CORE_CAPABILITY_VERSION &&
-                                grant.permissions.containsAll(requiredPermissions)
-                        } == true
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        false
+                    val grants = capabilityGrantRepository
+                        ?: return AssistantToolExecutionOutcome.Failure("Capability grants are unavailable; execution was denied.")
+                    return when (val admission = grants.withActiveGrant(
+                        CORE_CAPABILITY_ID, CORE_CAPABILITY_VERSION, requiredPermissions
+                    ) { delegate.executeAsync(arguments) }) {
+                        is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted -> admission.value
+                        com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied ->
+                            AssistantToolExecutionOutcome.Failure(
+                                "The capability permission is no longer active. Re-enable it in turn context settings before retrying."
+                            )
                     }
-                    if (!stillGranted) {
-                        return AssistantToolExecutionOutcome.Failure(
-                            "The capability permission is no longer active. Re-enable it in turn context settings before retrying."
-                        )
+                }
+
+                override suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome {
+                    val grants = capabilityGrantRepository
+                        ?: return AssistantToolExecutionOutcome.Failure("Capability grants are unavailable; execution was denied.")
+                    val durable = delegate as? AssistantDurableAsyncToolHandler
+                        ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
+                    return when (val admission = grants.withActiveGrant(
+                        CORE_CAPABILITY_ID, CORE_CAPABILITY_VERSION, requiredPermissions
+                    ) { durable.executeAsync(arguments, identity) }) {
+                        is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted -> admission.value
+                        com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied ->
+                            AssistantToolExecutionOutcome.Failure(
+                                "The capability permission is no longer active. Re-enable it in turn context settings before retrying."
+                            )
                     }
-                    return delegate.executeAsync(arguments)
                 }
             }
         )
@@ -550,7 +728,8 @@ class AssistantConversationServiceImpl(
         confirmationProvider: suspend (
             call: AssistantToolCall,
             preview: AssistantToolDispatchResult
-        ) -> AssistantToolConfirmation
+        ) -> AssistantToolConfirmation,
+        executionRunId: String?
     ): AssistantConversationResult {
         val mcpRegistrations = buildMcpRegistrations()
         val registrations = buildList {
@@ -701,15 +880,11 @@ class AssistantConversationServiceImpl(
                 add(AssistantToolRegistration(definition, handler))
             }
         }
-        if (registrations.isEmpty()) {
-            return sendWithoutTools(transport, history, latestMessage, context, onTextDelta)
-        }
-
         val dispatcher = AssistantToolDispatcher(
             AssistantToolRegistry(registrations),
             clock
         )
-        val orchestrator = AssistantAgentOrchestrator(transport, dispatcher, authorizer)
+        val orchestrator = AssistantAgentOrchestrator(transport, dispatcher, authorizer, executionJournal, clock)
         val baseMessages = history + latestMessage
         return when (
             val outcome = orchestrator.run(
@@ -718,7 +893,8 @@ class AssistantConversationServiceImpl(
                     history = history,
                     context = context,
                     actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
-                    maxToolCalls = MAX_TOOL_CALLS
+                    maxToolCalls = if (registrations.isEmpty()) 0 else MAX_TOOL_CALLS,
+                    executionRunId = executionRunId
                 ),
                 onTextDelta = onTextDelta,
                 confirmationProvider = confirmationProvider
@@ -1427,6 +1603,7 @@ class AssistantConversationServiceImpl(
         )
 
     companion object {
+        private val ACTIVE_CHAT_RUN_IDS = ConcurrentHashMap.newKeySet<String>()
         private const val MCP_CAPABILITY_VERSION = "1"
         private const val ASSISTANT_FEATURE_ID = "assistant"
         private const val ASSISTANT_DESTINATION = "assistant"

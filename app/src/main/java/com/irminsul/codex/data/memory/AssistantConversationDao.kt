@@ -50,6 +50,30 @@ interface AssistantConversationDao {
     )
     suspend fun getMessages(conversationId: String): List<AssistantMessageEntity>
 
+    @Query(
+        """
+        SELECT * FROM assistant_messages
+        ORDER BY createdAtEpochMillis DESC, sequence DESC, id ASC
+        LIMIT :limit OFFSET :offset
+        """
+    )
+    suspend fun getMessagePage(limit: Int, offset: Int): List<AssistantMessageEntity>
+
+    /** One read transaction spans the complete stable message scan. */
+    @Transaction
+    suspend fun getAllMessagesPaged(pageSize: Int): List<AssistantMessageEntity> {
+        require(pageSize in 1..200)
+        val result = mutableListOf<AssistantMessageEntity>()
+        var offset = 0
+        while (true) {
+            val page = getMessagePage(pageSize, offset)
+            result.addAll(page)
+            if (page.size < pageSize) break
+            offset += page.size
+        }
+        return result
+    }
+
     @Query("SELECT * FROM assistant_messages WHERE id = :messageId")
     suspend fun getMessageById(messageId: String): AssistantMessageEntity?
 

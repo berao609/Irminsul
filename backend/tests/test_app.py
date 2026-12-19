@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
+import json
 import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
 
-from irminsul_backend.app import Settings, create_app, enqueue_due, initialize
+from irminsul_backend.app import Settings, cleanup_visual_analysis_jobs, create_app, enqueue_due, initialize
 
 TEST_KEY = base64.urlsafe_b64encode(b"k" * 32).decode("ascii")
 
@@ -488,3 +490,454 @@ def test_event_source_requires_unique_valid_event_type_allowlist(client):
         "name": "Too many", "event_types": [f"event.type{index}" for index in range(21)]
     })
     assert [empty.status_code, duplicate.status_code, invalid.status_code, oversized.status_code] == [422, 422, 422, 422]
+
+
+
+# Visual provider dispatch is authenticated, consent-bound, bounded, and ephemeral.
+
+def visual_payload(**changes):
+    import base64
+    body = {
+        "consent_id": "consent-visual-test-001",
+        "consent_confirmed": True,
+        "consent_disclosure_version": "visual-provider-disclosure-v1",
+        "consent_confirmed_at": __import__("time").time_ns() // 1_000_000_000,
+        "source_document_id": "vault-doc-001",
+        "source_revision": "revision-0123456789",
+        "page": 1,
+        "task": "Describe the page and transcribe legible text.",
+        "provider_id": "openrouter",
+        "model_id": "google/gemini-4-hydrogen",
+        "mime_type": "image/jpeg",
+        "width": 1200,
+        "height": 1600,
+        "image_base64": base64.b64encode(b"fake-image-bytes").decode("ascii"),
+    }
+    body.update(changes)
+    return body
+
+
+def test_visual_analysis_requires_paired_device_authentication(client):
+    response = client.post("/v1/visual-analysis", headers={"Authorization": ""}, json=visual_payload())
+    assert response.status_code == 401
+
+
+def test_visual_analysis_rejects_missing_explicit_consent(client):
+    response = client.post("/v1/visual-analysis", json=visual_payload(consent_confirmed=False))
+    assert response.status_code == 422
+
+
+def test_visual_analysis_rejects_expired_consent_before_provider_dispatch(client):
+    response = client.post("/v1/visual-analysis", json=visual_payload(consent_confirmed_at=1))
+    assert response.status_code == 403
+
+
+def test_visual_analysis_rejects_model_outside_server_allowlist(client):
+    response = client.post("/v1/visual-analysis", json=visual_payload(model_id="unknown/vendor-model"))
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("profile", [
+    "mathematical_equations",
+    "handwritten_mathematics",
+    "charts",
+    "diagrams",
+    "charts_and_diagrams",
+    "engineering_drawing",
+    "handwritten_notes",
+    "visually_rich_screenshot",
+])
+def test_visual_analysis_rejects_specialist_profile_without_exact_model_evidence(client, profile):
+    response = client.post("/v1/visual-analysis", json=visual_payload(profile=profile))
+    assert response.status_code == 422
+    assert "No evaluated capability evidence" in response.text
+
+
+def test_visual_analysis_accepts_general_document_profile_by_default(client):
+    from irminsul_backend.visual import VisualAnalysisInput
+    payload = visual_payload()
+    parsed = VisualAnalysisInput.model_validate(payload)
+    assert parsed.profile == "general_document"
+
+
+@pytest.mark.parametrize("model_id", ["google/gemini-4-hydrogen", "anthropic/claude-opus-4.8"])
+def test_visual_analysis_dispatches_selected_openrouter_model_and_returns_provenance(client, model_id):
+    import httpx
+    seen = {}
+    def provider(request):
+        seen["url"] = str(request.url)
+        seen["authorization"] = request.headers.get("authorization")
+        seen["body"] = request.read().decode("utf-8")
+        requested_model = json.loads(seen["body"])["model"]
+        return httpx.Response(200, json={
+            "model": requested_model,
+            "choices": [{"message": {"content": "A chart with two labeled axes."}}],
+        })
+    client.app.state.visual_provider_client = httpx.AsyncClient(transport=httpx.MockTransport(provider))
+    credential = client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    })
+    assert credential.status_code == 204
+    try:
+        response = client.post("/v1/visual-analysis", json=visual_payload(model_id=model_id))
+    finally:
+        import asyncio
+        asyncio.run(client.app.state.visual_provider_client.aclose())
+    assert response.status_code == 200
+    result = response.json()
+    assert result["text"] == "A chart with two labeled axes."
+    assert result["page"] == 1
+    assert result["source_revision"] == "revision-0123456789"
+    assert result["provider_id"] == "openrouter"
+    assert result["model_id"] == model_id
+    assert seen["url"] == "https://openrouter.ai/api/v1/chat/completions"
+    assert json.loads(seen["body"])["model"] == model_id
+    assert seen["authorization"] == "Bearer test-provider-key-never-persist"
+    assert "test-provider-key-never-persist" not in seen["body"]
+    assert "api_key" not in seen["body"]
+
+
+def test_visual_analysis_rejects_oversized_pixel_count(client):
+    client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    })
+    response = client.post("/v1/visual-analysis", json=visual_payload(width=12_000, height=12_000))
+    assert response.status_code == 413
+
+
+def test_visual_analysis_never_persists_provider_key_or_image(client):
+    import httpx
+    client.app.state.visual_provider_client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(502, json={"error": "test"})
+    ))
+    client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    })
+    try:
+        response = client.post("/v1/visual-analysis", json=visual_payload())
+    finally:
+        import asyncio
+        asyncio.run(client.app.state.visual_provider_client.aclose())
+    assert response.status_code == 502  # provider failure is sanitized
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        stored = " ".join(str(value) for row in db.execute(
+            "SELECT name,sql FROM sqlite_master WHERE type='table'"
+        ) for value in row)
+    assert "test-provider-key-never-persist" not in stored
+
+
+def test_provider_credentials_are_encrypted_and_device_scoped(client):
+    secret = "test-provider-key-never-persist"
+    stored = client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": secret
+    })
+    assert stored.status_code == 204
+    status = client.get("/v1/provider-credentials/openrouter")
+    assert status.status_code == 200 and status.json()["configured"] is True
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        row = db.execute(
+            "SELECT credential_ciphertext FROM provider_credentials WHERE provider_id='openrouter'"
+        ).fetchone()
+    assert row and secret not in row[0]
+    assert client.delete("/v1/provider-credentials/openrouter").status_code == 204
+    assert client.get("/v1/provider-credentials/openrouter").json()["configured"] is False
+
+
+def test_visual_analysis_requires_device_scoped_provider_credential(client):
+    response = client.post("/v1/visual-analysis", json=visual_payload())
+    assert response.status_code == 409
+
+
+def test_device_revocation_removes_provider_credentials_and_cancels_visual_jobs(client):
+    import uuid
+    assert client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    }).status_code == 204
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        device_id = db.execute("SELECT id FROM devices LIMIT 1").fetchone()[0]
+        for status in ("PENDING", "RUNNING"):
+            db.execute(
+                """INSERT INTO visual_analysis_jobs(
+                    id,device_id,status,request_ciphertext,created_at,updated_at
+                ) VALUES(?,?,?,'encrypted-placeholder',1,1)""",
+                (str(uuid.uuid4()), device_id, status),
+            )
+        db.commit()
+    assert client.delete("/v1/devices/me").status_code == 204
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        assert db.execute("SELECT COUNT(*) FROM provider_credentials").fetchone()[0] == 0
+        states = sorted(row[0] for row in db.execute("SELECT status FROM visual_analysis_jobs"))
+    assert states == ["CANCELLED", "CANCEL_REQUESTED"]
+
+
+def test_provider_credential_cannot_be_read_by_another_device(client):
+    assert client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    }).status_code == 204
+    other = client.post("/v1/devices/enroll", headers={
+        "X-Pairing-Token": "test-pairing-secret"
+    }).json()
+    status = client.get("/v1/provider-credentials/openrouter", headers={
+        "Authorization": f"Bearer {other['access_token']}"
+    })
+    assert status.status_code == 200
+    assert status.json()["configured"] is False
+
+
+
+def test_provider_credential_fingerprint_is_keyed_and_stable(client):
+    secret = "test-provider-key-never-persist"
+    assert client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": secret
+    }).status_code == 204
+    first = client.get("/v1/provider-credentials/openrouter").json()["fingerprint"]
+
+    expected = hmac.new(
+        secret.encode("utf-8"),
+        b"irminsul/provider-credential-fingerprint/v1",
+        hashlib.sha256,
+    ).hexdigest()
+    assert first == expected
+    assert first != hashlib.sha256(secret.encode("utf-8")).hexdigest()
+    assert client.get("/v1/provider-credentials/openrouter").json()["fingerprint"] == first
+
+def test_visual_analysis_dispatches_multiple_pages_with_page_provenance(client):
+    import base64
+    import httpx
+    seen = {}
+    def provider(request):
+        body = json.loads(request.read().decode("utf-8"))
+        seen["body"] = body
+        return httpx.Response(200, json={
+            "model": body["model"],
+            "choices": [{"message": {"content": json.dumps({
+                "pages": [{"page": 2, "text": "Page two."}, {"page": 4, "text": "Page four."}]
+            })}}],
+        })
+    client.app.state.visual_provider_client = httpx.AsyncClient(transport=httpx.MockTransport(provider))
+    assert client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    }).status_code == 204
+    first = visual_payload()
+    pages = [
+        {"page": 2, "mime_type": "image/jpeg", "width": 1200, "height": 1600,
+         "image_base64": first["image_base64"]},
+        {"page": 4, "mime_type": "image/jpeg", "width": 1200, "height": 1600,
+         "image_base64": base64.b64encode(b"second-page-image").decode("ascii")},
+    ]
+    try:
+        response = client.post("/v1/visual-analysis", json=visual_payload(page=2, pages=pages))
+    finally:
+        import asyncio
+        asyncio.run(client.app.state.visual_provider_client.aclose())
+    assert response.status_code == 200
+    result = response.json()
+    assert result["state"] == "complete"
+    assert result["pages"] == [{"page": 2, "text": "Page two."}, {"page": 4, "text": "Page four."}]
+    assert sum(part["type"] == "image_url" for part in seen["body"]["messages"][0]["content"]) == 2
+
+
+def test_visual_analysis_rejects_page_output_outside_authorized_selection(client):
+    import httpx
+    client.app.state.visual_provider_client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json={"model": "google/gemini-4-hydrogen",
+            "choices": [{"message": {"content": '{"pages":[{"page":99,"text":"out of scope"}]}'}}]})
+    ))
+    client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    })
+    first = visual_payload()
+    pages = [
+        {"page": 1, "mime_type": "image/jpeg", "width": 1200, "height": 1600, "image_base64": first["image_base64"]},
+        {"page": 2, "mime_type": "image/jpeg", "width": 1200, "height": 1600, "image_base64": first["image_base64"]},
+    ]
+    try:
+        response = client.post("/v1/visual-analysis", json=visual_payload(pages=pages))
+    finally:
+        import asyncio
+        asyncio.run(client.app.state.visual_provider_client.aclose())
+    assert response.status_code == 502
+
+
+def test_visual_analysis_rejects_duplicate_page_selection(client):
+    first = visual_payload()
+    page = {"page": 1, "mime_type": "image/jpeg", "width": 1200, "height": 1600,
+            "image_base64": first["image_base64"]}
+    response = client.post("/v1/visual-analysis", json=visual_payload(pages=[page, page]))
+    assert response.status_code == 422
+
+
+def test_visual_analysis_rejects_unsorted_page_selection(client):
+    first = visual_payload()
+    pages = [
+        {"page": 3, "mime_type": "image/jpeg", "width": 1200, "height": 1600, "image_base64": first["image_base64"]},
+        {"page": 2, "mime_type": "image/jpeg", "width": 1200, "height": 1600, "image_base64": first["image_base64"]},
+    ]
+    response = client.post("/v1/visual-analysis", json=visual_payload(page=3, pages=pages))
+    assert response.status_code == 422
+
+
+def test_visual_analysis_job_is_encrypted_durable_and_pollable(client):
+    import time
+    import httpx
+
+    def provider(request):
+        body = json.loads(request.read().decode("utf-8"))
+        return httpx.Response(200, json={
+            "model": body["model"],
+            "choices": [{"message": {"content": "Queued page analysis."}}],
+        })
+
+    client.app.state.visual_provider_client = httpx.AsyncClient(transport=httpx.MockTransport(provider))
+    assert client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    }).status_code == 204
+    payload = visual_payload()
+    try:
+        accepted = client.post("/v1/visual-analysis/jobs", json=payload)
+        assert accepted.status_code == 202
+        job_id = accepted.json()["job_id"]
+        assert accepted.json()["status"] == "PENDING"
+
+        deadline = time.monotonic() + 5
+        status = None
+        while time.monotonic() < deadline:
+            status = client.get(f"/v1/visual-analysis/jobs/{job_id}")
+            if status.json()["status"] in {"SUCCEEDED", "FAILED", "OUTCOME_UNKNOWN"}:
+                break
+            time.sleep(0.025)
+        assert status is not None and status.status_code == 200
+        assert status.json()["status"] == "SUCCEEDED"
+        assert status.json()["result"]["text"] == "Queued page analysis."
+        assert status.json()["result"]["source_revision"] == payload["source_revision"]
+
+        with sqlite3.connect(client.app.state.settings.database_path) as db:
+            ciphertext = db.execute(
+                "SELECT request_ciphertext FROM visual_analysis_jobs WHERE id=?", (job_id,)
+            ).fetchone()[0]
+        assert payload["image_base64"] not in ciphertext
+        assert payload["task"] not in ciphertext
+    finally:
+        import asyncio
+        asyncio.run(client.app.state.visual_provider_client.aclose())
+
+
+def test_visual_analysis_job_is_scoped_to_owning_device(client):
+    import httpx
+    client.app.state.visual_provider_client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(502, json={"error": "test"})
+    ))
+    payload = visual_payload()
+    assert client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    }).status_code == 204
+    accepted = client.post("/v1/visual-analysis/jobs", json=payload)
+    assert accepted.status_code == 202
+    other = client.post("/v1/devices/enroll", headers={
+        "X-Pairing-Token": "test-pairing-secret"
+    }).json()
+    response = client.get(
+        f"/v1/visual-analysis/jobs/{accepted.json()['job_id']}",
+        headers={"Authorization": f"Bearer {other['access_token']}"},
+    )
+    assert response.status_code == 404
+    import asyncio
+    asyncio.run(client.app.state.visual_provider_client.aclose())
+
+
+def test_visual_analysis_job_queue_is_bounded_per_device(client):
+    assert client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    }).status_code == 204
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        device_id = db.execute("SELECT id FROM devices LIMIT 1").fetchone()[0]
+        for index in range(3):
+            db.execute(
+                """INSERT INTO visual_analysis_jobs(
+                    id,device_id,status,request_ciphertext,created_at,updated_at
+                ) VALUES(?,?,'PENDING','encrypted-placeholder',1,1)""",
+                (f"queued-{index}", device_id),
+            )
+        db.commit()
+    response = client.post("/v1/visual-analysis/jobs", json=visual_payload())
+    assert response.status_code == 429
+
+
+def test_visual_job_cleanup_deletes_only_expired_terminal_rows(client):
+    import uuid
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        device_id = db.execute("SELECT id FROM devices LIMIT 1").fetchone()[0]
+        for status, finished in (("SUCCEEDED", 100), ("FAILED", 100), ("CANCELLED", 100),
+                                 ("OUTCOME_UNKNOWN", 100), ("RUNNING", 100), ("SUCCEEDED", 9_500)):
+            db.execute(
+                """INSERT INTO visual_analysis_jobs(
+                    id,device_id,status,request_ciphertext,created_at,updated_at,finished_at
+                ) VALUES(?,?,?,'encrypted-placeholder',1,1,?)""",
+                (str(uuid.uuid4()), device_id, status, finished),
+            )
+        db.commit()
+    removed = cleanup_visual_analysis_jobs(
+        client.app.state.settings.database_path, now=10_000, retention_seconds=3_600
+    )
+    assert removed == 4
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        states = sorted(row[0] for row in db.execute("SELECT status FROM visual_analysis_jobs"))
+    assert states == ["RUNNING", "SUCCEEDED"]
+
+
+def test_visual_job_global_queue_limit_applies_across_devices(client):
+    assert client.put("/v1/provider-credentials/openrouter", json={
+        "provider_id": "openrouter", "api_key": "test-provider-key-never-persist"
+    }).status_code == 204
+    client.post("/v1/devices/enroll", headers={
+        "X-Pairing-Token": "test-pairing-secret"
+    })
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        devices = [row[0] for row in db.execute("SELECT id FROM devices ORDER BY created_at,id")]
+        for index, device_id in enumerate(devices):
+            for offset in range(2):
+                db.execute(
+                    """INSERT INTO visual_analysis_jobs(
+                        id,device_id,status,request_ciphertext,created_at,updated_at
+                    ) VALUES(?,?,'PENDING','encrypted-placeholder',1,1)""",
+                    (f"global-{index}-{offset}", device_id),
+                )
+        db.commit()
+    client.app.state.settings.visual_job_global_active_limit = 4
+    response = client.post("/v1/visual-analysis/jobs", json=visual_payload())
+    assert response.status_code == 429
+    assert "queue is at capacity" in response.json()["detail"]
+
+
+def test_visual_analysis_job_cancellation_and_restart_recovery_are_conservative(client):
+    import uuid
+    job_id = str(uuid.uuid4())
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        device_id = db.execute("SELECT id FROM devices LIMIT 1").fetchone()[0]
+        db.execute(
+            """INSERT INTO visual_analysis_jobs(
+                id,device_id,status,request_ciphertext,created_at,updated_at
+            ) VALUES(?,?,'PENDING','encrypted-placeholder',1,1)""",
+            (job_id, device_id),
+        )
+        db.commit()
+    cancelled = client.delete(f"/v1/visual-analysis/jobs/{job_id}")
+    assert cancelled.status_code == 202
+    assert cancelled.json()["status"] == "CANCELLED"
+
+    interrupted_id = str(uuid.uuid4())
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        db.execute(
+            """INSERT INTO visual_analysis_jobs(
+                id,device_id,status,request_ciphertext,created_at,updated_at
+            ) VALUES(?,?,'RUNNING','encrypted-placeholder',1,1)""",
+            (interrupted_id, device_id),
+        )
+        db.commit()
+    initialize(client.app.state.settings.database_path)
+    with sqlite3.connect(client.app.state.settings.database_path) as db:
+        status = db.execute(
+            "SELECT status,error_code FROM visual_analysis_jobs WHERE id=?", (interrupted_id,)
+        ).fetchone()
+    assert status == ("OUTCOME_UNKNOWN", "worker_interrupted")
+    assert client.get(f"/v1/visual-analysis/jobs/{interrupted_id}").json()["status"] == "OUTCOME_UNKNOWN"

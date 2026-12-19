@@ -97,12 +97,15 @@ class DefaultRetrievalService(
             // Reserve one slot for graph evidence when a source has a linked
             // record. This keeps graph context visible without displacing the
             // target source's strongest native match.
-            val merged = if (linked.isNotEmpty() && query.perSourceLimit > 1) {
-                (native.take(query.perSourceLimit - 1) + linked.take(1))
+            val rankedNative = HybridRetrievalRanker.rank(native)
+            val rankedLinked = HybridRetrievalRanker.rank(linked)
+            val merged = if (rankedLinked.isNotEmpty() && query.perSourceLimit > 1) {
+                (rankedNative.take(query.perSourceLimit - 1) + rankedLinked.take(1))
                     .distinctBy { it.id }
                     .take(query.perSourceLimit)
             } else {
-                (native + linked).take(query.perSourceLimit)
+                HybridRetrievalRanker.rank(rankedNative + rankedLinked)
+                    .take(query.perSourceLimit)
             }
             merged.mapIndexed { index, evidence ->
                 RankedCandidate(

@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import com.irminsul.codex.integration.assistant.AssistantConversationServiceImpl
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
 import com.irminsul.codex.integration.assistant.AssistantProviderSettingsRepositoryImpl
 import com.irminsul.codex.integration.assistant.DefaultAssistantTransportFactory
 import com.irminsul.codex.integration.assistant.AssistantProviderModelCatalogImpl
@@ -93,7 +94,9 @@ class MainActivity : ComponentActivity() {
                                 enableSharedCapabilityTools = true,
                                 capabilityGrantRepository = container.assistantCapabilityGrantRepository,
                                 mcpServerRepository = container.assistantMcpServerRepository,
-                                mcpServerTransport = container.assistantMcpServerTransport
+                                mcpServerTransport = container.assistantMcpServerTransport,
+                                executionJournal = container.agentRepository as? AgentExecutionJournal,
+                                agentRepository = container.agentRepository
                             )
                         }
                     }
@@ -101,6 +104,7 @@ class MainActivity : ComponentActivity() {
                         applicationContext.getSharedPreferences("irminsul_appearance", MODE_PRIVATE)
                     }
                     IrminsulScreen(
+                        embeddingSettingsStore = container.embeddingSettingsStore,
                         initialWallpaper = appearancePreferences.getString("wallpaper", "AURORA") ?: "AURORA",
                         saveWallpaper = { value ->
                             appearancePreferences.edit().putString("wallpaper", value).apply()
@@ -153,7 +157,7 @@ class MainActivity : ComponentActivity() {
                         getVaultViewModel = {
                             ViewModelProvider(
                                 this@MainActivity,
-                                VaultViewModel.Factory(container.vaultRepository)
+                                VaultViewModel.Factory(container.vaultRepository, container.vaultAttachmentExtractor, container.vaultVisualAnalysisCoordinator, container.vaultVisualAnalysisJobRepository)
                             )[VaultViewModel::class.java]
                         },
                         getProjectViewModel = {

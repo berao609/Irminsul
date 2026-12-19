@@ -33,6 +33,37 @@ interface KnowledgeGraphDao {
     @Query("SELECT * FROM knowledge_entities ORDER BY updatedAtEpochMillis DESC, id ASC")
     suspend fun getAllEntities(): List<KnowledgeEntityRecord>
 
+    @Query("SELECT * FROM knowledge_entities ORDER BY updatedAtEpochMillis DESC, id ASC LIMIT :limit OFFSET :offset")
+    suspend fun getEntityPage(limit: Int, offset: Int): List<KnowledgeEntityRecord>
+
+    @Query("SELECT * FROM knowledge_relationships ORDER BY recordedAtEpochMillis DESC, id ASC LIMIT :limit OFFSET :offset")
+    suspend fun getRelationshipPage(limit: Int, offset: Int): List<KnowledgeRelationshipRecord>
+
+    /** One Room read transaction spans both entity and edge pagination. */
+    @Transaction
+    suspend fun getGraphSnapshotPaged(
+        pageSize: Int
+    ): Pair<List<KnowledgeEntityRecord>, List<KnowledgeRelationshipRecord>> {
+        require(pageSize in 1..200)
+        val entities = mutableListOf<KnowledgeEntityRecord>()
+        var entityOffset = 0
+        while (true) {
+            val page = getEntityPage(pageSize, entityOffset)
+            entities.addAll(page)
+            if (page.size < pageSize) break
+            entityOffset += page.size
+        }
+        val relationships = mutableListOf<KnowledgeRelationshipRecord>()
+        var relationshipOffset = 0
+        while (true) {
+            val page = getRelationshipPage(pageSize, relationshipOffset)
+            relationships.addAll(page)
+            if (page.size < pageSize) break
+            relationshipOffset += page.size
+        }
+        return entities to relationships
+    }
+
     @Query("DELETE FROM knowledge_entities WHERE id = :id")
     suspend fun deleteEntity(id: String): Int
 

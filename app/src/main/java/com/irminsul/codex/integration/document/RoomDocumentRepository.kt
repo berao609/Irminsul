@@ -35,6 +35,14 @@ class RoomDocumentRepository(
         dao.recent(limit).map { cipher.decrypt(it.id, it.importedAtEpochMillis, it.encryptedPayload) }
     }
 
+    override suspend fun allForSemanticIndex(pageSize: Int): List<DocumentRecord> =
+        withContext(ioDispatcher) {
+            require(pageSize in 1..DocumentRepository.MAX_SEMANTIC_INDEX_PAGE_SIZE)
+            dao.allForSemanticIndex(pageSize).map { row ->
+                cipher.decrypt(row.id, row.importedAtEpochMillis, row.encryptedPayload)
+            }
+        }
+
     override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> =
         withContext(ioDispatcher) {
             require(limit in 1..DocumentRepository.MAX_RESULT_LIMIT)

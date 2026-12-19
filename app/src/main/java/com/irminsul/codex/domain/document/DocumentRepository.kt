@@ -4,6 +4,16 @@ interface DocumentRepository {
     suspend fun save(document: DocumentRecord)
     suspend fun get(id: String): DocumentRecord?
     suspend fun recent(limit: Int = DEFAULT_PAGE_SIZE): List<DocumentRecord>
+
+    /** Complete canonical snapshot for derived indexing; implementations must fail closed on incomplete scans. */
+    suspend fun allForSemanticIndex(pageSize: Int = MAX_PAGE_SIZE): List<DocumentRecord> {
+        require(pageSize in 1..MAX_PAGE_SIZE)
+        val result = recent(pageSize)
+        check(result.size < pageSize) {
+            "Document repository does not support a complete semantic-index scan."
+        }
+        return result
+    }
     suspend fun search(query: String, limit: Int = DEFAULT_RESULT_LIMIT): List<DocumentSearchResult>
     suspend fun delete(id: String)
 
@@ -11,6 +21,7 @@ interface DocumentRepository {
         const val DEFAULT_PAGE_SIZE = 20
         const val MAX_PAGE_SIZE = 20
         const val MAX_SEARCH_DOCUMENTS = 100
+        const val MAX_SEMANTIC_INDEX_PAGE_SIZE = 100
         const val DEFAULT_RESULT_LIMIT = 10
         const val MAX_RESULT_LIMIT = 50
     }

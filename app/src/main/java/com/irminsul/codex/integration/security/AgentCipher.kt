@@ -6,7 +6,13 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.irminsul.codex.data.agent.AgentProfileRecord
 import com.irminsul.codex.data.agent.AgentRunRecord
+import com.irminsul.codex.data.agent.AgentExecutionStepRecord
+import com.irminsul.codex.data.vault.VaultVisualAnalysisJobEntity
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobRecord
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus
 import com.irminsul.codex.domain.agent.AgentProfile
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
 import org.json.JSONObject
@@ -65,6 +71,103 @@ class AgentCipher(context: Context) {
             enumValueOf<AgentRunStatus>(row.status), payload.nullableString("result"),
             row.createdAtEpochMillis, payload.nullableLong("startedAtEpochMillis"),
             row.finishedAtEpochMillis)
+    }
+
+
+    fun encryptExecutionStep(step: AgentExecutionStep): String = synchronized(LOCK) {
+        encrypt(aad("execution_step", step.id, step.runId, step.sequence.toString(),
+            step.idempotencyKey, step.status.name, step.createdAtEpochMillis.toString(),
+            step.updatedAtEpochMillis.toString()),
+            JSONObject().apply {
+                put("version", VERSION)
+                put("toolCallId", step.toolCallId)
+                put("toolName", step.toolName)
+                put("argumentsJson", step.argumentsJson)
+                put("resultJson", step.resultJson ?: JSONObject.NULL)
+                put("failureReason", step.failureReason ?: JSONObject.NULL)
+                put("mutationBeforeImageJson", step.mutationBeforeImageJson ?: JSONObject.NULL)
+            }.toString())
+    }
+
+    fun decryptExecutionStep(row: AgentExecutionStepRecord): AgentExecutionStep = synchronized(LOCK) {
+        val payload = JSONObject(decrypt(
+            aad("execution_step", row.id, row.runId, row.sequence.toString(),
+                row.idempotencyKey, row.status, row.createdAtEpochMillis.toString(),
+                row.updatedAtEpochMillis.toString()),
+            row.encryptedPayload
+        ))
+        checkVersion(payload)
+        AgentExecutionStep(
+            id = row.id,
+            runId = row.runId,
+            sequence = row.sequence,
+            toolCallId = payload.getString("toolCallId"),
+            idempotencyKey = row.idempotencyKey,
+            toolName = payload.getString("toolName"),
+            argumentsJson = payload.getString("argumentsJson"),
+            status = enumValueOf<AgentExecutionStepStatus>(row.status),
+            resultJson = payload.nullableString("resultJson"),
+            failureReason = payload.nullableString("failureReason"),
+            createdAtEpochMillis = row.createdAtEpochMillis,
+            updatedAtEpochMillis = row.updatedAtEpochMillis,
+            mutationBeforeImageJson = if (payload.has("mutationBeforeImageJson")) {
+                payload.nullableString("mutationBeforeImageJson")
+            } else null
+        )
+    }
+
+    fun encryptVisualAnalysisJob(job: VaultVisualAnalysisJobRecord): String = synchronized(LOCK) {
+        encrypt(
+            aad("visual_analysis_job", job.jobId, job.status.name,
+                job.createdAtEpochMillis.toString(), job.updatedAtEpochMillis.toString()),
+            JSONObject().apply {
+                put("version", VERSION)
+                put("sourceDocumentId", job.sourceDocumentId)
+                put("sourceDisplayName", job.sourceDisplayName)
+                put("sourceRelativePath", job.sourceRelativePath)
+                put("sourceMimeType", job.sourceMimeType)
+                put("sourceRevision", job.sourceRevision)
+                put("sourceSizeBytes", job.sourceSizeBytes ?: JSONObject.NULL)
+                put("providerId", job.providerId)
+                put("modelId", job.modelId)
+                put("task", job.task)
+                put("consentId", job.consentId)
+                put("destinationEndpoint", job.destinationEndpoint)
+                put("consentIssuedAtEpochMillis", job.consentIssuedAtEpochMillis)
+                put("selectedPages", org.json.JSONArray(job.selectedPages))
+                put("errorCode", job.errorCode ?: JSONObject.NULL)
+            }.toString()
+        )
+    }
+
+    fun decryptVisualAnalysisJob(row: VaultVisualAnalysisJobEntity): VaultVisualAnalysisJobRecord = synchronized(LOCK) {
+        val payload = JSONObject(decrypt(
+            aad("visual_analysis_job", row.jobId, row.status,
+                row.createdAtEpochMillis.toString(), row.updatedAtEpochMillis.toString()),
+            row.encryptedPayload
+        ))
+        checkVersion(payload)
+        val selectedPages = payload.getJSONArray("selectedPages")
+        VaultVisualAnalysisJobRecord(
+            jobId = row.jobId,
+            sourceDocumentId = payload.getString("sourceDocumentId"),
+            sourceDisplayName = payload.getString("sourceDisplayName"),
+            sourceRelativePath = payload.getString("sourceRelativePath"),
+            sourceMimeType = payload.getString("sourceMimeType"),
+            sourceRevision = payload.getString("sourceRevision"),
+            sourceSizeBytes = payload.nullableLong("sourceSizeBytes"),
+            providerId = payload.getString("providerId"),
+            modelId = payload.getString("modelId"),
+            task = payload.getString("task"),
+            consentId = payload.getString("consentId"),
+            destinationEndpoint = payload.getString("destinationEndpoint"),
+            consentIssuedAtEpochMillis = payload.getLong("consentIssuedAtEpochMillis"),
+            selectedPages = (0 until selectedPages.length()).map { selectedPages.getInt(it) },
+            status = enumValueOf<VaultVisualAnalysisJobStatus>(row.status),
+            createdAtEpochMillis = row.createdAtEpochMillis,
+            updatedAtEpochMillis = row.updatedAtEpochMillis,
+            errorCode = payload.nullableString("errorCode")
+        )
     }
 
     private fun encrypt(aad: ByteArray, value: String): String {
