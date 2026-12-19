@@ -36,7 +36,7 @@ object AndroidVaultFormatHandlers {
         } else {
             "android.mlkit.image-ocr"
         }
-        override val version: String = if (format == VaultExtractionFormat.PDF) "4" else "2"
+        override val version: String = if (format == VaultExtractionFormat.PDF) "5" else "2"
 
         override fun supports(displayName: String, mimeType: String?): Boolean =
             if (format == VaultExtractionFormat.PDF) {
