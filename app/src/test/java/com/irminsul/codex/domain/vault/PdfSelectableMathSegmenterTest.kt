@@ -47,6 +47,8 @@ class PdfSelectableMathSegmenterTest {
     @Test fun explicitMathematicalNotationIsFlaggedForReview() {
         assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("∫_0^1 x dx"))
         assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("a^2 + b^2 = c^2"))
+        assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("a+b=c"))
+        assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("x < 5"))
         assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("\\frac{x+1}{y}"))
     }
 
