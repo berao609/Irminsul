@@ -94,7 +94,7 @@ def _character_similarity(reference: str, prediction: str) -> float:
     return max(0.0, 1.0 - _edit_distance(list(left), list(right)) / len(left))
 
 
-_MATH_TOKEN = re.compile(r"\\\\[A-Za-z]+|\\\\.|[A-Za-z]+|\\d+(?:\\.\\d+)?|[^\\s]")
+_MATH_TOKEN = re.compile(r"\\[A-Za-z]+|\\.|[A-Za-z]+|\d+(?:\.\d+)?|[^\s]")
 
 
 def _math_tokens(value: str) -> list[str]:
