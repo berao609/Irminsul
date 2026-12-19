@@ -391,7 +391,7 @@ def build_math_evaluation_cases(
 
 
 def _normalize_math(value: str) -> str:
-    return re.sub(r"\\s+", "", unicodedata.normalize("NFC", value))
+    return re.sub(r"\s+", "", unicodedata.normalize("NFC", value))
 
 
 def math_corpus_fingerprint(records: tuple[MathAnnotationRecord, ...]) -> str:
