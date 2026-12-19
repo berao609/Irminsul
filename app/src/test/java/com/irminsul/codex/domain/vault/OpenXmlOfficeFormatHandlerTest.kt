@@ -107,6 +107,33 @@ class OpenXmlOfficeFormatHandlerTest {
         assertTrue(equations.all { it.location?.selector?.contains("oMath[") == true })
     }
 
+    @Test fun docxOperatorsDelimitersAndAccentsConvertWithStructure() = runBlocking {
+        val xml = """
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+                xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+              <w:body>
+                <w:p><m:oMath><m:nary><m:naryPr><m:chr m:val="∫"/></m:naryPr>
+                  <m:sub><m:r><m:t>0</m:t></m:r></m:sub><m:sup><m:r><m:t>1</m:t></m:r></m:sup>
+                  <m:e><m:r><m:t>x</m:t></m:r></m:e></m:nary></m:oMath></w:p>
+                <w:p><m:oMath><m:d><m:dPr><m:begChr m:val="("/><m:endChr m:val=")"/></m:dPr>
+                  <m:e><m:r><m:t>x</m:t></m:r></m:e></m:d></m:oMath></w:p>
+                <w:p><m:oMath><m:acc><m:accPr><m:chr m:val="ˆ"/></m:accPr>
+                  <m:e><m:r><m:t>x</m:t></m:r></m:e></m:acc></m:oMath></w:p>
+                <w:p><m:oMath><m:bar><m:barPr><m:pos m:val="bot"/></m:barPr>
+                  <m:e><m:r><m:t>y</m:t></m:r></m:e></m:bar></m:oMath></w:p>
+              </w:body>
+            </w:document>
+        """.trimIndent()
+        val source = VaultExtractionSource("docx-operators", "operators.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-operators", null)
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(zip("word/document.xml" to xml)), budget
+        )
+        val equations = result.blocks.filter { it.type == "docx-equation" }
+        assertEquals("warnings=${result.warnings}", VaultExtractionState.COMPLETE, result.state)
+        assertEquals(listOf("\\int_{0}^{1}x", "(x)", "\\hat{x}", "\\underline{y}"), equations.map { it.text })
+        assertTrue(equations.all { it.alternateRepresentations["latex"] == it.text })
+    }
+
     @Test fun unsupportedOmmlStructurePreservesTokensWithoutClaimingLatex() = runBlocking {
         val xml = """
             <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
