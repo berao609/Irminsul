@@ -75,7 +75,7 @@ class AndroidOcrExtractionAdapterTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val registry = AndroidVaultFormatHandlers.registry(context)
 
-        assertEquals("4", registry.resolve("sample.pdf", "application/pdf")?.version)
+        assertEquals("5", registry.resolve("sample.pdf", "application/pdf")?.version)
         assertEquals("2", registry.resolve("scan.png", "image/png")?.version)
         assertEquals("6", registry.resolve("report.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")?.version)
     }
@@ -158,7 +158,7 @@ class AndroidOcrExtractionAdapterTest {
         assertEquals(1, text.location?.page)
         assertEquals("pdfbox-text-layer", text.recognitionMethod)
         assertTrue(result.blocks.none { it.type == "ocr-text" })
-        assertEquals("4", result.handlerVersion)
+        assertEquals("5", result.handlerVersion)
     }
 
     @Test fun selectablePdfEquationsAreExtractedWithPageAndCharacterProvenance() = runBlocking {
