@@ -344,6 +344,8 @@ def build_math_evaluation_cases(
         raise ValueError("Math corpus case IDs must be non-blank and unique.")
     if set(predictions) != set(case_ids):
         raise ValueError("Predictions must contain exactly one result for every math case.")
+    if any(not isinstance(value, str) for value in predictions.values()):
+        raise ValueError("Math predictions must be text transcriptions.")
 
     cases: list[EvaluationCase] = []
     for record in records:
@@ -550,7 +552,7 @@ def evaluate_corpus(
         case.annotation_count < 2
         or not re.fullmatch(r"[a-fA-F0-9]{64}", case.image_sha256)
         or not case.adjudicated
-    for case in cases
+        for case in cases
     ):
         raise ValueError("Math-recognition evidence requires image-bound, independently annotated and adjudicated cases.")
     required_samples, required_score = PROFILE_GATES[profile]
