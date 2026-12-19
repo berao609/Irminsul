@@ -32,7 +32,7 @@ internal class AndroidOpenXmlOfficeFormatHandler(
     init { require(format == VaultExtractionFormat.DOCX || format == VaultExtractionFormat.PPTX) }
 
     override val id: String = "android." + format.name.lowercase() + ".embedded-image-ocr"
-    override val version: String = "3"
+    override val version: String = "4"
     override fun supports(displayName: String, mimeType: String?): Boolean = delegate.supports(displayName, mimeType)
 
     override suspend fun extract(
