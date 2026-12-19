@@ -71,7 +71,27 @@ class AndroidOcrExtractionAdapterTest {
         assertEquals(0, result.blocks.size)
     }
 
-    @Test fun specialistProfilesDoNotFallBackToGenericLatinOcr() = runBlocking {\n        val context = ApplicationProvider.getApplicationContext<Context>()\n        val adapter = AndroidOcrExtractionAdapter(context)\n        val profiles = listOf(\n            com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,\n            com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.HANDWRITTEN_NOTES,\n            com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.VISUALLY_RICH_SCREENSHOT,\n            com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.ENGINEERING_DRAWING\n        )\n        profiles.forEach { profile ->\n            val result = adapter.extract(\n                source, ByteArrayInputStream(byteArrayOf(1, 2, 3)),\n                VaultExtractionBudget(1024, 1024, 10_000, visualProfile = profile)\n            )\n            assertEquals("profile=$profile", VaultExtractionState.UNSUPPORTED, result.state)\n            assertEquals(0L, result.inputBytesRead)\n            assertTrue(result.warnings.any { it.contains("does not support") })\n        }\n    }\n\n    @Test fun invalidImageReturnsTypedFailureInsteadOfCrashing() = runBlocking {
+    @Test fun specialistProfilesDoNotFallBackToGenericLatinOcr() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val adapter = AndroidOcrExtractionAdapter(context)
+        val profiles = listOf(
+            com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,
+            com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.HANDWRITTEN_NOTES,
+            com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.VISUALLY_RICH_SCREENSHOT,
+            com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.ENGINEERING_DRAWING
+        )
+        profiles.forEach { profile ->
+            val result = adapter.extract(
+                source, ByteArrayInputStream(byteArrayOf(1, 2, 3)),
+                VaultExtractionBudget(1024, 1024, 10_000, visualProfile = profile)
+            )
+            assertEquals("profile=$profile", VaultExtractionState.UNSUPPORTED, result.state)
+            assertEquals(0L, result.inputBytesRead)
+            assertTrue(result.warnings.any { it.contains("does not support") })
+        }
+    }
+
+    @Test fun invalidImageReturnsTypedFailureInsteadOfCrashing() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val adapter = AndroidOcrExtractionAdapter(context)
         val budget = VaultExtractionBudget(
