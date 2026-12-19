@@ -25,6 +25,7 @@ from irminsul_backend.visual_evaluation import (
     build_math_evaluation_cases,
     math_corpus_fingerprint,
     score_case,
+    evidence_matches_request,
 )
 
 
@@ -667,3 +668,29 @@ def test_qualification_rejects_dataset_fingerprint_not_bound_to_cases():
             dataset_version="1.0.0", dataset_sha256="f" * 64, cases=cases,
             evaluated_at=now, expires_at=now + timedelta(days=90),
         )
+
+
+def test_evidence_currentness_requires_exact_identity_and_unexpired_qualified_record():
+    now = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    records = tuple(_math_record(case_id=f"math-{index:03d}") for index in range(100))
+    expected = r"\\frac{x^2}{2}=y"
+    cases = build_math_evaluation_cases(records, {record.case_id: expected for record in records})
+    evidence = evaluate_corpus(
+        provider_id="openrouter", model_id="provider/model-version",
+        profile="mathematical_equations", dataset_id="reviewed-math-corpus",
+        dataset_version="1.0.0", dataset_sha256=math_corpus_fingerprint(records),
+        cases=cases, evaluated_at=now - timedelta(days=1), expires_at=now + timedelta(days=89),
+    )
+    assert evidence.qualified is True
+    identity = {
+        "provider_id": "openrouter", "model_id": "provider/model-version",
+        "profile": "mathematical_equations", "dataset_sha256": math_corpus_fingerprint(records),
+        "now": now,
+    }
+    assert evidence_matches_request(evidence, **identity) is True
+    assert evidence_matches_request(evidence, **{**identity, "provider_id": "other-provider"}) is False
+    assert evidence_matches_request(evidence, **{**identity, "model_id": "provider/other-model"}) is False
+    assert evidence_matches_request(evidence, **{**identity, "profile": "handwritten_mathematics"}) is False
+    assert evidence_matches_request(evidence, **{**identity, "dataset_sha256": "0" * 64}) is False
+    assert evidence_matches_request(evidence, **{**identity, "now": now + timedelta(days=90)}) is False
+    assert evidence_matches_request(evidence, **{**identity, "now": now - timedelta(days=2)}) is False
