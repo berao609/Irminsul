@@ -60,6 +60,23 @@ class VaultVisualAnalysisModelDeclarationTest {
         ))
     }
 
+    @Test fun handwrittenMathAndChartDiagramProfilesRequireTheirOwnEvidence() {
+        val math = capabilities.copy(
+            supportsHandwriting = true,
+            supportsHandwrittenMathematics = true
+        )
+        assertTrue(math.supports(VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS))
+        assertFalse(capabilities.supports(VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS))
+
+        val charts = capabilities.copy(
+            supportsCharts = true,
+            supportsDiagrams = true,
+            supportsSpatialRelationships = true
+        )
+        assertTrue(charts.supports(VaultVisualAnalysisProfile.CHARTS_AND_DIAGRAMS))
+        assertFalse(capabilities.supports(VaultVisualAnalysisProfile.CHARTS_AND_DIAGRAMS))
+    }
+
     @Test fun requestLimitsArePartOfCapabilityNegotiation() {
         assertFalse(declaration.supports(
             "provider-a", "model-exact-1", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,
