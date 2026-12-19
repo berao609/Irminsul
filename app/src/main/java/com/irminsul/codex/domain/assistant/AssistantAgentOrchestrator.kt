@@ -220,7 +220,13 @@ class AssistantAgentOrchestrator(
                         }
 
                         val executionIdentity = checkpoint?.let { step ->
-                            AssistantToolExecutionIdentity(step.runId, step.id, step.toolCallId, step.idempotencyKey)
+                            AssistantToolExecutionIdentity(
+                                step.runId, step.id, step.toolCallId, step.idempotencyKey
+                            ) { beforeImage ->
+                                executionJournal!!.recordMutationBeforeImage(
+                                    step.id, beforeImage, clock.millis().coerceAtLeast(0)
+                                )
+                            }
                         }
                         val initialResult = dispatcher.dispatchAsync(
                             call = call,
@@ -271,10 +277,13 @@ class AssistantAgentOrchestrator(
                         }
 
                         checkpoint?.let { step ->
+                            // A handler may persist a before-image during execution. Reload the
+                            // CAS-owned checkpoint so the terminal update cannot erase that image.
+                            val latestStep = executionJournal?.getStep(step.id) ?: step
                             when {
-                                step.status == AgentExecutionStepStatus.AWAITING_APPROVAL &&
+                                latestStep.status == AgentExecutionStepStatus.AWAITING_APPROVAL &&
                                     finalResult.status == AssistantToolDispatchStatus.CONFIRMATION_REQUIRED -> Unit
-                                step.status == AgentExecutionStepStatus.EXECUTING -> {
+                                latestStep.status == AgentExecutionStepStatus.EXECUTING -> {
                                     val (status, resultJson, failureReason) = when (finalResult.status) {
                                         AssistantToolDispatchStatus.SUCCESS -> Triple(
                                             AgentExecutionStepStatus.SUCCEEDED,
@@ -298,12 +307,12 @@ class AssistantAgentOrchestrator(
                                         )
                                     }
                                     executionJournal?.updateStep(
-                                        advanceStep(step, status, resultJson, failureReason)
+                                        advanceStep(latestStep, status, resultJson, failureReason)
                                     )
                                 }
                                 else -> {
                                     executionJournal?.updateStep(
-                                        advanceStep(step, AgentExecutionStepStatus.FAILED,
+                                        advanceStep(latestStep, AgentExecutionStepStatus.FAILED,
                                             failureReason = finalResult.message)
                                     )
                                 }

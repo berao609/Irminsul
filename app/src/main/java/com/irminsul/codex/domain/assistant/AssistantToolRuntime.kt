@@ -148,9 +148,18 @@ data class AssistantToolExecutionIdentity(
     val runId: String,
     val stepId: String,
     val callId: String,
-    val idempotencyKey: String
+    val idempotencyKey: String,
+    private val mutationBeforeImageRecorder: (suspend (String) -> Unit)? = null
 ) {
     init { require(runId.isNotBlank() && stepId.isNotBlank() && callId.isNotBlank() && idempotencyKey.isNotBlank()) }
+
+    /** Persist the before-image before a supported local mutation is attempted. */
+    suspend fun recordMutationBeforeImage(beforeImageJson: String) {
+        require(beforeImageJson.isNotBlank() && beforeImageJson.length <= 64_000)
+        val recorder = mutationBeforeImageRecorder
+            ?: error("This execution has no durable mutation journal.")
+        recorder(beforeImageJson)
+    }
 }
 
 /** Only handlers with real adapter-level idempotency may implement this contract. */
