@@ -3572,6 +3572,8 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 ### PDF equation extraction continuation — page-local source selectors (2026-12-19)
 
+- Bumped the Android PDF extraction handler version to 4 so prior derived blocks are invalidated when the provenance contract changes.
+
 - Extract selectable PDF text into separate ordinary-text and equation-candidate blocks. Candidate text is retained as extracted content, not merely a boolean classification.
 - Preserve the PDF page number, original extracted line range, reading order, and zero-based UTF-16 start/end offsets into that page's PDFBox text output. Blank lines remain segment boundaries.
 - Mark page-count, elapsed-time, record, and output-character truncation as resource-limited results. Do not report a truncated page set as complete.
