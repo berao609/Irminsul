@@ -3,6 +3,9 @@ package com.irminsul.codex.integration.vault
 import androidx.test.core.app.ApplicationProvider
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import io.ratex.RaTeXSpan
 import com.irminsul.codex.domain.vault.VaultExtractionBudget
 import com.irminsul.codex.domain.vault.VaultExtractionSource
@@ -16,6 +19,7 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -205,6 +209,41 @@ class AndroidOcrExtractionAdapterTest {
     }
 
 
+    @Test fun pageLimitStillRunsOcrForScannedPagesInsideTheAllowedRange() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val pdf = createPdfWithSelectableScannedAndUnprocessedPages(context)
+        val adapter = AndroidOcrExtractionAdapter(context)
+        val result = adapter.extract(
+            source.copy(
+                documentId = "pdf-mixed-page-limit",
+                displayName = "mixed-pages.pdf",
+                mimeType = "application/pdf"
+            ),
+            ByteArrayInputStream(pdf),
+            VaultExtractionBudget(
+                maxInputBytes = 2 * 1024 * 1024,
+                maxOutputCharacters = 4096,
+                maxElapsedMillis = 30_000,
+                maxPages = 2
+            )
+        )
+
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertTrue(result.blocks.any {
+            it.type == "pdf-text" && it.location?.page == 1 &&
+                it.text.contains("Selectable first page")
+        })
+        assertTrue(
+            "Scanned page OCR was skipped: ${result.blocks}; warnings=${result.warnings}",
+            result.blocks.any {
+                it.type == "ocr-text" && it.location?.page == 2 &&
+                    it.text.contains("Scanned page text", ignoreCase = true)
+            }
+        )
+        assertTrue(result.warnings.any { it.contains("page budget") })
+    }
+
+
     @Test fun pdfTextExtractionStopsAtOutputBudgetWithoutExceedingIt() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val pdf = createPdf(context, listOf("Selectable PDF text"))
@@ -316,6 +355,46 @@ class AndroidOcrExtractionAdapterTest {
         }
         output.toByteArray()
     }
+
+
+    private fun createPdfWithSelectableScannedAndUnprocessedPages(context: Context): ByteArray {
+        PDFBoxResourceLoader.init(context)
+        val bitmap = Bitmap.createBitmap(1200, 260, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.WHITE)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = 104f
+            }
+            canvas.drawText("Scanned page text", 24f, 170f, paint)
+            return ByteArrayOutputStream().use { output ->
+                PDDocument().use { document ->
+                    val first = PDPage()
+                    document.addPage(first)
+                    PDPageContentStream(document, first).use { stream ->
+                        stream.beginText()
+                        stream.setFont(PDType1Font.HELVETICA, 12f)
+                        stream.newLineAtOffset(72f, 720f)
+                        stream.showText("Selectable first page")
+                        stream.endText()
+                    }
+                    val scanned = PDPage()
+                    document.addPage(scanned)
+                    val image = LosslessFactory.createFromImage(document, bitmap)
+                    PDPageContentStream(document, scanned).use { stream ->
+                        stream.drawImage(image, 40f, 500f, 520f, 112f)
+                    }
+                    document.addPage(PDPage())
+                    document.save(output)
+                }
+                output.toByteArray()
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
 
     private fun createPdf(context: Context, pageTexts: List<String>): ByteArray {
         PDFBoxResourceLoader.init(context)
