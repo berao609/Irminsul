@@ -108,7 +108,7 @@ internal object OmmlLatexConverter {
             }
             "ctrlPr", "rPr", "pPr", "oMathParaPr", "fPr", "radPr", "sSubPr", "sSupPr",
             "sSubSupPr", "dPr", "naryPr", "accPr", "barPr", "begChr", "endChr", "chr",
-            "pos", "deg", "degHide" ->
+            "pos", "deg", "degHide", "type", "limLoc", "subHide", "supHide", "grow", "shp" ->
                 body to childrenSupported
             else -> body to false
         }
