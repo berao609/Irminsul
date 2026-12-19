@@ -24,7 +24,7 @@ internal object PdfSelectableMathSegmenter {
     private val structuralLatex = Regex(
         """\\(?:frac|dfrac|tfrac|sqrt|sum|prod|int|oint|lim|partial|nabla|begin|left|right)\b"""
     )
-    private val superscriptOrSubscript = Regex("""[\p{L}\p{N})]\s*[_^]\s*[\p{L}\p{N({]""")
+    private val superscriptOrSubscript = Regex("""[\p{L}\p{N})]\s*[_^]\s*(?:[\p{L}\p{N}]|\{)""")
 
     fun segment(pageText: String): List<Segment> {
         val lines = pageText.lineSequence().mapIndexedNotNull { index, raw ->
