@@ -6,6 +6,8 @@ reviewed corpus produces a valid, unexpired evidence record.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re
 import unicodedata
@@ -37,7 +39,7 @@ PROFILE_GATES: dict[str, tuple[int, float]] = {
     "engineering_drawing": (100, 0.97),
     "visually_rich_screenshot": (75, 0.90),
 }
-EVALUATOR_VERSION = "visual-evaluator-v2"
+EVALUATOR_VERSION = "visual-evaluator-v3"
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,25 @@ class EvaluationCase:
     predicted_text: str = ""
     reference_facts: tuple[str, ...] = ()
     predicted_facts: tuple[str, ...] = ()
+    annotation_count: int = 0
+    image_sha256: str = ""
+    adjudicated: bool = False
+
+
+@dataclass(frozen=True)
+class FactAnnotation:
+    annotator_id: str
+    facts: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class FactAnnotationRecord:
+    case_id: str
+    profile: Literal["charts", "diagrams"]
+    image_sha256: str
+    annotations: tuple[FactAnnotation, ...]
+    adjudicator_id: str = ""
+    adjudicated_facts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -145,6 +166,86 @@ def score_case(case: EvaluationCase) -> float:
     raise ValueError(f"Unsupported specialist profile: {case.profile}")
 
 
+
+def build_fact_evaluation_cases(
+    records: tuple[FactAnnotationRecord, ...],
+    predictions: dict[str, tuple[str, ...]],
+) -> tuple[EvaluationCase, ...]:
+    """Build fact-scoring cases only from image-bound, independently annotated records."""
+    if not records:
+        raise ValueError("Fact corpus must contain at least one annotated image.")
+    case_ids = [record.case_id for record in records]
+    if any(not case_id.strip() for case_id in case_ids) or len(set(case_ids)) != len(case_ids):
+        raise ValueError("Fact corpus case IDs must be non-blank and unique.")
+    if set(predictions) != set(case_ids):
+        raise ValueError("Predictions must contain exactly one result for every corpus case.")
+
+    cases: list[EvaluationCase] = []
+    for record in records:
+        if record.profile not in {"charts", "diagrams"}:
+            raise ValueError("Fact annotation records support only separate chart or diagram profiles.")
+        if not re.fullmatch(r"[a-fA-F0-9]{64}", record.image_sha256):
+            raise ValueError(f"Case {record.case_id} requires an image SHA-256 digest.")
+        annotator_ids = [item.annotator_id.strip() for item in record.annotations]
+        if len(annotator_ids) < 2 or any(not value for value in annotator_ids):
+            raise ValueError(f"Case {record.case_id} requires at least two named annotators.")
+        if len(set(annotator_ids)) != len(annotator_ids):
+            raise ValueError(f"Case {record.case_id} annotator IDs must be unique.")
+        normalized_annotations: list[frozenset[str]] = []
+        for annotation in record.annotations:
+            facts = [_normalize(fact).casefold() for fact in annotation.facts]
+            if not facts or any(not fact for fact in facts):
+                raise ValueError(f"Case {record.case_id} annotations require non-blank facts.")
+            if len(set(facts)) != len(facts):
+                raise ValueError(f"Case {record.case_id} annotations must not repeat facts.")
+            normalized_annotations.append(frozenset(facts))
+
+        unanimous = all(value == normalized_annotations[0] for value in normalized_annotations[1:])
+        if unanimous:
+            reference_facts = record.annotations[0].facts
+            if record.adjudicated_facts and {
+                _normalize(fact).casefold() for fact in record.adjudicated_facts
+            } != normalized_annotations[0]:
+                raise ValueError(f"Case {record.case_id} adjudication conflicts with unanimous annotations.")
+        else:
+            adjudicator = record.adjudicator_id.strip()
+            if not adjudicator or adjudicator in set(annotator_ids) or not record.adjudicated_facts:
+                raise ValueError(f"Case {record.case_id} disagreement requires a distinct adjudicator and final facts.")
+            if any(not _normalize(fact) for fact in record.adjudicated_facts):
+                raise ValueError(f"Case {record.case_id} adjudicated facts must be non-blank.")
+            reference_facts = record.adjudicated_facts
+
+        cases.append(EvaluationCase(
+            case_id=record.case_id,
+            profile=record.profile,
+            reference_facts=tuple(reference_facts),
+            predicted_facts=predictions[record.case_id],
+            annotation_count=len(record.annotations),
+            image_sha256=record.image_sha256.lower(),
+            adjudicated=True,
+        ))
+    return tuple(cases)
+
+
+def fact_corpus_fingerprint(records: tuple[FactAnnotationRecord, ...]) -> str:
+    """Fingerprint image digests and annotation provenance in a stable order."""
+    payload = []
+    for record in sorted(records, key=lambda item: item.case_id):
+        payload.append({
+            "case_id": record.case_id,
+            "profile": record.profile,
+            "image_sha256": record.image_sha256.lower(),
+            "annotations": [
+                {"annotator_id": item.annotator_id, "facts": list(item.facts)}
+                for item in sorted(record.annotations, key=lambda item: item.annotator_id)
+            ],
+            "adjudicator_id": record.adjudicator_id,
+            "adjudicated_facts": list(record.adjudicated_facts),
+        })
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def evaluate_corpus(
     *,
     provider_id: str,
@@ -175,6 +276,13 @@ def evaluate_corpus(
         not case.reference_facts and not case.predicted_facts for case in cases
     ):
         raise ValueError("Fact-recognition cases require at least one reference or predicted fact.")
+    if profile in FACT_PROFILES and any(
+        case.annotation_count < 2
+        or not re.fullmatch(r"[a-fA-F0-9]{64}", case.image_sha256)
+        or not case.adjudicated
+        for case in cases
+    ):
+        raise ValueError("Fact-recognition evidence requires image-bound, independently annotated and adjudicated cases.")
     required_samples, required_score = PROFILE_GATES[profile]
     score = math.fsum(score_case(case) for case in cases) / len(cases)
     return EvaluationEvidence(
