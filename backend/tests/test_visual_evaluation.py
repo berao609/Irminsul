@@ -580,8 +580,8 @@ def _region_chart_record(*, annotations=None, adjudicator_id="", adjudicated_fac
 def test_region_fact_corpus_binds_claims_to_regions_and_distinguishes_inference():
     record = _region_chart_record()
     facts = (
-        "observation|july is the peak|0.20000000|0.10000000|0.80000000|0.90000000",
         "interpretation|growth accelerates after june|0.50000000|0.20000000|0.80000000|0.80000000",
+        "observation|july is the peak|0.20000000|0.10000000|0.80000000|0.90000000",
     )
     cases = build_region_fact_evaluation_cases((record,), {"region-chart-1": facts})
     assert cases[0].reference_facts == facts
