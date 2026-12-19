@@ -83,7 +83,8 @@ object AgentExecutionStepTransition {
                     next.status == AgentExecutionStepStatus.FAILED ||
                     next.status == AgentExecutionStepStatus.CANCELLED
             AgentExecutionStepStatus.EXECUTING ->
-                next.status == AgentExecutionStepStatus.SUCCEEDED ||
+                next.status == AgentExecutionStepStatus.EXECUTING ||
+                    next.status == AgentExecutionStepStatus.SUCCEEDED ||
                     next.status == AgentExecutionStepStatus.FAILED ||
                     next.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN
             AgentExecutionStepStatus.SUCCEEDED,
