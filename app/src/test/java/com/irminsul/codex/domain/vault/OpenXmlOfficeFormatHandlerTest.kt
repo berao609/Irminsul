@@ -299,7 +299,7 @@ class OpenXmlOfficeFormatHandlerTest {
     @Test fun docxExtractsFootnotesEndnotesHeadersAndFootersInStablePartOrder() = runBlocking {
         val parts = listOf(
             "word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:document>""",
-            "word/footnotes.xml" to """<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:footnote><w:p></w:footnotes><w:r><w:t>Footnote</w:t></w:r></w:p></w:footnote></w:footnotes>""",
+            "word/footnotes.xml" to """<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:footnote><w:p><w:r><w:t>Footnote</w:t></w:r></w:p></w:footnote></w:footnotes>""",
             "word/endnotes.xml" to """<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:endnote><w:p><w:r><w:t>Endnote</w:t></w:r></w:p></w:endnote></w:endnotes>""",
             "word/header1.xml" to """<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Header</w:t></w:r></w:p></w:hdr>""",
             "word/footer1.xml" to """<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Footer</w:t></w:r></w:p></w:ftr>"""
@@ -317,6 +317,18 @@ class OpenXmlOfficeFormatHandlerTest {
             result.blocks.map { it.location?.selector?.substringBefore(":p[") }
         )
         assertEquals((0..4).toList(), result.blocks.map { it.readingOrder })
+    }
+
+    @Test fun truncatedXmlPartIsRejectedInsteadOfReturningCompleteText() = runBlocking {
+        val source = VaultExtractionSource("docx-truncated", "truncated.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-truncated", null)
+        val xml = """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Readable prefix</w:t></w:r></w:p>"""
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(zip("word/document.xml" to xml)), budget
+        )
+
+        assertEquals(VaultExtractionState.INVALID, result.state)
+        assertTrue(result.blocks.isEmpty())
+        assertTrue(result.warnings.any { it.contains("all elements were closed") })
     }
 
     @Test fun malformedLaterDocxPartPreservesEarlierBlocksAndReportsPartial() = runBlocking {
