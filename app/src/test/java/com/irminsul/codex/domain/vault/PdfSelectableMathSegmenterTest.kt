@@ -6,12 +6,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PdfSelectableMathSegmenterTest {
-    @Test fun segmentsEquationCandidatesWithoutDiscardingSurroundingText() {
-        val segments = PdfSelectableMathSegmenter.segment(
-            "A short introduction.\nE = mc^2\nThis is the explanatory paragraph.\n" +
-                "x^2 + y^2 = z^2\nThe final sentence."
-        )
-
+    @Test fun extractsEquationCandidatesAndPreservesSurroundingText() {
+        val page = "A short introduction.\nE = mc^2\nThis is the explanatory paragraph.\n" +
+            "x^2 + y^2 = z^2\nThe final sentence."
+        val segments = PdfSelectableMathSegmenter.segment(page)
         assertEquals(
             listOf(
                 PdfSelectableMathSegmenter.Kind.TEXT,
@@ -22,20 +20,33 @@ class PdfSelectableMathSegmenterTest {
             ),
             segments.map { it.kind }
         )
-        assertEquals("E = mc^2", segments[1].text)
-        assertEquals(2L, segments[1].lineStart)
-        assertEquals(2L, segments[1].lineEnd)
-        assertEquals("x^2 + y^2 = z^2", segments[3].text)
+        val equation = segments[1]
+        assertEquals("E = mc^2", equation.text)
+        assertEquals(2L, equation.lineStart)
+        assertEquals(2L, equation.lineEnd)
+        assertEquals(page.indexOf("E = mc^2").toLong(), equation.characterStart)
+        assertEquals((page.indexOf("E = mc^2") + "E = mc^2".length).toLong(), equation.characterEnd)
     }
 
-    @Test fun groupsConsecutiveEquationLinesAndRetainsOriginalLineNumbers() {
-        val segments = PdfSelectableMathSegmenter.segment(
-            "Heading\n\\frac{a}{b} = c\n\\sqrt{x} = y\nCaption"
-        )
-        val equation = segments.single { it.kind == PdfSelectableMathSegmenter.Kind.EQUATION_CANDIDATE }
+    @Test fun groupsAdjacentEquationLinesAndRetainsExactPageOffsets() {
+        val page = "Heading\n\\frac{a}{b} = c\n\\sqrt{x} = y\nCaption"
+        val equation = PdfSelectableMathSegmenter.segment(page)
+            .single { it.kind == PdfSelectableMathSegmenter.Kind.EQUATION_CANDIDATE }
         assertEquals("\\frac{a}{b} = c\n\\sqrt{x} = y", equation.text)
         assertEquals(2L, equation.lineStart)
         assertEquals(3L, equation.lineEnd)
+        assertEquals(page.indexOf("\\frac").toLong(), equation.characterStart)
+        assertEquals(page.indexOf("\nCaption").toLong(), equation.characterEnd)
+    }
+
+    @Test fun blankLinesRemainBoundariesAndOffsetsRemainPageRelative() {
+        val page = "x = 1\n\n y = 2 "
+        val equations = PdfSelectableMathSegmenter.segment(page)
+            .filter { it.kind == PdfSelectableMathSegmenter.Kind.EQUATION_CANDIDATE }
+        assertEquals(2, equations.size)
+        assertEquals(1L, equations[0].lineStart)
+        assertEquals(3L, equations[1].lineStart)
+        assertEquals(page.indexOf("y = 2").toLong(), equations[1].characterStart)
     }
 
     @Test fun ordinaryProseAndSimpleHyphenatedTextAreNotEquationCandidates() {
