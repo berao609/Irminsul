@@ -21,6 +21,24 @@ import com.irminsul.codex.domain.vault.VaultVisualAnalysisExecutor
 import com.irminsul.codex.domain.vault.VaultVisualPagePayload
 import java.util.UUID
 
+internal fun profileForTask(task: String): VaultVisualAnalysisProfile {
+    val normalized = task.lowercase()
+    val math = listOf("equation", "mathematical", "math notation", "latex", "formula").any { normalized.contains(it) }
+    val handwriting = listOf("handwritten", "handwriting", "cursive").any { normalized.contains(it) }
+    return when {
+        handwriting && math -> VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS
+        math -> VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS
+        handwriting -> VaultVisualAnalysisProfile.HANDWRITTEN_NOTES
+        listOf("chart", "diagram", "flowchart", "schematic").any { normalized.contains(it) } ->
+            VaultVisualAnalysisProfile.CHARTS_AND_DIAGRAMS
+        listOf("engineering drawing", "blueprint", "cad").any { normalized.contains(it) } ->
+            VaultVisualAnalysisProfile.ENGINEERING_DRAWING
+        listOf("screenshot layout", "table layout", "page layout").any { normalized.contains(it) } ->
+            VaultVisualAnalysisProfile.VISUALLY_RICH_SCREENSHOT
+        else -> VaultVisualAnalysisProfile.GENERAL_DOCUMENT
+    }
+}
+
 /**
  * Coordinates local page preparation, explicit user confirmation, one-shot visual consent,
  * revision revalidation, capability negotiation, and the executor's sole remote dispatch path.
@@ -283,24 +301,6 @@ class VaultVisualAnalysisCoordinator(
             is VaultVisualAnalysisExecutionResult.Success -> result.result
             is VaultVisualAnalysisExecutionResult.Rejected ->
                 throw IllegalStateException("The saved visual-analysis result failed validation: ${result.reason.name.lowercase().replace('_', ' ')}.")
-        }
-    }
-
-    private fun profileForTask(task: String): VaultVisualAnalysisProfile {
-        val normalized = task.lowercase()
-        val math = listOf("equation", "mathematical", "math notation", "latex", "formula").any(normalized::contains)
-        val handwriting = listOf("handwritten", "handwriting", "cursive").any(normalized::contains)
-        return when {
-            handwriting && math -> VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS
-            math -> VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS
-            handwriting -> VaultVisualAnalysisProfile.HANDWRITTEN_NOTES
-            listOf("chart", "diagram", "flowchart", "schematic").any(normalized::contains) ->
-                VaultVisualAnalysisProfile.CHARTS_AND_DIAGRAMS
-            listOf("engineering drawing", "blueprint", "cad").any(normalized::contains) ->
-                VaultVisualAnalysisProfile.ENGINEERING_DRAWING
-            listOf("screenshot layout", "table layout", "page layout").any(normalized::contains) ->
-                VaultVisualAnalysisProfile.VISUALLY_RICH_SCREENSHOT
-            else -> VaultVisualAnalysisProfile.GENERAL_DOCUMENT
         }
     }
 
