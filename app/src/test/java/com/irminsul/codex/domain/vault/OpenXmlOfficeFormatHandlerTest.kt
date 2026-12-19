@@ -433,6 +433,35 @@ class OpenXmlOfficeFormatHandlerTest {
         assertFalse(result.blocks.any { it.text.contains("passwd") })
     }
 
+
+    @Test fun unsafeZipPathVariantsAreIgnoredWithoutLosingCanonicalDocumentText() = runBlocking {
+        val unsafeNames = listOf(
+            "/word/document.xml",
+            "C:/word/document.xml",
+            "word/../document.xml",
+            "word/./document.xml",
+            "word\\\\document.xml",
+            "\\\\server\\\\share\\\\document.xml"
+        )
+        val entries = buildList {
+            add("word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Canonical body</w:t></w:r></w:p></w:document>""")
+            unsafeNames.forEachIndexed { index, name ->
+                add(name to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Untrusted $index</w:t></w:r></w:p></w:document>""")
+            }
+        }
+        val source = VaultExtractionSource(
+            "docx-path-variants", "paths.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-paths", null
+        )
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(zip(*entries.toTypedArray())), budget
+        )
+
+        assertEquals(VaultExtractionState.PARTIAL, result.state)
+        assertEquals(listOf("Canonical body"), result.blocks.map { it.text })
+        assertTrue(result.warnings.any { it.contains("unsafe ZIP entry path") })
+    }
+
+
     private fun zipBytes(name: String, content: ByteArray): ByteArray {
         val output = ByteArrayOutputStream()
         ZipOutputStream(output).use { archive ->
