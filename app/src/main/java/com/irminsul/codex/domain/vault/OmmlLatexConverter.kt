@@ -49,9 +49,9 @@ internal object OmmlLatexConverter {
                             renderedCells.all { it.second }
                         renderedCells.joinToString(" & ") { it.first } to rowSupported
                     }
-                    val latex = "\\\\begin{matrix}" +
-                        renderedRows.joinToString(" \\\\\\\\ ") { it.first } +
-                        "\\\\end{matrix}"
+                    val latex = "\\begin{matrix}" +
+                        renderedRows.joinToString(" \\\\ ") { it.first } +
+                        "\\end{matrix}"
                     latex to (propertiesSupported && renderedRows.all { it.second })
                 }
             }
