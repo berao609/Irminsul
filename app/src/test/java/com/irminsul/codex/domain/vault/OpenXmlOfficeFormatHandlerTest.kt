@@ -295,4 +295,140 @@ class OpenXmlOfficeFormatHandlerTest {
         }
         return output.toByteArray()
     }
+
+    @Test fun docxExtractsFootnotesEndnotesHeadersAndFootersInStablePartOrder() = runBlocking {
+        val parts = listOf(
+            "word/document.xml" to """<w:document xmlns:w="w"><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:document>""",
+            "word/footnotes.xml" to """<w:footnotes xmlns:w="w"><w:footnote><w:p><w:r><w:t>Footnote</w:t></w:r></w:p></w:footnote></w:footnotes>""",
+            "word/endnotes.xml" to """<w:endnotes xmlns:w="w"><w:endnote><w:p><w:r><w:t>Endnote</w:t></w:r></w:p></w:endnotes>""",
+            "word/header1.xml" to """<w:hdr xmlns:w="w"><w:p><w:r><w:t>Header</w:t></w:r></w:p></w:hdr>""",
+            "word/footer1.xml" to """<w:ftr xmlns:w="w"><w:p><w:r><w:t>Footer</w:t></w:r></w:p></w:ftr>"""
+        )
+        val source = VaultExtractionSource("docx-parts", "parts.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-parts", null)
+
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(zip(*parts.toTypedArray())), budget
+        )
+
+        assertEquals("warnings=${result.warnings}", VaultExtractionState.COMPLETE, result.state)
+        assertEquals(listOf("Body", "Footnote", "Endnote", "Header", "Footer"), result.blocks.map { it.text })
+        assertEquals(
+            listOf("word/document.xml", "word/footnotes.xml", "word/endnotes.xml", "word/header1.xml", "word/footer1.xml"),
+            result.blocks.map { it.location?.selector?.substringBefore(":p[") }
+        )
+        assertEquals((0..4).toList(), result.blocks.map { it.readingOrder })
+    }
+
+    @Test fun malformedLaterDocxPartPreservesEarlierBlocksAndReportsPartial() = runBlocking {
+        val source = VaultExtractionSource("docx-partial", "partial.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-partial", null)
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source,
+            ByteArrayInputStream(zip(
+                "word/document.xml" to """<w:document xmlns:w="w"><w:p><w:r><w:t>Readable body</w:t></w:r></w:p></w:document>""",
+                "word/footnotes.xml" to """<w:footnotes xmlns:w="w"><w:footnote><w:p>"""
+            )),
+            budget
+        )
+
+        assertEquals(VaultExtractionState.PARTIAL, result.state)
+        assertEquals(listOf("Readable body"), result.blocks.map { it.text })
+        assertTrue(result.warnings.any { it.contains("Could not parse word/footnotes.xml") })
+    }
+
+    @Test fun archiveEntryCountBudgetIncludesIrrelevantPackageParts() = runBlocking {
+        val source = VaultExtractionSource("docx-entry-count", "entries.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-entry-count", null)
+        val limited = budget.copy(maxArchiveEntries = 1)
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source,
+            ByteArrayInputStream(zip(
+                "docProps/core.xml" to "<core/>",
+                "word/document.xml" to """<w:document xmlns:w="w"><w:p><w:r><w:t>Text</w:t></w:r></w:p></w:document>"""
+            )),
+            limited
+        )
+
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertTrue(result.blocks.isEmpty())
+        assertTrue(result.warnings.any { it.contains("archive-entry") })
+    }
+
+    @Test fun selectedXmlAggregateBudgetStopsBeforeUnboundedRetention() = runBlocking {
+        val source = VaultExtractionSource("docx-selected-budget", "selected.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-selected", null)
+        val limited = budget.copy(maxArchiveSelectedBytes = 32)
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source,
+            ByteArrayInputStream(zip(
+                "word/document.xml" to """<w:document xmlns:w="w"><w:p><w:r><w:t>Selected XML exceeds the configured byte budget</w:t></w:r></w:p></w:document>"""
+            )),
+            limited
+        )
+
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertTrue(result.blocks.isEmpty())
+        assertTrue(result.warnings.any { it.contains("expanded-data budget") })
+    }
+
+    @Test fun xmlNestingDepthBudgetRejectsDeeplyNestedOfficeContent() = runBlocking {
+        val source = VaultExtractionSource("docx-depth", "deep.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-depth", null)
+        val xml = """<w:document xmlns:w="w"><w:body><w:p><w:r><w:t>Deep</w:t></w:r></w:p></w:body></w:document>"""
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(zip("word/document.xml" to xml)), budget.copy(maxNestingDepth = 3)
+        )
+
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertTrue(result.blocks.isEmpty())
+        assertTrue(result.warnings.any { it.contains("archive-entry, expanded-byte, or time budget") })
+    }
+
+    @Test fun recordBudgetDoesNotReturnACompleteTruncatedDocument() = runBlocking {
+        val source = VaultExtractionSource("docx-record-budget", "records.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-records", null)
+        val xml = """<w:document xmlns:w="w"><w:p><w:r><w:t>One</w:t></w:r></w:p><w:p><w:r><w:t>Two</w:t></w:r></w:p></w:document>"""
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(zip("word/document.xml" to xml)), budget.copy(maxRecords = 1)
+        )
+
+        assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+        assertTrue(result.blocks.isEmpty())
+        assertTrue(result.warnings.any { it.contains("output or record budget") })
+    }
+
+    @Test fun utf16DoctypeIsRejectedBeforeXmlParsing() = runBlocking {
+        val xml = """<!DOCTYPE w:document [<!ENTITY secret SYSTEM "file:///etc/passwd">]><w:document xmlns:w="w"><w:p><w:r><w:t>&secret;</w:t></w:r></w:p></w:document>"""
+        val source = VaultExtractionSource("docx-utf16-doctype", "utf16.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-utf16", null)
+        val bytes = zipBytes("word/document.xml", xml.toByteArray(Charsets.UTF_16LE))
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(bytes), budget
+        )
+
+        assertEquals(VaultExtractionState.INVALID, result.state)
+        assertTrue(result.blocks.isEmpty())
+        assertTrue(result.warnings.any { it.contains("DOCTYPE") })
+    }
+
+    @Test fun externalRelationshipsAreIgnoredAndNeverFetched() = runBlocking {
+        val source = VaultExtractionSource("docx-relationships", "relationships.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-relationships", null)
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source,
+            ByteArrayInputStream(zip(
+                "word/document.xml" to """<w:document xmlns:w="w"><w:p><w:r><w:t>Local text</w:t></w:r></w:p></w:document>""",
+                "word/_rels/document.xml.rels" to """<Relationships><Relationship Target="file:///etc/passwd" TargetMode="External"/></Relationships>"""
+            )),
+            budget
+        )
+
+        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        assertEquals(listOf("Local text"), result.blocks.map { it.text })
+        assertFalse(result.blocks.any { it.text.contains("passwd") })
+    }
+
+    private fun zipBytes(name: String, content: ByteArray): ByteArray {
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { archive ->
+            archive.putNextEntry(ZipEntry(name))
+            archive.write(content)
+            archive.closeEntry()
+        }
+        return output.toByteArray()
+    }
+
 }
