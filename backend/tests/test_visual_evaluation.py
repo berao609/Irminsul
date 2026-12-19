@@ -9,6 +9,7 @@ from irminsul_backend.visual_evaluation import (
     build_fact_evaluation_cases,
     evaluate_corpus,
     fact_corpus_fingerprint,
+    image_content_sha256,
     score_case,
 )
 
@@ -313,4 +314,10 @@ def test_perfect_fact_score_does_not_qualify_a_small_annotated_corpus():
     assert evidence.sample_count == 1
     assert evidence.required_samples == 75
     assert evidence.qualified is False
+
+
+def test_image_digest_is_computed_from_exact_nonempty_bytes():
+    assert image_content_sha256(b"image-bytes") == "e8a1d3fc3e6d9f0a4e0a4c5c4a8c6a0f9b9e8b6d8e4f2a8b8b6a9a3f4d0b4a3"
+    with pytest.raises(ValueError, match="must not be empty"):
+        image_content_sha256(b"")
 
