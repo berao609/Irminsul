@@ -12,7 +12,9 @@ data class AgentExecutionStep(
     val resultJson: String? = null,
     val failureReason: String? = null,
     val createdAtEpochMillis: Long,
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    /** Encrypted-at-rest before-image for a reversible local mutation, recorded before dispatch. */
+    val mutationBeforeImageJson: String? = null
 ) {
     init {
         require(id.isNotBlank() && runId.isNotBlank())
@@ -22,6 +24,7 @@ data class AgentExecutionStep(
         require(argumentsJson.isNotBlank() && argumentsJson.length <= MAX_PAYLOAD_CHARS)
         require(resultJson == null || resultJson.length <= MAX_PAYLOAD_CHARS)
         require(failureReason == null || failureReason.length <= MAX_FAILURE_CHARS)
+        require(mutationBeforeImageJson == null || mutationBeforeImageJson.length <= MAX_PAYLOAD_CHARS)
         require(createdAtEpochMillis >= 0 && updatedAtEpochMillis >= createdAtEpochMillis)
         require(status == AgentExecutionStepStatus.SUCCEEDED || resultJson == null)
         require(status == AgentExecutionStepStatus.FAILED || status == AgentExecutionStepStatus.OUTCOME_UNKNOWN || failureReason == null)
@@ -55,6 +58,15 @@ object AgentExecutionStepTransition {
         require(previous.argumentsJson == next.argumentsJson)
         require(previous.createdAtEpochMillis == next.createdAtEpochMillis)
         if (previous == next) return
+        if (previous.mutationBeforeImageJson != null) {
+            require(next.mutationBeforeImageJson == previous.mutationBeforeImageJson) {
+                "A recorded mutation before-image is immutable."
+            }
+        } else if (next.mutationBeforeImageJson != null) {
+            require(previous.status == AgentExecutionStepStatus.EXECUTING && next.status == AgentExecutionStepStatus.EXECUTING) {
+                "A mutation before-image must be recorded while the step is executing."
+            }
+        }
 
         val allowed = when (previous.status) {
             AgentExecutionStepStatus.PREPARED ->

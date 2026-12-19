@@ -7,6 +7,31 @@ interface AgentExecutionJournal {
     suspend fun getStep(id: String): AgentExecutionStep?
     suspend fun listSteps(runId: String, limit: Int = DEFAULT_PAGE_SIZE): List<AgentExecutionStep>
 
+    /**
+     * Records a bounded before-image while the step is EXECUTING. Repeating the exact
+     * same image is idempotent; changing it or recording after a terminal transition fails.
+     */
+    suspend fun recordMutationBeforeImage(
+        stepId: String,
+        beforeImageJson: String,
+        recordedAtEpochMillis: Long
+    ) {
+        require(beforeImageJson.isNotBlank() && beforeImageJson.length <= AgentExecutionStep.MAX_PAYLOAD_CHARS)
+        require(recordedAtEpochMillis >= 0)
+        val current = getStep(stepId) ?: error("Agent execution step '$stepId' no longer exists.")
+        current.mutationBeforeImageJson?.let { existing ->
+            check(existing == beforeImageJson) { "A different mutation before-image is already recorded." }
+            return
+        }
+        check(current.status == AgentExecutionStepStatus.EXECUTING) {
+            "Mutation before-images can only be recorded while a step is executing."
+        }
+        updateStep(current.copy(
+            mutationBeforeImageJson = beforeImageJson,
+            updatedAtEpochMillis = maxOf(recordedAtEpochMillis, current.updatedAtEpochMillis + 1)
+        ))
+    }
+
     /** Closes unstarted work and marks in-flight side effects uncertain after process interruption. */
     suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long)
 
