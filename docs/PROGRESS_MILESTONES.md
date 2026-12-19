@@ -1758,7 +1758,7 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 ## Milestone 94 — Remove retired document-analysis formats
 
-**Status:** Implementation committed to PR #132. Exact-head CI verification is pending.
+**Status:** Implementation and exact-head CI verified on `19b9fcd732c7903208c7eb38ab94f855f5a2d267`.
 
 - Removed CSV/TSV delimited-record extraction and its parser tests.
 - Removed XLSX workbook extraction, its handler, and workbook-specific tests.
@@ -3616,3 +3616,6 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Add tests for consensus, adjudication, duplicate annotator IDs, missing predictions, invalid image digests, blank facts, stable fingerprints, and fail-closed evidence validation.
 
 **Boundary:** This validates corpus structure and provenance metadata. It cannot prove annotator independence or create representative image data. Actual chart and diagram collection, independent annotation, adjudication, and exact-model evaluation remain open. The evaluator version is now visual-evaluator-v3; no specialist model is qualified or enabled by this work.
+
+
+**Verification evidence (2026-12-19):** The exact PR head passed Build Debug APK, Backend Service, Rust Backend, and CodeQL Advanced. The Android workflow ran lint, unit tests, connected instrumentation tests, RaTeX native packaging verification, APK build, and signature verification. The final Android test-only commit triggered instrumentation execution. Focused source/dependency inspection found no retired parser registrations in either platform registry, no retired parser dependencies in Gradle catalogs/build files, and no jsoup notice. The README's obsolete capability list was corrected. This is CI and source inspection evidence; physical-device, real-provider, and cloud/local SAF acceptance remain separate.
