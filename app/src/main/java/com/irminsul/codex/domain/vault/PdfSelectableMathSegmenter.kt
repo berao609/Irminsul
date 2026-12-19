@@ -1,20 +1,20 @@
 package com.irminsul.codex.domain.vault
 
 /**
- * Conservative candidate splitter for selectable PDF text.
- *
- * This is not mathematical recognition. It only identifies lines with strong mathematical
- * operator/notation signals so callers can preserve them as equation candidates for review.
- * Scanned images and ambiguous text must use a separately verified visual-analysis engine.
+ * Conservative equation candidate extraction for selectable PDF text.
+ * This is not mathematical recognition. Offsets refer to the exact page text from PDFBox.
  */
 internal object PdfSelectableMathSegmenter {
     enum class Kind { TEXT, EQUATION_CANDIDATE }
-
     data class Segment(
         val kind: Kind,
         val text: String,
         val lineStart: Long,
-        val lineEnd: Long
+        val lineEnd: Long,
+        /** Zero-based UTF-16 offset in page text, inclusive. */
+        val characterStart: Long,
+        /** Zero-based UTF-16 offset in page text, exclusive. */
+        val characterEnd: Long
     )
 
     private val strongOperators = setOf(
@@ -25,37 +25,54 @@ internal object PdfSelectableMathSegmenter {
         """\\(?:frac|dfrac|tfrac|sqrt|sum|prod|int|oint|lim|partial|nabla|begin|left|right)\b"""
     )
     private val superscriptOrSubscript = Regex("""[\p{L}\p{N})]\s*[_^]\s*(?:[\p{L}\p{N}]|\{)""")
+    private val equationShape = Regex("""^[\p{L}\p{N}\s{}()\[\].,;:+*/=<>≤≥≠≈±×÷∑∏∫√∂∇∞_^|\\-]{2,160}$""")
 
     fun segment(pageText: String): List<Segment> {
-        val lines = pageText.lineSequence().mapIndexedNotNull { index, raw ->
-            val value = raw.trim()
-            if (value.isEmpty()) null else Triple(index.toLong() + 1L, value, isEquationCandidate(value))
-        }.toList()
-        if (lines.isEmpty()) return emptyList()
-
         val result = mutableListOf<Segment>()
-        var currentKind = if (lines.first().third) Kind.EQUATION_CANDIDATE else Kind.TEXT
-        var currentStart = lines.first().first
-        var currentEnd = currentStart
-        val currentText = StringBuilder()
+        val text = StringBuilder()
+        var kind: Kind? = null
+        var lineStart = 0L
+        var lineEnd = 0L
+        var charStart = 0L
+        var charEnd = 0L
 
         fun flush() {
-            if (currentText.isNotEmpty()) {
-                result += Segment(currentKind, currentText.toString(), currentStart, currentEnd)
-                currentText.setLength(0)
-            }
+            val current = kind ?: return
+            if (text.isNotEmpty()) result += Segment(current, text.toString(), lineStart, lineEnd, charStart, charEnd)
+            text.setLength(0)
+            kind = null
         }
 
-        for ((lineNumber, line, equationCandidate) in lines) {
-            val nextKind = if (equationCandidate) Kind.EQUATION_CANDIDATE else Kind.TEXT
-            if (nextKind != currentKind) {
+        var lineNumber = 1L
+        var offset = 0
+        while (offset <= pageText.length) {
+            val found = pageText.indexOf('\n', offset)
+            val endOfLine = if (found < 0) pageText.length else found
+            val raw = pageText.substring(offset, endOfLine)
+            val leading = raw.indexOfFirst { !it.isWhitespace() }.let { if (it < 0) raw.length else it }
+            val trailing = raw.indexOfLast { !it.isWhitespace() } + 1
+            if (trailing <= leading) {
                 flush()
-                currentKind = nextKind
-                currentStart = lineNumber
+            } else {
+                val value = raw.substring(leading, trailing)
+                val start = (offset + leading).toLong()
+                val end = (offset + trailing).toLong()
+                val nextKind = if (isEquationCandidate(value)) Kind.EQUATION_CANDIDATE else Kind.TEXT
+                if (kind != nextKind) flush()
+                if (kind == null) {
+                    kind = nextKind
+                    lineStart = lineNumber
+                    charStart = start
+                } else {
+                    text.append('\n')
+                }
+                text.append(value)
+                lineEnd = lineNumber
+                charEnd = end
             }
-            if (currentText.isNotEmpty()) currentText.append('\n')
-            currentText.append(line)
-            currentEnd = lineNumber
+            if (found < 0) break
+            offset = found + 1
+            lineNumber++
         }
         flush()
         return result
@@ -64,9 +81,8 @@ internal object PdfSelectableMathSegmenter {
     fun isEquationCandidate(line: String): Boolean {
         val value = line.trim()
         if (value.length !in 2..512) return false
-        if (structuralLatex.containsMatchIn(value) || superscriptOrSubscript.containsMatchIn(value)) {
-            return true
-        }
+        if (structuralLatex.containsMatchIn(value) || superscriptOrSubscript.containsMatchIn(value)) return true
+        if (!equationShape.matches(value)) return false
         val operators = value.count { it in strongOperators }
         val hasOperand = value.any { it.isLetterOrDigit() }
         return hasOperand && (
