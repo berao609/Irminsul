@@ -99,10 +99,16 @@ internal object OmmlLatexConverter {
             }
             "bar" -> {
                 val expression = node.children.firstOrNull { it.name == "e" }?.let(::render)
-                if (expression == null) body to false else "\\overline{${expression.first}}" to expression.second
+                val position = node.children.firstOrNull { it.name == "barPr" }
+                    ?.children?.firstOrNull { it.name == "pos" }?.attributes?.get("val")
+                if (expression == null) body to false else {
+                    val command = if (position == "bot") "\\underline" else "\\overline"
+                    "$command{${expression.first}}" to expression.second
+                }
             }
             "ctrlPr", "rPr", "pPr", "oMathParaPr", "fPr", "radPr", "sSubPr", "sSupPr",
-            "sSubSupPr", "dPr", "naryPr", "accPr", "barPr", "deg", "degHide" ->
+            "sSubSupPr", "dPr", "naryPr", "accPr", "barPr", "begChr", "endChr", "chr",
+            "pos", "deg", "degHide" ->
                 body to childrenSupported
             else -> body to false
         }
