@@ -574,3 +574,28 @@ class OpenXmlOfficeFormatHandlerTest {
     }
 
 }
+
+
+    @Test fun docxRejectsForeignRootEvenWhenNestedElementsUseCanonicalWordNamespace() = runBlocking {
+        val source = VaultExtractionSource("docx-root-spoof", "root-spoof.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-root-spoof", null)
+        val xml = """<x:document xmlns:x="urn:untrusted-root" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Spoofed text</w:t></w:r></w:p></w:body></x:document>"""
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(zip("word/document.xml" to xml)), budget
+        )
+
+        assertEquals(VaultExtractionState.INVALID, result.state)
+        assertTrue(result.blocks.isEmpty())
+        assertTrue(result.warnings.any { it.contains("root element or namespace is invalid") })
+    }
+
+    @Test fun pptxRejectsForeignPresentationRootWithValidDrawingMlChildren() = runBlocking {
+        val source = VaultExtractionSource("pptx-root-spoof", "root-spoof.pptx", OpenXmlOfficeFormatHandler.PPTX_MIME, "rev-pptx-root-spoof", null)
+        val xml = """<x:sld xmlns:x="urn:untrusted-root" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>Spoofed slide text</a:t></a:r></a:p></x:sld>"""
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.PPTX).extract(
+            source, ByteArrayInputStream(zip("ppt/slides/slide1.xml" to xml)), budget
+        )
+
+        assertEquals(VaultExtractionState.INVALID, result.state)
+        assertTrue(result.blocks.isEmpty())
+        assertTrue(result.warnings.any { it.contains("root element or namespace is invalid") })
+    }
