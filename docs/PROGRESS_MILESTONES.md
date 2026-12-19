@@ -3609,6 +3609,7 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 - Add a fact-annotation record contract for separate chart and diagram profiles.
 - Require each case to bind to an image SHA-256 digest and at least two distinct annotator IDs.
+- Compute the image digest from the exact non-empty image bytes; include it in the stable corpus fingerprint.
 - Use unanimous annotation facts as the reference set. Require a distinct adjudicator and explicit final facts when annotators disagree.
 - Add a stable corpus fingerprint over image digests, profile, annotation identities, labels, and adjudication metadata.
 - Prevent fact-profile evaluation evidence from being qualified using unannotated EvaluationCase values. The evaluation pipeline requires image-bound cases produced under the annotation contract.
