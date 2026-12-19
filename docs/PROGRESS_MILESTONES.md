@@ -1776,7 +1776,1785 @@ The following safeguards were accepted before expanding the multi-model speciali
 **Status:** In progress. The five capabilities are being implemented and verified as one batch. Do not mark these milestones complete yet.
 
 **Implemented on the integration branch:**
-- Added a read-only Markdown preview for imported Markdown documents with Markwon core. The preview removes retrieval-passage overlap and does not rewrite the canonical source.
+- Added a read-only Markdown preview for imported Markdown documents with Markwon core and native RaTeX math spans. The preview removes retrieval-passage overlap and does not rewrite the canonical source. It renders inline `$...# Irminsul Progress Milestones
+
+**Purpose:** Track meaningful progress and verification for the current Irminsul product. The active record was reset to zero as part of the product transition.
+
+## Milestone 0 — Product reset and legacy retirement
+
+**Status:** CI-verified; physical-device verification pending.
+
+**Outcome:** Replace the previous account/progression product with an Android-first personal AI system.
+
+**Agreed direction:**
+- Product name remains **Irminsul**.
+- Android is the primary interface.
+- Deployment starts hybrid and moves toward self-hosting gradually.
+- Memory and knowledge remain user-owned, exportable, and independent of model providers.
+- AI providers and external integrations remain replaceable.
+- The phone is not an always-on backend host.
+- Preserve coding discipline, security, root-cause analysis, CI-first verification, and evidence-based reporting.
+
+**Preservation:** The previous product baseline is preserved on branch archive/genshin-codex-final-baseline-2026-12-04. Git history is not rewritten.
+
+**Completed source changes:**
+- Replaced README, engineering contract, product specification, and progress record.
+- Removed legacy UI references, audit documents, HTML/CSS captures, and the private account export.
+- Removed legacy Android screens, account/network/domain features, progression calculators, bundled datasets, old Room schema snapshots, and their tests.
+- Retained the Android build/signing/CI foundation, AI provider configuration, Android Keystore credential storage, provider transports, generic context compiler, tool runtime, and agent orchestrator. Replaced the legacy reference palettes and dense UI tokens with a neutral Irminsul Material 3 theme.
+- Replaced product-specific assistant context categories with profile, memory, knowledge, projects, tasks, decisions, external sources, and deterministic results.
+- Primary navigation is Home, Assistant, Library (Memory and Knowledge sections), Projects, and Agents. Settings stays secondary; the persistent top app bar is removed.
+- Added a one-time on-device cleanup for the old database, account preferences, legacy service credentials, and its Keystore alias. Assistant provider settings and credentials are explicitly preserved.
+- Kept the current Android application ID and signing configuration to preserve installation continuity.
+
+**Current evidence:**
+- Main is at 65592cde.
+- Build run 1987 passed unit tests, Android instrumentation, lint, Debug APK build, and signature verification for the current source implementation.
+- Build run 1989 passed unit tests, lint, Debug APK build, and signature verification on the current main commit.
+- CodeQL run 519 passed on 65592cde.
+- No physical-device verification is claimed.
+
+**Exit criteria:**
+- [x] Active product documentation describes Irminsul's new purpose.
+- [x] Legacy reference documents and the private account export are removed from the active product tree.
+- [x] Legacy source, tests, and bundled assets are removed from the active source tree.
+- [x] Reusable Android, AI provider, security, build, and CI foundations are retained.
+- [x] One-time cleanup for old on-device account data is implemented with a test.
+- [x] New foundation passes CI, including unit tests, Android instrumentation, lint, and Debug APK/signature checks.
+- [ ] New build is installed and checked on the physical Android device.
+
+## Milestone 1 — Durable memory foundation
+
+**Status:** CI-verified; encrypted persistence, capture/review, local search, encrypted portable archive, user-facing export/restore, and atomic no-overwrite restoration are merged. Physical-device verification remains outstanding.
+
+**Implemented:**
+- Typed memory categories, lifecycle status, provenance source types, timestamp/confidence validation, schema versioning, supersession metadata, and mandatory chronological revision history.
+- Room stores AES-GCM-encrypted record and revision payloads.
+- Android Keystore protects the app-scoped encryption key.
+- The repository supports insert-only creation, retrieval, bounded recent listing, and append-only revision updates.
+- App-scoped repository wiring and capture/review UI are merged.
+- Revision writes use an expected-revision check inside a transaction to reject stale updates.
+- User-provided, imported, external, deterministic, and AI-inferred origins remain distinct.
+
+**Verification:**
+- Encrypted persistence passed required CI checks in PR #24.
+- App wiring and capture/review passed Build Debug APK and CodeQL in PR #25.
+- Local search passed Build Debug APK #2022 and CodeQL #552 on PR #26 head `28578ebac71ac9ca1f847e018790aaa118bc1ed7`.
+- The build job ran Android Lint, unit tests, Android instrumentation tests on Android 17 API 37.2, Debug APK packaging, and signature verification.
+- The CodeQL Java/Kotlin analysis and actions analysis passed.
+- No physical-device verification is claimed.
+
+**Latest:**
+- PR #27 added the versioned AES-256-GCM archive using PBKDF2-HMAC-SHA256 and a user-controlled recovery key, plus complete record export and transactional no-overwrite bulk import.
+- PR #28 added an encoder-side revision-count guard so the app cannot create archives that its decoder would reject.
+- PR #30 added the Android document-provider export/import workflow, bounded 32 MiB file reads, transient recovery-key entry, and UI/service tests.
+- Build Debug APK #2042 and CodeQL #572 passed on PR #30 head `253c158a4da2edd2aefce51411d0a6fe40abd418`.
+- The build ran Android Lint, unit tests, Android instrumentation tests on Android 17 API 37.2, Debug APK packaging, and signature verification.
+- CodeQL Java/Kotlin and Actions analysis passed.
+- PR #30 was squash-merged as `13e577d020bb76b1783aac81f47ff47dffe64b54`.
+- No physical-device verification is claimed.
+
+## Milestone 2 — Assistant foundation
+
+**Status:** In progress; text conversation, provider routing, opt-in local-memory context and read-only search, and encrypted local conversation persistence are implemented and merged/CI-verified as separate slices. Physical-device verification and scoped write-action permissions remain outstanding.
+
+**PR #31:**
+- Connects the existing provider registry, OpenAI-compatible and Anthropic transports, secure credential repository, consent checks, and context compiler to a native Assistant screen.
+- Each turn can include up to five matching local memory records only when the user explicitly enables the per-turn option.
+- Memory context carries category, status, source type, source ID, capture/effective timestamps, confidence, and revision count.
+- Missing or failed local search is represented as a distinct context state; no records are fabricated.
+- Unregistered provider action proposals are rejected and never executed.
+- Android Lint, unit tests, Android 17 API 37.2 instrumentation, Debug APK packaging/signature verification, and both CodeQL analyses passed on PR #31 head `b5523dfad208d6181a5f1917794181ba6d187842`.
+- PR #31 was squash-merged as `b387188a213f424b677c8819709e14b56a06c277`.
+
+**PR #32 — encrypted conversation history:**
+- Adds a dedicated Android Keystore AES-GCM key for conversation titles and message bodies
+- Room conversation/message tables
+- a non-destructive version 1-to-2 migration
+- transactional ordered appends and atomic user/assistant turn completion
+- complete conversation listing
+- reopen/delete controls
+- and recovery of interrupted pending turns as failed.
+- Unit and instrumentation tests cover successful/failed turns, ciphertext-at-rest, ordered restoration, deletion isolation, file-backed reopen, and preservation of existing encrypted memory rows during migration.
+- Build Debug APK #2066 and CodeQL Java/Kotlin plus Actions analyses passed on PR #32 head `38d5aec64482714469d9e23ccda0ed129b4ac80f`.
+- PR #32 was squash-merged as `19465b2b9cfd2f2523511abc060738ee926d0540`.
+- Main post-merge Build Debug APK run `47755798807` and CodeQL run `47755798748` also passed.
+
+**PR #33 — opt-in read-only local-memory search:**
+- Connects the provider-neutral dispatcher and orchestrator to chat.
+- The per-turn memory opt-in exposes only `memory.search` over the 100 most recent encrypted records, with up to five matches per call and a three-call limit.
+- The dispatcher validates tool arguments; no write, destructive, or external action is registered.
+- Build Debug APK run `47757250345` and CodeQL run `47757250215` passed on head `e1c0a7990d14443b75247fe82d0ff97d0e2a1897`.
+- PR #33 was squash-merged as `0b6627918d2d8f4d9f39d7c0a0761c513d8f4e67`.
+- Post-merge Build Debug APK run `47764975626` and CodeQL run `47764975636` were still running at the start of PR #34.
+
+**PR #35 — encrypted tool activity history:**
+- Merged as `a1629c687b3168b5680b92d309b807f6159db266`.
+- Tool-call and tool-result summaries are encrypted with conversation history and committed atomically with the user turn and assistant response.
+- Raw arguments and returned memory-record payloads are not copied into history.
+- Restored activity remains local-only and is excluded from provider context.
+- PR-head and post-merge Build Debug APK and CodeQL checks passed.
+
+**PR #36 — scoped assistant action confirmation:**
+- Merged as `bb5e762ca9ef3c44b0662919446c0b488dada747`.
+- The assistant can pause for a native per-action approval dialog.
+- Approval is bound to the exact tool call and arguments; state and provider authorization are revalidated after the wait.
+- Denial, dismissal, and cancellation fail closed.
+- No persistent, destructive, or external action tool is registered; memory search remains read-only.
+- PR-head Build Debug APK (including unit and instrumentation tests) and both CodeQL analyses passed.
+- Post-merge Build Debug APK and CodeQL checks passed.
+
+**PR #37 — five-destination navigation and header removal:**
+- Merged as `3ef1783923ccf045eaf6cb3c87609dc2b79d7bdf`.
+- Home, Assistant, Library, Projects, and Agents are the five primary destinations; Memory and Knowledge are Library sections; Settings remains secondary.
+- Destination state is preserved.
+- The persistent top app bar is removed, with the Irminsul title shown only on Home.
+- PR-head Android build, lint, unit and instrumentation tests, and both CodeQL analyses passed.
+- Post-merge verification is running.
+- PR #34 was closed as superseded.
+
+**PR #38 — reference-driven UI standard:** Merged as `c2587430a498eee628eace983b738d3c0554a6d4`. `docs/UI_UX_REFERENCE_GUIDE.md` now requires Material/Android platform guidance, Google Compose reference implementations, and UI/UX Pro Max to inform substantial UI work. PR-head Build Debug APK and CodeQL passed.
+
+**Current UI audit — PR #39:**
+- Audited the existing Compose shell, Home, Assistant, Library/Memory, provider settings, design tokens, navigation, and system insets against the reference guide.
+- Implemented a compact 64dp bottom destination row with navigation inset handling, a task-led Home screen, aligned/constrained chat bubbles, shorter per-turn memory disclosure, accessible full-row consent toggles, lazy keyed memory records, and secondary/collapsed backup controls.
+- Removed unused duplicate typography roles and recorded contrast checks plus remaining device acceptance in `docs/UI_UX_REFERENCE_GUIDE.md`.
+- CI pending.
+
+**Acceptance still outstanding:** PR #37 post-merge verification; PR #39 CI and rendered-screen/device verification; physical-device provider, memory-search, conversation lifecycle, confirmation-dialog, navigation, keyboard, and large-font checks.
+
+## Verification rules
+
+Use the smallest accurate status:
+- **Planned:** scope is defined; work has not started.
+- **In progress:** implementation or acceptance remains open.
+- **Implemented:** source is committed; verification is incomplete.
+- **CI-verified:** applicable automated checks passed.
+- **Device-verified:** the user confirmed the relevant physical-device test.
+- **Completed:** all defined acceptance gates are satisfied.
+- **Paused / Blocked:** state the reason and the condition to resume.
+
+A plan is not implementation. A source change is not a passing test. CI/emulator results are not physical-device acceptance. Record commit SHAs, CI runs, tests, artifacts, device results, and remaining actions only when verified.
+
+## Maintenance
+
+- Add a milestone only for an independently meaningful product, architecture, or verification outcome.
+- Group related implementation, corrections, and tests.
+- Do not create one for every commit, PR, CI attempt, or documentation edit.
+- Keep active work near the top and historical records concise.
+- Do not restore the former product milestone history to this active progress record. It remains available in the archived Git baseline.
+
+## Milestone 3 — Knowledge layer
+
+**Status:** In progress; the first domain-contract slice is open in PR #40. No persistence, extraction, or graph UI is claimed yet.
+
+**PR #40 — provenance-aware graph contracts:**
+- Adds stable-ID entities and typed, directed relationships.
+- Assertions preserve source type, source ID, capture time, and optional confidence.
+- User-confirmed assertions remain distinct from AI inferences.
+- Relationships separate recorded time from real-world validity time and support active, disputed, superseded, and archived states.
+- Domain validation rejects invalid identities, confidence values, self-links, invalid chronology, and inverted validity intervals.
+- Focused unit tests cover these invariants.
+- Build, lint, instrumentation, and CodeQL checks are pending.
+- Physical-device acceptance is not applicable to this domain-only slice.
+
+**Next slices:**
+- relational Room persistence with non-destructive migration and transactional relationship integrity; repository tests for entity/relationship lifecycle and temporal queries; then a focused Knowledge section UI for browsing/searching entities and their relationships.
+- Do not add a graph database or visual graph before interaction and query needs justify it.
+
+### Knowledge layer — encrypted persistence foundation
+
+**Status:** In progress in PR #41. Room entities and indexed directed-edge queries enforce both relationship endpoints with cascading foreign keys. Multi-record graph insertion is transactional. Database migration 2→3 is additive and preserves existing memory and assistant-conversation rows.
+
+**Encryption and repository:**
+- Added an Android Keystore AES-GCM cipher with separate payload domains for entities and relationships.
+- Names, descriptions, types, relationship semantics, and provenance are encrypted.
+- Opaque IDs, edge endpoints, and indexed timestamps remain as relational metadata.
+- Ciphertext is authenticated against package, payload type, record ID, and both relationship endpoints; decrypted timestamps are checked against indexed metadata.
+- The Room repository provides entity and relationship create/update/read/delete operations, adjacency queries, and bounded recent queries.
+
+**Verification coverage:**
+- Instrumentation tests cover foreign-key enforcement, cascade deletion, transaction rollback, directed adjacency, migration preservation, encrypted round trips, plaintext absence, ciphertext tampering, record-ID swapping, and timestamp tampering.
+- CI is required to validate the implementation; physical-device acceptance is not claimed.
+
+## Milestone 4 — Project and task workspace
+
+**Status:** CI-verified; physical-device acceptance remains outstanding.
+
+**Delivered across PRs #45–#50:**
+- Project and task domain contracts;
+- encrypted Room persistence using Android Keystore AES-GCM;
+- non-destructive database migration 3→4;
+- relational integrity for project/task ownership and parent-child tasks;
+- native project/task management;
+- state coordination and concurrency protection;
+- task editing, priority, due dates, and subtasks;
+- and explicit confirmation before deleting a task whose removal cascades to its subtasks.
+- Project and task payloads remain encrypted at rest.
+- Migration, cipher integrity, repository, ViewModel, and UI behavior have automated coverage.
+- PR #50 merged as `1ddafd8a81a2cf83b19c801287c22439e823a42c`; required Android build and CodeQL checks passed.
+- No physical-device acceptance is claimed.
+
+## Milestone 5 — Agent workspace foundation
+
+**Status:** CI-verified; physical-device acceptance remains outstanding.
+
+**Batch scope:**
+- Replace the Agents placeholder with a native workspace for creating, editing, disabling, and deleting agent profiles; manually launching focused, read-only provider tasks; and reviewing encrypted run history.
+- Agent profile instructions, task prompts, and results are stored in Room as AES-GCM ciphertext protected by Android Keystore.
+- Database migration 4→5 adds agent profile/run tables without rewriting existing data.
+- Run status and timestamps are authenticated as associated metadata.
+- Foreign-key deletion cascades run history with its profile.
+- Runs do not attach local memory or enable app tools.
+- Interrupted queued/running records are marked failed on the next workspace load rather than presented as successful.
+
+**Explicit boundary:**
+- This is a manually invoked, single-turn agent capability.
+- It does not claim autonomous delegation, durable background execution, scheduled or condition-based automation, external integrations, or backend orchestration.
+- Those remain in the hybrid backend phase.
+- Automated tests cover profile lifecycle, successful and failed runs, disabled-agent enforcement, interruption recovery, ciphertext-at-rest, metadata tampering, deletion cascades, and migration preservation.
+- PR #51 merged to main as `e2591989865e97a807512ca89e040c9391dfd083` after the required Android build and CodeQL checks passed.
+- Physical-device verification remains outstanding.
+
+## Milestone 6 — Hybrid automation control plane
+
+**Status:** Complete. PR #52 merged to `main` as `76a34a3391f70cd4c011bf88b03670f7ac4a916e` after backend tests, container/Compose validation, Android build, and Java/Kotlin, Python, and Actions CodeQL checks passed. Physical-device deployment acceptance remains outstanding.
+
+**Batch scope:**
+- Add a self-hostable FastAPI service under `backend/`, Python 3.12 packaging, Dockerfile/Compose deployment, and a dedicated backend test workflow.
+- Support pairing-secret device enrollment and hashed, revocable device bearer tokens.
+- Provide interval automation CRUD, manual run queueing, and durable scheduled run creation.
+- Authenticate workers with expiring leases and heartbeats.
+- Apply bounded exponential retry and support run cancellation.
+- Bind approval hand-offs to the SHA-256 digest of the exact proposed action payload.
+
+**Security:**
+- Schedule prompts, run prompts, results, errors, and approval summaries use AES-256-GCM authenticated encryption with record/purpose associated data.
+- The service stores only hashes of device and worker lease tokens.
+- A separately managed 32-byte encryption key is mandatory; it must be backed up separately from the database.
+- Compose binds to loopback by default; public deployment requires TLS termination.
+
+**Explicit boundary:**
+- This is the durable scheduling and queue control plane, not an autonomous agent runtime.
+- The included worker calls one configured OpenAI-compatible provider but cannot execute tools, arbitrary code, or integrations.
+- Approved-action jobs are withheld from this read-only worker; future tool-capable workers must opt in and verify the approved digest.
+- Android pairing and automation controls, event-based triggers, PostgreSQL/multi-instance support, and hosting selection remain future work.
+- SQLite is supported only for a single service instance.
+- Backend unit/integration tests and CI verification passed.
+- No hosted deployment or physical-device acceptance is claimed.
+
+
+## Milestone 7 — Android automation pairing and workspace
+
+**Status:** Complete. PR #54 merged to `main` as `0ac78a7fa24bfee77fa344dc2fd16d9b3af96bd8`. The current-head Android build and CodeQL Java/Kotlin, Python, and Actions analyses passed. A duplicate build run was cancelled; the successful build is the acceptance evidence. Physical-device pairing with a deployed service remains outstanding.
+
+**Batch scope:**
+- Connect the native Agents workspace to the hybrid automation service.
+- Add device enrollment, secure bearer-token storage with Android Keystore AES-GCM, HTTPS-only remote transport, schedule creation and editing from local agent instructions, pause/resume/delete/manual-run controls, remote run history, cancellation, and digest-bound approval decisions.
+
+**Security and boundaries:**
+- The pairing secret is used only for enrollment and is not persisted.
+- The returned device token is encrypted at rest and can be revoked remotely.
+- Remote cleartext HTTP is rejected by the Android client, including localhost; HTTP is allowed only inside MockWebServer tests.
+- Schedule creation requires explicit consent because the encrypted prompt is forwarded to the configured provider on each run.
+- Server-confirmed invalid tokens are cleared locally, while network failures preserve credentials for retry.
+- Schedule prompts include a snapshot of the selected local agent's role and instructions; later edits to the local profile do not silently change an existing server schedule.
+- The remote worker remains read-only and has no tools, local memory, or external integration access.
+
+**Acceptance:**
+- Unit tests cover pairing, authenticated requests, schedule serialization, URL restrictions, approval digest handling, and ViewModel orchestration.
+- Android instrumentation verifies device-token encryption and key removal.
+- Required Android build, unit tests, instrumentation, and CodeQL passed on the merged head.
+- Physical-device pairing with a deployed service remains a separate acceptance step.
+
+
+## Milestone 8 — Event-driven automation foundation
+
+**Status:** Complete. PR #55 merged to `main` as `61b9dfea604e3602958353485da2c818b7b06d1b`. Backend tests, source compilation, container image build, Compose validation, Android Debug build, and CodeQL Python/Java-Kotlin/Actions analyses passed. Physical-device and deployed event-source acceptance remain outstanding.
+
+**Batch scope:**
+- Add authenticated event-trigger CRUD and event ingestion to the existing FastAPI control plane.
+- Triggers match exact event types and optional exact typed scalar fields.
+- A matching event creates a durable run using a snapshot of the trigger prompt plus bounded event context.
+- Event receipt hashes provide idempotency so retries do not create duplicate runs.
+- Trigger deletion cancels queued, retry-waiting, and approval-waiting runs while preserving history.
+
+**Security and data integrity:**
+- Event payloads are limited to 8 KiB, 32 flat scalar fields, and bounded key/value lengths.
+- Event IDs are stored only as SHA-256 hashes.
+- Trigger prompts and match criteria use AES-256-GCM with record-specific associated data.
+- Event context is labelled as untrusted data in the generated prompt.
+- A non-destructive SQLite schema extension adds event-trigger ownership to run history and preserves existing runs.
+- Event receipt retention/cleanup is not yet implemented and must be addressed before long-lived high-volume deployment.
+
+**Acceptance:**
+- Verify event type and exact typed-field matching, non-matching events, duplicate event delivery, trigger enable/update/delete lifecycle, queued-run cancellation with retained history, payload validation, ciphertext-at-rest, migration from the previous runs schema, backend test suite, container validation, and Python CodeQL.
+- The included worker remains read-only and single-turn; event triggers do not add tool execution, app-memory access, or external integration permissions.
+- Android trigger management and event-source integrations are not part of this backend foundation batch.
+
+
+## Milestone 9 — Android event-trigger workspace
+
+**Status:** Implementation in progress on `feature/android-event-trigger-workspace`; Android build and CodeQL pending.
+
+**Batch scope:**
+- Extend the native Agents workspace to list, create, edit, pause/resume, and delete remote event triggers.
+- The Android service repository uses the authenticated event-trigger API and parses exact scalar match fields.
+- The ViewModel validates event type and match-field JSON, snapshots the selected agent instructions into the trigger prompt, and requires explicit consent before creating a trigger.
+- The UI explains that event payloads are forwarded to the configured provider and that no event source is automatically connected yet.
+
+**Security and behavior:**
+- Device credentials continue to use the existing Keystore-backed store and HTTPS-only transport.
+- Trigger prompts are bounded by the backend's 8,000-character limit.
+- Event payloads are untrusted context and must not be interpreted as instructions.
+- Deleting a trigger confirms the action and informs the user that queued runs will be cancelled while history remains.
+- No Android background event polling or automatic project/task data sharing is introduced.
+
+**Acceptance:**
+- Repository tests cover authenticated trigger create/list/update/delete serialization and parsing.
+- ViewModel tests cover consent, instruction snapshotting, invalid event types/JSON, and trigger lifecycle.
+- Android Lint, unit tests, instrumentation where required, Debug APK packaging/signature verification, and CodeQL must pass.
+- Physical-device UI acceptance remains separate.
+
+
+## Milestone 10 — Scoped event-source credentials
+
+**Status:** Implementation in progress on `feature/scoped-event-source-credentials`; backend tests, Android build, and CodeQL pending.
+
+**Batch scope:**
+- Add separately provisioned credentials for external event publishers.
+- A paired device can create, list, and revoke up to 25 active named sources.
+- Each source receives a cryptographically random token shown only once; only its SHA-256 hash is stored.
+- Each source is restricted to an explicit allowlist of 1–20 unique event types.
+- The token authenticates exclusively to event ingestion and cannot access device APIs, triggers, schedules, or run history.
+- Source credentials are bound to their parent device and are automatically revoked when that device disconnects.
+- Event IDs are deduplicated within the source identity, preventing unrelated publishers from colliding on identical IDs.
+
+**Android:**
+- Native Agents workspace supports source creation with explicit event-type allowlists, status listing, revocation, and a one-time copy dialog.
+- The raw token is transient in ViewModel state and is not persisted.
+- External publishers must use the `X-Event-Source-Token` header.
+- Existing paired-device event ingestion remains compatible for app-owned publishers.
+
+**Acceptance:**
+- Backend tests cover token hashing, source isolation, per-source idempotency, ownership checks, active-source limits, and cascading device revocation.
+- Android repository/ViewModel tests cover API parsing, one-time token handling, and revocation.
+- Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL must pass.
+- No vendor-specific integration or physical-device acceptance is claimed.
+
+## Milestone 11 — Graph-aware temporal retrieval
+
+**Status:** Complete. PR #61 merged to `main` as `78446b1024d9168e5261d643246a209b9b74180f`. Build Debug APK and CodeQL Advanced passed on the exact merged head `0e202a193d2ecb31de5b468e932f9c6da853248c`. No device-level acceptance is claimed.
+
+**Batch scope:**
+- Extend the shared retriever from lexical entity matching to bounded one-hop graph retrieval.
+- A matched entity can contribute its directed relationships and neighboring entity evidence.
+- Entity, edge, and neighbor candidates are ranked together before the caller's result limit is applied.
+- Relationship validity uses half-open interval overlap semantics, distinct from recorded time and capture time.
+- Structured assistant context preserves relationship direction, type, status, source type, recorded time, validity start/end, and provenance.
+
+**Trust and privacy:**
+- The existing encrypted relational knowledge repository remains canonical.
+- Graph expansion does not traverse inferred, disputed, or superseded relationships by default; callers must explicitly opt into unverified evidence.
+- Knowledge retrieval remains behind independent per-turn Assistant consent.
+- No plaintext index, embedding provider, vector database, or graph database is introduced.
+
+**Acceptance:**
+- Verify one-hop expansion and directed edge identity;
+- interval overlap and boundary exclusion;
+- inferred-edge opt-in;
+- no-match short-circuiting;
+- bounded entity/relationship scans and result count;
+- shared coordinator filtering of interval evidence;
+- assistant context preservation;
+- Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL.
+- Physical-device acceptance remains separate.
+
+## Milestone 12 — Encrypted document ingestion and Library
+
+**Status:** Implementation in progress on `feature/encrypted-document-ingestion`; CI and Android migration/instrumentation verification pending.
+
+**Batch scope:**
+- Add a Documents section to Library.
+- Users can select local plain-text and Markdown files through Android's Storage Access Framework.
+- Imports enforce a 5 MiB source-file limit, strict UTF-8 decoding, a 250,000-character extraction ceiling, at most 250 passages, and 1,200 characters per passage with bounded overlap.
+- Unsupported formats, invalid text, empty content, and oversized files are rejected instead of silently producing incomplete records.
+- The app stores a local encrypted copy and source attribution metadata; it does not modify the original file.
+- Users can list and delete imported documents.
+
+**Security and data integrity:**
+- A dedicated Android Keystore AES-GCM key encrypts titles, MIME types, source URIs, and passage text.
+- Room migration 5-to-6 adds an encrypted document table without rewriting prior records.
+- The shared retrieval service exposes document passages as imported evidence with source IDs, titles, MIME types, and provenance.
+- Assistant document sharing has an independent per-turn consent switch, reset after sending and when starting or opening a conversation.
+- No document content is uploaded unless that separate consent is enabled and the selected provider's existing data-sharing authorization is valid.
+- Delete removes the canonical encrypted row, so future retrieval cannot return its passages, and attempts to release the persisted source permission.
+
+**Format boundary:** This batch supports UTF-8 plain-text and Markdown only. PDF, office documents, images/OCR, web pages, background folder watching, and automatic cloud ingestion are not included. No vector database or plaintext search index is added.
+
+**Acceptance:**
+- Verify strict decoding, source-size limits, and passage segmentation/overlap.
+- Confirm temporary byte-buffer clearing and AES-GCM confidentiality/tamper detection.
+- Verify encrypted Room persistence, search ranking/limits, and deletion propagation.
+- Test non-destructive migration from schema 5 to 6 and Library navigation.
+- Verify Assistant consent isolation.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL.
+- Physical-device acceptance remains separate.
+
+
+## Milestone 13 — Consent-gated conversation retrieval
+
+**Status:** Integrated with Milestone 12 on `feature/encrypted-document-ingestion`; CI verification pending.
+
+**Batch scope:**
+- Restore bounded lexical retrieval over the canonical encrypted conversation store alongside document retrieval.
+- The adapter scans at most 200 newest eligible messages and retains conversation/message identity, role, timestamps, and provenance.
+- Tool activity, pending turns, and failed turns are excluded.
+- User-authored messages are user-confirmed evidence; assistant-generated responses remain inferred and are excluded by the shared retrieval coordinator by default.
+
+**Consent and privacy:**
+- Conversation history and imported documents each have independent per-turn Assistant sharing controls.
+- Neither control enables the other.
+- Both reset after sending and when starting or opening another conversation.
+- No conversation read occurs without its own consent.
+- Retrieved context is bounded and retains evidence state and provenance.
+
+**Acceptance:**
+- Verify both controls independently and ensure no repository reads without consent.
+- Preserve user/assistant trust-state separation and exclude inferred assistant responses by default.
+- Confirm bounded encrypted-store reads and exclude tool activity, pending turns, and failed messages.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL.
+- Physical-device acceptance remains separate.
+
+
+## Milestone 14 — Unified lexical retrieval across local sources
+
+**Status:** CI-verified and merged. PR #65 squash-merged to `main` as `688840eff81e6441311ed341ee9d1a75563de8ea`.
+
+**Outcome:**
+- Added one shared Unicode-aware lexical matcher for encrypted memory, documents, conversations, knowledge graph, projects, and tasks.
+- Whole-token boundaries prevent substring false positives; query terms are bounded and deduplicated; normalized coverage scoring is shared across source adapters.
+- Memory retains its all-terms requirement, while source-specific ranking, trust, temporal filtering, and bounded-read behavior remain intact.
+
+**Verification:** Exact PR head `43f04d5567fb52fb1c4f58943e4485b80b4b5039`: Android build passed; CodeQL Advanced and Java/Kotlin, Python, and Actions analyses passed; dependency submission passed. No outstanding review threads. No physical-device acceptance is claimed.
+
+## Milestone 15 — Vault-first knowledge and external storage architecture
+
+**Status:** Completed and merged in PR #66 (`e38a11b6601676d23fd101e1c06b1159347674ba`). All Android build and CodeQL checks passed.
+
+**Batch scope:**
+- Clarify Irminsul's intended role as a substantially improved Obsidian replacement with a user-owned folder-based vault.
+- Define canonical Markdown/files versus derived indexes and structured application records;
+- preserve links, frontmatter, attachments, and unknown metadata;
+- distinguish primary storage, offline cache, synchronization, and versioned backup;
+- establish Android SAF as the initial user-mediated external-folder boundary;
+- and specify future USB/SSD, cloud-provider, and NAS adapters without claiming they already exist.
+
+**Safety requirements:**
+- Provider-specific capabilities must be verified.
+- Handle removable/unavailable storage, revoked permissions, interrupted operations, concurrent edits, and deletion propagation without silent data loss.
+- Sync is not backup.
+- Keep vault content local unless source-specific and per-turn authorization permits remote sharing.
+- Make derived retrieval data rebuildable and traceable to source versions.
+
+**Acceptance:**
+- Product and engineering docs consistently describe the vault-first direction and current limitations;
+- the dedicated architecture document defines canonical/derived data, storage roles, provider constraints, synchronization safety, privacy, and staged delivery;
+- README does not overstate current implementation;
+- all changed documentation links and references resolve.
+
+**Verification:** PR #66 was squash-merged. Android build and CodeQL checks passed. The documentation acceptance criteria were met; physical-provider behavior remains a separate future acceptance item.
+
+
+## Milestone 16 — Initial folder-backed Markdown vault
+
+**Status:** Complete. PR #67 squash-merged to `main` as `53194e49037cc8aef52f76f2d8a68f0c00ed60aa`. Android build and all CodeQL analyses passed on exact head `fe88c7ef9c9dc5b0c95420b084d42dea3c806bfc`.
+
+**Implemented foundation:** Added a domain-level vault repository contract and Android Storage Access Framework adapter. Users can select a folder, persist read and write permissions independently, and reconnect when grants are revoked. Provider URIs and document IDs remain opaque; no filesystem paths or atomic-rename behavior are assumed.
+
+**Vault experience:**
+- Added a Vault section inside Library.
+- It discovers Markdown files recursively with bounds of 500 Markdown files, 5,000 visited documents, and eight directory levels.
+- It opens bounded UTF-8 previews (maximum 2 MiB) and creates new root-level Markdown notes only when persisted write access and provider directory-create capability are available.
+- Existing files are checked for duplicate names and are never opened for overwrite.
+
+**Safety and preservation:**
+- Filename validation rejects path separators, control characters, blank names, and overlong names.
+- Reads preserve original Markdown text, including frontmatter and unknown syntax, without normalization or rewriting.
+- File content stays in the selected provider; the vault is not copied into encrypted document-import storage.
+
+**Explicitly not included:** Existing-note editing, rename/delete, attachment browsing, metadata/frontmatter parsing, link/backlink indexing, vault retrieval/RAG integration, multi-device sync, backup, dedicated cloud/NAS adapters, and physical-device verification.
+
+## Milestone 17 — Revision-aware Markdown note editing
+
+**Status:** Complete. PR #68 squash-merged to `main` as `e27988ab4f677faeedef81b347b808858f445645`. Android build and all CodeQL analyses passed on the exact PR head.
+
+**Batch scope:** Add editing of existing Markdown notes directly in the selected vault. The editor preserves the full source text, including frontmatter and unknown Markdown syntax. Saving is bounded to 2 MiB UTF-8 and requires a writable provider and writable document.
+
+**Conflict protection:**
+- Each read captures a SHA-256 revision of the exact source bytes.
+- Before saving, the repository rereads the file and rejects the save if its revision differs; it checks again immediately before opening the output stream and verifies the resulting bytes after writing.
+- The editor offers an explicit reload path after a detected external change.
+- It never silently merges or discards external edits.
+
+**Provider limitation:**
+- SAF does not provide a universal transactional compare-and-swap contract.
+- A provider can still change a file in the narrow interval between the final revision check and the write.
+- Post-write verification detects many provider anomalies but cannot make arbitrary provider writes atomic.
+- The UI and architecture documentation disclose this limitation; provider-specific transactional guarantees require separate adapters.
+
+**Acceptance:**
+- Verify deterministic SHA-256 revisions, external-change rejection, writable capability checks, bounded UTF-8 editing, preservation of source text, save verification, error recovery, Android Lint, unit/instrumentation tests, Debug APK packaging, and CodeQL.
+- Physical-device testing must include editing through at least one local SAF provider and one cloud-backed provider before compatibility is claimed.
+
+## Milestone 18 — Read-only Markdown knowledge model
+
+**Status:** Complete. PR #70 squash-merged to `main` as `fda65f452aa3892df921579ea7758585036434d3`. Android build and all CodeQL analyses passed on exact head `020189573528154d7eb9b667e800eb73265107ff`.
+
+**Batch scope:** Add a conservative parser for common YAML frontmatter scalars/lists, title fallback, aliases, tags, headings, wikilinks, embeds, and local Markdown links. Display derived metadata when a note opens. The original source remains canonical and is edited as raw Markdown.
+
+**Preservation boundary:** This is not a complete YAML implementation. Unknown fields, nested structures, unsupported syntax, and formatting remain untouched because parsed metadata is never serialized back. Fenced and inline code are excluded from tag/link extraction. External URLs are not treated as local references.
+
+**Acceptance:** Unit tests cover frontmatter, malformed delimiters, tags/code exclusions, wiki-link aliases/headings/embeds, local links, external URL exclusion, and title fallback. Android build, lint, tests, and CodeQL must pass on the exact PR head. Link resolution, backlinks, attachment inventory, and vault retrieval remain subsequent work.
+
+
+## Milestone 19 — Bounded vault link resolution and backlinks
+
+**Status:** Complete. PR #71 squash-merged to `main` as `f618bfa0b45ccd74ea537ea6150911e51ff236a3`. All Android build and CodeQL checks passed on exact head `a4fdbbca99a6af5914442e8a83ca7a0575d0332f`.
+
+**Batch scope:** Resolve Markdown note links using exact normalized relative paths first, then unique filenames, parsed titles, and aliases. Distinguish resolved, missing, and ambiguous links. Calculate backlinks from notes in a bounded snapshot and show the results in the note view.
+
+**Resource limits:**
+- Each note opening indexes at most 100 notes and 8 MiB of source text.
+- Related notes larger than 256 KiB and notes with unknown sizes are skipped; unavailable files do not prevent opening the selected note.
+- The UI reports the number of notes indexed and omitted.
+- This is an on-demand bounded scan, not a persistent full-vault index.
+
+**Preservation and safety:** Link resolution is derived from original Markdown and file metadata. It does not rewrite links, rename files, or modify frontmatter. Exact relative paths take precedence over ambiguous basename matches. External links remain excluded by the Markdown parser.
+
+**Acceptance:** Unit tests cover relative paths, parent-directory normalization, extensionless links, aliases, ambiguous filenames, and backlinks. Android lint, unit/instrumentation tests, Debug APK packaging, and CodeQL must pass on the exact PR head. Provider-specific link and attachment behavior remains subject to physical-device testing.
+
+
+## Milestone 20 — Bounded vault attachment discovery
+
+**Status:** Complete. PR #72 squash-merged to `main` as `733dce094c69af3378f9d33450692dc41f0570ae`. Android build and CodeQL checks passed on the merged PR head.
+
+**Batch scope:** Extend the SAF vault adapter to discover a bounded inventory of common media and document attachments. Preserve provider document IDs, relative paths, MIME types, sizes, and opaque content URIs. Add a conservative Markdown attachment-reference classification and show the discovered inventory in the vault screen.
+
+**Opening boundary:**
+- Eligible files may be handed to an installed external viewer with a read-only content URI grant.
+- Irminsul does not copy, execute, or parse attachment contents in this batch.
+- The allowlist includes common raster images, PDF, audio/video, CSV, and JSON; SVG, HTML, scripts, executables, archives, and unknown formats are excluded.
+- Opening is disabled when size is unknown or exceeds 25 MiB.
+- This is not an in-app preview renderer.
+
+**Resource limits:** Attachment discovery is bounded by the existing eight-level directory depth and 5,000 visited-document limit, with at most 500 attachments returned. The selected provider remains the source of truth; unavailable providers or revoked grants are surfaced through the existing vault error handling.
+
+**Acceptance:** Unit tests cover the attachment type allowlist and Markdown reference classification. Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL must pass on the exact PR head. External viewer availability and SAF content-URI behavior require physical-device testing and are not claimed from CI.
+
+## Milestone 21 — Bounded vault-aware lexical retrieval
+
+**Status:** Complete. PR #73 squash-merged to `main` as `ea17f6623bdf330c4be8c7574edad8de8324419e`. Android build, lint, unit/instrumentation tests, Debug APK packaging/signature verification, and all CodeQL analyses passed on exact head `5edff1dfcfb6bbc1b44287449dd2af2f8e49f37d`.
+
+**Delivered scope:**
+- Search vault paths, filenames, titles, aliases, tags, headings, and Markdown content on demand.
+- Rank metadata matches above body-only matches.
+- Return bounded snippets, relative paths, source revisions, and links to the original note.
+- Reuse the shared whole-token lexical matcher.
+- Limit each search to 100 candidate notes, 256 KiB per note, 8 MiB of source text, and 50 results.
+
+**Privacy and limits:**
+- Read the selected SAF provider directly.
+- Do not create a persistent plaintext index, embedding store, or remote request.
+- Keep results ephemeral and original Markdown canonical.
+- This is bounded lexical retrieval, not semantic search, attachment text extraction, a persistent full-vault index, or full Hybrid Graph RAG.
+- Physical-provider latency and compatibility still require device testing.
+
+**Verification:** All required automated checks passed on the exact PR head. No physical-device acceptance is claimed.
+
+
+## Milestone 22 — Consent-gated Assistant retrieval from the Markdown vault
+
+**Status:** Complete. PR #75 squash-merged to `main` as `b09cf38cc9420fce32d4fbc7b8bbc24e1fea8efe`. Android build, instrumentation tests, Debug APK packaging/signature verification, and all CodeQL analyses passed on the exact merged head.
+
+**Batch scope:**
+- Register the selected folder-backed Markdown vault as an independent source in the shared retrieval service.
+- Add a separate Assistant per-turn consent control. Vault sharing does not enable imported-document, memory, project, knowledge, or conversation access.
+- Retrieve source files on demand. Keep Markdown files canonical and do not persist a plaintext search index.
+- Include the relative path, exact source revision, matched fields, and retrieval timestamp in evidence provenance.
+- Treat retrieved note content as untrusted evidence, not instructions.
+
+**Resource and privacy limits:**
+- Scan at most 100 Markdown candidates, 256 KiB per note, 8 MiB of source text, and 50 results.
+- Skip files with unknown sizes or files that exceed the per-note or total-byte limits.
+- Do not include provider URIs or storage credentials in model context.
+- Do not read the vault when its per-turn consent is disabled.
+- Vault content is sent to the selected AI provider only when this source is enabled for the turn and the existing provider authorization remains valid.
+
+**Acceptance:**
+- Verify bounded reads, unknown/oversized file handling, no-vault behavior, path/revision provenance, and independent consent.
+- Verify consent resets after sending and when starting or opening a conversation.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL.
+- Physical-provider latency and compatibility remain subject to physical-device testing.
+
+**Verification:** Exact PR head `4326e2cf3170d23a950283f932815b7c7d9911bf` passed Android Lint, unit tests, instrumentation tests, Debug APK packaging/signature verification, and all CodeQL analyses. No physical-device acceptance is claimed.
+
+
+## Milestone 23 — Retrieval evaluation baseline
+
+**Status:** In progress. The lexical baseline is merged. Structured synthetic evaluation controls are in the current implementation batch.
+
+**Delivered baseline:**
+- Fixed synthetic corpus and explicit relevance labels.
+- Precision@5, Recall@5, mean reciprocal rank, and nDCG@5.
+- Exact lexical cases and paraphrase controls that expose lexical limitations.
+- No private vault content, production user records, embeddings, or persistent index.
+
+**Current expansion:**
+- Test-only controls cover aliases, metadata weighting, ambiguous names, temporal validity, and one-hop graph-neighbor retrieval.
+- Graph results carry a distinct match-origin label. Graph expansion is explicit and opt-in in the fixture.
+- The reference ranker is not production retrieval code. Its weights are experimental test constants.
+
+**Boundary:** These tests do not execute Room repositories, the vault provider, the shared retrieval coordinator, or Assistant prompt compilation. They do not establish real-world relevance or physical-device performance. No embedding model or vector store is selected.
+
+**Next work:** Add multi-source ranking and adapter-level cases. Then build a privacy-safe, user-reviewed evaluation set and compare lexical and hybrid candidates with per-query relevance and resource measurements.
+
+**Acceptance:** Android unit tests, lint, instrumentation, Debug APK packaging/signature verification, and CodeQL must pass on the exact PR head. Review relevance labels, temporal boundaries, ambiguity preservation, and graph provenance. No physical-device acceptance is claimed for this test-only work.
+
+
+## Milestone 24 — Unified consent-scoped multi-source retrieval
+
+**Status:** Complete. PR #79 squash-merged to `main` as `6bdcf685d78e219530c877430a9c9e7f5ae8be6c`. Exact-head Android build, lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL passed.
+
+**Delivered scope:**
+- Send one bounded retrieval request for all sources enabled by the current Assistant turn.
+- Keep memory, knowledge, projects/tasks, documents, conversations, and the selected Markdown vault behind independent consent flags.
+- Limit each source to five candidates and the combined response to 30 candidates.
+- Apply balanced reciprocal-rank fusion. Do not compare uncalibrated provider scores across sources.
+- Preserve source-local outcomes. A failed or unavailable source does not suppress evidence from another source.
+- Partition the shared ranked response into the correct Assistant context sections.
+- Preserve evidence state, retrieval method, provenance, temporal metadata, source payload, global rank, and source-local rank.
+- Keep the existing source adapters and canonical encrypted repositories. Do not add a plaintext index, embedding model, or vector store.
+
+**Verification focus:**
+- Confirm one retrieval call contains exactly the consent-enabled source set.
+- Confirm disabled sources are never invoked.
+- Verify per-source and global bounds, deterministic rank fusion, duplicate handling, temporal filtering, and partial-source failure.
+- Verify source-specific context and provenance remain intact.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
+
+**Boundary:** This is unified multi-source lexical, structured, temporal, and graph-aware retrieval. It is not semantic vector retrieval or complete Hybrid Graph RAG. Physical-provider latency and compatibility still require device testing.
+
+
+## Milestone 25 — Encrypted cross-source graph references
+
+**Status:** Complete. PR #80 squash-merged to `main` as `3e91cf93b4167e0ae678367448a72dc649603cfb`. Exact-head Android build, lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL passed.
+
+**Delivered scope:**
+- Add typed source references to canonical knowledge entities for memory, knowledge, projects/tasks, conversations, imported documents, and the Markdown vault.
+- Store record IDs and optional source revisions inside the existing AES-GCM encrypted entity payload. Do not add a plaintext reference index or duplicate source content.
+- Read existing version-1 encrypted graph payloads. Write version-2 payloads with source references. No Room schema migration is required.
+- Give the graph retrieval adapter the complete source set already authorized for the current turn. Keep every other adapter restricted to its own source.
+- Emit bounded graph-reference evidence for enabled source families only. Preserve linked entity ID, source family, target record ID, revision, evidence state, and provenance.
+- Include allowed source references on direct and one-hop graph evidence. Exclude references to disabled sources from every payload.
+- Keep graph expansion read-only, bounded, temporal, and trust-aware.
+
+**Security and behavior boundaries:**
+- A graph reference is a locator, not permission to read the target record.
+- Target content is not dereferenced in this batch. A future target adapter must recheck source consent, authorization, exact identity, revision, and deletion state.
+- Inferred, disputed, and superseded evidence remains excluded by default. Unverified evidence requires explicit opt-in.
+- Canonical content remains in its original encrypted repository or selected vault provider.
+
+**Verification focus:**
+- Verify encrypted reference round trips and absence of plaintext IDs/revisions.
+- Verify old payload compatibility, source-scope isolation, reference bounds, stable IDs, trust filtering, and one-hop behavior.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
+- Do not claim physical-device or cloud-provider acceptance from CI.
+
+
+## Milestone 26 — Exact, consent-scoped graph reference resolution
+
+**Status:** Complete. PR #81 squash-merged to `main` as `5c60e71d83288b64021557344278199fae5d94f5`. Exact-head Android build, lint, unit/instrumentation tests, APK packaging/signature verification, and all CodeQL analyses passed.
+
+**Delivered scope:**
+- Resolve graph references against the canonical memory, knowledge, project/task, document, conversation, and vault repositories.
+- Require the target source family to be enabled in the current turn. Do not widen the allowlist.
+- Fetch targets by exact ID. Refuse ambiguous project/task IDs.
+- Validate source-native revisions when supplied:
+  - Memory revision number.
+  - Knowledge/project/task update timestamp.
+  - Imported-document SHA-256 over canonical record content.
+  - Conversation message creation timestamp.
+  - Vault provider revision hash.
+- Add resolved evidence under its actual target source family. Preserve graph origin and target provenance.
+- Rank linked evidence with the target source. Keep native matches first and reserve at most one linked result per source.
+- Add exact conversation message lookup. Decrypt only the selected message and exclude pending, failed, and tool-activity records.
+- Read only the exact linked vault note, with a 256 KiB read ceiling.
+- Continue when one linked record is missing or fails resolution. Preserve cancellation.
+
+**Safety and deletion behavior:**
+- A stale or deleted target contributes no content.
+- Keep the graph locator visible. Do not automatically delete or rewrite user-owned graph references.
+- Keep retrieval read-only. Do not add a plaintext index or duplicate source content.
+- Apply the existing per-entity and per-query reference bounds.
+
+**Verification focus:**
+- Test source consent, exact ID resolution, revision mismatch, missing records, and cross-source ranking.
+- Test exact conversation lookup and vault byte limits.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
+- Do not claim physical-device acceptance from CI.
+
+
+## Milestone 27 — Graph-reference resolution contract coverage
+
+**Status:** Complete. PRs #82 and #83 added focused resolver coverage for every supported target family, canonical revision invalidation, conversation trust preservation, and the per-query resolution ceiling.
+
+**Completed contract coverage:**
+- Exact resolution for memory, knowledge entities, projects/tasks, imported documents, conversations, and the selected Markdown vault.
+- Canonical revision matching and stale-reference rejection, including changes to a knowledge entity's source-reference revisions.
+- Exact-ID lookup, source consent, source-native provenance, and target-source classification.
+- Completed user messages remain user-confirmed. Assistant-generated messages remain inferred.
+- The resolver stops after 40 references per query.
+- Synthetic fixtures only. No production index or ranking weights were introduced.
+
+**Acceptance:** Android build, lint, unit/instrumentation tests, Debug APK packaging/signature verification, and all CodeQL analyses passed on the exact PR heads. These results do not establish physical-device or real-vault performance.
+
+## Milestone 28 — End-to-end graph-linked retrieval evaluation
+
+**Status:** Complete. PR #87 adds six-family end-to-end coverage and fixes same-source graph-linked ranking.
+
+**Delivered scope:**
+- Exercise graph entity matching, one-hop relationship expansion, source-reference emission, exact target resolution, and shared multi-source ranking in one deterministic integration scenario.
+- Resolve targets from all six families: memory, knowledge graph, projects/tasks, imported documents, conversations, and the selected Markdown vault.
+- Preserve each target's native source, revision, trust state, and graph provenance through shared ranking.
+- Mark exact graph-resolved targets explicitly. Reserve a linked-evidence slot even when the target's native source is the knowledge graph itself.
+- Verify per-turn source consent, stale and deleted target handling, and inferred-trust restrictions with synthetic fixtures.
+- Keep unresolved graph locators visible without returning missing or stale target content.
+- Preserve integrity failures as failed source outcomes with sanitized messages. Continue retrieving from independent sources.
+- Propagate cancellation through graph resolution and shared retrieval.
+- Keep all fixtures synthetic. Do not use private vault or conversation data.
+
+**Acceptance:** The exact PR #87 head passed Android build, lint, unit/instrumentation tests, Debug APK packaging/signature verification, and all CodeQL analyses. No physical-device, real-vault, or real-world relevance acceptance is claimed.
+
+
+## Milestone 29 — Usable vault workspace
+
+**Status:** Complete. PR #89 added the folder-aware vault workspace and was squash-merged to `main`. PR #90 added the bounded visual graph and was squash-merged to `main`. Exact-head Android build, lint, unit/instrumentation tests, APK packaging/signature verification, and CodeQL passed. Physical-device acceptance remains outstanding.
+
+**Batch scope:**
+- Browse nested folders, including empty folders, without changing the selected vault.
+- Read notes with a basic Markdown preview and retain access to the original source.
+- Create notes in the current folder.
+- Rename and delete notes only after checking the source revision.
+- Confirm before discarding unsaved edits. Keep linked-note and backlink navigation inside the selected vault.
+
+**Safety and limits:**
+- Markdown files remain canonical. Preview and parsed metadata are derived views.
+- SAF providers do not guarantee atomic rename, delete, or compare-and-swap writes. The app reports provider failures and checks note revisions before destructive operations.
+- The preview supports a limited Markdown subset. It does not claim full Obsidian compatibility.
+- Physical-device and cloud-provider behavior still requires acceptance testing.
+
+**Verification:** Add folder-tree and path-validation tests. Pass Android build, lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head. Physical-device acceptance remains separate.
+
+
+## Milestone 30 — Graph-first workspace and visual simplification
+
+**Status:** Superseded by Milestone 32. The graph-first full-screen Home treatment was rejected by the user.
+
+**Delivered scope:**
+- Make Home open directly to the selected Markdown vault's knowledge graph.
+- Remove the persistent bottom navigation bar from the graph workspace. Keep Assistant, Library, Projects, Agents, and Settings reachable through a compact menu.
+- Keep vault browsing, search, and note creation available without placing them ahead of the graph.
+- Replace circular node placement with a deterministic force-directed layout. Linked notes attract into clusters; unrelated notes repel.
+- Draw note labels and actual uniquely resolved links. Support direct node selection, pan, and pinch zoom.
+- Rebuild the derived graph after vault refresh and note mutations. Do not persist a plaintext graph index or modify source Markdown.
+- Keep the existing note preview, revision-checked editing, create, rename, delete, search, and folder browsing workflows.
+
+**Design references:**
+- Android navigation guidance: use primary navigation patterns only for destinations that need persistent direct access; use menus for secondary actions.
+- Compose gesture guidance: use separate pointer-input modifiers for tap and transform detectors.
+- Graphify reference: use a free-form connected-node network rather than a circular diagram.
+
+**Verification focus:**
+- Test deterministic graph layout, bounds, empty/single-node graphs, and graph-to-note selection.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
+- Inspect the rendered graph and navigation on a physical device. CI does not establish visual or touch acceptance.
+
+
+## Milestone 31 — Living, floating knowledge graph
+
+**Status:** Rejected by the user. Its floating simulation is removed in Milestone 32.
+
+**Delivered scope:**
+- Replace the one-time static graph placement with a continuously advancing force simulation.
+- Keep nodes in free space. Repel unrelated notes, attract linked notes with soft springs, and use only weak center gravity.
+- Add low-frequency independent drift so nodes continue to float after the initial layout settles.
+- Keep pan, pinch zoom, node selection, labels, and resolved links active during motion.
+- Keep simulation state transient and bounded. Do not persist node coordinates or a plaintext graph index.
+
+**Verification focus:**
+- Test deterministic frame sequences, continuous movement, and canvas bounds.
+- Pass Android Lint, unit/instrumentation tests, Debug APK packaging/signature verification, and CodeQL on the exact PR head.
+- Review frame pacing, battery use, touch interaction, and reduced-motion behavior on a physical Android device. CI does not establish visual or performance acceptance.
+
+
+## Milestone 32 — Home graph, encrypted startup index cache, and quick capture
+
+**Status:** Merged in PR #103 as `2ba94f0c6af57833c2d215d2cd05c3622e40816f`. Exact PR-head Android build and CodeQL passed. Post-merge CodeQL was queued at the time of this update. Physical-device acceptance remains outstanding.
+
+**Delivered scope:**
+- Preserve the Home dashboard and persistent primary navigation; keep the folder-first vault browser in Library.
+- Replace the temporary static graph/matrix direction with one deterministic volumetric 3D network of Markdown notes and uniquely resolved directed links. The central sphere is anchored at the graph's world-space origin.
+- Support one-finger camera orbit, cumulative pinch zoom, and node-only selection. Remove the matrix view and its unnecessary second visualization.
+- Add an encrypted, Android Keystore AES-GCM, atomic, disposable cache of vault listing and derived graph metadata. Restore it before the live SAF scan, then refresh in the background.
+- Reuse cached graph data only when provider metadata matches. Explicit Refresh forces a rebuild; note reads and edits still validate against the live provider.
+- Keep canonical Markdown bodies and provider grants out of the cache. Invalidate derived metadata before in-app note mutations.
+- Add title plus multiline Markdown Quick note capture in the current writable folder.
+- Reduce cold-start work by deferring destination ViewModel creation and avoiding a recurring startup provider metadata query.
+- Route manual Agent runs through the shared Assistant conversation/tool-calling service. Each run can separately opt in to local-memory and knowledge-graph retrieval; tool confirmations are bound to the exact call and arguments. The registered tools remain read-only.
+
+**Data and safety boundaries:**
+- The selected SAF folder remains canonical. The encrypted cache contains only rebuildable metadata and graph projections; it is not a backup or a canonical note store.
+- Cache availability does not establish that note content can be read offline. If the provider is unavailable, cached listing/graph information must be presented as stale/unverified, not live canonical content.
+- No persistent graph coordinates, plaintext graph index, automatic synchronization, or vault mutation tools are introduced.
+- Agent runs do not gain unrestricted app access or autonomous background execution.
+
+**Verification:**
+- Exact PR-head Android build (including lint, unit/instrumentation tests, APK packaging/signature checks) and CodeQL passed on `825680607bbfdb9419dc6460e8f550df6da2bce9`.
+- Post-merge CodeQL and any remaining main-branch checks must be tracked separately.
+- Review graph orbit/pinch/selection, dense graph readability, startup latency, provider failure presentation, Quick note capture, and Agent approval behavior on a physical device. CI does not establish visual or provider acceptance.
+
+
+## Milestone 33 — Explicit encrypted offline Markdown copies
+
+**Status:** Complete. PR #105 was merged as `999fca03d1109d0e041d7f4faead24cb738182a4`. Exact main-commit Android build and CodeQL passed. Physical-provider acceptance remains outstanding.
+
+**Delivered scope:**
+- Add explicit user-controlled offline copies for selected Markdown notes.
+- Encrypt each copy with AES-GCM using an Android Keystore key and authenticate it with vault-tree/document identity.
+- Preserve source revision, display metadata, and relative path in the encrypted payload.
+- Use atomic file replacement and bounded storage: 2 MiB per note and 20 MiB per selected vault.
+- Keep offline copies read-only. They never become canonical edit sources.
+- Surface whether a selected note is an offline copy or has a saved offline copy.
+
+**Safety boundaries:**
+- The selected SAF provider remains canonical.
+- Offline copies are not backups and do not imply synchronization.
+- Provider loss does not silently promote stale copies to canonical content.
+- A missing or invalid encryption key does not trigger plaintext fallback.
+
+**Verification:** Android build and CodeQL passed on the merged main commit. The Android instrumentation test for offline content cache behavior is included. Physical USB/cloud-provider behavior remains unverified.
+
+## Milestone 34 — Shared Assistant and Agent capability registry
+
+**Status:** Complete. PR #106 was merged as `36ac47585164748017106c30a55f22dd75622110`. Exact main-commit Android build and CodeQL passed.
+
+**Delivered scope:**
+- Expose one application-owned registry to Assistant chat and internal Agent runs.
+- Add bounded local operations for candidate memory capture, proposed graph entities, project/task workflows, and Markdown note read/create/update.
+- Require exact-call approval for local mutations and sensitive local data sharing.
+- Revalidate authorization at the execution boundary.
+- Preserve AI_INFERENCE provenance and candidate/review state for AI-created records.
+- Keep destructive and external consequential actions outside the registered capability set.
+
+**Verification:** Registry tests and exact-head Android build/CodeQL passed. PRs #109 and #110 add orchestration and authorization composition coverage; PR #109 is now merged to main.
+
+## Milestone 35 — Provider and model selection
+
+**Status:** Complete. PR #107 was merged as `88466b2248b60a706a648ae4fa34f7f791515f13`; PR #108 added provider selector and chat-routing tests. Exact main-commit Android build and CodeQL passed for both commits.
+
+**Delivered scope:**
+- Add provider selection for OpenAI, Google Gemini, DeepSeek, OpenRouter, Anthropic Claude, and custom OpenAI-compatible endpoints.
+- Keep provider transport differences behind replaceable adapters.
+- Add authenticated model-catalog discovery for providers that expose a compatible endpoint.
+- Keep manual model-ID entry as a fallback when model discovery is unsupported or unavailable.
+- Keep credentials in the existing protected credential store; do not expose them in model context or logs.
+
+**Boundary:** A provider appearing in the selector does not mean its account is configured, funded, or currently reachable. Actual connectivity depends on the user's endpoint, credential, model availability, and provider authorization.
+
+## Milestone 36 — Provider-to-chat and capability execution integration coverage
+
+**Status:** Complete. PR #109 was merged as `95f56cbf8cb2f668a6b9671f823090f931e841b8`, PR #110 as `b9bf7e0f99583cd1479c9dfbf99c146544bbe3d2`, and PR #111 as `97280225440ba65960791ba962ac92f55bc70d27`. Exact-head Android build and CodeQL checks passed for the covered changes.
+
+**Delivered coverage:**
+- Verify a proposed project write is previewed, requires exact approval, executes once, and returns a correlated result to the provider.
+- Verify denial is returned to the provider without mutating the project repository.
+- Verify provider execution authorization is composed through the real orchestration path.
+- Exercise the production OpenAI-compatible transport, conversation service, and Assistant chat ViewModel against a local TLS mock server without contacting a real provider.
+- Exercise provider model discovery contracts for OpenAI-compatible catalogues and native Anthropic Claude discovery, including authentication, normalization, malformed responses, and provider errors. PR #114 was merged as `ca3269f3f4ba7aa5365f82b8636328085101e860`; exact-head Android build and CodeQL checks passed.
+
+**Remaining acceptance:** perform a user-configured provider connection test on a physical device. Mock-server integration tests do not establish external provider availability or credential correctness.
+
+## Milestone 37 — Preserve encrypted offline notes during Keystore failure
+
+**Status:** Merged in PR #113 as `56a4d185605fdfe7b3b455f060447ebed3bafd24`. Exact PR-head Android build and CodeQL passed; post-merge verification is tracked separately.
+
+**Delivered scope:**
+- Separate offline-cache file-read failures and authenticated-ciphertext corruption from Android Keystore key retrieval and cipher initialization.
+- Do not delete the encrypted note copy when its Keystore key is unavailable or invalidated.
+- Continue to reject and remove ciphertext that fails authentication or payload validation.
+- Add an Android instrumentation regression test that writes an encrypted note, removes the test Keystore alias, attempts to read the note, and verifies the encrypted file remains present.
+
+**Safety boundary:** loss of access to an encryption key is not proof that the encrypted user data is corrupt. Preserve the ciphertext and surface the read failure; do not fall back to plaintext or silently replace the canonical vault note.
+
+
+## Milestone 38 — Rust Native Core feasibility assessment
+
+**Status:** Superseded for backend processing by Milestone 43. The former proposal to make Rust adoption depend only on a CPU-bound Android benchmark is no longer the governing decision. Rust backend processing is now the agreed direction. A Rust library inside the Android APK remains optional and must pass separate feasibility and device acceptance gates.
+
+**Purpose:** Determine whether a small, portable Rust computation core provides measurable value while keeping Irminsul's Kotlin Android application and existing data/security boundaries intact.
+
+**Assessment scope:**
+- Compare UniFFI-generated Kotlin bindings, direct JNI, and Gobley for the actual Android build and maintenance requirements. UniFFI is the initial candidate, not a locked choice.
+- Prototype one deterministic, pure computation with equivalent Kotlin and Rust implementations. Markdown parsing/link resolution or a bounded graph operation are candidate workloads; select only after profiling the current implementation.
+- Measure representative end-to-end latency, allocations/memory, APK/native-library size, build time, and FFI serialization overhead.
+- Verify Android NDK builds and packaging for every supported ABI, minimum API compatibility, app startup/load behavior, cancellation, and error/panic containment.
+- Add parity, malformed-input, bounds, and deterministic-output tests. Keep fixtures synthetic.
+- Review dependency licenses and maintenance, native crash diagnostics, supply-chain exposure, and CodeQL Rust analysis.
+- Document the benchmark method, hardware/runtime, toolchain versions, results, and a go/no-go decision.
+
+**Architecture boundaries:**
+- Kotlin retains Compose UI, Android lifecycle, SAF/provider access, Android Keystore ownership, credentials, permissions, account/device isolation, and application orchestration.
+- Rust receives bounded inputs only after Kotlin/domain authorization and returns typed deterministic results. It does not become canonical storage or an independent authority for consent, provenance, temporal validity, or user identity.
+- Do not pass Android Keystore key material into Rust. Do not move encryption, persistence, provider transports, or consequential tool execution in the first experiment.
+- Keep canonical Markdown and user records unchanged. Rust indexes and projections remain derived and rebuildable.
+- No production Rust dependency is added until all feasibility gates pass and a specific component is approved for migration.
+
+**Decision rule:** adopt Rust only when end-to-end measurements or concrete cross-platform reuse justify the additional toolchain, binary size, debugging, and maintenance costs. Otherwise retain the architecture direction as an evaluated option and continue with Kotlin.
+
+**Verification:** this milestone is an investigation and prototype proposal. Its completion requires reproducible benchmark evidence, Android ABI/build checks, Kotlin/Rust parity tests, security and dependency review, and a documented go/no-go recommendation. It does not claim that Rust has been integrated into the application.
+
+
+
+## Milestone 39 — Performance engineering baseline and optimization program
+
+**Status:** Agreed future implementation roadmap. No new performance baseline or optimization result is claimed by this documentation change.
+
+**Purpose:** Address user-reported sluggishness through repeatable measurement and targeted engineering before considering additional native complexity.
+
+**Delivery phases:**
+1. Establish a reproducible baseline for cold/warm/hot startup, interactive readiness, encrypted cache restore, SAF traversal, Markdown parsing, graph construction/rendering, navigation, local retrieval, and Assistant request preparation.
+2. Trace bottlenecks with Macrobenchmark, Perfetto, CPU/memory profiling, and Compose diagnostics as compatible with the current project toolchain.
+3. Optimize the existing Kotlin implementation first: remove duplicate work, reduce main-thread blocking and repeated I/O, make derived work incremental, improve database access, control recomposition, and use caches only with explicit invalidation and privacy safeguards.
+4. Re-measure equivalent workloads and add stable performance regression coverage.
+5. Evaluate one Rust prototype only if profiling identifies a CPU-bound workload whose end-to-end improvement can justify FFI and native build costs. Use Milestone 38 for Rust feasibility gates.
+
+**Acceptance and reporting:**
+- Record device, Android version, build, toolchain, fixture version/size, iteration count, and P50/P90/P95/P99 where supported.
+- Separate local processing from SAF/provider and network/provider latency.
+- Use synthetic, deterministic fixtures; do not commit private vault or account data.
+- Prefer physical-device performance acceptance. Emulator results do not establish real-device performance.
+- Define numeric budgets only after stable baseline measurements.
+- Preserve canonical data, provenance, encryption, user consent, offline behavior, and recovery semantics.
+
+**Reference:** [Engineering Architecture — Performance Engineering Roadmap](ENGINEERING_ARCHITECTURE.md#performance-engineering-roadmap).
+
+**Exit criteria:** A reproducible bottleneck report, verified Kotlin-first optimizations with before/after evidence, and a documented decision on whether a Rust prototype is justified. No Rust adoption is required if evidence does not support it.
+
+
+## Milestone 40 — Streaming-aware provider connection verification
+
+**Status:** Merged to `main` at `d6667040520887cc54a5218d5908e332ffe2598d`. The Build Debug APK and CodeQL Advanced workflows passed. Real-provider physical-device acceptance remains outstanding.
+
+**Delivered scope:**
+- Make the Settings connection test use the same streaming transport path as Assistant chat.
+- Keep the test request isolated: one short prompt, no retrieved context, no tools, and a 32-token completion limit.
+- Require a completed text response and verify that streamed deltas match the final provider response.
+- Show a bounded response preview in Settings so the user can confirm that real text arrived.
+- Prevent duplicate connection-test starts and clear the in-progress state when the operation is cancelled.
+- Add regression coverage proving that the connection test calls the streaming interface rather than the non-streaming fallback.
+
+**Acceptance:** pass Android lint, unit and instrumentation tests, APK packaging/signature verification, and CodeQL on the exact PR head. Then verify the Settings flow with a real configured provider on a physical Android device. A passing mock test or CI run does not establish real-provider readiness.
+
+
+## Milestone 41 — Noura source-level architecture audit and reconciliation
+
+**Status:** Source audit complete. Engineering architecture reconciled on `main`. No Noura code or runtime dependency was copied.
+
+**Audit baseline:**
+- Noura: `lobbystack/noura` `main` at `b8e05e3169469e6816a7aa37b74f537d929e64c9`.
+- Irminsul: `berao609/Irminsul` `main` at `d6667040520887cc54a5218d5908e332ffe2598d`.
+- Reviewed implementation, repository instructions, license files, architecture documents, tests, and workflow state.
+- Noura's current CI was still running during the audit. Irminsul's Build Debug APK and CodeQL Advanced workflows passed for the inspected head.
+- Neither repository's complete test suite was executed as part of this audit.
+
+**Reconciled decisions:**
+- Keep user-authored Markdown and ordinary vault files canonical. Keep encrypted structured memory, graph, conversation, project/task, and agent records as separate canonical data families.
+- Preserve provider-aware SAF access and do not assume filesystem atomicity, stable paths, or reliable watchers.
+- Prioritize provider-aware external-change reconciliation and safe partial-write recovery.
+- Keep the shared provider-neutral capability dispatcher and exact-call approval policy.
+- Adapt Noura's deterministic run state machine, durable execution checkpoints, and idempotent side-effect recovery for Irminsul's encrypted agent history.
+- Keep Wasmtime plugins and Noura's sync protocol as references only. Do not add either dependency in this batch.
+- Preserve MIT notices and review third-party licenses before any future code reuse.
+
+**Reference:** [Engineering Architecture — Noura source-level comparison and adoption decisions](ENGINEERING_ARCHITECTURE.md#noura-source-level-comparison-and-adoption-decisions).
+
+**Remaining work:** Implement the vault integrity and agent execution batches defined in the architecture. Physical-provider acceptance and a real-provider AI test remain separate verification requirements.
+
+
+## Milestone 42 — Capability modules and secure MCP integration
+
+**Status:** Merged to `main` through PR #128. Exact-head Android build and CodeQL passed as recorded in PR #128. Physical-device configuration and live MCP-server acceptance remain outstanding and are tracked by unified integration PR #132.
+
+**Delivered scope:**
+- Introduce versioned capability manifests with explicit origin and per-tool permission scopes. A capability is available only when the user has granted the exact manifest version and every required scope; unknown or malformed grants fail closed.
+- Filter the Assistant tool registry through durable capability grants while retaining dispatcher argument validation, current-state checks, provider authorization, and exact-call approval.
+- Add a bounded MCP adapter that accepts a deliberately limited JSON Schema subset, namespaces remote tool IDs, rejects duplicate or unsupported declarations, bounds tool metadata and payloads, and labels remote results as untrusted reference data.
+- Add an Android Streamable HTTP transport with platform TLS validation, redirect rejection, private-address DNS rejection, bounded response reads, per-server sessions, bearer credentials resolved only by opaque local reference, and bounded connection/read/write/call timeouts.
+- Store bearer credentials as AES-GCM ciphertext protected by a non-exportable Android Keystore key. Bind ciphertext to the app package and credential reference; never store token material in the server catalogue.
+- Add Assistant context settings to register endpoints in a disabled state, grant/revoke network and external-action scopes, configure/replace/remove protected credentials, test/reconnect, disconnect, and remove servers.
+- Revoke and invalidate active MCP sessions and in-flight turns when a capability is disabled, a credential changes, or a server is removed. Remote calls remain consequential and require exact-call confirmation.
+- Add domain, transport, ViewModel, persistence, and Android instrumentation coverage for grant defaults/version drift, malformed grants, schema validation, duplicate IDs, session negotiation/reuse, bearer forwarding, redirect rejection, bounded failures, timeout/cancellation, malformed results, credential encryption/AAD binding, and active-turn revocation.
+
+**Verification:** Build Debug APK workflow #3476 and CodeQL Advanced analyses (Java/Kotlin and Actions) passed on the exact PR head. The build workflow includes lint, unit tests, Android instrumentation, APK packaging, and signature verification. No physical-device or live external MCP-server acceptance is claimed.
+
+**Decisions:** Keep capability grants separate from per-call confirmation; use app-private SharedPreferences only for non-secret server/grant metadata and Android Keystore AES-GCM for bearer secrets; use a bounded Streamable HTTP adapter rather than adding a general plugin runtime or new database. This keeps the initial integration narrow and replaceable.
+
+**Remaining acceptance:** Physical-device configuration and connection against a user-selected MCP server, including revocation while a live Assistant turn is waiting for a remote result. These checks do not block the automated source-level batch but must remain visibly unverified until performed.
+
+## Milestone 43 — Rust backend processing adoption
+
+**Status:** In progress under unified integration PR #132. The Rust execution core has been carried into the integration branch. Python remains the operational backend until every compatibility, recovery, security, deployment, rollback, and device acceptance gate passes.
+
+**Purpose:** Move backend domain processing, durable execution, service APIs, and worker processing to a reusable Rust workspace while preserving the native Kotlin Android application and the existing hybrid/self-hosted deployment direction.
+
+**First implementation slice carried into unified PR #132:**
+- Dependency-free Rust workspace under `backend/rust/`.
+- Deterministic run-state reducer for claims, lease heartbeats and expiry, approval requests and decisions, completion, cancellation, and bounded exponential retry.
+- Explicit effects; no I/O, clock reads, random generation, cryptography, or external actions in the reducer.
+- Nine state-transition tests. Rust formatting, Clippy with warnings denied, and all nine tests passed in workflow run `49223173872` on the source implementation.
+- The unified branch must rerun the complete repository CI matrix on its exact head.
+- Persistence, API, worker, encryption adapter, Python parity, and deployment migration remain outstanding.
+
+**Target architecture:**
+- A modular Rust workspace under `backend/rust/` with a pure provider-neutral execution core, service/API layer, SQLite persistence adapters, worker runtime, and bounded provider adapters.
+- Tokio is the preferred async runtime, Axum the preferred HTTP framework, and SQLx the preferred async SQLite adapter. These are candidates pending dependency, licensing, maintenance, and security review.
+- A pure deterministic run state machine returns explicit effects. A separate driver persists checkpoints and performs side effects.
+- Durable execution records include stable run/step/call identities, end-to-end idempotency keys, approval state, lease ownership, cancellation, and safe uncertain-outcome handling.
+- The Rust service preserves existing API, authentication, encryption-envelope/AAD, database, schedule, event-trigger, queue, lease, and worker contracts during migration.
+- The initial backend remains a single-instance SQLite deployment. Multi-instance and PostgreSQL support require separate acceptance.
+
+**Migration phases:**
+1. Capture executable compatibility fixtures for Python HTTP APIs, SQLite schema, encryption envelope, pairing, tokens, schedules, triggers, queue, leases, approvals, and worker behavior.
+2. Implement and test the pure Rust execution core and effect driver.
+3. Implement Rust persistence and service behavior using isolated database copies and explicit migrations.
+4. Run identical API and behavior contract suites against Python and Rust. Do not run both as writers against one production database.
+5. Verify process-kill recovery, duplicate delivery, idempotency, lease expiry/loss, cancellation, uncertain side effects, encryption failures, backup/restore, and provider timeouts.
+6. Build a hardened non-root container and rehearse deployment, health checks, graceful shutdown, data migration, and rollback.
+7. Cut over only after CI, security review, compatibility, and operational acceptance pass. Retain Python through the agreed rollback period; remove it only after all deployment and data dependencies are retired.
+
+**Android boundary:** Kotlin remains responsible for Compose, lifecycle, Room, Android Keystore, SAF, platform permissions, and user consent. The Android client continues to use HTTPS APIs. UniFFI or another Rust/Kotlin bridge is not part of this migration and requires a separate decision.
+
+**Acceptance:**
+- [ ] Rust workspace builds reproducibly with a committed lockfile.
+- [ ] Formatting, Clippy, unit, integration, and API contract tests pass.
+- [ ] Rust and Python produce compatible API and persistence behavior on isolated fixtures.
+- [ ] Existing encrypted payloads decrypt correctly; new envelopes preserve versioning and AAD isolation.
+- [ ] Pairing, token revocation, schedules, event triggers, queue claims, leases, approval digests, and cancellation pass parity tests.
+- [ ] Process interruption never causes blind replay of uncertain side effects.
+- [ ] SQLite backup and restore are verified; concurrent Python/Rust production writers are prohibited.
+- [ ] Rust CodeQL, dependency/license review, container security, and deployment smoke tests pass.
+- [ ] Android client regression tests pass against the Rust service contract.
+- [ ] Physical-device acceptance verifies enrollment, service connection, scheduling, event triggers, and failure handling.
+- [ ] Python rollback is rehearsed before production cutover.
+
+**Explicit non-goals:** Rewriting the Android application in Rust; introducing Rust FFI into the APK by default; migrating canonical vault files, Android Keystore, or local Room storage; adding Wasmtime; enabling multi-instance SQLite; or removing Python before parity and rollback acceptance.
+
+**Reference:** [Engineering Architecture — Rust backend processing architecture](ENGINEERING_ARCHITECTURE.md#rust-backend-processing-architecture).
+
+
+
+## Milestone 46 — Unified donor source reconciliation
+
+**Status:** Source transfer and documentation reconciliation recorded on unified integration PR #132. This milestone does not complete the durable execution, Hybrid Graph RAG, or vault integrity acceptance gates.
+
+**Transferred and reconciled:**
+- Donor #125: 23 application/test/workflow paths represented by merge commit `5ac217a97206231fac4c35e47fda186e46cfe69a`. Durable execution journal, guarded transitions, approval checkpoints, and conservative interrupted-effect handling are retained. Later #132 commits extend shared Assistant chat lifecycle and durable mutation handling.
+- Donor #126: 19 application/test paths represented by merge commit `cf4f013f05e0f2955ac2be3ce3640c298ad44e76`. Six canonical source families, encrypted source/model vector snapshots, explicit per-turn source authorization, separate embedding consent, revision validation, and canonical retrieval fallback are retained.
+- Donor #127: 18 vault/build/test paths represented by merge commit `de5df5a54762aa2e6ec030e9d0dedca9c7df2183`. Exact-content revisions, fail-closed provider scans, encrypted write-recovery records, conflict preservation, and collision rollback are retained.
+- Donor #127's unrelated destructive deletions of capability/MCP code and tests were rejected to preserve the #128 security foundation.
+- The overlapping donor architecture and progress edits were reconciled into `docs/ENGINEERING_ARCHITECTURE.md` and this milestone rather than copied as duplicate historical milestone blocks. Product requirements and UI standards were not changed; `SPECS.md` and `UI_UX_REFERENCE_GUIDE.md` remain unchanged.
+
+**Verification recorded:**
+- All donor paths required for the three source-transfer milestones were independently checked against the unified branch. The #127 rejected deletion set was checked to remain present.
+- At unified source head `e1ec497cbca41f30e3d3648f1adab08a96d2fea6`, Build Debug APK, CodeQL Advanced, Backend Service, and Rust Backend workflows completed successfully.
+
+**Still required; not claimed complete:**
+- Physical Android process-kill recovery at durable execution checkpoints.
+- Real configured embedding-provider requests, consent revocation/source isolation on device, and a representative privacy-reviewed retrieval relevance corpus.
+- Physical local and cloud-backed SAF provider testing, including permission revocation, partial listing, interrupted writes, and failed restoration.
+- Remaining #132 capability/MCP, Rust backend, Noura re-audit, integration UX, security, backup/restore, deployment, and final user-acceptance requirements.
+
+**Donor disposition:** The three donor PRs are source references only and are not merged into `main`. Their source transfer is recorded in #132; the unified PR remains draft and unmerged pending its full mandatory completion checklist and explicit user acceptance.
+
+
+
+## Milestone 47 — Selected-vault retrieval limits and rename freshness
+
+**Status:** Source-level guardrails and documentation updated on unified integration PR #132. Complete provider pagination remains unsupported and is not claimed.
+
+**Implementation:**
+- Vault semantic revisions now include the note's exact content revision and displayed filename. Snapshot construction and batched stale-hit validation use the same revision, so content-preserving renames invalidate old title-bearing vectors.
+- A regression test covers a filename change with identical content revision.
+- The current SAF adapter exposes a bounded full-tree listing, not a provider-independent continuation cursor. It fails closed on saturation or incomplete scans and retains the prior atomic semantic snapshot.
+
+**Documented guardrails:** Folder depth 8; 5,000 visited provider documents; 500 Markdown files; 500 attachments; 1,000 folders. These are traversal limits, not pagination. The former 2 MiB read ceiling has since been replaced by a 32 MiB legacy in-memory editor budget and a separate streaming API with caller-supplied byte budgets. Provider ordering, stable offsets, and consistent multi-query snapshots cannot be assumed across SAF implementations.
+
+**Remaining:** Implement provider-capability-aware pagination only where stable continuation semantics can be established, with duplicate/missing-entry detection and scan-generation consistency. Test representative local and cloud-backed providers on physical devices. Until then, oversized vaults are not fully semantically indexed; demand-driven indexing is not a background watcher.
+
+
+## Milestone 48 — Future-proof large-file access and multimodal document extraction (superseded scope)
+
+**Current scope correction:** The historical CSV/TSV, XLSX, JSON/JSONL, HTML, and CSS plan items were removed by owner direction in Milestone 94. This section records the original plan, not current capability.
+
+**Status:** Agreed product and architecture direction for implementation on the unified integration branch. This milestone records scope; it does not claim the capabilities are implemented.
+
+**Product decision:** Retire the fixed 2 MiB per-note read ceiling. Large Markdown and text files must be accessible through bounded streaming/chunked I/O. Reading a source, fully extracting it, caching it offline, and indexing it are separate operations with independent resource budgets. Offline cache capacity is governed by a configurable total budget, not a small fixed per-note ceiling.
+
+**Extraction foundation:** Establish a versioned, provider-neutral handler registry. Preserve original files as canonical data; extracted text, OCR, previews, and analysis are derived, revision-bound, rebuildable outputs with provenance and source locations.
+
+**Planned formats and capabilities:**
+- PDF: extract existing text layers; OCR scanned pages with page-level provenance.
+- Images: bounded on-device OCR with region coordinates and confidence where available.
+- Future handler families may include XML, YAML, TOML, SQL, source code, logs, and bounded archive inspection.
+
+**Safety and privacy:** Enforce per-operation byte, memory, time, page, pixel, row, cell, nesting, expansion, and output budgets. Support cancellation, partial results, explicit unsupported/failed states, and source-revision validation. Prefer on-device OCR and extraction. Any cloud processing requires explicit opt-in and destination disclosure. Never execute file contents or treat extracted text as instructions.
+
+**Delivery order:** large-file Markdown access; extraction contract/registry; PDF and image OCR; additional formats by demand; consent-gated retrieval integration.
+
+**Acceptance:** large files remain accessible without unbounded memory use; originals remain unchanged; partial extraction and OCR uncertainty are visible; analysis claims cite page/line/document-part locations; derived content is invalidated on source changes or consent revocation; and parser/resource/privacy tests pass. Physical provider and device acceptance remain separate gates.
+
+
+## Milestone 49 — Streaming vault read foundation and extraction contracts
+
+**Implemented on the integration branch:** `VaultRepository` now exposes a bounded-chunk Markdown stream contract. The Android SAF implementation reads sequentially without materializing the complete source, checks cancellation, enforces the caller-supplied total-byte budget, and returns the exact SHA-256 revision and byte count. The legacy `VaultNote` editor API no longer has the 2 MiB ceiling; its in-memory budget is 32 MiB to limit heap pressure. Durable create/update journal writes remain at 2 MiB because the current recovery journal stores before/after byte arrays and has not yet been redesigned for chunked records.
+
+**Implemented extraction foundation:** a provider-neutral `VaultFormatHandler` contract, stable handler registry, source/revision identity, independent resource-budget model, structured extraction states, typed output blocks, OCR confidence field, and page/line/document-part/region provenance model. Unit tests cover registry resolution, duplicate handler rejection, budget validation, and provenance fields. No concrete PDF/OCR/JSON/CSV/Excel/HTML/CSS handler is implemented yet.
+
+**Offline cache:** the former 2 MiB per-note ceiling is removed. An individual offline note can use up to the current 20 MiB per-vault cache budget. Offline copies now use independently encrypted 256 KiB chunks and an encrypted manifest committed after every chunk is durably written. The legacy whole-note encrypted JSON format remains readable during migration. Reads still reconstruct the complete note in memory; streaming offline viewing is not yet implemented. The cache remains opt-in and read-only.
+
+**Not yet accepted:** the streaming API is not yet wired into the Vault UI's large-note viewer or extraction/index pipeline; the legacy editor still materializes up to 32 MiB. Large-file streaming writes and chunked recovery journals remain open. Physical SAF provider tests and exact-head CI are required.
+
+
+## Milestone 50 — Streaming vault graph reads and built-in text/structured extraction
+
+**Current status:** Markdown/plain-text and retained structured-source handling remain. CSV/TSV and JSON document handlers described in this historical milestone were removed in Milestone 94.
+
+**Implemented on the integration branch:** The Vault graph snapshot now reads Markdown through the repository's bounded streaming API, computes a second streamed revision check, and only materializes eligible note content within the existing 256 KiB per-note / 8 MiB aggregate graph budget. The ordinary note viewer remains on the legacy in-memory API pending a streaming reader design.
+
+Built-in Markdown and plain-text handlers use bounded input streams, output-character and record budgets, elapsed-time checks, and coroutine cancellation checks. Output blocks retain line provenance. Handlers never execute source content or fetch remote resources.
+
+**Tests added:** registry selection, Markdown line provenance, bounded-line handling, and input-budget enforcement.
+
+**Not yet implemented:** PDF/text-layer extraction, OCR, .xlsx, static HTML/CSS, streaming large-note viewer and streaming semantic indexing, and physical provider acceptance. The latest commit's CI must be checked before claiming build or test verification.
+
+
+## Milestone 51 — Vault cache visibility and scoped cleanup
+
+**Implemented on the integration branch:** The Vault screen reports encrypted derived-metadata storage and explicitly saved offline-copy storage for the selected vault. Users can clear derived metadata and rebuild it from the canonical provider, or clear saved offline copies independently. Cache usage includes AtomicFile sidecars where present. Clearing offline copies also releases an open offline note from viewer state.
+
+**Safety boundaries:** Cleanup is scoped to the selected vault's app-private cache directory. It does not delete, rename, or rewrite canonical SAF documents. Clearing derived metadata does not remove offline copies; clearing offline copies does not remove derived metadata. Offline copies remain read-only and opt-in.
+
+**Tests added:** Android instrumentation coverage checks derived-cache usage before/after clear and offline-copy usage/count before/after clearing the scoped cache.
+
+**Still open after Milestone 51:** Derived-metadata budgets, last-refresh reporting, semantic-vector-index usage/clear controls, and physical-device/provider acceptance. The offline-copy budget and LRU policy are delivered in Milestone 52.
+
+
+## Milestone 52 — Configurable per-vault offline cache budget
+
+**Implemented on the integration branch:** Offline Markdown copies now use a configurable per-vault storage budget, with a 20 MiB default and a supported range of 1–64 MiB. The Vault screen exposes the budget setting and current usage. Reducing a budget evicts least-recently-used copies within that selected vault only; successful reads refresh last-access time. Cache eviction fails closed if a file cannot be removed. The selected SAF folder remains canonical and is never changed by cache management.
+
+**Tests added:** Android instrumentation coverage verifies that lowering a vault's budget retains the recently accessed copy, evicts the older copy, and reports the remaining item count. Exact-head CI and physical-device acceptance are still required.
+
+**Still open:** Physical-device/provider acceptance. Derived-metadata budgets and snapshot freshness are delivered in Milestone 54. Semantic-index usage and confirmed clearing are delivered in Milestone 53.
+
+
+## Milestone 53 — Semantic-index visibility and maintenance
+
+**Implemented on the integration branch:** Embedding settings report the encrypted semantic-index byte usage, active snapshot count, and staged snapshot count. Users can explicitly clear all encrypted derived vector generations after a confirmation step. The operation does not modify canonical memories, documents, projects, tasks, conversations, or vault files. Existing consent revocation and provider/model identity changes continue to clear the derived index through the settings store.
+
+**Tests added:** Android instrumentation coverage verifies usage reporting for active and staged generations and confirms that clearing removes the encrypted index artifacts.
+
+**Still open:** Per-source usage breakdown, configurable semantic-index storage budgets, chunked offline cache entries, and physical-device/provider acceptance. Derived-metadata budgets and last-refresh reporting are delivered in Milestone 54. Exact-head CI remains required.
+
+
+## Milestone 54 — Derived metadata budget and freshness controls
+
+**Implemented on the integration branch:** Derived vault metadata now has its own per-vault configurable 1–64 MiB budget (16 MiB default), independent from saved offline copies. Oversized snapshots are skipped without restricting canonical source reads. Reducing a budget below the stored snapshot size clears that disposable snapshot. The Vault screen reports the last successfully written snapshot time and refreshes cache metrics after graph indexing.
+
+**Tests added:** Android instrumentation coverage verifies per-vault budget isolation, oversized-snapshot rejection, exact cache round trips, and snapshot timestamp reporting.
+
+**Still open:** Cache retention policies beyond the current offline-copy LRU and physical-device/provider acceptance. Exact-head CI is required.
+
+
+## Milestone 55 — Chunked encrypted offline-cache generations
+
+**Implemented on the integration branch:** New offline copies are split into independently authenticated 256 KiB AES-GCM chunks. Each chunk's associated data binds it to the selected vault, document, generation, and chunk index. An encrypted manifest records source identity, revision, plaintext length, generation, and chunk count. The manifest is atomically committed only after all new chunks are durably written; only then are prior generations removed. Failed writes clean up only their uncommitted chunks. Removal, clear, usage accounting, and least-recently-used eviction operate on the complete manifest/chunk group. The reader retains compatibility with legacy version-1 whole-note encrypted JSON entries.
+
+**Tests added:** Android instrumentation coverage exercises multibyte UTF-8 round trips across chunks, chunk sizing, generation replacement, removal/clear cleanup, budget usage, and existing per-vault LRU behavior.
+
+**Limitations and acceptance:** The streaming cache API is implemented in Milestone 56. The ordinary Vault UI still uses the whole-note reader, and legacy v1 entries require whole-note decoding. Legacy-entry migration and injected mid-write failure cases have instrumentation coverage; exact-head test execution and physical-device/SAF provider acceptance remain verification items.
+
+
+## Milestone 56 — Revision-verified streaming of encrypted offline notes
+
+**Implemented on the integration branch:** The VaultRepository contract now exposes streamOfflineMarkdown with a caller-supplied byte budget. Android overrides it with a cache-native implementation. For v2 entries, the cache decrypts one 256 KiB AES-GCM chunk at a time, verifies each chunk's authenticated associated data, checks manifest length and chunk count, incrementally hashes the plaintext, and verifies the final source revision before returning success. The callback receives bounded byte arrays; the implementation does not assemble a whole-note plaintext buffer. The legacy v1 reader remains compatible but must decode its original whole-note JSON payload before streaming it in bounded callbacks. The API returns null for a missing offline copy and rejects budget overruns.
+
+**Tests added:** Instrumentation coverage verifies exact multibyte UTF-8 byte round-trip, bounded callback sizes, byte count and revision results, and rejection of an undersized budget before any v2 chunk is delivered.
+
+**Still open:** The Vault screen has not yet adopted this API. Its reader and editor still materialize a whole String; user-facing lazy/streamed preview, incremental Markdown parsing, and a safe large-note viewing/editing experience remain separate work. Exact-head CI execution and physical-device/SAF provider acceptance remain required.
+
+
+## Milestone 57 — Lazy streaming reader for large Markdown notes
+
+**Implemented on the integration branch:** Notes whose provider-reported size exceeds the 32 MiB whole-note reader budget now open through the repository streaming API. UTF-8 decoding carries incomplete multibyte sequences across provider chunks, rejects malformed input, and emits line batches into bounded pages. The Vault UI renders those pages in a LazyColumn. The large-note path is read-only; it does not create a full VaultNote.content string or enable the existing whole-note editor. Stream reads enforce a 128 MiB operation budget, verify the final byte count and source revision, and expose errors/retry rather than presenting partial output as verified. If the provider fails before delivering any bytes, an explicitly saved encrypted offline copy may be streamed instead and is labelled stale/read-only.
+
+**Still open:** Notes with unknown or inaccurate provider size metadata may still enter the bounded whole-note path first; incremental Markdown parsing across constructs such as fenced code blocks is not yet implemented (the streamed view renders a safe basic subset); streamed content is not yet part of backlink indexing; large-note editing is intentionally disabled. Exact-head CI, UTF-8 boundary tests, cancellation/error tests, and physical-device/SAF provider acceptance remain required.
+
+
+## Milestone 58 — Bounded static HTML and CSS extraction (retired)
+
+**Current status:** Historical implementation only. HTML/CSS extraction handlers and tests were removed in Milestone 94.
+
+**Implemented on the integration branch:** The versioned extraction registry now includes deterministic, read-only HTML and CSS handlers. HTML extraction emits visible text with line provenance while excluding comments, script/style/noscript bodies, and tag attributes; a small safe entity set is decoded. CSS extraction emits inert source lines while removing block comments. Both handlers stream UTF-8 input through explicit byte, output-character, record, and elapsed-time budgets, check coroutine cancellation, and return a resource-limited state rather than silently treating truncated output as complete. Attachment MIME classification now recognizes HTML, CSS, TSV, XLSX, and legacy XLS while keeping active markup and workbook files out of the passive attachment preview path.
+
+**Tests added:** HTML script/style/comment exclusion, entity decoding, line provenance, CSS comment removal, source preservation, byte-budget behavior, registry discovery, and attachment classification.
+
+**Still open:** These are conservative first-pass text extractors, not complete standards parsers. HTML structure/link/table extraction and CSS selector/declaration parsing remain future work. PDF text-layer parsing, image/scanned-PDF OCR, CSV multiline-record support, and XLSX workbook parsing are not implemented. Legacy XLS remains unsupported. Exact-head CI and parser adversarial tests are pending.
+
+
+## Milestone 59 — Bounded on-device OCR for images and scanned PDFs
+
+**Implemented on the integration branch:** The Android extraction registry now includes local OCR handlers for PDF files and common raster images (PNG, JPEG, WebP, BMP). The adapter stages source bytes only within the caller's input budget in the app-private cache, renders PDF pages through Android PdfRenderer, downsamples images/pages to the configured pixel ceiling, and runs ML Kit text recognition on-device. OCR output is emitted as provenance-bearing blocks with page number and bounding-region coordinates. Page count, input bytes, output characters, record count, elapsed time, and coroutine cancellation are bounded. Temporary files are deleted after processing and stale staging files older than 24 hours are cleaned on adapter initialization. The original attachment remains unchanged.
+
+**Dependency decision:** Uses the unbundled Google Play services Text Recognition v2 artifact (19.0.2) to avoid adding bundled model size to every APK. The model must be available through Google Play services and may need an initial download; OCR therefore reports model/service failures rather than claiming first-run offline availability.
+
+**Tests added:** Android instrumentation verifies PDF/image handler registration and coexistence with built-in JSON extraction. JVM tests cover image/PDF MIME classification.
+
+**Limitations:** This first OCR increment runs OCR on PDF pages; it does not yet extract embedded PDF text layers or selectively OCR only scanned pages. The Latin recognizer is configured; other scripts require their corresponding model dependencies. OCR confidence is not supplied by this adapter, and text ordering/table reconstruction remain uncertain. Exact-head CI and real-device tests with scanned PDFs, rotated/low-resolution images, unavailable Play services, corrupt/encrypted PDFs, and cancellation remain open.
+
+
+## Milestone 60 — Visual-analysis profiles and provenance-safe OCR
+
+**Implemented on the integration branch:** The extraction contract now defines explicit profiles for general documents, mathematical equations, engineering drawings, handwritten notes, and visually rich screenshots. Extracted blocks can preserve semantic role, reading order, recognition method, alternate representations (including future LaTeX), and region coordinate-space dimensions. The Android ML Kit adapter no longer reads a confidence property that the installed ML Kit TextBlock API does not expose; confidence remains null when the engine does not supply it. OCR regions now record the rendered bitmap coordinate space and its dimensions.
+
+**Honest capability boundary:** The current ML Kit Latin recognizer remains ordinary print-text OCR. Selecting a specialized profile does not magically add math, handwriting, diagram, chart, or visual layout understanding; the adapter now returns a profile-specific warning explaining what it did not interpret. Equations require a math-aware recognizer that can produce LaTeX with region-level uncertainty. Engineering drawings require geometry and annotation association, not OCR alone. Handwritten notes require handwriting-capable language/script models. Rich screenshots require layout, table/chart, and visual-region understanding alongside text. These specialist engines are not yet implemented.
+
+**Verification:** The previous Milestone 59 exact-head Build Debug APK and Java/Kotlin CodeQL jobs failed because the adapter referenced a nonexistent ML Kit TextBlock confidence property; this batch removes that invalid API use. The Rust Backend and Backend Service jobs passed. New exact-head Android/CodeQL verification is required. No device accuracy or specialist recognition is claimed.
+
+
+## Milestone 61 — Hybrid visual-analysis architecture decision
+
+**Agreed architecture and implementation direction:** Irminsul will use local deterministic extraction plus consented, provider-delegated multimodal reasoning. Android/Kotlin remains responsible for SAF, lifecycle, Keystore, bounded file access, rendering/decoding, ordinary OCR, deterministic format parsers, provenance, cancellation, and cache policy. Integrated AI providers handle specialist interpretation such as mathematical notation/LaTeX, handwriting, engineering drawing relationships, rich screenshot layout, charts/tables, and multi-page visual synthesis when capability negotiation confirms support.
+
+**Privacy contract:** Local extraction never grants remote-upload permission. A remote visual-analysis request must be explicitly authorized for the exact source identity and revision, selected pages/regions, provider/model destination, and task. The app must disclose what will be sent and revalidate authorization immediately before dispatch. Original files remain canonical; model output is an uncertain, provenance-linked, rebuildable interpretation.
+
+**Provider-neutral direction:** Capability reporting must distinguish generic image/PDF input from specialist math, handwriting/script, spatial/diagram, and layout/table/chart abilities. Requests should include selected original page images or regions when spatial information matters, not OCR text alone. Results retain model identity/version, uncertainty, semantic role, alternate representation, and page/region provenance. A local vision model remains an optional future adapter.
+
+**Caching and implementation ownership:** Deterministic results are keyed by source revision, handler/version, profile, and configuration. Model interpretations additionally include selected regions, task, provider/model/version, and request configuration. Kotlin owns Android storage and lifecycle; Rust remains benchmark-gated for portable CPU-heavy work only.
+
+**Not yet implemented:** This milestone records the accepted architecture only. Provider capability negotiation, consent UI/authorization, original-image transport, delegated visual-analysis execution, and specialist evaluation fixtures remain implementation work. No math, handwriting, engineering-drawing, or layout-understanding capability is claimed from the current Latin print-text OCR adapter.
+
+
+## Milestone 62 — Provider-neutral visual-analysis contracts
+
+**Implemented on the integration branch:** Added domain contracts for provider capability declarations, selected page/region targets, consent-bound visual-analysis requests, attributed results, and a consent-verification boundary. Generic image input is deliberately distinct from specialist math/LaTeX, handwriting, engineering drawing/spatial, and screenshot layout/table/chart capabilities. Requests require consent to match the exact source document and revision, provider/model, task, and selected targets. Region bounds validate completeness and page consistency. Results retain provider/model identity and source-linked extraction blocks.
+
+**Tests added:** Capability separation, specialist capability negotiation, exact consent binding, stale-revision/region mismatch rejection, and invalid region geometry.
+
+**Limitations:** These are domain contracts only. No provider currently advertises specialist capabilities through them, no consent store/UI issues these authorizations yet, and no page-image transport or visual-analysis executor is wired. The verifier must be connected to a durable/current authorization source before remote dispatch is enabled. No specialist visual capability is claimed.
+
+
+## Milestone 63 — Bounded local visual-page preparation
+
+**Implemented on the integration branch:** Added `AndroidVaultVisualPagePreparer` to stage a selected PDF/image in app-private temporary storage, hash the complete source, verify the expected source revision, and prepare only explicitly selected one-based PDF pages or raster-image page 1. It enforces independent source-byte, page-count, pixel-count, maximum-dimension, and encoded-output budgets. Optional region crops require complete in-bounds coordinates whose coordinate space and dimensions match the rendered source. Results carry page, region, MIME type, dimensions, and source-revision provenance. Temporary source files are deleted in all completion paths; the adapter performs no network request.
+
+**Tests added:** Valid and invalid preparation-budget constraints.
+
+**Not yet implemented:** The preparer is not wired to a consent UI/store or provider transport. Callers must not dispatch its output until the exact source revision, selected pages/regions, task, and provider/model are authorized and authorization is revalidated immediately before the network side effect. No provider currently receives these image payloads through this feature.
+
+
+## Milestone 64 — One-shot visual-analysis authorization grants
+
+**Implemented on the integration branch:** Added an in-memory consent store for visual-analysis grants. It accepts only grants issued within a configurable short lifetime (default five minutes, hard maximum ten minutes), binds verification to the exact consent object and current source document/revision, rejects future-dated and duplicate grant IDs, supports revocation before dispatch, and atomically consumes a grant on successful verification. Grants are intentionally not persisted; process recreation requires fresh user confirmation and cannot revive an old remote-upload authorization.
+
+**Tests added:** One-use consumption, exact source-revision binding, expiry and purge, future timestamp rejection, duplicate ID rejection, revocation, and process-recreation invalidation.
+
+**Limitations:** This is the authorization mechanism, not the confirmation UI. The UI must disclose source, selected pages/regions, task, provider/model destination, and the exact content leaving the device before calling `authorize`. No provider transport is enabled by this change. A caller must build the complete request from the same consent and invoke the verifier immediately before the remote side effect. Exact-head CI is pending.
+
+
+## Milestone 65 — Consent-enforced visual-analysis dispatch boundary
+
+**Implemented:** Added a provider-neutral visual-analysis transport contract and a domain executor. The executor validates source revision, selected page set, per-page and aggregate payload budgets before checking authorization. It then revalidates and consumes the one-shot consent immediately before invoking the provider adapter. A rejected or invalid grant cannot invoke the adapter. Provider adapters receive only the selected ephemeral page payloads and the exact consent-bound request.
+
+**Tests added:** Successful verification precedes provider invocation; invalid consent blocks the provider side effect; mismatched page revision/selection is rejected before consent; payload budgets are enforced before consent.
+
+**Limitations:** No concrete image-capable provider adapter or Vault confirmation UI is wired yet. This boundary intentionally makes it impossible to dispatch through this executor without a consent verifier, but callers must still use this executor exclusively and must not call provider adapters directly. Capability negotiation and provider/model-specific image support remain required before enabling UI dispatch.
+
+
+### Milestone 66 — Fail-closed vault recovery journal loading
+
+**Implemented on the integration branch:** The encrypted write-recovery journal now validates its private directory at construction and checks write access before committing recovery records. A missing committed record remains a normal empty state. If an AtomicFile base or backup exists but cannot be read, the repository raises a recovery error instead of treating the journal as absent. The same distinction applies to encrypted operation receipts. AtomicFile backup recovery remains enabled.
+
+**Regression coverage:** Android instrumentation corrupts a committed encrypted write-ahead record and verifies that authenticated decryption failure is surfaced. Existing round-trip, repository-recreation, clear, and operation-receipt tests remain in place.
+
+**Safety boundary:** This change does not attempt automatic restoration when journal data is unreadable. It preserves the source and reports the unresolved recovery state. Physical SAF provider acceptance and exact-head CI remain required.
+
+## Milestone 67 — Bounded XLSX workbook extraction (retired)
+
+**Current status:** Historical implementation only. The XLSX document-analysis handler and its tests were removed in Milestone 94.
+
+**Status:** Implemented on the integration branch. Automated verification is pending.
+
+**Delivered scope:**
+- Add a versioned XLSX handler to the existing provider-neutral extraction registry.
+- Read workbook sheet names, worksheet relationships, shared strings, inline strings, cell values, formulas, and cached formula values.
+- Preserve worksheet and cell-reference provenance on every emitted cell block.
+- Treat formulas as source text. Never evaluate formulas, macros, external links, or embedded objects.
+- Reject unsafe ZIP paths, duplicate entries, external worksheet relationships, malformed XML, and XML external entities.
+- Bound compressed input, expanded package bytes, relevant entry bytes, ZIP entry count, worksheet count, XML nesting, output characters, records, and elapsed time.
+- Check coroutine cancellation during ZIP reads and XML callbacks.
+- Add fixtures for shared/inline strings, formulas, provenance, external relationships, XML entity attacks, unsafe paths, and output/record budgets.
+
+**Limitations:**
+- Styles, dimensions, comments, merged-cell semantics, hidden-sheet metadata, workbook calculation state, and formula dependency graphs are not extracted.
+- Formula results are only reported when the workbook contains a cached value. Irminsul does not calculate them.
+- The handler drains the remaining compressed source after the ZIP local entries. This lets the SAF adapter hash the complete original file, including bytes after the central-directory marker.
+- Legacy XLS remains unsupported.
+- Parser unit tests and CI are pending. No physical SAF-provider acceptance is claimed.
+
+## Milestone 68 — User-facing local attachment analysis
+
+**Status:** Implemented on the integration branch. Automated verification is pending.
+
+**Delivered scope:**
+- Expose the provider-neutral attachment extractor through an app-scoped Android implementation.
+- Add a Vault ViewModel boundary for one-at-a-time, cancellable extraction.
+- Require the live vault provider to be available and verify the selected attachment still matches the current listing before starting.
+- Apply a 32 MiB input limit, 250,000 output-character limit, 10,000-record limit, 20-second time budget, 20-page limit, and 12-million-pixel ceiling.
+- Add a local-only Analyze action for formats supported by the registered handlers.
+- Show extraction state, byte count, source revision verification, warnings, and page/sheet/cell/row/line/selector provenance.
+- Keep output transient in ViewModel state. Do not write it to the vault, cache it, add it to retrieval, or send it to an AI provider.
+- Use request-generation fencing so a cancelled older extraction cannot clear or overwrite a newer operation's state.
+- Preserve the original attachment and its provider URI. Cancellation and provider failures do not modify source data.
+
+**Verification and limits:**
+- Android registry instrumentation now checks XLSX handler discovery.
+- XLSX parser unit tests cover values, formulas, provenance, external relationships, XML entities, unsafe paths, and resource limits.
+- Exact-head Android build, unit tests, instrumentation, Rust/backend checks, and CodeQL are pending.
+- No local Gradle execution or physical SAF-provider acceptance is claimed.
+
+## Milestone 69 — Multiline-aware CSV and TSV extraction (retired)
+
+**Current status:** Historical implementation only. CSV/TSV document extraction and its tests were removed in Milestone 94.
+
+**Status:** Implemented on the integration branch. Automated verification is pending.
+
+**Delivered scope:**
+- Replace the line-oriented parser with a streaming record parser.
+- Support quoted delimiters, escaped quotes, quoted fields that span physical lines, CR/LF/CRLF boundaries, and UTF-8 byte budgets.
+- Preserve logical row numbers and physical start/end line provenance.
+- Reject quotes inside unquoted fields and unexpected content after a closing quote as partial output.
+- Do not emit an unterminated final record.
+- Enforce independent input-byte, record-character, output-character, record-count, elapsed-time, and cancellation limits.
+- Keep previously completed rows when a later row is malformed or reaches a budget.
+- Bump the CSV/TSV handler version to 2 so derived extraction can distinguish the changed parser behavior.
+
+**Regression coverage:** Existing quoted-delimiter and escaped-quote fixtures remain. New tests cover multiline fields, line-range provenance, unterminated quotes, and oversized records.
+
+**Limitations:** Encoding detection, duplicate-header diagnostics, column profiling, and schema inference remain open. Exact-head CI is pending; no local Gradle or physical-provider verification is claimed.
+
+## Milestone 70 — Bounded static HTML DOM extraction (retired)
+
+**Current status:** Historical implementation only. HTML/CSS extraction and the jsoup dependency were removed in Milestone 94.
+
+**Status:** Implemented on the integration branch. Automated verification is pending.
+
+**Delivered scope:**
+- Replace ad hoc tag stripping with jsoup 1.24.1, a maintained, self-contained MIT-licensed HTML parser.
+- Parse HTML statically from the bounded SAF stream; do not use jsoup network APIs.
+- Extract document title, selected metadata, visible body text, headings, raw link references, table rows, and image alternative text.
+- Preserve structural DOM selectors as provenance.
+- Remove scripts, styles, templates, forms, frames, embedded objects, SVG/canvas, and active controls from the in-memory parse tree before extraction.
+- Never resolve or fetch links, stylesheets, images, imports, or other remote resources.
+- Apply a 4 MiB HTML-specific input cap plus the existing per-operation byte, output, record, time, and cancellation budgets.
+- Surface parser recovery warnings and preserve partial/resource-limited states.
+- Add tests for visible text, active-content exclusion, title/metadata/headings/links/tables/image alt text, inert remote references, and input limits.
+
+**Dependency decision:** jsoup 1.24.1 was selected over a handwritten HTML parser because it is actively maintained, self-contained, Android-compatible, and MIT-licensed. The app's minimum Android API is 26, which natively provides the NIO APIs relevant to jsoup; avoid adding a separate desugaring runtime.
+
+**Remaining:** CSS grammar parsing, byte-accurate source offsets, and deeper semantic/visual interpretation remain open. Exact-head CI is pending; no local Gradle or physical-device result is claimed.
+
+
+### Milestone 71 implementation update — bounded static markup parser hardening (retired)
+
+The HTML parser's jsoup recovery diagnostics now use the parser's Kotlin property accessor, correcting the compile-time API mismatch identified by the first exact-head Android lint/CodeQL build. CSS comment removal now tracks quoted strings, escaped characters, and comments across physical lines, so comment-like text inside quoted content and URL values is preserved as inert source. Unterminated comments or strings produce an explicit PARTIAL extraction state instead of silently claiming completeness. Regression tests cover quoted comment markers, escaped quotes, multiline comments, and incomplete input. CSS remains static source extraction: no selectors, declarations, imports, or URLs are evaluated or fetched. CI is relaunched on the updated head; no local Gradle or device result is claimed.
+
+
+### Milestone 72 implementation update — OCR deadline truthfulness
+
+The Android OCR adapter now rechecks its elapsed-time budget after ML Kit recognition returns, not only before rendering/recognition. A page or image whose recognition finishes after the configured deadline is marked RESOURCE_LIMITED with an explicit partial-result warning rather than silently returning COMPLETE. Previously recognized blocks remain available with the non-complete state; the result is not presented as a fully processed source. Both PDF-page and raster-image paths apply the post-recognition check. The current OCR engine remains Latin print-text recognition; equations, handwriting, diagram semantics, and screenshot layout remain explicitly unsupported specialist tasks. CI is running asynchronously on the updated integration head; no local Gradle, emulator, or physical-device result is claimed.
+
+
+### Milestone 71 implementation update — bounded static markup parser hardening
+
+The HTML parser's jsoup recovery diagnostics now use the parser's Kotlin property accessor, correcting the compile-time API mismatch identified by the first exact-head Android lint/CodeQL build. CSS comment removal now tracks quoted strings, escaped characters, and comments across physical lines, so comment-like text inside quoted content and URL values is preserved as inert source. Unterminated comments or strings produce an explicit PARTIAL extraction state instead of silently claiming completeness. Regression tests cover quoted comment markers, multiline comments, and incomplete input. CSS remains static source extraction: no selectors, declarations, imports, or URLs are evaluated or fetched.
+
+
+
+### Milestone 73 implementation update — cancellation-safe ML Kit resource lifetime
+
+ML Kit's task API does not expose a cancellation handle for an in-flight recognition request. The OCR adapter now awaits that task inside a non-cancellable cleanup boundary, then immediately rechecks the caller's coroutine cancellation before accepting recognition output. This prevents cancellation from recycling a bitmap or closing the recognizer while native recognition may still be reading it. The deliberate trade-off is that cancellation is observed after the active ML Kit task completes rather than aborting that native task. No result is emitted after cancellation. A native-task cancellation API is not available in the selected ML Kit surface. Automated verification remains pending.
+
+
+## Milestone 74 — Exact model-bound visual capability negotiation
+
+**Status:** Domain contract and executor gate implemented on the integration branch. Provider discovery and concrete image transports remain open.
+
+**Delivered scope:**
+- Add an exact provider/model capability declaration with evidence text, verification timestamp, and expiry.
+- Require exact provider and model identity; do not infer vision from provider family, model-name substrings, or generic chat support.
+- Check the selected task profile and enforce declared page count, multi-page support, image byte, pixel, and output-character limits.
+- Resolve capability evidence before consuming the one-shot visual-analysis consent grant. Missing, expired, mismatched, insufficient, or failed resolution blocks dispatch and leaves consent unconsumed.
+- Propagate coroutine cancellation and fail closed on resolver errors.
+- Add tests for exact identity, validity windows, generic-image versus specialist support, request budgets, multi-page limits, missing declarations, and executor side-effect ordering.
+
+**Limitations:** No provider/model declarations are enabled yet; there is no metadata discovery or user-reviewed declaration UI. No concrete image transport adapter or Vault confirmation UI is wired. This is a fail-closed gate, not a claim that any configured model supports visual analysis. Provider-specific multimodal transport and evaluation remain the next implementation work.
+## Milestone 75 — Visual-analysis result integrity and provenance enforcement
+
+**Status:** Implemented on the unified integration branch. Exact-head Android, backend, Rust, and CodeQL verification is pending.
+
+**Delivered scope:**
+- Extend the provider-neutral visual transport result with an explicit `COMPLETE`, `PARTIAL`, or `RESOURCE_LIMITED` state. Failed/cancelled/unsupported states cannot be returned as successful transport results.
+- Enforce the request's output-character budget at the domain execution boundary, including primary block text and alternate representations. This prevents a provider adapter from bypassing limits declared during capability negotiation.
+- Require every returned visual block to retain a page number within the exact selected target set. Missing or out-of-scope page provenance is rejected rather than attached to the source document as if verified.
+- Preserve provider-reported partial/resource-limited states instead of converting every successful HTTP response into `COMPLETE`.
+- Convert an empty provider response that claims `COMPLETE` into an explicit `PARTIAL` result with a warning. Empty output is not evidence that the requested visual content was successfully analyzed.
+- Add regression tests for output-budget overflow, page-provenance mismatch, partial-state propagation, and empty-result truthfulness.
+
+**Security and integrity boundary:** The executor remains the only remote dispatch path. Exact provider/model capability evidence and one-shot source/revision/task/target-bound consent are still checked before transport invocation. This batch does not add a concrete provider image transport, enable any model capability declaration, or claim real-provider support.
+
+**Verification:** No local Gradle execution was possible in this run because the execution environment could not resolve GitHub for a checkout. GitHub Actions has been triggered for the updated exact PR head; results are pending. No emulator or physical-device acceptance is claimed.
+
+**Decision:** Enforce bounds and provenance centrally in the domain executor rather than relying on each provider adapter to behave correctly. This adds one shared validation point and keeps replaceable transports subject to the same integrity contract.
+
+
+## Milestone 76 — Persistent Agent Library preferences
+
+**Status:** Implemented on the unified integration branch. Exact-head CI and Android instrumentation verification are pending.
+
+**Delivered scope:**
+- Added a dedicated Room table for user-owned specialist enablement preferences. The row stores only stable specialist ID, enabled state, and update timestamp; provider credentials and registry metadata are not stored here.
+- Added database migration 8→9 without rewriting existing memory, conversation, graph, project, agent, or document records.
+- Added a domain repository contract and Room implementation with single-entry reads, observable preference snapshots, explicit enable/disable writes, and override removal.
+- Kept preference records separate from manifest versions. No row means the current manifest default applies; an explicit user choice remains independent of later catalogue metadata refreshes.
+- Reject writes with timestamps older than the currently stored preference, preventing delayed stale UI updates from replacing a newer choice.
+- Reject preference changes and override removal for required baseline entries. The Orchestrator remains infrastructure and the General Agent remains the enabled-by-default baseline.
+- Wired the repository as an application-scoped dependency.
+- Added Android integration tests for preference round-trip, observable state, clearing to current manifest defaults, per-specialist isolation, and baseline immutability.
+
+**Security and integrity boundary:** Preferences control eligibility only. They do not grant source access, provider credentials, data consent, network access, or permission to execute consequential actions. The dispatch boundary must still re-read current preferences and authorization before invoking a specialist.
+
+**Still open:** Runtime registry integration, current-state dispatch enforcement, migration testing from a populated v8 database, UI, and actual specialist routing. No catalogue or dispatch behavior is claimed as complete.
+
+**Verification:** GitHub Actions has been triggered for the exact updated PR head; results are pending. No local Gradle execution or physical-device acceptance is claimed.
+
+**Decision:** Store the small user-owned toggle state in Room, separate from registry definitions. This makes the choice durable and observable while allowing manifest defaults to evolve without silently overriding explicit user choices.
+
+
+## Agreed architecture safeguards — implementation pending
+
+The following safeguards were accepted before expanding the multi-model specialist ecosystem. They are requirements, not claims of implementation:
+
+- Versioned capability manifests for every agent, with exact provider/model evidence, supported modalities/formats, typed I/O, limits, permissions, and availability.
+- A shared typed task/evidence protocol with parent-child identity, bounded scope, source revisions, cancellation, structured results, provenance, uncertainty, and validation.
+- User-visible, privacy-filtered execution timelines that explain specialist/model participation, status, evidence, retries, partial failures, and cancellation.
+- Strict separation of agent identity from replaceable provider/model assignments; fallback must satisfy equivalent capability, consent, scope, and budget constraints.
+- Explicit lifecycle classes for canonical user data, application configuration, operational traces/temporary artifacts, and derived data, each with retention, deletion, backup/restore, encryption, and synchronization rules.
+- Mandatory offline baseline: Orchestrator and General Agent continue ordinary Assistant operation when optional specialists, external providers, or network connectivity are unavailable.
+
+**Implementation order:** complete the active multimodal file-analysis workstream and its verification first; then complete registry/runtime dispatch enforcement and Agent Library experience; then add specialist provider adapters and bounded collaboration. These are coherent implementation batches, not permission to mark a workstream complete based on documentation alone.
+
+
+## Milestone 77 — Selectable PDF text extraction with scanned-page OCR fallback
+
+**Status:** Implemented on the unified integration branch. Exact-head CI and device verification are pending.
+
+**Delivered scope:**
+- Added PDFBox-Android 2.0.27.1 as a local-only PDF text parser, using its security-hardened Android fork and Apache-2.0 license. Its older transitive Bouncy Castle 1.73 modules are overridden with patched 1.87 artifacts.
+- Stage PDF input only within the existing byte budget. PDFBox scratch files use the app-private cache directory and a bounded temporary-storage allowance.
+- Extract selectable text one page at a time and preserve page provenance, reading order, semantic role, and the `pdfbox-text-layer` recognition method.
+- For mixed PDFs, skip OCR on pages with selectable text and retain the existing ML Kit OCR path for pages with no extracted text. Image-only/scanned PDFs continue through OCR.
+- Apply page, output-character, elapsed-time, and temporary-storage limits. Password-protected PDFs return the typed `PASSWORD_PROTECTED` state. Original files remain untouched.
+- Bump the PDF handler version to 2 so downstream derived extraction can distinguish the new behavior.
+- Add Android instrumentation fixtures for selectable text, page provenance, OCR bypass for text pages, page limits, and output-character limits.
+
+**Known limitations:**
+- PDF text extraction is page-level, not word/line bounding-box extraction. Visual layout, tables, handwriting, equations, diagrams, and reading-order reconstruction beyond PDFBox's position sorting remain specialist visual-analysis work.
+- The PDFBox parser cannot be force-interrupted mid-page; the elapsed-time budget is checked between pages and immediately after each page returns.
+- Password entry, PDF/A validation, signatures, annotations, form semantics, and embedded-file extraction are not implemented.
+- Exact-head Android build/instrumentation, dependency security review, and physical SAF-provider verification remain pending. No local Gradle or physical-device result is claimed.
+
+
+## Milestone 78 — Explicit Gemini visual-analysis path (historical)
+
+**Status:** Superseded by Milestone 83's provider-neutral OpenRouter gateway correction. The details below record the original implementation and are not the current routing architecture.
+
+**Status:** Implemented on the unified integration branch. Exact-head CI, Android instrumentation, dependency review, and physical-device acceptance remain pending.
+
+**Delivered scope:**
+- Added a bounded OpenAI-compatible visual transport using the configured Gemini provider, protected API credential, and base64 data-URI image payload.
+- Added exact-pair capability evidence for `gemini` / `gemini-4-hydrogen`, verified against Google's current image-understanding documentation. Evidence expires after 30 days. The only enabled profile is general document understanding, with one page, 4 MiB image, 12 MP, and 4,000-character limits.
+- Added local-only preparation and SHA-256 source-revision binding. The initial confirmation preparation sends no data. After confirmation, the source is staged and hashed again before the one-shot grant is issued.
+- Added a separate five-minute visual consent grant bound to source ID/revision, page, task, provider, model, and exact HTTPS endpoint. The domain executor consumes it immediately before dispatch. General Assistant consent does not authorize visual upload.
+- Wired the coordinator into the Vault screen. The initial UI supports page 1 only and discloses source, page, destination, task, and rendered-image size before the user confirms.
+- Provider transport uses one page per request, disables redirects, checks current provider/model and credentials, applies request/response size caps, and records page provenance.
+- Added unit tests for exact capability matching/expiry and transport payload, provider/model mismatch, redirect rejection, and result provenance.
+
+**Explicit limitations:**
+- Only Gemini 4 Hydrogen is declared. Other Gemini models and all other providers fail closed until their exact image capabilities are verified.
+- Only general document description is enabled. Math/LaTeX, handwriting, engineering drawings, spatial/diagram analysis, chart/table interpretation, and multi-page context remain unsupported.
+- UI page selection, multi-page context, capability evaluation against real representative documents, and provider-specific retry/backoff remain open.
+- The first provider call currently uses the existing Android-side encrypted provider settings/credential store and dispatches directly to Google's official Gemini endpoint. This is a transitional integration, not backend-orchestrated execution. Moving visual dispatch behind the backend requires a bounded multimodal job API and a secure per-user provider-credential delegation design; never upload device credentials as a shortcut.
+- Remote provider behavior cannot be fully validated without a configured Gemini credential. No live provider request or physical-device acceptance is claimed.
+- Exact-head CI and Android instrumentation results are pending. No local Gradle/device execution is claimed.
+
+**Decision:** Ship one narrow, verifiable visual path rather than infer broad multimodal capabilities from a provider label or generic image input.
+
+
+## Milestone 79 — Additional structured-text attachment formats
+
+**Status:** Implemented on the unified integration branch. Exact-head CI and Android/device acceptance remain pending.
+
+- Added bounded line-preserving extraction for XML, YAML/YML, TOML, SQL, INI/CFG/CONF, Java properties, and LOG files.
+- Added JSONL/NDJSON parsing one record per line with line-number provenance and bounded malformed-record diagnostics.
+- Kept all source inert: no SQL execution, YAML alias expansion, XML DTD/external entity resolution, config directive evaluation, or remote resource fetching.
+- Reused the shared input-byte, output-character, record-count, nesting, and elapsed-time budgets. No new parser dependency was introduced.
+- Tests cover registry routing, source-line provenance, inert XML/SQL handling, JSONL records, and malformed-record partial results.
+
+**Boundary:** these initial handlers preserve text and source locations; they do not claim full XML/YAML/TOML/SQL grammar validation, schema validation, SQL dialect analysis, or configuration evaluation.
+
+
+## Milestone 80 — Bounded DOCX/PPTX text extraction
+
+**Status:** Implemented on the unified integration branch. Exact-head CI, Android/device acceptance, and representative real-document evaluation remain pending.
+
+- Added DOCX and PPTX handlers to the built-in registry.
+- Extracted DOCX document paragraphs, table-cell paragraphs, footnotes/endnotes, and headers/footers with XML-part/paragraph selectors.
+- Extracted PPTX slide paragraphs in numeric slide-file order with slide-part/paragraph selectors.
+- Added archive controls: compressed input bytes, ZIP entry count, per-selected-entry bytes, aggregate selected XML bytes, total expanded bytes, XML depth, output characters, record count, and elapsed time.
+- Kept archive processing in memory; no disk extraction, macro execution, relationship fetching, DTD processing, or external entity resolution.
+- Tests cover DOCX/PPTX extraction, slide ordering, DTD rejection, unsafe archive paths, and resource limits.
+
+**Boundary:** embedded images/charts, speaker notes, layout/geometry, relationship-defined slide order, legacy DOC/PPT/XLS, macro-enabled DOCM/PPTM, encrypted Office packages, and full formula/semantic interpretation remain unsupported.
+
+### Source-code and archive inspection batch — Milestone 81
+
+- Added inert, line-preserving extraction for common source-code files. It does not compile, execute, resolve imports, or fetch dependencies.
+- Added metadata-only ZIP inspection. Entries are never written to disk or exposed as extracted file content.
+- ZIP inspection rejects unsafe paths and duplicate names. It enforces compressed-input, entry-count, per-entry expansion, total expansion, output, record, time, and cancellation budgets.
+- Added regression tests for source-line provenance, metadata-only output, path traversal, and expanded-byte limits.
+- The visual-analysis ViewModel now depends on a domain service contract rather than the Android integration coordinator. Preparation metadata is a domain value.
+- Corrected JSONL tests to assert the parser's JSON Pointer and typed-value provenance instead of assuming raw scalar output.
+- Exact-head Android, CodeQL, backend, and Rust CI remain pending. No local Gradle or physical-device verification is claimed.
+- Archive support is limited to ZIP metadata inspection. It does not extract, preview, recursively inspect, or execute archived content. ZIP results remain PARTIAL because the streaming reader does not verify central-directory completeness.
+
+
+## Milestone 82 — Authenticated ephemeral visual-provider dispatch contract
+
+**Status:** Initial backend dispatch endpoint implemented; corrected in Milestone 83 to use the shared OpenRouter gateway. Exact-head tests and security review pending.
+
+- Added authenticated `POST /v1/visual-analysis` for one locally rendered page.
+- Initial Gemini-only fixed endpoint/model restriction was superseded by Milestone 83's OpenRouter gateway contract. The client supplies an allowlisted model ID, never an endpoint URL or tool definition.
+- Required recent consent assertion, disclosure version, source document/revision, page, task, and provider identity.
+- Enforced image-byte, pixel, task, response-byte, output-character, and consent-age limits.
+- Provider credential and image remain request-scoped in process memory; neither is written to SQLite, durable queues, or application logs.
+- Provider response is streamed with a strict byte cap and returned with source/page/model provenance.
+- Added backend tests for device authentication, missing/expired consent, fixed endpoint dispatch, provenance, pixel limits, and non-persistence.
+
+**Important boundary:** this is a synchronous single-page dispatch contract, not a durable asynchronous visual-job queue. The current Android consent UI does not yet disclose backend credential delegation, so the client must not call this endpoint until that disclosure and secure delegation flow are implemented. Consent is authenticated as a paired-device assertion, not cryptographic proof of UI state against a compromised client. Live-provider and physical-device acceptance remain outstanding.
+
+
+### Provider-neutral visual gateway correction — Milestone 83
+
+- Replaced the Gemini-only backend provider/model constants with the OpenRouter chat-completions gateway and explicit model selection.
+- Uses the single `openrouter` credential namespace for multiple approved model families; the current curated visual allowlist includes `google/gemini-4-hydrogen` and `anthropic/claude-opus-4.8`.
+- Kept model identity explicit and returned gateway/model provenance; generic image input is not treated as proof of specialist competence for handwriting, math, charts, tables, or engineering drawings.
+- Preserved the authenticated backend transport, one-shot consent, source revision/page/task/model binding, bounded request/response, cancellation, HTTPS enforcement, and response validation.
+- Updated Android and backend tests for OpenRouter model routing.
+- **Historical boundary (superseded by Milestone 84):** At this milestone, the selected OpenRouter key was still forwarded request-scoped from Android to the backend. Milestone 84 replaced this with encrypted device-scoped backend credential storage and removed the key from visual-analysis request bodies. Multi-model orchestration and Agent Library runtime remain open. Exact-head CI, live provider round trip, model capability revalidation, visual quality evaluation, and physical-device acceptance remain pending. Visual context remains one page per request.
+
+
+## Milestone 84 — Encrypted device-scoped provider credential delegation
+
+**Status:** Initial implementation committed on the unified integration branch. Exact-head backend/Android CI, security review, live-provider verification, and physical-device acceptance remain pending.
+
+- Added authenticated OpenRouter credential provisioning, status, replacement, and revocation endpoints.
+- Stored credentials as AES-GCM ciphertext using the existing backend encryption key and device/provider-bound associated data. The database stores a SHA-256 fingerprint only for detecting local credential rotation; the fingerprint is never used as a credential.
+- Scoped every credential lookup to the authenticated device. Device revocation deletes that device's provider credentials.
+- Android checks the backend's non-secret fingerprint and provisions only when missing or changed. Visual-analysis payloads no longer contain provider credentials.
+- Added backend coverage for encryption-at-rest, device isolation, missing credentials, explicit revocation, device revocation, and provider dispatch using the stored credential. Updated Android transport tests for separate provisioning, matching-fingerprint reuse, and visual requests.
+- Enabled backend, Android build, CodeQL, and Rust CI push triggers for integration branches so this workstream is verified before merge.
+- Backend test suite passed: 42 tests. Backend source compilation also passed; container build/Compose validation and exact-head Android/CodeQL runs remain pending.
+
+**Security boundary:** The credential is transmitted once during provisioning over the configured HTTPS backend connection and then encrypted at rest. The backend process must be protected, IRMINSUL_ENCRYPTION_KEY must be managed as a production secret, request bodies must not be logged by proxies/APM, and credential rotation/revocation must be available to the user. This is not hardware-backed KMS/HSM storage or end-to-end encryption; operators with access to the running service and encryption key can decrypt credentials.
+
+## Milestone 85 — Keyed provider-credential fingerprints
+
+**Status:** Implemented on the unified integration branch; exact-head backend CI and security scan pending.
+
+- Replaced the unkeyed SHA-256 digest of provisioned OpenRouter credentials with a domain-separated HMAC-SHA-256 fingerprint keyed by the high-entropy provider credential.
+- Kept fingerprints useful only for detecting whether the device's locally held credential differs from the backend copy. The raw credential remains AES-GCM encrypted at rest and scoped by device/provider.
+- Added a regression test for the keyed fingerprint, separation from the previous unkeyed digest, and stable status reads.
+- Existing rows created with the previous unkeyed fingerprint intentionally appear changed once; the Android client will re-provision its already-held credential over the authenticated HTTPS provisioning endpoint. No schema migration or plaintext credential recovery is required.
+- Updated backend deployment/visual-dispatch documentation to reflect the current OpenRouter delegation contract and remaining synchronous single-page limitation.
+
+**Verification boundary:** Source and tests are committed in this batch. No local Python test execution is claimed; exact-head Backend Service, CodeQL, Android, and Rust workflows must be checked separately. No live-provider or physical-device acceptance is claimed.
+
+
+## Milestone 86 — User-selected bounded multi-page visual analysis
+
+**Status:** Implementation committed on the unified integration branch; exact-head CI and live/device acceptance pending.
+
+- Added a PDF page selector accepting one to three unique, ascending page numbers.
+- The confirmation now discloses the complete selected page set and aggregate rendered-image size. The source is re-staged and its revision plus each rendered payload size are revalidated before consent is issued.
+- Extended the Android domain, executor, and backend transport contracts to carry multiple page payloads while preserving page-specific result provenance.
+- Extended the OpenRouter backend request to include multiple image content parts. Multi-page responses must be page-keyed JSON; out-of-scope, duplicate, malformed, or over-budget results are rejected. Missing page results are marked PARTIAL.
+- Enforced three pages, 4 MiB per image, 8 MiB aggregate image bytes, 12 million pixels per page, and 4,000 combined output characters.
+- Integrated local PDF text-layer extraction with PDFBox before raster OCR. Selectable text is emitted with page provenance; pages without selectable text fall back to the existing on-device ML Kit OCR path. PDFBox scratch storage, page count, output characters, elapsed time, and cancellation are bounded. Instrumentation tests cover selectable-text extraction, page provenance, OCR avoidance for text pages, page limits, and output limits.
+- Added backend regression tests for multi-page dispatch, duplicate/unsorted page selection, and out-of-scope model page results; added Android transport coverage for multi-page provenance.
+
+**Boundary:** OpenRouter documents multi-image messages, but provider-specific image-count limits and actual model quality still require live round-trip evaluation. The backend remains synchronous; durable asynchronous multimodal jobs, legacy Office formats, large-file streaming, representative quality evaluation, live provider evaluation, and physical-device acceptance remain open. No live provider or device test is claimed.
+
+
+## Milestone 87 — Bounded embedded-image OCR for DOCX/PPTX
+
+**Status:** Implementation and regression coverage committed on the unified integration branch. Exact-head Android Lint, unit tests, Debug APK packaging/signature, and CodeQL passed at commit 3e9e357; instrumentation tests were skipped by CI, and physical-device acceptance remains pending.
+
+- Routed Android DOCX/PPTX extraction through a platform adapter that preserves existing OpenXML paragraph extraction and additionally inspects embedded media parts.
+- OCRs only image parts under the expected `word/media/` and `ppt/media/` package paths. It does not follow relationships, resolve external targets, execute macros, or extract archive paths to disk.
+- Retains image-part path as provenance selector on OCR blocks. This is package-part provenance, not a claim that each image has been mapped to a rendered page or slide position.
+- Applies package input, ZIP entry, aggregate expanded-byte, selected-media byte, per-image byte, image-count, output-character, record, and elapsed-time budgets. Caps embedded-image processing at 12 images and 4 MiB per image.
+- Keeps text extraction results when an embedded image cannot be decoded or OCR-processed and reports a partial result/warning rather than silently dropping the failure.
+- Added Android instrumentation coverage verifying DOCX paragraph text and PPTX slide text remain available while embedded image parts are routed through the bounded OCR path.
+
+**Boundary:** ML Kit OCR quality and first-use model availability still require device testing. Relationship-based image-to-slide/paragraph mapping, charts and vector drawing interpretation, legacy binary Office formats, embedded Office image visual reasoning, representative quality evaluation, and physical-device acceptance remain open. No live provider or device test is claimed.
+
+
+## Milestone 88 — Deterministic multimodal extraction evaluation suite
+
+**Status:** Cross-format JVM evaluation fixtures committed; exact-head test execution pending.
+
+- Added a deterministic evaluation corpus spanning Markdown, CSV, JSONL, YAML, SQL, HTML, XLSX, DOCX, and PPTX.
+- Asserts source identity/revision, handler identity/version, extraction state, bounded input accounting, and format-specific provenance (line, selector, sheet/cell, package part, and slide order).
+- Includes malformed and unsafe Office package fixtures plus a resource-limit case that must report RESOURCE_LIMITED rather than silently claim completion.
+- Confirms spreadsheet formulas remain inert source evidence and are not evaluated; HTML active content is not executed or fetched.
+- Keeps deterministic parser contract tests separate from Android ML Kit OCR quality and remote visual-model quality evaluation.
+
+**Boundary:** This suite does not establish OCR recognition accuracy, handwriting/math/diagram understanding, provider-specific live behavior, or physical-device acceptance. Existing Android OCR instrumentation coverage remains a separate dispatch/failure-path check; CI may skip instrumentation when no emulator is available.
+
+## Milestone 89 — Durable asynchronous visual-analysis jobs
+
+**Status:** Backend queue/API and regression tests committed on the unified integration branch. Exact-head CI and Android client integration remain pending.
+
+- Added authenticated per-device visual-analysis job submission (POST /v1/visual-analysis/jobs), status/result polling (GET /v1/visual-analysis/jobs/{job_id}), and cancellation (DELETE).
+- Persisted the complete request and completed result as AES-GCM ciphertext using job-specific associated data. Rendered images, task text, and model output are not stored as plaintext in SQLite.
+- Enforced a maximum of three active jobs per device. Jobs are processed by the backend application scheduler; the existing synchronous endpoint remains available for compatibility during client migration.
+- Revalidated consent age when the job is accepted. The worker honors that enqueue-time authorization rather than expiring a legitimately queued job while it waits.
+- Re-read the device-scoped provider credential at execution time. Revoked or missing credentials fail closed. Deleting the credential or revoking the device cancels queued jobs and requests cooperative cancellation for in-flight jobs.
+- Cancellation of a queued job is immediate. Cancellation of a running job becomes CANCEL_REQUESTED; the provider request may already be in flight, so the worker discards the result after completion rather than claiming the remote request was undone.
+- On process restart, RUNNING/CANCEL_REQUESTED jobs transition to OUTCOME_UNKNOWN. They are not automatically replayed because the provider may already have accepted the request and a retry could incur duplicate cost.
+- Added backend tests for encrypted persistence, successful polling, device isolation, queued cancellation, and conservative restart recovery.
+
+**Boundary:** Android now submits jobs, polls status/results, and requests cancellation when its coroutine is cancelled. Detailed user-visible progress/recovery presentation, backend multi-worker lease ownership, retention/cleanup policy, exact-head CI, live-provider evaluation, and physical-device acceptance remain open. The synchronous endpoint remains only as a compatibility path.
+
+## Milestone 90 — Android durable visual-job lifecycle
+
+**Status:** Implementation committed to PR #132. Exact-head Android CI and recovery verification are pending.
+
+- Added Room schema version 10 and migration 9→10 for visual-job metadata.
+- Persisted the backend job ID, source revision, selected pages, consent identity, provider/model, and server status. AES-GCM encrypts source names, paths, task text, and consent metadata in Room. The journal does not store image bytes, provider credentials, or device bearer tokens.
+- Reported PENDING, RUNNING, CANCEL_REQUESTED, SUCCEEDED, FAILED, CANCELLED, and OUTCOME_UNKNOWN transitions from the backend transport.
+- Added Vault UI history for recent jobs and an explicit OUTCOME_UNKNOWN explanation. The UI warns users to review the original source before they submit a new request.
+- Added read-only recovery. After process recreation, the app polls saved job IDs with authenticated GET requests. It does not re-submit images, re-provision provider credentials, or consume consent again.
+- Added tests for encrypted Room persistence, the version 9→10 migration, state transitions, and GET-only recovery.
+
+**Boundary:** Result content remains transient in memory after recovery. Backend job retention, process-kill verification on a physical Android device, live-provider quality, exact-head CI, and security review remain open. A successful build does not complete physical-device acceptance.
+
+
+
+## Milestone 91 — Visual-job worker capacity and retention
+
+**Status:** Implemented and exact-head CI passed at commit 90ce39a. Multi-process worker coordination and physical-device acceptance remain open.
+
+- Added configurable per-process worker concurrency. Jobs wait for capacity before the worker claims them as RUNNING.
+- Added a database-transaction-protected global active-job admission limit across devices, in addition to the per-device cap.
+- Added retention cleanup for expired terminal jobs only. RUNNING and unfinished jobs are preserved.
+- Added tests for global admission and terminal-only retention.
+
+## Milestone 92 — Caller-enforced XLSX archive budgets (retired)
+
+**Current status:** XLSX-specific handler and tests were removed in Milestone 94. Shared archive budgets remain for retained Office processing.
+
+**Status:** Implemented. Exact-head CI passed before the next extraction batch.
+
+- Enforced caller-supplied ZIP entry count, per-entry expanded bytes, selected workbook bytes, and total expanded bytes.
+- Applied per-entry limits to ignored package parts as well as retained workbook parts.
+- Bumped the XLSX handler version and added regression tests for each configurable limit.
+
+## Milestone 93 — Cross-format line budgets
+
+**Status:** Implementation committed to PR #132. Exact-head CI is pending.
+
+- Added the shared maxLineCharacters extraction limit for retained line-oriented handlers.
+- Markdown, plain text, and retained structured source handlers use bounded line readers. These readers stop before building an oversized line and check cancellation/time during long scans.
+- Bumped affected handler versions so derived extraction output can be invalidated when parser semantics change.
+- Added adversarial tests for oversized Markdown and structured-source lines.
+
+**Boundary:** This improves intermediate allocation and cancellation bounds. It does not yet add encrypted chunk caching, end-to-end streaming extraction persistence, OCR quality guarantees, or physical-device acceptance.
+
+
+## Scope decision — focused knowledge-vault content processing (2026-12-18)
+
+**Owner direction:** Implement only the first-priority content capabilities needed for a practical, domain-neutral AI-powered second brain and knowledge vault.
+
+**Active capability scope:**
+1. Markdown and LaTeX rendering.
+2. PDF text and equation extraction with page-level provenance.
+3. Image OCR and mathematical recognition, including a separately evaluated path for handwritten mathematical notation.
+4. DOCX text and supported equation extraction with bounded archive/XML processing.
+5. Practical recognition and explanation of common charts and diagrams in knowledge materials, gated by exact provider/model capability evidence and representative evaluation.
+
+**Removed by owner direction (2026-12-18):** Dedicated CSV/TSV, XLSX, JSON/JSONL, HTML, and CSS document-analysis/extraction handlers, their registrations, format-specific tests, and the jsoup dependency. Generic JSON serialization and HTML/CSS UI rendering remain where other app functions require them. Historical milestone entries record past implementation and are not current capabilities.
+
+**Other out-of-scope work:** broad website/document analytics, general-purpose data analytics, PPTX expansion, CAD/blueprint reconstruction, and unrelated format-processing work.
+
+**Execution requirements:** Keep the product language and architecture domain-neutral. Preserve original files as canonical sources. Bind derived results to exact source revisions and page/region provenance. Keep local extraction separate from provider upload; require explicit per-operation authorization and revalidate it before dispatch. Evaluate ordinary OCR, printed math, handwritten math, charts, and diagrams separately. Enforce resource budgets, cancellation, uncertainty reporting, stale-result invalidation, and adversarial input tests. Generic vision support is not evidence of specialist quality. DOCX does not imply PPTX support.
+
+**Boundary:** This scope does not authorize broader study automation, autonomous tutoring, multi-agent expansion, or general-purpose analytics. Complete and verify these first-priority capabilities before expanding the content-processing workstream.
+
+
+## Milestone 94 — Remove retired document-analysis formats
+
+**Status:** Implementation committed to PR #132. Exact-head CI verification is pending.
+
+- Removed CSV/TSV delimited-record extraction and its parser tests.
+- Removed XLSX workbook extraction, its handler, and workbook-specific tests.
+- Removed JSON/JSONL document parsing and JSON-only token/path budgets. Kept generic JSON serialization and API/persistence contracts.
+- Removed HTML/CSS document extraction, markup parser tests, and the jsoup runtime dependency and third-party notice. Kept unrelated HTML/CSS rendering and styling.
+- Removed retired format registrations and spreadsheet-only provenance fields from extraction contracts and UI.
+- Preserved Markdown/plain text, retained inert structured source handlers, archive inspection, DOCX/PPTX Office processing, PDF text extraction, and image/scanned-PDF OCR.
+- Retained XML parser dependencies required by DOCX/PPTX, PDF/OCR dependencies, and generic JSON dependencies still used elsewhere.
+
+**Acceptance:** Verify the exact PR head with Android build, lint, unit tests, instrumentation compilation/tests, dependency resolution, and CodeQL. Confirm the removed formats do not resolve in either platform registry. Confirm internal JSON, app HTML/CSS, DOCX, PDF, and OCR behavior still compiles and passes its tests.
+
+
+## Milestones 95–99 — Combined multimodal implementation batch
+
+**Status:** In progress. The five capabilities are being implemented and verified as one batch. Do not mark these milestones complete yet.
+
+**Implemented on the integration branch:**
+ / `\\(...\\)` and display `$...$` / `\\[...\\]` formulas.
 - Added separate visual task profiles for printed equations, handwritten mathematics, handwriting, charts, diagrams, and combined chart/diagram requests. The coordinator checks exact provider/model capability evidence before remote dispatch.
 - Updated the local ML Kit Latin print-text OCR adapter to return `UNSUPPORTED` for specialist profiles. It does not claim mathematical, handwriting, chart, or diagram recognition.
 - Added bounded DOCX Office Math Markup Language (OMML) token extraction as separate equation blocks. Blocks retain package-part selectors and a warning that token text is not normalized LaTeX.
@@ -1784,8 +3562,9 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 **Dependency and rendering boundary:**
 - Markwon core 4.6.2 provides Markdown rendering under Apache License 2.0.
-- The Markwon LaTeX extension pulls `ru.noties:jlatexmath-android:0.2.0`, which declares GPL-2.0-only. This project uses GPL-3.0. The extension was removed because the published license evidence does not establish compatibility.
-- LaTeX expressions therefore remain visible as source in the current Markdown preview. Select and verify a compatible renderer before implementing LaTeX rendering.
+- RaTeX Android 0.1.16 provides native, offline Canvas-based LaTeX rendering under MIT. Its AAR bundles a Rust native library and KaTeX fonts; the fonts use SIL Open Font License 1.1. Their notices and full license text are included in `THIRD_PARTY_NOTICES.md`.
+- The preview caps rendering at 64 formulas and 2,048 characters per formula. Rendering runs asynchronously. Parse failures and native-library load failures leave the original formula source visible.
+- The Markwon LaTeX extension was rejected because its `ru.noties:jlatexmath-android:0.2.0` dependency declares GPL-2.0-only, which is incompatible with this GPL-3.0 project on the published license evidence.
 
 **Specialist capability boundary:**
 - Current OpenRouter model declarations establish general image input only. They do not establish printed-math, handwritten-math, handwriting, chart, or diagram quality.
@@ -1796,4 +3575,4 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 **Verification:** New unit and Android instrumentation tests are committed. Exact-head CI, including Android build, lint, unit tests, instrumentation checks, dependency resolution, and CodeQL, remains pending. No local Gradle, emulator, live-provider, or physical-device result is claimed.
 
-**Remaining work:** Complete a license-compatible LaTeX renderer; implement and separately evaluate PDF equation extraction, printed and handwritten image math, and chart/diagram interpretation; then run the full combined verification and physical-device acceptance. Keep milestones 95–99 unchecked until all acceptance criteria pass.
+**Remaining work:** Implement and separately evaluate PDF equation extraction, printed and handwritten image math, and chart/diagram interpretation. Measure the native RaTeX APK-size and ABI impact in CI and on device. Then run the full combined verification and physical-device acceptance. Keep milestones 95–99 unchecked until all acceptance criteria pass.
