@@ -245,7 +245,10 @@ def test_fact_corpus_fingerprint_is_stable_across_record_and_annotator_order():
         case_id=first.case_id,
         profile=first.profile,
         image_sha256=first.image_sha256,
-        annotations=tuple(reversed(first.annotations)),
+        annotations=tuple(
+            FactAnnotation(item.annotator_id, tuple(reversed(item.facts)))
+            for item in reversed(first.annotations)
+        ),
     )
     assert fact_corpus_fingerprint((first, second)) == fact_corpus_fingerprint((second, reversed_first))
 
@@ -262,4 +265,10 @@ def test_fact_evidence_rejects_unannotated_cases_even_when_score_is_perfect():
             ),),
             evaluated_at=now, expires_at=now + timedelta(days=90),
         )
+
+
+def test_fact_adjudicator_cannot_reuse_an_annotator_identity():
+    record = _chart_record(adjudicator_id="annotator-a", adjudicated_facts=("x-axis: month", "peak: July"))
+    with pytest.raises(ValueError, match="adjudicator must be distinct"):
+        build_fact_evaluation_cases((record,), {"chart-1": ("x-axis: month",)})
 
