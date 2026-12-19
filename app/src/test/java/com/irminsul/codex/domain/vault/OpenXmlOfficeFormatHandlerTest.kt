@@ -209,8 +209,8 @@ class OpenXmlOfficeFormatHandlerTest {
     }
 
     @Test fun pptxSlidesAreExtractedInNumericSlideOrder() = runBlocking {
-        val slideOne = """<p:sld xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>First slide</a:t></a:r></a:p></p:sld>"""
-        val slideTwo = """<p:sld xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>Second slide</a:t></a:r></a:p></p:sld>"""
+        val slideOne = """<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>First slide</a:t></a:r></a:p></p:sld>"""
+        val slideTwo = """<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>Second slide</a:t></a:r></a:p></p:sld>"""
         val source = VaultExtractionSource("pptx-1", "deck.pptx", OpenXmlOfficeFormatHandler.PPTX_MIME, "rev-1", null)
 
         val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.PPTX).extract(
@@ -225,7 +225,7 @@ class OpenXmlOfficeFormatHandlerTest {
     }
 
     @Test fun xmlDtdAndExternalEntitiesAreRejectedWithoutResolution() = runBlocking {
-        val xml = """<!DOCTYPE w:document [<!ENTITY secret SYSTEM "file:///etc/passwd">]><w:document xmlns:w="w"><w:p><w:r><w:t>&secret;</w:t></w:r></w:p></w:document>"""
+        val xml = """<!DOCTYPE w:document [<!ENTITY secret SYSTEM "file:///etc/passwd">]><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>&secret;</w:t></w:r></w:p></w:document>"""
         val source = VaultExtractionSource("docx-2", "unsafe.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-1", null)
 
         val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
@@ -241,7 +241,7 @@ class OpenXmlOfficeFormatHandlerTest {
 
 
     @Test fun paragraphOutputBudgetReturnsResourceLimitedState() = runBlocking {
-        val xml = """<w:document xmlns:w="w"><w:p><w:r><w:t>Too much text</w:t></w:r></w:p></w:document>"""
+        val xml = """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Too much text</w:t></w:r></w:p></w:document>"""
         val source = VaultExtractionSource("docx-5", "bounded.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-1", null)
 
         val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
@@ -255,7 +255,7 @@ class OpenXmlOfficeFormatHandlerTest {
     }
 
     @Test fun unsafeArchivePathsAreIgnoredAndReportedAsPartial() = runBlocking {
-        val xml = """<w:document xmlns:w="w"><w:p><w:r><w:t>Do not read</w:t></w:r></w:p></w:document>"""
+        val xml = """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Do not read</w:t></w:r></w:p></w:document>"""
         val source = VaultExtractionSource("docx-4", "unsafe-path.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-1", null)
 
         val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
@@ -298,11 +298,11 @@ class OpenXmlOfficeFormatHandlerTest {
 
     @Test fun docxExtractsFootnotesEndnotesHeadersAndFootersInStablePartOrder() = runBlocking {
         val parts = listOf(
-            "word/document.xml" to """<w:document xmlns:w="w"><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:document>""",
-            "word/footnotes.xml" to """<w:footnotes xmlns:w="w"><w:footnote><w:p><w:r><w:t>Footnote</w:t></w:r></w:p></w:footnote></w:footnotes>""",
-            "word/endnotes.xml" to """<w:endnotes xmlns:w="w"><w:endnote><w:p><w:r><w:t>Endnote</w:t></w:r></w:p></w:endnotes>""",
-            "word/header1.xml" to """<w:hdr xmlns:w="w"><w:p><w:r><w:t>Header</w:t></w:r></w:p></w:hdr>""",
-            "word/footer1.xml" to """<w:ftr xmlns:w="w"><w:p><w:r><w:t>Footer</w:t></w:r></w:p></w:ftr>"""
+            "word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:document>""",
+            "word/footnotes.xml" to """<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:footnote><w:p><w:r><w:t>Footnote</w:t></w:r></w:p></w:footnote></w:footnotes>""",
+            "word/endnotes.xml" to """<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:endnote><w:p><w:r><w:t>Endnote</w:t></w:r></w:p></w:endnotes>""",
+            "word/header1.xml" to """<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Header</w:t></w:r></w:p></w:hdr>""",
+            "word/footer1.xml" to """<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Footer</w:t></w:r></w:p></w:ftr>"""
         )
         val source = VaultExtractionSource("docx-parts", "parts.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-parts", null)
 
@@ -324,8 +324,8 @@ class OpenXmlOfficeFormatHandlerTest {
         val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
             source,
             ByteArrayInputStream(zip(
-                "word/document.xml" to """<w:document xmlns:w="w"><w:p><w:r><w:t>Readable body</w:t></w:r></w:p></w:document>""",
-                "word/footnotes.xml" to """<w:footnotes xmlns:w="w"><w:footnote><w:p>"""
+                "word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Readable body</w:t></w:r></w:p></w:document>""",
+                "word/footnotes.xml" to """<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:footnote><w:p>"""
             )),
             budget
         )
@@ -342,7 +342,7 @@ class OpenXmlOfficeFormatHandlerTest {
             source,
             ByteArrayInputStream(zip(
                 "docProps/core.xml" to "<core/>",
-                "word/document.xml" to """<w:document xmlns:w="w"><w:p><w:r><w:t>Text</w:t></w:r></w:p></w:document>"""
+                "word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Text</w:t></w:r></w:p></w:document>"""
             )),
             limited
         )
@@ -358,7 +358,7 @@ class OpenXmlOfficeFormatHandlerTest {
         val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
             source,
             ByteArrayInputStream(zip(
-                "word/document.xml" to """<w:document xmlns:w="w"><w:p><w:r><w:t>Selected XML exceeds the configured byte budget</w:t></w:r></w:p></w:document>"""
+                "word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Selected XML exceeds the configured byte budget</w:t></w:r></w:p></w:document>"""
             )),
             limited
         )
@@ -370,7 +370,7 @@ class OpenXmlOfficeFormatHandlerTest {
 
     @Test fun xmlNestingDepthBudgetRejectsDeeplyNestedOfficeContent() = runBlocking {
         val source = VaultExtractionSource("docx-depth", "deep.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-depth", null)
-        val xml = """<w:document xmlns:w="w"><w:body><w:p><w:r><w:t>Deep</w:t></w:r></w:p></w:body></w:document>"""
+        val xml = """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Deep</w:t></w:r></w:p></w:body></w:document>"""
         val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
             source, ByteArrayInputStream(zip("word/document.xml" to xml)), budget.copy(maxNestingDepth = 3)
         )
@@ -382,7 +382,7 @@ class OpenXmlOfficeFormatHandlerTest {
 
     @Test fun recordBudgetDoesNotReturnACompleteTruncatedDocument() = runBlocking {
         val source = VaultExtractionSource("docx-record-budget", "records.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-records", null)
-        val xml = """<w:document xmlns:w="w"><w:p><w:r><w:t>One</w:t></w:r></w:p><w:p><w:r><w:t>Two</w:t></w:r></w:p></w:document>"""
+        val xml = """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>One</w:t></w:r></w:p><w:p><w:r><w:t>Two</w:t></w:r></w:p></w:document>"""
         val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
             source, ByteArrayInputStream(zip("word/document.xml" to xml)), budget.copy(maxRecords = 1)
         )
@@ -393,7 +393,7 @@ class OpenXmlOfficeFormatHandlerTest {
     }
 
     @Test fun utf16DoctypeIsRejectedBeforeXmlParsing() = runBlocking {
-        val xml = """<!DOCTYPE w:document [<!ENTITY secret SYSTEM "file:///etc/passwd">]><w:document xmlns:w="w"><w:p><w:r><w:t>&secret;</w:t></w:r></w:p></w:document>"""
+        val xml = """<!DOCTYPE w:document [<!ENTITY secret SYSTEM "file:///etc/passwd">]><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>&secret;</w:t></w:r></w:p></w:document>"""
         val source = VaultExtractionSource("docx-utf16-doctype", "utf16.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-utf16", null)
         val bytes = zipBytes("word/document.xml", xml.toByteArray(Charsets.UTF_16LE))
         val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
@@ -410,7 +410,7 @@ class OpenXmlOfficeFormatHandlerTest {
         val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
             source,
             ByteArrayInputStream(zip(
-                "word/document.xml" to """<w:document xmlns:w="w"><w:p><w:r><w:t>Local text</w:t></w:r></w:p></w:document>""",
+                "word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Local text</w:t></w:r></w:p></w:document>""",
                 "word/_rels/document.xml.rels" to """<Relationships><Relationship Target="file:///etc/passwd" TargetMode="External"/></Relationships>"""
             )),
             budget
@@ -429,6 +429,29 @@ class OpenXmlOfficeFormatHandlerTest {
             archive.closeEntry()
         }
         return output.toByteArray()
+    }
+
+
+    @Test fun foreignNamespaceParagraphsAreNotMistakenForDocxText() = runBlocking {
+        val source = VaultExtractionSource("docx-foreign-ns", "foreign.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-foreign-ns", null)
+        val xml = """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:x="urn:untrusted-extension"><w:body><w:p><w:r><w:t>Canonical text</w:t></w:r><x:p><x:r><x:t>Injected foreign text</x:t></x:r></x:p></w:p></w:body></w:document>"""
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(zip("word/document.xml" to xml)), budget
+        )
+
+        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        assertEquals(listOf("Canonical text"), result.blocks.map { it.text })
+    }
+
+    @Test fun pptxTextRequiresDrawingMlNamespace() = runBlocking {
+        val source = VaultExtractionSource("pptx-namespace", "namespace.pptx", OpenXmlOfficeFormatHandler.PPTX_MIME, "rev-pptx-ns", null)
+        val xml = """<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:x="urn:untrusted-extension"><a:p><a:r><a:t>Slide text</a:t></a:r><x:p><x:r><x:t>Injected text</x:t></x:r></x:p></a:p></p:sld>"""
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.PPTX).extract(
+            source, ByteArrayInputStream(zip("ppt/slides/slide1.xml" to xml)), budget
+        )
+
+        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        assertEquals(listOf("Slide text"), result.blocks.map { it.text })
     }
 
 }
