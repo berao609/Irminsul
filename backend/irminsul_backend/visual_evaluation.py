@@ -72,22 +72,42 @@ def _normalize(value: str) -> str:
     return re.sub(r"\s+", " ", unicodedata.normalize("NFC", value)).strip()
 
 
-def _character_error_rate(reference: str, prediction: str) -> float:
-    """Unicode-codepoint edit distance divided by reference length."""
-    left, right = _normalize(reference), _normalize(prediction)
-    if not left:
-        return 0.0 if not right else 1.0
+def _edit_distance(left: list[str], right: list[str]) -> int:
     previous = list(range(len(right) + 1))
-    for row, char in enumerate(left, start=1):
+    for row, token in enumerate(left, start=1):
         current = [row]
         for column, other in enumerate(right, start=1):
             current.append(min(
                 current[-1] + 1,
                 previous[column] + 1,
-                previous[column - 1] + (char != other),
+                previous[column - 1] + (token != other),
             ))
         previous = current
-    return previous[-1] / len(left)
+    return previous[-1]
+
+
+def _character_similarity(reference: str, prediction: str) -> float:
+    """Unicode-codepoint similarity after NFC and whitespace normalization."""
+    left, right = _normalize(reference), _normalize(prediction)
+    if not left:
+        return 1.0 if not right else 0.0
+    return max(0.0, 1.0 - _edit_distance(list(left), list(right)) / len(left))
+
+
+_MATH_TOKEN = re.compile(r"\\\\[A-Za-z]+|\\\\.|[A-Za-z]+|\\d+(?:\\.\\d+)?|[^\\s]")
+
+
+def _math_tokens(value: str) -> list[str]:
+    # Keep LaTeX commands, braces, operators, digits, and identifiers distinct.
+    # This scores transcription fidelity; it does not prove mathematical equivalence.
+    return _MATH_TOKEN.findall(unicodedata.normalize("NFC", value))
+
+
+def _math_token_similarity(reference: str, prediction: str) -> float:
+    expected, actual = _math_tokens(reference), _math_tokens(prediction)
+    if not expected:
+        return 1.0 if not actual else 0.0
+    return max(0.0, 1.0 - _edit_distance(expected, actual) / len(expected))
 
 
 def _fact_f1(reference: tuple[str, ...], prediction: tuple[str, ...]) -> float:
@@ -104,8 +124,15 @@ def _fact_f1(reference: tuple[str, ...], prediction: tuple[str, ...]) -> float:
 
 
 def score_case(case: EvaluationCase) -> float:
-    if case.profile in TEXT_PROFILES:
-        return max(0.0, 1.0 - _character_error_rate(case.reference_text, case.predicted_text))
+    if case.profile in {"mathematical_equations", "handwritten_mathematics"}:
+        # Require both character-level and notation-token fidelity. A high score is
+        # transcription agreement only, never a proof of mathematical equivalence.
+        return min(
+            _character_similarity(case.reference_text, case.predicted_text),
+            _math_token_similarity(case.reference_text, case.predicted_text),
+        )
+    if case.profile == "handwritten_notes":
+        return _character_similarity(case.reference_text, case.predicted_text)
     if case.profile in FACT_PROFILES:
         return _fact_f1(case.reference_facts, case.predicted_facts)
     raise ValueError(f"Unsupported specialist profile: {case.profile}")
@@ -133,6 +160,16 @@ def evaluate_corpus(
         raise ValueError("Corpus must contain cases for exactly the requested profile.")
     if len({case.case_id for case in cases}) != len(cases):
         raise ValueError("Evaluation case IDs must be unique.")
+    if any(not case.case_id.strip() for case in cases):
+        raise ValueError("Every evaluation case requires a non-blank ID.")
+    if profile in TEXT_PROFILES and any(
+        not case.reference_text.strip() or not case.predicted_text.strip() for case in cases
+    ):
+        raise ValueError("Text-recognition cases require non-blank reference and prediction text.")
+    if profile in FACT_PROFILES and any(
+        not case.reference_facts and not case.predicted_facts for case in cases
+    ):
+        raise ValueError("Fact-recognition cases require at least one reference or predicted fact.")
     required_samples, required_score = PROFILE_GATES[profile]
     score = math.fsum(score_case(case) for case in cases) / len(cases)
     return EvaluationEvidence(
