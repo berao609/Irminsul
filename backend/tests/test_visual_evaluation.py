@@ -30,8 +30,8 @@ def test_math_scoring_penalizes_missing_superscripts_and_changed_latex_commands(
     missing_power = EvaluationCase(
         case_id="math-power",
         profile="mathematical_equations",
-        reference_text=r"x^{2} + \\frac{1}{y}",
-        predicted_text=r"x + \\frac{1}{y}",
+        reference_text=r"x^{2} + \frac{1}{y}",
+        predicted_text=r"x + \frac{1}{y}",
     )
     changed_structure = EvaluationCase(
         case_id="math-fraction",
