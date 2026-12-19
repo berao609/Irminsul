@@ -155,6 +155,22 @@ class VaultVisualAnalysisCoordinator(
             revision = preparation.sourceRevision,
             sizeBytes = attachment.sizeBytes
         )
+        val profile = profileForTask(task)
+        val pages = prepared.pages.map { page ->
+            VaultVisualPagePayload(page = page.page, mimeType = page.mimeType, width = page.width,
+                height = page.height, bytes = page.bytes, sourceRevision = page.sourceRevision)
+        }
+        val declaration = capabilityResolver.resolve(configuration.providerId, configuration.model)
+        require(declaration?.supports(
+            configuration.providerId,
+            configuration.model,
+            profile,
+            pages,
+            BuiltinVaultVisualAnalysisCapabilityResolver.MAX_OUTPUT_CHARACTERS,
+            System.currentTimeMillis()
+        ) == true) {
+            "The selected provider/model has no current evaluated capability evidence for $profile. No remote request was sent."
+        }
         val issuedAt = System.currentTimeMillis()
         val consent = VaultVisualAnalysisConsent(
             consentId = UUID.randomUUID().toString(),
@@ -172,7 +188,7 @@ class VaultVisualAnalysisCoordinator(
         }
         val request = VaultVisualAnalysisRequest(
             source = source,
-            profile = VaultVisualAnalysisProfile.GENERAL_DOCUMENT,
+            profile = profile,
             task = task,
             targets = targets,
             providerId = configuration.providerId,
@@ -180,10 +196,6 @@ class VaultVisualAnalysisCoordinator(
             maxOutputCharacters = BuiltinVaultVisualAnalysisCapabilityResolver.MAX_OUTPUT_CHARACTERS,
             consent = consent
         )
-        val pages = prepared.pages.map { page ->
-            VaultVisualPagePayload(page = page.page, mimeType = page.mimeType, width = page.width,
-                height = page.height, bytes = page.bytes, sourceRevision = page.sourceRevision)
-        }
         return try {
             when (val result = executor.execute(request, pages) { progress ->
                 onJobUpdate(
@@ -251,7 +263,7 @@ class VaultVisualAnalysisCoordinator(
         )
         val request = VaultVisualAnalysisRequest(
             source = source,
-            profile = VaultVisualAnalysisProfile.GENERAL_DOCUMENT,
+            profile = profileForTask(job.task),
             task = job.task,
             targets = targets,
             providerId = job.providerId,
@@ -271,6 +283,24 @@ class VaultVisualAnalysisCoordinator(
             is VaultVisualAnalysisExecutionResult.Success -> result.result
             is VaultVisualAnalysisExecutionResult.Rejected ->
                 throw IllegalStateException("The saved visual-analysis result failed validation: ${result.reason.name.lowercase().replace('_', ' ')}.")
+        }
+    }
+
+    private fun profileForTask(task: String): VaultVisualAnalysisProfile {
+        val normalized = task.lowercase()
+        val math = listOf("equation", "mathematical", "math notation", "latex", "formula").any(normalized::contains)
+        val handwriting = listOf("handwritten", "handwriting", "cursive").any(normalized::contains)
+        return when {
+            handwriting && math -> VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS
+            math -> VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS
+            handwriting -> VaultVisualAnalysisProfile.HANDWRITTEN_NOTES
+            listOf("chart", "diagram", "flowchart", "schematic").any(normalized::contains) ->
+                VaultVisualAnalysisProfile.CHARTS_AND_DIAGRAMS
+            listOf("engineering drawing", "blueprint", "cad").any(normalized::contains) ->
+                VaultVisualAnalysisProfile.ENGINEERING_DRAWING
+            listOf("screenshot layout", "table layout", "page layout").any(normalized::contains) ->
+                VaultVisualAnalysisProfile.VISUALLY_RICH_SCREENSHOT
+            else -> VaultVisualAnalysisProfile.GENERAL_DOCUMENT
         }
     }
 
