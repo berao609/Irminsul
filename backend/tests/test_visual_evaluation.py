@@ -272,3 +272,45 @@ def test_fact_adjudicator_cannot_reuse_an_annotator_identity():
     with pytest.raises(ValueError, match="adjudicator must be distinct"):
         build_fact_evaluation_cases((record,), {"chart-1": ("x-axis: month",)})
 
+
+def test_chart_and_diagram_records_cannot_share_one_corpus():
+    chart = _chart_record()
+    diagram = FactAnnotationRecord(
+        case_id="diagram-1",
+        profile="diagrams",
+        image_sha256="b" * 64,
+        annotations=(
+            FactAnnotation("annotator-a", ("A connects to B",)),
+            FactAnnotation("annotator-b", ("A connects to B",)),
+        ),
+    )
+    with pytest.raises(ValueError, match="exactly one specialist profile"):
+        build_fact_evaluation_cases(
+            (chart, diagram),
+            {"chart-1": ("x-axis: month", "peak: July"), "diagram-1": ("A connects to B",)},
+        )
+
+
+def test_perfect_fact_score_does_not_qualify_a_small_annotated_corpus():
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    records = (_chart_record(),)
+    cases = build_fact_evaluation_cases(
+        records, {"chart-1": ("x-axis: month", "peak: July")}
+    )
+    evidence = evaluate_corpus(
+        provider_id="openrouter",
+        model_id="provider/model-version",
+        profile="charts",
+        dataset_id="reviewed-chart-corpus",
+        dataset_version="1.0.0",
+        dataset_sha256=fact_corpus_fingerprint(records),
+        cases=cases,
+        evaluated_at=now,
+        expires_at=now + timedelta(days=90),
+    )
+
+    assert evidence.score == 1.0
+    assert evidence.sample_count == 1
+    assert evidence.required_samples == 75
+    assert evidence.qualified is False
+
