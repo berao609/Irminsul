@@ -11,6 +11,11 @@ from irminsul_backend.visual_evaluation import (
     PdfEquationAnnotation,
     PdfEquationAnnotationRecord,
     PdfEquationSpan,
+    RegionFact,
+    RegionFactAnnotation,
+    RegionFactAnnotationRecord,
+    VisualRegion,
+    build_region_fact_evaluation_cases,
     evaluate_pdf_equation_candidates,
     build_fact_evaluation_cases,
     evaluate_corpus,
@@ -553,3 +558,62 @@ def test_fact_scoring_does_not_discard_blank_prediction_items():
         predicted_facts=("A connects to B", " "),
     )
     assert score_case(case) == pytest.approx(2 / 3)
+
+
+def _region_chart_record(*, annotations=None, adjudicator_id="", adjudicated_facts=()):
+    return RegionFactAnnotationRecord(
+        case_id="region-chart-1", profile="charts", image_sha256="a" * 64,
+        annotations=annotations or (
+            RegionFactAnnotation("reviewer-a", (
+                RegionFact("July is the peak", "observation", VisualRegion(0.2, 0.1, 0.8, 0.9)),
+                RegionFact("growth accelerates after June", "interpretation", VisualRegion(0.5, 0.2, 0.8, 0.8)),
+            )),
+            RegionFactAnnotation("reviewer-b", (
+                RegionFact("July is the peak", "observation", VisualRegion(0.2, 0.1, 0.8, 0.9)),
+                RegionFact("growth accelerates after June", "interpretation", VisualRegion(0.5, 0.2, 0.8, 0.8)),
+            )),
+        ), adjudicator_id=adjudicator_id, adjudicated_facts=adjudicated_facts,
+    )
+
+
+def test_region_fact_corpus_binds_claims_to_regions_and_distinguishes_inference():
+    record = _region_chart_record()
+    facts = (
+        "observation|july is the peak|0.20000000|0.10000000|0.80000000|0.90000000",
+        "interpretation|growth accelerates after june|0.50000000|0.20000000|0.80000000|0.80000000",
+    )
+    cases = build_region_fact_evaluation_cases((record,), {"region-chart-1": facts})
+    assert cases[0].reference_facts == facts
+    assert cases[0].annotation_count == 2
+    assert cases[0].image_sha256 == "a" * 64
+    assert score_case(cases[0]) == 1.0
+
+
+def test_region_fact_corpus_requires_adjudication_for_disagreement():
+    disputed = _region_chart_record(annotations=(
+        RegionFactAnnotation("reviewer-a", (RegionFact("peak in July", "observation", VisualRegion(0.1, 0.1, 0.4, 0.4)),)),
+        RegionFactAnnotation("reviewer-b", (RegionFact("peak in June", "observation", VisualRegion(0.1, 0.1, 0.4, 0.4)),)),
+    ))
+    with pytest.raises(ValueError, match="distinct adjudicator"):
+        build_region_fact_evaluation_cases((disputed,), {"region-chart-1": ("prediction",)})
+    final = RegionFact("peak in July", "observation", VisualRegion(0.1, 0.1, 0.4, 0.4))
+    adjudicated = _region_chart_record(annotations=disputed.annotations, adjudicator_id="reviewer-c", adjudicated_facts=(final,))
+    cases = build_region_fact_evaluation_cases((adjudicated,), {"region-chart-1": ("prediction",)})
+    assert cases[0].reference_facts == ("observation|peak in july|0.10000000|0.10000000|0.40000000|0.40000000",)
+
+
+@pytest.mark.parametrize("coords", [(-0.1, 0.1, 0.5, 0.5), (0.1, 0.1, 1.1, 0.5), (0.5, 0.1, 0.4, 0.8), (0.1, 0.5, 0.8, 0.5)])
+def test_visual_region_rejects_out_of_bounds_or_empty_boxes(coords):
+    with pytest.raises(ValueError):
+        VisualRegion(*coords)
+
+
+def test_region_fact_corpus_rejects_blank_text_and_requires_region_provenance():
+    blank = RegionFact(" ", "observation", VisualRegion(0.1, 0.1, 0.5, 0.5))
+    record = _region_chart_record(annotations=(
+        RegionFactAnnotation("reviewer-a", (blank,)),
+        RegionFactAnnotation("reviewer-b", (blank,)),
+    ))
+    with pytest.raises(ValueError, match="non-blank text"):
+        build_region_fact_evaluation_cases((record,), {"region-chart-1": ("claim",)})
+
