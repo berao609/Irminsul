@@ -31,6 +31,7 @@ import com.irminsul.codex.domain.project.ProjectTaskStatus
 import com.irminsul.codex.domain.vault.VaultRepository
 import java.time.Clock
 import java.util.UUID
+import org.json.JSONObject
 
 /**
  * Shared catalog of real Irminsul operations. Assistant chat and internal agents
@@ -320,6 +321,17 @@ class IrminsulCapabilityToolRegistry(
                 val updated = task.copy(status = status,
                     completedAtEpochMillis = if (status == ProjectTaskStatus.COMPLETED) now else null,
                     updatedAtEpochMillis = now)
+                identity.recordMutationBeforeImage(
+                    JSONObject().apply {
+                        put("schema", "irminsul.project-task-status.before-image.v1")
+                        put("resource_type", "project_task")
+                        put("resource_id", task.id)
+                        put("operation", "update_status")
+                        put("status", task.status.name)
+                        put("completed_at_epoch_ms", task.completedAtEpochMillis ?: JSONObject.NULL)
+                        put("updated_at_epoch_ms", task.updatedAtEpochMillis)
+                    }.toString()
+                )
                 val applied = try {
                     repository.updateTaskStatusIdempotently(updated, expected, identity.idempotencyKey)
                 } catch (_: IllegalStateException) {
@@ -327,7 +339,8 @@ class IrminsulCapabilityToolRegistry(
                 }
                 if (!applied) return AssistantToolExecutionOutcome.Failure("The idempotency key was already used for a different task update.")
                 return success("Updated or recovered the same durable task-status operation.",
-                    "task_id" to text(updated.id), "status" to text(updated.status.name))
+                    "task_id" to text(updated.id), "status" to text(updated.status.name),
+                    "updated_at_epoch_ms" to StructuredData.NumberValue(updated.updatedAtEpochMillis.toString()))
             }
         }
     )

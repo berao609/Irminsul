@@ -85,6 +85,7 @@ class AgentCipher(context: Context) {
                 put("argumentsJson", step.argumentsJson)
                 put("resultJson", step.resultJson ?: JSONObject.NULL)
                 put("failureReason", step.failureReason ?: JSONObject.NULL)
+                put("mutationBeforeImageJson", step.mutationBeforeImageJson ?: JSONObject.NULL)
             }.toString())
     }
 
@@ -108,7 +109,10 @@ class AgentCipher(context: Context) {
             resultJson = payload.nullableString("resultJson"),
             failureReason = payload.nullableString("failureReason"),
             createdAtEpochMillis = row.createdAtEpochMillis,
-            updatedAtEpochMillis = row.updatedAtEpochMillis
+            updatedAtEpochMillis = row.updatedAtEpochMillis,
+            mutationBeforeImageJson = if (payload.has("mutationBeforeImageJson")) {
+                payload.nullableString("mutationBeforeImageJson")
+            } else null
         )
     }
 
