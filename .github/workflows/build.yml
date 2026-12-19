@@ -248,7 +248,7 @@ jobs:
           DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
           DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
           DEBUG_KEY_PASSWORD: ${{ secrets.DEBUG_KEY_PASSWORD }}
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew verifyDebugLatexNativePackaging --no-daemon
 
       - name: Verify Debug APK signature
         shell: bash
