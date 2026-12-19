@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.TextView
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.viewinterop.AndroidView
 import io.noties.markwon.Markwon
 import androidx.compose.foundation.layout.Arrangement
