@@ -3,6 +3,12 @@ package com.irminsul.codex.presentation
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.widget.TextView
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.viewinterop.AndroidView
+import io.noties.markwon.Markwon
+import io.noties.markwon.ext.latex.JLatexMathPlugin
+import io.noties.markwon.inlineparser.MarkwonInlineParserPlugin
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,6 +46,13 @@ fun DocumentScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<DocumentRecord?>(null) }
+    var previewDocumentId by remember { mutableStateOf<String?>(null) }
+    val markdownRenderer = remember(context) {
+        Markwon.builder(context)
+            .usePlugin(MarkwonInlineParserPlugin.create())
+            .usePlugin(JLatexMathPlugin.create(16f) { builder -> builder.inlinesEnabled(true) })
+            .build()
+    }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
@@ -107,12 +120,33 @@ fun DocumentScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                            if (document.mediaType == "text/markdown") {
+                                TextButton(onClick = {
+                                    previewDocumentId = if (previewDocumentId == document.id) null else document.id
+                                }) { Text(if (previewDocumentId == document.id) "Hide preview" else "Preview") }
+                            }
                             TextButton(
                                 onClick = { pendingDelete = document },
                                 enabled = state.deletingId != document.id
                             ) {
                                 Text(if (state.deletingId == document.id) "Deleting…" else "Delete")
                             }
+                        }
+                        if (previewDocumentId == document.id) {
+                            val markdown = document.passages.joinToString("\n\n") { it.text }
+                            AndroidView(
+                                modifier = Modifier.fillMaxWidth(),
+                                factory = { viewContext ->
+                                    TextView(viewContext).apply {
+                                        textSize = 15f
+                                        setTextColor(android.graphics.Color.WHITE)
+                                        setPadding(0, 8, 0, 8)
+                                    }
+                                },
+                                update = { textView ->
+                                    markdownRenderer.setMarkdown(textView, markdown)
+                                }
+                            )
                         }
                     }
                 }
