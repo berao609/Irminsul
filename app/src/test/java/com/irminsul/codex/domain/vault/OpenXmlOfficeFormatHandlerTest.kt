@@ -134,6 +134,34 @@ class OpenXmlOfficeFormatHandlerTest {
         assertTrue(equations.all { it.alternateRepresentations["latex"] == it.text })
     }
 
+    @Test fun commonOmmlMatrixStructureConvertsToLatexWithCellAndRowBoundaries() = runBlocking {
+        val xml = """
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+                xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+              <w:body><w:p><m:oMath>
+                <m:m><m:mPr><m:baseJc m:val="centerGroup"/></m:mPr>
+                  <m:mr>
+                    <m:e><m:r><m:t>a</m:t></m:r></m:e>
+                    <m:e><m:r><m:t>b</m:t></m:r></m:e>
+                  </m:mr>
+                  <m:mr>
+                    <m:e><m:r><m:t>c</m:t></m:r></m:e>
+                    <m:e><m:r><m:t>d</m:t></m:r></m:e>
+                  </m:mr>
+                </m:m>
+              </m:oMath></w:p></w:body>
+            </w:document>
+        """.trimIndent()
+        val source = VaultExtractionSource("docx-matrix-supported", "matrix.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-matrix-supported", null)
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(zip("word/document.xml" to xml)), budget
+        )
+        val equation = result.blocks.single { it.type == "docx-equation" }
+        assertEquals("\\begin{matrix}a & b \\\\ c & d\\end{matrix}", equation.text)
+        assertEquals("openxml-omml-to-latex", equation.recognitionMethod)
+        assertEquals(equation.text, equation.alternateRepresentations["latex"])
+    }
+
     @Test fun matrixOmmlStructureFallsBackInsteadOfClaimingFlattenedLatex() = runBlocking {
         val xml = """
             <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
