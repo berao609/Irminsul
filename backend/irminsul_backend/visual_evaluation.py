@@ -53,6 +53,7 @@ class EvaluationCase:
     annotation_count: int = 0
     image_sha256: str = ""
     adjudicated: bool = False
+    corpus_sha256: str = ""
 
 
 @dataclass(frozen=True)
@@ -350,6 +351,7 @@ def build_fact_evaluation_cases(
             annotation_count=len(record.annotations),
             image_sha256=record.image_sha256.lower(),
             adjudicated=True,
+            corpus_sha256=fact_corpus_fingerprint(records),
         ))
     return tuple(cases)
 
@@ -415,6 +417,7 @@ def build_region_fact_evaluation_cases(
             case_id=record.case_id, profile=record.profile, reference_facts=encoded,
             predicted_facts=predictions[record.case_id], annotation_count=len(record.annotations),
             image_sha256=record.image_sha256.lower(), adjudicated=True,
+            corpus_sha256=region_fact_corpus_fingerprint(records),
         ))
     return tuple(cases)
 
@@ -500,6 +503,7 @@ def build_math_evaluation_cases(
             annotation_count=len(record.annotations),
             image_sha256=record.image_sha256.lower(),
             adjudicated=True,
+            corpus_sha256=math_corpus_fingerprint(records),
         ))
     return tuple(cases)
 
@@ -669,6 +673,8 @@ def evaluate_corpus(
         for case in cases
     ):
         raise ValueError("Math-recognition evidence requires image-bound, independently annotated and adjudicated cases.")
+    if any(case.corpus_sha256.lower() != dataset_sha256.lower() for case in cases):
+        raise ValueError("Evaluation cases must be bound to the exact supplied corpus fingerprint.")
     required_samples, required_score = PROFILE_GATES[profile]
     score = math.fsum(score_case(case) for case in cases) / len(cases)
     # Freeze the scoring contract and the exact evaluated material. This makes evidence
