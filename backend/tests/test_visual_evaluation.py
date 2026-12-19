@@ -36,8 +36,8 @@ def test_math_scoring_penalizes_missing_superscripts_and_changed_latex_commands(
     changed_structure = EvaluationCase(
         case_id="math-fraction",
         profile="handwritten_mathematics",
-        reference_text=r"\\frac{a}{b}",
-        predicted_text=r"\\sqrt{a}",
+        reference_text=r"\frac{a}{b}",
+        predicted_text=r"\sqrt{a}",
     )
     assert score_case(missing_power) < 1.0
     assert score_case(changed_structure) < 1.0
@@ -47,8 +47,8 @@ def test_math_scoring_ignores_layout_whitespace_but_not_notation_tokens():
     case = EvaluationCase(
         case_id="math-spacing",
         profile="mathematical_equations",
-        reference_text=r"\\frac{x^2}{2} = y",
-        predicted_text=r"\\frac { x ^ 2 } { 2 } = y",
+        reference_text=r"\frac{x^2}{2} = y",
+        predicted_text=r"\frac { x ^ 2 } { 2 } = y",
     )
     assert score_case(case) == 1.0
 
