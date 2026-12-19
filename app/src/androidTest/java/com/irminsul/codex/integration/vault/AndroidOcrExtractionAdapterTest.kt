@@ -33,8 +33,8 @@ class AndroidOcrExtractionAdapterTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val registry = AndroidVaultFormatHandlers.registry(context)
 
-        assertEquals("2", registry.resolve("sample.pdf", "application/pdf")?.version)
-        assertEquals("1", registry.resolve("scan.png", "image/png")?.version)
+        assertEquals("3", registry.resolve("sample.pdf", "application/pdf")?.version)
+        assertEquals("2", registry.resolve("scan.png", "image/png")?.version)
         assertEquals("2", registry.resolve("report.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")?.version)
     }
 
@@ -54,7 +54,7 @@ class AndroidOcrExtractionAdapterTest {
         assertEquals(0, result.blocks.size)
     }
 
-    @Test fun invalidImageReturnsTypedFailureInsteadOfCrashing() = runBlocking {
+    @Test fun specialistProfilesDoNotFallBackToGenericLatinOcr() = runBlocking {\n        val context = ApplicationProvider.getApplicationContext<Context>()\n        val adapter = AndroidOcrExtractionAdapter(context)\n        val profiles = listOf(\n            com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,\n            com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.HANDWRITTEN_NOTES,\n            com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.VISUALLY_RICH_SCREENSHOT,\n            com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.ENGINEERING_DRAWING\n        )\n        profiles.forEach { profile ->\n            val result = adapter.extract(\n                source, ByteArrayInputStream(byteArrayOf(1, 2, 3)),\n                VaultExtractionBudget(1024, 1024, 10_000, visualProfile = profile)\n            )\n            assertEquals("profile=$profile", VaultExtractionState.UNSUPPORTED, result.state)\n            assertEquals(0L, result.inputBytesRead)\n            assertTrue(result.warnings.any { it.contains("does not support") })\n        }\n    }\n\n    @Test fun invalidImageReturnsTypedFailureInsteadOfCrashing() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val adapter = AndroidOcrExtractionAdapter(context)
         val budget = VaultExtractionBudget(
@@ -96,7 +96,7 @@ class AndroidOcrExtractionAdapterTest {
         assertEquals(1, text.location?.page)
         assertEquals("pdfbox-text-layer", text.recognitionMethod)
         assertTrue(result.blocks.none { it.type == "ocr-text" })
-        assertEquals("2", result.handlerVersion)
+        assertEquals("3", result.handlerVersion)
     }
 
     @Test fun pdfPageLimitPreservesExtractedPagesAndReportsResourceLimit() = runBlocking {
