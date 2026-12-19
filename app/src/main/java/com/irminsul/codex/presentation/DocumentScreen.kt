@@ -184,41 +184,61 @@ private fun MarkdownPreview(markdownRenderer: Markwon, markdown: String) {
     val renderedMarkdown by produceState<CharSequence>(
         initialValue = markdownRenderer.toMarkdown(markdown),
         key1 = markdown,
-        key2 = mathColor
+        key2 = mathColor,
+        key3 = context
     ) {
-        val output = SpannableStringBuilder(markdownRenderer.toMarkdown(markdown))
-        val matches = LATEX_FORMULA_PATTERN.findAll(output)
-            .take(MAX_PREVIEW_LATEX_FORMULAS)
+        val matches = LATEX_FORMULA_PATTERN.findAll(markdown)
+            .take(MAX_PREVIEW_LATEX_SCAN)
             .toList()
-            .asReversed()
-        for (match in matches) {
+        val tokens = matches.mapIndexed { index, match ->
             val displayFormula = match.groups[1]?.value ?: match.groups[3]?.value
             val inlineFormula = match.groups[2]?.value ?: match.groups[4]?.value
-            val latex = (displayFormula ?: inlineFormula)?.trim().orEmpty()
-            if (latex.isBlank() || latex.length > MAX_PREVIEW_LATEX_CHARACTERS) continue
-            val displayMode = displayFormula != null
+            var placeholder = "IRMINLATEXPLACEHOLDER" + index + "END"
+            while (markdown.contains(placeholder)) placeholder += "X"
+            MarkdownLatexToken(
+                start = match.range.first,
+                endExclusive = match.range.last + 1,
+                placeholder = placeholder,
+                rawSource = match.value,
+                latex = (displayFormula ?: inlineFormula).orEmpty().trim(),
+                displayMode = displayFormula != null,
+                shouldRender = index < MAX_PREVIEW_LATEX_FORMULAS &&
+                    (displayFormula ?: inlineFormula).orEmpty().length <= MAX_PREVIEW_LATEX_CHARACTERS
+            )
+        }
+        val preparedMarkdown = StringBuilder(markdown)
+        tokens.asReversed().forEach { token ->
+            preparedMarkdown.replace(token.start, token.endExclusive, token.placeholder)
+        }
+        val output = SpannableStringBuilder(markdownRenderer.toMarkdown(preparedMarkdown.toString()))
+        tokens.asReversed().forEach { token ->
+            val start = output.indexOf(token.placeholder)
+            if (start < 0) return@forEach
+            val endExclusive = start + token.placeholder.length
+            if (!token.shouldRender || token.latex.isBlank()) {
+                output.replace(start, endExclusive, token.rawSource)
+                return@forEach
+            }
             val span = try {
                 RaTeXSpan.create(
                     context = context,
-                    latex = latex,
-                    fontSize = if (displayMode) 22f else 16f,
+                    latex = token.latex,
+                    fontSize = if (token.displayMode) 22f else 16f,
                     color = mathColor,
-                    displayMode = displayMode
+                    displayMode = token.displayMode
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                // Keep the original LaTeX source visible when parsing fails.
-                continue
+                output.replace(start, endExclusive, token.rawSource)
+                return@forEach
             } catch (_: LinkageError) {
-                // Keep source visible if the native renderer is unavailable on this device.
-                continue
+                output.replace(start, endExclusive, token.rawSource)
+                return@forEach
             }
-            val start = match.range.first
-            val endExclusive = match.range.last + 1
-            val replacement = if (displayMode) "\n\u200B\n" else "\u200B"
+            val replacement = if (token.displayMode) "\n\u200B\n" else "\u200B"
             output.replace(start, endExclusive, replacement)
-            val spanStart = start + if (displayMode) 1 else 0
+            val spanStart = start + if (token.displayMode) 1 else 0
             output.setSpan(span, spanStart, spanStart + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         value = output
@@ -240,9 +260,20 @@ private fun MarkdownPreview(markdownRenderer: Markwon, markdown: String) {
     )
 }
 
+private data class MarkdownLatexToken(
+    val start: Int,
+    val endExclusive: Int,
+    val placeholder: String,
+    val rawSource: String,
+    val latex: String,
+    val displayMode: Boolean,
+    val shouldRender: Boolean
+)
+
 private val LATEX_FORMULA_PATTERN = Regex(
     """\$\$(.+?)\$\$|(?<!\$)\$(?!\$)(.+?)(?<!\$)\$|\\\[(.+?)\\\]|\\\((.+?)\\\)""",
     setOf(RegexOption.DOT_MATCHES_ALL)
 )
 private const val MAX_PREVIEW_LATEX_FORMULAS = 64
+private const val MAX_PREVIEW_LATEX_SCAN = 128
 private const val MAX_PREVIEW_LATEX_CHARACTERS = 2048
