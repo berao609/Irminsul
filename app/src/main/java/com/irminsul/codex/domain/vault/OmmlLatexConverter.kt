@@ -32,7 +32,7 @@ internal object OmmlLatexConverter {
         val childrenSupported = children.all { it.second }
         return when (node.name) {
             "oMath", "oMathPara", "e", "num", "den", "sub", "sup", "fName",
-            "r", "t", "arg", "lim", "mr", "mc", "mcs", "phant", "box" ->
+            "r", "t", "arg", "lim" ->
                 (node.text.toString() + body) to childrenSupported
             "f" -> {
                 val numerator = node.children.firstOrNull { it.name == "num" }
