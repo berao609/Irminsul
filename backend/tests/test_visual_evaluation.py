@@ -694,3 +694,23 @@ def test_evidence_currentness_requires_exact_identity_and_unexpired_qualified_re
     assert evidence_matches_request(evidence, **{**identity, "dataset_sha256": "0" * 64}) is False
     assert evidence_matches_request(evidence, **{**identity, "now": now + timedelta(days=90)}) is False
     assert evidence_matches_request(evidence, **{**identity, "now": now - timedelta(days=2)}) is False
+
+
+@pytest.mark.parametrize("profile", [
+    "handwritten_notes", "charts_and_diagrams", "engineering_drawing", "visually_rich_screenshot",
+])
+def test_profiles_without_dedicated_image_annotation_contract_cannot_qualify(profile):
+    now = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    case = EvaluationCase(
+        case_id="unqualified-profile", profile=profile,
+        reference_text="visible content", predicted_text="visible content",
+        reference_facts=("visible fact",), predicted_facts=("visible fact",),
+        annotation_count=2, image_sha256="a" * 64, adjudicated=True,
+        corpus_sha256="b" * 64,
+    )
+    with pytest.raises(ValueError, match="no dedicated independently annotated image-corpus contract"):
+        evaluate_corpus(
+            provider_id="openrouter", model_id="provider/model-version", profile=profile,
+            dataset_id="synthetic", dataset_version="1", dataset_sha256="b" * 64,
+            cases=(case,), evaluated_at=now, expires_at=now + timedelta(days=90),
+        )
