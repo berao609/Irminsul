@@ -58,6 +58,21 @@ class AndroidOcrExtractionAdapter(
         val isPdf = source.displayName.endsWith(".pdf", ignoreCase = true) ||
             source.mimeType == "application/pdf"
         val format = if (isPdf) VaultExtractionFormat.PDF else VaultExtractionFormat.IMAGE
+        if (budget.visualProfile != com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile.GENERAL_DOCUMENT) {
+            return@withContext VaultExtractionResult(
+                source = source,
+                format = format,
+                handlerId = handlerId,
+                handlerVersion = if (isPdf) "3" else "2",
+                state = VaultExtractionState.UNSUPPORTED,
+                blocks = emptyList(),
+                inputBytesRead = 0,
+                warnings = listOf(
+                    "The local Latin printed-text OCR engine does not support ${budget.visualProfile}. " +
+                        "Use a separately capability-verified visual-analysis path; no source bytes were consumed."
+                )
+            )
+        }
         val started = System.nanoTime()
         val temp = File.createTempFile("source-", if (isPdf) ".pdf" else ".image", temporaryDirectory)
         var bytesCopied = 0L
