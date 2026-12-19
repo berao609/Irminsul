@@ -81,14 +81,19 @@ class IrminsulCapabilityToolRegistryTest {
             "expected_updated_at_epoch_ms" to number(task.updatedAtEpochMillis.toString()),
             "status" to text("COMPLETED")
         )
+        val mutationBeforeImages = mutableListOf<String>()
         val updateResult = dispatcher.dispatchAsync(
             update, allowedPolicy(),
             AssistantToolConfirmation.Approved(update.callId, update.arguments),
-            AssistantToolExecutionIdentity("test-run", "task-update-step", update.callId, "task-update-key")
+            AssistantToolExecutionIdentity("test-run", "task-update-step", update.callId, "task-update-key") {
+                mutationBeforeImages += it
+            }
         )
         assertEquals(AssistantToolDispatchStatus.SUCCESS, updateResult.status)
         assertEquals(ProjectTaskStatus.COMPLETED, projects.tasks.getValue(task.id).status)
         assertNotNull(projects.tasks.getValue(task.id).completedAtEpochMillis)
+        assertEquals(1, mutationBeforeImages.size)
+        assertTrue(mutationBeforeImages.single().contains("\"status\":\"OPEN\""))
 
         val stale = update.copy(
             callId = "stale-call",
@@ -101,7 +106,9 @@ class IrminsulCapabilityToolRegistryTest {
         val staleResult = dispatcher.dispatchAsync(
             stale, allowedPolicy(),
             AssistantToolConfirmation.Approved(stale.callId, stale.arguments),
-            AssistantToolExecutionIdentity("test-run", "task-stale-step", stale.callId, "task-stale-key")
+            AssistantToolExecutionIdentity("test-run", "task-stale-step", stale.callId, "task-stale-key") {
+                mutationBeforeImages += it
+            }
         )
         assertEquals(AssistantToolDispatchStatus.EXECUTION_FAILED, staleResult.status)
         assertEquals(ProjectTaskStatus.COMPLETED, projects.tasks.getValue(task.id).status)
