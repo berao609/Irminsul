@@ -107,6 +107,26 @@ class OpenXmlOfficeFormatHandlerTest {
         assertTrue(equations.all { it.location?.selector?.contains("oMath[") == true })
     }
 
+    @Test fun unsupportedOmmlStructurePreservesTokensWithoutClaimingLatex() = runBlocking {
+        val xml = """
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+                xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+              <w:body><w:p><m:oMath>
+                <m:groupChr><m:groupChrPr/><m:e><m:r><m:t>x+y</m:t></m:r></m:e></m:groupChr>
+              </m:oMath></w:p></w:body>
+            </w:document>
+        """.trimIndent()
+        val source = VaultExtractionSource("docx-unsupported", "unsupported.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-unsupported", null)
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(zip("word/document.xml" to xml)), budget
+        )
+        val equation = result.blocks.single { it.type == "docx-equation" }
+        assertEquals("x+y", equation.text)
+        assertEquals("openxml-omml-token-fallback", equation.recognitionMethod)
+        assertTrue(equation.alternateRepresentations.isEmpty())
+        assertTrue(equation.warnings.any { it.contains("not fully supported") })
+    }
+
     @Test fun pptxSlidesAreExtractedInNumericSlideOrder() = runBlocking {
         val slideOne = """<p:sld xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>First slide</a:t></a:r></a:p></p:sld>"""
         val slideTwo = """<p:sld xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>Second slide</a:t></a:r></a:p></p:sld>"""
