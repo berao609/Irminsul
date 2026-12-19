@@ -242,8 +242,16 @@ class AndroidOcrExtractionAdapter(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            state = if (error is java.io.IOException) VaultExtractionState.INVALID else VaultExtractionState.FAILED
-            warnings += (error.message ?: "Local OCR could not process this source.")
+            // Preserve a valid selectable-text result and its page-budget state when the
+            // optional on-device OCR model is unavailable. OCR failure must not erase
+            // extracted content or misreport a bounded partial PDF as wholly FAILED.
+            if (isPdf && state == VaultExtractionState.RESOURCE_LIMITED && blocks.isNotEmpty()) {
+                warnings += "Scanned-page OCR was unavailable or failed; selectable PDF text was preserved. " +
+                    (error.message ?: error.javaClass.simpleName)
+            } else {
+                state = if (error is java.io.IOException) VaultExtractionState.INVALID else VaultExtractionState.FAILED
+                warnings += (error.message ?: "Local OCR could not process this source.")
+            }
         } finally {
             recognizer.close()
             temp.delete()
