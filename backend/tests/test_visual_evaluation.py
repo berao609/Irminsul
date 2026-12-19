@@ -121,6 +121,7 @@ def test_evidence_never_qualifies_with_too_few_samples():
     assert evidence.score == 1.0
     assert evidence.sample_count == 1
     assert evidence.required_samples == 100
+    assert evidence.evaluator_version == "visual-evaluator-v2"
     assert evidence.qualified is False
 
 
