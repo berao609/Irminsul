@@ -532,3 +532,24 @@ def test_math_model_qualification_rejects_unannotated_perfect_predictions():
             evaluated_at=now,
             expires_at=now + timedelta(days=90),
         )
+
+
+
+def test_fact_scoring_counts_duplicate_predictions_as_false_positives():
+    case = EvaluationCase(
+        case_id="chart-duplicate",
+        profile="charts",
+        reference_facts=("x-axis: month", "peak: July"),
+        predicted_facts=("x-axis: month", "peak: July", "peak: July"),
+    )
+    assert score_case(case) == pytest.approx(0.8)
+
+
+def test_fact_scoring_does_not_discard_blank_prediction_items():
+    case = EvaluationCase(
+        case_id="diagram-blank",
+        profile="diagrams",
+        reference_facts=("A connects to B",),
+        predicted_facts=("A connects to B", " "),
+    )
+    assert score_case(case) == pytest.approx(2 / 3)
