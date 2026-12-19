@@ -284,6 +284,49 @@ class OpenXmlOfficeFormatHandlerTest {
         assertTrue(result.inputBytesRead <= tightBudget.maxInputBytes)
     }
 
+    @Test fun randomBytesAreRejectedAsInvalidZipPackage() = runBlocking {
+        val source = VaultExtractionSource("docx-random", "random.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-random", null)
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream("not a zip archive".toByteArray()), budget
+        )
+        assertEquals(VaultExtractionState.INVALID, result.state)
+        assertTrue(result.blocks.isEmpty())
+    }
+
+    @Test fun missingEndOfCentralDirectoryIsRejected() = runBlocking {
+        val source = VaultExtractionSource("docx-no-eocd", "no-eocd.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-no-eocd", null)
+        val valid = zip("word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Readable local entry</w:t></w:r></w:p></w:document>""")
+        val withoutEocd = valid.copyOf(valid.size - 22)
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(withoutEocd), budget
+        )
+        assertEquals(VaultExtractionState.INVALID, result.state)
+        assertTrue(result.blocks.isEmpty())
+        assertTrue(result.warnings.any { it.contains("central-directory") || it.contains("end-of-central-directory") })
+    }
+
+    @Test fun truncatedCentralDirectoryIsRejected() = runBlocking {
+        val source = VaultExtractionSource("docx-truncated-directory", "truncated-directory.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-truncated-directory", null)
+        val valid = zip("word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Readable local entry</w:t></w:r></w:p></w:document>""")
+        val truncated = valid.copyOf(valid.size - 8)
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(truncated), budget
+        )
+        assertEquals(VaultExtractionState.INVALID, result.state)
+        assertTrue(result.blocks.isEmpty())
+    }
+
+    @Test fun truncatedLocalPayloadIsRejected() = runBlocking {
+        val source = VaultExtractionSource("docx-truncated-payload", "truncated-payload.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-truncated-payload", null)
+        val valid = zip("word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Payload that must remain complete</w:t></w:r></w:p></w:document>""")
+        val truncated = valid.copyOf(valid.size - 60)
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(truncated), budget
+        )
+        assertEquals(VaultExtractionState.INVALID, result.state)
+        assertTrue(result.blocks.isEmpty())
+    }
+
     private fun zip(vararg entries: Pair<String, String>): ByteArray {
         val output = ByteArrayOutputStream()
         ZipOutputStream(output).use { zip ->
