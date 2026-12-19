@@ -31,7 +31,7 @@ class OpenXmlOfficeFormatHandler(
     }
 
     override val id: String = "builtin.${format.name.lowercase()}"
-    override val version: String = "1"
+    override val version: String = "2"
 
     override fun supports(displayName: String, mimeType: String?): Boolean {
         val extension = displayName.substringAfterLast('.', "").lowercase()
