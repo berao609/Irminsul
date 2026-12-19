@@ -62,6 +62,23 @@ class FactAnnotation:
 
 
 @dataclass(frozen=True)
+class MathAnnotation:
+    annotator_id: str
+    transcription: str
+
+
+@dataclass(frozen=True)
+class MathAnnotationRecord:
+    """Image-bound human transcription labels for one printed or handwritten math sample."""
+    case_id: str
+    profile: Literal["mathematical_equations", "handwritten_mathematics"]
+    image_sha256: str
+    annotations: tuple[MathAnnotation, ...]
+    adjudicator_id: str = ""
+    adjudicated_transcription: str = ""
+
+
+@dataclass(frozen=True)
 class FactAnnotationRecord:
     case_id: str
     profile: Literal["charts", "diagrams"]
@@ -307,6 +324,95 @@ def fact_corpus_fingerprint(records: tuple[FactAnnotationRecord, ...]) -> str:
 
 
 
+
+def build_math_evaluation_cases(
+    records: tuple[MathAnnotationRecord, ...],
+    predictions: dict[str, str],
+) -> tuple[EvaluationCase, ...]:
+    """Build math transcription cases from image-bound double annotations and adjudication.
+
+    Printed equations and handwritten mathematics are intentionally separate corpora.
+    Labels are transcription references, not proof of mathematical equivalence or correctness.
+    """
+    if not records:
+        raise ValueError("Math corpus must contain at least one annotated image.")
+    profiles = {record.profile for record in records}
+    if len(profiles) != 1 or not profiles.issubset({"mathematical_equations", "handwritten_mathematics"}):
+        raise ValueError("A math corpus must contain exactly one supported specialist profile.")
+    case_ids = [record.case_id for record in records]
+    if any(not case_id.strip() for case_id in case_ids) or len(set(case_ids)) != len(case_ids):
+        raise ValueError("Math corpus case IDs must be non-blank and unique.")
+    if set(predictions) != set(case_ids):
+        raise ValueError("Predictions must contain exactly one result for every math case.")
+
+    cases: list[EvaluationCase] = []
+    for record in records:
+        if not re.fullmatch(r"[a-fA-F0-9]{64}", record.image_sha256):
+            raise ValueError(f"Case {record.case_id} requires an image SHA-256 digest.")
+        annotator_ids = [item.annotator_id.strip() for item in record.annotations]
+        if len(annotator_ids) < 2 or any(not value for value in annotator_ids):
+            raise ValueError(f"Case {record.case_id} requires at least two named annotators.")
+        if len(set(annotator_ids)) != len(annotator_ids):
+            raise ValueError(f"Case {record.case_id} annotator IDs must be unique.")
+        normalized: list[str] = []
+        for annotation in record.annotations:
+            transcription = _normalize_math(annotation.transcription)
+            if not transcription:
+                raise ValueError(f"Case {record.case_id} annotations require non-blank transcriptions.")
+            normalized.append(transcription)
+        unanimous = all(value == normalized[0] for value in normalized[1:])
+        if unanimous:
+            reference = record.annotations[0].transcription
+            if record.adjudicated_transcription and (
+                _normalize_math(record.adjudicated_transcription) != normalized[0]
+            ):
+                raise ValueError(f"Case {record.case_id} adjudication conflicts with unanimous annotations.")
+        else:
+            adjudicator = record.adjudicator_id.strip()
+            final = _normalize_math(record.adjudicated_transcription)
+            if not adjudicator or adjudicator in set(annotator_ids) or not final:
+                raise ValueError(
+                    f"Case {record.case_id} disagreement requires a distinct adjudicator and final transcription."
+                )
+            reference = record.adjudicated_transcription
+
+        cases.append(EvaluationCase(
+            case_id=record.case_id,
+            profile=record.profile,
+            reference_text=reference,
+            predicted_text=predictions[record.case_id],
+            annotation_count=len(record.annotations),
+            image_sha256=record.image_sha256.lower(),
+            adjudicated=True,
+        ))
+    return tuple(cases)
+
+
+def _normalize_math(value: str) -> str:
+    return re.sub(r"\\s+", "", unicodedata.normalize("NFC", value))
+
+
+def math_corpus_fingerprint(records: tuple[MathAnnotationRecord, ...]) -> str:
+    """Fingerprint exact image digests, profile, independent labels, and adjudication."""
+    payload = []
+    for record in sorted(records, key=lambda item: item.case_id):
+        payload.append({
+            "case_id": record.case_id,
+            "profile": record.profile,
+            "image_sha256": record.image_sha256.lower(),
+            "annotations": [
+                {"annotator_id": item.annotator_id.strip(),
+                 "transcription": _normalize_math(item.transcription)}
+                for item in sorted(record.annotations, key=lambda item: item.annotator_id.strip())
+            ],
+            "adjudicator_id": record.adjudicator_id.strip(),
+            "adjudicated_transcription": _normalize_math(record.adjudicated_transcription),
+        })
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+
 def evaluate_pdf_equation_candidates(
     records: tuple[PdfEquationAnnotationRecord, ...],
     predictions: dict[str, tuple[PdfEquationSpan, ...]],
@@ -440,6 +546,13 @@ def evaluate_corpus(
         for case in cases
     ):
         raise ValueError("Fact-recognition evidence requires image-bound, independently annotated and adjudicated cases.")
+    if profile in {"mathematical_equations", "handwritten_mathematics"} and any(
+        case.annotation_count < 2
+        or not re.fullmatch(r"[a-fA-F0-9]{64}", case.image_sha256)
+        or not case.adjudicated
+    for case in cases
+    ):
+        raise ValueError("Math-recognition evidence requires image-bound, independently annotated and adjudicated cases.")
     required_samples, required_score = PROFILE_GATES[profile]
     score = math.fsum(score_case(case) for case in cases) / len(cases)
     return EvaluationEvidence(
