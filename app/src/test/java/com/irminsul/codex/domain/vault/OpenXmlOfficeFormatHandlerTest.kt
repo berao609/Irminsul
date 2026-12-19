@@ -49,6 +49,30 @@ class OpenXmlOfficeFormatHandlerTest {
         assertEquals(listOf(0, 1), result.blocks.map { it.readingOrder })
     }
 
+    @Test fun docxOfficeMathIsExtractedAsSeparateEquationBlock() = runBlocking {
+        val xml = """
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+                xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+              <w:body>
+                <w:p><w:r><w:t>Equation:</w:t></w:r>
+                  <m:oMath><m:r><m:t>x</m:t></m:r><m:r><m:t>+</m:t></m:r>
+                    <m:r><m:t>y</m:t></m:r><m:r><m:t>=</m:t></m:r><m:r><m:t>z</m:t></m:r></m:oMath>
+                </w:p>
+              </w:body>
+            </w:document>
+        """.trimIndent()
+        val source = VaultExtractionSource("docx-math", "equation.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-math", null)
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(zip("word/document.xml" to xml)), budget
+        )
+        assertEquals("warnings=${result.warnings}", VaultExtractionState.COMPLETE, result.state)
+        val equation = result.blocks.single { it.type == "docx-equation" }
+        assertEquals("x + y = z", equation.text)
+        assertEquals("equation", equation.semanticRole)
+        assertTrue(equation.location?.selector.orEmpty().contains(":oMath[1]"))
+        assertTrue(equation.warnings.any { it.contains("not a normalized LaTeX") })
+    }
+
     @Test fun pptxSlidesAreExtractedInNumericSlideOrder() = runBlocking {
         val slideOne = """<p:sld xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>First slide</a:t></a:r></a:p></p:sld>"""
         val slideTwo = """<p:sld xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>Second slide</a:t></a:r></a:p></p:sld>"""
