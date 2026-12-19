@@ -327,6 +327,41 @@ class OpenXmlOfficeFormatHandlerTest {
         assertTrue(result.blocks.isEmpty())
     }
 
+    @Test fun centralDirectoryEntryCountMismatchIsRejected() = runBlocking {
+        val source = VaultExtractionSource("docx-count-mismatch", "count-mismatch.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-count-mismatch", null)
+        val bytes = zip("word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:document>""")
+        val eocd = (bytes.size - 22 downTo 0).first { offset ->
+            (bytes[offset].toInt() and 0xff) == 0x50 &&
+                (bytes[offset + 1].toInt() and 0xff) == 0x4b &&
+                (bytes[offset + 2].toInt() and 0xff) == 0x05 &&
+                (bytes[offset + 3].toInt() and 0xff) == 0x06
+        }
+        bytes[eocd + 10] = 2
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(bytes), budget
+        )
+        assertEquals(VaultExtractionState.INVALID, result.state)
+        assertTrue(result.blocks.isEmpty())
+        assertTrue(result.warnings.any { it.contains("entry count") })
+    }
+
+    @Test fun corruptedDataDescriptorCrcIsRejected() = runBlocking {
+        val source = VaultExtractionSource("docx-crc", "crc.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-crc", null)
+        val bytes = zip("word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>CRC protected content</w:t></w:r></w:p></w:document>""")
+        val descriptor = (0 until bytes.size - 8).firstOrNull { offset ->
+            (bytes[offset].toInt() and 0xff) == 0x50 &&
+                (bytes[offset + 1].toInt() and 0xff) == 0x4b &&
+                (bytes[offset + 2].toInt() and 0xff) == 0x07 &&
+                (bytes[offset + 3].toInt() and 0xff) == 0x08
+        } ?: error("Expected a ZIP data descriptor.")
+        bytes[descriptor + 4] = (bytes[descriptor + 4].toInt() xor 0x01).toByte()
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(bytes), budget
+        )
+        assertEquals(VaultExtractionState.INVALID, result.state)
+        assertTrue(result.blocks.isEmpty())
+    }
+
     private fun zip(vararg entries: Pair<String, String>): ByteArray {
         val output = ByteArrayOutputStream()
         ZipOutputStream(output).use { zip ->
