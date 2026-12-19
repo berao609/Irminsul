@@ -3581,3 +3581,14 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Expand tests for exact page offsets, adjacent equation grouping, blank-line boundaries, and ordinary-prose false positives.
 
 **Boundary:** Equation candidates are heuristic extraction from selectable text. They are not verified mathematical expressions, normalized LaTeX, or recognition of scanned/handwritten equations. Visual and specialist recognition remains gated on independent evaluation.
+
+
+### Mathematical transcription evaluation refinement — 2026-12-19
+
+- Printed and handwritten mathematics now use both Unicode-normalized character similarity and LaTeX-aware notation-token similarity. The lower score is used so changed commands, symbols, digits, operators, braces, or superscript/subscript notation cannot be hidden by a stronger character-level score.
+- Whitespace/layout differences do not count as notation changes. This measures transcription agreement only; it does not prove mathematical equivalence or correctness.
+- Empty model output counts as a failed sample. Blank reference annotations are rejected so incomplete labels cannot create misleading scores.
+- Added regression fixtures for changed symbols, missing superscripts, changed fraction/radical commands, whitespace-only differences, and empty outputs.
+- No representative corpus has been independently annotated or scored. No provider/model/profile pair is qualified or enabled; specialist routing remains fail-closed.
+
+**Verification:** Exact-head backend, Android, Rust, and CodeQL workflows are running for this implementation batch. No live provider or physical-device acceptance is claimed.
