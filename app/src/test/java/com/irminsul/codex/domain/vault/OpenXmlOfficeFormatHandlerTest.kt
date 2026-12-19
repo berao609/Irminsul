@@ -134,6 +134,29 @@ class OpenXmlOfficeFormatHandlerTest {
         assertTrue(equations.all { it.alternateRepresentations["latex"] == it.text })
     }
 
+    @Test fun matrixOmmlStructureFallsBackInsteadOfClaimingFlattenedLatex() = runBlocking {
+        val xml = """
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+                xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+              <w:body><w:p><m:oMath>
+                <m:m>
+                  <m:mr><m:e><m:r><m:t>a</m:t></m:r></m:e></m:mr>
+                  <m:mr><m:e><m:r><m:t>b</m:t></m:r></m:e></m:mr>
+                </m:m>
+              </m:oMath></w:p></w:body>
+            </w:document>
+        """.trimIndent()
+        val source = VaultExtractionSource("docx-matrix", "matrix.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-matrix", null)
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(zip("word/document.xml" to xml)), budget
+        )
+        val equation = result.blocks.single { it.type == "docx-equation" }
+        assertEquals("ab", equation.text)
+        assertEquals("openxml-omml-token-fallback", equation.recognitionMethod)
+        assertTrue(equation.alternateRepresentations.isEmpty())
+        assertTrue(equation.warnings.any { it.contains("not fully supported") })
+    }
+
     @Test fun unsupportedOmmlStructurePreservesTokensWithoutClaimingLatex() = runBlocking {
         val xml = """
             <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
