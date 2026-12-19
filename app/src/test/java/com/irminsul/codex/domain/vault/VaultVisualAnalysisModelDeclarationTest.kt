@@ -81,6 +81,13 @@ class VaultVisualAnalysisModelDeclarationTest {
         assertFalse(capabilities.supports(VaultVisualAnalysisProfile.CHARTS_AND_DIAGRAMS))
     }
 
+    @Test fun mathRecognitionRequiresLatexOutputEvidence() {
+        val noLatex = capabilities.copy(supportsLatexOutput = false)
+        assertFalse(noLatex.supports(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS))
+        assertFalse(noLatex.copy(supportsHandwriting = true, supportsHandwrittenMathematics = true)
+            .supports(VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS))
+    }
+
     @Test fun requestLimitsArePartOfCapabilityNegotiation() {
         assertFalse(declaration.supports(
             "provider-a", "model-exact-1", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,
