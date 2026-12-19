@@ -70,4 +70,29 @@ class AgentExecutionStepTransitionTest {
             )
         }
     }
+    @Test
+    fun recordsBeforeImageOnlyDuringExecutionAndKeepsItImmutable() {
+        val executing = prepared.copy(status = AgentExecutionStepStatus.EXECUTING, updatedAtEpochMillis = 101)
+        val recorded = executing.copy(
+            mutationBeforeImageJson = """{"status":"OPEN","updated_at_epoch_ms":100}""",
+            updatedAtEpochMillis = 102
+        )
+        AgentExecutionStepTransition.validate(executing, recorded)
+        AgentExecutionStepTransition.validate(
+            recorded,
+            recorded.copy(status = AgentExecutionStepStatus.SUCCEEDED, updatedAtEpochMillis = 103)
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentExecutionStepTransition.validate(
+                recorded,
+                recorded.copy(mutationBeforeImageJson = """{"status":"DONE"}""", updatedAtEpochMillis = 104)
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentExecutionStepTransition.validate(
+                prepared,
+                prepared.copy(mutationBeforeImageJson = """{"status":"OPEN"}""")
+            )
+        }
+    }
 }

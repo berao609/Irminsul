@@ -306,4 +306,34 @@ class RoomAgentRepositoryTest {
         startedAtEpochMillis = 201,
         finishedAtEpochMillis = 202
     )
+    @Test
+    fun mutationBeforeImageIsEncryptedAndSurvivesCheckpointTransitions() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-before-image", agentId = agent.id, prompt = "Update task status.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val prepared = executionStep().copy(id = "step-before-image", runId = "run-before-image")
+        repository.createStep(prepared)
+        val approved = prepared.copy(status = AgentExecutionStepStatus.APPROVED, updatedAtEpochMillis = 301)
+        repository.updateStep(approved)
+        val executing = approved.copy(status = AgentExecutionStepStatus.EXECUTING, updatedAtEpochMillis = 302)
+        repository.updateStep(executing)
+        val beforeImage = """{"resource_type":"project_task","resource_id":"task-1","status":"OPEN"}"""
+        repository.recordMutationBeforeImage(prepared.id, beforeImage, 303)
+
+        val stored = database.agentDao().getExecutionStep(prepared.id)!!
+        assertFalse(stored.encryptedPayload.contains(beforeImage))
+        val recorded = repository.getStep(prepared.id)!!
+        assertEquals(beforeImage, recorded.mutationBeforeImageJson)
+
+        val succeeded = recorded.copy(
+            status = AgentExecutionStepStatus.SUCCEEDED,
+            resultJson = """{"status":"SUCCESS"}""",
+            updatedAtEpochMillis = 304
+        )
+        repository.updateStep(succeeded)
+        assertEquals(succeeded, repository.getStep(prepared.id))
+    }
 }

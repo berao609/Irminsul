@@ -651,4 +651,55 @@ class AssistantAgentOrchestratorTest {
             // Expected.
         }
     }
+    @Test
+    fun persistsLocalMutationBeforeImageBeforeDurableHandlerRuns() = runTest {
+        val call = toolCall("mutation-call")
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                AssistantTransportFinishReason.TOOL_CALLS
+            ),
+            success(
+                AssistantConversationMessage.Assistant(text = "Task status updated."),
+                AssistantTransportFinishReason.COMPLETED
+            )
+        )
+        val journal = FakeExecutionJournal()
+        val beforeImage = """{"resource_type":"project_task","resource_id":"task-1","status":"OPEN"}"""
+        var observedBeforeDispatch = false
+        val handler = object : AssistantDurableAsyncToolHandler {
+            override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                AssistantToolStateValidation.Valid
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
+                AssistantToolExecutionOutcome.Failure("A durable identity is required.")
+            override suspend fun executeAsync(
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ): AssistantToolExecutionOutcome {
+                identity.recordMutationBeforeImage(beforeImage)
+                observedBeforeDispatch = journal.listSteps("mutation-run").single().mutationBeforeImageJson == beforeImage
+                return AssistantToolExecutionOutcome.Success("Updated.")
+            }
+        }
+        val dispatcher = AssistantToolDispatcher(
+            AssistantToolRegistry(listOf(AssistantToolRegistration(toolDefinition(), handler)))
+        )
+        val orchestrator = AssistantAgentOrchestrator(
+            transport, dispatcher, allowedAuthorizer(), journal,
+            Clock.fixed(Instant.ofEpochMilli(900), ZoneOffset.UTC),
+            newStepId = { "mutation-step" }
+        )
+        val result = orchestrator.run(
+            AssistantAgentRequest(
+                userMessage = "Update task status.",
+                actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
+                executionRunId = "mutation-run"
+            )
+        )
+        assertTrue(result is AssistantAgentOutcome.Completed)
+        assertTrue(observedBeforeDispatch)
+        val step = journal.listSteps("mutation-run").single()
+        assertEquals(AgentExecutionStepStatus.SUCCEEDED, step.status)
+        assertEquals(beforeImage, step.mutationBeforeImageJson)
+    }
 }
