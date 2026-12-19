@@ -191,7 +191,9 @@ def build_fact_evaluation_cases(
             raise ValueError(f"Case {record.case_id} requires at least two named annotators.")
         if len(set(annotator_ids)) != len(annotator_ids):
             raise ValueError(f"Case {record.case_id} annotator IDs must be unique.")
-        normalized_annotations: list[frozenset[str]] = []
+        if record.adjudicator_id.strip() and record.adjudicator_id.strip() in set(annotator_ids):
+            raise ValueError(f"Case {record.case_id} adjudicator must be distinct from annotators.")
+        normalized_annotations: list[frozenset[str]] =
         for annotation in record.annotations:
             facts = [_normalize(fact).casefold() for fact in annotation.facts]
             if not facts or any(not fact for fact in facts):
@@ -211,8 +213,11 @@ def build_fact_evaluation_cases(
             adjudicator = record.adjudicator_id.strip()
             if not adjudicator or adjudicator in set(annotator_ids) or not record.adjudicated_facts:
                 raise ValueError(f"Case {record.case_id} disagreement requires a distinct adjudicator and final facts.")
-            if any(not _normalize(fact) for fact in record.adjudicated_facts):
+            adjudicated_normalized = [_normalize(fact).casefold() for fact in record.adjudicated_facts]
+            if any(not fact for fact in adjudicated_normalized):
                 raise ValueError(f"Case {record.case_id} adjudicated facts must be non-blank.")
+            if len(set(adjudicated_normalized)) != len(adjudicated_normalized):
+                raise ValueError(f"Case {record.case_id} adjudicated facts must not repeat facts.")
             reference_facts = record.adjudicated_facts
 
         cases.append(EvaluationCase(
@@ -236,11 +241,11 @@ def fact_corpus_fingerprint(records: tuple[FactAnnotationRecord, ...]) -> str:
             "profile": record.profile,
             "image_sha256": record.image_sha256.lower(),
             "annotations": [
-                {"annotator_id": item.annotator_id, "facts": list(item.facts)}
-                for item in sorted(record.annotations, key=lambda item: item.annotator_id)
+                {"annotator_id": item.annotator_id.strip(), "facts": sorted(item.facts, key=lambda fact: (_normalize(fact).casefold(), fact))}
+                for item in sorted(record.annotations, key=lambda item: item.annotator_id.strip())
             ],
             "adjudicator_id": record.adjudicator_id,
-            "adjudicated_facts": list(record.adjudicated_facts),
+            "adjudicated_facts": sorted(record.adjudicated_facts, key=lambda fact: (_normalize(fact).casefold(), fact)),
         })
     canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
