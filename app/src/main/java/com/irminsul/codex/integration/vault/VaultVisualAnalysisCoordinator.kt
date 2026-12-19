@@ -25,15 +25,15 @@ internal fun profileForTask(task: String): VaultVisualAnalysisProfile {
     val normalized = task.lowercase()
     val math = listOf("equation", "mathematical", "math", "latex", "formula").any { normalized.contains(it) }
     val handwriting = listOf("handwritten", "handwriting", "cursive").any { normalized.contains(it) }
+    val chart = Regex("\\bcharts?\\b").containsMatchIn(normalized)
+    val diagram = listOf("diagram", "flowchart", "schematic").any { normalized.contains(it) }
     return when {
         handwriting && math -> VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS
         math -> VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS
         handwriting -> VaultVisualAnalysisProfile.HANDWRITTEN_NOTES
-        normalized.contains("chart") && listOf("diagram", "flowchart", "schematic").any { normalized.contains(it) } ->
-            VaultVisualAnalysisProfile.CHARTS_AND_DIAGRAMS
-        normalized.contains("chart") -> VaultVisualAnalysisProfile.CHARTS
-        listOf("diagram", "flowchart", "schematic").any { normalized.contains(it) } ->
-            VaultVisualAnalysisProfile.DIAGRAMS
+        chart && diagram -> VaultVisualAnalysisProfile.CHARTS_AND_DIAGRAMS
+        chart -> VaultVisualAnalysisProfile.CHARTS
+        diagram -> VaultVisualAnalysisProfile.DIAGRAMS
         listOf("engineering drawing", "blueprint", "cad").any { normalized.contains(it) } ->
             VaultVisualAnalysisProfile.ENGINEERING_DRAWING
         listOf("screenshot layout", "table layout", "page layout").any { normalized.contains(it) } ->
