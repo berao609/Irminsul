@@ -169,7 +169,10 @@ class OpenXmlOfficeFormatHandlerTest {
               <w:body><w:p><m:oMath>
                 <m:m>
                   <m:mr><m:e><m:r><m:t>a</m:t></m:r></m:e></m:mr>
-                  <m:mr><m:e><m:r><m:t>b</m:t></m:r></m:e></m:mr>
+                  <m:mr>
+                    <m:e><m:r><m:t>b</m:t></m:r></m:e>
+                    <m:e><m:r><m:t>c</m:t></m:r></m:e>
+                  </m:mr>
                 </m:m>
               </m:oMath></w:p></w:body>
             </w:document>
@@ -179,7 +182,7 @@ class OpenXmlOfficeFormatHandlerTest {
             source, ByteArrayInputStream(zip("word/document.xml" to xml)), budget
         )
         val equation = result.blocks.single { it.type == "docx-equation" }
-        assertEquals("ab", equation.text)
+        assertEquals("abc", equation.text)
         assertEquals("openxml-omml-token-fallback", equation.recognitionMethod)
         assertTrue(equation.alternateRepresentations.isEmpty())
         assertTrue(equation.warnings.any { it.contains("not fully supported") })
