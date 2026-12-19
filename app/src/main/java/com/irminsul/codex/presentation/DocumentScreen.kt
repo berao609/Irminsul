@@ -1,11 +1,16 @@
 package com.irminsul.codex.presentation
 
 import android.net.Uri
+import android.text.SpannableStringBuilder
+import android.text.Spanned
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.TextView
 import androidx.compose.ui.viewinterop.AndroidView
 import io.noties.markwon.Markwon
+import io.noties.markwon.core.CorePlugin
+import io.ratex.RaTeXSpan
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,10 +30,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,7 +52,7 @@ fun DocumentScreen(
     var pendingDelete by remember { mutableStateOf<DocumentRecord?>(null) }
     var previewDocumentId by remember { mutableStateOf<String?>(null) }
     val markdownRenderer = remember(context) {
-        Markwon.builder(context).build()
+        Markwon.builder(context).usePlugin(CorePlugin.create()).build()
     }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -128,24 +135,7 @@ fun DocumentScreen(
                         }
                         if (previewDocumentId == document.id) {
                             val markdown = reconstructPreviewText(document)
-                            AndroidView(
-                                modifier = Modifier.fillMaxWidth(),
-                                factory = { viewContext ->
-                                    TextView(viewContext).apply {
-                                        textSize = 15f
-                                        setTextColor(android.graphics.Color.WHITE)
-                                        setPadding(0, 8, 0, 8)
-                                    }
-                                },
-                                update = { textView ->
-                                    markdownRenderer.setMarkdown(textView, markdown)
-                                }
-                            )
-                            Text(
-                                "LaTeX expressions remain visible as source in this preview.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            MarkdownPreview(markdownRenderer = markdownRenderer, markdown = markdown)
                         }
                     }
                 }
@@ -186,3 +176,73 @@ private fun reconstructPreviewText(document: DocumentRecord): String {
     }
     return result.toString()
 }
+
+@Composable
+private fun MarkdownPreview(markdownRenderer: Markwon, markdown: String) {
+    val context = LocalContext.current
+    val mathColor = MaterialTheme.colorScheme.onSurface.toArgb()
+    val renderedMarkdown by produceState<CharSequence>(
+        initialValue = markdownRenderer.toMarkdown(markdown),
+        key1 = markdown,
+        key2 = mathColor
+    ) {
+        val output = SpannableStringBuilder(markdownRenderer.toMarkdown(markdown))
+        val matches = LATEX_FORMULA_PATTERN.findAll(output)
+            .take(MAX_PREVIEW_LATEX_FORMULAS)
+            .toList()
+            .asReversed()
+        for (match in matches) {
+            val displayFormula = match.groups[1]?.value ?: match.groups[3]?.value
+            val inlineFormula = match.groups[2]?.value ?: match.groups[4]?.value
+            val latex = (displayFormula ?: inlineFormula)?.trim().orEmpty()
+            if (latex.isBlank() || latex.length > MAX_PREVIEW_LATEX_CHARACTERS) continue
+            val displayMode = displayFormula != null
+            val span = try {
+                RaTeXSpan.create(
+                    context = context,
+                    latex = latex,
+                    fontSize = if (displayMode) 22f else 16f,
+                    color = mathColor,
+                    displayMode = displayMode
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the original LaTeX source visible when parsing fails.
+                continue
+            } catch (_: LinkageError) {
+                // Keep source visible if the native renderer is unavailable on this device.
+                continue
+            }
+            val start = match.range.first
+            val endExclusive = match.range.last + 1
+            val replacement = if (displayMode) "\n\u200B\n" else "\u200B"
+            output.replace(start, endExclusive, replacement)
+            val spanStart = start + if (displayMode) 1 else 0
+            output.setSpan(span, spanStart, spanStart + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        value = output
+    }
+
+    AndroidView(
+        modifier = Modifier.fillMaxWidth(),
+        factory = { viewContext ->
+            TextView(viewContext).apply {
+                textSize = 15f
+                setTextColor(mathColor)
+                setPadding(0, 8, 0, 8)
+            }
+        },
+        update = { textView ->
+            textView.setTextColor(mathColor)
+            textView.text = renderedMarkdown
+        }
+    )
+}
+
+private val LATEX_FORMULA_PATTERN = Regex(
+    """\$\$(.+?)\$\$|(?<!\$)\$(?!\$)(.+?)(?<!\$)\$|\\\[(.+?)\\\]|\\\((.+?)\\\)""",
+    setOf(RegexOption.DOT_MATCHES_ALL)
+)
+private const val MAX_PREVIEW_LATEX_FORMULAS = 64
+private const val MAX_PREVIEW_LATEX_CHARACTERS = 2048
