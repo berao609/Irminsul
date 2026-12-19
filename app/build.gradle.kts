@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.android.application)
@@ -182,7 +183,7 @@ tasks.register("verifyDebugLatexNativePackaging") {
     doLast {
         val apkFile = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile
         check(apkFile.isFile) { "Debug APK was not produced: ${apkFile.absolutePath}" }
-        java.util.zip.ZipFile(apkFile).use { apk ->
+        ZipFile(apkFile).use { apk ->
             val supportedAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
             val nativeEntries = supportedAbis.map { abi ->
                 val entryName = "lib/$abi/libratex_ffi.so"
