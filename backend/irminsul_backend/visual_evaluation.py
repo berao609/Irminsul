@@ -28,6 +28,11 @@ FACT_PROFILES = {
     "charts", "diagrams", "charts_and_diagrams", "engineering_drawing",
     "visually_rich_screenshot",
 }
+# Only profiles with dedicated, image-bound annotation builders can produce qualification
+# evidence. Other prompt profiles remain non-qualifiable until their own corpus contracts exist.
+ANNOTATED_IMAGE_PROFILES = {
+    "mathematical_equations", "handwritten_mathematics", "charts", "diagrams",
+}
 # These are initial release gates, not claims that any model has met them.
 PROFILE_GATES: dict[str, tuple[int, float]] = {
     "mathematical_equations": (100, 0.97),
@@ -649,6 +654,8 @@ def evaluate_corpus(
         raise ValueError("Evaluation and expiry timestamps must be timezone-aware and ordered.")
     if not cases or any(case.profile != profile for case in cases):
         raise ValueError("Corpus must contain cases for exactly the requested profile.")
+    if profile not in ANNOTATED_IMAGE_PROFILES:
+        raise ValueError("This specialist profile has no dedicated independently annotated image-corpus contract.")
     if len({case.case_id for case in cases}) != len(cases):
         raise ValueError("Evaluation case IDs must be unique.")
     if any(not case.case_id.strip() for case in cases):
