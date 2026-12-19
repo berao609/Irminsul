@@ -1820,6 +1820,8 @@ The OpenXML text handler scans DOCX/PPTX ZIP entries, retains only expected docu
 
 DOCX output includes document paragraphs, table-cell paragraphs, footnotes/endnotes, and headers/footers when present. PPTX output includes slide text paragraphs in numeric slide-file order; it does not resolve presentation relationships, so unusual packages with nonstandard slide numbering may not reflect visual presentation order. This is text extraction, not full Office rendering or semantic validation.
 
+For DOCX, Office Math Markup Language (OMML) is parsed into bounded equation blocks with package-part selectors. The current converter emits LaTeX for a reviewed subset: linear runs, fractions, sub/superscripts, radicals, delimiters, n-ary operators, accents, and overlines. Unsupported OMML structures retain readable token text and an explicit warning; they must not be represented as a verified LaTeX transcription. Increment the DOCX handler version when conversion semantics change. This is not complete OMML coverage or mathematical equivalence validation.
+
 
 ### Bounded multi-page visual dispatch
 
