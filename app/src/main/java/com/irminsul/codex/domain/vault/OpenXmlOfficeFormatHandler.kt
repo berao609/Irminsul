@@ -227,6 +227,9 @@ class OpenXmlOfficeFormatHandler(
         var depth = 0
         var paragraph: StringBuilder? = null
         var collectingText = false
+        var collectingEquationText = false
+        var equation: StringBuilder? = null
+        var equationIndex = 0
         var outputCharacters = initialCharacters
 
         // Reject DTD declarations before parsing. KXmlParser does not implement
@@ -248,41 +251,55 @@ class OpenXmlOfficeFormatHandler(
                 XmlPullParser.START_TAG -> {
                     depth++
                     if (depth > budget.maxNestingDepth) throw OfficeOutputBudgetException()
-                    when (parser.name) {
-                        outputTag -> {
+                    when {
+                        parser.namespace == OFFICE_MATH_NAMESPACE && parser.name == "oMath" -> {
+                            equation = StringBuilder()
+                            equationIndex++
+                        }
+                        parser.namespace == OFFICE_MATH_NAMESPACE && parser.name == "t" && equation != null ->
+                            collectingEquationText = true
+                        parser.name == outputTag && paragraph == null -> {
                             paragraphIndex++
                             paragraph = StringBuilder()
                         }
-                        "t" -> if (paragraph != null) collectingText = true
-                        "tab" -> if (paragraph != null) paragraph?.append('\t')
-                        "br" -> if (paragraph != null) paragraph?.append('\n')
+                        parser.name == "t" && paragraph != null && equation == null -> collectingText = true
+                        parser.name == "tab" && paragraph != null -> paragraph?.append('\\t')
+                        parser.name == "br" && paragraph != null -> paragraph?.append('\\n')
                     }
                 }
                 XmlPullParser.TEXT, XmlPullParser.CDSECT -> {
-                    if (collectingText && paragraph != null) paragraph?.append(parser.text)
+                    if (collectingEquationText && equation != null) {
+                        if (equation!!.isNotEmpty()) equation!!.append(' ')
+                        equation!!.append(parser.text)
+                    } else if (collectingText && paragraph != null) {
+                        paragraph?.append(parser.text)
+                    }
                 }
                 XmlPullParser.END_TAG -> {
-                    when (parser.name) {
-                        "t" -> collectingText = false
-                        outputTag -> {
-                            val text = paragraph?.toString()?.trim().orEmpty()
-                            if (text.isNotEmpty()) {
+                    when {
+                        parser.namespace == OFFICE_MATH_NAMESPACE && parser.name == "t" ->
+                            collectingEquationText = false
+                        parser.namespace == OFFICE_MATH_NAMESPACE && parser.name == "oMath" -> {
+                            val expression = equation?.toString()?.trim().orEmpty()
+                            if (expression.isNotEmpty()) {
                                 if (initialBlockCount + output.size >= budget.maxRecords ||
-                                    text.length.toLong() > budget.maxOutputCharacters - outputCharacters
+                                    expression.length.toLong() > budget.maxOutputCharacters - outputCharacters
                                 ) throw OfficeOutputBudgetException()
-                                outputCharacters += text.length
+                                outputCharacters += expression.length
                                 output += VaultExtractedBlock(
-                                    type = if (format == VaultExtractionFormat.DOCX) "docx-paragraph" else "pptx-paragraph",
-                                    text = text,
-                                    location = VaultSourceLocation(selector = "$part:p[$paragraphIndex]"),
+                                    type = "docx-equation",
+                                    text = expression,
+                                    location = VaultSourceLocation(selector = "$part:oMath[$equationIndex]"),
                                     readingOrder = initialBlockCount + output.size,
-                                    semanticRole = if (format == VaultExtractionFormat.DOCX) "document-paragraph" else "slide-text",
-                                    recognitionMethod = "openxml-pull"
+                                    semanticRole = "equation",
+                                    recognitionMethod = "openxml-omml-token-text",
+                                    warnings = listOf("Equation tokens are extracted in source order; this is not a normalized LaTeX transcription.")
                                 )
                             }
-                            paragraph = null
+                            equation = null
                         }
-                    }
+                        parser.name == "t" -> collectingText = false
+                        parser.name == outputTag -> {
                     depth--
                 }
                 XmlPullParser.DOCDECL -> throw SAXException("DOCTYPE declarations are not permitted.")
@@ -320,6 +337,8 @@ class OpenXmlOfficeFormatHandler(
     }
 
     companion object {
+        private const val OFFICE_MATH_NAMESPACE =
+            "http://schemas.openxmlformats.org/officeDocument/2006/math"
         const val DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         const val PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
     }
