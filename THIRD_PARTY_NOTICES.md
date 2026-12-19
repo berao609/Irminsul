@@ -18,3 +18,11 @@
 - License: Bouncy Castle License (read in the same way as the MIT License).
 - License text: https://www.bouncycastle.org/license.html
 - Usage: transitive cryptographic support included by PDFBox-Android. Irminsul does not expose these APIs directly.
+
+
+## Markwon 4.6.2
+
+- Maven coordinates: `io.noties.markwon:core:4.6.2`.
+- Project: https://github.com/noties/Markwon
+- License: Apache License 2.0.
+- Usage: local, read-only rendering of imported Markdown. The renderer does not rewrite canonical source text.
