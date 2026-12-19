@@ -115,7 +115,7 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
                                     "pdfbox-text-layer"
                                 },
                                 warnings = if (isEquationCandidate) listOf(
-                                    "Candidate identified from selectable text symbols only. Verify the equation against the source page; no mathematical or LaTeX recognition is claimed."
+                                    "Extracted from selectable PDF text using notation heuristics. This is not verified mathematical recognition or LaTeX transcription; verify it against the source page."
                                 ) else emptyList()
                             )
                         }
