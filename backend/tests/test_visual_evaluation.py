@@ -673,7 +673,7 @@ def test_qualification_rejects_dataset_fingerprint_not_bound_to_cases():
 def test_evidence_currentness_requires_exact_identity_and_unexpired_qualified_record():
     now = datetime(2026, 12, 20, tzinfo=timezone.utc)
     records = tuple(_math_record(case_id=f"math-{index:03d}") for index in range(100))
-    expected = r"\\frac{x^2}{2}=y"
+    expected = r"\frac{x^2}{2}=y"
     cases = build_math_evaluation_cases(records, {record.case_id: expected for record in records})
     evidence = evaluate_corpus(
         provider_id="openrouter", model_id="provider/model-version",
