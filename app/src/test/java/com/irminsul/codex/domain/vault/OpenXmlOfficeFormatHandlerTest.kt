@@ -363,7 +363,8 @@ class OpenXmlOfficeFormatHandlerTest {
     }
 
     private fun zip(vararg entries: Pair<String, String>): ByteArray {
-        val output = ByteArrayOutputStream()ipOutputStream(output).use { zip ->
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
             entries.forEach { (name, content) ->
                 zip.putNextEntry(ZipEntry(name))
                 zip.write(content.toByteArray())
