@@ -132,6 +132,11 @@ class OpenXmlOfficeFormatHandler(
             warnings += error.message ?: "The Office document could not be read."
         }
 
+        // A package-level ZIP integrity failure invalidates the entire archive. Do not
+        // expose XML streamed from local entries when its central directory or payload
+        // did not pass structural validation.
+        if (state == VaultExtractionState.INVALID) selectedParts.clear()
+
         val orderedParts = orderParts(selectedParts.keys)
         if (orderedParts.isEmpty() && state == VaultExtractionState.COMPLETE) {
             state = VaultExtractionState.INVALID
