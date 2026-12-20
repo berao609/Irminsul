@@ -363,8 +363,7 @@ class OpenXmlOfficeFormatHandlerTest {
     }
 
     private fun zip(vararg entries: Pair<String, String>): ByteArray {
-        val output = ByteArrayOutputStream()
-        ZipOutputStream(output).use { zip ->
+        val output = ByteArrayOutputStream()ipOutputStream(output).use { zip ->
             entries.forEach { (name, content) ->
                 zip.putNextEntry(ZipEntry(name))
                 zip.write(content.toByteArray())
@@ -573,8 +572,6 @@ class OpenXmlOfficeFormatHandlerTest {
         assertEquals(listOf("Slide text"), result.blocks.map { it.text })
     }
 
-}
-
 
     @Test fun docxRejectsForeignRootEvenWhenNestedElementsUseCanonicalWordNamespace() = runBlocking {
         val source = VaultExtractionSource("docx-root-spoof", "root-spoof.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-root-spoof", null)
@@ -599,3 +596,5 @@ class OpenXmlOfficeFormatHandlerTest {
         assertTrue(result.blocks.isEmpty())
         assertTrue(result.warnings.any { it.contains("root element or namespace is invalid") })
     }
+
+}
