@@ -122,7 +122,13 @@ class IrminsulCapabilityToolRegistryTest {
         val projects = FakeProjectRepository()
         val project = Project("project-before-image", "Workspace", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
         projects.createProject(project)
-        val original = ProjectTask("task-before-image", project.id, "Protect before-image", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        val original = ProjectTask(
+            id = "task-before-image",
+            projectId = project.id,
+            title = "Protect before-image",
+            createdAtEpochMillis = 1,
+            updatedAtEpochMillis = 1
+        )
         projects.createTask(original)
         val dispatcher = dispatcher(projects)
         val call = call(
