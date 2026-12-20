@@ -87,6 +87,7 @@ class IrminsulCapabilityToolRegistryTest {
             AssistantToolConfirmation.Approved(update.callId, update.arguments),
             AssistantToolExecutionIdentity("test-run", "task-update-step", update.callId, "task-update-key") {
                 mutationBeforeImages += it
+                projects.mutationEvents += "before-image"
             }
         )
         assertEquals(AssistantToolDispatchStatus.SUCCESS, updateResult.status)
@@ -94,6 +95,7 @@ class IrminsulCapabilityToolRegistryTest {
         assertNotNull(projects.tasks.getValue(task.id).completedAtEpochMillis)
         assertEquals(1, mutationBeforeImages.size)
         assertTrue(mutationBeforeImages.single().contains("\"status\":\"NOT_STARTED\""))
+        assertEquals(listOf("before-image", "task-update"), projects.mutationEvents)
 
         val stale = update.copy(
             callId = "stale-call",
@@ -112,6 +114,35 @@ class IrminsulCapabilityToolRegistryTest {
         )
         assertEquals(AssistantToolDispatchStatus.EXECUTION_FAILED, staleResult.status)
         assertEquals(ProjectTaskStatus.COMPLETED, projects.tasks.getValue(task.id).status)
+    }
+
+
+    @Test
+    fun taskStatusMutationIsAbortedWhenBeforeImageCannotBePersisted() = runTest {
+        val projects = FakeProjectRepository()
+        val project = Project("project-before-image", "Workspace", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        projects.createProject(project)
+        val original = ProjectTask("task-before-image", project.id, "Protect before-image", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        projects.createTask(original)
+        val dispatcher = dispatcher(projects)
+        val call = call(
+            "project.task.update_status",
+            "task_id" to text(original.id),
+            "expected_updated_at_epoch_ms" to number(original.updatedAtEpochMillis.toString()),
+            "status" to text("COMPLETED")
+        )
+
+        val result = dispatcher.dispatchAsync(
+            call, allowedPolicy(),
+            AssistantToolConfirmation.Approved(call.callId, call.arguments),
+            AssistantToolExecutionIdentity("before-image-run", "before-image-step", call.callId, "before-image-key") {
+                error("Simulated durable journal write failure")
+            }
+        )
+
+        assertEquals(AssistantToolDispatchStatus.OUTCOME_UNKNOWN, result.status)
+        assertEquals(original, projects.tasks.getValue(original.id))
+        assertTrue(projects.mutationEvents.isEmpty())
     }
 
     @Test
@@ -219,6 +250,7 @@ class IrminsulCapabilityToolRegistryTest {
     private class FakeProjectRepository : ProjectRepository {
         val projects = linkedMapOf<String, Project>()
         val tasks = linkedMapOf<String, ProjectTask>()
+        val mutationEvents = mutableListOf<String>()
         override suspend fun createProject(project: Project) { projects[project.id] = project }
         override suspend fun updateProject(project: Project) { projects[project.id] = project }
         override suspend fun getProject(id: String) = projects[id]
@@ -235,6 +267,7 @@ class IrminsulCapabilityToolRegistryTest {
             taskUpdateReceipts[idempotencyKey]?.let { return it == task }
             val current = tasks[task.id] ?: return false
             if (current.updatedAtEpochMillis != expectedUpdatedAtEpochMillis) return false
+            mutationEvents += "task-update"
             tasks[task.id] = task
             taskUpdateReceipts[idempotencyKey] = task
             return true
