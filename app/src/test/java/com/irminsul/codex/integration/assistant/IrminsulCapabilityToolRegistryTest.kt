@@ -6,6 +6,7 @@ import com.irminsul.codex.domain.assistant.AssistantToolDispatcher
 import com.irminsul.codex.domain.assistant.AssistantToolDispatchStatus
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionPolicy
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionIdentity
+import com.irminsul.codex.domain.assistant.AssistantToolExecutionOutcome
 import com.irminsul.codex.domain.assistant.AssistantDurableAsyncToolHandler
 import com.irminsul.codex.domain.assistant.AssistantAsyncToolHandler
 import com.irminsul.codex.domain.assistant.AssistantToolRegistry
