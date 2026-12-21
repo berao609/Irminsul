@@ -56,6 +56,7 @@ class OpenXmlOfficeFormatHandler(
         var expandedBytes = 0L
         var selectedExpandedBytes = 0L
         var entryCount = 0
+        val streamedEntries = mutableListOf<StreamedZipEntry>()
         var state = VaultExtractionState.COMPLETE
 
         try {
@@ -102,6 +103,13 @@ class OpenXmlOfficeFormatHandler(
                         entryOutput?.write(buffer, 0, count)
                     }
                     zip.closeEntry()
+                    streamedEntries += StreamedZipEntry(
+                        name = entry.name,
+                        method = entry.method,
+                        crc = entry.crc,
+                        compressedSize = entry.compressedSize,
+                        size = entry.size
+                    )
                     if (selected && entryOutput != null) {
                         if (selectedParts.containsKey(entry.name)) {
                             warnings += "A duplicate OOXML part was ignored: ${entry.name}."
@@ -112,7 +120,7 @@ class OpenXmlOfficeFormatHandler(
                     }
                 }
             }
-            validateZipDirectory(archiveBytes, entryCount)
+            validateZipDirectory(archiveBytes, streamedEntries)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: OfficeInputBudgetExceededException) {
@@ -407,14 +415,28 @@ class OpenXmlOfficeFormatHandler(
     }
 }
 
-private fun validateZipDirectory(bytes: ByteArray, parsedEntryCount: Int) {
+private data class StreamedZipEntry(
+    val name: String,
+    val method: Int,
+    val crc: Long,
+    val compressedSize: Long,
+    val size: Long
+)
+
+private fun validateZipDirectory(bytes: ByteArray, streamedEntries: List<StreamedZipEntry>) {
     fun u16(offset: Int): Int {
         if (offset < 0 || offset + 2 > bytes.size) throw ZipException("Truncated ZIP directory.")
         return (bytes[offset].toInt() and 0xff) or ((bytes[offset + 1].toInt() and 0xff) shl 8)
     }
     fun u32(offset: Int): Long {
         if (offset < 0 || offset + 4 > bytes.size) throw ZipException("Truncated ZIP directory.")
-        return (u16(offset).toLong()) or (u16(offset + 2).toLong() shl 16)
+        return u16(offset).toLong() or (u16(offset + 2).toLong() shl 16)
+    }
+    fun nameAt(offset: Int, length: Int): String {
+        if (offset < 0 || length < 0 || offset.toLong() + length > bytes.size) {
+            throw ZipException("A ZIP entry name is truncated.")
+        }
+        return String(bytes, offset, length, StandardCharsets.UTF_8)
     }
 
     val minimum = (bytes.size - 22 - 0xffff).coerceAtLeast(0)
@@ -438,23 +460,101 @@ private fun validateZipDirectory(bytes: ByteArray, parsedEntryCount: Int) {
     if (diskEntries == 0xffff || totalEntries == 0xffff ||
         directorySize == 0xffffffffL || directoryOffset == 0xffffffffL
     ) throw ZipException("ZIP64 archives are not supported by this extractor.")
-    if (diskEntries != totalEntries || totalEntries != parsedEntryCount) {
+    if (diskEntries != totalEntries || totalEntries != streamedEntries.size) {
         throw ZipException("The ZIP directory entry count does not match the streamed entries.")
     }
-    if (directoryOffset + directorySize != eocd.toLong()) {
-        throw ZipException("The ZIP central-directory boundaries are inconsistent.")
+    if (directoryOffset + directorySize != eocd.toLong() ||
+        directoryOffset < 0 || directoryOffset > Int.MAX_VALUE
+    ) throw ZipException("The ZIP central-directory boundaries are inconsistent.")
+
+    val streamedByName = streamedEntries.associateBy { it.name }
+    if (streamedByName.size != streamedEntries.size) {
+        throw ZipException("Duplicate ZIP local-entry names are not supported.")
     }
+    val centralNames = mutableSetOf<String>()
+    val localRanges = mutableListOf<Pair<Long, Long>>()
     var cursor = directoryOffset.toInt()
     repeat(totalEntries) {
         if (u32(cursor) != 0x02014b50L) throw ZipException("The ZIP central directory is malformed.")
+        val flags = u16(cursor + 8)
+        val method = u16(cursor + 10)
+        val crc = u32(cursor + 16)
+        val compressedSize = u32(cursor + 20)
+        val uncompressedSize = u32(cursor + 24)
         val nameLength = u16(cursor + 28)
         val extraLength = u16(cursor + 30)
         val commentLength = u16(cursor + 32)
-        cursor += 46 + nameLength + extraLength + commentLength
+        val diskStart = u16(cursor + 34)
+        val localOffset = u32(cursor + 42)
+        if (compressedSize == 0xffffffffL || uncompressedSize == 0xffffffffL ||
+            localOffset == 0xffffffffL || diskStart != 0
+        ) throw ZipException("ZIP64 or multi-disk entry metadata is not supported.")
+        if (flags and (0x0001 or 0x0040 or 0x2000) != 0) {
+            throw ZipException("Encrypted ZIP entries are not supported.")
+        }
+        if (method != ZipEntry.STORED && method != ZipEntry.DEFLATED) {
+            throw ZipException("The ZIP entry uses an unsupported compression method.")
+        }
+        val nameOffset = cursor + 46
+        val centralName = nameAt(nameOffset, nameLength)
+        if (!centralNames.add(centralName)) throw ZipException("Duplicate ZIP central-directory names are not supported.")
+        val streamed = streamedByName[centralName]
+            ?: throw ZipException("The ZIP central directory does not match a streamed local entry.")
+        if (streamed.method != method || streamed.crc != crc ||
+            streamed.compressedSize != compressedSize || streamed.size != uncompressedSize
+        ) throw ZipException("ZIP central-directory metadata does not match the streamed entry.")
+
+        if (localOffset >= directoryOffset || localOffset > Int.MAX_VALUE) {
+            throw ZipException("A ZIP local-header offset is outside the local-entry area.")
+        }
+        val local = localOffset.toInt()
+        if (u32(local) != 0x04034b50L) throw ZipException("A ZIP local file header is malformed.")
+        val localFlags = u16(local + 6)
+        val localMethod = u16(local + 8)
+        val localCrc = u32(local + 14)
+        val localCompressedSize = u32(local + 18)
+        val localUncompressedSize = u32(local + 22)
+        val localNameLength = u16(local + 26)
+        val localExtraLength = u16(local + 28)
+        val localNameOffset = local + 30
+        val localName = nameAt(localNameOffset, localNameLength)
+        if (localName != centralName || localFlags != flags || localMethod != method) {
+            throw ZipException("ZIP local and central entry headers disagree.")
+        }
+        if (localCompressedSize == 0xffffffffL || localUncompressedSize == 0xffffffffL) {
+            throw ZipException("ZIP64 local-entry metadata is not supported.")
+        }
+        val hasDataDescriptor = flags and 0x0008 != 0
+        if (!hasDataDescriptor && (localCrc != crc ||
+                localCompressedSize != compressedSize || localUncompressedSize != uncompressedSize)
+        ) throw ZipException("ZIP local sizes or CRC do not match the central directory.")
+        if (hasDataDescriptor && (
+                localCrc !in setOf(0L, crc) ||
+                localCompressedSize !in setOf(0L, compressedSize) ||
+                localUncompressedSize !in setOf(0L, uncompressedSize)
+            )
+        ) throw ZipException("ZIP local data-descriptor metadata is inconsistent.")
+
+        val dataStart = localNameOffset.toLong() + localNameLength + localExtraLength
+        val dataEnd = dataStart + compressedSize
+        if (dataStart > directoryOffset || dataEnd < dataStart || dataEnd > directoryOffset) {
+            throw ZipException("A ZIP entry payload overlaps or exceeds the central directory.")
+        }
+        localRanges += localOffset to dataEnd
+        cursor = nameOffset + nameLength + extraLength + commentLength
         if (cursor > eocd) throw ZipException("The ZIP central directory is truncated.")
     }
     if (cursor.toLong() != eocd.toLong()) {
         throw ZipException("The ZIP central-directory size does not match its entries.")
+    }
+    if (centralNames != streamedByName.keys) {
+        throw ZipException("The ZIP central directory is missing or adds local entries.")
+    }
+    val orderedRanges = localRanges.sortedBy { it.first }
+    for (index in 1 until orderedRanges.size) {
+        if (orderedRanges[index].first < orderedRanges[index - 1].second) {
+            throw ZipException("ZIP local entry payloads overlap.")
+        }
     }
 }
 
