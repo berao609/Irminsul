@@ -454,7 +454,7 @@ class AndroidVaultRepository(
                     replacementBytes = bytes
                 )
             )
-            resolver.openOutputStream(created, "w")?.use { output ->
+            resolver.openOutputStream(createdDocumentUri, "w")?.use { output ->
                 output.write(bytes)
                 output.flush()
             } ?: throw VaultStorageException("The storage provider did not open the new note for writing.")
@@ -603,11 +603,12 @@ class AndroidVaultRepository(
                     return@withContext VaultCreateResult.AlreadyCreated(file, contentRevision)
                 }
 
-                if (prior == null || prior.state == "PREPARED") {
+                val preflightChildren = if (prior == null || prior.state == "PREPARED") {
+                    val children = queryChildren(tree, parentId)
                     try {
                         VaultNameCollisionPolicy.requireUnique(
                             safeName,
-                            queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) }
+                            children.map { VaultSiblingName(it.id, it.name) }
                         )
                     } catch (_: VaultNameCollisionException) {
                         return@withContext VaultCreateResult.Conflict
@@ -618,7 +619,8 @@ class AndroidVaultRepository(
                                 requestRevision, contentRevision, "PREPARED")
                         )
                     }
-                }
+                    children
+                } else emptyList()
 
                 // PREPARED proves this adapter has not yet entered the provider create call.
                 writeRecoveryJournal.writeOperationReceipt(
@@ -638,13 +640,19 @@ class AndroidVaultRepository(
                 } catch (_: Exception) {
                     return@withContext VaultCreateResult.OutcomeUnknown
                 }
+                // A provider must return a newly created document identity. Never
+                // accept an existing ID, because doing so could overwrite user content.
+                if (preflightChildren.any { it.id == documentId }) {
+                    return@withContext VaultCreateResult.Conflict
+                }
+                val createdDocumentUri = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
                 val createdReceipt = VaultMutationReceipt(receiptKey, tree.toString(), documentId,
                     requestRevision, contentRevision, "CREATED")
                 // Persist the provider identity before writing any canonical content.
                 writeRecoveryJournal.writeOperationReceipt(createdReceipt)
 
                 try {
-                    val metadata = queryMetadata(created)
+                    val metadata = queryMetadata(createdDocumentUri)
                         ?: return@withContext VaultCreateResult.OutcomeUnknown
                     if (metadata.name != safeName || !isMarkdown(metadata.name)) {
                         return@withContext VaultCreateResult.Conflict
@@ -674,7 +682,7 @@ class AndroidVaultRepository(
                         output.write(bytes)
                         output.flush()
                     } ?: return@withContext VaultCreateResult.OutcomeUnknown
-                    val savedBytes = readDocumentBytes(created)
+                    val savedBytes = readDocumentBytes(createdDocumentUri)
                     if (VaultContentRevision.from(savedBytes) != contentRevision) {
                         return@withContext VaultCreateResult.Conflict
                     }
