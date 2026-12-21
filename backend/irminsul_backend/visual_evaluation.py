@@ -592,6 +592,10 @@ def evaluate_pdf_equation_candidates(
     if set(predictions) != set(case_ids):
         raise ValueError("Predictions must contain exactly one result for every PDF page case.")
 
+    source_pages = [(record.pdf_sha256.lower(), record.page) for record in records]
+    if len(set(source_pages)) != len(source_pages):
+        raise ValueError("PDF equation corpus must not reuse the same source PDF page as an independent sample.")
+
     true_positive = false_positive = false_negative = 0
     canonical_records = []
     for record in records:
