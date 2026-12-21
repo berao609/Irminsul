@@ -63,7 +63,13 @@ class AndroidVaultWriteRecoveryJournalTest {
 
         val reopened = AndroidVaultWriteRecoveryJournal(context)
         assertEquals(prepared, reopened.readOperationReceipt(key))
-        val verified = prepared.copy(state = "VERIFIED")
+        val creating = prepared.copy(state = "CREATING")
+        reopened.writeOperationReceipt(creating)
+        assertEquals(creating, AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key))
+        val created = creating.copy(documentId = "provider-document-42", state = "CREATED")
+        reopened.writeOperationReceipt(created)
+        assertEquals(created, AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key))
+        val verified = created.copy(state = "VERIFIED")
         reopened.writeOperationReceipt(verified)
         assertEquals(verified, AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key))
     }
