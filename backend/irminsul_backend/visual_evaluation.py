@@ -621,9 +621,21 @@ def evaluate_pdf_equation_candidates(
             or not isinstance(annotation.annotator_id, str)
             or not annotation.annotator_id.strip()
             or not isinstance(annotation.spans, tuple)
-            or any(not isinstance(span, PdfEquationSpan) for span in annotation.spans)
+            or any(
+                not isinstance(span, PdfEquationSpan)
+                or type(span.page) is not int
+                or type(span.start_utf16) is not int
+                or type(span.end_utf16) is not int
+                for span in annotation.spans
+            )
             for annotation in record.annotations
-        ) or any(not isinstance(span, PdfEquationSpan) for span in record.adjudicated_spans):
+        ) or any(
+            not isinstance(span, PdfEquationSpan)
+            or type(span.page) is not int
+            or type(span.start_utf16) is not int
+            or type(span.end_utf16) is not int
+            for span in record.adjudicated_spans
+        ):
             raise ValueError("PDF equation annotations contain malformed or untyped provenance fields.")
     case_ids = [record.case_id for record in records]
     if len(set(case_ids)) != len(case_ids):
@@ -631,7 +643,13 @@ def evaluate_pdf_equation_candidates(
     if any(not isinstance(key, str) for key in predictions) or set(predictions) != set(case_ids):
         raise ValueError("Predictions must contain exactly one result for every PDF page case.")
     if any(
-        not isinstance(spans, tuple) or any(not isinstance(span, PdfEquationSpan) for span in spans)
+        not isinstance(spans, tuple) or any(
+            not isinstance(span, PdfEquationSpan)
+            or type(span.page) is not int
+            or type(span.start_utf16) is not int
+            or type(span.end_utf16) is not int
+            for span in spans
+        )
         for spans in predictions.values()
     ):
         raise ValueError("PDF equation predictions must be tuples of validated page spans.")
