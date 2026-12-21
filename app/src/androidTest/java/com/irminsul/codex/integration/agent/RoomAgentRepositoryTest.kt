@@ -231,11 +231,13 @@ class RoomAgentRepositoryTest {
             updatedAtEpochMillis = 302
         )
 
+        val expectedEncryptedPayload = database.agentDao().getExecutionStep(prepared.id)!!.encryptedPayload
         val firstUpdate = database.agentDao().updateExecutionStepIfStatus(
             id = prepared.id,
             runId = prepared.runId,
             idempotencyKey = prepared.idempotencyKey,
             expectedStatus = AgentExecutionStepStatus.PREPARED.name,
+            expectedEncryptedPayload = expectedEncryptedPayload,
             newStatus = winning.status.name,
             updatedAtEpochMillis = winning.updatedAtEpochMillis,
             encryptedPayload = cipher.encryptExecutionStep(winning)
@@ -245,6 +247,7 @@ class RoomAgentRepositoryTest {
             runId = prepared.runId,
             idempotencyKey = prepared.idempotencyKey,
             expectedStatus = AgentExecutionStepStatus.PREPARED.name,
+            expectedEncryptedPayload = expectedEncryptedPayload,
             newStatus = stale.status.name,
             updatedAtEpochMillis = stale.updatedAtEpochMillis,
             encryptedPayload = cipher.encryptExecutionStep(stale)
