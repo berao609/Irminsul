@@ -499,7 +499,7 @@ def test_math_disagreement_requires_distinct_adjudicator_and_final_transcription
     assert score_case(cases[0]) == 1.0
 
 
-def test_math_content_tags_are_required_supported_unique_and_profile_independent():
+def test_math_content_tags_are_required_supported_and_unique():
     predictions = {"math-1": r"\\frac{x^2}{2}=y"}
     with pytest.raises(ValueError, match="requires supported math content category tags"):
         build_math_evaluation_cases((_math_record(content_tags=()),), predictions)
