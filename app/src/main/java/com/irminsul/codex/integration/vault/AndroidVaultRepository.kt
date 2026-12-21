@@ -594,7 +594,7 @@ class AndroidVaultRepository(
                     return@withContext VaultCreateResult.AlreadyCreated(file, contentRevision)
                 }
 
-                if (prior == null) {
+                if (prior == null || prior.state == "PREPARED") {
                     try {
                         VaultNameCollisionPolicy.requireUnique(
                             safeName,
@@ -603,10 +603,12 @@ class AndroidVaultRepository(
                     } catch (_: VaultNameCollisionException) {
                         return@withContext VaultCreateResult.Conflict
                     }
-                    writeRecoveryJournal.writeOperationReceipt(
-                        VaultMutationReceipt(receiptKey, tree.toString(), "PENDING",
-                            requestRevision, contentRevision, "PREPARED")
-                    )
+                    if (prior == null) {
+                        writeRecoveryJournal.writeOperationReceipt(
+                            VaultMutationReceipt(receiptKey, tree.toString(), "PENDING",
+                                requestRevision, contentRevision, "PREPARED")
+                        )
+                    }
                 }
 
                 // PREPARED proves this adapter has not yet entered the provider create call.
