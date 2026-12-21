@@ -409,10 +409,24 @@ class OpenXmlOfficeFormatHandlerTest {
 
     @Test fun duplicateLocalEntryNamesInvalidateThePackageInsteadOfChoosingOne() = runBlocking {
         val source = VaultExtractionSource("docx-duplicate-entry", "duplicate.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-duplicate", null)
+        val firstName = "word/document.xml"
+        val secondName = "word/endnotes.xml"
         val bytes = zip(
-            "word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>First body</w:t></w:r></w:p></w:document>""",
-            "word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Second body</w:t></w:r></w:p></w:document>"""
+            firstName to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>First body</w:t></w:r></w:p></w:document>""",
+            secondName to """<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:endnote><w:p><w:r><w:t>Second body</w:t></w:r></w:p></w:endnote></w:endnotes>"""
         )
+        val firstCentral = centralDirectoryOffset(bytes)
+        val firstNameLength = bytes[firstCentral + 28].toInt() and 0xff
+        val firstExtraLength = bytes[firstCentral + 30].toInt() and 0xff or
+            ((bytes[firstCentral + 31].toInt() and 0xff) shl 8)
+        val firstCommentLength = bytes[firstCentral + 32].toInt() and 0xff or
+            ((bytes[firstCentral + 33].toInt() and 0xff) shl 8)
+        val secondCentral = firstCentral + 46 + firstNameLength + firstExtraLength + firstCommentLength
+        val secondLocal = readLittleEndian32(bytes, secondCentral + 42).toInt()
+        val duplicateName = firstName.toByteArray()
+        assertEquals(secondName.length, duplicateName.size)
+        duplicateName.copyInto(bytes, secondLocal + 30)
+        duplicateName.copyInto(bytes, secondCentral + 46)
 
         val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
             source, ByteArrayInputStream(bytes), budget
