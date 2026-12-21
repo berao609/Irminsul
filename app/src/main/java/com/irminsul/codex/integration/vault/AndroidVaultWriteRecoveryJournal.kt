@@ -119,7 +119,7 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
             require(record.idempotencyKey.isNotBlank())
             require(record.expectedRevision.matches(Regex("[0-9a-f]{64}")))
             require(record.replacementRevision.matches(Regex("[0-9a-f]{64}")))
-            require(record.state == "PREPARED" || record.state == "VERIFIED")
+            require(record.state in setOf("PREPARED", "CREATING", "CREATED", "VERIFIED"))
             val payload = JSONObject().put("version", VERSION).put("treeUri", record.treeUri)
                 .put("documentId", record.documentId).put("expectedRevision", record.expectedRevision)
                 .put("replacementRevision", record.replacementRevision).put("state", record.state)
@@ -158,7 +158,7 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
                         .also {
                             check(it.expectedRevision.matches(Regex("[0-9a-f]{64}")))
                             check(it.replacementRevision.matches(Regex("[0-9a-f]{64}")))
-                            check(it.state == "PREPARED" || it.state == "VERIFIED")
+                            check(it.state in setOf("PREPARED", "CREATING", "CREATED", "VERIFIED"))
                         }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
