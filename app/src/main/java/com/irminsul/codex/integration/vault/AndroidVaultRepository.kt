@@ -678,7 +678,7 @@ class AndroidVaultRepository(
                             replacementBytes = bytes
                         )
                     )
-                    resolver.openOutputStream(created, "w")?.use { output ->
+                    resolver.openOutputStream(createdDocumentUri, "w")?.use { output ->
                         output.write(bytes)
                         output.flush()
                     } ?: return@withContext VaultCreateResult.OutcomeUnknown
