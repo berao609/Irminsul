@@ -215,6 +215,11 @@ def _normalize(value: str) -> str:
     return re.sub(r"\s+", " ", unicodedata.normalize("NFC", value)).strip()
 
 
+def _canonical_reviewer_id(value: str) -> str:
+    """Compare reviewer identities without whitespace or case aliases."""
+    return unicodedata.normalize("NFC", value).strip().casefold()
+
+
 def _edit_distance(left: list[str], right: list[str]) -> int:
     previous = list(range(len(right) + 1))
     for row, token in enumerate(left, start=1):
@@ -342,10 +347,14 @@ def build_fact_evaluation_cases(
         if not re.fullmatch(r"[a-fA-F0-9]{64}", record.image_sha256):
             raise ValueError(f"Case {record.case_id} requires an image SHA-256 digest.")
         annotator_ids = [item.annotator_id.strip() for item in record.annotations]
+        canonical_annotator_ids = [_canonical_reviewer_id(value) for value in annotator_ids]
         if len(annotator_ids) < 2 or any(not value for value in annotator_ids):
             raise ValueError(f"Case {record.case_id} requires at least two named annotators.")
-        if len(set(annotator_ids)) != len(annotator_ids):
+        if len(set(canonical_annotator_ids)) != len(canonical_annotator_ids):
             raise ValueError(f"Case {record.case_id} annotator IDs must be unique.")
+        canonical_adjudicator_id = _canonical_reviewer_id(record.adjudicator_id)
+        if canonical_adjudicator_id and canonical_adjudicator_id in set(canonical_annotator_ids):
+            raise ValueError(f"Case {record.case_id} adjudicator must be distinct from annotators.")
         if record.adjudicator_id.strip() and record.adjudicator_id.strip() in set(annotator_ids):
             raise ValueError(f"Case {record.case_id} adjudicator must be distinct from annotators.")
         normalized_annotations: list[frozenset[str]] = []
@@ -366,7 +375,7 @@ def build_fact_evaluation_cases(
                 raise ValueError(f"Case {record.case_id} adjudication conflicts with unanimous annotations.")
         else:
             adjudicator = record.adjudicator_id.strip()
-            if not adjudicator or adjudicator in set(annotator_ids) or not record.adjudicated_facts:
+            if not adjudicator or not record.adjudicated_facts:
                 raise ValueError(f"Case {record.case_id} disagreement requires a distinct adjudicator and final facts.")
             adjudicated_normalized = [_normalize(fact).casefold() for fact in record.adjudicated_facts]
             if any(not fact for fact in adjudicated_normalized):
@@ -421,11 +430,15 @@ def build_region_fact_evaluation_cases(
         if not re.fullmatch(r"[a-fA-F0-9]{64}", record.image_sha256):
             raise ValueError(f"Case {record.case_id} requires an image SHA-256 digest.")
         annotator_ids = [item.annotator_id.strip() for item in record.annotations]
+        canonical_annotator_ids = [_canonical_reviewer_id(value) for value in annotator_ids]
         if len(annotator_ids) < 2 or any(not value for value in annotator_ids):
             raise ValueError(f"Case {record.case_id} requires at least two named annotators.")
-        if len(set(annotator_ids)) != len(annotator_ids):
+        if len(set(canonical_annotator_ids)) != len(canonical_annotator_ids):
             raise ValueError(f"Case {record.case_id} annotator IDs must be unique.")
-        if record.adjudicator_id.strip() in set(annotator_ids) and record.adjudicator_id.strip():
+        canonical_adjudicator_id = _canonical_reviewer_id(record.adjudicator_id)
+        if canonical_adjudicator_id and canonical_adjudicator_id in set(canonical_annotator_ids):
+            raise ValueError(f"Case {record.case_id} adjudicator must be distinct from annotators.")
+        if False:
             raise ValueError(f"Case {record.case_id} adjudicator must be distinct from annotators.")
         labels = []
         for annotation in record.annotations:
@@ -509,10 +522,14 @@ def build_math_evaluation_cases(
         if not re.fullmatch(r"[a-fA-F0-9]{64}", record.image_sha256):
             raise ValueError(f"Case {record.case_id} requires an image SHA-256 digest.")
         annotator_ids = [item.annotator_id.strip() for item in record.annotations]
+        canonical_annotator_ids = [_canonical_reviewer_id(value) for value in annotator_ids]
         if len(annotator_ids) < 2 or any(not value for value in annotator_ids):
             raise ValueError(f"Case {record.case_id} requires at least two named annotators.")
-        if len(set(annotator_ids)) != len(annotator_ids):
+        if len(set(canonical_annotator_ids)) != len(canonical_annotator_ids):
             raise ValueError(f"Case {record.case_id} annotator IDs must be unique.")
+        canonical_adjudicator_id = _canonical_reviewer_id(record.adjudicator_id)
+        if canonical_adjudicator_id and canonical_adjudicator_id in set(canonical_annotator_ids):
+            raise ValueError(f"Case {record.case_id} adjudicator must be distinct from annotators.")
         normalized: list[str] = []
         for annotation in record.annotations:
             transcription = _normalize_math(annotation.transcription)
@@ -529,7 +546,7 @@ def build_math_evaluation_cases(
         else:
             adjudicator = record.adjudicator_id.strip()
             final = _normalize_math(record.adjudicated_transcription)
-            if not adjudicator or adjudicator in set(annotator_ids) or not final:
+            if not adjudicator or not final:
                 raise ValueError(
                     f"Case {record.case_id} disagreement requires a distinct adjudicator and final transcription."
                 )
