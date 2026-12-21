@@ -1081,3 +1081,15 @@ def test_pdf_equation_evaluator_rejects_non_tuple_records_and_non_mapping_predic
         evaluate_pdf_equation_candidates([_pdf_page_record()], {"pdf-page-1": ()})
     with pytest.raises(ValueError, match="case-ID mapping"):
         evaluate_pdf_equation_candidates((_pdf_page_record(),), [])
+
+
+def test_pdf_equation_evaluator_rejects_boolean_span_coordinates():
+    malformed = PdfEquationSpan(True, 10, 20)
+    record = _pdf_page_record(
+        annotations=(
+            PdfEquationAnnotation("reviewer-a", (malformed,)),
+            PdfEquationAnnotation("reviewer-b", (malformed,)),
+        )
+    )
+    with pytest.raises(ValueError, match="malformed or untyped provenance"):
+        evaluate_pdf_equation_candidates((record,), {"pdf-page-1": (malformed,)})
