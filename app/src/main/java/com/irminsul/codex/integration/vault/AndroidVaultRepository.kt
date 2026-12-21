@@ -18,6 +18,7 @@ import com.irminsul.codex.domain.vault.VaultAttachmentPolicy
 import com.irminsul.codex.domain.vault.VaultContentRevision
 import com.irminsul.codex.domain.vault.VaultWriteRecoveryPolicy
 import com.irminsul.codex.domain.vault.VaultConflictException
+import com.irminsul.codex.domain.vault.VaultCreateResult
 import com.irminsul.codex.domain.vault.VaultLocation
 import com.irminsul.codex.domain.vault.VaultListing
 import com.irminsul.codex.domain.vault.VaultNote
@@ -473,6 +474,211 @@ class AndroidVaultRepository(
         VaultFile(id, safeName, relativePath, bytes.size.toLong(), System.currentTimeMillis(), true)
     }
 
+        } finally {
+            MUTATION_MUTEX.unlock()
+        }
+    }
+
+    /**
+     * Provider-aware durable create. The encrypted receipt is prepared before the
+     * SAF create call. If the provider call may have happened but its document ID
+     * was not durably recorded, retries return OutcomeUnknown rather than creating
+     * another same-named document.
+     */
+    override suspend fun createMarkdownIdempotently(
+        name: String,
+        content: String,
+        parentRelativePath: String,
+        idempotencyKey: String
+    ): VaultCreateResult {
+        require(idempotencyKey.isNotBlank())
+        MUTATION_MUTEX.lock()
+        try {
+            return withContext(ioDispatcher) {
+                val tree = selectedTree(write = true)
+                indexCache.clear(tree.toString())
+                val safeName = VaultFileName.validate(name)
+                val bytes = content.toByteArray(StandardCharsets.UTF_8)
+                if (bytes.size > MAX_MUTATION_BYTES) {
+                    throw VaultStorageException("This durable create exceeds the current journaled-write budget.")
+                }
+                val parentPath = VaultFolderTree.normalize(parentRelativePath)
+                val parentUri = resolveDirectory(tree, parentPath)
+                val parentId = DocumentsContract.getDocumentId(parentUri)
+                val receiptKey = "vault-create:$idempotencyKey"
+                val requestRevision = VaultContentRevision.from(
+                    (parentPath + "\u0000" + safeName).toByteArray(StandardCharsets.UTF_8)
+                )
+                val contentRevision = VaultContentRevision.from(bytes)
+                val prior = writeRecoveryJournal.readOperationReceipt(receiptKey)
+
+                if (prior != null && (
+                    prior.treeUri != tree.toString() ||
+                    prior.expectedRevision != requestRevision ||
+                    prior.replacementRevision != contentRevision
+                )) return@withContext VaultCreateResult.Conflict
+
+                if (prior?.state == "CREATING") {
+                    // createDocument may have committed while the provider response or
+                    // document ID was lost. SAF listing is not a reliable absence proof.
+                    return@withContext VaultCreateResult.OutcomeUnknown
+                }
+
+                if (prior?.state == "CREATED" || prior?.state == "VERIFIED") {
+                    if (prior.documentId == "PENDING") {
+                        return@withContext VaultCreateResult.OutcomeUnknown
+                    }
+                    val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, prior.documentId)
+                    val metadata = queryMetadata(documentUri)
+                        ?: return@withContext VaultCreateResult.OutcomeUnknown
+                    if (metadata.name != safeName || !isMarkdown(metadata.name)) {
+                        return@withContext VaultCreateResult.Conflict
+                    }
+                    val currentBytes = try {
+                        readDocumentBytes(documentUri)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        return@withContext VaultCreateResult.OutcomeUnknown
+                    }
+                    val currentRevision = VaultContentRevision.from(currentBytes)
+                    if (currentRevision == contentRevision) {
+                        if (prior.state != "VERIFIED") {
+                            writeRecoveryJournal.writeOperationReceipt(prior.copy(state = "VERIFIED"))
+                            runCatching { writeRecoveryJournal.clear(tree.toString(), prior.documentId) }
+                        }
+                        val relativePath = if (parentPath.isEmpty()) safeName else "$parentPath/$safeName"
+                        val file = VaultFile(prior.documentId, metadata.name, relativePath,
+                            metadata.size, metadata.modified, metadata.writable)
+                        return@withContext VaultCreateResult.AlreadyCreated(file, contentRevision)
+                    }
+                    if (prior.state == "VERIFIED" || currentBytes.isNotEmpty()) {
+                        return@withContext VaultCreateResult.Conflict
+                    }
+
+                    // CREATED + exact empty bytes is the only retryable untouched state.
+                    // Any prior write-ahead record is reconciled before writing again.
+                    recoverInterruptedWrite(tree.toString(), prior.documentId, documentUri)
+                    if (!hasPersistedPermission(tree, write = true)) {
+                        return@withContext VaultCreateResult.OutcomeUnknown
+                    }
+                    writeRecoveryJournal.write(
+                        tree.toString(), prior.documentId,
+                        VaultWriteRecoveryRecord(
+                            expectedRevision = VaultContentRevision.from(byteArrayOf()),
+                            replacementRevision = contentRevision,
+                            originalBytes = byteArrayOf(),
+                            replacementBytes = bytes
+                        )
+                    )
+                    try {
+                        resolver.openOutputStream(documentUri, "w")?.use { output ->
+                            output.write(bytes)
+                            output.flush()
+                        } ?: return@withContext VaultCreateResult.OutcomeUnknown
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        return@withContext VaultCreateResult.OutcomeUnknown
+                    }
+                    val verified = runCatching { readDocumentBytes(documentUri) }.getOrNull()
+                        ?: return@withContext VaultCreateResult.OutcomeUnknown
+                    if (VaultContentRevision.from(verified) != contentRevision) {
+                        return@withContext VaultCreateResult.Conflict
+                    }
+                    writeRecoveryJournal.writeOperationReceipt(prior.copy(state = "VERIFIED"))
+                    writeRecoveryJournal.clear(tree.toString(), prior.documentId)
+                    val relativePath = if (parentPath.isEmpty()) safeName else "$parentPath/$safeName"
+                    val file = VaultFile(prior.documentId, metadata.name, relativePath,
+                        verified.size.toLong(), System.currentTimeMillis(), metadata.writable)
+                    return@withContext VaultCreateResult.AlreadyCreated(file, contentRevision)
+                }
+
+                if (prior == null) {
+                    try {
+                        VaultNameCollisionPolicy.requireUnique(
+                            safeName,
+                            queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) }
+                        )
+                    } catch (_: VaultNameCollisionException) {
+                        return@withContext VaultCreateResult.Conflict
+                    }
+                    writeRecoveryJournal.writeOperationReceipt(
+                        VaultMutationReceipt(receiptKey, tree.toString(), "PENDING",
+                            requestRevision, contentRevision, "PREPARED")
+                    )
+                }
+
+                // PREPARED proves this adapter has not yet entered the provider create call.
+                writeRecoveryJournal.writeOperationReceipt(
+                    VaultMutationReceipt(receiptKey, tree.toString(), "PENDING",
+                        requestRevision, contentRevision, "CREATING")
+                )
+                val created = try {
+                    DocumentsContract.createDocument(resolver, parentUri, MIME_MARKDOWN, safeName)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                } ?: return@withContext VaultCreateResult.OutcomeUnknown
+
+                val documentId = try {
+                    DocumentsContract.getDocumentId(created)
+                } catch (_: Exception) {
+                    return@withContext VaultCreateResult.OutcomeUnknown
+                }
+                val createdReceipt = VaultMutationReceipt(receiptKey, tree.toString(), documentId,
+                    requestRevision, contentRevision, "CREATED")
+                // Persist the provider identity before writing any canonical content.
+                writeRecoveryJournal.writeOperationReceipt(createdReceipt)
+
+                try {
+                    val metadata = queryMetadata(created)
+                        ?: return@withContext VaultCreateResult.OutcomeUnknown
+                    if (metadata.name != safeName || !isMarkdown(metadata.name)) {
+                        return@withContext VaultCreateResult.Conflict
+                    }
+                    try {
+                        VaultNameCollisionPolicy.requireUnique(
+                            metadata.name,
+                            queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) },
+                            excludingDocumentId = documentId
+                        )
+                    } catch (_: VaultNameCollisionException) {
+                        return@withContext VaultCreateResult.Conflict
+                    }
+                    if (!hasPersistedPermission(tree, write = true)) {
+                        return@withContext VaultCreateResult.OutcomeUnknown
+                    }
+                    writeRecoveryJournal.write(
+                        tree.toString(), documentId,
+                        VaultWriteRecoveryRecord(
+                            expectedRevision = VaultContentRevision.from(byteArrayOf()),
+                            replacementRevision = contentRevision,
+                            originalBytes = byteArrayOf(),
+                            replacementBytes = bytes
+                        )
+                    )
+                    resolver.openOutputStream(created, "w")?.use { output ->
+                        output.write(bytes)
+                        output.flush()
+                    } ?: return@withContext VaultCreateResult.OutcomeUnknown
+                    val savedBytes = readDocumentBytes(created)
+                    if (VaultContentRevision.from(savedBytes) != contentRevision) {
+                        return@withContext VaultCreateResult.Conflict
+                    }
+                    writeRecoveryJournal.writeOperationReceipt(createdReceipt.copy(state = "VERIFIED"))
+                    writeRecoveryJournal.clear(tree.toString(), documentId)
+                    val relativePath = if (parentPath.isEmpty()) safeName else "$parentPath/$safeName"
+                    val file = VaultFile(documentId, metadata.name, relativePath,
+                        savedBytes.size.toLong(), System.currentTimeMillis(), metadata.writable)
+                    VaultCreateResult.Created(file, contentRevision)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    VaultCreateResult.OutcomeUnknown
+                }
+            }
         } finally {
             MUTATION_MUTEX.unlock()
         }
