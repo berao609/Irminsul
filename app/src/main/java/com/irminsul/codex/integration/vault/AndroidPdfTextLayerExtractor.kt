@@ -163,6 +163,7 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
             throw error
         }
 
+        currentCoroutineContext().ensureActive()
         return PdfTextLayerResult(blocks, pagesWithText, state, warnings, initialRemainingCharacters - remainingCharacters)
     }
 
