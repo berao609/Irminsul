@@ -355,8 +355,6 @@ def build_fact_evaluation_cases(
         canonical_adjudicator_id = _canonical_reviewer_id(record.adjudicator_id)
         if canonical_adjudicator_id and canonical_adjudicator_id in set(canonical_annotator_ids):
             raise ValueError(f"Case {record.case_id} adjudicator must be distinct from annotators.")
-        if record.adjudicator_id.strip() and record.adjudicator_id.strip() in set(annotator_ids):
-            raise ValueError(f"Case {record.case_id} adjudicator must be distinct from annotators.")
         normalized_annotations: list[frozenset[str]] = []
         for annotation in record.annotations:
             facts = [_normalize(fact).casefold() for fact in annotation.facts]
@@ -437,8 +435,6 @@ def build_region_fact_evaluation_cases(
             raise ValueError(f"Case {record.case_id} annotator IDs must be unique.")
         canonical_adjudicator_id = _canonical_reviewer_id(record.adjudicator_id)
         if canonical_adjudicator_id and canonical_adjudicator_id in set(canonical_annotator_ids):
-            raise ValueError(f"Case {record.case_id} adjudicator must be distinct from annotators.")
-        if False:
             raise ValueError(f"Case {record.case_id} adjudicator must be distinct from annotators.")
         labels = []
         for annotation in record.annotations:
