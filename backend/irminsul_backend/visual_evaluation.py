@@ -700,14 +700,31 @@ def evaluate_corpus(
     evaluated_at: datetime,
     expires_at: datetime,
 ) -> EvaluationEvidence:
-    if not provider_id.strip() or not model_id.strip() or not dataset_id.strip() or not dataset_version.strip():
-        raise ValueError("Provider, model, dataset ID, and dataset version are required.")
-    if not re.fullmatch(r"[a-fA-F0-9]{64}", dataset_sha256):
+    if (
+        not isinstance(provider_id, str)
+        or not isinstance(model_id, str)
+        or not isinstance(dataset_id, str)
+        or not isinstance(dataset_version, str)
+        or not provider_id.strip()
+        or not model_id.strip()
+        or not dataset_id.strip()
+        or not dataset_version.strip()
+    ):
+        raise ValueError("Provider, model, dataset ID, and dataset version are required as non-blank strings.")
+    if not isinstance(profile, str) or profile not in ANNOTATED_IMAGE_PROFILES:
+        raise ValueError("This specialist profile has no dedicated independently annotated image-corpus contract.")
+    if not isinstance(dataset_sha256, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", dataset_sha256):
         raise ValueError("Dataset fingerprint must be a SHA-256 hex digest.")
-    if expires_at.tzinfo is None or evaluated_at.tzinfo is None or expires_at <= evaluated_at:
-        raise ValueError("Evaluation and expiry timestamps must be timezone-aware and ordered.")
-    if not cases:
-        raise ValueError("Corpus must contain at least one evaluation case.")
+    if (
+        not isinstance(evaluated_at, datetime)
+        or not isinstance(expires_at, datetime)
+        or evaluated_at.utcoffset() is None
+        or expires_at.utcoffset() is None
+        or expires_at <= evaluated_at
+    ):
+        raise ValueError("Evaluation and expiry timestamps must be timezone-aware datetimes and ordered.")
+    if not isinstance(cases, tuple) or not cases:
+        raise ValueError("Corpus must be a non-empty tuple of evaluation cases.")
     if any(not isinstance(case, EvaluationCase) for case in cases):
         raise ValueError("Corpus entries must be validated EvaluationCase records.")
     for case in cases:
@@ -731,8 +748,6 @@ def evaluate_corpus(
             raise ValueError("Evaluation cases contain malformed or untyped provenance fields.")
     if any(case.profile != profile for case in cases):
         raise ValueError("Corpus must contain cases for exactly the requested profile.")
-    if not isinstance(profile, str) or profile not in ANNOTATED_IMAGE_PROFILES:
-        raise ValueError("This specialist profile has no dedicated independently annotated image-corpus contract.")
     if len({case.case_id for case in cases}) != len(cases):
         raise ValueError("Evaluation case IDs must be unique.")
     image_digests = [case.image_sha256.lower() for case in cases]
@@ -874,8 +889,22 @@ def evidence_matches_request(
     This is an evidence freshness/identity check, not a cryptographic signature or an
     authorization grant. Runtime specialist allowlists remain a separate default-deny gate.
     """
-    if now.tzinfo is None:
-        raise ValueError("Evidence verification time must be timezone-aware.")
+    if (
+        not isinstance(evidence, EvaluationEvidence)
+        or not isinstance(provider_id, str)
+        or not isinstance(model_id, str)
+        or not isinstance(profile, str)
+        or not isinstance(dataset_sha256, str)
+        or not isinstance(now, datetime)
+        or now.utcoffset() is None
+    ):
+        return False
+    if (
+        not provider_id.strip()
+        or not model_id.strip()
+        or not re.fullmatch(r"[a-fA-F0-9]{64}", dataset_sha256)
+    ):
+        return False
     if evidence.qualified is not True or evidence.evaluator_version != EVALUATOR_VERSION:
         return False
     if (
