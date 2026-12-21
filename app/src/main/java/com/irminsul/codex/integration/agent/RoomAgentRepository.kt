@@ -101,6 +101,7 @@ class RoomAgentRepository(
             runId = currentRecord.runId,
             idempotencyKey = currentRecord.idempotencyKey,
             expectedStatus = currentRecord.status,
+            expectedEncryptedPayload = currentRecord.encryptedPayload,
             newStatus = step.status.name,
             updatedAtEpochMillis = step.updatedAtEpochMillis,
             encryptedPayload = cipher.encryptExecutionStep(step)
