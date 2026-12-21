@@ -139,7 +139,7 @@ def test_evidence_never_qualifies_with_too_few_samples():
     assert evidence.score == 1.0
     assert evidence.sample_count == 1
     assert evidence.required_samples == 100
-    assert evidence.evaluator_version == "visual-evaluator-v3"
+    assert evidence.evaluator_version == "visual-evaluator-v4"
     assert len(evidence.evaluation_config_sha256) == 64
     assert len(evidence.evidence_sha256) == 64
     assert evidence.qualified is False
@@ -517,7 +517,7 @@ def test_math_qualification_requires_minimum_coverage_for_every_content_category
         for index in range(100)
     )
     cases = build_math_evaluation_cases(
-        records, {record.case_id: r"\\frac{x^2}{2}=y" for record in records}
+        records, {record.case_id: r"\frac{x^2}{2}=y" for record in records}
     )
     evidence = evaluate_corpus(
         provider_id="openrouter", model_id="provider/model-version",
