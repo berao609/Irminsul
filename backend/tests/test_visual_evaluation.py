@@ -845,7 +845,7 @@ def test_evidence_currentness_requires_exact_identity_and_unexpired_qualified_re
 @pytest.mark.parametrize("tamper", [
     "sample_count", "score", "required_samples", "required_score",
     "category_coverage", "category_counts", "duplicate_category", "qualified_flag",
-    "malformed_score", "expires_before_evaluation",
+    "malformed_score", "malformed_digest", "expires_before_evaluation",
 ])
 def test_evidence_currentness_rejects_structurally_unqualified_or_tampered_records(tamper):
     from dataclasses import replace
@@ -876,6 +876,7 @@ def test_evidence_currentness_rejects_structurally_unqualified_or_tampered_recor
         "duplicate_category": {"category_counts": evidence.category_counts + (evidence.category_counts[0],)},
         "qualified_flag": {"qualified": 1},
         "malformed_score": {"score": "1.0"},
+        "malformed_digest": {"dataset_sha256": None},
         "expires_before_evaluation": {"expires_at": (now - timedelta(days=2)).isoformat()},
     }
     tampered = replace(evidence, **changes[tamper])
