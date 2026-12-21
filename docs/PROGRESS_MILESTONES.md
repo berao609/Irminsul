@@ -3635,3 +3635,12 @@ The following safeguards were accepted before expanding the multi-model speciali
 - The shared tool identity now exposes a journal callback. The project task status tool records its prior status, completion timestamp, and revision before applying the idempotent status mutation. The orchestrator reloads the checkpoint before terminal persistence so it cannot overwrite the recorded before-image with a stale in-memory copy.
 - Added transition, orchestrator-ordering, and Android Room encryption/round-trip tests. CI verification is pending for the resulting head.
 - This is the first supported local mutation before-image, not a complete undo system. User-visible mutation history, guarded undo, broader resource coverage, and physical process-kill recovery remain open.
+
+
+### Run-scoped local mutation before-images — exact-head verification (2026-12-21)
+
+- The first Android run after adding the ordering and journal-write-failure regression tests exposed a test-fixture compile error: the new `ProjectTask` fixture omitted its required `title` argument.
+- Added the missing fixture title in commit `e98069a1a4a20e592dab0b658caf1cbb41b0c729`. No production behavior or test assertion was weakened.
+- All four required PR workflows passed on exact head `e98069a1a4a20e592dab0b658caf1cbb41b0c729`: Build Debug APK, Backend Service, Rust Backend, and CodeQL Advanced.
+- The Android workflow passed lint, unit tests, Android 17 API 37.2 instrumentation, APK packaging, signature verification, and artifact upload.
+- This verifies the regression tests and CI path on this commit only. It does not establish physical-device process-kill recovery, complete undo, or before-image coverage for other mutation families.
