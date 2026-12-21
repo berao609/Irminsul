@@ -62,12 +62,14 @@ interface AgentDao {
           AND runId = :runId
           AND idempotencyKey = :idempotencyKey
           AND status = :expectedStatus
+          AND encryptedPayload = :expectedEncryptedPayload
     """)
     suspend fun updateExecutionStepIfStatus(
         id: String,
         runId: String,
         idempotencyKey: String,
         expectedStatus: String,
+        expectedEncryptedPayload: String,
         newStatus: String,
         updatedAtEpochMillis: Long,
         encryptedPayload: String
