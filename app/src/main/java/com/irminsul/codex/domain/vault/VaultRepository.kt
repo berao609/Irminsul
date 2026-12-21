@@ -117,8 +117,30 @@ interface VaultRepository {
         idempotencyKey: String
     ): VaultNote? = null
     suspend fun createMarkdown(name: String, content: String = "", parentRelativePath: String = ""): VaultFile
+
+    /**
+     * Creates one canonical note for one durable execution identity.
+     *
+     * Implementations must persist an operation receipt before provider creation and
+     * reconcile retries without creating a second document. A provider that cannot
+     * establish the outcome must return OutcomeUnknown; it must not fall back to createMarkdown.
+     */
+    suspend fun createMarkdownIdempotently(
+        name: String,
+        content: String = "",
+        parentRelativePath: String = "",
+        idempotencyKey: String
+    ): VaultCreateResult = VaultCreateResult.Unsupported
     suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String): VaultFile
     suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String)
+}
+
+sealed interface VaultCreateResult {
+    data class Created(val file: VaultFile, val revision: String) : VaultCreateResult
+    data class AlreadyCreated(val file: VaultFile, val revision: String) : VaultCreateResult
+    data object Conflict : VaultCreateResult
+    data object OutcomeUnknown : VaultCreateResult
+    data object Unsupported : VaultCreateResult
 }
 
 data class VaultLocation(
