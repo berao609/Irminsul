@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import hashlib
 
 import pytest
 
@@ -469,7 +470,7 @@ def _math_record(
     return MathAnnotationRecord(
         case_id=case_id,
         profile=profile,
-        image_sha256="e" * 64,
+        image_sha256=hashlib.sha256(case_id.encode("utf-8")).hexdigest(),
         annotations=annotations or (
             MathAnnotation("reviewer-a", r"\frac{x^2}{2}=y"),
             MathAnnotation("reviewer-b", r"\frac{x^2}{2}=y"),
@@ -480,11 +481,30 @@ def _math_record(
     )
 
 
+def test_math_corpus_rejects_duplicate_source_images_as_independent_samples():
+    first = _math_record(case_id="math-a")
+    duplicate = MathAnnotationRecord(
+        case_id="math-b",
+        profile="mathematical_equations",
+        image_sha256=first.image_sha256,
+        annotations=(
+            MathAnnotation("reviewer-a", r"x+y=z"),
+            MathAnnotation("reviewer-b", r"x+y=z"),
+        ),
+        content_tags=("algebra",),
+    )
+    with pytest.raises(ValueError, match="reuse the same source image"):
+        build_math_evaluation_cases(
+            (first, duplicate),
+            {"math-a": r"\\frac{x^2}{2}=y", "math-b": r"x+y=z"},
+        )
+
+
 def test_math_corpus_requires_two_image_bound_annotators_and_exact_predictions():
     records = (_math_record(),)
     cases = build_math_evaluation_cases(records, {"math-1": r"\frac{x^2}{2}=y"})
     assert cases[0].annotation_count == 2
-    assert cases[0].image_sha256 == "e" * 64
+    assert cases[0].image_sha256 == hashlib.sha256("math-1".encode("utf-8")).hexdigest()
     assert cases[0].adjudicated is True
     assert score_case(cases[0]) == 1.0
     with pytest.raises(ValueError, match="exactly one result"):
