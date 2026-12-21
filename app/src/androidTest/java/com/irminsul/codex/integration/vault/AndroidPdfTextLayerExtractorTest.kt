@@ -95,6 +95,38 @@ class AndroidPdfTextLayerExtractorTest {
         }
     }
 
+    @Test fun priorOutputConsumptionIsSubtractedFromPdfCharacterBudget() = runBlocking {
+        val file = createPdf(listOf("E = mc^2"))
+        try {
+            val result = AndroidPdfTextLayerExtractor(context).extract(
+                file,
+                budget(maxOutputCharacters = 10),
+                alreadyUsedOutputCharacters = 7
+            )
+            assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+            assertTrue(result.outputCharactersUsed <= 3L)
+            assertTrue(result.warnings.any { it.contains("output-character budget", ignoreCase = true) })
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun recordLimitPreservesEarlierBlocksAndMarksThePagePartial() = runBlocking {
+        val file = createPdf(listOf("Introduction", "E = mc^2"))
+        try {
+            val result = AndroidPdfTextLayerExtractor(context).extract(
+                file,
+                budget(maxRecords = 1)
+            )
+            assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+            assertEquals(1, result.blocks.size)
+            assertTrue(result.pagesWithText.contains(1))
+            assertTrue(result.warnings.any { it.contains("record budget", ignoreCase = true) })
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun cancelledExtractionPropagatesCancellationInsteadOfReturningPartialSuccess() = runBlocking {
         val file = createPdf(listOf("E = mc^2"))
         val cancelledJob = Job().apply { cancel() }
@@ -129,12 +161,13 @@ class AndroidPdfTextLayerExtractorTest {
     private fun budget(
         maxPages: Int = 10,
         maxOutputCharacters: Long = 10_000,
-        maxInputBytes: Long = 1024 * 1024
+        maxInputBytes: Long = 1024 * 1024,
+        maxRecords: Long = 100
     ) = VaultExtractionBudget(
         maxInputBytes = maxInputBytes,
         maxOutputCharacters = maxOutputCharacters,
         maxElapsedMillis = 30_000,
-        maxRecords = 100,
+        maxRecords = maxRecords,
         maxPages = maxPages
     )
 
