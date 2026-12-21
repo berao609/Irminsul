@@ -445,6 +445,7 @@ def _math_record(
     annotations=None,
     adjudicator_id="",
     adjudicated_transcription="",
+    content_tags=("algebra", "fractions", "superscripts_subscripts"),
 ):
     return MathAnnotationRecord(
         case_id=case_id,
@@ -456,6 +457,7 @@ def _math_record(
         ),
         adjudicator_id=adjudicator_id,
         adjudicated_transcription=adjudicated_transcription,
+        content_tags=content_tags,
     )
 
 
@@ -497,6 +499,26 @@ def test_math_disagreement_requires_distinct_adjudicator_and_final_transcription
     assert score_case(cases[0]) == 1.0
 
 
+def test_math_content_tags_are_required_supported_unique_and_profile_independent():
+    predictions = {"math-1": r"\\frac{x^2}{2}=y"}
+    with pytest.raises(ValueError, match="requires supported math content category tags"):
+        build_math_evaluation_cases((_math_record(content_tags=()),), predictions)
+    with pytest.raises(ValueError, match="requires supported math content category tags"):
+        build_math_evaluation_cases((_math_record(content_tags=("unknown",)),), predictions)
+    with pytest.raises(ValueError, match="category tags must be unique"):
+        build_math_evaluation_cases((_math_record(content_tags=("algebra", "algebra")),), predictions)
+
+
+def test_math_content_tags_are_bound_to_corpus_fingerprint_and_case():
+    original = _math_record(content_tags=("algebra", "fractions"))
+    reordered = _math_record(content_tags=("fractions", "algebra"))
+    changed = _math_record(content_tags=("algebra", "radicals"))
+    assert math_corpus_fingerprint((original,)) == math_corpus_fingerprint((reordered,))
+    assert math_corpus_fingerprint((original,)) != math_corpus_fingerprint((changed,))
+    cases = build_math_evaluation_cases((original,), {"math-1": r"\\frac{x^2}{2}=y"})
+    assert cases[0].content_tags == ("algebra", "fractions")
+
+
 def test_math_annotations_reject_duplicate_reviewers_blank_labels_and_bad_digests():
     duplicate = _math_record(annotations=(
         MathAnnotation("same", "x=1"), MathAnnotation("same", "x=1")
@@ -511,6 +533,7 @@ def test_math_annotations_reject_duplicate_reviewers_blank_labels_and_bad_digest
     invalid_digest = MathAnnotationRecord(
         "math-1", "mathematical_equations", "invalid",
         (MathAnnotation("a", "x=1"), MathAnnotation("b", "x=1")),
+        content_tags=("algebra",),
     )
     with pytest.raises(ValueError, match="image SHA-256"):
         build_math_evaluation_cases((invalid_digest,), {"math-1": "x=1"})
@@ -537,6 +560,7 @@ def test_math_model_qualification_rejects_unannotated_perfect_predictions():
             cases=(EvaluationCase(
                 "unreviewed", "mathematical_equations",
                 reference_text="x=1", predicted_text="x=1",
+                content_tags=("algebra",),
             ),),
             evaluated_at=now,
             expires_at=now + timedelta(days=90),
@@ -682,6 +706,9 @@ def test_evidence_currentness_requires_exact_identity_and_unexpired_qualified_re
         cases=cases, evaluated_at=now - timedelta(days=1), expires_at=now + timedelta(days=89),
     )
     assert evidence.qualified is True
+    assert dict(evidence.category_counts) == {
+        "algebra": 100, "fractions": 100, "superscripts_subscripts": 100,
+    }
     identity = {
         "provider_id": "openrouter", "model_id": "provider/model-version",
         "profile": "mathematical_equations", "dataset_sha256": math_corpus_fingerprint(records),
