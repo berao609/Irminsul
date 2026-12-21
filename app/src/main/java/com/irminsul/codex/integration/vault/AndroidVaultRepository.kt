@@ -454,7 +454,7 @@ class AndroidVaultRepository(
                     replacementBytes = bytes
                 )
             )
-            resolver.openOutputStream(createdDocumentUri, "w")?.use { output ->
+            resolver.openOutputStream(created, "w")?.use { output ->
                 output.write(bytes)
                 output.flush()
             } ?: throw VaultStorageException("The storage provider did not open the new note for writing.")
