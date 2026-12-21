@@ -1067,7 +1067,7 @@ def test_pdf_equation_rejects_reviewer_identity_aliases_and_adjudicator_reuse(an
 @pytest.mark.parametrize("record,predictions", [
     (None, {}),
     (_pdf_page_record(page=True), {"pdf-page-1": ()}),
-    (_pdf_page_record(annotations=[]), {"pdf-page-1": ()}),
+    (_pdf_page_record(annotations=(PdfEquationAnnotation("reviewer-a", ()),)), {"pdf-page-1": ()}),
     (_pdf_page_record(), {"pdf-page-1": [PdfEquationSpan(1, 10, 20)]}),
     (_pdf_page_record(), {"pdf-page-1": (object(),)}),
 ])
