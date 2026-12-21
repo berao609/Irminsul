@@ -974,3 +974,71 @@ def test_adjudicator_must_be_distinct_even_when_annotations_are_unanimous(kind):
         record = _math_record(adjudicator_id=" REVIEWER-A ")
         with pytest.raises(ValueError, match="adjudicator must be distinct"):
             build_math_evaluation_cases((record,), {"math-1": r"\frac{x^2}{2}=y"})
+
+
+@pytest.mark.parametrize("field,value", [
+    ("provider_id", None),
+    ("model_id", 7),
+    ("dataset_id", []),
+    ("dataset_version", None),
+    ("dataset_sha256", None),
+    ("profile", None),
+    ("evaluated_at", None),
+    ("expires_at", "2026-12-21T00:00:00Z"),
+    ("cases", []),
+])
+def test_evaluation_rejects_malformed_request_metadata(field, value):
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    records = (_math_record(),)
+    cases = build_math_evaluation_cases(records, {"math-1": r"\\frac{x^2}{2}=y"})
+    request = {
+        "provider_id": "openrouter",
+        "model_id": "provider/model-version",
+        "profile": "mathematical_equations",
+        "dataset_id": "reviewed-math-corpus",
+        "dataset_version": "1.0.0",
+        "dataset_sha256": math_corpus_fingerprint(records),
+        "cases": cases,
+        "evaluated_at": now,
+        "expires_at": now + timedelta(days=90),
+    }
+    request[field] = value
+    with pytest.raises(ValueError):
+        evaluate_corpus(**request)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("provider_id", None),
+    ("model_id", 7),
+    ("profile", None),
+    ("dataset_sha256", None),
+    ("now", None),
+    ("now", "2026-12-20T00:00:00Z"),
+])
+def test_evidence_currentness_rejects_malformed_request_identity(field, value):
+    now = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    records = tuple(
+        _math_record(
+            case_id=f"math-{index:03d}",
+            content_tags=tuple(sorted(MATH_CONTENT_CATEGORIES)),
+        )
+        for index in range(100)
+    )
+    cases = build_math_evaluation_cases(records, {record.case_id: r"\\frac{x^2}{2}=y" for record in records})
+    evidence = evaluate_corpus(
+        provider_id="openrouter", model_id="provider/model-version",
+        profile="mathematical_equations", dataset_id="reviewed-math-corpus",
+        dataset_version="1.0.0", dataset_sha256=math_corpus_fingerprint(records),
+        cases=cases, evaluated_at=now, expires_at=now + timedelta(days=90),
+    )
+    request = {
+        "provider_id": "openrouter",
+        "model_id": "provider/model-version",
+        "profile": "mathematical_equations",
+        "dataset_sha256": math_corpus_fingerprint(records),
+        "now": now,
+    }
+    request[field] = value
+    assert evidence_matches_request(evidence, **request) is False
