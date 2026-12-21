@@ -3644,3 +3644,18 @@ The following safeguards were accepted before expanding the multi-model speciali
 - All four required PR workflows passed on exact head `e98069a1a4a20e592dab0b658caf1cbb41b0c729`: Build Debug APK, Backend Service, Rust Backend, and CodeQL Advanced.
 - The Android workflow passed lint, unit tests, Android 17 API 37.2 instrumentation, APK packaging, signature verification, and artifact upload.
 - This verifies the regression tests and CI path on this commit only. It does not establish physical-device process-kill recovery, complete undo, or before-image coverage for other mutation families.
+
+
+### Durable vault note creation — adapter receipt lifecycle (2026-12-21)
+
+- Added a typed `VaultCreateResult` and `VaultRepository.createMarkdownIdempotently` contract. The default implementation is explicitly `Unsupported`; callers cannot silently fall back to ordinary creation.
+- Converted `vault.note.create` to `AssistantDurableAsyncToolHandler`. The ordinary execution entry point returns `DurableExecutionUnsupported`; the durable path passes the stable execution idempotency key to the repository and preserves exact-call confirmation and current vault permission checks.
+- Added an encrypted receipt state machine using the existing Android Keystore/AES-GCM/AtomicFile receipt store:
+  - `PREPARED`: exact tree, parent/name identity, and content digest are durably bound before provider creation.
+  - `CREATING`: persisted immediately before calling SAF `createDocument`. If the provider may have committed but the response/document ID is lost, the adapter returns `OutcomeUnknown`; retries do not create another document.
+  - `CREATED`: the opaque provider document ID is persisted before content is written. A retry can resume only when the exact original empty content is still present; conflicting bytes are preserved.
+  - `VERIFIED`: exact content digest and provider document identity are confirmed. Duplicate delivery returns the same document receipt.
+- Same-key/different-request or existing-name collisions return a conflict. The durable path does not delete uncertain provider content or use ordinary creation as a fallback.
+- Added Android instrumentation coverage for duplicate delivery, same-key/different-content conflict, lost provider response after create, interrupted content write and safe recovery, and existing-name collision. Added handler-level coverage proving the stable identity reaches the durable adapter and ordinary creation is not called. Extended encrypted receipt lifecycle coverage.
+- **Important limitation:** if the provider commits creation but Irminsul loses the provider document ID before it can persist `CREATED`, the outcome remains unknown even if a matching name later appears. This is deliberate: SAF listing/name/content equality is not proof of document identity. The user must inspect that state; the adapter will not create a duplicate.
+- Verification is pending on the current integration head. No local Gradle execution, physical SAF acceptance, cloud-backed provider acceptance, or process-kill acceptance is claimed.
