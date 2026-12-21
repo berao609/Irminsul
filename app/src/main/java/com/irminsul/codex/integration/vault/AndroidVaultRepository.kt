@@ -550,7 +550,14 @@ class AndroidVaultRepository(
                         }
                         // A process may have stopped after the verified receipt was
                         // committed but before the per-document write-ahead record cleared.
-                        runCatching { writeRecoveryJournal.clear(tree.toString(), prior.documentId) }
+                        try {
+                            writeRecoveryJournal.clear(tree.toString(), prior.documentId)
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            // The verified operation receipt is authoritative; stale recovery
+                            // data is safe to clear on the next reconciliation pass.
+                        }
                         val relativePath = if (parentPath.isEmpty()) safeName else "$parentPath/$safeName"
                         val file = VaultFile(prior.documentId, metadata.name, relativePath,
                             metadata.size, metadata.modified, metadata.writable)
