@@ -9,6 +9,7 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -53,6 +54,17 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
             (budget.maxOutputCharacters - alreadyUsedOutputCharacters).coerceAtLeast(0)
         var remainingCharacters = initialRemainingCharacters
         val started = System.nanoTime()
+        val coroutineJob = currentCoroutineContext()[Job]
+        currentCoroutineContext().ensureActive()
+        if (file.length() > budget.maxInputBytes) {
+            return PdfTextLayerResult(
+                blocks = emptyList(),
+                pagesWithText = emptySet(),
+                state = VaultExtractionState.RESOURCE_LIMITED,
+                warnings = listOf("PDF input exceeds the configured byte budget; no pages were opened."),
+                outputCharactersUsed = 0
+            )
+        }
 
         val scratchLimit = minOf(budget.maxInputBytes.coerceAtMost(32L * 1024 * 1024) * 4, 128L * 1024 * 1024)
         val memory = MemoryUsageSetting.setupTempFileOnly(scratchLimit).setTempDir(temporaryDirectory)
@@ -72,7 +84,12 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
                         break
                     }
 
-                    val writer = BoundedTextWriter(remainingCharacters)
+                    val writer = BoundedTextWriter(
+                        characterLimit = remainingCharacters,
+                        startedNanos = started,
+                        elapsedLimitMillis = budget.maxElapsedMillis,
+                        coroutineJob = coroutineJob
+                    )
                     val stripper = PDFTextStripper().apply {
                         startPage = pageIndex + 1
                         endPage = pageIndex + 1
@@ -80,10 +97,13 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
                         suppressDuplicateOverlappingText = true
                     }
                     var pageOverflow = false
+                    var pageTimeLimit = false
                     try {
                         stripper.writeText(document, writer)
                     } catch (_: PdfTextOutputLimitException) {
                         pageOverflow = true
+                    } catch (_: PdfTextElapsedLimitException) {
+                        pageTimeLimit = true
                     }
 
                     val text = writer.content()
@@ -121,12 +141,12 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
                         }
                         pagesWithText += pageIndex + 1
                     }
-                    if (pageOverflow || elapsedMillis(started) >= budget.maxElapsedMillis) {
+                    if (pageOverflow || pageTimeLimit || elapsedMillis(started) >= budget.maxElapsedMillis) {
                         state = VaultExtractionState.RESOURCE_LIMITED
                         warnings += if (pageOverflow) {
                             "PDF text extraction stopped at the remaining output-character budget."
                         } else {
-                            "PDF text extraction exceeded the elapsed-time budget."
+                            "PDF text extraction stopped when the elapsed-time budget was reached."
                         }
                         break
                     }
@@ -146,14 +166,23 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
         return PdfTextLayerResult(blocks, pagesWithText, state, warnings, initialRemainingCharacters - remainingCharacters)
     }
 
-    private class BoundedTextWriter(private val limit: Long) : Writer() {
+    private class BoundedTextWriter(
+        private val characterLimit: Long,
+        private val startedNanos: Long,
+        private val elapsedLimitMillis: Long,
+        private val coroutineJob: Job?
+    ) : Writer() {
         private val value = StringBuilder()
         var charactersWritten: Long = 0
             private set
 
         override fun write(buffer: CharArray, offset: Int, length: Int) {
             require(offset >= 0 && length >= 0 && offset + length <= buffer.size)
-            val allowed = minOf(length.toLong(), (limit - charactersWritten).coerceAtLeast(0)).toInt()
+            coroutineJob?.ensureActive()
+            if ((System.nanoTime() - startedNanos) / 1_000_000L >= elapsedLimitMillis) {
+                throw PdfTextElapsedLimitException()
+            }
+            val allowed = minOf(length.toLong(), (characterLimit - charactersWritten).coerceAtLeast(0)).toInt()
             if (allowed > 0) {
                 value.append(buffer, offset, allowed)
                 charactersWritten += allowed
@@ -167,6 +196,7 @@ internal class AndroidPdfTextLayerExtractor(context: Context) {
     }
 
     private class PdfTextOutputLimitException : IOException()
+    private class PdfTextElapsedLimitException : IOException()
 
     private fun elapsedMillis(startedNanos: Long): Long =
         (System.nanoTime() - startedNanos) / 1_000_000L
