@@ -362,6 +362,87 @@ class OpenXmlOfficeFormatHandlerTest {
         assertTrue(result.blocks.isEmpty())
     }
 
+    @Test fun centralDirectoryNameMustMatchStreamedLocalEntry() = runBlocking {
+        val source = VaultExtractionSource("docx-central-name", "central-name.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-central-name", null)
+        val bytes = zip("word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Do not trust mismatch</w:t></w:r></w:p></w:document>""")
+        val central = centralDirectoryOffset(bytes)
+        bytes[central + 46] = 'x'.code.toByte()
+
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(bytes), budget
+        )
+
+        assertEquals(VaultExtractionState.INVALID, result.state)
+        assertTrue(result.blocks.isEmpty())
+        assertTrue(result.warnings.any { it.contains("central directory does not match") })
+    }
+
+    @Test fun centralDirectoryCrcMustMatchStreamedEntry() = runBlocking {
+        val source = VaultExtractionSource("docx-central-crc", "central-crc.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-central-crc", null)
+        val bytes = zip("word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>CRC binding</w:t></w:r></w:p></w:document>""")
+        val central = centralDirectoryOffset(bytes)
+        bytes[central + 16] = (bytes[central + 16].toInt() xor 0x01).toByte()
+
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(bytes), budget
+        )
+
+        assertEquals(VaultExtractionState.INVALID, result.state)
+        assertTrue(result.blocks.isEmpty())
+        assertTrue(result.warnings.any { it.contains("metadata does not match") })
+    }
+
+    @Test fun centralDirectoryLocalOffsetMustPointToMatchingLocalHeader() = runBlocking {
+        val source = VaultExtractionSource("docx-central-offset", "central-offset.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-central-offset", null)
+        val bytes = zip("word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Offset binding</w:t></w:r></w:p></w:document>""")
+        val central = centralDirectoryOffset(bytes)
+        writeLittleEndian32(bytes, central + 42, 1)
+
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(bytes), budget
+        )
+
+        assertEquals(VaultExtractionState.INVALID, result.state)
+        assertTrue(result.blocks.isEmpty())
+        assertTrue(result.warnings.any { it.contains("local file header") })
+    }
+
+    @Test fun duplicateLocalEntryNamesInvalidateThePackageInsteadOfChoosingOne() = runBlocking {
+        val source = VaultExtractionSource("docx-duplicate-entry", "duplicate.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "rev-duplicate", null)
+        val bytes = zip(
+            "word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>First body</w:t></w:r></w:p></w:document>""",
+            "word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Second body</w:t></w:r></w:p></w:document>"""
+        )
+
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(bytes), budget
+        )
+
+        assertEquals(VaultExtractionState.INVALID, result.state)
+        assertTrue(result.blocks.isEmpty())
+        assertTrue(result.warnings.any { it.contains("Duplicate ZIP") })
+    }
+
+    private fun centralDirectoryOffset(bytes: ByteArray): Int {
+        val eocd = (bytes.size - 22 downTo 0).first { offset ->
+            (bytes[offset].toInt() and 0xff) == 0x50 &&
+                (bytes[offset + 1].toInt() and 0xff) == 0x4b &&
+                (bytes[offset + 2].toInt() and 0xff) == 0x05 &&
+                (bytes[offset + 3].toInt() and 0xff) == 0x06
+        }
+        return readLittleEndian32(bytes, eocd + 16).toInt()
+    }
+
+    private fun readLittleEndian32(bytes: ByteArray, offset: Int): Long =
+        (bytes[offset].toLong() and 0xff) or
+            ((bytes[offset + 1].toLong() and 0xff) shl 8) or
+            ((bytes[offset + 2].toLong() and 0xff) shl 16) or
+            ((bytes[offset + 3].toLong() and 0xff) shl 24)
+
+    private fun writeLittleEndian32(bytes: ByteArray, offset: Int, value: Int) {
+        repeat(4) { index -> bytes[offset + index] = (value ushr (index * 8)).toByte() }
+    }
+
     private fun zip(vararg entries: Pair<String, String>): ByteArray {
         val output = ByteArrayOutputStream()
         ZipOutputStream(output).use { zip ->
