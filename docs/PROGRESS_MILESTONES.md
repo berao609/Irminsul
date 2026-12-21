@@ -3659,3 +3659,26 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added Android instrumentation coverage for duplicate delivery, same-key/different-content conflict, lost provider response after create, interrupted content write and safe recovery, and existing-name collision. Added handler-level coverage proving the stable identity reaches the durable adapter and ordinary creation is not called. Extended encrypted receipt lifecycle coverage.
 - **Important limitation:** if the provider commits creation but Irminsul loses the provider document ID before it can persist `CREATED`, the outcome remains unknown even if a matching name later appears. This is deliberate: SAF listing/name/content equality is not proof of document identity. The user must inspect that state; the adapter will not create a duplicate.
 - **Exact-head verification (2026-12-21):** Commit `7abd09d65c325025be44ff5811e3d13bcfdbf291` passed all four required PR workflows: Build Debug APK, Backend Service, Rust Backend, and CodeQL Advanced. The Android job passed lint, unit tests, Android 17 API 37.2 instrumentation tests, APK packaging, signature verification, and artifact upload. The first Android run exposed a journal read-validation omission for terminal `CONFLICT` receipts; the allowlist was corrected without weakening tests, and the full exact-head Android suite then passed. The uploaded Debug APK artifact is `irminsul-debug-v1.0.0-dev.4663-vc4665` (artifact ID `17409721466`, SHA-256 `7d849944f5448a5ea95823a08b67c002e33f175ef79ed0e8c661b38657c93db9`). This is CI/emulator evidence only. No local Gradle execution, physical SAF acceptance, cloud-backed provider acceptance, or physical process-kill acceptance is claimed.
+
+
+## Milestone 95 — Full-snapshot CAS for encrypted execution checkpoints
+
+**Date:** 2026-12-21  
+**Status:** Implemented; exact-head CI pending.
+
+**Objective:** Prevent stale concurrent writers from replacing a newer encrypted checkpoint when both writers observe the same indexed status.
+
+**Changes:**
+- Extended `AgentDao.updateExecutionStepIfStatus` to compare the complete previously read `encryptedPayload` in addition to step identity, run identity, idempotency key, and status.
+- Updated `RoomAgentRepository.updateStep` to pass the exact encrypted snapshot it decrypted and validated.
+- Strengthened the Android Room regression test to race two different mutation before-images from the same `EXECUTING` snapshot. The first update must win; the stale second update must affect zero rows.
+- Kept the encrypted payload as the compare token. No plaintext field, schema change, or migration was added.
+
+**Verification:**
+- Source and test changes were committed to the existing PR #132 branch.
+- Android instrumentation and the required CI workflows are pending on the latest exact head. No local Gradle or device test is claimed.
+
+**Remaining:**
+- Verify exact-head CI.
+- Apply equivalent full-snapshot concurrency protection to other durable records only where their transition and mutation contracts require it.
+- Complete mutation history, guarded undo, broader effect reconciliation, and physical process-kill acceptance.
