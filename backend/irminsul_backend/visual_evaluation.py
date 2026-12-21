@@ -854,6 +854,8 @@ def evidence_matches_request(
         or not re.fullmatch(r"[a-fA-F0-9]{64}", evidence.dataset_sha256)
     ):
         return False
+    if profile not in ANNOTATED_IMAGE_PROFILES:
+        return False
     required_samples, required_score = PROFILE_GATES[profile]
     if (
         type(evidence.sample_count) is not int
@@ -869,6 +871,7 @@ def evidence_matches_request(
         counts = dict(evidence.category_counts)
         if (
             evidence.category_coverage_met is not True
+            or len(counts) != len(evidence.category_counts)
             or set(counts) != MATH_CONTENT_CATEGORIES
             or any(type(counts[category]) is not int or counts[category] < MATH_CATEGORY_MIN_CASES
                    for category in MATH_CONTENT_CATEGORIES)
