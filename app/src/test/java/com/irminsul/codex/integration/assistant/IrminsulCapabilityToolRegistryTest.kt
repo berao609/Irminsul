@@ -329,8 +329,8 @@ class IrminsulCapabilityToolRegistryTest {
         var durableCreateCalls = 0
         var lastIdempotencyKey: String? = null
         var lastParentPath: String? = null
-        var createResult: VaultCreateResult = VaultCreateResult.Created(file, "revision")
         private val file = VaultFile("doc-1", "durable note.md", "Research/durable note.md", 17, 1, true)
+        var createResult: VaultCreateResult = VaultCreateResult.Created(file, "revision")
 
         override suspend fun currentVault() = VaultLocation("content://test/tree/root", "Test vault", true, true)
         override suspend fun selectVault(treeUri: String) = Unit
