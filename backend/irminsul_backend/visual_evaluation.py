@@ -305,6 +305,20 @@ def image_content_sha256(image_bytes: bytes) -> str:
     return hashlib.sha256(image_bytes).hexdigest()
 
 
+def _require_unique_image_digests(records: tuple[FactAnnotationRecord | RegionFactAnnotationRecord, ...]) -> None:
+    """Reject duplicate source images so one image cannot inflate independent sample counts."""
+    digests: dict[str, str] = {}
+    for record in records:
+        digest = record.image_sha256.lower()
+        previous = digests.get(digest)
+        if previous is not None:
+            raise ValueError(
+                f"Cases {previous} and {record.case_id} reuse the same source image; "
+                "each corpus sample must use a distinct image."
+            )
+        digests[digest] = record.case_id
+
+
 def build_fact_evaluation_cases(
     records: tuple[FactAnnotationRecord, ...],
     predictions: dict[str, tuple[str, ...]],
@@ -312,6 +326,7 @@ def build_fact_evaluation_cases(
     """Build fact-scoring cases only from image-bound, independently annotated records."""
     if not records:
         raise ValueError("Fact corpus must contain at least one annotated image.")
+    _require_unique_image_digests(records)
     if len({record.profile for record in records}) != 1:
         raise ValueError("A fact corpus must contain exactly one specialist profile.")
     case_ids = [record.case_id for record in records]
@@ -390,6 +405,7 @@ def build_region_fact_evaluation_cases(
     """Build region-grounded chart/diagram cases with separate observation/inference labels."""
     if not records:
         raise ValueError("Region fact corpus must contain at least one annotated image.")
+    _require_unique_image_digests(records)
     profiles = {record.profile for record in records}
     if len(profiles) != 1:
         raise ValueError("A region fact corpus must contain exactly one specialist profile.")
