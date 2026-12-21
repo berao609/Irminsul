@@ -842,6 +842,49 @@ def test_evidence_currentness_requires_exact_identity_and_unexpired_qualified_re
     assert evidence_matches_request(evidence, **{**identity, "now": now - timedelta(days=2)}) is False
 
 
+@pytest.mark.parametrize("tamper", [
+    "sample_count", "score", "required_samples", "required_score",
+    "category_coverage", "category_counts", "expires_before_evaluation",
+])
+def test_evidence_currentness_rejects_structurally_unqualified_or_tampered_records(tamper):
+    from dataclasses import replace
+
+    now = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    records = tuple(
+        _math_record(
+            case_id=f"math-{index:03d}",
+            content_tags=tuple(sorted(MATH_CONTENT_CATEGORIES)),
+        )
+        for index in range(100)
+    )
+    expected = r"\frac{x^2}{2}=y"
+    cases = build_math_evaluation_cases(records, {record.case_id: expected for record in records})
+    evidence = evaluate_corpus(
+        provider_id="openrouter", model_id="provider/model-version",
+        profile="mathematical_equations", dataset_id="reviewed-math-corpus",
+        dataset_version="1.0.0", dataset_sha256=math_corpus_fingerprint(records),
+        cases=cases, evaluated_at=now - timedelta(days=1), expires_at=now + timedelta(days=89),
+    )
+    changes = {
+        "sample_count": {"sample_count": 1},
+        "score": {"score": 0.0},
+        "required_samples": {"required_samples": 1},
+        "required_score": {"required_score": 0.0},
+        "category_coverage": {"category_coverage_met": False},
+        "category_counts": {"category_counts": (("algebra", 1),)},
+        "expires_before_evaluation": {"expires_at": (now - timedelta(days=2)).isoformat()},
+    }
+    tampered = replace(evidence, **changes[tamper])
+    assert evidence_matches_request(
+        tampered,
+        provider_id="openrouter",
+        model_id="provider/model-version",
+        profile="mathematical_equations",
+        dataset_sha256=math_corpus_fingerprint(records),
+        now=now,
+    ) is False
+
+
 @pytest.mark.parametrize("profile", [
     "handwritten_notes", "charts_and_diagrams", "engineering_drawing", "visually_rich_screenshot",
 ])
