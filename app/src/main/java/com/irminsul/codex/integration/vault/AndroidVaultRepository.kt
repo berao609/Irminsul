@@ -517,6 +517,7 @@ class AndroidVaultRepository(
                     prior.expectedRevision != requestRevision ||
                     prior.replacementRevision != contentRevision
                 )) return@withContext VaultCreateResult.Conflict
+                if (prior?.state == "CONFLICT") return@withContext VaultCreateResult.Conflict
 
                 if (prior?.state == "CREATING") {
                     // createDocument may have committed while the provider response or
@@ -532,6 +533,7 @@ class AndroidVaultRepository(
                     val metadata = queryMetadata(documentUri)
                         ?: return@withContext VaultCreateResult.OutcomeUnknown
                     if (metadata.name != safeName || !isMarkdown(metadata.name)) {
+                        writeRecoveryJournal.writeOperationReceipt(createdReceipt.copy(state = "CONFLICT"))
                         return@withContext VaultCreateResult.Conflict
                     }
                     val currentBytes = try {
@@ -552,7 +554,9 @@ class AndroidVaultRepository(
                             metadata.size, metadata.modified, metadata.writable)
                         return@withContext VaultCreateResult.AlreadyCreated(file, contentRevision)
                     }
-                    if (prior.state == "VERIFIED" || currentBytes.isNotEmpty()) {
+                    if (prior.state == "VERIFIED") return@withContext VaultCreateResult.Conflict
+                    if (currentBytes.isNotEmpty()) {
+                        writeRecoveryJournal.writeOperationReceipt(prior.copy(state = "CONFLICT"))
                         return@withContext VaultCreateResult.Conflict
                     }
 
@@ -565,6 +569,7 @@ class AndroidVaultRepository(
                             excludingDocumentId = prior.documentId
                         )
                     } catch (_: VaultNameCollisionException) {
+                        writeRecoveryJournal.writeOperationReceipt(prior.copy(state = "CONFLICT"))
                         return@withContext VaultCreateResult.Conflict
                     }
                     recoverInterruptedWrite(tree.toString(), prior.documentId, documentUri)
@@ -643,6 +648,10 @@ class AndroidVaultRepository(
                 // A provider must return a newly created document identity. Never
                 // accept an existing ID, because doing so could overwrite user content.
                 if (preflightChildren.any { it.id == documentId }) {
+                    writeRecoveryJournal.writeOperationReceipt(
+                        VaultMutationReceipt(receiptKey, tree.toString(), documentId,
+                            requestRevision, contentRevision, "CONFLICT")
+                    )
                     return@withContext VaultCreateResult.Conflict
                 }
                 val createdDocumentUri = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
@@ -664,6 +673,7 @@ class AndroidVaultRepository(
                             excludingDocumentId = documentId
                         )
                     } catch (_: VaultNameCollisionException) {
+                        writeRecoveryJournal.writeOperationReceipt(createdReceipt.copy(state = "CONFLICT"))
                         return@withContext VaultCreateResult.Conflict
                     }
                     if (!hasPersistedPermission(tree, write = true)) {
@@ -684,6 +694,7 @@ class AndroidVaultRepository(
                     } ?: return@withContext VaultCreateResult.OutcomeUnknown
                     val savedBytes = readDocumentBytes(createdDocumentUri)
                     if (VaultContentRevision.from(savedBytes) != contentRevision) {
+                        writeRecoveryJournal.writeOperationReceipt(createdReceipt.copy(state = "CONFLICT"))
                         return@withContext VaultCreateResult.Conflict
                     }
                     writeRecoveryJournal.writeOperationReceipt(createdReceipt.copy(state = "VERIFIED"))
