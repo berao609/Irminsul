@@ -213,7 +213,7 @@ class RoomAgentRepositoryTest {
     }
 
     @Test
-    fun staleCheckpointCompareAndSetCannotOverwriteAWinningUpdate() = runBlocking {
+    fun staleCheckpointCompareAndSetCannotOverwriteConcurrentSameStatusMutation() = runBlocking {
         val agent = agent()
         repository.createAgent(agent)
         repository.createRun(AgentRun(
@@ -222,31 +222,42 @@ class RoomAgentRepositoryTest {
         ))
         val prepared = executionStep().copy(id = "step-cas", runId = "run-cas")
         repository.createStep(prepared)
-        val winning = prepared.copy(
-            status = AgentExecutionStepStatus.AWAITING_APPROVAL,
+        val approved = prepared.copy(
+            status = AgentExecutionStepStatus.APPROVED,
             updatedAtEpochMillis = 301
         )
-        val stale = prepared.copy(
-            status = AgentExecutionStepStatus.CANCELLED,
+        repository.updateStep(approved)
+        val executing = approved.copy(
+            status = AgentExecutionStepStatus.EXECUTING,
             updatedAtEpochMillis = 302
         )
+        repository.updateStep(executing)
 
-        val expectedEncryptedPayload = database.agentDao().getExecutionStep(prepared.id)!!.encryptedPayload
+        val expectedEncryptedPayload = database.agentDao().getExecutionStep(executing.id)!!.encryptedPayload
+        val winning = executing.copy(
+            mutationBeforeImageJson = """{"resource":"task-1","status":"OPEN"}""",
+            updatedAtEpochMillis = 303
+        )
+        val stale = executing.copy(
+            mutationBeforeImageJson = """{"resource":"task-1","status":"DONE"}""",
+            updatedAtEpochMillis = 304
+        )
+
         val firstUpdate = database.agentDao().updateExecutionStepIfStatus(
-            id = prepared.id,
-            runId = prepared.runId,
-            idempotencyKey = prepared.idempotencyKey,
-            expectedStatus = AgentExecutionStepStatus.PREPARED.name,
+            id = executing.id,
+            runId = executing.runId,
+            idempotencyKey = executing.idempotencyKey,
+            expectedStatus = AgentExecutionStepStatus.EXECUTING.name,
             expectedEncryptedPayload = expectedEncryptedPayload,
             newStatus = winning.status.name,
             updatedAtEpochMillis = winning.updatedAtEpochMillis,
             encryptedPayload = cipher.encryptExecutionStep(winning)
         )
         val staleUpdate = database.agentDao().updateExecutionStepIfStatus(
-            id = prepared.id,
-            runId = prepared.runId,
-            idempotencyKey = prepared.idempotencyKey,
-            expectedStatus = AgentExecutionStepStatus.PREPARED.name,
+            id = executing.id,
+            runId = executing.runId,
+            idempotencyKey = executing.idempotencyKey,
+            expectedStatus = AgentExecutionStepStatus.EXECUTING.name,
             expectedEncryptedPayload = expectedEncryptedPayload,
             newStatus = stale.status.name,
             updatedAtEpochMillis = stale.updatedAtEpochMillis,
@@ -255,7 +266,7 @@ class RoomAgentRepositoryTest {
 
         assertEquals(1, firstUpdate)
         assertEquals(0, staleUpdate)
-        assertEquals(winning, repository.getStep(prepared.id))
+        assertEquals(winning, repository.getStep(executing.id))
     }
 
     @Test
