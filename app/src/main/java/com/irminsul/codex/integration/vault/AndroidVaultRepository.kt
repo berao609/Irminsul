@@ -547,8 +547,10 @@ class AndroidVaultRepository(
                     if (currentRevision == contentRevision) {
                         if (prior.state != "VERIFIED") {
                             writeRecoveryJournal.writeOperationReceipt(prior.copy(state = "VERIFIED"))
-                            runCatching { writeRecoveryJournal.clear(tree.toString(), prior.documentId) }
                         }
+                        // A process may have stopped after the verified receipt was
+                        // committed but before the per-document write-ahead record cleared.
+                        runCatching { writeRecoveryJournal.clear(tree.toString(), prior.documentId) }
                         val relativePath = if (parentPath.isEmpty()) safeName else "$parentPath/$safeName"
                         val file = VaultFile(prior.documentId, metadata.name, relativePath,
                             metadata.size, metadata.modified, metadata.writable)
