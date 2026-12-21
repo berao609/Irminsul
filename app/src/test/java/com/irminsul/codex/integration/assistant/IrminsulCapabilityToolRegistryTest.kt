@@ -6,6 +6,8 @@ import com.irminsul.codex.domain.assistant.AssistantToolDispatcher
 import com.irminsul.codex.domain.assistant.AssistantToolDispatchStatus
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionPolicy
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionIdentity
+import com.irminsul.codex.domain.assistant.AssistantDurableAsyncToolHandler
+import com.irminsul.codex.domain.assistant.AssistantAsyncToolHandler
 import com.irminsul.codex.domain.assistant.AssistantToolRegistry
 import com.irminsul.codex.domain.memory.MemoryRecord
 import com.irminsul.codex.domain.memory.MemoryRepository
@@ -15,6 +17,13 @@ import com.irminsul.codex.domain.project.ProjectRepository
 import com.irminsul.codex.domain.project.ProjectTask
 import com.irminsul.codex.domain.project.ProjectTaskStatus
 import com.irminsul.codex.domain.model.StructuredData
+import com.irminsul.codex.domain.vault.VaultRepository
+import com.irminsul.codex.domain.vault.VaultCreateResult
+import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultFolder
+import com.irminsul.codex.domain.vault.VaultAttachment
+import com.irminsul.codex.domain.vault.VaultLocation
+import com.irminsul.codex.domain.vault.VaultNote
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -221,6 +230,39 @@ class IrminsulCapabilityToolRegistryTest {
     }
 
     @Test
+    fun vaultNoteCreateRequiresDurableIdentityAndNeverFallsBackToOrdinaryCreate() = runTest {
+        val vault = FakeVaultRepository()
+        val registry = IrminsulCapabilityToolRegistry(
+            memoryRepository = FakeMemoryRepository(),
+            knowledgeGraphRepository = null,
+            projectRepository = null,
+            vaultRepository = vault,
+            clock = clock
+        )
+        val registration = registry.registrations().single { it.definition.id == "vault.note.create" }
+        val durableHandler = registration.handler as AssistantDurableAsyncToolHandler
+        val asyncHandler = registration.handler as AssistantAsyncToolHandler
+        val arguments = objectValue(
+            "name" to text("durable note"),
+            "content" to text("canonical content"),
+            "parent_relative_path" to text("Research")
+        )
+
+        assertEquals(
+            AssistantToolExecutionOutcome.DurableExecutionUnsupported,
+            asyncHandler.executeAsync(arguments)
+        )
+        val identity = AssistantToolExecutionIdentity("run-1", "step-1", "call-1", "stable-create-key")
+        val result = durableHandler.executeAsync(arguments, identity)
+
+        assertTrue(result is AssistantToolExecutionOutcome.Success)
+        assertEquals(0, vault.ordinaryCreateCalls)
+        assertEquals(1, vault.durableCreateCalls)
+        assertEquals("stable-create-key", vault.lastIdempotencyKey)
+        assertEquals("Research", vault.lastParentPath)
+    }
+
+    @Test
     fun registryExposesOnlyCapabilitiesWhoseRepositoriesAreWired() {
         val registry = IrminsulCapabilityToolRegistry(
             memoryRepository = FakeMemoryRepository(),
@@ -252,6 +294,41 @@ class IrminsulCapabilityToolRegistryTest {
     private fun objectValue(vararg fields: Pair<String, StructuredData>) = StructuredData.ObjectValue(fields.toMap())
     private fun text(value: String) = StructuredData.StringValue(value)
     private fun number(value: String) = StructuredData.NumberValue(value)
+
+    private class FakeVaultRepository : VaultRepository {
+        var ordinaryCreateCalls = 0
+        var durableCreateCalls = 0
+        var lastIdempotencyKey: String? = null
+        var lastParentPath: String? = null
+        private val file = VaultFile("doc-1", "durable note.md", "Research/durable note.md", 17, 1, true)
+
+        override suspend fun currentVault() = VaultLocation("content://test/tree/root", "Test vault", true, true)
+        override suspend fun selectVault(treeUri: String) = Unit
+        override suspend fun clearVault() = Unit
+        override suspend fun listMarkdownFiles() = listOf(file)
+        override suspend fun listFolders(): List<VaultFolder> = emptyList()
+        override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
+        override suspend fun readMarkdown(file: VaultFile) = VaultNote(file, "content", "revision")
+        override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String) =
+            VaultNote(file, content, "revision")
+        override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile {
+            ordinaryCreateCalls++
+            return file
+        }
+        override suspend fun createMarkdownIdempotently(
+            name: String,
+            content: String,
+            parentRelativePath: String,
+            idempotencyKey: String
+        ): VaultCreateResult {
+            durableCreateCalls++
+            lastIdempotencyKey = idempotencyKey
+            lastParentPath = parentRelativePath
+            return VaultCreateResult.Created(file, "revision")
+        }
+        override suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String) = file
+        override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = Unit
+    }
 
     private class FakeProjectRepository : ProjectRepository {
         val projects = linkedMapOf<String, Project>()
