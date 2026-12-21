@@ -3,7 +3,6 @@ package com.irminsul.codex.integration.vault
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.content.Context
-import com.irminsul.codex.domain.vault.PdfSelectableMathSegmenter
 import com.irminsul.codex.domain.vault.VaultExtractionBudget
 import com.irminsul.codex.domain.vault.VaultExtractionState
 import com.tom_roush.pdfbox.pdmodel.PDDocument
