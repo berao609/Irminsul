@@ -10,12 +10,16 @@ import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.CancellationException
 
 @RunWith(AndroidJUnit4::class)
 class AndroidPdfTextLayerExtractorTest {
@@ -75,6 +79,39 @@ class AndroidPdfTextLayerExtractorTest {
         }
     }
 
+    @Test fun inputByteLimitRejectsPdfBeforeOpeningIt() = runBlocking {
+        val file = createPdf(listOf("E = mc^2"))
+        try {
+            val result = AndroidPdfTextLayerExtractor(context).extract(
+                file,
+                budget(maxInputBytes = 1)
+            )
+            assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
+            assertTrue(result.blocks.isEmpty())
+            assertTrue(result.pagesWithText.isEmpty())
+            assertTrue(result.warnings.any { it.contains("byte budget", ignoreCase = true) })
+            assertEquals(0L, result.outputCharactersUsed)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun cancelledExtractionPropagatesCancellationInsteadOfReturningPartialSuccess() = runBlocking {
+        val file = createPdf(listOf("E = mc^2"))
+        val cancelledJob = Job().apply { cancel() }
+        var cancellationObserved = false
+        try {
+            withContext(cancelledJob) {
+                AndroidPdfTextLayerExtractor(context).extract(file, budget())
+            }
+        } catch (_: CancellationException) {
+            cancellationObserved = true
+        } finally {
+            file.delete()
+        }
+        assertTrue(cancellationObserved)
+    }
+
     @Test fun outputCharacterLimitPreservesPartialBlocksAndReportsResourceLimit() = runBlocking {
         val file = createPdf(listOf("E = mc^2"))
         try {
@@ -92,9 +129,10 @@ class AndroidPdfTextLayerExtractorTest {
 
     private fun budget(
         maxPages: Int = 10,
-        maxOutputCharacters: Long = 10_000
+        maxOutputCharacters: Long = 10_000,
+        maxInputBytes: Long = 1024 * 1024
     ) = VaultExtractionBudget(
-        maxInputBytes = 1024 * 1024,
+        maxInputBytes = maxInputBytes,
         maxOutputCharacters = maxOutputCharacters,
         maxElapsedMillis = 30_000,
         maxRecords = 100,
