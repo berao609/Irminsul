@@ -264,6 +264,34 @@ class IrminsulCapabilityToolRegistryTest {
     }
 
     @Test
+    fun vaultNoteCreatePreservesAmbiguousAdapterOutcome() = runTest {
+        val vault = FakeVaultRepository().apply {
+            createResult = VaultCreateResult.OutcomeUnknown
+        }
+        val registry = IrminsulCapabilityToolRegistry(
+            memoryRepository = FakeMemoryRepository(),
+            knowledgeGraphRepository = null,
+            projectRepository = null,
+            vaultRepository = vault,
+            clock = clock
+        )
+        val handler = registry.registrations().single { it.definition.id == "vault.note.create" }
+            .handler as AssistantDurableAsyncToolHandler
+        val arguments = objectValue(
+            "name" to text("uncertain note"),
+            "content" to text("maybe committed")
+        )
+
+        val result = handler.executeAsync(
+            arguments,
+            AssistantToolExecutionIdentity("run-unknown", "step-unknown", "call-unknown", "unknown-key")
+        )
+
+        assertTrue(result is AssistantToolExecutionOutcome.OutcomeUnknown)
+        assertEquals(0, vault.ordinaryCreateCalls)
+    }
+
+    @Test
     fun registryExposesOnlyCapabilitiesWhoseRepositoriesAreWired() {
         val registry = IrminsulCapabilityToolRegistry(
             memoryRepository = FakeMemoryRepository(),
@@ -301,6 +329,7 @@ class IrminsulCapabilityToolRegistryTest {
         var durableCreateCalls = 0
         var lastIdempotencyKey: String? = null
         var lastParentPath: String? = null
+        var createResult: VaultCreateResult = VaultCreateResult.Created(file, "revision")
         private val file = VaultFile("doc-1", "durable note.md", "Research/durable note.md", 17, 1, true)
 
         override suspend fun currentVault() = VaultLocation("content://test/tree/root", "Test vault", true, true)
@@ -325,7 +354,7 @@ class IrminsulCapabilityToolRegistryTest {
             durableCreateCalls++
             lastIdempotencyKey = idempotencyKey
             lastParentPath = parentRelativePath
-            return VaultCreateResult.Created(file, "revision")
+            return createResult
         }
         override suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String) = file
         override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = Unit
