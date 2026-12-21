@@ -29,6 +29,7 @@ import com.irminsul.codex.domain.project.ProjectTask
 import com.irminsul.codex.domain.project.ProjectTaskPriority
 import com.irminsul.codex.domain.project.ProjectTaskStatus
 import com.irminsul.codex.domain.vault.VaultRepository
+import com.irminsul.codex.domain.vault.VaultCreateResult
 import java.time.Clock
 import java.util.UUID
 import org.json.JSONObject
@@ -423,25 +424,52 @@ class IrminsulCapabilityToolRegistry(
             stringParameter("content", required = false, maxLength = MAX_CONTENT_CHARS),
             stringParameter("parent_relative_path", required = false, maxLength = 500)
         ),
-        handler = object : BaseHandler() {
+        handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Create Markdown note '${string(arguments, "name")}'" +
                     (optionalString(arguments, "parent_relative_path")?.takeIf(String::isNotBlank)?.let { " in $it" } ?: "") +
                     ". Full content to write:\n${optionalString(arguments, "content").orEmpty()}"
 
-            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome =
+                AssistantToolExecutionOutcome.DurableExecutionUnsupported
+
+            override suspend fun executeAsync(
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ): AssistantToolExecutionOutcome {
                 val vault = repository.currentVault()
                     ?: return AssistantToolExecutionOutcome.Failure("No vault is selected.")
                 if (!vault.isAvailable || !vault.isWritable) {
                     return AssistantToolExecutionOutcome.Failure("The selected vault is unavailable or read-only.")
                 }
-                val file = repository.createMarkdown(
+                return when (val result = repository.createMarkdownIdempotently(
                     name = string(arguments, "name").trim(),
                     content = optionalString(arguments, "content").orEmpty(),
-                    parentRelativePath = optionalString(arguments, "parent_relative_path").orEmpty().trim()
-                )
-                return success("Created the Markdown note in the selected vault.",
-                    "document_id" to text(file.documentId), "relative_path" to text(file.relativePath))
+                    parentRelativePath = optionalString(arguments, "parent_relative_path").orEmpty().trim(),
+                    idempotencyKey = identity.idempotencyKey
+                )) {
+                    is VaultCreateResult.Created -> success(
+                        "Created the Markdown note in the selected vault.",
+                        "document_id" to text(result.file.documentId),
+                        "relative_path" to text(result.file.relativePath),
+                        "revision" to text(result.revision),
+                        "reconciled" to StructuredData.BooleanValue(false)
+                    )
+                    is VaultCreateResult.AlreadyCreated -> success(
+                        "Reconciled the same Markdown note creation; no second file was created.",
+                        "document_id" to text(result.file.documentId),
+                        "relative_path" to text(result.file.relativePath),
+                        "revision" to text(result.revision),
+                        "reconciled" to StructuredData.BooleanValue(true)
+                    )
+                    VaultCreateResult.Conflict -> AssistantToolExecutionOutcome.Failure(
+                        "The note creation conflicts with an existing document or a different request using this execution key. Existing vault content was preserved."
+                    )
+                    VaultCreateResult.OutcomeUnknown -> AssistantToolExecutionOutcome.OutcomeUnknown(
+                        "The storage provider may have created the note, but its outcome cannot be proven. Do not retry with a new execution key; inspect the vault before proceeding."
+                    )
+                    VaultCreateResult.Unsupported -> AssistantToolExecutionOutcome.DurableExecutionUnsupported
+                }
             }
         }
     )
