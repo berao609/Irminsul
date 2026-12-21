@@ -693,7 +693,7 @@ def evaluate_corpus(
         raise ValueError("Fact-recognition evidence requires image-bound, independently annotated and adjudicated cases.")
     if profile in {"mathematical_equations", "handwritten_mathematics"} and any(
         not case.content_tags
-        or any(tag not in MATH_CONTENT_CATEGORIES for tag in case.content_tags)
+        or any(not isinstance(tag, str) or tag not in MATH_CONTENT_CATEGORIES for tag in case.content_tags)
         or len(set(case.content_tags)) != len(case.content_tags)
         for case in cases
     ):
