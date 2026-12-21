@@ -533,7 +533,9 @@ class AndroidVaultRepository(
                     val metadata = queryMetadata(documentUri)
                         ?: return@withContext VaultCreateResult.OutcomeUnknown
                     if (metadata.name != safeName || !isMarkdown(metadata.name)) {
-                        writeRecoveryJournal.writeOperationReceipt(createdReceipt.copy(state = "CONFLICT"))
+                        if (prior.state == "CREATED") {
+                            writeRecoveryJournal.writeOperationReceipt(prior.copy(state = "CONFLICT"))
+                        }
                         return@withContext VaultCreateResult.Conflict
                     }
                     val currentBytes = try {
@@ -673,6 +675,7 @@ class AndroidVaultRepository(
                     val metadata = queryMetadata(createdDocumentUri)
                         ?: return@withContext VaultCreateResult.OutcomeUnknown
                     if (metadata.name != safeName || !isMarkdown(metadata.name)) {
+                        writeRecoveryJournal.writeOperationReceipt(createdReceipt.copy(state = "CONFLICT"))
                         return@withContext VaultCreateResult.Conflict
                     }
                     try {
