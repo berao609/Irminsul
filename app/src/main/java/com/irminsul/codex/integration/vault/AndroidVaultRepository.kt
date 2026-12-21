@@ -491,7 +491,7 @@ class AndroidVaultRepository(
         parentRelativePath: String,
         idempotencyKey: String
     ): VaultCreateResult {
-        require(idempotencyKey.isNotBlank())
+        require(idempotencyKey.isNotBlank() && idempotencyKey.length <= 512)
         MUTATION_MUTEX.lock()
         try {
             return withContext(ioDispatcher) {
@@ -558,6 +558,15 @@ class AndroidVaultRepository(
 
                     // CREATED + exact empty bytes is the only retryable untouched state.
                     // Any prior write-ahead record is reconciled before writing again.
+                    try {
+                        VaultNameCollisionPolicy.requireUnique(
+                            safeName,
+                            queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) },
+                            excludingDocumentId = prior.documentId
+                        )
+                    } catch (_: VaultNameCollisionException) {
+                        return@withContext VaultCreateResult.Conflict
+                    }
                     recoverInterruptedWrite(tree.toString(), prior.documentId, documentUri)
                     if (!hasPersistedPermission(tree, write = true)) {
                         return@withContext VaultCreateResult.OutcomeUnknown
