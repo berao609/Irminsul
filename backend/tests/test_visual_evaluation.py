@@ -910,3 +910,45 @@ def test_profiles_without_dedicated_image_annotation_contract_cannot_qualify(pro
             dataset_id="synthetic", dataset_version="1", dataset_sha256="b" * 64,
             cases=(case,), evaluated_at=now, expires_at=now + timedelta(days=90),
         )
+
+
+@pytest.mark.parametrize("kind", ["facts", "regions", "math"])
+def test_annotation_provenance_rejects_case_and_whitespace_aliases(kind):
+    if kind == "facts":
+        record = _chart_record(annotations=(
+            FactAnnotation("Reviewer-A", ("x-axis: month",)),
+            FactAnnotation(" reviewer-a ", ("x-axis: month",)),
+        ))
+        with pytest.raises(ValueError, match="annotator IDs must be unique"):
+            build_fact_evaluation_cases((record,), {"chart-1": ("x-axis: month",)})
+    elif kind == "regions":
+        fact = RegionFact("Peak is July", "observation", VisualRegion(0.1, 0.1, 0.8, 0.8))
+        record = _region_chart_record(annotations=(
+            RegionFactAnnotation("Reviewer-A", (fact,)),
+            RegionFactAnnotation(" reviewer-a ", (fact,)),
+        ))
+        with pytest.raises(ValueError, match="annotator IDs must be unique"):
+            build_region_fact_evaluation_cases((record,), {"region-chart-1": ("observation|peak is july|0.10000000|0.10000000|0.80000000|0.80000000",)})
+    else:
+        record = _math_record(annotations=(
+            MathAnnotation("Reviewer-A", "x=1"),
+            MathAnnotation(" reviewer-a ", "x=1"),
+        ))
+        with pytest.raises(ValueError, match="annotator IDs must be unique"):
+            build_math_evaluation_cases((record,), {"math-1": "x=1"})
+
+
+@pytest.mark.parametrize("kind", ["facts", "regions", "math"])
+def test_adjudicator_must_be_distinct_even_when_annotations_are_unanimous(kind):
+    if kind == "facts":
+        record = _chart_record(adjudicator_id=" ANNOTATOR-A ")
+        with pytest.raises(ValueError, match="adjudicator must be distinct"):
+            build_fact_evaluation_cases((record,), {"chart-1": ("x-axis: month", "peak: July")})
+    elif kind == "regions":
+        record = _region_chart_record(adjudicator_id=" REVIEWER-A ")
+        with pytest.raises(ValueError, match="adjudicator must be distinct"):
+            build_region_fact_evaluation_cases((record,), {"region-chart-1": ("observation|july is the peak|0.20000000|0.10000000|0.80000000|0.90000000", "interpretation|growth accelerates after june|0.50000000|0.20000000|0.80000000|0.80000000")})
+    else:
+        record = _math_record(adjudicator_id=" REVIEWER-A ")
+        with pytest.raises(ValueError, match="adjudicator must be distinct"):
+            build_math_evaluation_cases((record,), {"math-1": r"\frac{x^2}{2}=y"})
