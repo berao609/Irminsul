@@ -305,7 +305,7 @@ def image_content_sha256(image_bytes: bytes) -> str:
     return hashlib.sha256(image_bytes).hexdigest()
 
 
-def _require_unique_image_digests(records: tuple[FactAnnotationRecord | RegionFactAnnotationRecord, ...]) -> None:
+def _require_unique_image_digests(records: tuple[FactAnnotationRecord | RegionFactAnnotationRecord | MathAnnotationRecord, ...]) -> None:
     """Reject duplicate source images so one image cannot inflate independent sample counts."""
     digests: dict[str, str] = {}
     for record in records:
@@ -486,6 +486,7 @@ def build_math_evaluation_cases(
     """
     if not records:
         raise ValueError("Math corpus must contain at least one annotated image.")
+    _require_unique_image_digests(records)
     profiles = {record.profile for record in records}
     if len(profiles) != 1 or not profiles.issubset({"mathematical_equations", "handwritten_mathematics"}):
         raise ValueError("A math corpus must contain exactly one supported specialist profile.")
