@@ -843,11 +843,38 @@ def evidence_matches_request(
     if not evidence.qualified or evidence.evaluator_version != EVALUATOR_VERSION:
         return False
     if (
-        evidence.provider_id.strip().lower() != provider_id.strip().lower()
+        not evidence.provider_id.strip()
+        or not evidence.model_id.strip()
+        or not evidence.dataset_id.strip()
+        or not evidence.dataset_version.strip()
+        or evidence.provider_id.strip().lower() != provider_id.strip().lower()
         or evidence.model_id != model_id
         or evidence.profile != profile
         or evidence.dataset_sha256.lower() != dataset_sha256.lower()
+        or not re.fullmatch(r"[a-fA-F0-9]{64}", evidence.dataset_sha256)
     ):
+        return False
+    required_samples, required_score = PROFILE_GATES[profile]
+    if (
+        type(evidence.sample_count) is not int
+        or evidence.sample_count < required_samples
+        or evidence.required_samples != required_samples
+        or not math.isfinite(evidence.score)
+        or not 0.0 <= evidence.score <= 1.0
+        or evidence.score < required_score
+        or evidence.required_score != required_score
+    ):
+        return False
+    if profile in {"mathematical_equations", "handwritten_mathematics"}:
+        counts = dict(evidence.category_counts)
+        if (
+            evidence.category_coverage_met is not True
+            or set(counts) != MATH_CONTENT_CATEGORIES
+            or any(type(counts[category]) is not int or counts[category] < MATH_CATEGORY_MIN_CASES
+                   for category in MATH_CONTENT_CATEGORIES)
+        ):
+            return False
+    elif evidence.category_coverage_met is not None or evidence.category_counts:
         return False
     if not re.fullmatch(r"[a-fA-F0-9]{64}", evidence.evaluation_config_sha256):
         return False
@@ -856,9 +883,13 @@ def evidence_matches_request(
     try:
         evaluated_at = datetime.fromisoformat(evidence.evaluated_at)
         expires_at = datetime.fromisoformat(evidence.expires_at)
-    except ValueError:
+    except (TypeError, ValueError):
         return False
-    if evaluated_at.tzinfo is None or expires_at.tzinfo is None:
+    if (
+        evaluated_at.tzinfo is None
+        or expires_at.tzinfo is None
+        or expires_at <= evaluated_at
+    ):
         return False
     current = now.astimezone(timezone.utc)
     return evaluated_at <= current < expires_at
