@@ -840,10 +840,14 @@ def evidence_matches_request(
     """
     if now.tzinfo is None:
         raise ValueError("Evidence verification time must be timezone-aware.")
-    if not evidence.qualified or evidence.evaluator_version != EVALUATOR_VERSION:
+    if evidence.qualified is not True or evidence.evaluator_version != EVALUATOR_VERSION:
         return False
     if (
-        not evidence.provider_id.strip()
+        not isinstance(evidence.provider_id, str)
+        or not isinstance(evidence.model_id, str)
+        or not isinstance(evidence.dataset_id, str)
+        or not isinstance(evidence.dataset_version, str)
+        or not evidence.provider_id.strip()
         or not evidence.model_id.strip()
         or not evidence.dataset_id.strip()
         or not evidence.dataset_version.strip()
@@ -861,14 +865,21 @@ def evidence_matches_request(
         type(evidence.sample_count) is not int
         or evidence.sample_count < required_samples
         or evidence.required_samples != required_samples
+        or type(evidence.score) not in {int, float}
         or not math.isfinite(evidence.score)
         or not 0.0 <= evidence.score <= 1.0
         or evidence.score < required_score
+        or type(evidence.required_score) not in {int, float}
         or evidence.required_score != required_score
     ):
         return False
     if profile in {"mathematical_equations", "handwritten_mathematics"}:
-        counts = dict(evidence.category_counts)
+        if not isinstance(evidence.category_counts, tuple):
+            return False
+        try:
+            counts = dict(evidence.category_counts)
+        except (TypeError, ValueError):
+            return False
         if (
             evidence.category_coverage_met is not True
             or len(counts) != len(evidence.category_counts)
