@@ -44,7 +44,14 @@ PROFILE_GATES: dict[str, tuple[int, float]] = {
     "engineering_drawing": (100, 0.97),
     "visually_rich_screenshot": (75, 0.90),
 }
-EVALUATOR_VERSION = "visual-evaluator-v3"
+MATH_CONTENT_CATEGORIES = frozenset({
+    "arithmetic", "algebra", "fractions", "decimals", "radicals",
+    "superscripts_subscripts", "greek_symbols", "operators_relations",
+    "inequalities", "calculus", "limits_series", "matrices_determinants",
+    "vectors_geometry", "piecewise_functions", "multiline_derivations",
+    "dense_notation", "ambiguous_glyphs",
+})
+EVALUATOR_VERSION = "visual-evaluator-v4"
 
 
 @dataclass(frozen=True)
@@ -59,6 +66,7 @@ class EvaluationCase:
     image_sha256: str = ""
     adjudicated: bool = False
     corpus_sha256: str = ""
+    content_tags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -82,6 +90,7 @@ class MathAnnotationRecord:
     annotations: tuple[MathAnnotation, ...]
     adjudicator_id: str = ""
     adjudicated_transcription: str = ""
+    content_tags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -197,6 +206,7 @@ class EvaluationEvidence:
     evaluation_config_sha256: str
     evidence_sha256: str
     qualified: bool
+    category_counts: tuple[tuple[str, int], ...] = ()
 
 
 def _normalize(value: str) -> str:
@@ -471,6 +481,12 @@ def build_math_evaluation_cases(
 
     cases: list[EvaluationCase] = []
     for record in records:
+        if not record.content_tags or any(
+            not isinstance(tag, str) or tag not in MATH_CONTENT_CATEGORIES for tag in record.content_tags
+        ):
+            raise ValueError(f"Case {record.case_id} requires supported math content category tags.")
+        if len(set(record.content_tags)) != len(record.content_tags):
+            raise ValueError(f"Case {record.case_id} math content category tags must be unique.")
         if not re.fullmatch(r"[a-fA-F0-9]{64}", record.image_sha256):
             raise ValueError(f"Case {record.case_id} requires an image SHA-256 digest.")
         annotator_ids = [item.annotator_id.strip() for item in record.annotations]
@@ -509,6 +525,7 @@ def build_math_evaluation_cases(
             image_sha256=record.image_sha256.lower(),
             adjudicated=True,
             corpus_sha256=math_corpus_fingerprint(records),
+            content_tags=tuple(sorted(record.content_tags)),
         ))
     return tuple(cases)
 
@@ -532,6 +549,7 @@ def math_corpus_fingerprint(records: tuple[MathAnnotationRecord, ...]) -> str:
             ],
             "adjudicator_id": record.adjudicator_id.strip(),
             "adjudicated_transcription": _normalize_math(record.adjudicated_transcription),
+            "content_tags": sorted(record.content_tags),
         })
     canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -674,6 +692,13 @@ def evaluate_corpus(
     ):
         raise ValueError("Fact-recognition evidence requires image-bound, independently annotated and adjudicated cases.")
     if profile in {"mathematical_equations", "handwritten_mathematics"} and any(
+        not case.content_tags
+        or any(tag not in MATH_CONTENT_CATEGORIES for tag in case.content_tags)
+        or len(set(case.content_tags)) != len(case.content_tags)
+        for case in cases
+    ):
+        raise ValueError("Math-recognition evidence requires supported, unique content category tags.")
+    if profile in {"mathematical_equations", "handwritten_mathematics"} and any(
         case.annotation_count < 2
         or not re.fullmatch(r"[a-fA-F0-9]{64}", case.image_sha256)
         or not case.adjudicated
@@ -683,6 +708,12 @@ def evaluate_corpus(
     if any(case.corpus_sha256.lower() != dataset_sha256.lower() for case in cases):
         raise ValueError("Evaluation cases must be bound to the exact supplied corpus fingerprint.")
     required_samples, required_score = PROFILE_GATES[profile]
+    category_counts: dict[str, int] = {}
+    if profile in {"mathematical_equations", "handwritten_mathematics"}:
+        for case in cases:
+            for tag in case.content_tags:
+                category_counts[tag] = category_counts.get(tag, 0) + 1
+    category_counts_tuple = tuple(sorted(category_counts.items()))
     score = math.fsum(score_case(case) for case in cases) / len(cases)
     # Freeze the scoring contract and the exact evaluated material. This makes evidence
     # distinguishable when the profile gate, evaluator implementation, labels, predictions,
@@ -691,6 +722,7 @@ def evaluate_corpus(
         "evaluator_version": EVALUATOR_VERSION,
         "profile": profile,
         "gate": {"required_samples": required_samples, "required_score": required_score},
+        "math_content_categories": sorted(MATH_CONTENT_CATEGORIES) if profile in {"mathematical_equations", "handwritten_mathematics"} else [],
         "scoring": {
             "mathematical_equations": "min(nfc-no-whitespace-character-similarity,latex-token-edit-similarity)",
             "handwritten_mathematics": "min(nfc-no-whitespace-character-similarity,latex-token-edit-similarity)",
@@ -714,6 +746,7 @@ def evaluate_corpus(
             "annotation_count": case.annotation_count,
             "image_sha256": case.image_sha256.lower(),
             "adjudicated": case.adjudicated,
+            "content_tags": list(sorted(case.content_tags)),
         })
     evidence_payload = {
         "provider_id": provider_id.strip().lower(),
@@ -725,6 +758,7 @@ def evaluate_corpus(
         "evaluation_config_sha256": config_sha256,
         "cases": cases_payload,
         "score": format(score, ".17g"),
+        "category_counts": dict(category_counts_tuple),
         "evaluated_at": evaluated_at_utc,
         "expires_at": expires_at_utc,
     }
@@ -747,6 +781,7 @@ def evaluate_corpus(
         evaluation_config_sha256=config_sha256,
         evidence_sha256=evidence_sha256,
         qualified=len(cases) >= required_samples and score >= required_score,
+        category_counts=category_counts_tuple,
     )
 
 
