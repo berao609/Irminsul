@@ -695,6 +695,9 @@ def evaluate_corpus(
         raise ValueError("This specialist profile has no dedicated independently annotated image-corpus contract.")
     if len({case.case_id for case in cases}) != len(cases):
         raise ValueError("Evaluation case IDs must be unique.")
+    image_digests = [case.image_sha256.lower() for case in cases]
+    if any(image_digests) and len(set(image_digests)) != len(image_digests):
+        raise ValueError("Evaluation cases must not reuse a source image as independent samples.")
     if any(not case.case_id.strip() for case in cases):
         raise ValueError("Every evaluation case requires a non-blank ID.")
     if profile in TEXT_PROFILES and any(not case.reference_text.strip() for case in cases):
