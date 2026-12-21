@@ -722,7 +722,7 @@ def evaluate_corpus(
         or expires_at.utcoffset() is None
         or expires_at <= evaluated_at
     ):
-        raise ValueError("Evaluation and expiry timestamps must be timezone-aware datetimes and ordered.")
+        raise ValueError("Evaluation and expiry timestamps must be timezone-aware and ordered.")
     if not isinstance(cases, tuple) or not cases:
         raise ValueError("Corpus must be a non-empty tuple of evaluation cases.")
     if any(not isinstance(case, EvaluationCase) for case in cases):
