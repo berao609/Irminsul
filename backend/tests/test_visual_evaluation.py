@@ -8,6 +8,7 @@ from irminsul_backend.visual_evaluation import (
     FactAnnotationRecord,
     MathAnnotation,
     MathAnnotationRecord,
+    MATH_CONTENT_CATEGORIES,
     PdfEquationAnnotation,
     PdfEquationAnnotationRecord,
     PdfEquationSpan,
@@ -509,6 +510,26 @@ def test_math_content_tags_are_required_supported_and_unique():
         build_math_evaluation_cases((_math_record(content_tags=("algebra", "algebra")),), predictions)
 
 
+def test_math_qualification_requires_minimum_coverage_for_every_content_category():
+    now = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    records = tuple(
+        _math_record(case_id=f"math-{index:03d}", content_tags=("algebra",))
+        for index in range(100)
+    )
+    cases = build_math_evaluation_cases(
+        records, {record.case_id: r"\\frac{x^2}{2}=y" for record in records}
+    )
+    evidence = evaluate_corpus(
+        provider_id="openrouter", model_id="provider/model-version",
+        profile="mathematical_equations", dataset_id="reviewed-math-corpus",
+        dataset_version="1.0.0", dataset_sha256=math_corpus_fingerprint(records),
+        cases=cases, evaluated_at=now, expires_at=now + timedelta(days=90),
+    )
+    assert evidence.score == 1.0
+    assert evidence.category_coverage_met is False
+    assert evidence.qualified is False
+
+
 def test_math_content_tags_are_bound_to_corpus_fingerprint_and_case():
     original = _math_record(content_tags=("algebra", "fractions"))
     reordered = _math_record(content_tags=("fractions", "algebra"))
@@ -696,7 +717,13 @@ def test_qualification_rejects_dataset_fingerprint_not_bound_to_cases():
 
 def test_evidence_currentness_requires_exact_identity_and_unexpired_qualified_record():
     now = datetime(2026, 12, 20, tzinfo=timezone.utc)
-    records = tuple(_math_record(case_id=f"math-{index:03d}") for index in range(100))
+    records = tuple(
+        _math_record(
+            case_id=f"math-{index:03d}",
+            content_tags=tuple(sorted(MATH_CONTENT_CATEGORIES)),
+        )
+        for index in range(100)
+    )
     expected = r"\frac{x^2}{2}=y"
     cases = build_math_evaluation_cases(records, {record.case_id: expected for record in records})
     evidence = evaluate_corpus(
@@ -706,9 +733,8 @@ def test_evidence_currentness_requires_exact_identity_and_unexpired_qualified_re
         cases=cases, evaluated_at=now - timedelta(days=1), expires_at=now + timedelta(days=89),
     )
     assert evidence.qualified is True
-    assert dict(evidence.category_counts) == {
-        "algebra": 100, "fractions": 100, "superscripts_subscripts": 100,
-    }
+    assert evidence.category_coverage_met is True
+    assert dict(evidence.category_counts) == {category: 100 for category in MATH_CONTENT_CATEGORIES}
     identity = {
         "provider_id": "openrouter", "model_id": "provider/model-version",
         "profile": "mathematical_equations", "dataset_sha256": math_corpus_fingerprint(records),
