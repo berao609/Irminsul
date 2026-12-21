@@ -89,11 +89,16 @@ class AndroidVaultRepositoryDurableCreateTest {
         fixture.provider.addExisting("existing.md", "owner data")
         fixture.provider.returnExistingIdOnCreate = true
 
+        val key = UUID.randomUUID().toString()
         val result = fixture.repository.createMarkdownIdempotently(
-            "new-name.md", "must not overwrite", "", UUID.randomUUID().toString()
+            "new-name.md", "must not overwrite", "", key
+        )
+        val retry = fixture.repository.createMarkdownIdempotently(
+            "new-name.md", "must not overwrite", "", key
         )
 
         assertEquals(VaultCreateResult.Conflict, result)
+        assertEquals(VaultCreateResult.Conflict, retry)
         assertEquals("owner data", fixture.provider.contentFor("existing-1"))
         assertEquals(1, fixture.provider.createCalls)
     }
