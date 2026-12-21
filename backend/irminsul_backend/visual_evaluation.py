@@ -706,7 +706,30 @@ def evaluate_corpus(
         raise ValueError("Dataset fingerprint must be a SHA-256 hex digest.")
     if expires_at.tzinfo is None or evaluated_at.tzinfo is None or expires_at <= evaluated_at:
         raise ValueError("Evaluation and expiry timestamps must be timezone-aware and ordered.")
-    if not cases or any(case.profile != profile for case in cases):
+    if not cases:
+        raise ValueError("Corpus must contain at least one evaluation case.")
+    if any(not isinstance(case, EvaluationCase) for case in cases):
+        raise ValueError("Corpus entries must be validated EvaluationCase records.")
+    for case in cases:
+        if (
+            not isinstance(case.case_id, str)
+            or not case.case_id.strip()
+            or not isinstance(case.profile, str)
+            or not isinstance(case.reference_text, str)
+            or not isinstance(case.predicted_text, str)
+            or not isinstance(case.reference_facts, tuple)
+            or any(not isinstance(value, str) for value in case.reference_facts)
+            or not isinstance(case.predicted_facts, tuple)
+            or any(not isinstance(value, str) for value in case.predicted_facts)
+            or type(case.annotation_count) is not int
+            or not isinstance(case.image_sha256, str)
+            or not isinstance(case.corpus_sha256, str)
+            or type(case.adjudicated) is not bool
+            or not isinstance(case.content_tags, tuple)
+            or any(not isinstance(tag, str) for tag in case.content_tags)
+        ):
+            raise ValueError("Evaluation cases contain malformed or untyped provenance fields.")
+    if any(case.profile != profile for case in cases):
         raise ValueError("Corpus must contain cases for exactly the requested profile.")
     if profile not in ANNOTATED_IMAGE_PROFILES:
         raise ValueError("This specialist profile has no dedicated independently annotated image-corpus contract.")
