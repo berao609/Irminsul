@@ -350,6 +350,36 @@ def test_perfect_fact_score_does_not_qualify_a_small_annotated_corpus():
     assert evidence.qualified is False
 
 
+def test_qualification_rejects_duplicate_images_even_for_prebuilt_evaluation_cases():
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    digest = "f" * 64
+    cases = tuple(
+        EvaluationCase(
+            case_id=f"chart-{index}",
+            profile="charts",
+            reference_facts=("axis: month",),
+            predicted_facts=("axis: month",),
+            annotation_count=2,
+            image_sha256=digest,
+            adjudicated=True,
+            corpus_sha256="d" * 64,
+        )
+        for index in (1, 2)
+    )
+    with pytest.raises(ValueError, match="must not reuse a source image"):
+        evaluate_corpus(
+            provider_id="openrouter",
+            model_id="provider/model-version",
+            profile="charts",
+            dataset_id="reviewed-chart-corpus",
+            dataset_version="1.0.0",
+            dataset_sha256="d" * 64,
+            cases=cases,
+            evaluated_at=now,
+            expires_at=now + timedelta(days=90),
+        )
+
+
 def test_image_digest_is_computed_from_exact_nonempty_bytes():
     assert image_content_sha256(b"image-bytes") == "2c8648d103e3dd7ad87660da0f126a1443b6d21ac1bd3ec000c5e24e2373a90c"
     with pytest.raises(ValueError, match="must not be empty"):
