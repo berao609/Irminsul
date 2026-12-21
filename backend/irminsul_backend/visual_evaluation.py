@@ -854,6 +854,8 @@ def evidence_matches_request(
         or evidence.provider_id.strip().lower() != provider_id.strip().lower()
         or evidence.model_id != model_id
         or evidence.profile != profile
+        or not isinstance(evidence.dataset_sha256, str)
+        or not isinstance(dataset_sha256, str)
         or evidence.dataset_sha256.lower() != dataset_sha256.lower()
         or not re.fullmatch(r"[a-fA-F0-9]{64}", evidence.dataset_sha256)
     ):
@@ -890,9 +892,15 @@ def evidence_matches_request(
             return False
     elif evidence.category_coverage_met is not None or evidence.category_counts:
         return False
-    if not re.fullmatch(r"[a-fA-F0-9]{64}", evidence.evaluation_config_sha256):
+    if (
+        not isinstance(evidence.evaluation_config_sha256, str)
+        or not re.fullmatch(r"[a-fA-F0-9]{64}", evidence.evaluation_config_sha256)
+    ):
         return False
-    if not re.fullmatch(r"[a-fA-F0-9]{64}", evidence.evidence_sha256):
+    if (
+        not isinstance(evidence.evidence_sha256, str)
+        or not re.fullmatch(r"[a-fA-F0-9]{64}", evidence.evidence_sha256)
+    ):
         return False
     try:
         evaluated_at = datetime.fromisoformat(evidence.evaluated_at)
