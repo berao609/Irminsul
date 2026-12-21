@@ -731,7 +731,7 @@ def evaluate_corpus(
             raise ValueError("Evaluation cases contain malformed or untyped provenance fields.")
     if any(case.profile != profile for case in cases):
         raise ValueError("Corpus must contain cases for exactly the requested profile.")
-    if profile not in ANNOTATED_IMAGE_PROFILES:
+    if not isinstance(profile, str) or profile not in ANNOTATED_IMAGE_PROFILES:
         raise ValueError("This specialist profile has no dedicated independently annotated image-corpus contract.")
     if len({case.case_id for case in cases}) != len(cases):
         raise ValueError("Evaluation case IDs must be unique.")
