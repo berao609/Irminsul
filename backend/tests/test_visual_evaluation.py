@@ -439,6 +439,16 @@ def test_pdf_equation_candidate_evaluation_reports_exact_micro_precision_recall_
     assert len(metrics.corpus_sha256) == 64
 
 
+def test_pdf_equation_corpus_rejects_duplicate_source_pages():
+    first = _pdf_page_record(case_id="pdf-page-a")
+    duplicate = _pdf_page_record(case_id="pdf-page-b")
+    with pytest.raises(ValueError, match="must not reuse the same source PDF page"):
+        evaluate_pdf_equation_candidates(
+            (first, duplicate),
+            {"pdf-page-a": (PdfEquationSpan(1, 10, 20),), "pdf-page-b": (PdfEquationSpan(1, 10, 20),)},
+        )
+
+
 def test_pdf_equation_annotations_require_adjudication_when_reviewers_disagree():
     record = _pdf_page_record(annotations=(
         PdfEquationAnnotation("reviewer-a", (PdfEquationSpan(1, 10, 20),)),
