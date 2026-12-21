@@ -51,6 +51,7 @@ MATH_CONTENT_CATEGORIES = frozenset({
     "vectors_geometry", "piecewise_functions", "multiline_derivations",
     "dense_notation", "ambiguous_glyphs",
 })
+MATH_CATEGORY_MIN_CASES = 5
 EVALUATOR_VERSION = "visual-evaluator-v4"
 
 
@@ -207,6 +208,7 @@ class EvaluationEvidence:
     evidence_sha256: str
     qualified: bool
     category_counts: tuple[tuple[str, int], ...] = ()
+    category_coverage_met: bool | None = None
 
 
 def _normalize(value: str) -> str:
@@ -714,6 +716,11 @@ def evaluate_corpus(
             for tag in case.content_tags:
                 category_counts[tag] = category_counts.get(tag, 0) + 1
     category_counts_tuple = tuple(sorted(category_counts.items()))
+    category_coverage_met = (
+        all(category_counts.get(category, 0) >= MATH_CATEGORY_MIN_CASES for category in MATH_CONTENT_CATEGORIES)
+        if profile in {"mathematical_equations", "handwritten_mathematics"}
+        else None
+    )
     score = math.fsum(score_case(case) for case in cases) / len(cases)
     # Freeze the scoring contract and the exact evaluated material. This makes evidence
     # distinguishable when the profile gate, evaluator implementation, labels, predictions,
@@ -723,6 +730,7 @@ def evaluate_corpus(
         "profile": profile,
         "gate": {"required_samples": required_samples, "required_score": required_score},
         "math_content_categories": sorted(MATH_CONTENT_CATEGORIES) if profile in {"mathematical_equations", "handwritten_mathematics"} else [],
+        "math_category_min_cases": MATH_CATEGORY_MIN_CASES if profile in {"mathematical_equations", "handwritten_mathematics"} else None,
         "scoring": {
             "mathematical_equations": "min(nfc-no-whitespace-character-similarity,latex-token-edit-similarity)",
             "handwritten_mathematics": "min(nfc-no-whitespace-character-similarity,latex-token-edit-similarity)",
@@ -759,6 +767,7 @@ def evaluate_corpus(
         "cases": cases_payload,
         "score": format(score, ".17g"),
         "category_counts": dict(category_counts_tuple),
+        "category_coverage_met": category_coverage_met,
         "evaluated_at": evaluated_at_utc,
         "expires_at": expires_at_utc,
     }
@@ -780,8 +789,13 @@ def evaluate_corpus(
         expires_at=expires_at_utc,
         evaluation_config_sha256=config_sha256,
         evidence_sha256=evidence_sha256,
-        qualified=len(cases) >= required_samples and score >= required_score,
+        qualified=(
+            len(cases) >= required_samples
+            and score >= required_score
+            and category_coverage_met is not False
+        ),
         category_counts=category_counts_tuple,
+        category_coverage_met=category_coverage_met,
     )
 
 
