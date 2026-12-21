@@ -1042,3 +1042,42 @@ def test_evidence_currentness_rejects_malformed_request_identity(field, value):
     }
     request[field] = value
     assert evidence_matches_request(evidence, **request) is False
+
+
+@pytest.mark.parametrize("annotations", [
+    (
+        PdfEquationAnnotation("Reviewer-A", ()),
+        PdfEquationAnnotation(" reviewer-a ", ()),
+    ),
+    (
+        PdfEquationAnnotation("Reviewer-A", ()),
+        PdfEquationAnnotation("reviewer-b", ()),
+    ),
+])
+def test_pdf_equation_rejects_reviewer_identity_aliases_and_adjudicator_reuse(annotations):
+    record = _pdf_page_record(
+        annotations=annotations,
+        adjudicator_id=" REVIEWER-A ",
+        adjudicated_spans=(),
+    )
+    with pytest.raises(ValueError, match="annotator IDs must be unique|adjudicator must be distinct"):
+        evaluate_pdf_equation_candidates((record,), {"pdf-page-1": ()})
+
+
+@pytest.mark.parametrize("record,predictions", [
+    (None, {}),
+    (_pdf_page_record(page=True), {"pdf-page-1": ()}),
+    (_pdf_page_record(annotations=[]), {"pdf-page-1": ()}),
+    (_pdf_page_record(), {"pdf-page-1": [PdfEquationSpan(1, 10, 20)]}),
+    (_pdf_page_record(), {"pdf-page-1": (object(),)}),
+])
+def test_pdf_equation_evaluator_rejects_malformed_prebuilt_provenance(record, predictions):
+    with pytest.raises(ValueError, match="malformed or untyped|validated page spans"):
+        evaluate_pdf_equation_candidates((record,), predictions)
+
+
+def test_pdf_equation_evaluator_rejects_non_tuple_records_and_non_mapping_predictions():
+    with pytest.raises(ValueError, match="non-empty tuple"):
+        evaluate_pdf_equation_candidates([_pdf_page_record()], {"pdf-page-1": ()})
+    with pytest.raises(ValueError, match="case-ID mapping"):
+        evaluate_pdf_equation_candidates((_pdf_page_record(),), [])
