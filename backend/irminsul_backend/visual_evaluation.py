@@ -597,13 +597,44 @@ def evaluate_pdf_equation_candidates(
     This evaluates candidate segmentation only. It does not score OCR, equation transcription,
     mathematical correctness, or semantic equivalence. Empty-label pages are valid hard negatives.
     """
-    if not records:
-        raise ValueError("PDF equation corpus must contain at least one labeled page.")
+    if not isinstance(records, tuple) or not records:
+        raise ValueError("PDF equation corpus must be a non-empty tuple of labeled pages.")
+    if not isinstance(predictions, dict):
+        raise ValueError("PDF equation predictions must be a case-ID mapping.")
+    for record in records:
+        if (
+            not isinstance(record, PdfEquationAnnotationRecord)
+            or not isinstance(record.case_id, str)
+            or not record.case_id.strip()
+            or type(record.page) is not int
+            or record.page < 1
+            or not isinstance(record.pdf_sha256, str)
+            or not isinstance(record.page_text_sha256, str)
+            or not isinstance(record.annotations, tuple)
+            or len(record.annotations) < 2
+            or not isinstance(record.adjudicator_id, str)
+            or not isinstance(record.adjudicated_spans, tuple)
+        ):
+            raise ValueError("PDF equation records contain malformed or untyped provenance fields.")
+        if any(
+            not isinstance(annotation, PdfEquationAnnotation)
+            or not isinstance(annotation.annotator_id, str)
+            or not annotation.annotator_id.strip()
+            or not isinstance(annotation.spans, tuple)
+            or any(not isinstance(span, PdfEquationSpan) for span in annotation.spans)
+            for annotation in record.annotations
+        ) or any(not isinstance(span, PdfEquationSpan) for span in record.adjudicated_spans):
+            raise ValueError("PDF equation annotations contain malformed or untyped provenance fields.")
     case_ids = [record.case_id for record in records]
-    if any(not value.strip() for value in case_ids) or len(set(case_ids)) != len(case_ids):
-        raise ValueError("PDF equation case IDs must be non-blank and unique.")
-    if set(predictions) != set(case_ids):
+    if len(set(case_ids)) != len(case_ids):
+        raise ValueError("PDF equation case IDs must be unique.")
+    if any(not isinstance(key, str) for key in predictions) or set(predictions) != set(case_ids):
         raise ValueError("Predictions must contain exactly one result for every PDF page case.")
+    if any(
+        not isinstance(spans, tuple) or any(not isinstance(span, PdfEquationSpan) for span in spans)
+        for spans in predictions.values()
+    ):
+        raise ValueError("PDF equation predictions must be tuples of validated page spans.")
 
     source_pages = [(record.pdf_sha256.lower(), record.page) for record in records]
     if len(set(source_pages)) != len(source_pages):
@@ -619,10 +650,15 @@ def evaluate_pdf_equation_candidates(
         if record.page < 1 or not record.annotations:
             raise ValueError(f"Case {record.case_id} requires a valid page and at least two annotations.")
         annotators = [item.annotator_id.strip() for item in record.annotations]
-        if len(annotators) < 2 or any(not value for value in annotators):
+        canonical_annotators = [_canonical_reviewer_id(value) for value in annotators]
+        if len(canonical_annotators) < 2:
             raise ValueError(f"Case {record.case_id} requires at least two named annotators.")
-        if len(set(annotators)) != len(annotators):
-            raise ValueError(f"Case {record.case_id} annotator IDs must be unique.")
+        if len(set(canonical_annotators)) != len(canonical_annotators):
+            raise ValueError(f"Case {record.case_id} annotator IDs must be unique after normalization.")
+        adjudicator = record.adjudicator_id.strip()
+        canonical_adjudicator = _canonical_reviewer_id(adjudicator)
+        if adjudicator and canonical_adjudicator in set(canonical_annotators):
+            raise ValueError(f"Case {record.case_id} adjudicator must be distinct from every annotator.")
 
         normalized: list[frozenset[PdfEquationSpan]] = []
         for annotation in record.annotations:
@@ -636,8 +672,7 @@ def evaluate_pdf_equation_candidates(
             if record.adjudicated_spans and frozenset(record.adjudicated_spans) != gold:
                 raise ValueError(f"Case {record.case_id} adjudication conflicts with unanimous labels.")
         else:
-            adjudicator = record.adjudicator_id.strip()
-            if not adjudicator or adjudicator in set(annotators) or not record.adjudicated_spans:
+            if not adjudicator or not record.adjudicated_spans:
                 raise ValueError(f"Case {record.case_id} disagreement requires a distinct adjudicator and final spans.")
             if len(set(record.adjudicated_spans)) != len(record.adjudicated_spans) or any(
                 span.page != record.page for span in record.adjudicated_spans
