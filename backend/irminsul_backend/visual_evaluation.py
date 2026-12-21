@@ -866,6 +866,7 @@ def evidence_matches_request(
     if (
         type(evidence.sample_count) is not int
         or evidence.sample_count < required_samples
+        or type(evidence.required_samples) is not int
         or evidence.required_samples != required_samples
         or type(evidence.score) not in {int, float}
         or not math.isfinite(evidence.score)
