@@ -84,6 +84,21 @@ class AndroidVaultRepositoryDurableCreateTest {
     }
 
     @Test
+    fun providerReturningAnExistingDocumentIdNeverOverwritesThatDocument() = runBlocking {
+        val fixture = Fixture()
+        fixture.provider.addExisting("existing.md", "owner data")
+        fixture.provider.returnExistingIdOnCreate = true
+
+        val result = fixture.repository.createMarkdownIdempotently(
+            "new-name.md", "must not overwrite", "", UUID.randomUUID().toString()
+        )
+
+        assertEquals(VaultCreateResult.Conflict, result)
+        assertEquals("owner data", fixture.provider.contentFor("existing-1"))
+        assertEquals(1, fixture.provider.createCalls)
+    }
+
+    @Test
     fun existingNameIsAConflictAndIsNeverOverwritten() = runBlocking {
         val fixture = Fixture()
         fixture.provider.addExisting("existing.md", "user content")
@@ -119,6 +134,7 @@ class AndroidVaultRepositoryDurableCreateTest {
         private val files = linkedMapOf<String, File>()
         var createCalls = 0
         var failCreateResponseAfterCommit = false
+        var returnExistingIdOnCreate = false
         var failFirstWrite = false
         private var writeAttempts = 0
 
@@ -160,6 +176,11 @@ class AndroidVaultRepositoryDurableCreateTest {
             createCalls++
             val name = extras?.getString(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                 ?: throw IllegalArgumentException("Missing requested display name.")
+            if (returnExistingIdOnCreate) {
+                return Bundle().apply {
+                    putParcelable(EXTRA_URI, DocumentsContract.buildDocumentUriUsingTree(treeUri, "existing-1"))
+                }
+            }
             val id = "note-$createCalls"
             children[id] = name
             files[id] = File(appContext.cacheDir, "durable-create-$id").apply { writeBytes(byteArrayOf()) }
