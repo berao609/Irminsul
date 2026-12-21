@@ -843,8 +843,8 @@ def test_evidence_currentness_requires_exact_identity_and_unexpired_qualified_re
 
 
 @pytest.mark.parametrize("tamper", [
-    "sample_count", "score", "required_samples", "required_score",
-    "category_coverage", "category_counts", "duplicate_category", "qualified_flag",
+    "sample_count", "score", "required_samples", "fractional_required_samples",
+    "boolean_required_samples", "required_score", "category_coverage", "category_counts", "duplicate_category", "qualified_flag",
     "malformed_score", "malformed_digest", "expires_before_evaluation",
 ])
 def test_evidence_currentness_rejects_structurally_unqualified_or_tampered_records(tamper):
@@ -870,6 +870,8 @@ def test_evidence_currentness_rejects_structurally_unqualified_or_tampered_recor
         "sample_count": {"sample_count": 1},
         "score": {"score": 0.0},
         "required_samples": {"required_samples": 1},
+        "fractional_required_samples": {"required_samples": 100.0},
+        "boolean_required_samples": {"required_samples": True},
         "required_score": {"required_score": 0.0},
         "category_coverage": {"category_coverage_met": False},
         "category_counts": {"category_counts": (("algebra", 1),)},
