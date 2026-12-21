@@ -269,6 +269,24 @@ def test_fact_corpus_fingerprint_is_stable_across_record_and_annotator_order():
     assert fact_corpus_fingerprint((first, second)) == fact_corpus_fingerprint((second, reversed_first))
 
 
+def test_fact_corpus_rejects_duplicate_source_images_as_independent_samples():
+    first = _chart_record(case_id="chart-a")
+    duplicate = FactAnnotationRecord(
+        case_id="chart-b",
+        profile="charts",
+        image_sha256=first.image_sha256,
+        annotations=(
+            FactAnnotation("annotator-a", ("x-axis: month",)),
+            FactAnnotation("annotator-b", ("x-axis: month",)),
+        ),
+    )
+    with pytest.raises(ValueError, match="reuse the same source image"):
+        build_fact_evaluation_cases(
+            (first, duplicate),
+            {"chart-a": ("x-axis: month",), "chart-b": ("x-axis: month",)},
+        )
+
+
 def test_fact_evidence_rejects_unannotated_cases_even_when_score_is_perfect():
     now = datetime(2026, 12, 19, tzinfo=timezone.utc)
     with pytest.raises(ValueError, match="independently annotated"):
@@ -649,6 +667,21 @@ def test_region_fact_corpus_requires_adjudication_for_disagreement():
     adjudicated = _region_chart_record(annotations=disputed.annotations, adjudicator_id="reviewer-c", adjudicated_facts=(final,))
     cases = build_region_fact_evaluation_cases((adjudicated,), {"region-chart-1": ("prediction",)})
     assert cases[0].reference_facts == ("observation|peak in july|0.10000000|0.10000000|0.40000000|0.40000000",)
+
+
+def test_region_fact_corpus_rejects_duplicate_source_images():
+    first = _region_chart_record()
+    duplicate = RegionFactAnnotationRecord(
+        case_id="region-chart-duplicate",
+        profile="charts",
+        image_sha256=first.image_sha256,
+        annotations=first.annotations,
+    )
+    with pytest.raises(ValueError, match="reuse the same source image"):
+        build_region_fact_evaluation_cases(
+            (first, duplicate),
+            {"region-chart-1": ("claim",), "region-chart-duplicate": ("claim",)},
+        )
 
 
 @pytest.mark.parametrize("coords", [(-0.1, 0.1, 0.5, 0.5), (0.1, 0.1, 1.1, 0.5), (0.5, 0.1, 0.4, 0.8), (0.1, 0.5, 0.8, 0.5)])
