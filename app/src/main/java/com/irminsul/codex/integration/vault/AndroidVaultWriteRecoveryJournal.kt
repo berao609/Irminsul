@@ -158,7 +158,7 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
                         .also {
                             check(it.expectedRevision.matches(Regex("[0-9a-f]{64}")))
                             check(it.replacementRevision.matches(Regex("[0-9a-f]{64}")))
-                            check(it.state in setOf("PREPARED", "CREATING", "CREATED", "VERIFIED"))
+                            check(it.state in setOf("PREPARED", "CREATING", "CREATED", "VERIFIED", "CONFLICT"))
                         }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
