@@ -635,6 +635,75 @@ class OpenXmlOfficeFormatHandlerTest {
     }
 
 
+    @Test fun encryptedZipEntriesAreRejectedWithoutExtractingContent() = runBlocking {
+        val bytes = mutateSingleEntryZip { archive, local, central, _ ->
+            writeU16(archive, local + 6, readU16(archive, local + 6) or 0x0001)
+            writeU16(archive, central + 8, readU16(archive, central + 8) or 0x0001)
+        }
+        assertInvalidDocxArchive(bytes, "docx-encrypted")
+    }
+
+    @Test fun unsupportedZipCompressionMethodsAreRejectedWithoutExtractingContent() = runBlocking {
+        val bytes = mutateSingleEntryZip { archive, local, central, _ ->
+            writeU16(archive, local + 8, 99)
+            writeU16(archive, central + 10, 99)
+        }
+        assertInvalidDocxArchive(bytes, "docx-unsupported-compression")
+    }
+
+    @Test fun zip64SentinelMetadataIsRejectedWithoutExtractingContent() = runBlocking {
+        val bytes = mutateSingleEntryZip { archive, _, _, eocd ->
+            writeU16(archive, eocd + 10, 0xffff)
+        }
+        assertInvalidDocxArchive(bytes, "docx-zip64")
+    }
+
+    @Test fun multiDiskZipMetadataIsRejectedWithoutExtractingContent() = runBlocking {
+        val bytes = mutateSingleEntryZip { archive, _, _, eocd ->
+            writeU16(archive, eocd + 4, 1)
+        }
+        assertInvalidDocxArchive(bytes, "docx-multidisk")
+    }
+
+    private suspend fun assertInvalidDocxArchive(bytes: ByteArray, id: String) {
+        val source = VaultExtractionSource(
+            id, "$id.docx", OpenXmlOfficeFormatHandler.DOCX_MIME, "revision", null
+        )
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source, ByteArrayInputStream(bytes), budget
+        )
+        assertEquals("id=$id warnings=${result.warnings}", VaultExtractionState.INVALID, result.state)
+        assertTrue("id=$id blocks=${result.blocks}", result.blocks.isEmpty())
+    }
+
+    private fun mutateSingleEntryZip(
+        mutation: (ByteArray, Int, Int, Int) -> Unit
+    ): ByteArray {
+        val xml = """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Must not escape</w:t></w:r></w:p></w:document>"""
+        val archive = zip("word/document.xml" to xml)
+        fun u16(offset: Int): Int =
+            (archive[offset].toInt() and 0xff) or ((archive[offset + 1].toInt() and 0xff) shl 8)
+        fun u32(offset: Int): Long =
+            u16(offset).toLong() or (u16(offset + 2).toLong() shl 16)
+        val eocd = (archive.size - 22 downTo maxOf(0, archive.size - 22 - 0xffff))
+            .firstOrNull { offset ->
+                offset + 22 <= archive.size && u32(offset) == 0x06054b50L &&
+                    offset + 22 + u16(offset + 20) == archive.size
+            } ?: error("Test ZIP has no end-of-central-directory record")
+        val central = u32(eocd + 16).toInt()
+        val local = u32(central + 42).toInt()
+        mutation(archive, local, central, eocd)
+        return archive
+    }
+
+    private fun readU16(bytes: ByteArray, offset: Int): Int =
+        (bytes[offset].toInt() and 0xff) or ((bytes[offset + 1].toInt() and 0xff) shl 8)
+
+    private fun writeU16(bytes: ByteArray, offset: Int, value: Int) {
+        bytes[offset] = (value and 0xff).toByte()
+        bytes[offset + 1] = ((value ushr 8) and 0xff).toByte()
+    }
+
     private fun zipBytes(name: String, content: ByteArray): ByteArray {
         val output = ByteArrayOutputStream()
         ZipOutputStream(output).use { archive ->
