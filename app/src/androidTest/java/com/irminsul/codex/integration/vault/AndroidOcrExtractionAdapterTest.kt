@@ -77,7 +77,7 @@ class AndroidOcrExtractionAdapterTest {
 
         assertEquals("5", registry.resolve("sample.pdf", "application/pdf")?.version)
         assertEquals("2", registry.resolve("scan.png", "image/png")?.version)
-        assertEquals("6", registry.resolve("report.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")?.version)
+        assertEquals("7", registry.resolve("report.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")?.version)
     }
 
     @Test fun rejectsSourceBeforeDecodingWhenInputBudgetIsExceeded() = runBlocking {
