@@ -262,7 +262,7 @@ abstract class IrminsulDatabase : RoomDatabase() {
         /** Adds durable receipts for conditional task-status undo. */
         val MIGRATION_10_11 = object : Migration(10, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("CREATE TABLE IF NOT EXISTS task_status_undo_receipts (idempotencyKey TEXT NOT NULL, originalOperationKey TEXT NOT NULL, taskId TEXT NOT NULL, expectedPostRevision INTEGER NOT NULL, expectedPostDigest TEXT NOT NULL, restoreDigest TEXT NOT NULL, resultingUpdatedAtEpochMillis INTEGER NOT NULL, PRIMARY KEY(idempotencyKey))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS task_status_undo_receipts (idempotencyKey TEXT NOT NULL, originalOperationKey TEXT NOT NULL, taskId TEXT NOT NULL, originalBeforeRevisionEpochMillis INTEGER NOT NULL, expectedPostRevision INTEGER NOT NULL, expectedPostDigest TEXT NOT NULL, restoreDigest TEXT NOT NULL, resultingUpdatedAtEpochMillis INTEGER NOT NULL, PRIMARY KEY(idempotencyKey))")
             }
         }
 
