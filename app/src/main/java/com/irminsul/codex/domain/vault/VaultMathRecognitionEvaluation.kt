@@ -41,7 +41,7 @@ data class VaultMathRecognitionQualification(
         require(requiredScore.isFinite() && requiredScore in 0.0..1.0)
         require(evaluatedAtEpochMillis > 0 && expiresAtEpochMillis > evaluatedAtEpochMillis)
         require(evaluationConfigSha256.matches(SHA256) && evidenceSha256.matches(SHA256))
-        require(categoryCoverageMet && MATH_CONTENT_CATEGORIES.all { categoryCounts[it] ?: 0 >= 5 })
+        require(categoryCoverageMet && MATH_CONTENT_CATEGORIES.all { (categoryCounts[it] ?: 0) >= 5 })
         require(qualified)
     }
 
