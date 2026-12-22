@@ -74,7 +74,7 @@ def _make_client(tmp_path):
     return client
 
 
-def _register(client, *, evaluated_at=None, expires_at=None):
+def _register(client, *, evaluated_at=None, expires_at=None, predictions_override=None):
     records, predictions = _qualified_math_cases()
     now = evaluated_at or datetime.now(timezone.utc)
     return register_visual_model_qualification(
@@ -86,7 +86,7 @@ def _register(client, *, evaluated_at=None, expires_at=None):
         dataset_id="printed-math-reviewed",
         dataset_version="1.0.0",
         records=records,
-        predictions=predictions,
+        predictions=predictions_override if predictions_override is not None else predictions,
         evaluated_at=now,
         expires_at=expires_at or now + timedelta(days=90),
     )
@@ -389,3 +389,69 @@ def test_dispatch_gate_reloads_evidence_and_denies_after_operator_revocation(tmp
                     db, client.app.state.cipher, payload, datetime.now(timezone.utc)
                 )
         assert error.value.status_code == 422
+
+
+def test_complete_failed_rerun_revokes_prior_qualification_for_exact_model_profile(tmp_path):
+    with _make_client(tmp_path) as client:
+        _register(client)
+        before = client.get(
+            "/v1/visual-analysis/capabilities",
+            params={"provider_id": "openrouter", "model_id": MODEL_ID},
+        )
+        assert [item["profile"] for item in before.json()["qualified_profiles"]] == [
+            "mathematical_equations"
+        ]
+
+        records, predictions = _qualified_math_cases()
+        failed_predictions = {case_id: "clearly-wrong-output" for case_id in predictions}
+        now = datetime.now(timezone.utc)
+        with pytest.raises(ValueError, match="did not meet"):
+            register_visual_model_qualification(
+                client.app.state.settings.database_path,
+                client.app.state.cipher,
+                provider_id="openrouter",
+                model_id=MODEL_ID,
+                profile="mathematical_equations",
+                dataset_id="printed-math-regression",
+                dataset_version="1.0.0",
+                records=records,
+                predictions=failed_predictions,
+                evaluated_at=now,
+                expires_at=now + timedelta(days=90),
+            )
+
+        after = client.get(
+            "/v1/visual-analysis/capabilities",
+            params={"provider_id": "openrouter", "model_id": MODEL_ID},
+        )
+        assert after.json()["qualified_profiles"] == []
+
+
+def test_incomplete_corpus_does_not_revoke_existing_qualification(tmp_path):
+    with _make_client(tmp_path) as client:
+        _register(client)
+        records, predictions = _qualified_math_cases()
+        subset = records[:10]
+        subset_ids = {record.case_id for record in subset}
+        now = datetime.now(timezone.utc)
+        with pytest.raises(ValueError, match="did not meet"):
+            register_visual_model_qualification(
+                client.app.state.settings.database_path,
+                client.app.state.cipher,
+                provider_id="openrouter",
+                model_id=MODEL_ID,
+                profile="mathematical_equations",
+                dataset_id="incomplete-rerun",
+                dataset_version="1.0.0",
+                records=subset,
+                predictions={key: value for key, value in predictions.items() if key in subset_ids},
+                evaluated_at=now,
+                expires_at=now + timedelta(days=90),
+            )
+        after = client.get(
+            "/v1/visual-analysis/capabilities",
+            params={"provider_id": "openrouter", "model_id": MODEL_ID},
+        )
+        assert [item["profile"] for item in after.json()["qualified_profiles"]] == [
+            "mathematical_equations"
+        ]
