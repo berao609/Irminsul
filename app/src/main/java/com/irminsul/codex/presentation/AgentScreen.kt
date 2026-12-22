@@ -229,6 +229,9 @@ private fun AgentRunCard(
                                 if (step.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN) {
                                     Text("Effect outcome requires reconciliation; it was not assumed successful.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                 }
+                                if (step.status == AgentExecutionStepStatus.RECOVERY_PENDING) {
+                                    Text("Local idempotent operation is recovery-eligible, but requires fresh authorization, current-state validation, and renewed approval before replay.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }
