@@ -226,6 +226,10 @@ class IrminsulCapabilityToolRegistryTest {
 
         assertEquals(AssistantToolDispatchStatus.SUCCESS, result.status)
         assertEquals(1, undoBeforeImages.size)
+        assertTrue(undoBeforeImages.single().contains("\"run_id\":\"undo-run\""))
+        assertTrue(undoBeforeImages.single().contains("\"step_id\":\"undo-step\""))
+        assertTrue(undoBeforeImages.single().contains("\"call_id\":\"" + undo.callId + "\""))
+        assertTrue(undoBeforeImages.single().contains("\"idempotency_key\":\"undo-key\""))
         assertTrue(undoBeforeImages.single().contains("\"operation\":\"undo_update_status\""))
         assertTrue(undoBeforeImages.single().contains("\"resource_id\":\"" + before.id + "\""))
         assertEquals(ProjectTaskStatus.NOT_STARTED, projects.tasks.getValue(before.id).status)
