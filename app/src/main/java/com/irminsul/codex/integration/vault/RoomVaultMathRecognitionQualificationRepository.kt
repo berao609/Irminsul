@@ -29,7 +29,9 @@ class RoomVaultMathRecognitionQualificationRepository(
     }
 
     override suspend fun save(qualification: VaultMathRecognitionQualification) = withContext(ioDispatcher) {
-        require(qualification.isCurrentAt(clock())) { "Expired qualification evidence cannot be stored." }
+        val now = clock()
+        require(qualification.isCurrentAt(now)) { "Expired qualification evidence cannot be stored." }
+        dao.deleteExpired(now)
         dao.upsert(
             VaultMathRecognitionQualificationEntity(
                 qualificationId = qualification.qualificationId,
