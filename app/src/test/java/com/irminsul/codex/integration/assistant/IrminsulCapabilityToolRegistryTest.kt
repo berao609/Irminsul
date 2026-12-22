@@ -1,5 +1,8 @@
 package com.irminsul.codex.integration.assistant
 
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.assistant.AssistantToolCall
 import com.irminsul.codex.domain.assistant.AssistantToolConfirmation
 import com.irminsul.codex.domain.assistant.AssistantToolDispatcher
@@ -17,6 +20,8 @@ import com.irminsul.codex.domain.project.Project
 import com.irminsul.codex.domain.project.ProjectRepository
 import com.irminsul.codex.domain.project.ProjectTask
 import com.irminsul.codex.domain.project.ProjectTaskStatus
+import com.irminsul.codex.domain.project.TaskStatusUndoRequest
+import com.irminsul.codex.domain.project.TaskStatusUndoResult
 import com.irminsul.codex.domain.model.StructuredData
 import com.irminsul.codex.domain.vault.VaultRepository
 import com.irminsul.codex.domain.vault.VaultCreateResult
@@ -175,6 +180,86 @@ class IrminsulCapabilityToolRegistryTest {
     }
 
     @Test
+    fun taskStatusUndoRequiresSuccessfulIdentityBoundCompleteHistory() = runTest {
+        val projects = FakeProjectRepository()
+        val project = Project("undo-project", "Workspace", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        projects.createProject(project)
+        val before = ProjectTask(
+            id = "undo-task", projectId = project.id, title = "Undo task",
+            createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        projects.createTask(before)
+        val post = before.copy(
+            status = ProjectTaskStatus.COMPLETED,
+            completedAtEpochMillis = 10_000,
+            updatedAtEpochMillis = 10_000
+        )
+        projects.tasks[before.id] = post
+        val beforeImage = """{"schema":"irminsul.mutation.before-image.v2","run_id":"original-run","step_id":"original-step","call_id":"original-call","idempotency_key":"original-key","resource_type":"project_task","resource_id":"undo-task","resource_revision_epoch_ms":1,"operation":"update_status","before":{"id":"undo-task","project_id":"undo-project","parent_task_id":null,"title":"Undo task","description":null,"status":"NOT_STARTED","priority":"NORMAL","due_at_epoch_ms":null,"completed_at_epoch_ms":null,"created_at_epoch_ms":1,"updated_at_epoch_ms":1}}"""
+        val originalStep = AgentExecutionStep(
+            id = "original-step", runId = "original-run", sequence = 0,
+            toolCallId = "original-call", idempotencyKey = "original-key",
+            toolName = "project.task.update_status",
+            argumentsJson = """{"expected_updated_at_epoch_ms":1,"status":"COMPLETED","task_id":"undo-task"}""",
+            status = AgentExecutionStepStatus.SUCCEEDED,
+            resultJson = """{"status":"SUCCESS","message":"updated","output":{"status":"COMPLETED","task_id":"undo-task","updated_at_epoch_ms":10000}}""",
+            createdAtEpochMillis = 1, updatedAtEpochMillis = 5,
+            mutationBeforeImageJson = beforeImage
+        )
+        val journal = FakeExecutionJournal(originalStep)
+        val dispatcher = dispatcher(projects, journal)
+        val undo = call(
+            "project.task.undo_status",
+            "original_run_id" to text("original-run"),
+            "original_step_id" to text("original-step"),
+            "original_call_id" to text("original-call"),
+            "task_id" to text("undo-task")
+        )
+        val result = dispatcher.dispatchAsync(
+            undo, allowedPolicy(),
+            AssistantToolConfirmation.Approved(undo.callId, undo.arguments),
+            AssistantToolExecutionIdentity("undo-run", "undo-step", undo.callId, "undo-key") {}
+        )
+
+        assertEquals(AssistantToolDispatchStatus.SUCCESS, result.status)
+        assertEquals(ProjectTaskStatus.NOT_STARTED, projects.tasks.getValue(before.id).status)
+        assertEquals(10_001L, projects.tasks.getValue(before.id).updatedAtEpochMillis)
+    }
+
+    @Test
+    fun taskStatusUndoRejectsInterveningTaskEditWithoutChangingIt() = runTest {
+        val projects = FakeProjectRepository()
+        val project = Project("undo-conflict-project", "Workspace", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        projects.createProject(project)
+        val before = ProjectTask("undo-conflict-task", project.id, title = "Original", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        projects.createTask(before)
+        val post = before.copy(status = ProjectTaskStatus.IN_PROGRESS, updatedAtEpochMillis = 10_000)
+        projects.tasks[before.id] = post.copy(title = "User edit", updatedAtEpochMillis = 10_001)
+        val beforeImage = """{"schema":"irminsul.mutation.before-image.v2","run_id":"run","step_id":"step","call_id":"call","idempotency_key":"key","resource_type":"project_task","resource_id":"undo-conflict-task","resource_revision_epoch_ms":1,"operation":"update_status","before":{"id":"undo-conflict-task","project_id":"undo-conflict-project","parent_task_id":null,"title":"Original","description":null,"status":"NOT_STARTED","priority":"NORMAL","due_at_epoch_ms":null,"completed_at_epoch_ms":null,"created_at_epoch_ms":1,"updated_at_epoch_ms":1}}"""
+        val step = AgentExecutionStep(
+            id = "step", runId = "run", sequence = 0, toolCallId = "call", idempotencyKey = "key",
+            toolName = "project.task.update_status",
+            argumentsJson = """{"expected_updated_at_epoch_ms":1,"status":"IN_PROGRESS","task_id":"undo-conflict-task"}""",
+            status = AgentExecutionStepStatus.SUCCEEDED,
+            resultJson = """{"status":"SUCCESS","message":"updated","output":{"status":"IN_PROGRESS","task_id":"undo-conflict-task","updated_at_epoch_ms":10000}}""",
+            createdAtEpochMillis = 1, updatedAtEpochMillis = 5, mutationBeforeImageJson = beforeImage
+        )
+        val dispatcher = dispatcher(projects, FakeExecutionJournal(step))
+        val undo = call(
+            "project.task.undo_status",
+            "original_run_id" to text("run"), "original_step_id" to text("step"),
+            "original_call_id" to text("call"), "task_id" to text(before.id)
+        )
+        val result = dispatcher.dispatchAsync(
+            undo, allowedPolicy(), AssistantToolConfirmation.Approved(undo.callId, undo.arguments),
+            AssistantToolExecutionIdentity("undo-run", "undo-step", undo.callId, "undo-key") {}
+        )
+        assertEquals(AssistantToolDispatchStatus.EXECUTION_FAILED, result.status)
+        assertEquals("User edit", projects.tasks.getValue(before.id).title)
+        assertEquals(10_001L, projects.tasks.getValue(before.id).updatedAtEpochMillis)
+    }
+
+    @Test
     fun capturedMemoryRemainsCandidateWithAiInferenceProvenance() = runTest {
         val memories = FakeMemoryRepository()
         val dispatcher = AssistantToolDispatcher(
@@ -316,14 +401,15 @@ class IrminsulCapabilityToolRegistryTest {
         assertEquals(listOf("memory.capture"), registry.registrations().map { it.definition.id })
     }
 
-    private fun dispatcher(projects: ProjectRepository) = AssistantToolDispatcher(
+    private fun dispatcher(projects: ProjectRepository, journal: AgentExecutionJournal? = null) = AssistantToolDispatcher(
         AssistantToolRegistry(
             IrminsulCapabilityToolRegistry(
                 memoryRepository = FakeMemoryRepository(),
                 knowledgeGraphRepository = null,
                 projectRepository = projects,
                 vaultRepository = null,
-                clock = clock
+                clock = clock,
+                executionJournal = journal
             ).registrations()
         ),
         clock
@@ -373,6 +459,15 @@ class IrminsulCapabilityToolRegistryTest {
         override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = Unit
     }
 
+    private class FakeExecutionJournal(initial: AgentExecutionStep) : AgentExecutionJournal {
+        private val steps = linkedMapOf(initial.id to initial)
+        override suspend fun createStep(step: AgentExecutionStep) { steps[step.id] = step }
+        override suspend fun updateStep(step: AgentExecutionStep) { steps[step.id] = step }
+        override suspend fun getStep(id: String) = steps[id]
+        override suspend fun listSteps(runId: String, limit: Int) = steps.values.filter { it.runId == runId }.take(limit)
+        override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis) = Unit
+    }
+
     private class FakeProjectRepository : ProjectRepository {
         val projects = linkedMapOf<String, Project>()
         val tasks = linkedMapOf<String, ProjectTask>()
@@ -385,6 +480,8 @@ class IrminsulCapabilityToolRegistryTest {
         override suspend fun createTask(task: ProjectTask) { tasks[task.id] = task }
         override suspend fun updateTask(task: ProjectTask) { tasks[task.id] = task }
         private val taskUpdateReceipts = linkedMapOf<String, ProjectTask>()
+        private val taskUpdateBeforeRevisions = linkedMapOf<String, Long>()
+        private val undoReceipts = linkedMapOf<String, TaskStatusUndoRequest>()
         override suspend fun updateTaskStatusIdempotently(
             task: ProjectTask,
             expectedUpdatedAtEpochMillis: Long,
@@ -396,7 +493,21 @@ class IrminsulCapabilityToolRegistryTest {
             mutationEvents += "task-update"
             tasks[task.id] = task
             taskUpdateReceipts[idempotencyKey] = task
+            taskUpdateBeforeRevisions[idempotencyKey] = expectedUpdatedAtEpochMillis
             return true
+        }
+        override suspend fun undoTaskStatusMutation(request: TaskStatusUndoRequest): TaskStatusUndoResult {
+            undoReceipts[request.undoIdempotencyKey]?.let {
+                return if (it == request) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
+            }
+            val original = taskUpdateReceipts[request.originalOperationKey] ?: return TaskStatusUndoResult.CONFLICT
+            if (original != request.expectedPostMutation ||
+                taskUpdateBeforeRevisions[request.originalOperationKey] != request.originalBeforeRevisionEpochMillis ||
+                tasks[request.expectedPostMutation.id] != request.expectedPostMutation
+            ) return TaskStatusUndoResult.CONFLICT
+            tasks[request.restoreBefore.id] = request.restoreBefore
+            undoReceipts[request.undoIdempotencyKey] = request
+            return TaskStatusUndoResult.APPLIED
         }
         override suspend fun getTask(id: String) = tasks[id]
         override suspend fun tasksForProject(projectId: String, limit: Int) =
