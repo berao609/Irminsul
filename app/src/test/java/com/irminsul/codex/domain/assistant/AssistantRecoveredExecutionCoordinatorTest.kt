@@ -247,8 +247,8 @@ class AssistantRecoveredExecutionCoordinatorTest {
     )
 
     private fun durableHandler(
-        onExecute: suspend (AssistantToolExecutionIdentity) -> AssistantToolExecutionOutcome,
-        validate: () -> AssistantToolStateValidation = { AssistantToolStateValidation.Valid }
+        validate: () -> AssistantToolStateValidation = { AssistantToolStateValidation.Valid },
+        onExecute: suspend (AssistantToolExecutionIdentity) -> AssistantToolExecutionOutcome
     ) = object : AssistantDurableAsyncToolHandler {
         override val retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
         override fun validateCurrentState(arguments: StructuredData.ObjectValue) = validate()
