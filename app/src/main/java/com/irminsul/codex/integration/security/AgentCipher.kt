@@ -13,6 +13,7 @@ import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus
 import com.irminsul.codex.domain.agent.AgentProfile
 import com.irminsul.codex.domain.agent.AgentExecutionStep
 import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
 import org.json.JSONObject
@@ -86,6 +87,7 @@ class AgentCipher(context: Context) {
                 put("resultJson", step.resultJson ?: JSONObject.NULL)
                 put("failureReason", step.failureReason ?: JSONObject.NULL)
                 put("mutationBeforeImageJson", step.mutationBeforeImageJson ?: JSONObject.NULL)
+                put("retrySafety", step.retrySafety.name)
             }.toString())
     }
 
@@ -112,7 +114,11 @@ class AgentCipher(context: Context) {
             updatedAtEpochMillis = row.updatedAtEpochMillis,
             mutationBeforeImageJson = if (payload.has("mutationBeforeImageJson")) {
                 payload.nullableString("mutationBeforeImageJson")
-            } else null
+            } else null,
+            // Old encrypted checkpoints predate retry guarantees and must never be replayed.
+            retrySafety = payload.optString("retrySafety", AgentExecutionRetrySafety.NEVER.name)
+                .let { value -> runCatching { enumValueOf<AgentExecutionRetrySafety>(value) }
+                    .getOrDefault(AgentExecutionRetrySafety.NEVER) }
         )
     }
 
