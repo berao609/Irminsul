@@ -393,6 +393,7 @@ def register_visual_model_qualification(
     expires_at: datetime,
 ) -> EvaluationEvidence:
     """Trusted offline evaluation path. It scores labelled cases itself and stores only passing evidence."""
+    ensure_visual_qualification_schema(database_path)
     if provider_id != OPENROUTER_PROVIDER_ID or model_id not in SUPPORTED_VISUAL_MODELS:
         raise ValueError("Qualification registration requires an approved exact provider/model pair.")
     if profile not in {"mathematical_equations", "handwritten_mathematics"}:
