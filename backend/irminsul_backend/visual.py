@@ -22,17 +22,6 @@ MAX_RESPONSE_BYTES = 64 * 1024
 MAX_TASK_CHARS = 2_000
 CONSENT_MAX_AGE_SECONDS = 5 * 60
 
-# Specialist profiles stay disabled until each exact model has passed its own evaluation corpus.
-SPECIALIST_PROFILE_MODELS: dict[str, set[str]] = {
-    "mathematical_equations": set(),
-    "handwritten_mathematics": set(),
-    "charts": set(),
-    "diagrams": set(),
-    "charts_and_diagrams": set(),
-    "engineering_drawing": set(),
-    "handwritten_notes": set(),
-    "visually_rich_screenshot": set(),
-}
 PROFILE_INSTRUCTIONS = {
     "mathematical_equations": (
         "Transcribe mathematical expressions into LaTeX. Preserve equation order and visible "
