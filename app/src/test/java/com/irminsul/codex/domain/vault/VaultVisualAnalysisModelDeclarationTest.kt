@@ -16,6 +16,25 @@ class VaultVisualAnalysisModelDeclarationTest {
         maxPagesPerRequest = 3,
         maxOutputCharacters = 5000
     )
+
+    private fun qualification() = VaultMathRecognitionQualification(
+        qualificationId = "provider-a/model-exact-1@v1/math",
+        providerId = "provider-a",
+        modelId = "model-exact-1",
+        modelVersion = "v1",
+        profile = VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,
+        corpusId = "heldout-math",
+        corpusVersion = "1",
+        corpusManifestSha256 = "a".repeat(64),
+        metrics = VaultMathRecognitionProfileMetrics(
+            VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, 200, 195, 0, 0.975, 0.01, 0.94
+        ),
+        thresholds = VaultMathRecognitionAcceptanceThresholds(100, 0.9, 0.05, 0.05, 0.85),
+        evaluatedAtEpochMillis = 1000,
+        expiresAtEpochMillis = 2000,
+        mathQualifications = mapOf(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS to qualification())
+    )
+
     private val declaration = VaultVisualAnalysisModelDeclaration(
         providerId = "provider-a",
         modelId = "model-exact-1",
@@ -115,4 +134,22 @@ class VaultVisualAnalysisModelDeclarationTest {
         val resolver = VaultVisualAnalysisCapabilityResolver { _, _ -> null }
         assertNull(resolver.resolve("provider-a", "unlisted-model"))
     }
+
+    @Test fun mathCapabilityRequiresCurrentExactModelVersionQualification() {
+        assertEquals("v1", declaration.qualifiedModelVersion(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS))
+        val expired = declaration.copy(
+            mathQualifications = mapOf(
+                VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS to qualification().copy(expiresAtEpochMillis = 1500)
+            )
+        )
+        assertFalse(expired.supports(
+            "provider-a", "model-exact-1", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,
+            listOf(page), 1000, 1500
+        ))
+        assertFalse(declaration.supports(
+            "provider-a", "model-exact-1", VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS,
+            listOf(page), 1000, 1500
+        ))
+    }
+
 }
