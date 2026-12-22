@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from irminsul_backend.app import PayloadCipher, Settings, ensure_visual_qualification_schema, register_visual_model_qualification
+from irminsul_backend.app import PayloadCipher, ensure_visual_qualification_schema, register_visual_model_qualification
 from irminsul_backend.visual_evaluation import MathAnnotation, MathAnnotationRecord
 
 
@@ -90,12 +90,12 @@ def main() -> int:
     if not encryption_key:
         raise SystemExit("IRMINSUL_ENCRYPTION_KEY must be configured; no plaintext evidence store is supported.")
 
-    settings = Settings(database_path=str(args.database), encryption_key=encryption_key)
-    cipher = PayloadCipher(settings.encryption_key)
-    ensure_visual_qualification_schema(settings.database_path)
+    database_path = str(args.database)
+    cipher = PayloadCipher(encryption_key)
+    ensure_visual_qualification_schema(database_path)
     now = datetime.now(timezone.utc)
     evidence = register_visual_model_qualification(
-        settings.database_path,
+        database_path,
         cipher,
         provider_id="openrouter",
         model_id=args.model,
