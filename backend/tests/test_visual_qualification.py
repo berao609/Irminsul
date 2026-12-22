@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 import base64
 import hashlib
 import json
@@ -312,3 +313,35 @@ def test_registration_schema_bootstrap_does_not_run_visual_job_recovery(tmp_path
                 "SELECT status FROM visual_analysis_jobs WHERE id='running-job'"
             ).fetchone()[0]
         assert status == "RUNNING"
+
+
+def test_handwritten_math_requires_a_separate_handwritten_corpus_evaluation(tmp_path):
+    with _make_client(tmp_path) as client:
+        records, predictions = _qualified_math_cases()
+        handwritten_records = tuple(
+            replace(record, profile="handwritten_mathematics") for record in records
+        )
+        now = datetime.now(timezone.utc)
+        evidence = register_visual_model_qualification(
+            client.app.state.settings.database_path,
+            client.app.state.cipher,
+            provider_id="openrouter",
+            model_id=MODEL_ID,
+            profile="handwritten_mathematics",
+            dataset_id="handwritten-math-reviewed",
+            dataset_version="1.0.0",
+            records=handwritten_records,
+            predictions=predictions,
+            evaluated_at=now,
+            expires_at=now + timedelta(days=90),
+        )
+        response = client.get(
+            "/v1/visual-analysis/capabilities",
+            params={"provider_id": "openrouter", "model_id": MODEL_ID},
+        )
+
+        assert evidence.qualified is True
+        assert evidence.required_score == 0.94
+        assert [item["profile"] for item in response.json()["qualified_profiles"]] == [
+            "handwritten_mathematics"
+        ]
