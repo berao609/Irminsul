@@ -6,12 +6,15 @@ package com.irminsul.codex.domain.vault
  */
 data class VaultMathRecognitionEvaluationCase(
     val id: String,
+    /** Stable provider/model/version label; samples from different recognizers must not mix. */
+    val recognizerId: String,
     val profile: VaultVisualAnalysisProfile,
     val referenceLatex: String,
     val hypothesisLatex: String?
 ) {
     init {
         require(id.isNotBlank())
+        require(recognizerId.isNotBlank())
         require(profile == VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS ||
             profile == VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS) {
             "Math evaluation accepts printed or handwritten mathematics only."
@@ -36,7 +39,8 @@ data class VaultMathRecognitionEvaluationReport(
     val abstentions: Int,
     val exactMatchRate: Double,
     val characterErrorRate: Double,
-    val byProfile: Map<VaultVisualAnalysisProfile, VaultMathRecognitionProfileMetrics>
+    val byProfile: Map<VaultVisualAnalysisProfile, VaultMathRecognitionProfileMetrics>,
+    val byRecognizer: Map<String, Map<VaultVisualAnalysisProfile, VaultMathRecognitionProfileMetrics>>
 )
 
 /**
@@ -54,6 +58,9 @@ object VaultMathRecognitionEvaluator {
         val grouped = cases.groupBy { it.profile }
         val profileMetrics = grouped.mapValues { (profile, samples) ->
             metrics(profile, samples)
+        }
+        val recognizerMetrics = cases.groupBy { it.recognizerId }.mapValues { (_, recognizerCases) ->
+            recognizerCases.groupBy { it.profile }.mapValues { (profile, samples) -> metrics(profile, samples) }
         }
         val totalReferenceCharacters = cases.sumOf { normalize(it.referenceLatex).codePointCount(0, normalize(it.referenceLatex).length) }
         val totalDistance = cases.sumOf { sample ->
@@ -76,7 +83,8 @@ object VaultMathRecognitionEvaluator {
             exactMatchRate = exact.toDouble() / cases.size,
             characterErrorRate = if (totalReferenceCharacters == 0) 0.0 else
                 totalDistance.toDouble() / totalReferenceCharacters,
-            byProfile = profileMetrics
+            byProfile = profileMetrics,
+            byRecognizer = recognizerMetrics
         )
     }
 
