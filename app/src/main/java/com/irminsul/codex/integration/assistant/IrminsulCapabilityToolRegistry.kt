@@ -3,6 +3,8 @@ package com.irminsul.codex.integration.assistant
 import com.irminsul.codex.domain.assistant.AssistantAsyncToolHandler
 import com.irminsul.codex.domain.assistant.AssistantDurableAsyncToolHandler
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionIdentity
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.assistant.AssistantToolDefinition
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionOutcome
 import com.irminsul.codex.domain.assistant.AssistantToolParameter
@@ -28,6 +30,8 @@ import com.irminsul.codex.domain.project.ProjectStatus
 import com.irminsul.codex.domain.project.ProjectTask
 import com.irminsul.codex.domain.project.ProjectTaskPriority
 import com.irminsul.codex.domain.project.ProjectTaskStatus
+import com.irminsul.codex.domain.project.TaskStatusUndoRequest
+import com.irminsul.codex.domain.project.TaskStatusUndoResult
 import com.irminsul.codex.domain.vault.VaultRepository
 import com.irminsul.codex.domain.vault.VaultCreateResult
 import java.time.Clock
@@ -46,7 +50,8 @@ class IrminsulCapabilityToolRegistry(
     private val knowledgeGraphRepository: KnowledgeGraphRepository?,
     private val projectRepository: ProjectRepository?,
     private val vaultRepository: VaultRepository?,
-    private val clock: Clock = Clock.systemUTC()
+    private val clock: Clock = Clock.systemUTC(),
+    private val executionJournal: AgentExecutionJournal? = null
 ) {
     fun registrations(): List<AssistantToolRegistration> = buildList {
         add(memoryCapture())
@@ -56,6 +61,7 @@ class IrminsulCapabilityToolRegistry(
             add(projectCreate(it))
             add(projectTaskCreate(it))
             add(projectTaskUpdateStatus(it))
+            executionJournal?.let { journal -> add(projectTaskUndoStatus(it, journal)) }
         }
         vaultRepository?.let {
             add(vaultNoteRead(it))
@@ -360,6 +366,167 @@ class IrminsulCapabilityToolRegistry(
             }
         }
     )
+
+    private fun projectTaskUndoStatus(
+        repository: ProjectRepository,
+        journal: AgentExecutionJournal
+    ) = registration(
+        id = "project.task.undo_status",
+        description = "Undo a successful project-task status update only when its original journal record is complete and the task still exactly matches that update.",
+        parameters = listOf(
+            stringParameter("original_run_id", maxLength = 128),
+            stringParameter("original_step_id", maxLength = 128),
+            stringParameter("original_call_id", maxLength = 128),
+            stringParameter("task_id", maxLength = 128)
+        ),
+        handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
+            override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
+                "Undo the recorded status change for task ${string(arguments, "task_id")}."
+
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome =
+                AssistantToolExecutionOutcome.DurableExecutionUnsupported
+
+            override suspend fun executeAsync(
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ): AssistantToolExecutionOutcome {
+                val originalRunId = string(arguments, "original_run_id")
+                val originalStepId = string(arguments, "original_step_id")
+                val originalCallId = string(arguments, "original_call_id")
+                val taskId = string(arguments, "task_id")
+                val original = journal.getStep(originalStepId)
+                    ?: return AssistantToolExecutionOutcome.Failure("The original mutation record is missing.")
+                if (original.runId != originalRunId || original.id != originalStepId ||
+                    original.toolCallId != originalCallId || original.toolName != "project.task.update_status" ||
+                    original.status != AgentExecutionStepStatus.SUCCEEDED || original.resultJson.isNullOrBlank() ||
+                    original.mutationBeforeImageJson.isNullOrBlank() ||
+                    original.idempotencyKey.isBlank() || original.idempotencyKey == identity.idempotencyKey
+                ) return AssistantToolExecutionOutcome.Failure("The original mutation history is incomplete or does not match the supplied identity.")
+
+                val beforeImage: JSONObject
+                val before: ProjectTask
+                val originalArguments: JSONObject
+                val recordedResult: JSONObject
+                try {
+                    beforeImage = JSONObject(original.mutationBeforeImageJson)
+                    if (beforeImage.getString("schema") != "irminsul.mutation.before-image.v2" ||
+                        beforeImage.getString("run_id") != originalRunId ||
+                        beforeImage.getString("step_id") != originalStepId ||
+                        beforeImage.getString("call_id") != originalCallId ||
+                        beforeImage.getString("idempotency_key") != original.idempotencyKey ||
+                        beforeImage.getString("resource_type") != "project_task" ||
+                        beforeImage.getString("resource_id") != taskId ||
+                        beforeImage.getString("operation") != "update_status"
+                    ) return AssistantToolExecutionOutcome.Failure("The original before-image identity is invalid.")
+                    val beforeJson = beforeImage.getJSONObject("before")
+                    before = ProjectTask(
+                        id = beforeJson.getString("id"),
+                        projectId = beforeJson.getString("project_id"),
+                        parentTaskId = beforeJson.optionalNullableString("parent_task_id"),
+                        title = beforeJson.getString("title"),
+                        description = beforeJson.optionalNullableString("description"),
+                        status = ProjectTaskStatus.valueOf(beforeJson.getString("status")),
+                        priority = ProjectTaskPriority.valueOf(beforeJson.getString("priority")),
+                        dueAtEpochMillis = beforeJson.optionalNullableLong("due_at_epoch_ms"),
+                        completedAtEpochMillis = beforeJson.optionalNullableLong("completed_at_epoch_ms"),
+                        createdAtEpochMillis = beforeJson.getLong("created_at_epoch_ms"),
+                        updatedAtEpochMillis = beforeJson.getLong("updated_at_epoch_ms")
+                    )
+                    if (before.id != taskId || beforeImage.getLong("resource_revision_epoch_ms") != before.updatedAtEpochMillis) {
+                        return AssistantToolExecutionOutcome.Failure("The original before-image resource revision is invalid.")
+                    }
+                    originalArguments = JSONObject(original.argumentsJson)
+                    if (originalArguments.getString("task_id") != taskId ||
+                        originalArguments.getLong("expected_updated_at_epoch_ms") != before.updatedAtEpochMillis
+                    ) return AssistantToolExecutionOutcome.Failure("The original call arguments do not match the before-image.")
+                    recordedResult = JSONObject(original.resultJson)
+                    if (recordedResult.getString("status") != "SUCCESS") {
+                        return AssistantToolExecutionOutcome.Failure("The original mutation did not record a successful result.")
+                    }
+                } catch (_: Exception) {
+                    return AssistantToolExecutionOutcome.Failure("The original mutation history is malformed or incomplete.")
+                }
+
+                val output = recordedResult.optJSONObject("output")
+                    ?: return AssistantToolExecutionOutcome.Failure("The original mutation result is incomplete.")
+                val postRevision = output.optLong("updated_at_epoch_ms", -1L)
+                val postStatus = runCatching { ProjectTaskStatus.valueOf(output.optString("status")) }.getOrNull()
+                if (output.optString("task_id") != taskId || postRevision <= before.updatedAtEpochMillis ||
+                    postStatus == null || originalArguments.optString("status") != postStatus.name
+                ) return AssistantToolExecutionOutcome.Failure("The original mutation result does not match its call identity.")
+
+                val expectedPost = before.copy(
+                    status = postStatus,
+                    completedAtEpochMillis = if (postStatus == ProjectTaskStatus.COMPLETED) postRevision else null,
+                    updatedAtEpochMillis = postRevision
+                )
+                val restoreRevision = try {
+                    maxOf(clock.millis(), Math.addExact(postRevision, 1L))
+                } catch (_: ArithmeticException) {
+                    return AssistantToolExecutionOutcome.Failure("The task revision cannot be advanced safely for undo.")
+                }
+                val restore = before.copy(updatedAtEpochMillis = restoreRevision)
+                val current = repository.getTask(taskId)
+                    ?: return AssistantToolExecutionOutcome.Failure("The task no longer exists; undo was not applied.")
+                if (current != expectedPost) {
+                    return AssistantToolExecutionOutcome.Failure("The task has changed since the original mutation; guarded undo was rejected.")
+                }
+
+                try {
+                    identity.recordMutationBeforeImage(
+                        JSONObject().apply {
+                            put("schema", "irminsul.mutation.before-image.v2")
+                            put("run_id", identity.runId)
+                            put("step_id", identity.stepId)
+                            put("call_id", identity.callId)
+                            put("idempotency_key", identity.idempotencyKey)
+                            put("resource_type", "project_task")
+                            put("resource_id", current.id)
+                            put("resource_revision_epoch_ms", current.updatedAtEpochMillis)
+                            put("operation", "undo_update_status")
+                            put("before", JSONObject().apply {
+                                put("id", current.id); put("project_id", current.projectId)
+                                put("parent_task_id", current.parentTaskId ?: JSONObject.NULL)
+                                put("title", current.title); put("description", current.description ?: JSONObject.NULL)
+                                put("status", current.status.name); put("priority", current.priority.name)
+                                put("due_at_epoch_ms", current.dueAtEpochMillis ?: JSONObject.NULL)
+                                put("completed_at_epoch_ms", current.completedAtEpochMillis ?: JSONObject.NULL)
+                                put("created_at_epoch_ms", current.createdAtEpochMillis)
+                                put("updated_at_epoch_ms", current.updatedAtEpochMillis)
+                            })
+                        }.toString()
+                    )
+                } catch (_: Exception) {
+                    return AssistantToolExecutionOutcome.OutcomeUnknown("The undo journal could not be persisted; the task was not changed.")
+                }
+
+                return when (repository.undoTaskStatusMutation(
+                    TaskStatusUndoRequest(original.idempotencyKey, identity.idempotencyKey, expectedPost, restore)
+                )) {
+                    TaskStatusUndoResult.APPLIED -> success(
+                        "Restored the task's pre-mutation state. The task revision was advanced.",
+                        "task_id" to text(taskId), "status" to text(restore.status.name),
+                        "updated_at_epoch_ms" to StructuredData.NumberValue(restore.updatedAtEpochMillis.toString())
+                    )
+                    TaskStatusUndoResult.ALREADY_APPLIED -> success(
+                        "This undo operation was already applied; no further change was made.",
+                        "task_id" to text(taskId), "status" to text(restore.status.name),
+                        "updated_at_epoch_ms" to StructuredData.NumberValue(restore.updatedAtEpochMillis.toString())
+                    )
+                    TaskStatusUndoResult.CONFLICT -> AssistantToolExecutionOutcome.Failure(
+                        "The task or undo receipt changed. No restore was applied."
+                    )
+                    TaskStatusUndoResult.UNSUPPORTED -> AssistantToolExecutionOutcome.DurableExecutionUnsupported
+                }
+            }
+        }
+    )
+
+    private fun JSONObject.optionalNullableString(name: String): String? =
+        if (!has(name) || isNull(name)) null else getString(name)
+
+    private fun JSONObject.optionalNullableLong(name: String): Long? =
+        if (!has(name) || isNull(name)) null else getLong(name)
 
     private fun vaultNoteRead(repository: VaultRepository) = registration(
         id = "vault.note.read",
