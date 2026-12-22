@@ -18,7 +18,7 @@ data class TaskStatusUndoRequest(
         require(expectedPostMutation.projectId == restoreBefore.projectId)
         require(expectedPostMutation.parentTaskId == restoreBefore.parentTaskId)
         require(expectedPostMutation.createdAtEpochMillis == restoreBefore.createdAtEpochMillis)
-        require(expectedPostMutation.updatedAtEpochMillis > restoreBefore.updatedAtEpochMillis)
+        require(restoreBefore.updatedAtEpochMillis > expectedPostMutation.updatedAtEpochMillis)
     }
 }
 
