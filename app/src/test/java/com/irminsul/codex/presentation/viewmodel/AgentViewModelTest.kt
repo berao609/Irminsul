@@ -228,7 +228,7 @@ class AgentViewModelTest {
         override suspend fun getStep(id: String) = steps[id]
         override suspend fun listSteps(runId: String, limit: Int) =
             steps.values.filter { it.runId == runId }.sortedBy { it.sequence }.take(limit)
-        override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis) = Unit
+        override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long) = Unit
     }
 }
 
