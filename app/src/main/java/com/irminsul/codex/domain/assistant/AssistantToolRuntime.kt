@@ -262,12 +262,15 @@ class AssistantToolDispatcher(
      * A revoked capability, removed tool, changed adapter contract, or non-local
      * effect is never eligible. The caller must still renew approval and authorize.
      */
-    fun isRecoveryEligible(step: AgentExecutionStep): Boolean {
-        if (!step.isRecoveryEligible) return false
-        val currentHandler = registry.find(step.toolName)?.handler as? AssistantDurableAsyncToolHandler
+    fun isRecoveryEligible(step: AgentExecutionStep): Boolean =
+        step.isRecoveryEligible && isRecoveryHandlerCompatible(step.toolName, step.retrySafety)
+
+    /** Revalidates the currently granted handler independently of checkpoint status. */
+    fun isRecoveryHandlerCompatible(toolName: String, retrySafety: AgentExecutionRetrySafety): Boolean {
+        val currentHandler = registry.find(toolName)?.handler as? AssistantDurableAsyncToolHandler
             ?: return false
-        return currentHandler.retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT &&
-            currentHandler.retrySafety == step.retrySafety
+        return retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT &&
+            currentHandler.retrySafety == retrySafety
     }
 
     fun dispatch(
@@ -364,7 +367,8 @@ class AssistantToolDispatcher(
         call: AssistantToolCall,
         policy: AssistantToolExecutionPolicy,
         confirmation: AssistantToolConfirmation = AssistantToolConfirmation.NotProvided,
-        executionIdentity: AssistantToolExecutionIdentity? = null
+        executionIdentity: AssistantToolExecutionIdentity? = null,
+        requireFreshConfirmation: Boolean = false
     ): AssistantToolDispatchResult {
         val registration = registry.find(call.toolId)
             ?: return result(call, AssistantToolDispatchStatus.UNKNOWN_TOOL, "The requested tool is not registered.")
@@ -389,7 +393,7 @@ class AssistantToolDispatcher(
         }
         stateFailure(call, initialState)?.let { return it }
 
-        if (registration.definition.risk.requiresConfirmation) {
+        if (registration.definition.risk.requiresConfirmation || requireFreshConfirmation) {
             when (confirmation) {
                 AssistantToolConfirmation.NotProvided -> {
                     val summary = handler.confirmationSummary(call.arguments)?.takeIf(String::isNotBlank)

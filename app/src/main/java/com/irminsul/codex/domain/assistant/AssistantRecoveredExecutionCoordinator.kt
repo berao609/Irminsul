@@ -1,0 +1,398 @@
+package com.irminsul.codex.domain.assistant
+
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
+import com.irminsul.codex.domain.agent.AgentRunStatus
+import com.irminsul.codex.domain.model.StructuredData
+import java.time.Clock
+import java.util.concurrent.CancellationException
+
+enum class AssistantRecoveryResumeStatus { RESUMED, BLOCKED, DENIED, FAILED, OUTCOME_UNKNOWN }
+
+data class AssistantRecoveryResumeResult(
+    val status: AssistantRecoveryResumeStatus,
+    val message: String,
+    val dispatchResult: AssistantToolDispatchResult? = null
+)
+
+/**
+ * Explicit, one-checkpoint recovery path. Startup recovery never calls this class.
+ * The checkpoint is claimed with a CAS transition before asking for approval, so
+ * concurrent/repeated requests cannot dispatch the same step twice.
+ */
+class AssistantRecoveredExecutionCoordinator(
+    private val journal: AgentExecutionJournal,
+    private val dispatcher: AssistantToolDispatcher,
+    private val authorizer: AssistantExecutionAuthorizer,
+    private val clock: Clock = Clock.systemUTC()
+) {
+    suspend fun resume(
+        stepId: String,
+        policy: AssistantToolExecutionPolicy,
+        confirmationProvider: suspend (AssistantToolCall, AssistantToolDispatchResult) -> AssistantToolConfirmation
+    ): AssistantRecoveryResumeResult {
+        if (!policy.canExecuteActions) return blocked("Action execution is not currently authorized.")
+        val step = journal.getStep(stepId) ?: return blocked("The recovery checkpoint no longer exists.")
+        if (!step.isRecoveryEligible || !dispatcher.isRecoveryEligible(step)) {
+            return blocked("This checkpoint is no longer eligible for automatic recovery.")
+        }
+        val run = journal.getRun(step.runId)
+            ?: return blocked("The original run cannot be verified; recovery was not attempted.")
+        if (run.id != step.runId || run.status != AgentRunStatus.FAILED) {
+            return blocked("The original run identity or interrupted state could not be verified.")
+        }
+        val siblings = journal.listSteps(step.runId, AgentExecutionJournal.MAX_PAGE_SIZE)
+        if (siblings.count { it.id == step.id } != 1 ||
+            siblings.count { it.toolCallId == step.toolCallId } != 1 ||
+            siblings.count { it.sequence == step.sequence } != 1
+        ) return blocked("The original step/call identity is ambiguous.")
+        val arguments = try {
+            RecoveryArgumentsJson.decodeObject(step.argumentsJson)
+        } catch (_: Exception) {
+            return blocked("The saved tool arguments could not be safely decoded.")
+        }
+        if (RecoveryArgumentsJson.encode(arguments) != step.argumentsJson) {
+            return blocked("The saved tool arguments are not in canonical form.")
+        }
+        if (!dispatcher.isRecoveryHandlerCompatible(step.toolName, step.retrySafety) ||
+            step.retrySafety != AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+        ) return blocked("The current tool handler no longer matches the persisted local-idempotency guarantee.")
+
+        val call = AssistantToolCall(step.toolCallId, step.toolName, arguments)
+        when (val authorization = authorizer.authorize()) {
+            is AssistantExecutionAuthorization.Blocked ->
+                return blocked("Authorization must be restored before recovery: ${authorization.reason}.")
+            AssistantExecutionAuthorization.Allowed -> Unit
+        }
+
+        val awaiting = step.copy(
+            status = AgentExecutionStepStatus.AWAITING_APPROVAL,
+            failureReason = null,
+            updatedAtEpochMillis = nextTimestamp(step)
+        )
+        try {
+            journal.updateStep(awaiting)
+        } catch (_: Exception) {
+            return blocked("Another recovery request claimed or changed this checkpoint.")
+        }
+
+        val identity = executionIdentity(awaiting)
+        val preview = dispatcher.dispatchAsync(
+            call = call,
+            policy = policy,
+            executionIdentity = identity,
+            requireFreshConfirmation = true
+        )
+        if (preview.status != AssistantToolDispatchStatus.CONFIRMATION_REQUIRED) {
+            cancel(awaiting)
+            return AssistantRecoveryResumeResult(
+                AssistantRecoveryResumeStatus.BLOCKED,
+                "The current target or tool configuration failed validation; no replay occurred.",
+                preview
+            )
+        }
+
+        val confirmation = try {
+            confirmationProvider(call, preview)
+        } catch (cancelled: CancellationException) {
+            cancel(awaiting)
+            throw cancelled
+        } catch (_: Exception) {
+            cancel(awaiting)
+            return blocked("Fresh approval could not be obtained; recovery was cancelled.")
+        }
+        if (confirmation !is AssistantToolConfirmation.Approved ||
+            confirmation.callId != call.callId || confirmation.arguments != call.arguments
+        ) {
+            cancel(awaiting)
+            return AssistantRecoveryResumeResult(
+                AssistantRecoveryResumeStatus.DENIED,
+                "The exact recovered action was not approved; nothing was replayed."
+            )
+        }
+
+        if (!dispatcher.isRecoveryHandlerCompatible(step.toolName, step.retrySafety)) {
+            cancel(awaiting)
+            return blocked("The tool capability changed while approval was pending.")
+        }
+        when (val authorization = authorizer.authorize()) {
+            is AssistantExecutionAuthorization.Blocked -> {
+                cancel(awaiting)
+                return blocked("Authorization changed while approval was pending: ${authorization.reason}.")
+            }
+            AssistantExecutionAuthorization.Allowed -> Unit
+        }
+
+        val approved = awaiting.copy(
+            status = AgentExecutionStepStatus.APPROVED,
+            updatedAtEpochMillis = nextTimestamp(awaiting)
+        )
+        try {
+            journal.updateStep(approved)
+        } catch (_: Exception) {
+            return blocked("The checkpoint changed before approval could be committed.")
+        }
+
+        when (val authorization = authorizer.authorize()) {
+            is AssistantExecutionAuthorization.Blocked -> {
+                cancel(approved)
+                return blocked("Authorization changed before dispatch: ${authorization.reason}.")
+            }
+            AssistantExecutionAuthorization.Allowed -> Unit
+        }
+        if (!dispatcher.isRecoveryHandlerCompatible(step.toolName, step.retrySafety)) {
+            cancel(approved)
+            return blocked("The tool capability changed before dispatch.")
+        }
+
+        val executing = approved.copy(
+            status = AgentExecutionStepStatus.EXECUTING,
+            updatedAtEpochMillis = nextTimestamp(approved)
+        )
+        try {
+            journal.updateStep(executing)
+        } catch (_: Exception) {
+            return blocked("The checkpoint could not be claimed for dispatch.")
+        }
+
+        val dispatch = dispatcher.dispatchAsync(
+            call = call,
+            policy = policy,
+            confirmation = confirmation,
+            executionIdentity = executionIdentity(executing),
+            requireFreshConfirmation = true
+        )
+        val latest = journal.getStep(executing.id) ?: executing
+        val terminal = when (dispatch.status) {
+            AssistantToolDispatchStatus.SUCCESS -> latest.copy(
+                status = AgentExecutionStepStatus.SUCCEEDED,
+                resultJson = encodeResult(dispatch),
+                failureReason = null,
+                updatedAtEpochMillis = nextTimestamp(latest)
+            )
+            AssistantToolDispatchStatus.OUTCOME_UNKNOWN -> latest.copy(
+                status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                resultJson = null,
+                failureReason = dispatch.message.take(AgentExecutionStep.MAX_FAILURE_CHARS),
+                updatedAtEpochMillis = nextTimestamp(latest)
+            )
+            else -> latest.copy(
+                status = AgentExecutionStepStatus.FAILED,
+                resultJson = null,
+                failureReason = dispatch.message.take(AgentExecutionStep.MAX_FAILURE_CHARS),
+                updatedAtEpochMillis = nextTimestamp(latest)
+            )
+        }
+        try {
+            journal.updateStep(terminal)
+        } catch (_: Exception) {
+            return AssistantRecoveryResumeResult(
+                AssistantRecoveryResumeStatus.OUTCOME_UNKNOWN,
+                "The adapter returned, but its terminal journal update failed. Verify the local target; do not create a new execution key.",
+                dispatch
+            )
+        }
+        val status = when (terminal.status) {
+            AgentExecutionStepStatus.SUCCEEDED -> AssistantRecoveryResumeStatus.RESUMED
+            AgentExecutionStepStatus.OUTCOME_UNKNOWN -> AssistantRecoveryResumeStatus.OUTCOME_UNKNOWN
+            else -> AssistantRecoveryResumeStatus.FAILED
+        }
+        return AssistantRecoveryResumeResult(status, dispatch.message, dispatch)
+    }
+
+    private fun executionIdentity(step: AgentExecutionStep) = AssistantToolExecutionIdentity(
+        runId = step.runId,
+        stepId = step.id,
+        callId = step.toolCallId,
+        idempotencyKey = step.idempotencyKey
+    ) { beforeImage ->
+        journal.recordMutationBeforeImage(step.id, beforeImage, clock.millis().coerceAtLeast(0))
+    }
+
+    private suspend fun cancel(step: AgentExecutionStep) {
+        val latest = journal.getStep(step.id) ?: return
+        if (latest.status != AgentExecutionStepStatus.AWAITING_APPROVAL &&
+            latest.status != AgentExecutionStepStatus.APPROVED
+        ) return
+        journal.updateStep(latest.copy(
+            status = AgentExecutionStepStatus.CANCELLED,
+            failureReason = null,
+            updatedAtEpochMillis = nextTimestamp(latest)
+        ))
+    }
+
+    private fun nextTimestamp(step: AgentExecutionStep) =
+        maxOf(clock.millis().coerceAtLeast(0), step.updatedAtEpochMillis + 1)
+
+    private fun blocked(message: String) =
+        AssistantRecoveryResumeResult(AssistantRecoveryResumeStatus.BLOCKED, message)
+
+    private fun encodeResult(result: AssistantToolDispatchResult): String =
+        """{"status":"${result.status.name}","message":${RecoveryArgumentsJson.quote(result.message)}}"""
+}
+
+/** Strict bounded parser/writer for the canonical JSON subset used by StructuredData. */
+private object RecoveryArgumentsJson {
+    fun decodeObject(source: String): StructuredData.ObjectValue {
+        require(source.length <= AgentExecutionStep.MAX_PAYLOAD_CHARS)
+        val parser = Parser(source)
+        val value = parser.value(0)
+        parser.finish()
+        return value as? StructuredData.ObjectValue ?: error("Arguments must be an object.")
+    }
+
+    fun encode(value: StructuredData): String = when (value) {
+        is StructuredData.ObjectValue -> value.fields.toSortedMap().entries.joinToString("{", "}", ",") {
+            "${quote(it.key)}:${encode(it.value)}"
+        }
+        is StructuredData.ArrayValue -> value.items.joinToString("[", "]", ",") { encode(it) }
+        is StructuredData.StringValue -> quote(value.value)
+        is StructuredData.NumberValue -> value.value.toBigDecimalOrNull()?.toPlainString()
+            ?: error("Invalid number.")
+        is StructuredData.BooleanValue -> value.value.toString()
+        StructuredData.NullValue -> "null"
+    }
+
+    fun quote(value: String): String = buildString {
+        append('"')
+        value.forEach { ch ->
+            when (ch) {
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '\b' -> append("\\b")
+                '\u000C' -> append("\\f")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> if (ch.code < 0x20) append("\\u%04x".format(ch.code)) else append(ch)
+            }
+        }
+        append('"')
+    }
+
+    private class Parser(private val source: String) {
+        private var index = 0
+        fun finish() { whitespace(); require(index == source.length) { "Trailing JSON content." } }
+
+        fun value(depth: Int): StructuredData {
+            require(depth <= 32) { "JSON nesting is too deep." }
+            whitespace()
+            require(index < source.length) { "Unexpected end of JSON." }
+            return when (source[index]) {
+                '{' -> objectValue(depth + 1)
+                '[' -> arrayValue(depth + 1)
+                '"' -> StructuredData.StringValue(string())
+                't' -> { literal("true"); StructuredData.BooleanValue(true) }
+                'f' -> { literal("false"); StructuredData.BooleanValue(false) }
+                'n' -> { literal("null"); StructuredData.NullValue }
+                '-', in '0'..'9' -> number()
+                else -> error("Invalid JSON value.")
+            }
+        }
+
+        private fun objectValue(depth: Int): StructuredData.ObjectValue {
+            index++
+            whitespace()
+            val fields = linkedMapOf<String, StructuredData>()
+            if (take('}')) return StructuredData.ObjectValue(fields)
+            while (true) {
+                whitespace()
+                require(index < source.length && source[index] == '"') { "Expected object key." }
+                val key = string()
+                require(!fields.containsKey(key)) { "Duplicate object key." }
+                whitespace()
+                require(take(':')) { "Expected colon." }
+                fields[key] = value(depth)
+                whitespace()
+                if (take('}')) break
+                require(take(',')) { "Expected comma." }
+            }
+            return StructuredData.ObjectValue(fields)
+        }
+
+        private fun arrayValue(depth: Int): StructuredData.ArrayValue {
+            index++
+            whitespace()
+            val items = mutableListOf<StructuredData>()
+            if (take(']')) return StructuredData.ArrayValue(items)
+            while (true) {
+                require(items.size < 10_000) { "Array is too large." }
+                items += value(depth)
+                whitespace()
+                if (take(']')) break
+                require(take(',')) { "Expected comma." }
+            }
+            return StructuredData.ArrayValue(items)
+        }
+
+        private fun string(): String {
+            require(take('"'))
+            val out = StringBuilder()
+            while (index < source.length) {
+                val ch = source[index++]
+                when (ch) {
+                    '"' -> return out.toString()
+                    '\\' -> {
+                        require(index < source.length)
+                        when (val escaped = source[index++]) {
+                            '"', '\\', '/' -> out.append(escaped)
+                            'b' -> out.append('\b')
+                            'f' -> out.append('\u000C')
+                            'n' -> out.append('\n')
+                            'r' -> out.append('\r')
+                            't' -> out.append('\t')
+                            'u' -> {
+                                require(index + 4 <= source.length)
+                                out.append(source.substring(index, index + 4).toInt(16).toChar())
+                                index += 4
+                            }
+                            else -> error("Invalid string escape.")
+                        }
+                    }
+                    else -> {
+                        require(ch.code >= 0x20) { "Control character in JSON string." }
+                        out.append(ch)
+                    }
+                }
+                require(out.length <= AgentExecutionStep.MAX_PAYLOAD_CHARS)
+            }
+            error("Unterminated JSON string.")
+        }
+
+        private fun number(): StructuredData.NumberValue {
+            val start = index
+            if (take('-')) Unit
+            if (take('0')) {
+                require(index == source.length || source[index] !in '0'..'9') { "Leading zero." }
+            } else {
+                require(index < source.length && source[index] in '1'..'9')
+                while (index < source.length && source[index].isDigit()) index++
+            }
+            if (take('.')) {
+                require(index < source.length && source[index].isDigit())
+                while (index < source.length && source[index].isDigit()) index++
+            }
+            if (index < source.length && source[index] in "eE") {
+                index++
+                if (index < source.length && source[index] in "+-") index++
+                require(index < source.length && source[index].isDigit())
+                while (index < source.length && source[index].isDigit()) index++
+            }
+            val raw = source.substring(start, index)
+            require(raw.toBigDecimalOrNull() != null)
+            return StructuredData.NumberValue(raw)
+        }
+
+        private fun literal(text: String) {
+            require(source.startsWith(text, index))
+            index += text.length
+        }
+        private fun whitespace() { while (index < source.length && source[index] in " \\t\\r\\n") index++ }
+        private fun take(ch: Char): Boolean {
+            if (index < source.length && source[index] == ch) { index++; return true }
+            return false
+        }
+    }
+}

@@ -7,6 +7,9 @@ interface AgentExecutionJournal {
     suspend fun getStep(id: String): AgentExecutionStep?
     suspend fun listSteps(runId: String, limit: Int = DEFAULT_PAGE_SIZE): List<AgentExecutionStep>
 
+    /** Returns the immutable owner/run record needed to validate a recovered checkpoint. */
+    suspend fun getRun(runId: String): AgentRun? = null
+
     /**
      * Records a bounded before-image while the step is EXECUTING. Repeating the exact
      * same image is idempotent; changing it or recording after a terminal transition fails.

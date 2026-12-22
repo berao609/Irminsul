@@ -77,6 +77,10 @@ class RoomAgentRepository(
         dao.listRuns(agentId, limit).map(cipher::decryptRun)
     }
 
+    override suspend fun getRun(runId: String): AgentRun? = withContext(ioDispatcher) {
+        dao.getRun(runId)?.let(cipher::decryptRun)
+    }
+
 
     override suspend fun createStep(step: AgentExecutionStep) = withContext(ioDispatcher) {
         val runRecord = dao.getRun(step.runId)
