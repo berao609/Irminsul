@@ -194,7 +194,7 @@ class IrminsulCapabilityToolRegistryTest {
             completedAtEpochMillis = 10_000,
             updatedAtEpochMillis = 10_000
         )
-        projects.tasks[before.id] = post
+        assertTrue(projects.updateTaskStatusIdempotently(post, before.updatedAtEpochMillis, "original-key"))
         val beforeImage = """{"schema":"irminsul.mutation.before-image.v2","run_id":"original-run","step_id":"original-step","call_id":"original-call","idempotency_key":"original-key","resource_type":"project_task","resource_id":"undo-task","resource_revision_epoch_ms":1,"operation":"update_status","before":{"id":"undo-task","project_id":"undo-project","parent_task_id":null,"title":"Undo task","description":null,"status":"NOT_STARTED","priority":"NORMAL","due_at_epoch_ms":null,"completed_at_epoch_ms":null,"created_at_epoch_ms":1,"updated_at_epoch_ms":1}}"""
         val originalStep = AgentExecutionStep(
             id = "original-step", runId = "original-run", sequence = 0,
@@ -234,6 +234,7 @@ class IrminsulCapabilityToolRegistryTest {
         val before = ProjectTask("undo-conflict-task", project.id, title = "Original", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
         projects.createTask(before)
         val post = before.copy(status = ProjectTaskStatus.IN_PROGRESS, updatedAtEpochMillis = 10_000)
+        assertTrue(projects.updateTaskStatusIdempotently(post, before.updatedAtEpochMillis, "key"))
         projects.tasks[before.id] = post.copy(title = "User edit", updatedAtEpochMillis = 10_001)
         val beforeImage = """{"schema":"irminsul.mutation.before-image.v2","run_id":"run","step_id":"step","call_id":"call","idempotency_key":"key","resource_type":"project_task","resource_id":"undo-conflict-task","resource_revision_epoch_ms":1,"operation":"update_status","before":{"id":"undo-conflict-task","project_id":"undo-conflict-project","parent_task_id":null,"title":"Original","description":null,"status":"NOT_STARTED","priority":"NORMAL","due_at_epoch_ms":null,"completed_at_epoch_ms":null,"created_at_epoch_ms":1,"updated_at_epoch_ms":1}}"""
         val step = AgentExecutionStep(
@@ -465,7 +466,7 @@ class IrminsulCapabilityToolRegistryTest {
         override suspend fun updateStep(step: AgentExecutionStep) { steps[step.id] = step }
         override suspend fun getStep(id: String) = steps[id]
         override suspend fun listSteps(runId: String, limit: Int) = steps.values.filter { it.runId == runId }.take(limit)
-        override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis) = Unit
+        override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long) = Unit
     }
 
     private class FakeProjectRepository : ProjectRepository {
