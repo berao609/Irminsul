@@ -453,6 +453,18 @@ class IrminsulCapabilityToolRegistryTest {
     }
 
     @Test
+    fun taskStatusUndoIsNotAdvertisedWithoutDurableExecutionJournal() {
+        val registry = IrminsulCapabilityToolRegistry(
+            memoryRepository = FakeMemoryRepository(),
+            knowledgeGraphRepository = null,
+            projectRepository = FakeProjectRepository(),
+            vaultRepository = null,
+            clock = clock
+        )
+        assertTrue(registry.registrations().none { it.definition.id == "project.task.undo_status" })
+    }
+
+    @Test
     fun registryExposesOnlyCapabilitiesWhoseRepositoriesAreWired() {
         val registry = IrminsulCapabilityToolRegistry(
             memoryRepository = FakeMemoryRepository(),
