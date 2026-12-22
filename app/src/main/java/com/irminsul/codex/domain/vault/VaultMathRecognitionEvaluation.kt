@@ -127,3 +127,26 @@ object VaultMathRecognitionEvaluator {
         return previous[b.size]
     }
 }
+
+/** Acceptance thresholds are profile-specific; printed results cannot qualify handwriting. */
+data class VaultMathRecognitionAcceptanceThresholds(
+    val minimumSamples: Int,
+    val minimumExactMatchRate: Double,
+    val maximumCharacterErrorRate: Double,
+    val maximumAbstentionRate: Double
+) {
+    init {
+        require(minimumSamples > 0)
+        require(minimumExactMatchRate in 0.0..1.0)
+        require(maximumCharacterErrorRate >= 0.0)
+        require(maximumAbstentionRate in 0.0..1.0)
+    }
+
+    fun accepts(metrics: VaultMathRecognitionProfileMetrics): Boolean {
+        val abstentionRate = metrics.abstentions.toDouble() / metrics.sampleCount
+        return metrics.sampleCount >= minimumSamples &&
+            metrics.exactMatchRate >= minimumExactMatchRate &&
+            metrics.characterErrorRate <= maximumCharacterErrorRate &&
+            abstentionRate <= maximumAbstentionRate
+    }
+}
