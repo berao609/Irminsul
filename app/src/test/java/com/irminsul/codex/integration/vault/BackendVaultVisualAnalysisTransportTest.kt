@@ -4,6 +4,8 @@ import com.irminsul.codex.domain.assistant.AssistantProviderCredentialRepository
 import com.irminsul.codex.domain.vault.VaultExtractionSource
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisConsent
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile
+import com.irminsul.codex.domain.vault.VaultMathRecognitionQualification
+import com.irminsul.codex.domain.vault.VaultMathRecognitionQualificationRepository
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisRequest
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisState
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobProgress
@@ -23,12 +25,15 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.TimeUnit
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 class BackendVaultVisualAnalysisTransportTest {
     private val server = MockWebServer()
     private lateinit var transport: BackendVaultVisualAnalysisTransport
+    private val savedQualifications = mutableListOf<VaultMathRecognitionQualification>()
 
     @Before fun setUp() {
         val certificate = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
@@ -44,7 +49,20 @@ class BackendVaultVisualAnalysisTransportTest {
         transport = BackendVaultVisualAnalysisTransport(
             FakeConnection(server.url("/").toString().trimEnd('/')),
             FakeCredentials(),
-            client
+            client,
+            object : VaultMathRecognitionQualificationRepository {
+                override suspend fun find(
+                    providerId: String,
+                    modelId: String,
+                    profile: VaultVisualAnalysisProfile
+                ) = savedQualifications.lastOrNull {
+                    it.providerId == providerId && it.modelId == modelId && it.profile == profile
+                }
+
+                override suspend fun save(qualification: VaultMathRecognitionQualification) {
+                    savedQualifications += qualification
+                }
+            }
         )
     }
 
@@ -184,6 +202,105 @@ class BackendVaultVisualAnalysisTransportTest {
             assertTrue(expected.message.orEmpty().contains("HTTPS"))
         }
         assertEquals(0, server.requestCount)
+    }
+
+
+    @Test fun resolvesOnlyBackendQualifiedPrintedMathAndCachesAuthenticatedEvidence() = runBlocking {
+        server.enqueue(MockResponse().setBody(capabilitiesBody(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS)))
+        val declaration = transport.resolve("openrouter", "google/gemini-4-hydrogen")!!
+
+        assertTrue(declaration.supports(
+            "openrouter", "google/gemini-4-hydrogen",
+            VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, listOf(page()),
+            4_000, System.currentTimeMillis()
+        ))
+        assertFalse(declaration.supports(
+            "openrouter", "google/gemini-4-hydrogen",
+            VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS, listOf(page()),
+            4_000, System.currentTimeMillis()
+        ))
+        assertEquals(1, savedQualifications.size)
+        assertEquals(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, savedQualifications.single().profile)
+        val request = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("GET", request.method)
+        assertEquals("/v1/visual-analysis/capabilities", request.requestUrl!!.encodedPath)
+        assertEquals("openrouter", request.requestUrl!!.queryParameter("provider_id"))
+        assertEquals("google/gemini-4-hydrogen", request.requestUrl!!.queryParameter("model_id"))
+        assertEquals("Bearer device-token", request.getHeader("Authorization"))
+    }
+
+    @Test fun handwrittenMathNeedsItsOwnBackendQualification() = runBlocking {
+        server.enqueue(MockResponse().setBody(capabilitiesBody(VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS)))
+        val declaration = transport.resolve("openrouter", "google/gemini-4-hydrogen")!!
+
+        assertFalse(declaration.supports(
+            "openrouter", "google/gemini-4-hydrogen",
+            VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, listOf(page()),
+            4_000, System.currentTimeMillis()
+        ))
+        assertTrue(declaration.supports(
+            "openrouter", "google/gemini-4-hydrogen",
+            VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS, listOf(page()),
+            4_000, System.currentTimeMillis()
+        ))
+        assertTrue(declaration.capabilities.supportsHandwrittenMathematics)
+    }
+
+    @Test fun staleOrMalformedBackendEvidenceNeverEnablesMathRouting() = runBlocking {
+        server.enqueue(MockResponse().setBody(capabilitiesBody(
+            VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,
+            evaluatorVersion = "old-evaluator"
+        )))
+        val declaration = transport.resolve("openrouter", "google/gemini-4-hydrogen")!!
+
+        assertFalse(declaration.capabilities.supports(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS))
+        assertTrue(savedQualifications.isEmpty())
+    }
+
+    @Test fun backendCapabilityEndpointFailureFallsBackToGenericImageOnlyDeclaration() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(503))
+        val declaration = transport.resolve("openrouter", "google/gemini-4-hydrogen")!!
+
+        assertTrue(declaration.capabilities.supportsImages)
+        assertFalse(declaration.capabilities.supports(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS))
+    }
+
+    private fun capabilitiesBody(
+        profile: VaultVisualAnalysisProfile,
+        evaluatorVersion: String = VaultMathRecognitionQualification.CURRENT_EVALUATOR_VERSION
+    ): String {
+        val model = "google/gemini-4-hydrogen"
+        val now = Instant.now()
+        val categories = JSONObject().apply {
+            VaultMathRecognitionQualification.MATH_CONTENT_CATEGORIES.forEach { put(it, 5) }
+        }
+        val record = JSONObject()
+            .put("provider_id", "openrouter")
+            .put("model_id", model)
+            .put("model_version", model)
+            .put("profile", profile.name.lowercase())
+            .put("dataset_id", "reviewed-math")
+            .put("dataset_version", "1.0.0")
+            .put("dataset_sha256", "a".repeat(64))
+            .put("evaluator_version", evaluatorVersion)
+            .put("sample_count", 100)
+            .put("score", if (profile == VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS) 0.95 else 0.98)
+            .put("required_score", if (profile == VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS) 0.94 else 0.97)
+            .put("required_samples", 100)
+            .put("evaluated_at", now.minus(1, ChronoUnit.MINUTES).toString())
+            .put("expires_at", now.plus(30, ChronoUnit.DAYS).toString())
+            .put("evaluation_config_sha256", "b".repeat(64))
+            .put("evidence_sha256", "c".repeat(64))
+            .put("qualified", true)
+            .put("category_counts", categories)
+            .put("category_coverage_met", true)
+        return JSONObject()
+            .put("provider_id", "openrouter")
+            .put("model_id", model)
+            .put("supports_images", true)
+            .put("supports_pdf_pages", true)
+            .put("qualified_profiles", org.json.JSONArray().put(record))
+            .toString()
     }
 
     private fun request(): VaultVisualAnalysisRequest {
