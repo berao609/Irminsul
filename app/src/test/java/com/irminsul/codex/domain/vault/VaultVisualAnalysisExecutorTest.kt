@@ -298,4 +298,61 @@ class VaultVisualAnalysisExecutorTest {
         assertFalse(dispatched)
     }
 
+
+    @Test fun mathOutputFromDifferentProviderModelVersionIsRejectedAfterDispatch() = runBlocking {
+        var dispatched = false
+        val executor = VaultVisualAnalysisExecutor(
+            VaultVisualAnalysisConsentVerifier { _, _ -> true },
+            object : VaultVisualAnalysisTransport {
+                override suspend fun analyze(
+                    request: VaultVisualAnalysisRequest,
+                    pages: List<VaultVisualPagePayload>,
+                    onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit
+                ): VaultVisualAnalysisTransportResult {
+                    dispatched = true
+                    return VaultVisualAnalysisTransportResult(
+                        modelVersion = "v2",
+                        blocks = listOf(VaultExtractedBlock("equation", "x = 1", VaultSourceLocation(page = 1)))
+                    )
+                }
+            },
+            VaultVisualAnalysisCapabilityResolver { _, _ -> testDeclaration() },
+            { 1_800_000_000_000 }, 2, 1024, 2048
+        )
+
+        val result = executor.execute(request, listOf(page)) as VaultVisualAnalysisExecutionResult.Rejected
+
+        assertTrue(dispatched)
+        assertEquals(VaultVisualAnalysisExecutionResult.Rejection.MODEL_VERSION_UNQUALIFIED, result.reason)
+    }
+
+    @Test fun resumedMathJobMustStillMatchItsQualifiedModelVersion() = runBlocking {
+        val executor = VaultVisualAnalysisExecutor(
+            VaultVisualAnalysisConsentVerifier { _, _ -> error("Resume does not consume consent.") },
+            object : VaultVisualAnalysisTransport {
+                override suspend fun analyze(
+                    request: VaultVisualAnalysisRequest,
+                    pages: List<VaultVisualPagePayload>,
+                    onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit
+                ) = error("Resume must not submit.")
+
+                override suspend fun resume(
+                    request: VaultVisualAnalysisRequest,
+                    jobId: String,
+                    onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit
+                ) = VaultVisualAnalysisTransportResult(
+                    modelVersion = "unqualified-v2",
+                    blocks = listOf(VaultExtractedBlock("equation", "x = 1", VaultSourceLocation(page = 1)))
+                )
+            },
+            VaultVisualAnalysisCapabilityResolver { _, _ -> testDeclaration() },
+            { 1_800_000_000_000 }, 2, 1024, 2048
+        )
+
+        val result = executor.resume(request, "123e4567-e89b-12d3-a456-426614174000")
+            as VaultVisualAnalysisExecutionResult.Rejected
+
+        assertEquals(VaultVisualAnalysisExecutionResult.Rejection.MODEL_VERSION_UNQUALIFIED, result.reason)
+    }
+
 }
