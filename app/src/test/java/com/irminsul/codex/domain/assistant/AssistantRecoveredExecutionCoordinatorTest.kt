@@ -1,0 +1,188 @@
+package com.irminsul.codex.domain.assistant
+
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepTransition
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
+import com.irminsul.codex.domain.agent.AgentRun
+import com.irminsul.codex.domain.agent.AgentRunStatus
+import com.irminsul.codex.domain.model.StructuredData
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class AssistantRecoveredExecutionCoordinatorTest {
+    @Test
+    fun resumeRequiresFreshApprovalAndReusesOriginalExecutionIdentity() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var executions = 0
+        val keys = mutableListOf<String>()
+        var authorizations = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler { identity ->
+                executions++
+                keys += identity.idempotencyKey
+                AssistantToolExecutionOutcome.Success("recovered")
+            }),
+            AssistantExecutionAuthorizer {
+                authorizations++
+                AssistantExecutionAuthorization.Allowed
+            }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, preview ->
+            assertEquals(AssistantToolDispatchStatus.CONFIRMATION_REQUIRED, preview.status)
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.RESUMED, result.status)
+        assertEquals(1, executions)
+        assertEquals(listOf(step.idempotencyKey), keys)
+        assertEquals(3, authorizations)
+        assertEquals(AgentExecutionStepStatus.SUCCEEDED, journal.steps.getValue(step.id).status)
+
+        val duplicate = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, duplicate.status)
+        assertEquals(1, executions)
+    }
+
+    @Test
+    fun deniedFreshApprovalCancelsWithoutExecuting() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var executions = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler {
+                executions++
+                AssistantToolExecutionOutcome.Success("unexpected")
+            }),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Denied(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.DENIED, result.status)
+        assertEquals(0, executions)
+        assertEquals(AgentExecutionStepStatus.CANCELLED, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
+    fun changedAuthorizationAfterApprovalPreventsDispatch() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var executions = 0
+        var authorizationCount = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler {
+                executions++
+                AssistantToolExecutionOutcome.Success("unexpected")
+            }),
+            AssistantExecutionAuthorizer {
+                authorizationCount++
+                if (authorizationCount == 2) {
+                    AssistantExecutionAuthorization.Blocked(AssistantExecutionBlockReason.CONSENT_REQUIRED)
+                } else AssistantExecutionAuthorization.Allowed
+            }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, result.status)
+        assertEquals(0, executions)
+        assertEquals(AgentExecutionStepStatus.CANCELLED, journal.steps.getValue(step.id).status)
+    }
+
+    private fun recoveryStep() = AgentExecutionStep(
+        id = "recovered-step",
+        runId = "failed-run",
+        sequence = 0,
+        toolCallId = "provider-call-1",
+        idempotencyKey = "failed-run:0:provider-call-1",
+        toolName = "project.task.create",
+        argumentsJson = """{"title":"Recovered task"}""",
+        status = AgentExecutionStepStatus.RECOVERY_PENDING,
+        failureReason = "Interrupted before completion.",
+        retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT,
+        createdAtEpochMillis = 1,
+        updatedAtEpochMillis = 2
+    )
+
+    private fun failedRun() = AgentRun(
+        id = "failed-run",
+        agentId = "agent-1",
+        prompt = "Create a task.",
+        status = AgentRunStatus.FAILED,
+        result = "Interrupted.",
+        createdAtEpochMillis = 1,
+        startedAtEpochMillis = 2,
+        finishedAtEpochMillis = 3
+    )
+
+    private fun dispatcher(handler: AssistantDurableAsyncToolHandler) = AssistantToolDispatcher(
+        AssistantToolRegistry(
+            listOf(
+                AssistantToolRegistration(
+                    AssistantToolDefinition(
+                        id = "project.task.create",
+                        description = "Create a task.",
+                        parameters = listOf(AssistantToolParameter("title", AssistantToolValueType.STRING)),
+                        risk = AssistantToolRisk.REVERSIBLE
+                    ),
+                    handler
+                )
+            )
+        )
+    )
+
+    private fun durableHandler(
+        onExecute: suspend (AssistantToolExecutionIdentity) -> AssistantToolExecutionOutcome
+    ) = object : AssistantDurableAsyncToolHandler {
+        override val retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+        override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+            AssistantToolStateValidation.Valid
+        override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
+            "Create task: ${(arguments.fields["title"] as StructuredData.StringValue).value}"
+        override fun execute(arguments: StructuredData.ObjectValue) =
+            AssistantToolExecutionOutcome.DurableExecutionUnsupported
+        override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
+            AssistantToolExecutionOutcome.DurableExecutionUnsupported
+        override suspend fun executeAsync(
+            arguments: StructuredData.ObjectValue,
+            identity: AssistantToolExecutionIdentity
+        ) = onExecute(identity)
+    }
+
+    private class FakeJournal : AgentExecutionJournal {
+        val steps = linkedMapOf<String, AgentExecutionStep>()
+        var run: AgentRun? = null
+        override suspend fun createStep(step: AgentExecutionStep) {
+            check(steps.putIfAbsent(step.id, step) == null)
+        }
+        override suspend fun updateStep(step: AgentExecutionStep) {
+            val previous = steps[step.id] ?: error("Missing step.")
+            AgentExecutionStepTransition.validate(previous, step)
+            steps[step.id] = step
+        }
+        override suspend fun getStep(id: String) = steps[id]
+        override suspend fun listSteps(runId: String, limit: Int) =
+            steps.values.filter { it.runId == runId }.sortedBy { it.sequence }.take(limit)
+        override suspend fun getRun(runId: String) = run?.takeIf { it.id == runId }
+    }
+}
