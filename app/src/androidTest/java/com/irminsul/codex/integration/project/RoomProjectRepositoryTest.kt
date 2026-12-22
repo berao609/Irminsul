@@ -149,6 +149,8 @@ class RoomProjectRepositoryTest {
             completedAtEpochMillis = null
         )
         assertFalse(repository.updateTaskStatusIdempotently(conflicting, original.updatedAtEpochMillis, "run:step:call"))
+        val changedContent = updated.copy(title = "Different task content")
+        assertFalse(repository.updateTaskStatusIdempotently(changedContent, original.updatedAtEpochMillis, "run:step:call"))
         assertEquals(persisted, repository.getTask(original.id))
     }
 
