@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from irminsul_backend.app import PayloadCipher, Settings, initialize, register_visual_model_qualification
+from irminsul_backend.app import PayloadCipher, Settings, ensure_visual_qualification_schema, register_visual_model_qualification
 from irminsul_backend.visual_evaluation import MathAnnotation, MathAnnotationRecord
 
 
@@ -92,7 +92,7 @@ def main() -> int:
 
     settings = Settings(database_path=str(args.database), encryption_key=encryption_key)
     cipher = PayloadCipher(settings.encryption_key)
-    initialize(settings.database_path)
+    ensure_visual_qualification_schema(settings.database_path)
     now = datetime.now(timezone.utc)
     evidence = register_visual_model_qualification(
         settings.database_path,
