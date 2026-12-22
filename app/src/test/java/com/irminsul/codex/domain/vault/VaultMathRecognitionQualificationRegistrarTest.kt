@@ -28,11 +28,9 @@ class VaultMathRecognitionQualificationRegistrarTest {
                 licenseOrConsentReference = "license:verified"
             )
         )
-        return VaultMathRecognitionCorpus(
+        return VaultMathRecognitionCorpus.create(
             corpusId = "heldout",
             version = "1.0",
-            manifestSha256 = if (exact) "b".repeat(64) else "c".repeat(64),
-            split = VaultMathRecognitionDatasetSplit.HELD_OUT_TEST,
             cases = listOf(sample("sample-1", "x=1"), sample("sample-2", "y=2"))
         )
     }
