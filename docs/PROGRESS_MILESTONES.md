@@ -3709,7 +3709,7 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 ## Math-recognition evaluation foundation — 2026-12-23
 
-- Added a deterministic labelled-corpus evaluator for printed mathematical equations and handwritten mathematics. It reports exact-transcription rate, Unicode-code-point character error rate, abstentions, and separate metrics per recognition profile.
+- Added a deterministic labelled-corpus evaluator for printed mathematical equations and handwritten mathematics. It reports exact-transcription rate, Unicode-code-point character error rate, abstentions, and separate metrics per recognition profile. Added profile-specific acceptance thresholds for minimum sample count, exact-match rate, character error rate, and abstention rate; printed qualification cannot qualify handwritten mathematics.
 - Normalization removes whitespace only; operators, grouping, scripts, combining marks, and symbol order remain part of the score. Missing predictions count as abstentions and incur a full reference-length edit penalty rather than disappearing from the denominator.
 - Added unit coverage for printed/handwritten profile separation, exact and imperfect LaTeX transcription, explicit abstention, Unicode combining marks, operator substitutions, empty corpora, duplicate case IDs, and rejection of non-math profiles.
 - Strengthened visual-analysis execution coverage: a model with generic image input plus printed-math/LaTeX capability, but without explicit handwriting and handwritten-mathematics capability, is rejected before consent consumption and before provider dispatch.
