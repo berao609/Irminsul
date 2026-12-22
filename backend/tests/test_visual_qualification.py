@@ -35,7 +35,7 @@ def _qualified_math_cases():
     for index in range(100):
         case_id = f"math-{index:03d}"
         tag = categories[index // 5] if index < len(categories) * 5 else "algebra"
-        transcription = r"\\frac{x^2}{2}=y"
+        transcription = r"\frac{x^2}{2}=y"
         records.append(MathAnnotationRecord(
             case_id=case_id,
             profile="mathematical_equations",
@@ -125,7 +125,7 @@ def test_runtime_dispatch_accepts_only_a_persisted_exact_qualified_profile(tmp_p
             seen["model"] = body["model"]
             return httpx.Response(200, json={
                 "model": body["model"],
-                "choices": [{"message": {"content": r"\\frac{x^2}{2}=y"}}],
+                "choices": [{"message": {"content": r"\frac{x^2}{2}=y"}}],
             })
 
         client.app.state.visual_provider_client = httpx.AsyncClient(
