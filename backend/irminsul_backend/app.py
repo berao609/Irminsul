@@ -354,11 +354,11 @@ def require_visual_profile_qualification(
     db: sqlite3.Connection,
     cipher: PayloadCipher,
     payload: VisualAnalysisInput,
-    now_epoch_seconds: int,
+    now: datetime | None = None,
 ) -> EvaluationEvidence | None:
     if payload.profile == "general_document":
         return None
-    now = datetime.fromtimestamp(now_epoch_seconds, tz=timezone.utc)
+    now = now or datetime.now(timezone.utc)
     try:
         evidence = _find_current_visual_qualification(
             db, cipher,
@@ -710,7 +710,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             request_json = cipher.decrypt(row["request_ciphertext"], f"visual-job/{job_id}/request")
             payload = VisualAnalysisInput.model_validate_json(request_json)
             with database(config.database_path) as db:
-                require_visual_profile_qualification(db, cipher, payload, now_epoch())
+                require_visual_profile_qualification(db, cipher, payload, datetime.now(timezone.utc))
                 credential = db.execute(
                     "SELECT credential_ciphertext FROM provider_credentials WHERE device_id=? AND provider_id=?",
                     (row["device_id"], payload.provider_id),
@@ -908,7 +908,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def visual_analysis_capabilities(provider_id: str, model_id: str, device_id: Device):
         if provider_id != OPENROUTER_PROVIDER_ID or model_id not in SUPPORTED_VISUAL_MODELS:
             raise HTTPException(404, "Visual model is not in the server-approved model catalog.")
-        now = datetime.fromtimestamp(now_epoch(), tz=timezone.utc)
+        now = datetime.now(timezone.utc)
         qualified_profiles = []
         with database(config.database_path) as db:
             for profile in sorted(ANNOTATED_IMAGE_PROFILES):
