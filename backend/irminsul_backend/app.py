@@ -472,6 +472,33 @@ def revoke_visual_model_qualification(
         return cursor.rowcount
 
 
+def ensure_visual_qualification_schema(path: str) -> None:
+    """Create only the additive qualification table; unlike initialize(), never run job recovery."""
+    with database(path) as db:
+        db.executescript("""
+            CREATE TABLE IF NOT EXISTS visual_model_qualifications (
+                provider_id TEXT NOT NULL,
+                model_id TEXT NOT NULL,
+                profile TEXT NOT NULL,
+                dataset_id TEXT NOT NULL,
+                dataset_version TEXT NOT NULL,
+                dataset_sha256 TEXT NOT NULL,
+                evaluator_version TEXT NOT NULL,
+                sample_count INTEGER NOT NULL CHECK(sample_count > 0),
+                score REAL NOT NULL CHECK(score >= 0 AND score <= 1),
+                required_score REAL NOT NULL CHECK(required_score >= 0 AND required_score <= 1),
+                required_samples INTEGER NOT NULL CHECK(required_samples > 0),
+                evaluated_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                evidence_sha256 TEXT NOT NULL,
+                evidence_ciphertext TEXT NOT NULL,
+                PRIMARY KEY(provider_id,model_id,profile,dataset_id,dataset_version,dataset_sha256)
+            );
+            CREATE INDEX IF NOT EXISTS index_visual_model_qualifications_lookup
+                ON visual_model_qualifications(provider_id,model_id,profile,expires_at,evaluator_version);
+        """)
+
+
 def initialize(path: str) -> None:
     with database(path) as db:
         db.executescript("""
