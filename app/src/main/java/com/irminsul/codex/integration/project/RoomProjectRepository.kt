@@ -57,21 +57,34 @@ class RoomProjectRepository(
         idempotencyKey: String
     ): Boolean = withContext(ioDispatcher) {
         require(idempotencyKey.isNotBlank())
-        val current = dao.getTask(task.id) ?: throw ProjectTaskNotFoundException(task.id)
+        val currentRecord = dao.getTask(task.id) ?: throw ProjectTaskNotFoundException(task.id)
+        val current = cipher.decryptTask(currentRecord)
         require(current.projectId == task.projectId && current.parentTaskId == task.parentTaskId) {
             "A task's project and parent cannot be changed after creation."
         }
+        val expectedBefore = task.copy(
+            status = current.status,
+            completedAtEpochMillis = current.completedAtEpochMillis,
+            updatedAtEpochMillis = expectedUpdatedAtEpochMillis
+        )
+        if (current != expectedBefore) return@withContext false
         val receipt = TaskStatusOperationReceipt(
             idempotencyKey, task.id, expectedUpdatedAtEpochMillis, task.status.name,
             task.updatedAtEpochMillis
         )
-        if (dao.applyTaskStatusUpdate(receipt, cipher.encryptTask(task))) return@withContext true
+        if (dao.applyTaskStatusUpdate(receipt, currentRecord.encryptedPayload, cipher.encryptTask(task))) return@withContext true
         val prior = dao.getTaskStatusReceipt(idempotencyKey) ?: return@withContext false
         prior.taskId == receipt.taskId &&
             prior.expectedUpdatedAtEpochMillis == receipt.expectedUpdatedAtEpochMillis &&
             prior.requestedStatus == receipt.requestedStatus &&
-            dao.getTask(task.id)?.let(cipher::decryptTask)?.let {
-                it.status == task.status && it.updatedAtEpochMillis == prior.resultingUpdatedAtEpochMillis
+            dao.getTask(task.id)?.let(cipher::decryptTask)?.let { currentTask ->
+                val expectedReplay = task.copy(
+                    completedAtEpochMillis = if (task.status == ProjectTaskStatus.COMPLETED) {
+                        prior.resultingUpdatedAtEpochMillis
+                    } else null,
+                    updatedAtEpochMillis = prior.resultingUpdatedAtEpochMillis
+                )
+                currentTask == expectedReplay
             } == true
     }
 
