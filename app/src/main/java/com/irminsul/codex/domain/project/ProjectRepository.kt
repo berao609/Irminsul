@@ -1,6 +1,25 @@
 package com.irminsul.codex.domain.project
 
 /** Persistence boundary for user-owned projects and their tasks. */
+enum class TaskStatusUndoResult { APPLIED, ALREADY_APPLIED, CONFLICT, UNSUPPORTED }
+
+data class TaskStatusUndoRequest(
+    val originalOperationKey: String,
+    val undoIdempotencyKey: String,
+    val expectedPostMutation: ProjectTask,
+    val restoreBefore: ProjectTask
+) {
+    init {
+        require(originalOperationKey.isNotBlank() && undoIdempotencyKey.isNotBlank())
+        require(originalOperationKey != undoIdempotencyKey)
+        require(expectedPostMutation.id == restoreBefore.id)
+        require(expectedPostMutation.projectId == restoreBefore.projectId)
+        require(expectedPostMutation.parentTaskId == restoreBefore.parentTaskId)
+        require(expectedPostMutation.createdAtEpochMillis == restoreBefore.createdAtEpochMillis)
+        require(expectedPostMutation.updatedAtEpochMillis > restoreBefore.updatedAtEpochMillis)
+    }
+}
+
 interface ProjectRepository {
     suspend fun createProject(project: Project)
 
@@ -21,6 +40,10 @@ interface ProjectRepository {
         expectedUpdatedAtEpochMillis: Long,
         idempotencyKey: String
     ): Boolean = false
+
+    /** Atomically restores a task only when its complete current state matches the recorded post-state. */
+    suspend fun undoTaskStatusMutation(request: TaskStatusUndoRequest): TaskStatusUndoResult =
+        TaskStatusUndoResult.UNSUPPORTED
 
     suspend fun getTask(id: String): ProjectTask?
 
