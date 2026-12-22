@@ -24,6 +24,8 @@ def main() -> int:
 
     if bool(args.dataset_id) != bool(args.dataset_version):
         raise SystemExit("--dataset-id and --dataset-version must be supplied together.")
+    if args.dataset_id is not None and (not args.dataset_id.strip() or not args.dataset_version.strip()):
+        raise SystemExit("Dataset ID and version must not be blank.")
     database_path = str(args.database)
     ensure_visual_qualification_schema(database_path)
     deleted = revoke_visual_model_qualification(
