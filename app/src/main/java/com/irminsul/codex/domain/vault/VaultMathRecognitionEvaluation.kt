@@ -1,16 +1,62 @@
 package com.irminsul.codex.domain.vault
 
 /**
- * A labelled math-recognition sample. References are curator-authored ground truth; hypotheses
- * must be the recognizer's verbatim LaTeX output. Null hypotheses are explicit abstentions.
+ * Dataset split is explicit so training/development samples cannot accidentally qualify a model.
+ * Only HELD_OUT_TEST corpora are accepted by the qualification evaluator.
  */
+enum class VaultMathRecognitionDatasetSplit { TRAIN, VALIDATION, HELD_OUT_TEST }
+
+enum class VaultMathRecognitionSourceKind { PUBLIC_DATASET, USER_CONSENTED, SYNTHETIC_FIXTURE }
+
+enum class VaultMathRecognitionDifficulty { BASIC, INTERMEDIATE, ADVANCED, ADVERSE }
+
+data class VaultMathRecognitionSampleProvenance(
+    val corpusId: String,
+    val corpusVersion: String,
+    val sourceKind: VaultMathRecognitionSourceKind,
+    val sourceArtifactSha256: String,
+    val sourcePage: Int,
+    val regionLeft: Double? = null,
+    val regionTop: Double? = null,
+    val regionRight: Double? = null,
+    val regionBottom: Double? = null,
+    val difficulty: VaultMathRecognitionDifficulty,
+    val script: String,
+    val annotationCount: Int,
+    val adjudicated: Boolean,
+    val licenseOrConsentReference: String
+) {
+    init {
+        require(corpusId.isNotBlank() && corpusVersion.isNotBlank())
+        require(sourceArtifactSha256.matches(Regex("[a-fA-F0-9]{64}"))) {
+            "Source artifacts must be identified by their SHA-256 digest."
+        }
+        require(sourcePage >= 1)
+        val bounds = listOf(regionLeft, regionTop, regionRight, regionBottom)
+        require(bounds.all { it == null } || bounds.all { it != null }) {
+            "A crop region must provide all four normalized bounds."
+        }
+        if (bounds.all { it != null }) {
+            require(bounds.all { it!!.isFinite() && it in 0.0..1.0 })
+            require(regionRight!! > regionLeft!!)
+            require(regionBottom!! > regionTop!!)
+        }
+        require(script.isNotBlank())
+        require(annotationCount >= 2) { "At least two independent annotations are required." }
+        require(adjudicated) { "Ground truth must be adjudicated before evaluation." }
+        require(licenseOrConsentReference.isNotBlank())
+    }
+}
+
 data class VaultMathRecognitionEvaluationCase(
     val id: String,
     /** Stable provider/model/version label; samples from different recognizers must not mix. */
     val recognizerId: String,
     val profile: VaultVisualAnalysisProfile,
     val referenceLatex: String,
-    val hypothesisLatex: String?
+    /** Verbatim recognizer output; null is an explicit abstention. */
+    val hypothesisLatex: String?,
+    val provenance: VaultMathRecognitionSampleProvenance
 ) {
     init {
         require(id.isNotBlank())
@@ -24,65 +70,108 @@ data class VaultMathRecognitionEvaluationCase(
     }
 }
 
+/** Immutable identity and release metadata for one held-out labelled corpus version. */
+data class VaultMathRecognitionCorpus(
+    val corpusId: String,
+    val version: String,
+    val manifestSha256: String,
+    val split: VaultMathRecognitionDatasetSplit,
+    val cases: List<VaultMathRecognitionEvaluationCase>
+) {
+    init {
+        require(corpusId.isNotBlank() && version.isNotBlank())
+        require(manifestSha256.matches(Regex("[a-fA-F0-9]{64}")))
+        require(split == VaultMathRecognitionDatasetSplit.HELD_OUT_TEST) {
+            "Only a held-out test corpus can qualify a recognition model."
+        }
+        require(cases.isNotEmpty())
+        require(cases.map { it.id }.distinct().size == cases.size)
+        require(cases.all {
+            it.provenance.corpusId == corpusId && it.provenance.corpusVersion == version
+        }) { "Every sample must belong to this exact corpus release." }
+        require(cases.all { it.provenance.sourceKind != VaultMathRecognitionSourceKind.SYNTHETIC_FIXTURE }) {
+            "Synthetic fixtures are unit tests, not a qualification corpus."
+        }
+    }
+}
+
 data class VaultMathRecognitionProfileMetrics(
     val profile: VaultVisualAnalysisProfile,
     val sampleCount: Int,
     val exactMatches: Int,
     val abstentions: Int,
     val exactMatchRate: Double,
-    val characterErrorRate: Double
+    val characterErrorRate: Double,
+    val exactMatchWilsonLowerBound: Double
 )
 
 data class VaultMathRecognitionEvaluationReport(
+    val corpusId: String,
+    val corpusVersion: String,
+    val corpusManifestSha256: String,
     val sampleCount: Int,
     val exactMatches: Int,
     val abstentions: Int,
     val exactMatchRate: Double,
     val characterErrorRate: Double,
+    /** Diagnostic aggregate only. Never use this map to qualify a model. */
     val byProfile: Map<VaultVisualAnalysisProfile, VaultMathRecognitionProfileMetrics>,
+    /** Qualification must select one exact recognizer ID and one exact profile from this map. */
     val byRecognizer: Map<String, Map<VaultVisualAnalysisProfile, VaultMathRecognitionProfileMetrics>>
 )
 
-/**
- * Deterministic corpus scorer. It deliberately does not score model confidence as correctness:
- * only exact normalized transcription and edit distance against labelled references count.
- * Whitespace is ignored, but operators, grouping, scripts, and symbol order are preserved.
- */
 object VaultMathRecognitionEvaluator {
-    fun evaluate(cases: List<VaultMathRecognitionEvaluationCase>): VaultMathRecognitionEvaluationReport {
+    fun evaluate(corpus: VaultMathRecognitionCorpus): VaultMathRecognitionEvaluationReport =
+        evaluateCases(corpus.cases, corpus.corpusId, corpus.version, corpus.manifestSha256)
+
+    /**
+     * Low-level scorer retained for deterministic unit fixtures only. Production qualification
+     * must use [evaluate] with a provenance-validated, held-out corpus.
+     */
+    internal fun evaluateFixtures(
+        cases: List<VaultMathRecognitionEvaluationCase>
+    ): VaultMathRecognitionEvaluationReport {
         require(cases.isNotEmpty()) { "At least one labelled sample is required." }
         require(cases.map { it.id }.distinct().size == cases.size) {
             "Evaluation case IDs must be unique."
         }
+        val first = cases.first().provenance
+        require(cases.all {
+            it.provenance.corpusId == first.corpusId &&
+                it.provenance.corpusVersion == first.corpusVersion
+        }) { "Evaluation fixtures cannot mix corpus releases." }
+        return evaluateCases(cases, first.corpusId, first.corpusVersion, "0".repeat(64))
+    }
 
-        val grouped = cases.groupBy { it.profile }
-        val profileMetrics = grouped.mapValues { (profile, samples) ->
-            metrics(profile, samples)
+    private fun evaluateCases(
+        cases: List<VaultMathRecognitionEvaluationCase>,
+        corpusId: String,
+        corpusVersion: String,
+        manifestSha256: String
+    ): VaultMathRecognitionEvaluationReport {
+        require(cases.isNotEmpty()) { "At least one labelled sample is required." }
+        require(cases.map { it.id }.distinct().size == cases.size) {
+            "Evaluation case IDs must be unique."
         }
+        val grouped = cases.groupBy { it.profile }
+        val profileMetrics = grouped.mapValues { (profile, samples) -> metrics(profile, samples) }
         val recognizerMetrics = cases.groupBy { it.recognizerId }.mapValues { (_, recognizerCases) ->
             recognizerCases.groupBy { it.profile }.mapValues { (profile, samples) -> metrics(profile, samples) }
         }
-        val totalReferenceCharacters = cases.sumOf { normalize(it.referenceLatex).codePointCount(0, normalize(it.referenceLatex).length) }
-        val totalDistance = cases.sumOf { sample ->
-            val reference = normalize(sample.referenceLatex)
-            val hypothesis = sample.hypothesisLatex?.let(::normalize).orEmpty()
-            if (sample.hypothesisLatex == null) {
-                reference.codePointCount(0, reference.length)
-            } else {
-                editDistance(reference, hypothesis)
-            }
-        }
-        val exact = cases.count { sample ->
-            sample.hypothesisLatex?.let(::normalize) == normalize(sample.referenceLatex)
-        }
+        val aggregate = metrics(cases.first().profile, cases)
+        val totalReferenceCharacters = cases.sumOf { codePointLength(normalize(it.referenceLatex)) }
+        val totalDistance = cases.sumOf(::distanceFor)
+        val exact = cases.count { it.hypothesisLatex?.let(::normalize) == normalize(it.referenceLatex) }
         val abstentions = cases.count { it.hypothesisLatex == null }
         return VaultMathRecognitionEvaluationReport(
+            corpusId = corpusId,
+            corpusVersion = corpusVersion,
+            corpusManifestSha256 = manifestSha256,
             sampleCount = cases.size,
             exactMatches = exact,
             abstentions = abstentions,
             exactMatchRate = exact.toDouble() / cases.size,
-            characterErrorRate = if (totalReferenceCharacters == 0) 0.0 else
-                totalDistance.toDouble() / totalReferenceCharacters,
+            characterErrorRate = if (totalReferenceCharacters == 0) 0.0 else totalDistance.toDouble() / totalReferenceCharacters,
             byProfile = profileMetrics,
             byRecognizer = recognizerMetrics
         )
@@ -92,16 +181,8 @@ object VaultMathRecognitionEvaluator {
         profile: VaultVisualAnalysisProfile,
         samples: List<VaultMathRecognitionEvaluationCase>
     ): VaultMathRecognitionProfileMetrics {
-        val referenceCharacters = samples.sumOf {
-            val normalized = normalize(it.referenceLatex)
-            normalized.codePointCount(0, normalized.length)
-        }
-        val distance = samples.sumOf { sample ->
-            val reference = normalize(sample.referenceLatex)
-            val hypothesis = sample.hypothesisLatex?.let(::normalize).orEmpty()
-            if (sample.hypothesisLatex == null) reference.codePointCount(0, reference.length)
-            else editDistance(reference, hypothesis)
-        }
+        val referenceCharacters = samples.sumOf { codePointLength(normalize(it.referenceLatex)) }
+        val distance = samples.sumOf(::distanceFor)
         val exact = samples.count {
             it.hypothesisLatex?.let(::normalize) == normalize(it.referenceLatex)
         }
@@ -112,11 +193,33 @@ object VaultMathRecognitionEvaluator {
             exactMatches = exact,
             abstentions = abstentions,
             exactMatchRate = exact.toDouble() / samples.size,
-            characterErrorRate = if (referenceCharacters == 0) 0.0 else distance.toDouble() / referenceCharacters
+            characterErrorRate = if (referenceCharacters == 0) 0.0 else distance.toDouble() / referenceCharacters,
+            exactMatchWilsonLowerBound = wilsonLowerBound(exact, samples.size)
         )
     }
 
+    private fun distanceFor(sample: VaultMathRecognitionEvaluationCase): Int {
+        val reference = normalize(sample.referenceLatex)
+        val hypothesis = sample.hypothesisLatex?.let(::normalize)
+        return if (hypothesis == null) codePointLength(reference) else editDistance(reference, hypothesis)
+    }
+
     private fun normalize(value: String): String = value.filterNot(Char::isWhitespace)
+
+    private fun codePointLength(value: String): Int = value.codePointCount(0, value.length)
+
+    /** Two-sided 95% Wilson lower confidence bound for the exact-match proportion. */
+    private fun wilsonLowerBound(successes: Int, total: Int): Double {
+        if (total <= 0) return 0.0
+        val z = 1.959963984540054
+        val n = total.toDouble()
+        val p = successes.toDouble() / n
+        val z2 = z * z
+        val denominator = 1.0 + z2 / n
+        val center = p + z2 / (2.0 * n)
+        val margin = z * kotlin.math.sqrt((p * (1.0 - p) + z2 / (4.0 * n)) / n)
+        return ((center - margin) / denominator).coerceIn(0.0, 1.0)
+    }
 
     /** Levenshtein distance over Unicode code points, not UTF-16 code units. */
     private fun editDistance(left: String, right: String): Int {
@@ -136,25 +239,39 @@ object VaultMathRecognitionEvaluator {
     }
 }
 
-/** Acceptance thresholds are profile-specific; printed results cannot qualify handwriting. */
+/** Profile-specific acceptance; no cross-model or cross-profile pooling is permitted. */
 data class VaultMathRecognitionAcceptanceThresholds(
     val minimumSamples: Int,
     val minimumExactMatchRate: Double,
     val maximumCharacterErrorRate: Double,
-    val maximumAbstentionRate: Double
+    val maximumAbstentionRate: Double,
+    val minimumExactMatchWilsonLowerBound: Double = 0.0
 ) {
     init {
         require(minimumSamples > 0)
-        require(minimumExactMatchRate in 0.0..1.0)
-        require(maximumCharacterErrorRate >= 0.0)
-        require(maximumAbstentionRate in 0.0..1.0)
+        require(minimumExactMatchRate.isFinite() && minimumExactMatchRate in 0.0..1.0)
+        require(maximumCharacterErrorRate.isFinite() && maximumCharacterErrorRate >= 0.0)
+        require(maximumAbstentionRate.isFinite() && maximumAbstentionRate in 0.0..1.0)
+        require(minimumExactMatchWilsonLowerBound.isFinite() &&
+            minimumExactMatchWilsonLowerBound in 0.0..1.0)
     }
 
     fun accepts(metrics: VaultMathRecognitionProfileMetrics): Boolean {
+        if (metrics.sampleCount < minimumSamples || metrics.sampleCount <= 0) return false
         val abstentionRate = metrics.abstentions.toDouble() / metrics.sampleCount
-        return metrics.sampleCount >= minimumSamples &&
-            metrics.exactMatchRate >= minimumExactMatchRate &&
+        return metrics.exactMatchRate >= minimumExactMatchRate &&
             metrics.characterErrorRate <= maximumCharacterErrorRate &&
-            abstentionRate <= maximumAbstentionRate
+            abstentionRate <= maximumAbstentionRate &&
+            metrics.exactMatchWilsonLowerBound >= minimumExactMatchWilsonLowerBound
     }
+}
+
+fun VaultMathRecognitionEvaluationReport.qualifies(
+    recognizerId: String,
+    profile: VaultVisualAnalysisProfile,
+    thresholds: VaultMathRecognitionAcceptanceThresholds
+): Boolean {
+    if (recognizerId.isBlank()) return false
+    val metrics = byRecognizer[recognizerId]?.get(profile) ?: return false
+    return thresholds.accepts(metrics)
 }
