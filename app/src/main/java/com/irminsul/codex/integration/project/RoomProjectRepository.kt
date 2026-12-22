@@ -6,6 +6,7 @@ import com.irminsul.codex.integration.security.ProjectCipher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import java.security.MessageDigest
 
 class RoomProjectRepository(
@@ -130,6 +131,8 @@ class RoomProjectRepository(
                 val prior = dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)
                 if (prior == receipt) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: IllegalStateException) {
             val prior = dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)
             if (prior == receipt) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
