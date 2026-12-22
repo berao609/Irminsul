@@ -325,7 +325,12 @@ class IrminsulCapabilityToolRegistry(
                 if (task.updatedAtEpochMillis != expected && task.status != status) {
                     return AssistantToolExecutionOutcome.Failure("The task changed since it was read. Refresh it before retrying.")
                 }
-                val now = maxOf(clock.millis(), task.updatedAtEpochMillis + 1)
+                val minimumRevision = try {
+                    Math.addExact(task.updatedAtEpochMillis, 1L)
+                } catch (_: ArithmeticException) {
+                    return AssistantToolExecutionOutcome.Failure("The task revision cannot be advanced safely.")
+                }
+                val now = maxOf(clock.millis(), minimumRevision)
                 val updated = task.copy(status = status,
                     completedAtEpochMillis = if (status == ProjectTaskStatus.COMPLETED) now else null,
                     updatedAtEpochMillis = now)
