@@ -14,7 +14,7 @@ import java.nio.charset.CodingErrorAction
 import java.util.zip.ZipInputStream
 
 /**
- * Small, dependency-free handlers for formats that can be analysed as UTF-8 text.
+ * Small, dependency-free handlers for formats that can be analysed as bounded UTF-8 or BOM-marked UTF-16 text.
  * They emit bounded provenance-bearing blocks and never execute or resolve source content.
  */
 object BuiltinVaultFormatHandlers {
@@ -41,7 +41,7 @@ private class PlainTextHandler(
     override val format: VaultExtractionFormat
 ) : VaultFormatHandler {
     override val id: String = if (format == VaultExtractionFormat.MARKDOWN) "builtin.markdown" else "builtin.text"
-    override val version: String = if (format == VaultExtractionFormat.PLAIN_TEXT) "3" else "2"
+    override val version: String = "3"
 
     override fun supports(displayName: String, mimeType: String?): Boolean {
         val name = displayName.lowercase()
@@ -68,6 +68,7 @@ private class PlainTextHandler(
                 prefixLength += read
             }
         } catch (_: InputBudgetExceededException) {
+            pushback.close()
             return VaultExtractionResult(
                 source, format, id, version, VaultExtractionState.RESOURCE_LIMITED,
                 emptyList(), bounded.bytesRead,
@@ -77,6 +78,7 @@ private class PlainTextHandler(
 
         val encoding = detectTextEncoding(prefix, prefixLength)
         if (encoding == null) {
+            pushback.close()
             return VaultExtractionResult(
                 source, format, id, version, VaultExtractionState.FAILED,
                 emptyList(), bounded.bytesRead,
