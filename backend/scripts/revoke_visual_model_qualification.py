@@ -22,7 +22,7 @@ def main() -> int:
     parser.add_argument("--dataset-version")
     args = parser.parse_args()
 
-    if bool(args.dataset_id) != bool(args.dataset_version):
+    if (args.dataset_id is None) != (args.dataset_version is None):
         raise SystemExit("--dataset-id and --dataset-version must be supplied together.")
     if args.dataset_id is not None and (not args.dataset_id.strip() or not args.dataset_version.strip()):
         raise SystemExit("Dataset ID and version must not be blank.")
