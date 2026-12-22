@@ -67,6 +67,7 @@ class PdfSelectableMathSegmenterTest {
         assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("a = b"))
         assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("f(x) = g(x)"))
         assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("x < y"))
+        assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("x != y"))
         assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("P(A) ≠ P(B)"))
         assertFalse(PdfSelectableMathSegmenter.isEquationCandidate("temperature < threshold"))
     }
@@ -140,6 +141,7 @@ class PdfSelectableMathSegmenterTest {
             true to "a = b",
             true to "f(x) = g(x)",
             true to "x < y",
+            true to "x != y",
             true to "P(A) ≠ P(B)",
             false to "temperature < threshold",
             false to "This equation is x^2 in the paragraph.",
