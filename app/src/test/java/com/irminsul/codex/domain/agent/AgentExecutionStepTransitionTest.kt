@@ -1,6 +1,7 @@
 package com.irminsul.codex.domain.agent
 
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentExecutionStepTransitionTest {
@@ -70,6 +71,62 @@ class AgentExecutionStepTransitionTest {
             )
         }
     }
+    @Test
+    fun onlyLocalIdempotentStepsCanEnterRecoveryPending() {
+        val safe = prepared.copy(
+            status = AgentExecutionStepStatus.EXECUTING,
+            retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+        )
+        val pending = safe.copy(
+            status = AgentExecutionStepStatus.RECOVERY_PENDING,
+            failureReason = "Fresh approval is required.",
+            updatedAtEpochMillis = safe.updatedAtEpochMillis + 1
+        )
+        AgentExecutionStepTransition.validate(safe, pending)
+        assertTrue(pending.isRecoveryEligible)
+
+        val external = safe.copy(retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED)
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentExecutionStepTransition.validate(
+                external,
+                external.copy(status = AgentExecutionStepStatus.RECOVERY_PENDING, updatedAtEpochMillis = 102)
+            )
+        }
+        val legacy = prepared.copy(status = AgentExecutionStepStatus.EXECUTING)
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentExecutionStepTransition.validate(
+                legacy,
+                legacy.copy(status = AgentExecutionStepStatus.RECOVERY_PENDING, updatedAtEpochMillis = 102)
+            )
+        }
+    }
+
+    @Test
+    fun recoveryPendingRequiresTransitionThroughFreshApprovalAndGuaranteeIsImmutable() {
+        val pending = prepared.copy(
+            status = AgentExecutionStepStatus.RECOVERY_PENDING,
+            retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT,
+            failureReason = "Renew approval before resume."
+        )
+        val awaiting = pending.copy(
+            status = AgentExecutionStepStatus.AWAITING_APPROVAL,
+            failureReason = null,
+            updatedAtEpochMillis = 101
+        )
+        AgentExecutionStepTransition.validate(pending, awaiting)
+        val approved = awaiting.copy(status = AgentExecutionStepStatus.APPROVED, updatedAtEpochMillis = 102)
+        AgentExecutionStepTransition.validate(awaiting, approved)
+        val executing = approved.copy(status = AgentExecutionStepStatus.EXECUTING, updatedAtEpochMillis = 103)
+        AgentExecutionStepTransition.validate(approved, executing)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentExecutionStepTransition.validate(
+                pending,
+                pending.copy(retrySafety = AgentExecutionRetrySafety.NEVER, updatedAtEpochMillis = 101)
+            )
+        }
+    }
+
     @Test
     fun recordsBeforeImageOnlyDuringExecutionAndKeepsItImmutable() {
         val executing = prepared.copy(status = AgentExecutionStepStatus.EXECUTING, updatedAtEpochMillis = 101)
