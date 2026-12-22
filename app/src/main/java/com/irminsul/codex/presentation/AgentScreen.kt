@@ -30,6 +30,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.agent.AgentProfile
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.presentation.viewmodel.AgentViewModel
 import com.irminsul.codex.presentation.viewmodel.AutomationViewModel
 
@@ -42,6 +44,7 @@ fun AgentScreen(viewModel: AgentViewModel, automationViewModel: AutomationViewMo
     var editingAgent by remember { mutableStateOf<AgentProfile?>(null) }
     var deletingAgent by remember { mutableStateOf<AgentProfile?>(null) }
     var runningAgent by remember { mutableStateOf<AgentProfile?>(null) }
+    var expandedRunId by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)) {
         Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
@@ -87,7 +90,21 @@ fun AgentScreen(viewModel: AgentViewModel, automationViewModel: AutomationViewMo
         if (state.runs.isEmpty()) {
             Text("Agent run history will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            state.runs.forEach { run -> AgentRunCard(run, state.agents.firstOrNull { it.id == run.agentId }?.name ?: "Agent") }
+            state.runs.forEach { run ->
+                val expanded = expandedRunId == run.id
+                AgentRunCard(
+                    run = run,
+                    agentName = state.agents.firstOrNull { it.id == run.agentId }?.name ?: "Agent",
+                    expanded = expanded,
+                    steps = state.stepsByRun[run.id].orEmpty(),
+                    loadingSteps = state.loadingStepsForRun == run.id,
+                    stepError = state.stepHistoryErrors[run.id],
+                    onToggleDetails = {
+                        expandedRunId = if (expanded) null else run.id
+                        if (!expanded) viewModel.loadRunSteps(run.id)
+                    }
+                )
+            }
         }
         AutomationWorkspaceSection(viewModel = automationViewModel, agents = state.agents)
     }
@@ -167,7 +184,15 @@ private fun AgentCard(
 }
 
 @Composable
-private fun AgentRunCard(run: AgentRun, agentName: String) {
+private fun AgentRunCard(
+    run: AgentRun,
+    agentName: String,
+    expanded: Boolean,
+    steps: List<AgentExecutionStep>,
+    loadingSteps: Boolean,
+    stepError: String?,
+    onToggleDetails: () -> Unit
+) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
             Text(agentName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -178,6 +203,37 @@ private fun AgentRunCard(run: AgentRun, agentName: String) {
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
             })
             run.result?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            TextButton(onClick = onToggleDetails) {
+                Text(if (expanded) "Hide execution details" else "Execution details")
+            }
+            if (expanded) {
+                when {
+                    loadingSteps -> Text("Loading execution details…", style = MaterialTheme.typography.bodySmall)
+                    stepError != null -> Text(stepError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    steps.isEmpty() -> Text("No tool-call checkpoints were recorded for this run.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else -> Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                        steps.forEach { step ->
+                            Column(
+                                Modifier.fillMaxWidth().padding(start = IrminsulSpacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text("Step \${step.sequence + 1} · \${step.toolName}", style = MaterialTheme.typography.labelLarge)
+                                Text(step.status.name.lowercase().replace('_', ' '), style = MaterialTheme.typography.bodySmall, color = when (step.status) {
+                                    AgentExecutionStepStatus.SUCCEEDED -> MaterialTheme.colorScheme.primary
+                                    AgentExecutionStepStatus.FAILED, AgentExecutionStepStatus.OUTCOME_UNKNOWN -> MaterialTheme.colorScheme.error
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                })
+                                if (step.mutationBeforeImageJson != null) {
+                                    Text("Encrypted mutation snapshot recorded", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (step.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN) {
+                                    Text("Effect outcome requires reconciliation; it was not assumed successful.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
