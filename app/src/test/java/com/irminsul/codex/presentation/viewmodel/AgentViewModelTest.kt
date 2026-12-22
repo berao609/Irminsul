@@ -129,7 +129,7 @@ class AgentViewModelTest {
         val step = viewModel.uiState.value.stepsByRun.getValue("run-diagnostics").single()
         assertEquals("project.task.update_status", step.toolName)
         assertEquals(AgentExecutionStepStatus.SUCCEEDED, step.status)
-        assertTrue(step.mutationBeforeImageJson != null)
+        assertTrue(step.hasMutationBeforeImage)
         assertEquals(null, viewModel.uiState.value.loadingStepsForRun)
         assertTrue(viewModel.uiState.value.stepHistoryErrors.isEmpty())
     }
