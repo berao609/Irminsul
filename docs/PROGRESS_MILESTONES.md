@@ -3678,7 +3678,14 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Source and test changes were committed to the existing PR #132 branch.
 - Android instrumentation and the required CI workflows are pending on the latest exact head. No local Gradle or device test is claimed.
 
+**Verification (2026-12-22):**
+- Exact PR head `b371e9f0b84648655925199c29c9ee931978392b` passed all four required workflows:
+  - Build Debug APK — [50896610291](https://github.com/berao609/Irminsul/actions/runs/50896610291)
+  - Backend Service — [50896610352](https://github.com/berao609/Irminsul/actions/runs/50896610352)
+  - Rust Backend — [50896610206](https://github.com/berao609/Irminsul/actions/runs/50896610206)
+  - CodeQL Advanced — [50896610326](https://github.com/berao609/Irminsul/actions/runs/50896610326)
+- These results verify the committed full-snapshot checkpoint compare-and-set implementation and its Android regression coverage on this exact head. No local Gradle or physical-device test is claimed.
+
 **Remaining:**
-- Verify exact-head CI.
-- Apply equivalent full-snapshot concurrency protection to other durable records only where their transition and mutation contracts require it.
+- Apply equivalent full-snapshot concurrency protection to other durable records only where their transition and mutation contracts require it. Agent-run transitions currently permit only status changes and terminal states are immutable; status compare-and-set remains sufficient for that contract.
 - Complete mutation history, guarded undo, broader effect reconciliation, and physical process-kill acceptance.
