@@ -6,12 +6,14 @@ enum class TaskStatusUndoResult { APPLIED, ALREADY_APPLIED, CONFLICT, UNSUPPORTE
 data class TaskStatusUndoRequest(
     val originalOperationKey: String,
     val undoIdempotencyKey: String,
+    val originalBeforeRevisionEpochMillis: Long,
     val expectedPostMutation: ProjectTask,
     val restoreBefore: ProjectTask
 ) {
     init {
         require(originalOperationKey.isNotBlank() && undoIdempotencyKey.isNotBlank())
         require(originalOperationKey != undoIdempotencyKey)
+        require(originalBeforeRevisionEpochMillis >= 0)
         require(expectedPostMutation.id == restoreBefore.id)
         require(expectedPostMutation.projectId == restoreBefore.projectId)
         require(expectedPostMutation.parentTaskId == restoreBefore.parentTaskId)
