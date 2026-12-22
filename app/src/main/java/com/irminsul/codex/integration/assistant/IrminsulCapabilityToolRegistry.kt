@@ -461,11 +461,25 @@ class IrminsulCapabilityToolRegistry(
                     updatedAtEpochMillis = postRevision
                 )
                 val restoreRevision = try {
-                    maxOf(clock.millis(), Math.addExact(postRevision, 1L))
+                    Math.addExact(postRevision, 1L)
                 } catch (_: ArithmeticException) {
                     return AssistantToolExecutionOutcome.Failure("The task revision cannot be advanced safely for undo.")
                 }
                 val restore = before.copy(updatedAtEpochMillis = restoreRevision)
+                val request = TaskStatusUndoRequest(
+                    original.idempotencyKey, identity.idempotencyKey, before.updatedAtEpochMillis, expectedPost, restore
+                )
+                when (repository.checkTaskStatusUndoReceipt(request)) {
+                    TaskStatusUndoResult.ALREADY_APPLIED -> return success(
+                        "This undo operation was already applied; no further change was made.",
+                        "task_id" to text(taskId), "status" to text(restore.status.name),
+                        "updated_at_epoch_ms" to StructuredData.NumberValue(restore.updatedAtEpochMillis.toString())
+                    )
+                    TaskStatusUndoResult.CONFLICT -> return AssistantToolExecutionOutcome.Failure(
+                        "The undo idempotency key is already bound to a different request."
+                    )
+                    TaskStatusUndoResult.APPLIED, TaskStatusUndoResult.UNSUPPORTED, null -> Unit
+                }
                 val current = repository.getTask(taskId)
                     ?: return AssistantToolExecutionOutcome.Failure("The task no longer exists; undo was not applied.")
                 if (current != expectedPost) {
@@ -500,9 +514,7 @@ class IrminsulCapabilityToolRegistry(
                     return AssistantToolExecutionOutcome.OutcomeUnknown("The undo journal could not be persisted; the task was not changed.")
                 }
 
-                return when (repository.undoTaskStatusMutation(
-                    TaskStatusUndoRequest(original.idempotencyKey, identity.idempotencyKey, before.updatedAtEpochMillis, expectedPost, restore)
-                )) {
+                return when (repository.undoTaskStatusMutation(request)) {
                     TaskStatusUndoResult.APPLIED -> success(
                         "Restored the task's pre-mutation state. The task revision was advanced.",
                         "task_id" to text(taskId), "status" to text(restore.status.name),
