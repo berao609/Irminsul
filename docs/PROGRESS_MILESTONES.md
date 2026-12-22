@@ -3689,3 +3689,20 @@ The following safeguards were accepted before expanding the multi-model speciali
 **Remaining:**
 - Apply equivalent full-snapshot concurrency protection to other durable records only where their transition and mutation contracts require it. Agent-run transitions currently permit only status changes and terminal states are immutable; status compare-and-set remains sufficient for that contract.
 - Complete mutation history, guarded undo, broader effect reconciliation, and physical process-kill acceptance.
+
+
+## Guarded project-task status undo — 2026-12-22
+
+- Added the first guarded undo operation for the supported local mutation, `project.task.update_status`, through the existing shared durable capability registry.
+- The undo handler validates the original run, step, call, tool name, terminal success, result identity, idempotency key, complete encrypted before-image, original arguments, resource identity, and recorded post-mutation revision before requesting restoration.
+- Restoration compares the complete decrypted task snapshot and exact encrypted payload/revision. Room commits the undo receipt and compare-and-swap restoration in one transaction; a failed CAS rolls back the receipt. Intervening edits, missing receipts, malformed history, and mismatched identities fail without changing the task.
+- Undo has a separate stable idempotency key and an encrypted request fingerprint. Exact duplicate delivery returns the existing receipt; reuse of the key for different content is rejected. The undo itself records its own before-image before applying the restore.
+- Added handler-level tests for complete identity-bound history, missing/mismatched history, duplicate delivery, and intervening edits. Added Room instrumentation tests for exact-state restoration, idempotency, missing original receipt, intervening edits, and receipt rollback on failed encrypted-snapshot CAS.
+- Database migration 10→11 adds the undo receipt table without destructive migration or plaintext task snapshots.
+- **Exact-head CI:** PR head `6723c70318089a776646b97f3f5740efe3bfc6c6` passed all four required workflows on 2026-12-22:
+  - Build Debug APK — [51023542270](https://github.com/berao609/Irminsul/actions/runs/51023542270)
+  - Backend Service — [51023542260](https://github.com/berao609/Irminsul/actions/runs/51023542260)
+  - Rust Backend — [51023542305](https://github.com/berao609/Irminsul/actions/runs/51023542305)
+  - CodeQL Advanced — [51023542216](https://github.com/berao609/Irminsul/actions/runs/51023542216)
+- This is GitHub Actions Android/emulator, backend, Rust, and static-analysis evidence only. No local Gradle execution, physical-device process-kill recovery, physical SAF/cloud-provider acceptance, or live MCP/provider acceptance is claimed.
+- **Scope boundary:** guarded undo currently covers project-task status updates only. It does not claim to undo project/task creation, task edits/deletion, vault/provider effects, or other external side effects. Those require their own before-image, receipt, conflict, and recovery contracts.
