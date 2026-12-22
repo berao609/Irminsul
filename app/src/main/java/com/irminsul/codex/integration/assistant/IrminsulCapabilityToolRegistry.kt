@@ -420,6 +420,12 @@ class IrminsulCapabilityToolRegistry(
                         beforeImage.getString("operation") != "update_status"
                     ) return AssistantToolExecutionOutcome.Failure("The original before-image identity is invalid.")
                     val beforeJson = beforeImage.getJSONObject("before")
+                    if (!listOf(
+                        "id", "project_id", "parent_task_id", "title", "description", "status",
+                        "priority", "due_at_epoch_ms", "completed_at_epoch_ms",
+                        "created_at_epoch_ms", "updated_at_epoch_ms"
+                    ).all(beforeJson::has)
+                    ) return AssistantToolExecutionOutcome.Failure("The original before-image does not contain the complete task snapshot.")
                     before = ProjectTask(
                         id = beforeJson.getString("id"),
                         projectId = beforeJson.getString("project_id"),
