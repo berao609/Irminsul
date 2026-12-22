@@ -32,7 +32,11 @@ interface AgentExecutionJournal {
         ))
     }
 
-    /** Closes unstarted work and marks in-flight side effects uncertain after process interruption. */
+    /**
+     * Closes unstarted work. Only explicitly local-idempotent approved/in-flight steps
+     * become RECOVERY_PENDING; every other interrupted in-flight effect remains OUTCOME_UNKNOWN.
+     * This classification never dispatches or resumes a tool.
+     */
     suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long)
 
     companion object {
