@@ -390,6 +390,8 @@ def register_visual_model_qualification(
     """Trusted offline evaluation path. It scores labelled cases itself and stores only passing evidence."""
     if provider_id != OPENROUTER_PROVIDER_ID or model_id not in SUPPORTED_VISUAL_MODELS:
         raise ValueError("Qualification registration requires an approved exact provider/model pair.")
+    if profile not in {"mathematical_equations", "handwritten_mathematics"}:
+        raise ValueError("Only printed and handwritten mathematics are in the active specialist qualification scope.")
     evidence = evaluate_corpus(
         provider_id=provider_id,
         model_id=model_id,
@@ -408,7 +410,8 @@ def register_visual_model_qualification(
         dataset_sha256=dataset_sha256, now=evaluated_at,
     ):
         raise ValueError("Evaluation evidence did not match the exact registration request.")
-    initialize(database_path)
+    # The application/database bootstrap owns schema initialization; never rerun it here,
+    # because startup recovery deliberately converts interrupted RUNNING jobs to OUTCOME_UNKNOWN.
     payload = json.dumps(asdict(evidence), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     aad = _visual_qualification_aad(
         evidence.provider_id.strip().lower(), evidence.model_id, evidence.profile,
@@ -441,6 +444,8 @@ def revoke_visual_model_qualification(
     dataset_id: str | None = None, dataset_version: str | None = None,
 ) -> int:
     """Local operator revocation. A missing dataset selector revokes every corpus record for the pair."""
+    if dataset_id is not None and not dataset_version:
+        raise ValueError("Dataset version is required when revoking one corpus release.")
     with database(database_path) as db:
         db.execute("BEGIN IMMEDIATE")
         if dataset_id is None:
