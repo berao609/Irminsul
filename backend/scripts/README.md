@@ -25,9 +25,21 @@ Supported math tags are defined by visual_evaluation.MATH_CONTENT_CATEGORIES. Ea
 
 The predictions file is a JSON object mapping every exact case_id to that model's transcription. It must contain exactly one prediction per source sample. Keep printed and handwritten runs separate.
 
-## Register a passing model
+## Evaluate, then explicitly register
 
-Run from the backend/ directory after configuring IRMINSUL_ENCRYPTION_KEY:
+Run from the backend/ directory. The default command is a non-mutating dry run and does not require the encryption key:
+
+    python scripts/register_visual_model_qualification.py \
+      --model google/gemini-4-hydrogen \
+      --profile mathematical_equations \
+      --dataset-id printed-math-reviewed \
+      --dataset-version 1.0.0 \
+      --annotations /secure/corpus/printed-math.json \
+      --predictions /secure/results/gemini-4-hydrogen-printed.json
+
+The command rebuilds evaluation cases from the annotation records, computes the corpus fingerprint, and runs the canonical v4 scorer. The initial gates are at least 100 samples, a score of 0.97 for printed equations or 0.94 for handwritten mathematics, and at least five samples in every math category. A qualified dry run is not runtime authorization.
+
+To persist a passing result, add --register and --database, and configure IRMINSUL_ENCRYPTION_KEY:
 
     python scripts/register_visual_model_qualification.py \
       --database data/irminsul.db \
@@ -37,10 +49,9 @@ Run from the backend/ directory after configuring IRMINSUL_ENCRYPTION_KEY:
       --dataset-version 1.0.0 \
       --annotations /secure/corpus/printed-math.json \
       --predictions /secure/results/gemini-4-hydrogen-printed.json \
-      --expires-days 90
+      --expires-days 90 \
+      --register
 
-The command rebuilds evaluation cases from the annotation records, computes the corpus fingerprint, runs the canonical v4 scorer, and persists only a passing result. The initial gates are at least 100 samples, a score of 0.97 for printed equations or 0.94 for handwritten mathematics, and at least five samples in every math category.
-
-A failed run writes no qualification. There is no HTTP endpoint for registering evidence. Runtime eligibility is revoked by expiry or the local revoke_visual_model_qualification operator function. The authenticated capability endpoint is read-only.
+A failed dry run changes nothing. A complete, independently adjudicated failed run with --register revokes prior approval for that exact model/profile; an undersized or category-incomplete corpus does not. There is no HTTP endpoint for registering evidence. Runtime eligibility can also be revoked by the local revoke_visual_model_qualification operator function. The authenticated capability endpoint is read-only.
 
 Do not use synthetic fixtures, generated labels, copied predictions from another model, or unreviewed public datasets to qualify a specialist. Preserve the original source images and annotation records under their applicable license/consent controls; this workflow stores only hashes and encrypted evaluation evidence in the backend database.
