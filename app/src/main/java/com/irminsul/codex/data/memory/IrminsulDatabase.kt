@@ -18,6 +18,8 @@ import com.irminsul.codex.data.document.DocumentDao
 import com.irminsul.codex.data.document.DocumentEntity
 import com.irminsul.codex.data.vault.VaultVisualAnalysisJobDao
 import com.irminsul.codex.data.vault.VaultVisualAnalysisJobEntity
+import com.irminsul.codex.data.vault.VaultMathRecognitionQualificationDao
+import com.irminsul.codex.data.vault.VaultMathRecognitionQualificationEntity
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -41,9 +43,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TaskStatusOperationReceipt::class,
         TaskStatusUndoReceipt::class,
         DocumentEntity::class,
-        VaultVisualAnalysisJobEntity::class
+        VaultVisualAnalysisJobEntity::class,
+        VaultMathRecognitionQualificationEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class IrminsulDatabase : RoomDatabase() {
@@ -55,6 +58,7 @@ abstract class IrminsulDatabase : RoomDatabase() {
     abstract fun agentSpecialistPreferenceDao(): AgentSpecialistPreferenceDao
     abstract fun documentDao(): DocumentDao
     abstract fun vaultVisualAnalysisJobDao(): VaultVisualAnalysisJobDao
+    abstract fun vaultMathRecognitionQualificationDao(): VaultMathRecognitionQualificationDao
 
     companion object {
         const val DATABASE_NAME = "irminsul_memory.db"
@@ -266,13 +270,34 @@ abstract class IrminsulDatabase : RoomDatabase() {
             }
         }
 
+
+        /** Stores encrypted, exact-model math qualification evidence without altering prior records. */
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS vault_math_recognition_qualifications (
+                        qualificationId TEXT NOT NULL,
+                        providerId TEXT NOT NULL,
+                        modelId TEXT NOT NULL,
+                        profile TEXT NOT NULL,
+                        evaluatedAtEpochMillis INTEGER NOT NULL,
+                        expiresAtEpochMillis INTEGER NOT NULL,
+                        encryptedPayload TEXT NOT NULL,
+                        PRIMARY KEY(qualificationId)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_vault_math_recognition_qualifications_providerId_modelId_profile_evaluatedAtEpochMillis ON vault_math_recognition_qualifications(providerId, modelId, profile, evaluatedAtEpochMillis)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_vault_math_recognition_qualifications_expiresAtEpochMillis ON vault_math_recognition_qualifications(expiresAtEpochMillis)")
+            }
+        }
+
         fun create(context: Context): IrminsulDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 IrminsulDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                 .build()
     }
 }
