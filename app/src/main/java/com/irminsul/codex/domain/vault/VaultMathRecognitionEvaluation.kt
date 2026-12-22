@@ -386,7 +386,7 @@ data class VaultMathRecognitionQualification(
             }
             require(thresholds.accepts(metrics)) { "The recognizer did not meet the profile acceptance thresholds." }
             return VaultMathRecognitionQualification(
-                qualificationId = recognizerId + "/" + profile.name.lowercase() + "/" + report.corpusVersion,
+                qualificationId = recognizerId + "/" + profile.name.lowercase() + "/" + report.corpusVersion + "/" + report.corpusManifestSha256,
                 providerId = providerId,
                 modelId = modelId,
                 modelVersion = modelVersion,
