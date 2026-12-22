@@ -38,10 +38,10 @@ class RoomVaultMathRecognitionQualificationRepositoryTest {
         model: String = "vendor/math-model",
         expiry: Long = now + 60_000
     ) = VaultMathRecognitionQualification(
-        qualificationId = "openrouter/$model@v1/${profile.name}/evidence",
+        qualificationId = "openrouter/vendor/math-model/MATHEMATICAL_EQUATIONS/"+ "c".repeat(64),
         providerId = "openrouter",
         modelId = model,
-        modelVersion = "v1",
+        modelVersion = "vendor/math-model",
         profile = profile,
         datasetId = "heldout-v1",
         datasetVersion = "1.0",
