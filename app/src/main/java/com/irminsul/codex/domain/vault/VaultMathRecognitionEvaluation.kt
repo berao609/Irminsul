@@ -81,6 +81,9 @@ data class VaultMathRecognitionCorpus(
     init {
         require(corpusId.isNotBlank() && version.isNotBlank())
         require(manifestSha256.matches(Regex("[a-fA-F0-9]{64}")))
+        require(manifestSha256.equals(calculateManifestSha256(corpusId, version, cases, split), ignoreCase = true)) {
+            "The corpus manifest digest does not match its labels and source provenance."
+        }
         require(split == VaultMathRecognitionDatasetSplit.HELD_OUT_TEST) {
             "Only a held-out test corpus can qualify a recognition model."
         }
@@ -91,6 +94,48 @@ data class VaultMathRecognitionCorpus(
         }) { "Every sample must belong to this exact corpus release." }
         require(cases.all { it.provenance.sourceKind != VaultMathRecognitionSourceKind.SYNTHETIC_FIXTURE }) {
             "Synthetic fixtures are unit tests, not a qualification corpus."
+        }
+    }
+
+    companion object {
+        fun create(
+            corpusId: String,
+            version: String,
+            cases: List<VaultMathRecognitionEvaluationCase>,
+            split: VaultMathRecognitionDatasetSplit = VaultMathRecognitionDatasetSplit.HELD_OUT_TEST
+        ) = VaultMathRecognitionCorpus(
+            corpusId = corpusId,
+            version = version,
+            manifestSha256 = calculateManifestSha256(corpusId, version, cases, split),
+            split = split,
+            cases = cases
+        )
+
+        fun calculateManifestSha256(
+            corpusId: String,
+            version: String,
+            cases: List<VaultMathRecognitionEvaluationCase>,
+            split: VaultMathRecognitionDatasetSplit = VaultMathRecognitionDatasetSplit.HELD_OUT_TEST
+        ): String {
+            val fields = mutableListOf(corpusId, version, split.name)
+            cases.sortedBy { it.id }.forEach { sample ->
+                val p = sample.provenance
+                fields += listOf(
+                    sample.id, sample.profile.name, sample.referenceLatex,
+                    p.corpusId, p.corpusVersion, p.sourceKind.name, p.sourceArtifactSha256,
+                    p.sourcePage.toString(), p.regionLeft?.toString().orEmpty(),
+                    p.regionTop?.toString().orEmpty(), p.regionRight?.toString().orEmpty(),
+                    p.regionBottom?.toString().orEmpty(), p.difficulty.name, p.script,
+                    p.annotationCount.toString(), p.adjudicated.toString(), p.licenseOrConsentReference
+                )
+            }
+            val canonical = fields.joinToString("\\n") { field ->
+                java.util.Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(field.toByteArray(Charsets.UTF_8))
+            }
+            return java.security.MessageDigest.getInstance("SHA-256")
+                .digest(canonical.toByteArray(Charsets.UTF_8))
+                .joinToString("") { byte -> "%02x".format(byte) }
         }
     }
 }
