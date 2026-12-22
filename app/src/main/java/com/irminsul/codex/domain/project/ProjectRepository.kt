@@ -14,6 +14,7 @@ data class TaskStatusUndoRequest(
         require(originalOperationKey.isNotBlank() && undoIdempotencyKey.isNotBlank())
         require(originalOperationKey != undoIdempotencyKey)
         require(originalBeforeRevisionEpochMillis >= 0)
+        require(expectedPostMutation.updatedAtEpochMillis > originalBeforeRevisionEpochMillis)
         require(expectedPostMutation.id == restoreBefore.id)
         require(expectedPostMutation.projectId == restoreBefore.projectId)
         require(expectedPostMutation.parentTaskId == restoreBefore.parentTaskId)
@@ -42,6 +43,9 @@ interface ProjectRepository {
         expectedUpdatedAtEpochMillis: Long,
         idempotencyKey: String
     ): Boolean = false
+
+    /** Reconciles an existing undo receipt before attempting a retry. Null means no receipt exists. */
+    suspend fun checkTaskStatusUndoReceipt(request: TaskStatusUndoRequest): TaskStatusUndoResult? = null
 
     /** Atomically restores a task only when its complete current state matches the recorded post-state. */
     suspend fun undoTaskStatusMutation(request: TaskStatusUndoRequest): TaskStatusUndoResult =
