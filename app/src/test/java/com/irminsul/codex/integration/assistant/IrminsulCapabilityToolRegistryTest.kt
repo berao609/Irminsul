@@ -246,7 +246,7 @@ class IrminsulCapabilityToolRegistryTest {
         val before = ProjectTask("undo-identity-task", project.id, title = "Original", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
         projects.createTask(before)
         val post = before.copy(status = ProjectTaskStatus.IN_PROGRESS, updatedAtEpochMillis = 10_000)
-        assertTrue(projects.updateTaskStatusIdempotently(post, before.updatedAtEpochMillis, "identity-key"))
+        assertTrue(projects.updateTaskStatusIdempotently(post, before.updatedAtEpochMillis, before.status, before.completedAtEpochMillis, "identity-key"))
         val beforeImage = """{"schema":"irminsul.mutation.before-image.v2","run_id":"identity-run","step_id":"identity-step","call_id":"identity-call","idempotency_key":"identity-key","resource_type":"project_task","resource_id":"undo-identity-task","resource_revision_epoch_ms":1,"operation":"update_status","before":{"id":"undo-identity-task","project_id":"undo-identity-project","parent_task_id":null,"title":"Original","description":null,"status":"NOT_STARTED","priority":"NORMAL","due_at_epoch_ms":null,"completed_at_epoch_ms":null,"created_at_epoch_ms":1,"updated_at_epoch_ms":1}}"""
         val step = AgentExecutionStep(
             id = "identity-step", runId = "identity-run", sequence = 0, toolCallId = "identity-call",
@@ -296,7 +296,7 @@ class IrminsulCapabilityToolRegistryTest {
         val before = ProjectTask("undo-conflict-task", project.id, title = "Original", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
         projects.createTask(before)
         val post = before.copy(status = ProjectTaskStatus.IN_PROGRESS, updatedAtEpochMillis = 10_000)
-        assertTrue(projects.updateTaskStatusIdempotently(post, before.updatedAtEpochMillis, "key"))
+        assertTrue(projects.updateTaskStatusIdempotently(post, before.updatedAtEpochMillis, before.status, before.completedAtEpochMillis, "key"))
         projects.tasks[before.id] = post.copy(title = "User edit", updatedAtEpochMillis = 10_001)
         val beforeImage = """{"schema":"irminsul.mutation.before-image.v2","run_id":"run","step_id":"step","call_id":"call","idempotency_key":"key","resource_type":"project_task","resource_id":"undo-conflict-task","resource_revision_epoch_ms":1,"operation":"update_status","before":{"id":"undo-conflict-task","project_id":"undo-conflict-project","parent_task_id":null,"title":"Original","description":null,"status":"NOT_STARTED","priority":"NORMAL","due_at_epoch_ms":null,"completed_at_epoch_ms":null,"created_at_epoch_ms":1,"updated_at_epoch_ms":1}}"""
         val step = AgentExecutionStep(
