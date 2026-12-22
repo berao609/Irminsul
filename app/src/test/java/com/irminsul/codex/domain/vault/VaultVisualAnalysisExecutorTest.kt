@@ -224,4 +224,60 @@ class VaultVisualAnalysisExecutorTest {
         assertEquals(VaultVisualAnalysisState.PARTIAL, result.result.state)
     }
 
+
+    @Test fun handwrittenMathRequiresExplicitHandwritingAndMathCapabilityBeforeConsent() = runBlocking {
+        val handwrittenTask = "Recognize handwritten mathematical equations"
+        val handwrittenConsent = consent.copy(task = handwrittenTask)
+        val handwrittenRequest = request.copy(
+            profile = VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS,
+            task = handwrittenTask,
+            consent = handwrittenConsent
+        )
+        val declaration = VaultVisualAnalysisModelDeclaration(
+            providerId = "provider",
+            modelId = "vision-model",
+            capabilities = VaultVisualAnalysisCapabilities(
+                supportsImages = true,
+                supportsPdfPages = true,
+                supportsMathematicalNotation = true,
+                supportsLatexOutput = true,
+                supportsHandwriting = false,
+                supportsHandwrittenMathematics = false,
+                maxImageBytes = 1024,
+                maxImagePixels = 1000,
+                maxPagesPerRequest = 2,
+                maxOutputCharacters = 2000
+            ),
+            evidence = "generic vision only; handwriting not evaluated",
+            verifiedAtEpochMillis = 1_700_000_000_000,
+            expiresAtEpochMillis = 1_900_000_000_000
+        )
+        var consentChecked = false
+        var dispatched = false
+        val executor = VaultVisualAnalysisExecutor(
+            VaultVisualAnalysisConsentVerifier { _, _ -> consentChecked = true; true },
+            object : VaultVisualAnalysisTransport {
+                override suspend fun analyze(
+                    request: VaultVisualAnalysisRequest,
+                    pages: List<VaultVisualPagePayload>,
+                    onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit
+                ): VaultVisualAnalysisTransportResult {
+                    dispatched = true
+                    return VaultVisualAnalysisTransportResult(null, emptyList())
+                }
+            },
+            VaultVisualAnalysisCapabilityResolver { _, _ -> declaration },
+            { 1_800_000_000_000 },
+            2,
+            1024,
+            2048
+        )
+
+        val result = executor.execute(handwrittenRequest, listOf(page)) as VaultVisualAnalysisExecutionResult.Rejected
+
+        assertEquals(VaultVisualAnalysisExecutionResult.Rejection.CAPABILITY_UNAVAILABLE, result.reason)
+        assertFalse(consentChecked)
+        assertFalse(dispatched)
+    }
+
 }
