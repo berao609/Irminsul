@@ -63,6 +63,15 @@ class PdfSelectableMathSegmenterTest {
         assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("\\frac{x+1}{y}"))
     }
 
+    @Test fun compactSymbolicRelationsAreDetectedWithoutNumericOperands() {
+        assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("a = b"))
+        assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("f(x) = g(x)"))
+        assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("x < y"))
+        assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("P(A) ≠ P(B)"))
+        assertFalse(PdfSelectableMathSegmenter.isEquationCandidate("temperature < threshold"))
+    }
+
+
 
     @Test fun provenanceOffsetsRemainUtf16BasedAfterSupplementaryUnicode() {
         val page = "🧭 cover\nE = mc^2\n"
@@ -128,6 +137,11 @@ class PdfSelectableMathSegmenterTest {
             true to "√(x^2 + y^2)",
             true to "P(A|B) = P(A∩B)/P(B)",
             true to "A = πr^2",
+            true to "a = b",
+            true to "f(x) = g(x)",
+            true to "x < y",
+            true to "P(A) ≠ P(B)",
+            false to "temperature < threshold",
             false to "This equation is x^2 in the paragraph.",
             false to "The result is approximately equal to the previous value.",
             false to "The state-of-the-art extraction pipeline is ready.",
