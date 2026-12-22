@@ -26,7 +26,8 @@ class ProjectPersistenceMigrationTest {
                 IrminsulDatabase.MIGRATION_6_7,
                 IrminsulDatabase.MIGRATION_7_8,
                 IrminsulDatabase.MIGRATION_8_9,
-                IrminsulDatabase.MIGRATION_9_10
+                IrminsulDatabase.MIGRATION_9_10,
+                IrminsulDatabase.MIGRATION_10_11
             )
             .build()
         try {
@@ -40,6 +41,7 @@ class ProjectPersistenceMigrationTest {
             assertEquals("v1:knowledge", migrated.query(
                 "SELECT encryptedPayload FROM knowledge_entities WHERE id='knowledge'"
             ).use { it.moveToFirst(); it.getString(0) })
+            assertEquals(0, migrated.query("SELECT COUNT(*) FROM task_status_undo_receipts").use { it.moveToFirst(); it.getInt(0) })
             assertEquals(0, migrated.query("SELECT COUNT(*) FROM projects").use {
                 it.moveToFirst(); it.getInt(0)
             })
