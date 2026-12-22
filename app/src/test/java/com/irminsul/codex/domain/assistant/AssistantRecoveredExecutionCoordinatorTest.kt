@@ -109,6 +109,40 @@ class AssistantRecoveredExecutionCoordinatorTest {
         assertEquals(AgentExecutionStepStatus.CANCELLED, journal.steps.getValue(step.id).status)
     }
 
+    @Test
+    fun changedTargetStateAfterApprovalPreventsReplay() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var validations = 0
+        var executions = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler(
+                onExecute = {
+                    executions++
+                    AssistantToolExecutionOutcome.Success("unexpected")
+                },
+                validate = {
+                    validations++
+                    if (validations == 1) AssistantToolStateValidation.Valid
+                    else AssistantToolStateValidation.Stale("The target revision changed.")
+                }
+            )),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.FAILED, result.status)
+        assertEquals(0, executions)
+        assertEquals(AgentExecutionStepStatus.FAILED, journal.steps.getValue(step.id).status)
+        assertTrue(result.dispatchResult?.status == AssistantToolDispatchStatus.STALE_CURRENT_STATE)
+    }
+
     private fun recoveryStep() = AgentExecutionStep(
         id = "recovered-step",
         runId = "failed-run",
@@ -152,11 +186,11 @@ class AssistantRecoveredExecutionCoordinatorTest {
     )
 
     private fun durableHandler(
-        onExecute: suspend (AssistantToolExecutionIdentity) -> AssistantToolExecutionOutcome
+        onExecute: suspend (AssistantToolExecutionIdentity) -> AssistantToolExecutionOutcome,
+        validate: () -> AssistantToolStateValidation = { AssistantToolStateValidation.Valid }
     ) = object : AssistantDurableAsyncToolHandler {
         override val retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
-        override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
-            AssistantToolStateValidation.Valid
+        override fun validateCurrentState(arguments: StructuredData.ObjectValue) = validate()
         override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
             "Create task: ${(arguments.fields["title"] as StructuredData.StringValue).value}"
         override fun execute(arguments: StructuredData.ObjectValue) =
