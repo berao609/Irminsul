@@ -257,6 +257,20 @@ class BackendVaultVisualAnalysisTransportTest {
         assertTrue(savedQualifications.isEmpty())
     }
 
+
+    @Test fun localQualificationCacheNeverAuthorizesWhenBackendEvidenceCannotBeRefreshed() = runBlocking {
+        server.enqueue(MockResponse().setBody(capabilitiesBody(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS)))
+        server.enqueue(MockResponse().setResponseCode(503))
+        val first = transport.resolve("openrouter", "google/gemini-4-hydrogen")!!
+        assertTrue(first.capabilities.supports(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS))
+        assertEquals(1, savedQualifications.size)
+
+        val second = transport.resolve("openrouter", "google/gemini-4-hydrogen")!!
+        assertTrue(second.capabilities.supportsImages)
+        assertFalse(second.capabilities.supports(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS))
+        assertEquals(1, savedQualifications.size)
+    }
+
     @Test fun backendCapabilityEndpointFailureFallsBackToGenericImageOnlyDeclaration() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(503))
         val declaration = transport.resolve("openrouter", "google/gemini-4-hydrogen")!!
