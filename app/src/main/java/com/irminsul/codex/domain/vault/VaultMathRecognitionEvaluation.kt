@@ -103,7 +103,19 @@ data class VaultMathRecognitionProfileMetrics(
     val exactMatchRate: Double,
     val characterErrorRate: Double,
     val exactMatchWilsonLowerBound: Double
-)
+) {
+    init {
+        require(sampleCount > 0)
+        require(exactMatches in 0..sampleCount)
+        require(abstentions in 0..sampleCount)
+        require(exactMatches + abstentions <= sampleCount)
+        require(exactMatchRate.isFinite() && exactMatchRate in 0.0..1.0)
+        require(kotlin.math.abs(exactMatchRate - exactMatches.toDouble() / sampleCount) < 1e-9)
+        require(characterErrorRate.isFinite() && characterErrorRate >= 0.0)
+        require(exactMatchWilsonLowerBound.isFinite() &&
+            exactMatchWilsonLowerBound in 0.0..exactMatchRate)
+    }
+}
 
 data class VaultMathRecognitionEvaluationReport(
     val corpusId: String,
