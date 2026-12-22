@@ -244,6 +244,8 @@ class BackendVaultVisualAnalysisTransportTest {
             4_000, System.currentTimeMillis()
         ))
         assertTrue(declaration.capabilities.supportsHandwrittenMathematics)
+        assertFalse(declaration.capabilities.supportsHandwriting)
+        assertFalse(declaration.capabilities.supports(VaultVisualAnalysisProfile.HANDWRITTEN_NOTES))
     }
 
     @Test fun staleOrMalformedBackendEvidenceNeverEnablesMathRouting() = runBlocking {
