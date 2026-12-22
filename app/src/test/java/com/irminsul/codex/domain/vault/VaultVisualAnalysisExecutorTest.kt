@@ -113,7 +113,7 @@ class VaultVisualAnalysisExecutorTest {
                 ): VaultVisualAnalysisTransportResult {
                     assertTrue(verified)
                     dispatched = true
-                    return VaultVisualAnalysisTransportResult("v1", emptyList())
+                    return VaultVisualAnalysisTransportResult("vision-model", emptyList())
                 }
             }, VaultVisualAnalysisCapabilityResolver { _, _ -> testDeclaration() }, { 1_800_000_000_000 }, 2, 1024, 2048
         )
@@ -238,7 +238,7 @@ class VaultVisualAnalysisExecutorTest {
                     pages: List<VaultVisualPagePayload>,
                     onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit
                 ) = VaultVisualAnalysisTransportResult(
-                    "v1",
+                    "vision-model",
                     listOf(VaultExtractedBlock("equation", "x = 1", VaultSourceLocation(page = 1))),
                     warnings = listOf("Some visual content was not resolved."),
                     state = VaultVisualAnalysisState.PARTIAL
