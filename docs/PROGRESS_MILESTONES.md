@@ -3706,3 +3706,13 @@ The following safeguards were accepted before expanding the multi-model speciali
   - CodeQL Advanced — [51023542216](https://github.com/berao609/Irminsul/actions/runs/51023542216)
 - This is GitHub Actions Android/emulator, backend, Rust, and static-analysis evidence only. No local Gradle execution, physical-device process-kill recovery, physical SAF/cloud-provider acceptance, or live MCP/provider acceptance is claimed.
 - **Scope boundary:** guarded undo currently covers project-task status updates only. It does not claim to undo project/task creation, task edits/deletion, vault/provider effects, or other external side effects. Those require their own before-image, receipt, conflict, and recovery contracts.
+
+## Math-recognition evaluation foundation — 2026-12-23
+
+- Added a deterministic labelled-corpus evaluator for printed mathematical equations and handwritten mathematics. It reports exact-transcription rate, Unicode-code-point character error rate, abstentions, and separate metrics per recognition profile.
+- Normalization removes whitespace only; operators, grouping, scripts, combining marks, and symbol order remain part of the score. Missing predictions count as abstentions and incur a full reference-length edit penalty rather than disappearing from the denominator.
+- Added unit coverage for printed/handwritten profile separation, exact and imperfect LaTeX transcription, explicit abstention, Unicode combining marks, operator substitutions, empty corpora, duplicate case IDs, and rejection of non-math profiles.
+- Strengthened visual-analysis execution coverage: a model with generic image input plus printed-math/LaTeX capability, but without explicit handwriting and handwritten-mathematics capability, is rejected before consent consumption and before provider dispatch.
+- **Capability status remains fail-closed:** the built-in OpenRouter model declarations still advertise general image input only. No model is promoted to mathematical or handwritten-mathematics support by this batch. No real provider accuracy, corpus precision/recall, or model qualification is claimed.
+- **Verification:** implementation and regression tests are committed to PR #132. Exact-head Build Debug APK, Backend Service, Rust Backend, and CodeQL results are pending; no local Gradle or physical-device run is claimed.
+- **Next:** assemble a versioned, human-verified printed/handwritten equation corpus with source-level provenance and difficulty labels; run it against candidate specialist models, publish per-profile metrics and error examples, then add only exact provider/model/profile declarations that pass the agreed acceptance threshold. Keep all unqualified models blocked.
