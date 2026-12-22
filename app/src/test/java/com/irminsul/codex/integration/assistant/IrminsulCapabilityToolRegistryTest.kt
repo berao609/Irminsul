@@ -225,6 +225,7 @@ class IrminsulCapabilityToolRegistryTest {
             AssistantToolConfirmation.Approved(undo.callId, undo.arguments),
             AssistantToolExecutionIdentity("undo-run", "undo-step", undo.callId, "undo-key") {
                 undoBeforeImages += it
+                projects.mutationEvents += "undo-before-image"
             }
         )
 
@@ -238,6 +239,7 @@ class IrminsulCapabilityToolRegistryTest {
         assertTrue(undoBeforeImages.single().contains("\"resource_id\":\"" + before.id + "\""))
         assertEquals(ProjectTaskStatus.NOT_STARTED, projects.tasks.getValue(before.id).status)
         assertEquals(10_001L, projects.tasks.getValue(before.id).updatedAtEpochMillis)
+        assertEquals(listOf("undo-before-image", "task-undo"), projects.mutationEvents.takeLast(2))
         val duplicate = dispatcher.dispatchAsync(
             undo, allowedPolicy(), AssistantToolConfirmation.Approved(undo.callId, undo.arguments),
             AssistantToolExecutionIdentity("undo-run", "undo-step", undo.callId, "undo-key") {}
@@ -599,6 +601,7 @@ class IrminsulCapabilityToolRegistryTest {
                 taskUpdateBeforeRevisions[request.originalOperationKey] != request.originalBeforeRevisionEpochMillis ||
                 tasks[request.expectedPostMutation.id] != request.expectedPostMutation
             ) return TaskStatusUndoResult.CONFLICT
+            mutationEvents += "task-undo"
             tasks[request.restoreBefore.id] = request.restoreBefore
             undoReceipts[request.undoIdempotencyKey] = request
             return TaskStatusUndoResult.APPLIED
