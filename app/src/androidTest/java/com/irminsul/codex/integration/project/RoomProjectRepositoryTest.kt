@@ -222,8 +222,7 @@ class RoomProjectRepositoryTest {
             taskId = original.id,
             originalBeforeRevisionEpochMillis = original.updatedAtEpochMillis,
             expectedPostRevision = post.updatedAtEpochMillis,
-            expectedPostStatus = post.status.name,
-            restoreStatus = original.status.name,
+            encryptedRequestFingerprint = "not-a-real-ciphertext",
             resultingUpdatedAtEpochMillis = 902
         )
 
