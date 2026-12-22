@@ -1,5 +1,7 @@
 package com.irminsul.codex.integration.assistant
 
+import org.json.JSONObject
+
 import com.irminsul.codex.domain.assistant.AssistantToolCall
 import com.irminsul.codex.domain.assistant.AssistantToolConfirmation
 import com.irminsul.codex.domain.assistant.AssistantToolDispatcher
@@ -104,7 +106,22 @@ class IrminsulCapabilityToolRegistryTest {
         assertEquals(ProjectTaskStatus.COMPLETED, projects.tasks.getValue(task.id).status)
         assertNotNull(projects.tasks.getValue(task.id).completedAtEpochMillis)
         assertEquals(1, mutationBeforeImages.size)
-        assertTrue(mutationBeforeImages.single().contains("\"status\":\"NOT_STARTED\""))
+        val beforeImage = JSONObject(mutationBeforeImages.single())
+        assertEquals("irminsul.mutation.before-image.v2", beforeImage.getString("schema"))
+        assertEquals("test-run", beforeImage.getString("run_id"))
+        assertEquals("task-update-step", beforeImage.getString("step_id"))
+        assertEquals(update.callId, beforeImage.getString("call_id"))
+        assertEquals("task-update-key", beforeImage.getString("idempotency_key"))
+        assertEquals(task.id, beforeImage.getString("resource_id"))
+        assertEquals(task.updatedAtEpochMillis, beforeImage.getLong("resource_revision_epoch_ms"))
+        val before = beforeImage.getJSONObject("before")
+        assertEquals(task.id, before.getString("id"))
+        assertEquals(task.projectId, before.getString("project_id"))
+        assertEquals(task.title, before.getString("title"))
+        assertEquals("NOT_STARTED", before.getString("status"))
+        assertEquals(task.priority.name, before.getString("priority"))
+        assertEquals(task.createdAtEpochMillis, before.getLong("created_at_epoch_ms"))
+        assertEquals(task.updatedAtEpochMillis, before.getLong("updated_at_epoch_ms"))
         assertEquals(listOf("before-image", "task-update"), projects.mutationEvents)
 
         val stale = update.copy(
