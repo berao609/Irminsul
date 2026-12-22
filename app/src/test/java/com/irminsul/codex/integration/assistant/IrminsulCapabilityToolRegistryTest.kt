@@ -215,13 +215,19 @@ class IrminsulCapabilityToolRegistryTest {
             "original_call_id" to text("original-call"),
             "task_id" to text("undo-task")
         )
+        val undoBeforeImages = mutableListOf<String>()
         val result = dispatcher.dispatchAsync(
             undo, allowedPolicy(),
             AssistantToolConfirmation.Approved(undo.callId, undo.arguments),
-            AssistantToolExecutionIdentity("undo-run", "undo-step", undo.callId, "undo-key") {}
+            AssistantToolExecutionIdentity("undo-run", "undo-step", undo.callId, "undo-key") {
+                undoBeforeImages += it
+            }
         )
 
         assertEquals(AssistantToolDispatchStatus.SUCCESS, result.status)
+        assertEquals(1, undoBeforeImages.size)
+        assertTrue(undoBeforeImages.single().contains("\"operation\":\"undo_update_status\""))
+        assertTrue(undoBeforeImages.single().contains("\"resource_id\":\"\${before.id}\""))
         assertEquals(ProjectTaskStatus.NOT_STARTED, projects.tasks.getValue(before.id).status)
         assertEquals(10_001L, projects.tasks.getValue(before.id).updatedAtEpochMillis)
         val duplicate = dispatcher.dispatchAsync(
