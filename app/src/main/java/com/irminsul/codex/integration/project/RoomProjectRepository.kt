@@ -53,26 +53,17 @@ class RoomProjectRepository(
 
     override suspend fun updateTaskStatusIdempotently(
         task: ProjectTask,
-        expectedBefore: ProjectTask,
+        expectedUpdatedAtEpochMillis: Long,
+        expectedBeforeStatus: ProjectTaskStatus,
+        expectedBeforeCompletedAtEpochMillis: Long?,
         idempotencyKey: String
     ): Boolean = withContext(ioDispatcher) {
         require(idempotencyKey.isNotBlank())
-        require(task.id == expectedBefore.id && task.projectId == expectedBefore.projectId &&
-            task.parentTaskId == expectedBefore.parentTaskId &&
-            task.createdAtEpochMillis == expectedBefore.createdAtEpochMillis
-        ) { "A task-status mutation cannot change task identity or ownership." }
-        require(task.updatedAtEpochMillis > expectedBefore.updatedAtEpochMillis) {
+        require(task.updatedAtEpochMillis > expectedUpdatedAtEpochMillis) {
             "A task-status mutation must advance the task revision."
         }
-        val expectedMutation = expectedBefore.copy(
-            status = task.status,
-            completedAtEpochMillis = task.completedAtEpochMillis,
-            updatedAtEpochMillis = task.updatedAtEpochMillis
-        )
-        if (task != expectedMutation) return@withContext false
-
         val receipt = TaskStatusOperationReceipt(
-            idempotencyKey, task.id, expectedBefore.updatedAtEpochMillis, task.status.name,
+            idempotencyKey, task.id, expectedUpdatedAtEpochMillis, task.status.name,
             task.updatedAtEpochMillis
         )
         dao.getTaskStatusReceipt(idempotencyKey)?.let { prior ->
@@ -92,6 +83,11 @@ class RoomProjectRepository(
 
         val currentRecord = dao.getTask(task.id) ?: throw ProjectTaskNotFoundException(task.id)
         val current = cipher.decryptTask(currentRecord)
+        val expectedBefore = task.copy(
+            status = expectedBeforeStatus,
+            completedAtEpochMillis = expectedBeforeCompletedAtEpochMillis,
+            updatedAtEpochMillis = expectedUpdatedAtEpochMillis
+        )
         if (current != expectedBefore) return@withContext false
         dao.applyTaskStatusUpdate(
             receipt,
