@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Register a specialist model only from a reviewed, image-bound math corpus and predictions.
+
+Run from the backend directory after setting IRMINSUL_ENCRYPTION_KEY:
+  python scripts/register_visual_model_qualification.py --database data/irminsul.db \
+      --model google/gemini-4-hydrogen --profile mathematical_equations \
+      --dataset-id printed-math-reviewed --dataset-version 1.0.0 \
+      --annotations corpus.json --predictions predictions.json --expires-days 90
+
+The script never calls a model or downloads images. Predictions must be generated and reviewed
+separately; this command re-builds the canonical annotation cases and runs the backend evaluator.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from irminsul_backend.app import PayloadCipher, Settings, initialize, register_visual_model_qualification
+from irminsul_backend.visual_evaluation import MathAnnotation, MathAnnotationRecord
+
+
+def _read_json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise SystemExit(f"Could not read valid JSON from {path}: {error}") from error
+
+
+def _load_records(path: Path) -> tuple[MathAnnotationRecord, ...]:
+    payload = _read_json(path)
+    if not isinstance(payload, list) or not payload:
+        raise SystemExit("Annotation corpus must be a non-empty JSON array.")
+    records = []
+    try:
+        for item in payload:
+            if not isinstance(item, dict):
+                raise ValueError("Each corpus item must be an object.")
+            annotations = item["annotations"]
+            if not isinstance(annotations, list):
+                raise ValueError("Each sample requires an annotations array.")
+            records.append(MathAnnotationRecord(
+                case_id=item["case_id"],
+                profile=item["profile"],
+                image_sha256=item["image_sha256"],
+                annotations=tuple(MathAnnotation(
+                    annotator_id=annotation["annotator_id"],
+                    transcription=annotation["transcription"],
+                ) for annotation in annotations),
+                adjudicator_id=item.get("adjudicator_id", ""),
+                adjudicated_transcription=item.get("adjudicated_transcription", ""),
+                content_tags=tuple(item["content_tags"]),
+            ))
+    except (KeyError, TypeError, ValueError) as error:
+        raise SystemExit(f"Annotation corpus schema is invalid: {error}") from error
+    return tuple(records)
+
+
+def _load_predictions(path: Path) -> dict[str, str]:
+    payload = _read_json(path)
+    if not isinstance(payload, dict) or not payload or any(
+        not isinstance(key, str) or not isinstance(value, str)
+        for key, value in payload.items()
+    ):
+        raise SystemExit("Predictions must be a non-empty JSON object of case ID to model text.")
+    return payload
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--database", required=True, type=Path)
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--profile", required=True, choices=(
+        "mathematical_equations", "handwritten_mathematics",
+    ))
+    parser.add_argument("--dataset-id", required=True)
+    parser.add_argument("--dataset-version", required=True)
+    parser.add_argument("--annotations", required=True, type=Path)
+    parser.add_argument("--predictions", required=True, type=Path)
+    parser.add_argument("--expires-days", type=int, default=90)
+    args = parser.parse_args()
+
+    if args.expires_days < 1 or args.expires_days > 365:
+        raise SystemExit("--expires-days must be between 1 and 365.")
+    encryption_key = os.getenv("IRMINSUL_ENCRYPTION_KEY", "")
+    if not encryption_key:
+        raise SystemExit("IRMINSUL_ENCRYPTION_KEY must be configured; no plaintext evidence store is supported.")
+
+    settings = Settings(database_path=str(args.database), encryption_key=encryption_key)
+    cipher = PayloadCipher(settings.encryption_key)
+    initialize(settings.database_path)
+    now = datetime.now(timezone.utc)
+    evidence = register_visual_model_qualification(
+        settings.database_path,
+        cipher,
+        provider_id="openrouter",
+        model_id=args.model,
+        profile=args.profile,
+        dataset_id=args.dataset_id,
+        dataset_version=args.dataset_version,
+        records=_load_records(args.annotations),
+        predictions=_load_predictions(args.predictions),
+        evaluated_at=now,
+        expires_at=now + timedelta(days=args.expires_days),
+    )
+    print(json.dumps({
+        "qualified": evidence.qualified,
+        "provider_id": evidence.provider_id,
+        "model_id": evidence.model_id,
+        "profile": evidence.profile,
+        "dataset_id": evidence.dataset_id,
+        "dataset_version": evidence.dataset_version,
+        "dataset_sha256": evidence.dataset_sha256,
+        "evaluator_version": evidence.evaluator_version,
+        "sample_count": evidence.sample_count,
+        "score": evidence.score,
+        "required_score": evidence.required_score,
+        "required_samples": evidence.required_samples,
+        "evaluation_config_sha256": evidence.evaluation_config_sha256,
+        "evidence_sha256": evidence.evidence_sha256,
+        "expires_at": evidence.expires_at,
+    }, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
