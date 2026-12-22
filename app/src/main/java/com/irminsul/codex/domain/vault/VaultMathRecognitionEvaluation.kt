@@ -158,7 +158,6 @@ object VaultMathRecognitionEvaluator {
         val recognizerMetrics = cases.groupBy { it.recognizerId }.mapValues { (_, recognizerCases) ->
             recognizerCases.groupBy { it.profile }.mapValues { (profile, samples) -> metrics(profile, samples) }
         }
-        val aggregate = metrics(cases.first().profile, cases)
         val totalReferenceCharacters = cases.sumOf { codePointLength(normalize(it.referenceLatex)) }
         val totalDistance = cases.sumOf(::distanceFor)
         val exact = cases.count { it.hypothesisLatex?.let(::normalize) == normalize(it.referenceLatex) }
@@ -274,4 +273,80 @@ fun VaultMathRecognitionEvaluationReport.qualifies(
     if (recognizerId.isBlank()) return false
     val metrics = byRecognizer[recognizerId]?.get(profile) ?: return false
     return thresholds.accepts(metrics)
+}
+
+
+/** A signed-off result for one exact provider/model/version and one math-recognition profile. */
+data class VaultMathRecognitionQualification(
+    val qualificationId: String,
+    val providerId: String,
+    val modelId: String,
+    val modelVersion: String,
+    val profile: VaultVisualAnalysisProfile,
+    val corpusId: String,
+    val corpusVersion: String,
+    val corpusManifestSha256: String,
+    val metrics: VaultMathRecognitionProfileMetrics,
+    val thresholds: VaultMathRecognitionAcceptanceThresholds,
+    val evaluatedAtEpochMillis: Long,
+    val expiresAtEpochMillis: Long
+) {
+    init {
+        require(qualificationId.isNotBlank())
+        require(providerId.isNotBlank() && modelId.isNotBlank() && modelVersion.isNotBlank())
+        require(profile == VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS ||
+            profile == VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS)
+        require(metrics.profile == profile)
+        require(corpusId.isNotBlank() && corpusVersion.isNotBlank())
+        require(corpusManifestSha256.matches(Regex("[a-fA-F0-9]{64}")))
+        require(evaluatedAtEpochMillis > 0 && expiresAtEpochMillis > evaluatedAtEpochMillis)
+        require(thresholds.accepts(metrics)) { "A failing evaluation cannot create a qualification." }
+    }
+
+    fun isCurrentAt(nowEpochMillis: Long): Boolean =
+        nowEpochMillis >= evaluatedAtEpochMillis && nowEpochMillis < expiresAtEpochMillis
+
+    companion object {
+        fun from(
+            report: VaultMathRecognitionEvaluationReport,
+            providerId: String,
+            modelId: String,
+            modelVersion: String,
+            profile: VaultVisualAnalysisProfile,
+            thresholds: VaultMathRecognitionAcceptanceThresholds,
+            evaluatedAtEpochMillis: Long,
+            expiresAtEpochMillis: Long
+        ): VaultMathRecognitionQualification {
+            val recognizerId = providerId + "/" + modelId + "@" + modelVersion
+            val metrics = report.byRecognizer[recognizerId]?.get(profile)
+                ?: throw IllegalArgumentException("No evaluation exists for this exact recognizer and profile.")
+            require(report.corpusManifestSha256.matches(Regex("[a-fA-F0-9]{64}")) &&
+                report.corpusManifestSha256 != "0".repeat(64)) {
+                "A held-out corpus manifest digest is required for qualification."
+            }
+            require(thresholds.accepts(metrics)) { "The recognizer did not meet the profile acceptance thresholds." }
+            return VaultMathRecognitionQualification(
+                qualificationId = recognizerId + "/" + profile.name.lowercase() + "/" + report.corpusVersion,
+                providerId = providerId,
+                modelId = modelId,
+                modelVersion = modelVersion,
+                profile = profile,
+                corpusId = report.corpusId,
+                corpusVersion = report.corpusVersion,
+                corpusManifestSha256 = report.corpusManifestSha256,
+                metrics = metrics,
+                thresholds = thresholds,
+                evaluatedAtEpochMillis = evaluatedAtEpochMillis,
+                expiresAtEpochMillis = expiresAtEpochMillis
+            )
+        }
+    }
+}
+
+fun interface VaultMathRecognitionQualificationStore {
+    suspend fun find(
+        providerId: String,
+        modelId: String,
+        profile: VaultVisualAnalysisProfile
+    ): VaultMathRecognitionQualification?
 }
