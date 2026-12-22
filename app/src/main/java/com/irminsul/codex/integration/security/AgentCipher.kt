@@ -208,9 +208,6 @@ class AgentCipher(context: Context) {
                 put("maximumCharacterErrorRate", qualification.thresholds.maximumCharacterErrorRate)
                 put("maximumAbstentionRate", qualification.thresholds.maximumAbstentionRate)
                 put("minimumExactMatchWilsonLowerBound", qualification.thresholds.minimumExactMatchWilsonLowerBound)
-                put("corpusId", qualification.corpusId)
-                put("corpusVersion", qualification.corpusVersion)
-                put("corpusManifestSha256", qualification.corpusManifestSha256)
             }.toString()
         )
     }
