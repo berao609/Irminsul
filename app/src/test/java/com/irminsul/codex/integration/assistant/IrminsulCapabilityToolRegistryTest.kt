@@ -1,6 +1,7 @@
 package com.irminsul.codex.integration.assistant
 
 import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
 import com.irminsul.codex.domain.agent.AgentExecutionStep
 import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.assistant.AssistantToolCall
@@ -41,6 +42,33 @@ import org.junit.Test
 
 class IrminsulCapabilityToolRegistryTest {
     private val clock = Clock.fixed(Instant.ofEpochMilli(10_000), ZoneOffset.UTC)
+
+    @Test
+    fun retryGuaranteesAreExplicitAndExternalVaultEffectsRequireReconciliation() {
+        val registrations = IrminsulCapabilityToolRegistry(
+            memoryRepository = FakeMemoryRepository(),
+            knowledgeGraphRepository = null,
+            projectRepository = FakeProjectRepository(),
+            vaultRepository = FakeVaultRepository(),
+            clock = clock
+        ).registrations()
+        val dispatcher = AssistantToolDispatcher(AssistantToolRegistry(registrations), clock)
+
+        assertEquals(AgentExecutionRetrySafety.LOCAL_IDEMPOTENT, dispatcher.retrySafety("memory.capture"))
+        assertEquals(AgentExecutionRetrySafety.LOCAL_IDEMPOTENT, dispatcher.retrySafety("project.create"))
+        assertEquals(AgentExecutionRetrySafety.LOCAL_IDEMPOTENT, dispatcher.retrySafety("project.task.update_status"))
+        assertEquals(AgentExecutionRetrySafety.LOCAL_IDEMPOTENT, dispatcher.retrySafety("project.task.undo_status"))
+        assertEquals(
+            AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            dispatcher.retrySafety("vault.note.create")
+        )
+        assertEquals(
+            AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            dispatcher.retrySafety("vault.note.update")
+        )
+        assertEquals(AgentExecutionRetrySafety.NEVER, dispatcher.retrySafety("project.list"))
+        assertEquals(AgentExecutionRetrySafety.NEVER, dispatcher.retrySafety("missing.tool"))
+    }
 
     @Test
     fun projectCreationRequiresConfirmationAndWritesToCanonicalRepository() = runTest {
