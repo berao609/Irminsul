@@ -254,3 +254,38 @@ def test_failed_corpus_cannot_be_registered_or_leave_a_partial_record(tmp_path):
         with sqlite3.connect(client.app.state.settings.database_path) as db:
             count = db.execute("SELECT COUNT(*) FROM visual_model_qualifications").fetchone()[0]
         assert count == 0
+
+
+def test_capability_endpoint_requires_device_authentication(tmp_path):
+    with _make_client(tmp_path) as client:
+        response = client.get(
+            "/v1/visual-analysis/capabilities",
+            params={"provider_id": "openrouter", "model_id": MODEL_ID},
+            headers={"Authorization": ""},
+        )
+        assert response.status_code == 401
+
+
+def test_durable_enqueue_rejects_unqualified_profile_before_creating_job(tmp_path):
+    with _make_client(tmp_path) as client:
+        payload = {
+            "consent_id": "consent-math-queue-000001",
+            "consent_confirmed": True,
+            "consent_disclosure_version": "visual-provider-disclosure-v1",
+            "consent_confirmed_at": int(datetime.now(timezone.utc).timestamp()),
+            "source_document_id": "vault-doc-queue-001",
+            "source_revision": "revision-queue-000001",
+            "page": 1,
+            "task": "Transcribe this handwritten equation.",
+            "profile": "handwritten_mathematics",
+            "provider_id": "openrouter",
+            "model_id": MODEL_ID,
+            "mime_type": "image/jpeg",
+            "width": 100,
+            "height": 100,
+            "image_base64": base64.b64encode(b"small-image").decode("ascii"),
+        }
+        response = client.post("/v1/visual-analysis/jobs", json=payload)
+        assert response.status_code == 422
+        with sqlite3.connect(client.app.state.settings.database_path) as db:
+            assert db.execute("SELECT COUNT(*) FROM visual_analysis_jobs").fetchone()[0] == 0
