@@ -119,14 +119,12 @@ def test_offline_cli_defaults_to_non_mutating_dry_run(tmp_path, monkeypatch, cap
     records, predictions = _qualified_math_cases()
     images_root = tmp_path / "images"
     images_root.mkdir()
-    image_bound_records = []
     annotation_items = []
     for index, record in enumerate(records):
         image_bytes = _png_fixture(index)
         image_path = f"{record.case_id}.png"
         (images_root / image_path).write_bytes(image_bytes)
         image_bound = replace(record, image_sha256=hashlib.sha256(image_bytes).hexdigest())
-        image_bound_records.append(image_bound)
         annotation_items.append({
             "case_id": image_bound.case_id,
             "profile": image_bound.profile,
@@ -140,7 +138,6 @@ def test_offline_cli_defaults_to_non_mutating_dry_run(tmp_path, monkeypatch, cap
             "adjudicated_transcription": image_bound.adjudicated_transcription,
             "content_tags": list(image_bound.content_tags),
         })
-    records = tuple(image_bound_records)
     annotations_path = tmp_path / "annotations.json"
     predictions_path = tmp_path / "predictions.json"
     database_path = tmp_path / "must-not-be-created.db"
