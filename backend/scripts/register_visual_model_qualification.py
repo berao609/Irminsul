@@ -2,10 +2,13 @@
 """Register a specialist model only from a reviewed, image-bound math corpus and predictions.
 
 Run from the backend directory after setting IRMINSUL_ENCRYPTION_KEY:
-  python scripts/register_visual_model_qualification.py --database data/irminsul.db \
+  python scripts/register_visual_model_qualification.py \
       --model google/gemini-4-hydrogen --profile mathematical_equations \
       --dataset-id printed-math-reviewed --dataset-version 1.0.0 \
-      --annotations corpus.json --predictions predictions.json --expires-days 90
+      --annotations corpus.json --predictions predictions.json
+
+Add --register --database data/irminsul.db to persist a passing result. A complete failed
+registered run revokes the previous approval for that exact model/profile.
 
 The script never calls a model or downloads images. Predictions must be generated and reviewed
 separately; this command re-builds the canonical annotation cases and runs the backend evaluator.
