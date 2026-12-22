@@ -2,6 +2,7 @@ package com.irminsul.codex.domain.assistant
 
 import com.irminsul.codex.domain.model.StructuredData
 import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
+import com.irminsul.codex.domain.agent.AgentExecutionStep
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
@@ -255,6 +256,19 @@ class AssistantToolDispatcher(
     fun retrySafety(toolId: String): AgentExecutionRetrySafety =
         (registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler)?.retrySafety
             ?: AgentExecutionRetrySafety.NEVER
+
+    /**
+     * Rechecks the persisted guarantee against the currently registered handler.
+     * A revoked capability, removed tool, changed adapter contract, or non-local
+     * effect is never eligible. The caller must still renew approval and authorize.
+     */
+    fun isRecoveryEligible(step: AgentExecutionStep): Boolean {
+        if (!step.isRecoveryEligible) return false
+        val currentHandler = registry.find(step.toolName)?.handler as? AssistantDurableAsyncToolHandler
+            ?: return false
+        return currentHandler.retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT &&
+            currentHandler.retrySafety == step.retrySafety
+    }
 
     fun dispatch(
         call: AssistantToolCall,
