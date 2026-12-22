@@ -740,7 +740,7 @@ The state machine includes OUTCOME_UNKNOWN for process interruption during a pro
 
 ### Mathematical recognition qualification
 
-Printed equations and handwritten mathematics are separate specialist profiles. Generic image input, a provider model catalog entry, or success on one profile does not establish recognition capability for another.
+Printed equations and handwritten mathematics are separate specialist profiles. Handwritten-mathematics qualification does not imply general handwritten-notes transcription. Generic image input, a provider model catalog entry, or success on one profile does not establish recognition capability for another.
 
 The backend's versioned `visual_evaluation.py` contract is the single source of truth for specialist evaluation. Registration accepts independently annotated, image-bound, adjudicated math records and exact predictions, rebuilds cases through the canonical annotation builder, fingerprints the corpus, and evaluates the exact provider/model/profile. The initial v4 gates require at least 100 samples, a 0.97 printed-equation score or 0.94 handwritten-mathematics score, and at least five samples in each of the 17 math content categories. Training/validation material, synthetic fixtures, duplicate source images, missing adjudication, or mixed profiles cannot qualify a model.
 
