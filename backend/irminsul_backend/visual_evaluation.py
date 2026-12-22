@@ -937,10 +937,10 @@ def evidence_matches_request(
     dataset_sha256: str,
     now: datetime,
 ) -> bool:
-    """Return whether evidence is current for this exact provider/model/profile/corpus request.
+    """Validate freshness and exact identity for evidence loaded from the trusted encrypted registry.
 
-    This is an evidence freshness/identity check, not a cryptographic signature or an
-    authorization grant. Runtime specialist allowlists remain a separate default-deny gate.
+    This helper is not a signature by itself. The runtime gate must load the evidence from the
+    authenticated, encrypted qualification table before using this check to authorize dispatch.
     """
     if (
         not isinstance(evidence, EvaluationEvidence)
