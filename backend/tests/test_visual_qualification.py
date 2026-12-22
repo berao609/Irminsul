@@ -71,9 +71,9 @@ def _make_client(tmp_path):
     return client
 
 
-def _register(client, *, expires_at=None):
+def _register(client, *, evaluated_at=None, expires_at=None):
     records, cases = _qualified_math_cases()
-    now = datetime.now(timezone.utc)
+    now = evaluated_at or datetime.now(timezone.utc)
     return register_visual_model_qualification(
         client.app.state.settings.database_path,
         client.app.state.cipher,
@@ -206,7 +206,12 @@ def test_revocation_and_expiry_remove_runtime_specialist_eligibility(tmp_path):
         )
         assert after_revoke.json()["qualified_profiles"] == []
 
-        _register(client, expires_at=datetime.now(timezone.utc) - timedelta(seconds=1))
+        expired_at = datetime.now(timezone.utc)
+        _register(
+            client,
+            evaluated_at=expired_at - timedelta(days=30),
+            expires_at=expired_at - timedelta(seconds=1),
+        )
         after_expiry = client.get(
             "/v1/visual-analysis/capabilities",
             params={"provider_id": "openrouter", "model_id": MODEL_ID},
