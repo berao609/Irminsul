@@ -43,7 +43,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
         assertEquals(AssistantRecoveryResumeStatus.RESUMED, result.status)
         assertEquals(1, executions)
         assertEquals(listOf(step.idempotencyKey), keys)
-        assertEquals(3, authorizations)
+        assertEquals(4, authorizations)
         assertEquals(AgentExecutionStepStatus.SUCCEEDED, journal.steps.getValue(step.id).status)
 
         val duplicate = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->

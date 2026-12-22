@@ -46,7 +46,8 @@ class AssistantRecoveredExecutionCoordinator(
         val siblings = journal.listSteps(step.runId, AgentExecutionJournal.MAX_PAGE_SIZE)
         if (siblings.count { it.id == step.id } != 1 ||
             siblings.count { it.toolCallId == step.toolCallId } != 1 ||
-            siblings.count { it.sequence == step.sequence } != 1
+            siblings.count { it.sequence == step.sequence } != 1 ||
+            siblings.count { it.idempotencyKey == step.idempotencyKey } != 1
         ) return blocked("The original step/call identity is ambiguous.")
         val arguments = try {
             RecoveryArgumentsJson.decodeObject(step.argumentsJson)
@@ -155,6 +156,19 @@ class AssistantRecoveredExecutionCoordinator(
             journal.updateStep(executing)
         } catch (_: Exception) {
             return blocked("The checkpoint could not be claimed for dispatch.")
+        }
+        when (val authorization = authorizer.authorize()) {
+            is AssistantExecutionAuthorization.Blocked -> {
+                val failed = executing.copy(
+                    status = AgentExecutionStepStatus.FAILED,
+                    failureReason = "Authorization changed immediately before dispatch: ${authorization.reason}."
+                        .take(AgentExecutionStep.MAX_FAILURE_CHARS),
+                    updatedAtEpochMillis = nextTimestamp(executing)
+                )
+                runCatching { journal.updateStep(failed) }
+                return blocked("Authorization changed immediately before dispatch: ${authorization.reason}.")
+            }
+            AssistantExecutionAuthorization.Allowed -> Unit
         }
 
         val dispatch = dispatcher.dispatchAsync(

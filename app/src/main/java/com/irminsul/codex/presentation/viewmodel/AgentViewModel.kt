@@ -258,6 +258,9 @@ class AgentViewModel(
             val runId = try { journal.getStep(stepId)?.runId } catch (_: Exception) { null }
             try {
                 val result = conversationService.resumeRecoveredStep(stepId, ::awaitToolConfirmation)
+                val refreshedSteps = runId?.let {
+                    runCatching { journal.listSteps(it, AgentExecutionJournal.MAX_PAGE_SIZE) }.getOrNull()
+                }
                 _uiState.update {
                     it.copy(
                         message = result.message,
@@ -265,7 +268,11 @@ class AgentViewModel(
                             result.status == com.irminsul.codex.domain.assistant.AssistantRecoveryResumeStatus.FAILED ||
                             result.status == com.irminsul.codex.domain.assistant.AssistantRecoveryResumeStatus.OUTCOME_UNKNOWN
                         ) result.message else null,
-                        stepsByRun = if (runId == null) it.stepsByRun else it.stepsByRun - runId
+                        stepsByRun = if (runId == null || refreshedSteps == null) it.stepsByRun else
+                            it.stepsByRun + (runId to refreshedSteps.sortedBy(AgentExecutionStep::sequence).map { step ->
+                                AgentExecutionStepSummary(step.id, step.sequence, step.toolName, step.status,
+                                    step.createdAtEpochMillis, step.updatedAtEpochMillis, step.mutationBeforeImageJson != null)
+                            })
                     )
                 }
             } catch (cancelled: CancellationException) {
