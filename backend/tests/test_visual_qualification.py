@@ -202,7 +202,7 @@ def test_offline_cli_defaults_to_non_mutating_dry_run(tmp_path, monkeypatch, cap
             "SELECT evidence_ciphertext FROM visual_model_qualifications"
         ).fetchone()
     assert stored is not None
-    assert r"\\frac" not in stored[0]
+    assert r"\frac" not in stored[0]
 
 
 def test_registration_scores_full_adjudicated_corpus_and_publishes_exact_model_profile(tmp_path):
