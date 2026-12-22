@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from irminsul_backend.app import (
     Settings,
     create_app,
+    ensure_visual_qualification_schema,
     register_visual_model_qualification,
     revoke_visual_model_qualification,
 )
@@ -289,3 +290,24 @@ def test_durable_enqueue_rejects_unqualified_profile_before_creating_job(tmp_pat
         assert response.status_code == 422
         with sqlite3.connect(client.app.state.settings.database_path) as db:
             assert db.execute("SELECT COUNT(*) FROM visual_analysis_jobs").fetchone()[0] == 0
+
+
+def test_registration_schema_bootstrap_does_not_run_visual_job_recovery(tmp_path):
+    with _make_client(tmp_path) as client:
+        with sqlite3.connect(client.app.state.settings.database_path) as db:
+            device_id = db.execute("SELECT id FROM devices LIMIT 1").fetchone()[0]
+            db.execute(
+                """INSERT INTO visual_analysis_jobs(
+                    id,device_id,status,request_ciphertext,created_at,updated_at
+                ) VALUES('running-job',?,'RUNNING','ciphertext',1,1)""",
+                (device_id,),
+            )
+            db.commit()
+
+        ensure_visual_qualification_schema(client.app.state.settings.database_path)
+
+        with sqlite3.connect(client.app.state.settings.database_path) as db:
+            status = db.execute(
+                "SELECT status FROM visual_analysis_jobs WHERE id='running-job'"
+            ).fetchone()[0]
+        assert status == "RUNNING"
