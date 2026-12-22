@@ -68,6 +68,19 @@ class AndroidPdfTextLayerExtractorTest {
         }
     }
 
+
+    @Test fun blankSelectableTextPageRemainsUnclaimedForExistingOcrFallback() = runBlocking {
+        val file = createPdf(listOf(""))
+        try {
+            val result = AndroidPdfTextLayerExtractor(context).extract(file, budget())
+            assertEquals(VaultExtractionState.COMPLETE, result.state)
+            assertTrue(result.blocks.isEmpty())
+            assertTrue(result.pagesWithText.isEmpty())
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun pageLimitReturnsBoundedPartialTextAndDoesNotClaimLaterPages() = runBlocking {
         val file = createPdf(listOf("E = mc^2"), listOf("x^2 + y^2 = z^2"))
         try {
