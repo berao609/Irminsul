@@ -159,7 +159,7 @@ class BackendVaultVisualAnalysisTransport(
                 capabilities = baseDeclaration.capabilities.copy(
                     supportsMathematicalNotation = true,
                     supportsLatexOutput = true,
-                    supportsHandwriting = baseDeclaration.capabilities.supportsHandwriting || handwritten,
+                    supportsHandwriting = baseDeclaration.capabilities.supportsHandwriting,
                     supportsHandwrittenMathematics = handwritten
                 ),
                 mathQualifications = qualifications
