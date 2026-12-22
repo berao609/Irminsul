@@ -64,4 +64,36 @@ class VaultMathRecognitionEvaluatorTest {
         reference: String,
         hypothesis: String?
     ) = VaultMathRecognitionEvaluationCase(id, profile, reference, hypothesis)
+
+    @Test
+    fun qualificationIsIndependentPerProfileAndCountsAbstentions() {
+        val report = VaultMathRecognitionEvaluator.evaluate(
+            listOf(
+                sample("p1", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, "x^2+y^2=z^2", "x^2+y^2=z^2"),
+                sample("p2", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, "a=b", "a=b"),
+                sample("h1", VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS, "x=1", "x=1"),
+                sample("h2", VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS, "y=2", null)
+            )
+        )
+        val threshold = VaultMathRecognitionAcceptanceThresholds(
+            minimumSamples = 2,
+            minimumExactMatchRate = 0.9,
+            maximumCharacterErrorRate = 0.1,
+            maximumAbstentionRate = 0.0
+        )
+
+        assertTrue(threshold.accepts(report.byProfile.getValue(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS)))
+        assertFalse(threshold.accepts(report.byProfile.getValue(VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS)))
+    }
+
+    @Test
+    fun invalidAcceptanceThresholdsAreRejected() {
+        assertThrows(IllegalArgumentException::class.java) {
+            VaultMathRecognitionAcceptanceThresholds(0, 0.9, 0.1, 0.0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            VaultMathRecognitionAcceptanceThresholds(10, 1.1, 0.1, 0.0)
+        }
+    }
+
 }
