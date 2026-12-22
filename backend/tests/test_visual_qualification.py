@@ -22,11 +22,11 @@ from irminsul_backend.app import (
     revoke_visual_model_qualification,
     require_visual_profile_qualification,
 )
+from irminsul_backend.visual import VisualAnalysisInput
 from irminsul_backend.visual_evaluation import (
     MATH_CONTENT_CATEGORIES,
     MathAnnotation,
     MathAnnotationRecord,
-    VisualAnalysisInput,
 )
 
 TEST_KEY = base64.urlsafe_b64encode(b"q" * 32).decode("ascii")
