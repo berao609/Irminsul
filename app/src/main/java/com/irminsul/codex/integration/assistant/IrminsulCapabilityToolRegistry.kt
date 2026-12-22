@@ -79,6 +79,7 @@ class IrminsulCapabilityToolRegistry(
             stringParameter("content", maxLength = MAX_CONTENT_CHARS)
         ),
         handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
+            override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Save a candidate memory in ${string(arguments, "category")}: ${string(arguments, "content").trim()}"
 
@@ -127,6 +128,7 @@ class IrminsulCapabilityToolRegistry(
             stringParameter("description", required = false, maxLength = 2_000)
         ),
         handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
+            override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Add a proposed ${string(arguments, "type")} entity: ${string(arguments, "name")}" + (optionalString(arguments, "description")?.let { " — $it" } ?: "")
 
@@ -218,6 +220,7 @@ class IrminsulCapabilityToolRegistry(
             stringParameter("description", required = false, maxLength = 2_000)
         ),
         handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
+            override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Create project '${string(arguments, "name")}'" +
                     (optionalString(arguments, "description")?.let { " — $it" } ?: "")
@@ -260,6 +263,7 @@ class IrminsulCapabilityToolRegistry(
             stringParameter("priority", required = false, allowed = ProjectTaskPriority.entries.map { it.name }.toSet())
         ),
         handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
+            override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Create task '${string(arguments, "title")}' in project ${string(arguments, "project_id")}."
 
@@ -311,6 +315,7 @@ class IrminsulCapabilityToolRegistry(
             stringParameter("status", ProjectTaskStatus.entries.map { it.name }.toSet())
         ),
         handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
+            override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Change task ${string(arguments, "task_id")} to ${string(arguments, "status")}."
 
@@ -388,6 +393,7 @@ class IrminsulCapabilityToolRegistry(
             stringParameter("task_id", maxLength = 128)
         ),
         handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
+            override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Undo the recorded status change for task ${string(arguments, "task_id")}."
 
@@ -635,6 +641,7 @@ class IrminsulCapabilityToolRegistry(
             stringParameter("content", maxLength = MAX_CONTENT_CHARS)
         ),
         handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
+            override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Replace '${string(arguments, "relative_path")}' at revision ${string(arguments, "expected_revision")}. Full replacement content:\\n${string(arguments, "content")}"
 
@@ -675,6 +682,7 @@ class IrminsulCapabilityToolRegistry(
             stringParameter("parent_relative_path", required = false, maxLength = 500)
         ),
         handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
+            override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Create Markdown note '${string(arguments, "name")}'" +
                     (optionalString(arguments, "parent_relative_path")?.takeIf(String::isNotBlank)?.let { " in $it" } ?: "") +
