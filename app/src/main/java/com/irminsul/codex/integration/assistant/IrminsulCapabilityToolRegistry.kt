@@ -356,7 +356,7 @@ class IrminsulCapabilityToolRegistry(
                     }.toString()
                 )
                 val applied = try {
-                    repository.updateTaskStatusIdempotently(updated, expected, identity.idempotencyKey)
+                    repository.updateTaskStatusIdempotently(updated, task, identity.idempotencyKey)
                 } catch (_: IllegalStateException) {
                     return AssistantToolExecutionOutcome.Failure("The task changed during the update. Refresh it before retrying.")
                 }
