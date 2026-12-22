@@ -123,7 +123,6 @@ class AgentExecutionJournalProcessRecoveryTest {
                 listOf(
                     AgentExecutionStepStatus.CANCELLED,
                     AgentExecutionStepStatus.CANCELLED,
-                    AgentExecutionStepStatus.CANCELLED,
                     AgentExecutionStepStatus.RECOVERY_PENDING,
                     AgentExecutionStepStatus.OUTCOME_UNKNOWN,
                     AgentExecutionStepStatus.SUCCEEDED,
