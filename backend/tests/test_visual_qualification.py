@@ -8,6 +8,8 @@ import json
 import sqlite3
 import runpy
 import sys
+import struct
+import zlib
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
@@ -34,6 +36,24 @@ from irminsul_backend.visual_evaluation import (
 
 TEST_KEY = base64.urlsafe_b64encode(b"q" * 32).decode("ascii")
 MODEL_ID = "google/gemini-4-hydrogen"
+
+
+
+def _png_fixture(index: int) -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data)) + kind + data +
+            struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+        )
+
+    pixel = bytes((index, 255 - index, index // 2, 255))
+    header = struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0)
+    return (
+        b"\\x89PNG\\r\\n\\x1a\\n" +
+        chunk(b"IHDR", header) +
+        chunk(b"IDAT", zlib.compress(b"\\x00" + pixel)) +
+        chunk(b"IEND", b"")
+    )
 
 
 def _qualified_math_cases():
@@ -97,24 +117,34 @@ def _register(client, *, evaluated_at=None, expires_at=None, predictions_overrid
 
 def test_offline_cli_defaults_to_non_mutating_dry_run(tmp_path, monkeypatch, capsys):
     records, predictions = _qualified_math_cases()
+    images_root = tmp_path / "images"
+    images_root.mkdir()
+    image_bound_records = []
+    annotation_items = []
+    for index, record in enumerate(records):
+        image_bytes = _png_fixture(index)
+        image_path = f"{record.case_id}.png"
+        (images_root / image_path).write_bytes(image_bytes)
+        image_bound = replace(record, image_sha256=hashlib.sha256(image_bytes).hexdigest())
+        image_bound_records.append(image_bound)
+        annotation_items.append({
+            "case_id": image_bound.case_id,
+            "profile": image_bound.profile,
+            "image_sha256": image_bound.image_sha256,
+            "image_path": image_path,
+            "annotations": [
+                {"annotator_id": annotation.annotator_id, "transcription": annotation.transcription}
+                for annotation in image_bound.annotations
+            ],
+            "adjudicator_id": image_bound.adjudicator_id,
+            "adjudicated_transcription": image_bound.adjudicated_transcription,
+            "content_tags": list(image_bound.content_tags),
+        })
+    records = tuple(image_bound_records)
     annotations_path = tmp_path / "annotations.json"
     predictions_path = tmp_path / "predictions.json"
     database_path = tmp_path / "must-not-be-created.db"
-    annotations_path.write_text(json.dumps([
-        {
-            "case_id": record.case_id,
-            "profile": record.profile,
-            "image_sha256": record.image_sha256,
-            "annotations": [
-                {"annotator_id": annotation.annotator_id, "transcription": annotation.transcription}
-                for annotation in record.annotations
-            ],
-            "adjudicator_id": record.adjudicator_id,
-            "adjudicated_transcription": record.adjudicated_transcription,
-            "content_tags": list(record.content_tags),
-        }
-        for record in records
-    ]), encoding="utf-8")
+    annotations_path.write_text(json.dumps(annotation_items), encoding="utf-8")
     predictions_path.write_text(json.dumps(predictions), encoding="utf-8")
     monkeypatch.delenv("IRMINSUL_ENCRYPTION_KEY", raising=False)
     monkeypatch.setattr(sys, "argv", [
@@ -124,6 +154,7 @@ def test_offline_cli_defaults_to_non_mutating_dry_run(tmp_path, monkeypatch, cap
         "--dataset-id", "dry-run-corpus",
         "--dataset-version", "1.0.0",
         "--annotations", str(annotations_path),
+        "--images-root", str(images_root),
         "--predictions", str(predictions_path),
     ])
     script = Path(__file__).resolve().parents[1] / "scripts" / "register_visual_model_qualification.py"
