@@ -17,6 +17,7 @@ separately; this command re-builds the canonical annotation cases and runs the b
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from datetime import datetime, timedelta, timezone
@@ -40,15 +41,36 @@ def _read_json(path: Path) -> Any:
         raise SystemExit(f"Could not read valid JSON from {path}: {error}") from error
 
 
-def _load_records(path: Path) -> tuple[MathAnnotationRecord, ...]:
+def _load_records(path: Path, images_root: Path) -> tuple[MathAnnotationRecord, ...]:
     payload = _read_json(path)
     if not isinstance(payload, list) or not payload:
         raise SystemExit("Annotation corpus must be a non-empty JSON array.")
+    root = images_root.resolve(strict=True)
+    if not root.is_dir():
+        raise SystemExit("--images-root must point to a directory.")
     records = []
     try:
         for item in payload:
             if not isinstance(item, dict):
                 raise ValueError("Each corpus item must be an object.")
+            image_path_value = item["image_path"]
+            if not isinstance(image_path_value, str) or not image_path_value.strip():
+                raise ValueError("Each sample requires a relative image_path.")
+            relative_image = Path(image_path_value)
+            if relative_image.is_absolute():
+                raise ValueError("Image paths must be relative to --images-root.")
+            image_file = (root / relative_image).resolve(strict=True)
+            if not image_file.is_relative_to(root) or not image_file.is_file():
+                raise ValueError("Image path escapes --images-root or is not a regular file.")
+            image_size = image_file.stat().st_size
+            if image_size <= 0 or image_size > 20 * 1024 * 1024:
+                raise ValueError("Each corpus image must be between 1 byte and 20 MiB.")
+            digest = hashlib.sha256()
+            with image_file.open("rb") as image_stream:
+                for chunk in iter(lambda: image_stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            if digest.hexdigest() != item["image_sha256"]:
+                raise ValueError("Source image SHA-256 does not match its annotation record.")
             annotations = item["annotations"]
             if not isinstance(annotations, list):
                 raise ValueError("Each sample requires an annotations array.")
@@ -89,6 +111,7 @@ def main() -> int:
     parser.add_argument("--dataset-id", required=True)
     parser.add_argument("--dataset-version", required=True)
     parser.add_argument("--annotations", required=True, type=Path)
+    parser.add_argument("--images-root", required=True, type=Path)
     parser.add_argument("--predictions", required=True, type=Path)
     parser.add_argument("--expires-days", type=int, default=90)
     parser.add_argument("--register", action="store_true", help="Persist a passing result; otherwise perform a non-mutating evaluation only.")
@@ -96,7 +119,7 @@ def main() -> int:
 
     if args.expires_days < 1 or args.expires_days > 365:
         raise SystemExit("--expires-days must be between 1 and 365.")
-    records = _load_records(args.annotations)
+    records = _load_records(args.annotations, args.images_root)
     predictions = _load_predictions(args.predictions)
     cases = build_math_evaluation_cases(records, predictions)
     dataset_sha256 = math_corpus_fingerprint(records)
