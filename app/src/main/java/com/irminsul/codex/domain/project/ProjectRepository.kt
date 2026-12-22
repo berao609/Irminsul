@@ -1,6 +1,5 @@
 package com.irminsul.codex.domain.project
 
-/** Persistence boundary for user-owned projects and their tasks. */
 enum class TaskStatusUndoResult { APPLIED, ALREADY_APPLIED, CONFLICT, UNSUPPORTED }
 
 data class TaskStatusUndoRequest(
@@ -23,6 +22,7 @@ data class TaskStatusUndoRequest(
     }
 }
 
+/** Persistence boundary for user-owned projects and their tasks. */
 interface ProjectRepository {
     suspend fun createProject(project: Project)
 
