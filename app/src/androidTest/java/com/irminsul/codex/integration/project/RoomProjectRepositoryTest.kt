@@ -193,7 +193,7 @@ class RoomProjectRepositoryTest {
             status = ProjectTaskStatus.IN_PROGRESS,
             updatedAtEpochMillis = 901
         )
-        assertTrue(repository.updateTaskStatusIdempotently(post, original.updatedAtEpochMillis, "original-conflict-operation"))
+        assertTrue(repository.updateTaskStatusIdempotently(post, original.updatedAtEpochMillis, original.status, original.completedAtEpochMillis, "original-conflict-operation"))
         val request = TaskStatusUndoRequest(
             originalOperationKey = "original-conflict-operation",
             undoIdempotencyKey = "undo-conflict-operation",
@@ -217,7 +217,7 @@ class RoomProjectRepositoryTest {
         val original = task("undo-cas-task", "undo-cas-project", "Undo CAS task")
         repository.createTask(original)
         val post = original.copy(status = ProjectTaskStatus.IN_PROGRESS, updatedAtEpochMillis = 901)
-        assertTrue(repository.updateTaskStatusIdempotently(post, original.updatedAtEpochMillis, "undo-cas-original"))
+        assertTrue(repository.updateTaskStatusIdempotently(post, original.updatedAtEpochMillis, original.status, original.completedAtEpochMillis, "undo-cas-original"))
         val receipt = TaskStatusUndoReceipt(
             idempotencyKey = "undo-cas-key",
             originalOperationKey = "undo-cas-original",
