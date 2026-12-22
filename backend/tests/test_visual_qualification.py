@@ -160,14 +160,15 @@ def test_runtime_dispatch_accepts_only_a_persisted_exact_qualified_profile(tmp_p
         assert response.json()["model_version"] == MODEL_ID
 
 
-def test_unqualified_model_and_profile_pairs_remain_denied(tmp_path):
+def test_printed_math_qualification_does_not_authorize_handwritten_profile(tmp_path):
     with _make_client(tmp_path) as client:
+        _register(client)
         response = client.get(
             "/v1/visual-analysis/capabilities",
             params={"provider_id": "openrouter", "model_id": MODEL_ID},
         )
         assert response.status_code == 200
-        assert response.json()["qualified_profiles"] == []
+        assert [item["profile"] for item in response.json()["qualified_profiles"]] == ["mathematical_equations"]
         assert client.post("/v1/visual-analysis", json={
             "consent_id": "consent-math-unqualified-0001",
             "consent_confirmed": True,
