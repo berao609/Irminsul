@@ -499,3 +499,38 @@ def test_incomplete_corpus_does_not_revoke_existing_qualification(tmp_path):
         assert [item["profile"] for item in after.json()["qualified_profiles"]] == [
             "mathematical_equations"
         ]
+
+
+def test_old_evaluator_version_is_not_returned_as_current_capability(tmp_path):
+    with _make_client(tmp_path) as client:
+        _register(client)
+        with sqlite3.connect(client.app.state.settings.database_path) as db:
+            db.execute(
+                "UPDATE visual_model_qualifications SET evaluator_version='visual-evaluator-v3' "
+                "WHERE provider_id='openrouter' AND model_id=?",
+                (MODEL_ID,),
+            )
+            db.commit()
+        response = client.get(
+            "/v1/visual-analysis/capabilities",
+            params={"provider_id": "openrouter", "model_id": MODEL_ID},
+        )
+        assert response.status_code == 200
+        assert response.json()["qualified_profiles"] == []
+
+
+def test_tampered_indexed_score_cannot_override_authenticated_evidence(tmp_path):
+    with _make_client(tmp_path) as client:
+        _register(client)
+        with sqlite3.connect(client.app.state.settings.database_path) as db:
+            db.execute(
+                "UPDATE visual_model_qualifications SET score=0.1 "
+                "WHERE provider_id='openrouter' AND model_id=?",
+                (MODEL_ID,),
+            )
+            db.commit()
+        response = client.get(
+            "/v1/visual-analysis/capabilities",
+            params={"provider_id": "openrouter", "model_id": MODEL_ID},
+        )
+        assert response.status_code == 503
