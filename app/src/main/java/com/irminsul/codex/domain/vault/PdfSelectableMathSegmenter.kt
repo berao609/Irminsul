@@ -114,7 +114,7 @@ internal object PdfSelectableMathSegmenter {
      * ordinary natural-language comparisons as equations.
      */
     private fun hasCompactSymbolicRelation(value: String): Boolean {
-        val relation = Regex("""(?:<=|>=|!=|≈|≠|≤|≥|=|<|>)""")
+        val relation = Regex("""(?:<=|>=|!=|≈|≠|≤|≥|≡|∼|∈|∉|∝|→|↔|=|<|>)""")
         val match = relation.find(value) ?: return false
         if (relation.find(value, match.range.last + 1) != null) return false
         val left = value.substring(0, match.range.first).trim()
