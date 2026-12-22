@@ -78,6 +78,20 @@ class PdfSelectableMathSegmenterTest {
 
 
 
+    @Test fun combiningMarksRemainInsideEquationTextAndPageOffsets() {
+        val page = "Heading\nx̂ = ŷ\nFooter"
+        val equation = PdfSelectableMathSegmenter.segment(page)
+            .single { it.kind == PdfSelectableMathSegmenter.Kind.EQUATION_CANDIDATE }
+        val start = page.indexOf("x̂ = ŷ")
+        assertEquals("x̂ = ŷ", equation.text)
+        assertEquals(start.toLong(), equation.characterStart)
+        assertEquals((start + "x̂ = ŷ".length).toLong(), equation.characterEnd)
+        assertEquals(
+            equation.text,
+            page.substring(equation.characterStart.toInt(), equation.characterEnd.toInt())
+        )
+    }
+
     @Test fun provenanceOffsetsRemainUtf16BasedAfterSupplementaryUnicode() {
         val page = "🧭 cover\nE = mc^2\n"
         val equation = PdfSelectableMathSegmenter.segment(page)
