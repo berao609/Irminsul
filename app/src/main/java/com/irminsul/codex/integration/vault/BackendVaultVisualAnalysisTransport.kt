@@ -8,6 +8,11 @@ import com.irminsul.codex.domain.vault.VaultVisualAnalysisState
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobProgress
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisTransport
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisCapabilityResolver
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisModelDeclaration
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile
+import com.irminsul.codex.domain.vault.VaultMathRecognitionQualification
+import com.irminsul.codex.domain.vault.VaultMathRecognitionQualificationRepository
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisTransportResult
 import com.irminsul.codex.domain.vault.VaultVisualPagePayload
 import com.irminsul.codex.integration.security.AutomationConnectionCredentials
@@ -32,6 +37,7 @@ import java.util.Base64
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import java.util.concurrent.TimeUnit
+import java.time.Instant
 import kotlin.coroutines.resume
 
 /**
@@ -43,8 +49,9 @@ import kotlin.coroutines.resume
 class BackendVaultVisualAnalysisTransport(
     private val connection: AutomationConnectionCredentials,
     private val credentialRepository: AssistantProviderCredentialRepository,
-    client: OkHttpClient = defaultClient()
-) : VaultVisualAnalysisTransport {
+    client: OkHttpClient = defaultClient(),
+    private val qualificationRepository: VaultMathRecognitionQualificationRepository? = null
+) : VaultVisualAnalysisTransport, VaultVisualAnalysisCapabilityResolver {
     private val http = client.newBuilder()
         .followRedirects(false)
         .followSslRedirects(false)
@@ -53,6 +60,110 @@ class BackendVaultVisualAnalysisTransport(
         .writeTimeout(30, TimeUnit.SECONDS)
         .callTimeout(90, TimeUnit.SECONDS)
         .build()
+
+
+    /**
+     * Fetches current specialist evidence from the authenticated backend. The encrypted Room
+     * repository is an audit/cache copy only; a local cached record never grants routing access.
+     */
+    override suspend fun resolve(
+        providerId: String,
+        modelId: String
+    ): VaultVisualAnalysisModelDeclaration? {
+        val baseDeclaration = BuiltinVaultVisualAnalysisCapabilityResolver().resolve(providerId, modelId)
+            ?: return null
+        if (providerId != BuiltinVaultVisualAnalysisCapabilityResolver.OPENROUTER_PROVIDER_ID) {
+            return baseDeclaration
+        }
+        val base = connection.baseUrl()?.trimEnd('/') ?: return baseDeclaration
+        val token = connection.accessToken()?.takeIf(String::isNotBlank) ?: return baseDeclaration
+        return try {
+            val endpoint = validatedEndpoint(base, "v1/visual-analysis/capabilities")
+                .toHttpUrlOrNull() ?: return baseDeclaration
+            val url = endpoint.newBuilder()
+                .addQueryParameter("provider_id", providerId)
+                .addQueryParameter("model_id", modelId)
+                .build()
+            val response = execute(
+                Request.Builder().url(url)
+                    .header("Authorization", "Bearer $token")
+                    .header("Accept", "application/json")
+                    .get().build()
+            )
+            if (response.code !in 200..299) return baseDeclaration
+            val body = JSONObject(response.body)
+            if (body.optString("provider_id") != providerId || body.optString("model_id") != modelId ||
+                !body.optBoolean("supports_images", false)
+            ) return baseDeclaration
+
+            val qualifications = linkedMapOf<VaultVisualAnalysisProfile, VaultMathRecognitionQualification>()
+            val entries = body.optJSONArray("qualified_profiles") ?: JSONArray()
+            for (index in 0 until entries.length()) {
+                val entry = entries.optJSONObject(index) ?: continue
+                val profile = runCatching {
+                    VaultVisualAnalysisProfile.valueOf(entry.getString("profile").uppercase())
+                }.getOrNull() ?: continue
+                if (profile != VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS &&
+                    profile != VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS
+                ) continue
+                if (entry.optString("provider_id") != providerId ||
+                    entry.optString("model_id") != modelId ||
+                    entry.optBoolean("qualified", false).not()
+                ) continue
+                val categoryCountsJson = entry.optJSONObject("category_counts") ?: JSONObject()
+                val categoryCounts = mutableMapOf<String, Int>()
+                categoryCountsJson.keys().forEach { category ->
+                    categoryCounts[category] = categoryCountsJson.optInt(category, 0)
+                }
+                val evaluatedAt = Instant.parse(entry.getString("evaluated_at")).toEpochMilli()
+                val expiresAt = Instant.parse(entry.getString("expires_at")).toEpochMilli()
+                val evidenceSha = entry.getString("evidence_sha256")
+                val record = runCatching {
+                    VaultMathRecognitionQualification(
+                        qualificationId = "$providerId/$modelId/$profile/$evidenceSha",
+                        providerId = providerId,
+                        modelId = modelId,
+                        modelVersion = entry.getString("model_version"),
+                        profile = profile,
+                        datasetId = entry.getString("dataset_id"),
+                        datasetVersion = entry.getString("dataset_version"),
+                        datasetSha256 = entry.getString("dataset_sha256"),
+                        evaluatorVersion = entry.getString("evaluator_version"),
+                        sampleCount = entry.getInt("sample_count"),
+                        score = entry.getDouble("score"),
+                        requiredScore = entry.getDouble("required_score"),
+                        requiredSamples = entry.getInt("required_samples"),
+                        evaluatedAtEpochMillis = evaluatedAt,
+                        expiresAtEpochMillis = expiresAt,
+                        evaluationConfigSha256 = entry.getString("evaluation_config_sha256"),
+                        evidenceSha256 = evidenceSha,
+                        categoryCounts = categoryCounts,
+                        categoryCoverageMet = entry.optBoolean("category_coverage_met", false),
+                        qualified = true
+                    )
+                }.getOrNull() ?: continue
+                if (!record.isCurrentAt(System.currentTimeMillis())) continue
+                qualifications[profile] = record
+                runCatching { qualificationRepository?.save(record) }
+            }
+            if (qualifications.isEmpty()) return baseDeclaration
+            val handwritten = VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS in qualifications
+            baseDeclaration.copy(
+                capabilities = baseDeclaration.capabilities.copy(
+                    supportsMathematicalNotation = true,
+                    supportsLatexOutput = true,
+                    supportsHandwriting = baseDeclaration.capabilities.supportsHandwriting || handwritten,
+                    supportsHandwrittenMathematics = handwritten
+                ),
+                mathQualifications = qualifications
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Network, parse, or cache failures never grant a specialist profile.
+            baseDeclaration
+        }
+    }
 
     override suspend fun analyze(
         request: VaultVisualAnalysisRequest,
