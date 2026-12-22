@@ -65,7 +65,7 @@ data class TaskStatusUndoReceipt(
     val taskId: String,
     val originalBeforeRevisionEpochMillis: Long,
     val expectedPostRevision: Long,
-    val expectedPostDigest: String,
-    val restoreDigest: String,
+    val expectedPostStatus: String,
+    val restoreStatus: String,
     val resultingUpdatedAtEpochMillis: Long
 )
