@@ -10,7 +10,7 @@ interface VaultMathRecognitionQualificationDao {
     @Query("""
         SELECT * FROM vault_math_recognition_qualifications
         WHERE providerId = :providerId AND modelId = :modelId AND profile = :profile
-        ORDER BY evaluatedAtEpochMillis DESC LIMIT 1
+        ORDER BY evaluatedAtEpochMillis DESC, qualificationId DESC LIMIT 1
     """)
     suspend fun findLatest(
         providerId: String,
