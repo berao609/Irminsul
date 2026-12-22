@@ -170,6 +170,12 @@ def test_offline_cli_defaults_to_non_mutating_dry_run(tmp_path, monkeypatch, cap
     with pytest.raises(SystemExit, match="escapes"):
         cli["main"]()
 
+    annotation_items[0]["image_path"] = f"{annotation_items[0]['case_id']}.png"
+    annotation_items[0]["image_sha256"] = "0" * 64
+    annotations_path.write_text(json.dumps(annotation_items), encoding="utf-8")
+    with pytest.raises(SystemExit, match="SHA-256"):
+        cli["main"]()
+
 
 def test_registration_scores_full_adjudicated_corpus_and_publishes_exact_model_profile(tmp_path):
     with _make_client(tmp_path) as client:
