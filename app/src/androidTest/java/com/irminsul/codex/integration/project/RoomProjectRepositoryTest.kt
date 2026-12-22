@@ -196,8 +196,9 @@ class RoomProjectRepositoryTest {
 
         assertEquals(TaskStatusUndoResult.APPLIED, repository.undoTaskStatusMutation(request))
         assertEquals(request.restoreBefore, repository.getTask(original.id))
-        assertEquals(TaskStatusUndoResult.ALREADY_APPLIED, repository.undoTaskStatusMutation(request))
-        assertEquals(request.restoreBefore, repository.getTask(original.id))
+        val reloadedRepository = RoomProjectRepository(database.projectDao(), ProjectCipher(context))
+        assertEquals(TaskStatusUndoResult.ALREADY_APPLIED, reloadedRepository.undoTaskStatusMutation(request))
+        assertEquals(request.restoreBefore, reloadedRepository.getTask(original.id))
         assertEquals(
             TaskStatusUndoResult.CONFLICT,
             repository.undoTaskStatusMutation(request.copy(restoreBefore = request.restoreBefore.copy(title = "Different request")))
