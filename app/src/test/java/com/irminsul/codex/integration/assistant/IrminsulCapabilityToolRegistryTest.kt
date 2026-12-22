@@ -233,6 +233,46 @@ class IrminsulCapabilityToolRegistryTest {
     }
 
     @Test
+    fun taskStatusUndoRejectsMismatchedRunAndMissingBeforeImage() = runTest {
+        val projects = FakeProjectRepository()
+        val project = Project("undo-identity-project", "Workspace", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        projects.createProject(project)
+        val before = ProjectTask("undo-identity-task", project.id, title = "Original", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        projects.createTask(before)
+        val post = before.copy(status = ProjectTaskStatus.IN_PROGRESS, updatedAtEpochMillis = 10_000)
+        assertTrue(projects.updateTaskStatusIdempotently(post, before.updatedAtEpochMillis, "identity-key"))
+        val beforeImage = """{"schema":"irminsul.mutation.before-image.v2","run_id":"identity-run","step_id":"identity-step","call_id":"identity-call","idempotency_key":"identity-key","resource_type":"project_task","resource_id":"undo-identity-task","resource_revision_epoch_ms":1,"operation":"update_status","before":{"id":"undo-identity-task","project_id":"undo-identity-project","parent_task_id":null,"title":"Original","description":null,"status":"NOT_STARTED","priority":"NORMAL","due_at_epoch_ms":null,"completed_at_epoch_ms":null,"created_at_epoch_ms":1,"updated_at_epoch_ms":1}}"""
+        val step = AgentExecutionStep(
+            id = "identity-step", runId = "identity-run", sequence = 0, toolCallId = "identity-call",
+            idempotencyKey = "identity-key", toolName = "project.task.update_status",
+            argumentsJson = """{"expected_updated_at_epoch_ms":1,"status":"IN_PROGRESS","task_id":"undo-identity-task"}""",
+            status = AgentExecutionStepStatus.SUCCEEDED,
+            resultJson = """{"status":"SUCCESS","message":"updated","output":{"status":"IN_PROGRESS","task_id":"undo-identity-task","updated_at_epoch_ms":10000}}""",
+            createdAtEpochMillis = 1, updatedAtEpochMillis = 5, mutationBeforeImageJson = beforeImage
+        )
+        val undo = call(
+            "project.task.undo_status", "original_run_id" to text("identity-run"),
+            "original_step_id" to text("identity-step"), "original_call_id" to text("identity-call"),
+            "task_id" to text(before.id)
+        )
+        val wrongRun = undo.copy(arguments = objectValue(
+            "original_run_id" to text("wrong-run"), "original_step_id" to text("identity-step"),
+            "original_call_id" to text("identity-call"), "task_id" to text(before.id)
+        ))
+        val wrongRunResult = dispatcher(projects, FakeExecutionJournal(step)).dispatchAsync(
+            wrongRun, allowedPolicy(), AssistantToolConfirmation.Approved(wrongRun.callId, wrongRun.arguments),
+            AssistantToolExecutionIdentity("undo-run-1", "undo-step-1", wrongRun.callId, "undo-key-1") {}
+        )
+        assertEquals(AssistantToolDispatchStatus.EXECUTION_FAILED, wrongRunResult.status)
+        val missingImageResult = dispatcher(projects, FakeExecutionJournal(step.copy(mutationBeforeImageJson = null))).dispatchAsync(
+            undo, allowedPolicy(), AssistantToolConfirmation.Approved(undo.callId, undo.arguments),
+            AssistantToolExecutionIdentity("undo-run-2", "undo-step-2", undo.callId, "undo-key-2") {}
+        )
+        assertEquals(AssistantToolDispatchStatus.EXECUTION_FAILED, missingImageResult.status)
+        assertEquals(post, projects.tasks.getValue(before.id))
+    }
+
+    @Test
     fun taskStatusUndoRejectsInterveningTaskEditWithoutChangingIt() = runTest {
         val projects = FakeProjectRepository()
         val project = Project("undo-conflict-project", "Workspace", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
