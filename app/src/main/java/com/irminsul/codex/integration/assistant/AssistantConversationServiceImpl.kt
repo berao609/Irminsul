@@ -740,7 +740,8 @@ class AssistantConversationServiceImpl(
                     knowledgeGraphRepository = knowledgeGraphRepository,
                     projectRepository = projectRepository,
                     vaultRepository = vaultRepository,
-                    clock = clock
+                    clock = clock,
+                    executionJournal = executionJournal
                 ).registrations()
                 val manifest = AssistantCapabilityManifest(
                     id = CORE_CAPABILITY_ID,
