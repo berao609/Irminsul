@@ -48,7 +48,7 @@ class BuiltinVaultVisualAnalysisCapabilityResolver(
         const val MAX_TOTAL_IMAGE_BYTES = 8L * 1024 * 1024
         const val MAX_IMAGE_PIXELS = 12_000_000L
         const val MAX_OUTPUT_CHARACTERS = 4_000L
-        const val VERIFIED_AT_EPOCH_MILLIS = 1_797_379_200_000L // 2026-12-16T00:00:00Z
+        const val VERIFIED_AT_EPOCH_MILLIS = 1_797_552_000_000L // 2026-12-18T00:00:00Z
         const val EVIDENCE_TTL_MILLIS = 30L * 24 * 60 * 60 * 1000
         const val EVIDENCE =
             "OpenRouter model catalog and vision guide: image input is exposed through the shared chat-completions image_url content contract. Curated exact model IDs are Gemini 4 Hydrogen and Claude Opus 4.8; general image understanding only. Revalidate catalog modality metadata and model availability before production use. Verified 2026-12-18."
