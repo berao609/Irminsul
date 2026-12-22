@@ -264,7 +264,7 @@ class IrminsulCapabilityToolRegistryTest {
             AssistantToolExecutionIdentity("undo-run-1", "undo-step-1", wrongRun.callId, "undo-key-1") {}
         )
         assertEquals(AssistantToolDispatchStatus.EXECUTION_FAILED, wrongRunResult.status)
-        val missingImageResult = dispatcher(projects, FakeExecutionJournal(step.copy(mutationBeforeImageJson = beforeImage.replace(\"\\\"description\\\":null,\", \"\")))).dispatchAsync(
+        val missingImageResult = dispatcher(projects, FakeExecutionJournal(step.copy(mutationBeforeImageJson = beforeImage.replace("\"description\":null,", "")))).dispatchAsync(
             undo, allowedPolicy(), AssistantToolConfirmation.Approved(undo.callId, undo.arguments),
             AssistantToolExecutionIdentity("undo-run-2", "undo-step-2", undo.callId, "undo-key-2") {}
         )
