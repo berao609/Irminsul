@@ -10,6 +10,11 @@ import com.irminsul.codex.data.agent.AgentExecutionStepRecord
 import com.irminsul.codex.data.vault.VaultVisualAnalysisJobEntity
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobRecord
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus
+import com.irminsul.codex.data.vault.VaultMathRecognitionQualificationEntity
+import com.irminsul.codex.domain.vault.VaultMathRecognitionQualification
+import com.irminsul.codex.domain.vault.VaultMathRecognitionProfileMetrics
+import com.irminsul.codex.domain.vault.VaultMathRecognitionAcceptanceThresholds
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile
 import com.irminsul.codex.domain.agent.AgentProfile
 import com.irminsul.codex.domain.agent.AgentExecutionStep
 import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
@@ -175,6 +180,96 @@ class AgentCipher(context: Context) {
             errorCode = payload.nullableString("errorCode")
         )
     }
+
+
+    fun encryptMathRecognitionQualification(
+        qualification: VaultMathRecognitionQualification
+    ): String = synchronized(LOCK) {
+        encrypt(
+            mathQualificationAad(
+                qualification.qualificationId, qualification.providerId, qualification.modelId,
+                qualification.profile.name, qualification.evaluatedAtEpochMillis,
+                qualification.expiresAtEpochMillis
+            ),
+            JSONObject().apply {
+                put("version", VERSION)
+                put("modelVersion", qualification.modelVersion)
+                put("corpusId", qualification.corpusId)
+                put("corpusVersion", qualification.corpusVersion)
+                put("corpusManifestSha256", qualification.corpusManifestSha256)
+                put("sampleCount", qualification.metrics.sampleCount)
+                put("exactMatches", qualification.metrics.exactMatches)
+                put("abstentions", qualification.metrics.abstentions)
+                put("exactMatchRate", qualification.metrics.exactMatchRate)
+                put("characterErrorRate", qualification.metrics.characterErrorRate)
+                put("exactMatchWilsonLowerBound", qualification.metrics.exactMatchWilsonLowerBound)
+                put("minimumSamples", qualification.thresholds.minimumSamples)
+                put("minimumExactMatchRate", qualification.thresholds.minimumExactMatchRate)
+                put("maximumCharacterErrorRate", qualification.thresholds.maximumCharacterErrorRate)
+                put("maximumAbstentionRate", qualification.thresholds.maximumAbstentionRate)
+                put("minimumExactMatchWilsonLowerBound", qualification.thresholds.minimumExactMatchWilsonLowerBound)
+                put("corpusId", qualification.corpusId)
+                put("corpusVersion", qualification.corpusVersion)
+                put("corpusManifestSha256", qualification.corpusManifestSha256)
+            }.toString()
+        )
+    }
+
+    fun decryptMathRecognitionQualification(
+        row: VaultMathRecognitionQualificationEntity
+    ): VaultMathRecognitionQualification = synchronized(LOCK) {
+        val profile = enumValueOf<VaultVisualAnalysisProfile>(row.profile)
+        val payload = JSONObject(decrypt(
+            mathQualificationAad(
+                row.qualificationId, row.providerId, row.modelId, row.profile,
+                row.evaluatedAtEpochMillis, row.expiresAtEpochMillis
+            ),
+            row.encryptedPayload
+        ))
+        checkVersion(payload)
+        val metrics = VaultMathRecognitionProfileMetrics(
+            profile = profile,
+            sampleCount = payload.getInt("sampleCount"),
+            exactMatches = payload.getInt("exactMatches"),
+            abstentions = payload.getInt("abstentions"),
+            exactMatchRate = payload.getDouble("exactMatchRate"),
+            characterErrorRate = payload.getDouble("characterErrorRate"),
+            exactMatchWilsonLowerBound = payload.getDouble("exactMatchWilsonLowerBound")
+        )
+        val thresholds = VaultMathRecognitionAcceptanceThresholds(
+            minimumSamples = payload.getInt("minimumSamples"),
+            minimumExactMatchRate = payload.getDouble("minimumExactMatchRate"),
+            maximumCharacterErrorRate = payload.getDouble("maximumCharacterErrorRate"),
+            maximumAbstentionRate = payload.getDouble("maximumAbstentionRate"),
+            minimumExactMatchWilsonLowerBound = payload.getDouble("minimumExactMatchWilsonLowerBound")
+        )
+        VaultMathRecognitionQualification(
+            qualificationId = row.qualificationId,
+            providerId = row.providerId,
+            modelId = row.modelId,
+            modelVersion = payload.getString("modelVersion"),
+            profile = profile,
+            corpusId = payload.getString("corpusId"),
+            corpusVersion = payload.getString("corpusVersion"),
+            corpusManifestSha256 = payload.getString("corpusManifestSha256"),
+            metrics = metrics,
+            thresholds = thresholds,
+            evaluatedAtEpochMillis = row.evaluatedAtEpochMillis,
+            expiresAtEpochMillis = row.expiresAtEpochMillis
+        )
+    }
+
+    private fun mathQualificationAad(
+        qualificationId: String,
+        providerId: String,
+        modelId: String,
+        profile: String,
+        evaluatedAtEpochMillis: Long,
+        expiresAtEpochMillis: Long
+    ) = aad(
+        "math_recognition_qualification", qualificationId, providerId, modelId, profile,
+        evaluatedAtEpochMillis.toString(), expiresAtEpochMillis.toString()
+    )
 
     private fun encrypt(aad: ByteArray, value: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
