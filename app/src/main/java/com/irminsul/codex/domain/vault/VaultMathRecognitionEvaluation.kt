@@ -89,6 +89,9 @@ data class VaultMathRecognitionCorpus(
         }
         require(cases.isNotEmpty())
         require(cases.map { it.id }.distinct().size == cases.size)
+        require(cases.map { it.recognizerId }.distinct().size == 1) {
+            "Each corpus evaluation run must contain predictions from exactly one recognizer."
+        }
         require(cases.all {
             it.provenance.corpusId == corpusId && it.provenance.corpusVersion == version
         }) { "Every sample must belong to this exact corpus release." }
