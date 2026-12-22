@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Register a specialist model only from a reviewed, image-bound math corpus and predictions.
 
-Run from the backend directory after setting IRMINSUL_ENCRYPTION_KEY:
+Run from the backend directory. The default is a non-mutating dry run; IRMINSUL_ENCRYPTION_KEY is required only when using --register:
   python scripts/register_visual_model_qualification.py \
       --model google/gemini-4-hydrogen --profile mathematical_equations \
       --dataset-id printed-math-reviewed --dataset-version 1.0.0 \
