@@ -216,6 +216,10 @@ class IrminsulCapabilityToolRegistryTest {
             "task_id" to text("undo-task")
         )
         val undoBeforeImages = mutableListOf<String>()
+        val preview = dispatcher.dispatchAsync(undo, allowedPolicy())
+        assertEquals(AssistantToolDispatchStatus.CONFIRMATION_REQUIRED, preview.status)
+        assertEquals(post, projects.tasks.getValue(before.id))
+        assertTrue(undoBeforeImages.isEmpty())
         val result = dispatcher.dispatchAsync(
             undo, allowedPolicy(),
             AssistantToolConfirmation.Approved(undo.callId, undo.arguments),
