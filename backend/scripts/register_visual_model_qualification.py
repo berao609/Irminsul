@@ -23,7 +23,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from irminsul_backend.app import PayloadCipher, ensure_visual_qualification_schema, register_visual_model_qualification
+from irminsul_backend.app import PayloadCipher, register_visual_model_qualification
 from irminsul_backend.visual_evaluation import (
     MathAnnotation,
     MathAnnotationRecord,
@@ -121,7 +121,6 @@ def main() -> int:
             raise SystemExit("IRMINSUL_ENCRYPTION_KEY must be configured; no plaintext evidence store is supported.")
         database_path = str(args.database)
         cipher = PayloadCipher(encryption_key)
-        ensure_visual_qualification_schema(database_path)
         try:
             evidence = register_visual_model_qualification(
                 database_path,
