@@ -1,6 +1,7 @@
 package com.irminsul.codex.domain.assistant
 
 import com.irminsul.codex.domain.model.StructuredData
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
@@ -164,6 +165,10 @@ data class AssistantToolExecutionIdentity(
 
 /** Only handlers with real adapter-level idempotency may implement this contract. */
 interface AssistantDurableAsyncToolHandler : AssistantAsyncToolHandler {
+    /** Explicit adapter guarantee persisted with each execution checkpoint. Defaults fail closed. */
+    val retrySafety: AgentExecutionRetrySafety
+        get() = AgentExecutionRetrySafety.NEVER
+
     suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome
 }
 
@@ -245,6 +250,11 @@ class AssistantToolDispatcher(
 
     /** Exposes only registered tool metadata; handlers remain private to the dispatcher. */
     fun definitions(): List<AssistantToolDefinition> = registry.definitions()
+
+    /** Returns only an explicitly declared durable adapter guarantee; all other tools fail closed. */
+    fun retrySafety(toolId: String): AgentExecutionRetrySafety =
+        (registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler)?.retrySafety
+            ?: AgentExecutionRetrySafety.NEVER
 
     fun dispatch(
         call: AssistantToolCall,
