@@ -37,10 +37,10 @@ class VaultVisualAnalysisExecutorTest {
 
 
     private fun testQualification() = VaultMathRecognitionQualification(
-        qualificationId = "provider/vision-model@v1/MATHEMATICAL_EQUATIONS/evidence",
+        qualificationId = "provider/vision-model/MATHEMATICAL_EQUATIONS/"+ "c".repeat(64),
         providerId = "provider",
         modelId = "vision-model",
-        modelVersion = "v1",
+        modelVersion = "vision-model",
         profile = VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,
         datasetId = "heldout-math",
         datasetVersion = "1.0.0",
@@ -320,7 +320,7 @@ class VaultVisualAnalysisExecutorTest {
                 ): VaultVisualAnalysisTransportResult {
                     dispatched = true
                     return VaultVisualAnalysisTransportResult(
-                        modelVersion = "v2",
+                        modelVersion = "unqualified-model-v2",
                         blocks = listOf(VaultExtractedBlock("equation", "x = 1", VaultSourceLocation(page = 1)))
                     )
                 }
