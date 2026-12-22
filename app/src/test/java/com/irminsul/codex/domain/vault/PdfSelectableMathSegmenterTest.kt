@@ -69,6 +69,10 @@ class PdfSelectableMathSegmenterTest {
         assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("x < y"))
         assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("x != y"))
         assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("P(A) ≠ P(B)"))
+        assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("x ∈ S"))
+        assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("x → y"))
+        assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("a ≡ b"))
+        assertTrue(PdfSelectableMathSegmenter.isEquationCandidate("x̂ = ŷ"))
         assertFalse(PdfSelectableMathSegmenter.isEquationCandidate("temperature < threshold"))
     }
 
