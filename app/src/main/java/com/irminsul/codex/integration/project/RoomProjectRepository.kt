@@ -76,18 +76,6 @@ class RoomProjectRepository(
     }
 
     override suspend fun checkTaskStatusUndoReceipt(request: TaskStatusUndoRequest): TaskStatusUndoResult? = withContext(ioDispatcher) {
-        val expected = request.expectedPostMutation
-        val receipt = TaskStatusUndoReceipt(
-            idempotencyKey = request.undoIdempotencyKey,
-            originalOperationKey = request.originalOperationKey,
-            taskId = expected.id,
-            originalBeforeRevisionEpochMillis = request.originalBeforeRevisionEpochMillis,
-            expectedPostRevision = expected.updatedAtEpochMillis,
-            encryptedRequestFingerprint = cipher.encryptTaskUndoFingerprint(
-                request.undoIdempotencyKey, undoRequestFingerprint(request)
-            ),
-            resultingUpdatedAtEpochMillis = request.restoreBefore.updatedAtEpochMillis
-        )
         dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)?.let { prior ->
             if (undoReceiptMatches(prior, request)) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
         }
