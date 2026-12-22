@@ -138,7 +138,7 @@ private class PlainTextHandler(
             if (state == VaultExtractionState.RESOURCE_LIMITED) {
                 add("Extraction stopped at an input, output, record, or time budget.")
             }
-            warning?.let(::add)
+            warning?.let { add(it) }
         }
         return VaultExtractionResult(
             source, format, id, version, state, blocks, bounded.bytesRead,
