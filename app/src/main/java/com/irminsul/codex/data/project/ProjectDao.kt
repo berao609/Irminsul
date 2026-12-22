@@ -15,6 +15,12 @@ interface ProjectDao {
     @Query("SELECT * FROM task_status_operation_receipts WHERE idempotencyKey = :key")
     suspend fun getTaskStatusReceipt(key: String): TaskStatusOperationReceipt?
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTaskStatusUndoReceipt(receipt: TaskStatusUndoReceipt): Long
+
+    @Query("SELECT * FROM task_status_undo_receipts WHERE idempotencyKey = :key")
+    suspend fun getTaskStatusUndoReceipt(key: String): TaskStatusUndoReceipt?
+
     @Query("UPDATE project_tasks SET updatedAtEpochMillis = :updatedAtEpochMillis, encryptedPayload = :encryptedPayload WHERE id = :taskId AND updatedAtEpochMillis = :expectedUpdatedAtEpochMillis")
     suspend fun updateTaskStatusIfUnchanged(taskId: String, expectedUpdatedAtEpochMillis: Long, updatedAtEpochMillis: Long, encryptedPayload: String): Int
 
@@ -27,6 +33,33 @@ interface ProjectDao {
         }
         return true
     }
+
+    /** Receipt insertion and exact-revision restore commit or roll back as one transaction. */
+    @Transaction
+    suspend fun applyTaskStatusUndo(
+        receipt: TaskStatusUndoReceipt,
+        expectedPostEncryptedPayload: String,
+        restoreEncryptedPayload: String
+    ): Boolean {
+        if (insertTaskStatusUndoReceipt(receipt) == -1L) return false
+        check(updateTaskStatusIfPayloadUnchanged(
+            receipt.taskId,
+            receipt.expectedPostRevision,
+            receipt.resultingUpdatedAtEpochMillis,
+            expectedPostEncryptedPayload,
+            restoreEncryptedPayload
+        ) == 1) { "Task changed before the guarded undo could commit." }
+        return true
+    }
+
+    @Query("UPDATE project_tasks SET updatedAtEpochMillis = :updatedAtEpochMillis, encryptedPayload = :restoreEncryptedPayload WHERE id = :taskId AND updatedAtEpochMillis = :expectedPostRevision AND encryptedPayload = :expectedPostEncryptedPayload")
+    suspend fun updateTaskStatusIfPayloadUnchanged(
+        taskId: String,
+        expectedPostRevision: Long,
+        updatedAtEpochMillis: Long,
+        expectedPostEncryptedPayload: String,
+        restoreEncryptedPayload: String
+    ): Int
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertProject(project: ProjectRecord)
