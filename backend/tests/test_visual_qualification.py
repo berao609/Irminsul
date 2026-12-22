@@ -49,9 +49,9 @@ def _png_fixture(index: int) -> bytes:
     pixel = bytes((index, 255 - index, index // 2, 255))
     header = struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0)
     return (
-        b"\\x89PNG\\r\\n\\x1a\\n" +
+        b"\x89PNG\r\n\x1a\n" +
         chunk(b"IHDR", header) +
-        chunk(b"IDAT", zlib.compress(b"\\x00" + pixel)) +
+        chunk(b"IDAT", zlib.compress(b"\x00" + pixel)) +
         chunk(b"IEND", b"")
     )
 
