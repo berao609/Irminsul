@@ -29,7 +29,10 @@ class VaultVisualAnalysisExecutorTest {
         ),
         evidence = "unit test declaration",
         verifiedAtEpochMillis = 1_700_000_000_000,
-        expiresAtEpochMillis = 1_900_000_000_000
+        expiresAtEpochMillis = 1_900_000_000_000,
+        mathQualifications = mapOf(
+            VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS to testQualification()
+        )
     )
 
 
