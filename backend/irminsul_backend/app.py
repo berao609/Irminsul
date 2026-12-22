@@ -306,6 +306,11 @@ def _evidence_from_encrypted_row(row: sqlite3.Row, cipher: PayloadCipher) -> Eva
         or evidence.dataset_sha256.lower() != row["dataset_sha256"].lower()
         or evidence.evaluator_version != row["evaluator_version"]
         or evidence.sample_count != row["sample_count"]
+        or evidence.score != row["score"]
+        or evidence.required_score != row["required_score"]
+        or evidence.required_samples != row["required_samples"]
+        or evidence.evaluated_at != row["evaluated_at"]
+        or evidence.expires_at != row["expires_at"]
         or evidence.evidence_sha256 != row["evidence_sha256"]
     ):
         raise ValueError("Stored visual-model qualification metadata did not match its authenticated payload.")
