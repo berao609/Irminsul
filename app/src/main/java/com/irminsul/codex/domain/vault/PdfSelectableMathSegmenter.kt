@@ -99,10 +99,33 @@ internal object PdfSelectableMathSegmenter {
         if (!equationShape.matches(value)) return false
         val operators = value.count { it in strongOperators }
         val hasOperand = value.any { it.isLetterOrDigit() }
+        val compactSymbolicRelation = hasCompactSymbolicRelation(value)
         return hasOperand && (
             operators >= 2 ||
                 (operators == 1 && value.any { it.isDigit() } && value.length <= 160) ||
+                compactSymbolicRelation ||
                 value.any { it in setOf('∑', '∏', '∫', '√', '∂', '∇') }
             )
+    }
+
+    /**
+     * Recognizes short symbolic relations such as a = b, f(x) = g(x), and x < y.
+     * Requiring compact operands or explicit grouping/subscript syntax avoids treating
+     * ordinary natural-language comparisons as equations.
+     */
+    private fun hasCompactSymbolicRelation(value: String): Boolean {
+        val relation = Regex("""(?:<=|>=|!=|≈|≠|≤|≥|=|<|>)""")
+        val match = relation.find(value) ?: return false
+        if (relation.find(value, match.range.last + 1) != null) return false
+        val left = value.substring(0, match.range.first).trim()
+        val right = value.substring(match.range.last + 1).trim()
+        if (left.isEmpty() || right.isEmpty()) return false
+        fun isCompactOperand(operand: String): Boolean {
+            if (operand.length > 12 || operand.none(Char::isLetterOrDigit)) return false
+            val letters = operand.count(Char::isLetter)
+            val hasStructure = operand.any { it in "_^(){}\\" }
+            return letters <= 2 || hasStructure
+        }
+        return isCompactOperand(left) && isCompactOperand(right)
     }
 }
