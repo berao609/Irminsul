@@ -538,7 +538,13 @@ class AssistantAgentOrchestratorTest {
         val duplicate = toolCall("provider-duplicate")
         val transport = FakeTransport(
             success(
-                AssistantConversationMessage.Assistant(toolCalls = listOf(duplicate, duplicate)),
+                AssistantConversationMessage.Assistant(toolCalls = listOf(duplicate)),
+                AssistantTransportFinishReason.TOOL_CALLS
+            ),
+            // Provider redelivery is a second response, not duplicate IDs in one
+            // assistant message (the transport contract rejects that malformed payload).
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(duplicate)),
                 AssistantTransportFinishReason.TOOL_CALLS
             )
         )
