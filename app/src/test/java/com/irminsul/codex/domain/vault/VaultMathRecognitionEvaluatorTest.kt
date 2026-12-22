@@ -179,6 +179,17 @@ class VaultMathRecognitionEvaluatorTest {
                 listOf(sample("synthetic", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, "x=1", "x=1"))
             )
         }
+
+        assertThrows(IllegalArgumentException::class.java) {
+            VaultMathRecognitionCorpus.create(
+                "printed-math-v1",
+                "1.0.0",
+                listOf(
+                    heldOut.copy(id = "model-a", recognizerId = "provider/model-a@v1"),
+                    heldOut.copy(id = "model-b", recognizerId = "provider/model-b@v1")
+                )
+            )
+        }
     }
 
     @Test
