@@ -258,10 +258,10 @@ private object RecoveryArgumentsJson {
     }
 
     fun encode(value: StructuredData): String = when (value) {
-        is StructuredData.ObjectValue -> value.fields.toSortedMap().entries.joinToString("{", "}", ",") {
+        is StructuredData.ObjectValue -> value.fields.toSortedMap().entries.joinToString(separator = ",", prefix = "{", postfix = "}") {
             "${quote(it.key)}:${encode(it.value)}"
         }
-        is StructuredData.ArrayValue -> value.items.joinToString("[", "]", ",") { encode(it) }
+        is StructuredData.ArrayValue -> value.items.joinToString(separator = ",", prefix = "[", postfix = "]") { encode(it) }
         is StructuredData.StringValue -> quote(value.value)
         is StructuredData.NumberValue -> value.value.toBigDecimalOrNull()?.toPlainString()
             ?: error("Invalid number.")
@@ -403,7 +403,7 @@ private object RecoveryArgumentsJson {
             require(source.startsWith(text, index))
             index += text.length
         }
-        private fun whitespace() { while (index < source.length && source[index] in " \\t\\r\\n") index++ }
+        private fun whitespace() { while (index < source.length && source[index].isWhitespace()) index++ }
         private fun take(ch: Char): Boolean {
             if (index < source.length && source[index] == ch) { index++; return true }
             return false
