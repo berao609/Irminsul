@@ -136,6 +136,34 @@ class AssistantRecoveredExecutionCoordinatorTest {
     }
 
     @Test
+    fun approvalForDifferentCallArgumentsCannotAuthorizeRecoveredAction() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var executions = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler {
+                executions++
+                AssistantToolExecutionOutcome.Success("unexpected")
+            }),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(
+                callId = "different-provider-call",
+                arguments = call.arguments
+            )
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.DENIED, result.status)
+        assertEquals(0, executions)
+        assertEquals(AgentExecutionStepStatus.CANCELLED, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
     fun changedAuthorizationAfterApprovalPreventsDispatch() = runTest {
         val journal = FakeJournal()
         val step = recoveryStep()
