@@ -81,11 +81,19 @@ class RoomProjectRepository(
             idempotencyKey = request.undoIdempotencyKey,
             originalOperationKey = request.originalOperationKey,
             taskId = expected.id,
+            originalBeforeRevisionEpochMillis = request.originalBeforeRevisionEpochMillis,
             expectedPostRevision = expected.updatedAtEpochMillis,
             expectedPostDigest = taskDigest(expected),
             restoreDigest = taskDigest(restore),
             resultingUpdatedAtEpochMillis = restore.updatedAtEpochMillis
         )
+        val originalReceipt = dao.getTaskStatusReceipt(request.originalOperationKey)
+            ?: return@withContext TaskStatusUndoResult.CONFLICT
+        if (originalReceipt.taskId != expected.id ||
+            originalReceipt.expectedUpdatedAtEpochMillis != request.originalBeforeRevisionEpochMillis ||
+            originalReceipt.requestedStatus != expected.status.name ||
+            originalReceipt.resultingUpdatedAtEpochMillis != expected.updatedAtEpochMillis
+        ) return@withContext TaskStatusUndoResult.CONFLICT
         dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)?.let { prior ->
             return@withContext if (prior == receipt) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
         }
