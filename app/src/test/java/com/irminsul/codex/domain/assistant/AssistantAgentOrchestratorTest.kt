@@ -2,6 +2,7 @@ package com.irminsul.codex.domain.assistant
 
 import com.irminsul.codex.domain.model.StructuredData
 import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
 import com.irminsul.codex.domain.agent.AgentExecutionStep
 import com.irminsul.codex.domain.agent.AgentExecutionStepTransition
 import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
@@ -463,6 +464,7 @@ class AssistantAgentOrchestratorTest {
         assertTrue(result is AssistantAgentOutcome.Completed)
         val step = journal.listSteps("agent-run-1").single()
         assertEquals(AgentExecutionStepStatus.SUCCEEDED, step.status)
+        assertEquals(AgentExecutionRetrySafety.NEVER, step.retrySafety)
         assertEquals("journaled tool-call id", "provider-call-1", step.toolCallId)
         assertEquals("journaled idempotency key", "agent-run-1:0:provider-call-1", step.idempotencyKey)
         assertEquals(
