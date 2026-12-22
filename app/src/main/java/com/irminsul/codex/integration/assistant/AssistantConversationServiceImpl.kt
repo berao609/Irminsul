@@ -226,6 +226,74 @@ class AssistantConversationServiceImpl(
         includeRelevantVault, {}, confirmationProvider
     )
 
+    override suspend fun resumeRecoveredStep(
+        stepId: String,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
+    ): com.irminsul.codex.domain.assistant.AssistantRecoveryResumeResult {
+        val journal = executionJournal
+            ?: return com.irminsul.codex.domain.assistant.AssistantRecoveryResumeResult(
+                com.irminsul.codex.domain.assistant.AssistantRecoveryResumeStatus.BLOCKED,
+                "The durable execution journal is unavailable."
+            )
+        if (!enableSharedCapabilityTools) {
+            return com.irminsul.codex.domain.assistant.AssistantRecoveryResumeResult(
+                com.irminsul.codex.domain.assistant.AssistantRecoveryResumeStatus.BLOCKED,
+                "Core capability tools are disabled."
+            )
+        }
+        val moduleRegistrations = IrminsulCapabilityToolRegistry(
+            memoryRepository = memoryRepository,
+            knowledgeGraphRepository = knowledgeGraphRepository,
+            projectRepository = projectRepository,
+            vaultRepository = vaultRepository,
+            clock = clock,
+            executionJournal = journal
+        ).registrations()
+        val manifest = AssistantCapabilityManifest(
+            id = CORE_CAPABILITY_ID,
+            displayName = "Irminsul core tools",
+            version = CORE_CAPABILITY_VERSION,
+            origin = AssistantCapabilityOrigin.BUILT_IN,
+            tools = moduleRegistrations.map { registration ->
+                AssistantCapabilityTool(
+                    registration = registration,
+                    requiredPermissions = when (registration.definition.id) {
+                        "project.list", "vault.note.read" -> setOf(AssistantCapabilityPermission.LOCAL_READ)
+                        else -> setOf(AssistantCapabilityPermission.LOCAL_WRITE)
+                    }
+                )
+            }
+        )
+        val grants = try {
+            capabilityGrantRepository?.loadAll().orEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val enabledIds = AssistantCapabilityRegistry(listOf(manifest), grants)
+            .tools().definitions().mapTo(mutableSetOf()) { it.id }
+        val activeRegistrations = moduleRegistrations
+            .filter { it.definition.id in enabledIds }
+            .map { registration ->
+                guardCapabilityRegistration(
+                    registration,
+                    CORE_CAPABILITY_PERMISSIONS_FOR_TOOL(registration.definition.id)
+                )
+            }
+        val dispatcher = AssistantToolDispatcher(AssistantToolRegistry(activeRegistrations), clock)
+        return com.irminsul.codex.domain.assistant.AssistantRecoveredExecutionCoordinator(
+            journal, dispatcher, createAuthorizer(), clock
+        ).resume(
+            stepId,
+            AssistantToolExecutionPolicy(canExecuteActions = true),
+            confirmationProvider
+        )
+    }
+
     override suspend fun sendWithExecutionJournal(
         messages: List<AssistantConversationMessage>,
         includeRelevantLocalMemory: Boolean,
@@ -673,6 +741,10 @@ class AssistantConversationServiceImpl(
             ?: throw IllegalStateException("Core capability tools must support guarded asynchronous execution.")
         return registration.copy(
             handler = object : AssistantDurableAsyncToolHandler {
+                override val retrySafety =
+                    (delegate as? AssistantDurableAsyncToolHandler)?.retrySafety
+                        ?: com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.NEVER
+
                 override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
                     delegate.validateCurrentState(arguments)
 

@@ -99,6 +99,8 @@ fun AgentScreen(viewModel: AgentViewModel, automationViewModel: AutomationViewMo
                     steps = state.stepsByRun[run.id].orEmpty(),
                     loadingSteps = state.loadingStepsForRun == run.id,
                     stepError = state.stepHistoryErrors[run.id],
+                    resumeEnabled = !state.isSaving,
+                    onResumeStep = viewModel::resumeRecoveredStep,
                     onToggleDetails = {
                         expandedRunId = if (expanded) null else run.id
                         if (!expanded) viewModel.loadRunSteps(run.id)
@@ -191,6 +193,8 @@ private fun AgentRunCard(
     steps: List<AgentExecutionStepSummary>,
     loadingSteps: Boolean,
     stepError: String?,
+    resumeEnabled: Boolean,
+    onResumeStep: (String) -> Unit,
     onToggleDetails: () -> Unit
 ) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -230,7 +234,10 @@ private fun AgentRunCard(
                                     Text("Effect outcome requires reconciliation; it was not assumed successful.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                 }
                                 if (step.status == AgentExecutionStepStatus.RECOVERY_PENDING) {
-                                    Text("Local idempotent operation is recovery-eligible, but requires fresh authorization, current-state validation, and renewed approval before replay.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Local idempotent operation requires fresh authorization, current-state validation, and renewed approval before replay.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    TextButton(onClick = { onResumeStep(step.id) }, enabled = resumeEnabled) {
+                                        Text("Review and resume")
+                                    }
                                 }
                             }
                         }

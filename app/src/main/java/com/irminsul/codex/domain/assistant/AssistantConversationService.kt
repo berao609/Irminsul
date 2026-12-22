@@ -127,6 +127,18 @@ fun interface AssistantConversationService {
     )
 
 
+    /** Explicitly resumes one eligible local checkpoint after fresh authorization and approval. */
+    suspend fun resumeRecoveredStep(
+        stepId: String,
+        confirmationProvider: suspend (
+            call: AssistantToolCall,
+            preview: AssistantToolDispatchResult
+        ) -> AssistantToolConfirmation
+    ): AssistantRecoveryResumeResult = AssistantRecoveryResumeResult(
+        AssistantRecoveryResumeStatus.BLOCKED,
+        "Recovered-step execution is unavailable in this service."
+    )
+
     /** Agent-run entry point that binds tool checkpoints to an existing RUNNING run. */
     suspend fun sendWithExecutionJournal(
         messages: List<AssistantConversationMessage>,

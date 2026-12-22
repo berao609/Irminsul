@@ -247,6 +247,38 @@ class AgentViewModel(
         }
     }
 
+    /** Explicitly resumes one interrupted local step; the normal confirmation UI is reused. */
+    fun resumeRecoveredStep(stepId: String) {
+        val journal = repository as? AgentExecutionJournal ?: run {
+            _uiState.update { it.copy(error = "Durable execution recovery is unavailable.") }
+            return
+        }
+        if (stepId.isBlank() || _uiState.value.runningAgentId != null || !beginSaving()) return
+        viewModelScope.launch {
+            val runId = try { journal.getStep(stepId)?.runId } catch (_: Exception) { null }
+            try {
+                val result = conversationService.resumeRecoveredStep(stepId, ::awaitToolConfirmation)
+                _uiState.update {
+                    it.copy(
+                        message = result.message,
+                        error = if (result.status == com.irminsul.codex.domain.assistant.AssistantRecoveryResumeStatus.BLOCKED ||
+                            result.status == com.irminsul.codex.domain.assistant.AssistantRecoveryResumeStatus.FAILED ||
+                            result.status == com.irminsul.codex.domain.assistant.AssistantRecoveryResumeStatus.OUTCOME_UNKNOWN
+                        ) result.message else null,
+                        stepsByRun = if (runId == null) it.stepsByRun else it.stepsByRun - runId
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(error = "The recovered operation could not be resumed safely.") }
+            } finally {
+                _uiState.update { it.copy(isSaving = false) }
+                refresh()
+            }
+        }
+    }
+
     private suspend fun awaitToolConfirmation(
         call: AssistantToolCall,
         preview: AssistantToolDispatchResult
