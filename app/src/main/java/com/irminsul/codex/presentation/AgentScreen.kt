@@ -217,7 +217,7 @@ private fun AgentRunCard(
                                 Modifier.fillMaxWidth().padding(start = IrminsulSpacing.sm),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Text("Step \${step.sequence + 1} · \${step.toolName}", style = MaterialTheme.typography.labelLarge)
+                                Text("Step ${step.sequence + 1} · ${step.toolName}", style = MaterialTheme.typography.labelLarge)
                                 Text(step.status.name.lowercase().replace('_', ' '), style = MaterialTheme.typography.bodySmall, color = when (step.status) {
                                     AgentExecutionStepStatus.SUCCEEDED -> MaterialTheme.colorScheme.primary
                                     AgentExecutionStepStatus.FAILED, AgentExecutionStepStatus.OUTCOME_UNKNOWN -> MaterialTheme.colorScheme.error
