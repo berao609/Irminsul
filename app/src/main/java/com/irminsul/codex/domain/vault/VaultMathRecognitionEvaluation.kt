@@ -354,3 +354,41 @@ fun interface VaultMathRecognitionQualificationStore {
 interface VaultMathRecognitionQualificationRepository : VaultMathRecognitionQualificationStore {
     suspend fun save(qualification: VaultMathRecognitionQualification)
 }
+
+
+/**
+ * The only supported promotion path from evaluation to runtime specialist capability.
+ * It requires a validated held-out corpus, exact provider/model/version identity, and passing
+ * profile-specific thresholds before persisting the qualification record.
+ */
+class VaultMathRecognitionQualificationRegistrar(
+    private val repository: VaultMathRecognitionQualificationRepository,
+    private val clock: () -> Long = System::currentTimeMillis
+) {
+    suspend fun evaluateAndRegister(
+        corpus: VaultMathRecognitionCorpus,
+        providerId: String,
+        modelId: String,
+        modelVersion: String,
+        profile: VaultVisualAnalysisProfile,
+        thresholds: VaultMathRecognitionAcceptanceThresholds,
+        validityMillis: Long
+    ): VaultMathRecognitionQualification {
+        require(validityMillis > 0)
+        val evaluatedAt = clock()
+        val expiresAt = Math.addExact(evaluatedAt, validityMillis)
+        val report = VaultMathRecognitionEvaluator.evaluate(corpus)
+        val qualification = VaultMathRecognitionQualification.from(
+            report = report,
+            providerId = providerId,
+            modelId = modelId,
+            modelVersion = modelVersion,
+            profile = profile,
+            thresholds = thresholds,
+            evaluatedAtEpochMillis = evaluatedAt,
+            expiresAtEpochMillis = expiresAt
+        )
+        repository.save(qualification)
+        return qualification
+    }
+}
