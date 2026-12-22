@@ -129,7 +129,7 @@ class RoomProjectRepositoryTest {
         repository.createTask(original)
         val updated = original.copy(
             status = ProjectTaskStatus.COMPLETED,
-            completedAtEpochMillis = 900,
+            completedAtEpochMillis = 901,
             updatedAtEpochMillis = 901
         )
 
