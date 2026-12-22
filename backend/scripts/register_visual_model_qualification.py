@@ -45,7 +45,10 @@ def _load_records(path: Path, images_root: Path) -> tuple[MathAnnotationRecord, 
     payload = _read_json(path)
     if not isinstance(payload, list) or not payload:
         raise SystemExit("Annotation corpus must be a non-empty JSON array.")
-    root = images_root.resolve(strict=True)
+    try:
+        root = images_root.resolve(strict=True)
+    except OSError as error:
+        raise SystemExit(f"Could not resolve --images-root: {error}") from error
     if not root.is_dir():
         raise SystemExit("--images-root must point to a directory.")
     records = []
@@ -93,7 +96,7 @@ def _load_records(path: Path, images_root: Path) -> tuple[MathAnnotationRecord, 
                 adjudicated_transcription=item.get("adjudicated_transcription", ""),
                 content_tags=tuple(item["content_tags"]),
             ))
-    except (KeyError, TypeError, ValueError) as error:
+    except (KeyError, TypeError, ValueError, OSError) as error:
         raise SystemExit(f"Annotation corpus schema is invalid: {error}") from error
     return tuple(records)
 
