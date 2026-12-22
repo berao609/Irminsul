@@ -239,4 +239,69 @@ class VaultMathRecognitionEvaluatorTest {
         licenseOrConsentReference = "dataset-license:approved"
     )
 
+
+    @Test
+    fun qualificationFactoryPinsProviderModelVersionCorpusAndProfile() {
+        val recognizer = "openrouter/vendor/math-model@v1"
+        val cases = listOf(
+            sample("qualify-1", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, "x=1", "x=1", recognizer)
+                .copy(provenance = heldOutProvenance()),
+            sample("qualify-2", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, "y=2", "y=2", recognizer)
+                .copy(provenance = heldOutProvenance())
+        )
+        val report = VaultMathRecognitionEvaluator.evaluate(
+            VaultMathRecognitionCorpus(
+                "printed-math-v1", "1.0.0", "e".repeat(64),
+                VaultMathRecognitionDatasetSplit.HELD_OUT_TEST, cases
+            )
+        )
+        val qualification = VaultMathRecognitionQualification.from(
+            report, "openrouter", "vendor/math-model", "v1",
+            VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,
+            VaultMathRecognitionAcceptanceThresholds(2, 1.0, 0.0, 0.0),
+            1_800_000_000_000, 1_800_086_400_000
+        )
+
+        assertEquals("openrouter", qualification.providerId)
+        assertEquals("vendor/math-model", qualification.modelId)
+        assertEquals("v1", qualification.modelVersion)
+        assertEquals("printed-math-v1", qualification.corpusId)
+        assertEquals("e".repeat(64), qualification.corpusManifestSha256)
+        assertTrue(qualification.isCurrentAt(1_800_000_000_001))
+        assertFalse(qualification.isCurrentAt(1_800_086_400_000))
+    }
+
+    @Test
+    fun qualificationFactoryRejectsWrongModelVersionAndFailingThresholds() {
+        val recognizer = "openrouter/vendor/math-model@v1"
+        val cases = listOf(
+            sample("qualify-fail-1", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, "x=1", "x=2", recognizer)
+                .copy(provenance = heldOutProvenance()),
+            sample("qualify-fail-2", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, "y=2", "y=3", recognizer)
+                .copy(provenance = heldOutProvenance())
+        )
+        val report = VaultMathRecognitionEvaluator.evaluate(
+            VaultMathRecognitionCorpus(
+                "printed-math-v1", "1.0.0", "f".repeat(64),
+                VaultMathRecognitionDatasetSplit.HELD_OUT_TEST, cases
+            )
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            VaultMathRecognitionQualification.from(
+                report, "openrouter", "vendor/math-model", "v2",
+                VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,
+                VaultMathRecognitionAcceptanceThresholds(2, 0.9, 0.0, 0.0),
+                1_800_000_000_000, 1_800_086_400_000
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            VaultMathRecognitionQualification.from(
+                report, "openrouter", "vendor/math-model", "v1",
+                VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,
+                VaultMathRecognitionAcceptanceThresholds(2, 1.0, 0.0, 0.0),
+                1_800_000_000_000, 1_800_086_400_000
+            )
+        }
+    }
+
 }
