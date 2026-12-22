@@ -349,6 +349,8 @@ fun interface VaultMathRecognitionQualificationStore {
         modelId: String,
         profile: VaultVisualAnalysisProfile
     ): VaultMathRecognitionQualification?
+}
 
+interface VaultMathRecognitionQualificationRepository : VaultMathRecognitionQualificationStore {
     suspend fun save(qualification: VaultMathRecognitionQualification)
 }
