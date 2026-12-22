@@ -6,6 +6,8 @@ import base64
 import hashlib
 import json
 import sqlite3
+import runpy
+import sys
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -90,6 +92,47 @@ def _register(client, *, evaluated_at=None, expires_at=None, predictions_overrid
         evaluated_at=now,
         expires_at=expires_at or now + timedelta(days=90),
     )
+
+
+def test_offline_cli_defaults_to_non_mutating_dry_run(tmp_path, monkeypatch, capsys):
+    records, predictions = _qualified_math_cases()
+    annotations_path = tmp_path / "annotations.json"
+    predictions_path = tmp_path / "predictions.json"
+    database_path = tmp_path / "must-not-be-created.db"
+    annotations_path.write_text(json.dumps([
+        {
+            "case_id": record.case_id,
+            "profile": record.profile,
+            "image_sha256": record.image_sha256,
+            "annotations": [
+                {"annotator_id": annotation.annotator_id, "transcription": annotation.transcription}
+                for annotation in record.annotations
+            ],
+            "adjudicator_id": record.adjudicator_id,
+            "adjudicated_transcription": record.adjudicated_transcription,
+            "content_tags": list(record.content_tags),
+        }
+        for record in records
+    ]), encoding="utf-8")
+    predictions_path.write_text(json.dumps(predictions), encoding="utf-8")
+    monkeypatch.delenv("IRMINSUL_ENCRYPTION_KEY", raising=False)
+    monkeypatch.setattr(sys, "argv", [
+        "register_visual_model_qualification.py",
+        "--model", MODEL_ID,
+        "--profile", "mathematical_equations",
+        "--dataset-id", "dry-run-corpus",
+        "--dataset-version", "1.0.0",
+        "--annotations", str(annotations_path),
+        "--predictions", str(predictions_path),
+    ])
+    script = Path(__file__).resolve().parents[1] / "scripts" / "register_visual_model_qualification.py"
+    cli = runpy.run_path(str(script), run_name="qualification_cli")
+
+    assert cli["main"]() == 0
+    output = json.loads(capsys.readouterr().out)
+    assert output["qualified"] is True
+    assert output["registered"] is False
+    assert not database_path.exists()
 
 
 def test_registration_scores_full_adjudicated_corpus_and_publishes_exact_model_profile(tmp_path):
