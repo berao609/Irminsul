@@ -280,5 +280,6 @@ class AssistantRecoveredExecutionCoordinatorTest {
         override suspend fun listSteps(runId: String, limit: Int) =
             steps.values.filter { it.runId == runId }.sortedBy { it.sequence }.take(limit)
         override suspend fun getRun(runId: String) = run?.takeIf { it.id == runId }
+        override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long) = Unit
     }
 }
