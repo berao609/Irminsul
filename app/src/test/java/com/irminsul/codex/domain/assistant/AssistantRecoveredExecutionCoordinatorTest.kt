@@ -8,6 +8,8 @@ import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
 import com.irminsul.codex.domain.model.StructuredData
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -52,6 +54,60 @@ class AssistantRecoveredExecutionCoordinatorTest {
         }
         assertEquals(AssistantRecoveryResumeStatus.BLOCKED, duplicate.status)
         assertEquals(1, executions)
+    }
+
+    @Test
+    fun concurrentResumeAfterCoordinatorRestartCannotClaimTheSameCheckpoint() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var executions = 0
+        val handler = durableHandler {
+            executions++
+            AssistantToolExecutionOutcome.Success("recovered")
+        }
+        val firstCoordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(handler),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }
+        )
+        val secondCoordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(handler),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }
+        )
+        val approvalRequested = CompletableDeferred<Unit>()
+        val approvalDecision = CompletableDeferred<AssistantToolConfirmation>()
+
+        val first = async {
+            firstCoordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { _, _ ->
+                approvalRequested.complete(Unit)
+                approvalDecision.await()
+            }
+        }
+        approvalRequested.await()
+        assertEquals(
+            AgentExecutionStepStatus.AWAITING_APPROVAL,
+            journal.steps.getValue(step.id).status
+        )
+
+        // A fresh coordinator instance models process recreation while the first request
+        // is suspended in the user's approval UI. The durable CAS claim must still win.
+        val duplicate = secondCoordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, duplicate.status)
+        assertEquals(0, executions)
+
+        approvalDecision.complete(
+            AssistantToolConfirmation.Approved(step.toolCallId, StructuredData.ObjectValue(
+                mapOf("title" to StructuredData.StringValue("Recovered task"))
+            ))
+        )
+        assertEquals(AssistantRecoveryResumeStatus.RESUMED, first.await().status)
+        assertEquals(1, executions)
+        assertEquals(AgentExecutionStepStatus.SUCCEEDED, journal.steps.getValue(step.id).status)
     }
 
     @Test
