@@ -2,6 +2,8 @@ package com.irminsul.codex
 
 import android.app.Application
 import com.irminsul.codex.data.memory.IrminsulDatabase
+import com.irminsul.codex.integration.vault.QualifiedVaultVisualAnalysisCapabilityResolver
+import com.irminsul.codex.integration.vault.RoomVaultMathRecognitionQualificationRepository
 import com.irminsul.codex.domain.vault.VaultRepository
 import com.irminsul.codex.integration.vault.AndroidVaultRepository
 import com.irminsul.codex.integration.vault.AndroidVaultAttachmentExtractor
@@ -125,10 +127,20 @@ class IrminsulApplication : Application() {
         AutomationConnectionStore(this)
     }
 
+    val vaultMathRecognitionQualificationRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        RoomVaultMathRecognitionQualificationRepository(
+            database.vaultMathRecognitionQualificationDao(),
+            AgentCipher(this)
+        )
+    }
+
     /** One-shot visual consent and the only provider dispatch route for Vault visual analysis. */
     val vaultVisualAnalysisCoordinator: VaultVisualAnalysisCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         val consentStore = InMemoryVaultVisualAnalysisConsentStore()
-        val capabilityResolver = BuiltinVaultVisualAnalysisCapabilityResolver()
+        val capabilityResolver = QualifiedVaultVisualAnalysisCapabilityResolver(
+            delegate = BuiltinVaultVisualAnalysisCapabilityResolver(),
+            qualifications = vaultMathRecognitionQualificationRepository
+        )
         val providerRepository = visualAnalysisProviderRepository
         val executor = VaultVisualAnalysisExecutor(
             consentVerifier = consentStore,
