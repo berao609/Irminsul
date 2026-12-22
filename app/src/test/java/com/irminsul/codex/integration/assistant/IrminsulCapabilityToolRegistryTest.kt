@@ -194,7 +194,7 @@ class IrminsulCapabilityToolRegistryTest {
             completedAtEpochMillis = 10_000,
             updatedAtEpochMillis = 10_000
         )
-        assertTrue(projects.updateTaskStatusIdempotently(post, before, "original-key"))
+        assertTrue(projects.updateTaskStatusIdempotently(post, before.updatedAtEpochMillis, before.status, before.completedAtEpochMillis, "original-key"))
         val beforeImage = """{"schema":"irminsul.mutation.before-image.v2","run_id":"original-run","step_id":"original-step","call_id":"original-call","idempotency_key":"original-key","resource_type":"project_task","resource_id":"undo-task","resource_revision_epoch_ms":1,"operation":"update_status","before":{"id":"undo-task","project_id":"undo-project","parent_task_id":null,"title":"Undo task","description":null,"status":"NOT_STARTED","priority":"NORMAL","due_at_epoch_ms":null,"completed_at_epoch_ms":null,"created_at_epoch_ms":1,"updated_at_epoch_ms":1}}"""
         val originalStep = AgentExecutionStep(
             id = "original-step", runId = "original-run", sequence = 0,
@@ -559,16 +559,23 @@ class IrminsulCapabilityToolRegistryTest {
         private val undoReceipts = linkedMapOf<String, TaskStatusUndoRequest>()
         override suspend fun updateTaskStatusIdempotently(
             task: ProjectTask,
-            expectedBefore: ProjectTask,
+            expectedUpdatedAtEpochMillis: Long,
+            expectedBeforeStatus: ProjectTaskStatus,
+            expectedBeforeCompletedAtEpochMillis: Long?,
             idempotencyKey: String
         ): Boolean {
             taskUpdateReceipts[idempotencyKey]?.let { return it == task }
             val current = tasks[task.id] ?: return false
+            val expectedBefore = task.copy(
+                status = expectedBeforeStatus,
+                completedAtEpochMillis = expectedBeforeCompletedAtEpochMillis,
+                updatedAtEpochMillis = expectedUpdatedAtEpochMillis
+            )
             if (current != expectedBefore) return false
             mutationEvents += "task-update"
             tasks[task.id] = task
             taskUpdateReceipts[idempotencyKey] = task
-            taskUpdateBeforeRevisions[idempotencyKey] = expectedBefore.updatedAtEpochMillis
+            taskUpdateBeforeRevisions[idempotencyKey] = expectedUpdatedAtEpochMillis
             return true
         }
         override suspend fun checkTaskStatusUndoReceipt(request: TaskStatusUndoRequest): TaskStatusUndoResult? =
