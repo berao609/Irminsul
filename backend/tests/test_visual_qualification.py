@@ -176,6 +176,34 @@ def test_offline_cli_defaults_to_non_mutating_dry_run(tmp_path, monkeypatch, cap
     with pytest.raises(SystemExit, match="SHA-256"):
         cli["main"]()
 
+    annotation_items[0]["image_path"] = f"{annotation_items[0]['case_id']}.png"
+    first_image = images_root / annotation_items[0]["image_path"]
+    annotation_items[0]["image_sha256"] = hashlib.sha256(first_image.read_bytes()).hexdigest()
+    annotations_path.write_text(json.dumps(annotation_items), encoding="utf-8")
+    monkeypatch.setenv("IRMINSUL_ENCRYPTION_KEY", TEST_KEY)
+    monkeypatch.setattr(sys, "argv", [
+        "register_visual_model_qualification.py",
+        "--model", MODEL_ID,
+        "--profile", "mathematical_equations",
+        "--dataset-id", "registered-corpus",
+        "--dataset-version", "1.0.0",
+        "--annotations", str(annotations_path),
+        "--images-root", str(images_root),
+        "--predictions", str(predictions_path),
+        "--database", str(database_path),
+        "--register",
+    ])
+    assert cli["main"]() == 0
+    registered_output = json.loads(capsys.readouterr().out)
+    assert registered_output["qualified"] is True
+    assert registered_output["registered"] is True
+    with sqlite3.connect(database_path) as db:
+        stored = db.execute(
+            "SELECT evidence_ciphertext FROM visual_model_qualifications"
+        ).fetchone()
+    assert stored is not None
+    assert r"\\frac" not in stored[0]
+
 
 def test_registration_scores_full_adjudicated_corpus_and_publishes_exact_model_profile(tmp_path):
     with _make_client(tmp_path) as client:
