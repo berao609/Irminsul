@@ -123,12 +123,6 @@ class VisualAnalysisInput(BaseModel):
             raise ValueError("Selected pages exceed the 8 MiB aggregate image budget.")
         return self
 
-    @model_validator(mode="after")
-    def verified_profile_model_pair(self):
-        if self.profile != "general_document" and self.model_id not in SPECIALIST_PROFILE_MODELS[self.profile]:
-            raise ValueError("No evaluated capability evidence exists for this specialist profile and exact model.")
-        return self
-
     @field_validator("consent_id", "source_document_id", "source_revision", "task")
     @classmethod
     def reject_blank_values(cls, value: str) -> str:
