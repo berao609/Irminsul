@@ -50,12 +50,18 @@ class IrminsulCapabilityToolRegistryTest {
             knowledgeGraphRepository = null,
             projectRepository = FakeProjectRepository(),
             vaultRepository = FakeVaultRepository(),
-            clock = clock
+            clock = clock,
+            executionJournal = FakeExecutionJournal(AgentExecutionStep(
+                id = "seed-step", runId = "seed-run", sequence = 0, toolCallId = "seed-call",
+                idempotencyKey = "seed-key", toolName = "seed.tool", argumentsJson = "{}",
+                status = AgentExecutionStepStatus.SUCCEEDED, createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+            ))
         ).registrations()
         val dispatcher = AssistantToolDispatcher(AssistantToolRegistry(registrations), clock)
 
         assertEquals(AgentExecutionRetrySafety.LOCAL_IDEMPOTENT, dispatcher.retrySafety("memory.capture"))
         assertEquals(AgentExecutionRetrySafety.LOCAL_IDEMPOTENT, dispatcher.retrySafety("project.create"))
+        assertEquals(AgentExecutionRetrySafety.LOCAL_IDEMPOTENT, dispatcher.retrySafety("project.task.create"))
         assertEquals(AgentExecutionRetrySafety.LOCAL_IDEMPOTENT, dispatcher.retrySafety("project.task.update_status"))
         assertEquals(AgentExecutionRetrySafety.LOCAL_IDEMPOTENT, dispatcher.retrySafety("project.task.undo_status"))
         assertEquals(
