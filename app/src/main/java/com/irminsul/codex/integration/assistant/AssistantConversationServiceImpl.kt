@@ -741,7 +741,7 @@ class AssistantConversationServiceImpl(
                     projectRepository = projectRepository,
                     vaultRepository = vaultRepository,
                     clock = clock,
-                    executionJournal = executionJournal
+                    executionJournal = if (executionRunId != null) executionJournal else null
                 ).registrations()
                 val manifest = AssistantCapabilityManifest(
                     id = CORE_CAPABILITY_ID,
