@@ -155,6 +155,27 @@ class RoomProjectRepositoryTest {
     }
 
     @Test
+    fun taskStatusMutationRejectsSameRevisionContentChangeBeforeCommit() = runBlocking {
+        repository.createProject(project("status-race-project", "Status race project"))
+        val original = task("status-race-task", "status-race-project", "Original task")
+        repository.createTask(original)
+        val candidate = original.copy(status = ProjectTaskStatus.IN_PROGRESS, updatedAtEpochMillis = 901)
+        val intervening = original.copy(title = "Concurrent edit with same revision")
+        repository.updateTask(intervening)
+
+        assertFalse(
+            repository.updateTaskStatusIdempotently(
+                candidate,
+                original.updatedAtEpochMillis,
+                original.status,
+                original.completedAtEpochMillis,
+                "same-revision-race"
+            )
+        )
+        assertEquals(intervening, repository.getTask(original.id))
+    }
+
+    @Test
     fun guardedTaskStatusUndoRequiresExactPostStateAndIsIdempotent() = runBlocking {
         repository.createProject(project("undo-project", "Undo project"))
         val original = task("undo-task", "undo-project", "Undo task")
