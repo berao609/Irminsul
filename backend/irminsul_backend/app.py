@@ -669,6 +669,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             request_json = cipher.decrypt(row["request_ciphertext"], f"visual-job/{job_id}/request")
             payload = VisualAnalysisInput.model_validate_json(request_json)
             with database(config.database_path) as db:
+                require_visual_profile_qualification(db, cipher, payload, now_epoch())
                 credential = db.execute(
                     "SELECT credential_ciphertext FROM provider_credentials WHERE device_id=? AND provider_id=?",
                     (row["device_id"], payload.provider_id),
@@ -862,6 +863,58 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             db.commit()
         return Response(status_code=204)
 
+    @app.get("/v1/visual-analysis/capabilities")
+    def visual_analysis_capabilities(provider_id: str, model_id: str, device_id: Device):
+        if provider_id != OPENROUTER_PROVIDER_ID or model_id not in SUPPORTED_VISUAL_MODELS:
+            raise HTTPException(404, "Visual model is not in the server-approved model catalog.")
+        now = datetime.fromtimestamp(now_epoch(), tz=timezone.utc)
+        qualified_profiles = []
+        with database(config.database_path) as db:
+            for profile in sorted(ANNOTATED_IMAGE_PROFILES):
+                try:
+                    evidence = _find_current_visual_qualification(
+                        db, cipher, provider_id=provider_id, model_id=model_id,
+                        profile=profile, now=now,
+                    )
+                except ValueError as error:
+                    logger.error("Visual-model qualification authentication failed for %s/%s.", provider_id, model_id)
+                    raise HTTPException(503, "Stored specialist capability evidence is unavailable.") from error
+                if evidence is None:
+                    continue
+                qualified_profiles.append({
+                    "provider_id": evidence.provider_id,
+                    "model_id": evidence.model_id,
+                    "model_version": evidence.model_id,
+                    "profile": evidence.profile,
+                    "dataset_id": evidence.dataset_id,
+                    "dataset_version": evidence.dataset_version,
+                    "dataset_sha256": evidence.dataset_sha256,
+                    "evaluator_version": evidence.evaluator_version,
+                    "sample_count": evidence.sample_count,
+                    "score": evidence.score,
+                    "required_score": evidence.required_score,
+                    "required_samples": evidence.required_samples,
+                    "evaluated_at": evidence.evaluated_at,
+                    "expires_at": evidence.expires_at,
+                    "evaluation_config_sha256": evidence.evaluation_config_sha256,
+                    "evidence_sha256": evidence.evidence_sha256,
+                    "qualified": evidence.qualified,
+                    "category_counts": dict(evidence.category_counts),
+                    "category_coverage_met": evidence.category_coverage_met,
+                })
+        return {
+            "provider_id": provider_id,
+            "model_id": model_id,
+            "supports_images": True,
+            "supports_pdf_pages": True,
+            "max_image_bytes": MAX_IMAGE_BYTES,
+            "max_image_pixels": MAX_IMAGE_PIXELS,
+            "max_pages_per_request": MAX_VISUAL_PAGES,
+            "max_total_image_bytes": MAX_TOTAL_IMAGE_BYTES,
+            "max_output_characters": MAX_OUTPUT_CHARS,
+            "qualified_profiles": qualified_profiles,
+        }
+
     @app.post("/v1/visual-analysis/jobs", status_code=202)
     async def enqueue_visual_analysis(payload: VisualAnalysisInput, device_id: Device):
         age = now_epoch() - payload.consent_confirmed_at
@@ -869,6 +922,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(403, "Visual-analysis consent is expired. Review and confirm again.")
         with database(config.database_path) as db:
             db.execute("BEGIN IMMEDIATE")
+            require_visual_profile_qualification(db, cipher, payload, now_epoch())
             credential = db.execute(
                 "SELECT 1 FROM provider_credentials WHERE device_id=? AND provider_id=?",
                 (device_id, payload.provider_id),
@@ -956,6 +1010,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if confirmed_age < 0 or confirmed_age > CONSENT_MAX_AGE_SECONDS:
             raise HTTPException(403, "Visual-analysis consent is expired. Review and confirm again.")
         with database(config.database_path) as db:
+            require_visual_profile_qualification(db, cipher, payload, now_epoch())
             row = db.execute(
                 "SELECT credential_ciphertext FROM provider_credentials WHERE device_id=? AND provider_id=?",
                 (device_id, payload.provider_id),
