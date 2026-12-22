@@ -31,8 +31,7 @@ class VaultVisualAnalysisModelDeclarationTest {
         ),
         thresholds = VaultMathRecognitionAcceptanceThresholds(100, 0.9, 0.05, 0.05, 0.85),
         evaluatedAtEpochMillis = 1000,
-        expiresAtEpochMillis = 2000,
-        mathQualifications = mapOf(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS to qualification())
+        expiresAtEpochMillis = 2000
     )
 
     private val declaration = VaultVisualAnalysisModelDeclaration(
@@ -41,7 +40,8 @@ class VaultVisualAnalysisModelDeclarationTest {
         capabilities = capabilities,
         evidence = "Provider model metadata plus a reviewed capability fixture",
         verifiedAtEpochMillis = 1000,
-        expiresAtEpochMillis = 2000
+        expiresAtEpochMillis = 2000,
+        mathQualifications = mapOf(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS to qualification())
     )
     private val page = VaultVisualPagePayload(
         1, "image/jpeg", 100, 100, ByteArray(100), "sha256:revision"
