@@ -38,18 +38,26 @@ class RoomVaultMathRecognitionQualificationRepositoryTest {
         model: String = "vendor/math-model",
         expiry: Long = now + 60_000
     ) = VaultMathRecognitionQualification(
-        qualificationId = "openrouter/$model@v1/${profile.name}",
+        qualificationId = "openrouter/$model@v1/${profile.name}/evidence",
         providerId = "openrouter",
         modelId = model,
         modelVersion = "v1",
         profile = profile,
-        corpusId = "heldout-v1",
-        corpusVersion = "1.0",
-        corpusManifestSha256 = "a".repeat(64),
-        metrics = VaultMathRecognitionProfileMetrics(profile, 300, 294, 0, 0.98, 0.01, 0.96),
-        thresholds = VaultMathRecognitionAcceptanceThresholds(200, 0.95, 0.03, 0.02, 0.9),
+        datasetId = "heldout-v1",
+        datasetVersion = "1.0",
+        datasetSha256 = "a".repeat(64),
+        evaluatorVersion = VaultMathRecognitionQualification.CURRENT_EVALUATOR_VERSION,
+        sampleCount = 300,
+        score = 0.99,
+        requiredScore = 0.97,
+        requiredSamples = 100,
         evaluatedAtEpochMillis = now - 1000,
-        expiresAtEpochMillis = expiry
+        expiresAtEpochMillis = expiry,
+        evaluationConfigSha256 = "b".repeat(64),
+        evidenceSha256 = "c".repeat(64),
+        categoryCounts = VaultMathRecognitionQualification.MATH_CONTENT_CATEGORIES.associateWith { 5 },
+        categoryCoverageMet = true,
+        qualified = true
     )
 
     @Test fun encryptedQualificationRoundTripsByExactProviderModelAndProfile() = runBlocking {
