@@ -21,7 +21,13 @@ from pathlib import Path
 from typing import Any
 
 from irminsul_backend.app import PayloadCipher, ensure_visual_qualification_schema, register_visual_model_qualification
-from irminsul_backend.visual_evaluation import MathAnnotation, MathAnnotationRecord
+from irminsul_backend.visual_evaluation import (
+    MathAnnotation,
+    MathAnnotationRecord,
+    build_math_evaluation_cases,
+    math_corpus_fingerprint,
+    evaluate_corpus,
+)
 
 
 def _read_json(path: Path) -> Any:
@@ -72,7 +78,7 @@ def _load_predictions(path: Path) -> dict[str, str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database", required=True, type=Path)
+    parser.add_argument("--database", type=Path)
     parser.add_argument("--model", required=True)
     parser.add_argument("--profile", required=True, choices=(
         "mathematical_equations", "handwritten_mathematics",
@@ -82,33 +88,69 @@ def main() -> int:
     parser.add_argument("--annotations", required=True, type=Path)
     parser.add_argument("--predictions", required=True, type=Path)
     parser.add_argument("--expires-days", type=int, default=90)
+    parser.add_argument("--register", action="store_true", help="Persist a passing result; otherwise perform a non-mutating evaluation only.")
     args = parser.parse_args()
 
     if args.expires_days < 1 or args.expires_days > 365:
         raise SystemExit("--expires-days must be between 1 and 365.")
-    encryption_key = os.getenv("IRMINSUL_ENCRYPTION_KEY", "")
-    if not encryption_key:
-        raise SystemExit("IRMINSUL_ENCRYPTION_KEY must be configured; no plaintext evidence store is supported.")
-
-    database_path = str(args.database)
-    cipher = PayloadCipher(encryption_key)
-    ensure_visual_qualification_schema(database_path)
+    records = _load_records(args.annotations)
+    predictions = _load_predictions(args.predictions)
+    cases = build_math_evaluation_cases(records, predictions)
+    dataset_sha256 = math_corpus_fingerprint(records)
     now = datetime.now(timezone.utc)
-    evidence = register_visual_model_qualification(
-        database_path,
-        cipher,
+    evidence = evaluate_corpus(
         provider_id="openrouter",
         model_id=args.model,
         profile=args.profile,
         dataset_id=args.dataset_id,
         dataset_version=args.dataset_version,
-        records=_load_records(args.annotations),
-        predictions=_load_predictions(args.predictions),
+        dataset_sha256=dataset_sha256,
+        cases=cases,
         evaluated_at=now,
         expires_at=now + timedelta(days=args.expires_days),
     )
+    registered = False
+    if args.register:
+        if args.database is None:
+            raise SystemExit("--database is required when --register is set.")
+        encryption_key = os.getenv("IRMINSUL_ENCRYPTION_KEY", "")
+        if not encryption_key:
+            raise SystemExit("IRMINSUL_ENCRYPTION_KEY must be configured; no plaintext evidence store is supported.")
+        database_path = str(args.database)
+        cipher = PayloadCipher(encryption_key)
+        ensure_visual_qualification_schema(database_path)
+        try:
+            evidence = register_visual_model_qualification(
+                database_path,
+                cipher,
+                provider_id="openrouter",
+                model_id=args.model,
+                profile=args.profile,
+                dataset_id=args.dataset_id,
+                dataset_version=args.dataset_version,
+                records=records,
+                predictions=predictions,
+                evaluated_at=now,
+                expires_at=now + timedelta(days=args.expires_days),
+            )
+            registered = True
+        except ValueError as error:
+            print(json.dumps({
+                "qualified": False,
+                "registered": False,
+                "provider_id": evidence.provider_id,
+                "model_id": evidence.model_id,
+                "profile": evidence.profile,
+                "dataset_sha256": evidence.dataset_sha256,
+                "sample_count": evidence.sample_count,
+                "score": evidence.score,
+                "evidence_sha256": evidence.evidence_sha256,
+                "error": str(error),
+            }, sort_keys=True))
+            return 2
     print(json.dumps({
         "qualified": evidence.qualified,
+        "registered": registered,
         "provider_id": evidence.provider_id,
         "model_id": evidence.model_id,
         "profile": evidence.profile,
@@ -124,7 +166,7 @@ def main() -> int:
         "evidence_sha256": evidence.evidence_sha256,
         "expires_at": evidence.expires_at,
     }, sort_keys=True))
-    return 0
+    return 0 if evidence.qualified else 2
 
 
 if __name__ == "__main__":
