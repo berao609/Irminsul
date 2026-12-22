@@ -395,8 +395,13 @@ class IrminsulCapabilityToolRegistry(
                 val originalStepId = string(arguments, "original_step_id")
                 val originalCallId = string(arguments, "original_call_id")
                 val taskId = string(arguments, "task_id")
-                val original = journal.getStep(originalStepId)
-                    ?: return AssistantToolExecutionOutcome.Failure("The original mutation record is missing.")
+                val original = try {
+                    journal.getStep(originalStepId)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    return AssistantToolExecutionOutcome.Failure("The original mutation record could not be verified.")
+                } ?: return AssistantToolExecutionOutcome.Failure("The original mutation record is missing.")
                 if (original.runId != originalRunId || original.id != originalStepId ||
                     original.toolCallId != originalCallId || original.toolName != "project.task.update_status" ||
                     original.status != AgentExecutionStepStatus.SUCCEEDED || original.resultJson.isNullOrBlank() ||
@@ -481,7 +486,14 @@ class IrminsulCapabilityToolRegistry(
                 val request = TaskStatusUndoRequest(
                     original.idempotencyKey, identity.idempotencyKey, before.updatedAtEpochMillis, expectedPost, restore
                 )
-                when (repository.checkTaskStatusUndoReceipt(request)) {
+                val existingUndo = try {
+                    repository.checkTaskStatusUndoReceipt(request)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    return AssistantToolExecutionOutcome.Failure("The undo receipt could not be verified; the task was not changed.")
+                }
+                when (existingUndo) {
                     TaskStatusUndoResult.ALREADY_APPLIED -> return success(
                         "This undo operation was already applied; no further change was made.",
                         "task_id" to text(taskId), "status" to text(restore.status.name),
@@ -492,8 +504,13 @@ class IrminsulCapabilityToolRegistry(
                     )
                     TaskStatusUndoResult.APPLIED, TaskStatusUndoResult.UNSUPPORTED, null -> Unit
                 }
-                val current = repository.getTask(taskId)
-                    ?: return AssistantToolExecutionOutcome.Failure("The task no longer exists; undo was not applied.")
+                val current = try {
+                    repository.getTask(taskId)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    return AssistantToolExecutionOutcome.Failure("The current task state could not be verified; undo was not applied.")
+                } ?: return AssistantToolExecutionOutcome.Failure("The task no longer exists; undo was not applied.")
                 if (current != expectedPost) {
                     return AssistantToolExecutionOutcome.Failure("The task has changed since the original mutation; guarded undo was rejected.")
                 }
