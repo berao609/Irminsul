@@ -26,8 +26,8 @@ from .visual import (
     SUPPORTED_VISUAL_MODELS, VisualAnalysisInput, dispatch_visual_analysis,
 )
 from .visual_evaluation import (
-    ANNOTATED_IMAGE_PROFILES, EVALUATOR_VERSION, EvaluationCase, EvaluationEvidence,
-    evaluate_corpus, evidence_matches_request,
+    ANNOTATED_IMAGE_PROFILES, EVALUATOR_VERSION, EvaluationEvidence, MathAnnotationRecord,
+    build_math_evaluation_cases, math_corpus_fingerprint, evaluate_corpus, evidence_matches_request,
 )
 
 logger = logging.getLogger("irminsul.automation")
@@ -382,8 +382,8 @@ def register_visual_model_qualification(
     profile: str,
     dataset_id: str,
     dataset_version: str,
-    dataset_sha256: str,
-    cases: tuple[EvaluationCase, ...],
+    records: tuple[MathAnnotationRecord, ...],
+    predictions: dict[str, str],
     evaluated_at: datetime,
     expires_at: datetime,
 ) -> EvaluationEvidence:
@@ -392,6 +392,10 @@ def register_visual_model_qualification(
         raise ValueError("Qualification registration requires an approved exact provider/model pair.")
     if profile not in {"mathematical_equations", "handwritten_mathematics"}:
         raise ValueError("Only printed and handwritten mathematics are in the active specialist qualification scope.")
+    if not isinstance(records, tuple) or not records or not isinstance(predictions, dict):
+        raise ValueError("Registration requires the immutable annotated corpus records and exact model predictions.")
+    cases = build_math_evaluation_cases(records, predictions)
+    dataset_sha256 = math_corpus_fingerprint(records)
     evidence = evaluate_corpus(
         provider_id=provider_id,
         model_id=model_id,
