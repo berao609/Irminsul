@@ -265,9 +265,34 @@ class BackendVaultVisualAnalysisTransportTest {
         assertFalse(declaration.capabilities.supports(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS))
     }
 
+
+    @Test fun expiredBackendEvidenceDoesNotEnableMathRouting() = runBlocking {
+        server.enqueue(MockResponse().setBody(capabilitiesBody(
+            VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,
+            expiresInSeconds = -1
+        )))
+        val declaration = transport.resolve("openrouter", "google/gemini-4-hydrogen")!!
+
+        assertFalse(declaration.capabilities.supports(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS))
+        assertTrue(savedQualifications.isEmpty())
+    }
+
+    @Test fun differentReportedModelVersionCannotReuseQualification() = runBlocking {
+        server.enqueue(MockResponse().setBody(capabilitiesBody(
+            VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,
+            modelVersion = "google/other-model"
+        )))
+        val declaration = transport.resolve("openrouter", "google/gemini-4-hydrogen")!!
+
+        assertFalse(declaration.capabilities.supports(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS))
+        assertTrue(savedQualifications.isEmpty())
+    }
+
     private fun capabilitiesBody(
         profile: VaultVisualAnalysisProfile,
-        evaluatorVersion: String = VaultMathRecognitionQualification.CURRENT_EVALUATOR_VERSION
+        evaluatorVersion: String = VaultMathRecognitionQualification.CURRENT_EVALUATOR_VERSION,
+        modelVersion: String = "google/gemini-4-hydrogen",
+        expiresInSeconds: Long = 30L * 24 * 60 * 60
     ): String {
         val model = "google/gemini-4-hydrogen"
         val now = Instant.now()
@@ -277,7 +302,7 @@ class BackendVaultVisualAnalysisTransportTest {
         val record = JSONObject()
             .put("provider_id", "openrouter")
             .put("model_id", model)
-            .put("model_version", model)
+            .put("model_version", modelVersion)
             .put("profile", profile.name.lowercase())
             .put("dataset_id", "reviewed-math")
             .put("dataset_version", "1.0.0")
@@ -288,7 +313,7 @@ class BackendVaultVisualAnalysisTransportTest {
             .put("required_score", if (profile == VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS) 0.94 else 0.97)
             .put("required_samples", 100)
             .put("evaluated_at", now.minus(1, ChronoUnit.MINUTES).toString())
-            .put("expires_at", now.plus(30, ChronoUnit.DAYS).toString())
+            .put("expires_at", now.plusSeconds(expiresInSeconds).toString())
             .put("evaluation_config_sha256", "b".repeat(64))
             .put("evidence_sha256", "c".repeat(64))
             .put("qualified", true)
