@@ -74,6 +74,23 @@ class RoomProjectRepository(
             } == true
     }
 
+    override suspend fun checkTaskStatusUndoReceipt(request: TaskStatusUndoRequest): TaskStatusUndoResult? = withContext(ioDispatcher) {
+        val expected = request.expectedPostMutation
+        val receipt = TaskStatusUndoReceipt(
+            idempotencyKey = request.undoIdempotencyKey,
+            originalOperationKey = request.originalOperationKey,
+            taskId = expected.id,
+            originalBeforeRevisionEpochMillis = request.originalBeforeRevisionEpochMillis,
+            expectedPostRevision = expected.updatedAtEpochMillis,
+            expectedPostDigest = taskDigest(expected),
+            restoreDigest = taskDigest(request.restoreBefore),
+            resultingUpdatedAtEpochMillis = request.restoreBefore.updatedAtEpochMillis
+        )
+        dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)?.let { prior ->
+            if (prior == receipt) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
+        }
+    }
+
     override suspend fun undoTaskStatusMutation(request: TaskStatusUndoRequest): TaskStatusUndoResult = withContext(ioDispatcher) {
         val expected = request.expectedPostMutation
         val restore = request.restoreBefore
