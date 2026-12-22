@@ -14,7 +14,9 @@ data class AgentExecutionStep(
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
     /** Encrypted-at-rest before-image for a reversible local mutation, recorded before dispatch. */
-    val mutationBeforeImageJson: String? = null
+    val mutationBeforeImageJson: String? = null,
+    /** Persisted adapter guarantee; legacy/missing metadata is always non-retryable. */
+    val retrySafety: AgentExecutionRetrySafety = AgentExecutionRetrySafety.NEVER
 ) {
     init {
         require(id.isNotBlank() && runId.isNotBlank())
@@ -30,11 +32,25 @@ data class AgentExecutionStep(
         require(status == AgentExecutionStepStatus.FAILED || status == AgentExecutionStepStatus.OUTCOME_UNKNOWN || failureReason == null)
     }
 
+    /** True only for interrupted local effects protected by the same durable idempotency key. */
+    val isRecoveryEligible: Boolean
+        get() = status == AgentExecutionStepStatus.RECOVERY_PENDING &&
+            retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+
     companion object {
         const val MAX_TOOL_NAME_CHARS = 128
         const val MAX_PAYLOAD_CHARS = 64_000
         const val MAX_FAILURE_CHARS = 2_000
     }
+}
+
+enum class AgentExecutionRetrySafety {
+    /** Default for legacy handlers, external effects, and adapters without a proven guarantee. */
+    NEVER,
+    /** Local canonical-store mutation is idempotent under the persisted execution key. */
+    LOCAL_IDEMPOTENT,
+    /** External adapter may have committed; independently reconcile before any further action. */
+    EXTERNAL_RECONCILIATION_REQUIRED
 }
 
 enum class AgentExecutionStepStatus {
@@ -57,6 +73,7 @@ object AgentExecutionStepTransition {
         require(previous.toolName == next.toolName)
         require(previous.argumentsJson == next.argumentsJson)
         require(previous.createdAtEpochMillis == next.createdAtEpochMillis)
+        require(previous.retrySafety == next.retrySafety) { "A persisted retry-safety guarantee is immutable." }
         if (previous == next) return
         if (previous.mutationBeforeImageJson != null) {
             require(next.mutationBeforeImageJson == previous.mutationBeforeImageJson) {
@@ -80,7 +97,9 @@ object AgentExecutionStepTransition {
                 next.status == AgentExecutionStepStatus.AWAITING_APPROVAL ||
                     next.status == AgentExecutionStepStatus.APPROVED ||
                     next.status == AgentExecutionStepStatus.FAILED ||
-                    next.status == AgentExecutionStepStatus.CANCELLED
+                    next.status == AgentExecutionStepStatus.CANCELLED ||
+                    (next.status == AgentExecutionStepStatus.RECOVERY_PENDING &&
+                        previous.retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT)
             AgentExecutionStepStatus.AWAITING_APPROVAL ->
                 next.status == AgentExecutionStepStatus.APPROVED ||
                     next.status == AgentExecutionStepStatus.FAILED ||
@@ -88,12 +107,19 @@ object AgentExecutionStepTransition {
             AgentExecutionStepStatus.APPROVED ->
                 next.status == AgentExecutionStepStatus.EXECUTING ||
                     next.status == AgentExecutionStepStatus.FAILED ||
-                    next.status == AgentExecutionStepStatus.CANCELLED
+                    next.status == AgentExecutionStepStatus.CANCELLED ||
+                    (next.status == AgentExecutionStepStatus.RECOVERY_PENDING &&
+                        previous.retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT)
             AgentExecutionStepStatus.EXECUTING ->
                 next.status == AgentExecutionStepStatus.EXECUTING ||
                     next.status == AgentExecutionStepStatus.SUCCEEDED ||
                     next.status == AgentExecutionStepStatus.FAILED ||
-                    next.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN
+                    next.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN ||
+                    (next.status == AgentExecutionStepStatus.RECOVERY_PENDING &&
+                        previous.retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT)
+            AgentExecutionStepStatus.RECOVERY_PENDING ->
+                next.status == AgentExecutionStepStatus.AWAITING_APPROVAL ||
+                    next.status == AgentExecutionStepStatus.CANCELLED
             AgentExecutionStepStatus.SUCCEEDED,
             AgentExecutionStepStatus.FAILED,
             AgentExecutionStepStatus.OUTCOME_UNKNOWN,
