@@ -573,7 +573,10 @@ class AssistantAgentOrchestratorTest {
                 userMessage = "Run the action once.",
                 actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
                 executionRunId = "duplicate-run"
-            )
+            ),
+            confirmationProvider = { proposed, _ ->
+                AssistantToolConfirmation.Approved(proposed.callId, proposed.arguments)
+            }
         )
 
         assertTrue(result is AssistantAgentOutcome.ProtocolFailed)
