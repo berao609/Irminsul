@@ -30,9 +30,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.agent.AgentProfile
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
-import com.irminsul.codex.domain.agent.AgentExecutionStep
 import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.presentation.viewmodel.AgentViewModel
+import com.irminsul.codex.presentation.viewmodel.AgentExecutionStepSummary
 import com.irminsul.codex.presentation.viewmodel.AutomationViewModel
 
 @Composable
@@ -188,7 +188,7 @@ private fun AgentRunCard(
     run: AgentRun,
     agentName: String,
     expanded: Boolean,
-    steps: List<AgentExecutionStep>,
+    steps: List<AgentExecutionStepSummary>,
     loadingSteps: Boolean,
     stepError: String?,
     onToggleDetails: () -> Unit
@@ -223,7 +223,7 @@ private fun AgentRunCard(
                                     AgentExecutionStepStatus.FAILED, AgentExecutionStepStatus.OUTCOME_UNKNOWN -> MaterialTheme.colorScheme.error
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 })
-                                if (step.mutationBeforeImageJson != null) {
+                                if (step.hasMutationBeforeImage) {
                                     Text("Encrypted mutation snapshot recorded", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 if (step.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN) {
