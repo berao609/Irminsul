@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteConstraintException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.irminsul.codex.data.memory.IrminsulDatabase
+import com.irminsul.codex.data.project.TaskStatusUndoReceipt
 import com.irminsul.codex.domain.project.*
 import com.irminsul.codex.integration.security.ProjectCipher
 import kotlinx.coroutines.runBlocking
@@ -206,6 +207,37 @@ class RoomProjectRepositoryTest {
         val missingReceipt = request.copy(originalOperationKey = "not-a-real-operation", undoIdempotencyKey = "another-undo")
         assertEquals(TaskStatusUndoResult.CONFLICT, repository.undoTaskStatusMutation(missingReceipt))
         assertEquals(intervening, repository.getTask(original.id))
+    }
+
+    @Test
+    fun guardedUndoRollsBackReceiptWhenExactEncryptedPostStateDoesNotMatch() = runBlocking {
+        repository.createProject(project("undo-cas-project", "Undo CAS project"))
+        val original = task("undo-cas-task", "undo-cas-project", "Undo CAS task")
+        repository.createTask(original)
+        val post = original.copy(status = ProjectTaskStatus.IN_PROGRESS, updatedAtEpochMillis = 901)
+        assertTrue(repository.updateTaskStatusIdempotently(post, original.updatedAtEpochMillis, "undo-cas-original"))
+        val receipt = TaskStatusUndoReceipt(
+            idempotencyKey = "undo-cas-key",
+            originalOperationKey = "undo-cas-original",
+            taskId = original.id,
+            originalBeforeRevisionEpochMillis = original.updatedAtEpochMillis,
+            expectedPostRevision = post.updatedAtEpochMillis,
+            expectedPostDigest = "a".repeat(64),
+            restoreDigest = "b".repeat(64),
+            resultingUpdatedAtEpochMillis = 902
+        )
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                database.projectDao().applyTaskStatusUndo(
+                    receipt,
+                    expectedPostEncryptedPayload = "not-the-current-ciphertext",
+                    restoreEncryptedPayload = "unused-because-cas-fails"
+                )
+            }
+        }
+        assertNull(database.projectDao().getTaskStatusUndoReceipt("undo-cas-key"))
+        assertEquals(post, repository.getTask(original.id))
     }
 
     private fun project(id: String, name: String) = Project(
