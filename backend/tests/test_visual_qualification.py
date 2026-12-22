@@ -11,7 +11,6 @@ import httpx
 from fastapi.testclient import TestClient
 
 from irminsul_backend.app import (
-    PayloadCipher,
     Settings,
     create_app,
     register_visual_model_qualification,
