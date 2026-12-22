@@ -37,6 +37,7 @@ import com.irminsul.codex.domain.vault.VaultCreateResult
 import java.time.Clock
 import java.util.UUID
 import org.json.JSONObject
+import kotlinx.coroutines.CancellationException
 
 /**
  * Shared catalog of real Irminsul operations. Assistant chat and internal agents
@@ -510,8 +511,10 @@ class IrminsulCapabilityToolRegistry(
                             })
                         }.toString()
                     )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (_: Exception) {
-                    return AssistantToolExecutionOutcome.OutcomeUnknown("The undo journal could not be persisted; the task was not changed.")
+                    return AssistantToolExecutionOutcome.Failure("The undo journal could not be persisted; no task change was attempted.")
                 }
 
                 return when (repository.undoTaskStatusMutation(request)) {
