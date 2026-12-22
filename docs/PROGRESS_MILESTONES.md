@@ -3733,7 +3733,7 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 ## PDF selectable-text adversarial acceptance — 2026-12-23
 
-- Extended Android instrumentation coverage for password-protected PDFs, malformed/truncated PDF input, zero-page budgets, and a fully consumed shared output-character budget.
+- Extended Android instrumentation coverage for password-protected PDFs, malformed/truncated PDF input, zero-page budgets, fully consumed shared output-character budgets, and whitespace-only pages that must remain unclaimed for the existing OCR fallback.
 - Password-protected documents must return the explicit `PASSWORD_PROTECTED` state with no extracted blocks or page claims. Malformed files propagate an I/O failure rather than being reported as complete. Zero-page and exhausted-output budgets return `RESOURCE_LIMITED` without claiming text from unopened pages.
 - Existing coverage continues to verify exact page and UTF-16 selector provenance, multi-page extraction, page/record/byte/time/output budgets, partial results, and cancellation propagation.
 - The selectable-text equation segmenter remains a conservative candidate detector only. It does not claim verified math recognition or LaTeX transcription; every equation candidate carries an explicit source-verification warning.
