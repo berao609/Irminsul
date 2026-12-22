@@ -21,8 +21,6 @@ from irminsul_backend.visual_evaluation import (
     MATH_CONTENT_CATEGORIES,
     MathAnnotation,
     MathAnnotationRecord,
-    build_math_evaluation_cases,
-    math_corpus_fingerprint,
 )
 
 TEST_KEY = base64.urlsafe_b64encode(b"q" * 32).decode("ascii")
