@@ -42,7 +42,7 @@ class BuiltinVaultFormatHandlersTest {
         assertEquals(listOf("alpha", "beta"), result.blocks.map { it.text })
         assertEquals(1L, result.blocks.first().location?.lineStart)
         assertEquals(2L, result.blocks.last().location?.lineStart)
-        assertEquals(3L, result.handlerVersion.toLong())
+        assertEquals("3", result.handlerVersion)
     }
 
     @Test fun plainTextDecodesBomMarkedUtf16LittleAndBigEndian() = runBlocking {
@@ -78,11 +78,13 @@ class BuiltinVaultFormatHandlersTest {
 
     @Test fun malformedUtf8AfterValidLinesReturnsExplicitPartialResult() = runBlocking {
         val handler = BuiltinVaultFormatHandlers.registry().resolve("readme.txt", "text/plain")!!
-        val bytes = "valid line\n".toByteArray(Charsets.UTF_8) +
-            byteArrayOf(0xc3.toByte(), 0x28.toByte())
+        val chunkedInput = java.io.SequenceInputStream(
+            ByteArrayInputStream("valid line\n".toByteArray(Charsets.UTF_8)),
+            ByteArrayInputStream(byteArrayOf(0xc3.toByte(), 0x28.toByte()))
+        )
         val result = handler.extract(
             source.copy(displayName = "readme.txt", mimeType = "text/plain"),
-            ByteArrayInputStream(bytes),
+            chunkedInput,
             budget
         )
 
