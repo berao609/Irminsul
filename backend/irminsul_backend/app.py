@@ -413,6 +413,16 @@ def register_visual_model_qualification(
         expires_at=expires_at,
     )
     if evidence.qualified is not True:
+        # A complete, independently adjudicated run that misses the score gate is negative
+        # evidence for this exact model/profile. Revoke older approvals; incomplete corpora
+        # (too few samples or missing category coverage) do not invalidate prior evidence.
+        if evidence.sample_count >= evidence.required_samples and evidence.category_coverage_met:
+            revoke_visual_model_qualification(
+                database_path,
+                provider_id=provider_id,
+                model_id=model_id,
+                profile=profile,
+            )
         raise ValueError("Evaluation did not meet the profile's sample, score, and category-coverage gates.")
     if not evidence_matches_request(
         evidence, provider_id=provider_id, model_id=model_id, profile=profile,
