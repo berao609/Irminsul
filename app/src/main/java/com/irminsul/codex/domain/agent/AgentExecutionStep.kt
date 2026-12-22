@@ -29,6 +29,9 @@ data class AgentExecutionStep(
         require(mutationBeforeImageJson == null || mutationBeforeImageJson.length <= MAX_PAYLOAD_CHARS)
         require(createdAtEpochMillis >= 0 && updatedAtEpochMillis >= createdAtEpochMillis)
         require(status == AgentExecutionStepStatus.SUCCEEDED || resultJson == null)
+        require(status != AgentExecutionStepStatus.RECOVERY_PENDING || retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT) {
+            "Only explicitly local-idempotent steps can enter recovery pending."
+        }
         require(status == AgentExecutionStepStatus.FAILED || status == AgentExecutionStepStatus.OUTCOME_UNKNOWN || status == AgentExecutionStepStatus.RECOVERY_PENDING || failureReason == null)
     }
 
