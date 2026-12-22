@@ -407,6 +407,7 @@ class IrminsulCapabilityToolRegistry(
                 val beforeImage: JSONObject
                 val before: ProjectTask
                 val originalArguments: JSONObject
+                val originalRequestedStatus: String
                 val recordedResult: JSONObject
                 try {
                     beforeImage = JSONObject(original.mutationBeforeImageJson)
@@ -446,6 +447,7 @@ class IrminsulCapabilityToolRegistry(
                     if (originalArguments.requiredString("task_id") != taskId ||
                         originalArguments.requiredLong("expected_updated_at_epoch_ms") != before.updatedAtEpochMillis
                     ) return AssistantToolExecutionOutcome.Failure("The original call arguments do not match the before-image.")
+                    originalRequestedStatus = originalArguments.requiredString("status")
                     recordedResult = JSONObject(original.resultJson)
                     if (recordedResult.requiredString("status") != "SUCCESS") {
                         return AssistantToolExecutionOutcome.Failure("The original mutation did not record a successful result.")
@@ -462,7 +464,7 @@ class IrminsulCapabilityToolRegistry(
                 val outputStatus = output.opt("status") as? String
                 val postStatus = outputStatus?.let { runCatching { ProjectTaskStatus.valueOf(it) }.getOrNull() }
                 if (outputTaskId != taskId || postRevision <= before.updatedAtEpochMillis ||
-                    postStatus == null || originalArguments.requiredString("status") != postStatus.name
+                    postStatus == null || originalRequestedStatus != postStatus.name
                 ) return AssistantToolExecutionOutcome.Failure("The original mutation result does not match its call identity.")
 
                 val expectedPost = before.copy(
