@@ -151,6 +151,63 @@ class RoomProjectRepositoryTest {
         assertEquals(persisted, repository.getTask(original.id))
     }
 
+    @Test
+    fun guardedTaskStatusUndoRequiresExactPostStateAndIsIdempotent() = runBlocking {
+        repository.createProject(project("undo-project", "Undo project"))
+        val original = task("undo-task", "undo-project", "Undo task")
+        repository.createTask(original)
+        val post = original.copy(
+            status = ProjectTaskStatus.COMPLETED,
+            completedAtEpochMillis = 901,
+            updatedAtEpochMillis = 901
+        )
+        assertTrue(repository.updateTaskStatusIdempotently(post, original.updatedAtEpochMillis, "original-operation"))
+        val request = TaskStatusUndoRequest(
+            originalOperationKey = "original-operation",
+            undoIdempotencyKey = "undo-operation",
+            originalBeforeRevisionEpochMillis = original.updatedAtEpochMillis,
+            expectedPostMutation = post,
+            restoreBefore = original.copy(updatedAtEpochMillis = 902)
+        )
+
+        assertEquals(TaskStatusUndoResult.APPLIED, repository.undoTaskStatusMutation(request))
+        assertEquals(request.restoreBefore, repository.getTask(original.id))
+        assertEquals(TaskStatusUndoResult.ALREADY_APPLIED, repository.undoTaskStatusMutation(request))
+        assertEquals(request.restoreBefore, repository.getTask(original.id))
+        assertEquals(
+            TaskStatusUndoResult.CONFLICT,
+            repository.undoTaskStatusMutation(request.copy(restoreBefore = request.restoreBefore.copy(title = "Different request")))
+        )
+        assertEquals(request.restoreBefore, repository.getTask(original.id))
+    }
+
+    @Test
+    fun guardedTaskStatusUndoRejectsInterveningEditAndMissingOriginalReceipt() = runBlocking {
+        repository.createProject(project("undo-conflict-project", "Undo conflict project"))
+        val original = task("undo-conflict-task", "undo-conflict-project", "Undo conflict task")
+        repository.createTask(original)
+        val post = original.copy(
+            status = ProjectTaskStatus.IN_PROGRESS,
+            updatedAtEpochMillis = 901
+        )
+        assertTrue(repository.updateTaskStatusIdempotently(post, original.updatedAtEpochMillis, "original-conflict-operation"))
+        val request = TaskStatusUndoRequest(
+            originalOperationKey = "original-conflict-operation",
+            undoIdempotencyKey = "undo-conflict-operation",
+            originalBeforeRevisionEpochMillis = original.updatedAtEpochMillis,
+            expectedPostMutation = post,
+            restoreBefore = original.copy(updatedAtEpochMillis = 902)
+        )
+        val intervening = post.copy(title = "Edited by user", updatedAtEpochMillis = 903)
+        repository.updateTask(intervening)
+        assertEquals(TaskStatusUndoResult.CONFLICT, repository.undoTaskStatusMutation(request))
+        assertEquals(intervening, repository.getTask(original.id))
+
+        val missingReceipt = request.copy(originalOperationKey = "not-a-real-operation", undoIdempotencyKey = "another-undo")
+        assertEquals(TaskStatusUndoResult.CONFLICT, repository.undoTaskStatusMutation(missingReceipt))
+        assertEquals(intervening, repository.getTask(original.id))
+    }
+
     private fun project(id: String, name: String) = Project(
         id = id, name = name, description = "Private project description",
         status = ProjectStatus.ACTIVE, createdAtEpochMillis = 100, updatedAtEpochMillis = 200
