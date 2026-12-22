@@ -29,7 +29,7 @@ data class AgentExecutionStep(
         require(mutationBeforeImageJson == null || mutationBeforeImageJson.length <= MAX_PAYLOAD_CHARS)
         require(createdAtEpochMillis >= 0 && updatedAtEpochMillis >= createdAtEpochMillis)
         require(status == AgentExecutionStepStatus.SUCCEEDED || resultJson == null)
-        require(status == AgentExecutionStepStatus.FAILED || status == AgentExecutionStepStatus.OUTCOME_UNKNOWN || failureReason == null)
+        require(status == AgentExecutionStepStatus.FAILED || status == AgentExecutionStepStatus.OUTCOME_UNKNOWN || status == AgentExecutionStepStatus.RECOVERY_PENDING || failureReason == null)
     }
 
     /** True only for interrupted local effects protected by the same durable idempotency key. */
@@ -61,7 +61,8 @@ enum class AgentExecutionStepStatus {
     SUCCEEDED,
     FAILED,
     OUTCOME_UNKNOWN,
-    CANCELLED
+    CANCELLED,
+    RECOVERY_PENDING
 }
 
 object AgentExecutionStepTransition {
@@ -97,9 +98,7 @@ object AgentExecutionStepTransition {
                 next.status == AgentExecutionStepStatus.AWAITING_APPROVAL ||
                     next.status == AgentExecutionStepStatus.APPROVED ||
                     next.status == AgentExecutionStepStatus.FAILED ||
-                    next.status == AgentExecutionStepStatus.CANCELLED ||
-                    (next.status == AgentExecutionStepStatus.RECOVERY_PENDING &&
-                        previous.retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT)
+                    next.status == AgentExecutionStepStatus.CANCELLED
             AgentExecutionStepStatus.AWAITING_APPROVAL ->
                 next.status == AgentExecutionStepStatus.APPROVED ||
                     next.status == AgentExecutionStepStatus.FAILED ||
