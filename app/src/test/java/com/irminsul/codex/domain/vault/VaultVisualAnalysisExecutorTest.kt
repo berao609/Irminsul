@@ -37,20 +37,26 @@ class VaultVisualAnalysisExecutorTest {
 
 
     private fun testQualification() = VaultMathRecognitionQualification(
-        qualificationId = "provider/vision-model@v1/math",
+        qualificationId = "provider/vision-model@v1/MATHEMATICAL_EQUATIONS/evidence",
         providerId = "provider",
         modelId = "vision-model",
         modelVersion = "v1",
         profile = VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,
-        corpusId = "heldout-fixture",
-        corpusVersion = "1",
-        corpusManifestSha256 = "a".repeat(64),
-        metrics = VaultMathRecognitionProfileMetrics(
-            VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, 100, 98, 0, 0.98, 0.01, 0.92
-        ),
-        thresholds = VaultMathRecognitionAcceptanceThresholds(50, 0.9, 0.05, 0.1, 0.8),
+        datasetId = "heldout-math",
+        datasetVersion = "1.0.0",
+        datasetSha256 = "a".repeat(64),
+        evaluatorVersion = VaultMathRecognitionQualification.CURRENT_EVALUATOR_VERSION,
+        sampleCount = 500,
+        score = 0.99,
+        requiredScore = 0.97,
+        requiredSamples = 100,
         evaluatedAtEpochMillis = 1_700_000_000_000,
-        expiresAtEpochMillis = 1_900_000_000_000
+        expiresAtEpochMillis = 1_900_000_000_000,
+        evaluationConfigSha256 = "b".repeat(64),
+        evidenceSha256 = "c".repeat(64),
+        categoryCounts = VaultMathRecognitionQualification.MATH_CONTENT_CATEGORIES.associateWith { 5 },
+        categoryCoverageMet = true,
+        qualified = true
     )
 
     @Test fun resumePollsExistingJobWithoutRecheckingConsentOrSubmittingAgain() = runBlocking {
