@@ -224,6 +224,12 @@ class IrminsulCapabilityToolRegistryTest {
         assertEquals(AssistantToolDispatchStatus.SUCCESS, result.status)
         assertEquals(ProjectTaskStatus.NOT_STARTED, projects.tasks.getValue(before.id).status)
         assertEquals(10_001L, projects.tasks.getValue(before.id).updatedAtEpochMillis)
+        val duplicate = dispatcher.dispatchAsync(
+            undo, allowedPolicy(), AssistantToolConfirmation.Approved(undo.callId, undo.arguments),
+            AssistantToolExecutionIdentity("undo-run", "undo-step", undo.callId, "undo-key") {}
+        )
+        assertEquals(AssistantToolDispatchStatus.SUCCESS, duplicate.status)
+        assertEquals(10_001L, projects.tasks.getValue(before.id).updatedAtEpochMillis)
     }
 
     @Test
@@ -497,6 +503,10 @@ class IrminsulCapabilityToolRegistryTest {
             taskUpdateBeforeRevisions[idempotencyKey] = expectedUpdatedAtEpochMillis
             return true
         }
+        override suspend fun checkTaskStatusUndoReceipt(request: TaskStatusUndoRequest): TaskStatusUndoResult? =
+            undoReceipts[request.undoIdempotencyKey]?.let {
+                if (it == request) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
+            }
         override suspend fun undoTaskStatusMutation(request: TaskStatusUndoRequest): TaskStatusUndoResult {
             undoReceipts[request.undoIdempotencyKey]?.let {
                 return if (it == request) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
