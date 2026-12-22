@@ -7,7 +7,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
-import java.security.MessageDigest
 
 class RoomProjectRepository(
     private val dao: ProjectDao,
@@ -83,8 +82,8 @@ class RoomProjectRepository(
             taskId = expected.id,
             originalBeforeRevisionEpochMillis = request.originalBeforeRevisionEpochMillis,
             expectedPostRevision = expected.updatedAtEpochMillis,
-            expectedPostDigest = taskDigest(expected),
-            restoreDigest = taskDigest(request.restoreBefore),
+            expectedPostStatus = expected.status.name,
+            restoreStatus = request.restoreBefore.status.name,
             resultingUpdatedAtEpochMillis = request.restoreBefore.updatedAtEpochMillis
         )
         dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)?.let { prior ->
@@ -101,8 +100,8 @@ class RoomProjectRepository(
             taskId = expected.id,
             originalBeforeRevisionEpochMillis = request.originalBeforeRevisionEpochMillis,
             expectedPostRevision = expected.updatedAtEpochMillis,
-            expectedPostDigest = taskDigest(expected),
-            restoreDigest = taskDigest(restore),
+            expectedPostStatus = expected.status.name,
+            restoreStatus = restore.status.name,
             resultingUpdatedAtEpochMillis = restore.updatedAtEpochMillis
         )
         val originalReceipt = dao.getTaskStatusReceipt(request.originalOperationKey)
@@ -137,23 +136,6 @@ class RoomProjectRepository(
             val prior = dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)
             if (prior == receipt) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
         }
-    }
-
-    private fun taskDigest(task: ProjectTask): String {
-        val fields = listOf(
-            task.id, task.projectId, task.parentTaskId, task.title, task.description,
-            task.status.name, task.priority.name, task.dueAtEpochMillis?.toString(),
-            task.completedAtEpochMillis?.toString(), task.createdAtEpochMillis.toString(),
-            task.updatedAtEpochMillis.toString()
-        )
-        val canonical = buildString {
-            fields.forEach { field ->
-                append(field?.length ?: -1).append(':').append(field.orEmpty()).append(';')
-            }
-        }
-        return MessageDigest.getInstance("SHA-256")
-            .digest(canonical.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
     }
 
     override suspend fun getTask(id: String): ProjectTask? = withContext(ioDispatcher) {
