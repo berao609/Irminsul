@@ -738,3 +738,14 @@ The backend encrypts queued request and result payloads at rest. It limits each 
 
 The state machine includes OUTCOME_UNKNOWN for process interruption during a provider call. Such work is not automatically replayed. The synchronous endpoint remains temporarily supported for compatibility. Android now submits jobs, polls results, and requests cancellation on coroutine cancellation. Production acceptance additionally requires retention/cleanup, worker concurrency/lease controls, and user-visible lifecycle states.
 
+### Mathematical recognition qualification
+
+Printed equations and handwritten mathematics are separate specialist profiles. Generic image input, a provider model catalog entry, or successful output on one profile does not establish recognition capability for another.
+
+A model may be routed to a math profile only when a held-out evaluation record exists for the exact provider/model/version and profile. The record must reference a versioned corpus with a deterministic manifest digest, source-artifact SHA-256, page/crop provenance, difficulty, script, independent annotation count, adjudication state, and a license or consent reference. Training and validation splits, synthetic fixtures, mixed recognizers, and incomplete or malformed provenance cannot qualify a model.
+
+Qualification metrics include exact LaTeX match rate, Unicode-code-point character error rate, abstention rate, and a 95% Wilson lower confidence bound. Profile-specific thresholds include minimum sample count and accuracy/error/abstention/confidence limits. A printed-equation qualification cannot enable handwritten mathematics.
+
+Qualification records are encrypted at rest, expire, and are bound to the exact provider, model, reported model version, profile, corpus release, and manifest digest. The visual-analysis executor and job-resume path reject output when the provider-reported model version does not match the qualification. Missing, expired, corrupt, mismatched, or insufficient evidence fails closed before dispatch whenever it can be checked before the provider call.
+
+The initial built-in OpenRouter allowlist establishes generic image input only. It does not qualify any model for printed or handwritten mathematics. No model may be described as a qualified math specialist until a real held-out corpus has been evaluated and the resulting qualification has been persisted.
