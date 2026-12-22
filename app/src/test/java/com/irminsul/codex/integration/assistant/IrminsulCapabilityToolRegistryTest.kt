@@ -227,7 +227,7 @@ class IrminsulCapabilityToolRegistryTest {
         assertEquals(AssistantToolDispatchStatus.SUCCESS, result.status)
         assertEquals(1, undoBeforeImages.size)
         assertTrue(undoBeforeImages.single().contains("\"operation\":\"undo_update_status\""))
-        assertTrue(undoBeforeImages.single().contains("\"resource_id\":\"\${before.id}\""))
+        assertTrue(undoBeforeImages.single().contains("\"resource_id\":\"" + before.id + "\""))
         assertEquals(ProjectTaskStatus.NOT_STARTED, projects.tasks.getValue(before.id).status)
         assertEquals(10_001L, projects.tasks.getValue(before.id).updatedAtEpochMillis)
         val duplicate = dispatcher.dispatchAsync(
