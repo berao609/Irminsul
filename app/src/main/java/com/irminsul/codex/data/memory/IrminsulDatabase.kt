@@ -7,6 +7,7 @@ import com.irminsul.codex.data.knowledge.KnowledgeRelationshipRecord
 import com.irminsul.codex.data.project.ProjectRecord
 import com.irminsul.codex.data.project.ProjectTaskRecord
 import com.irminsul.codex.data.project.TaskStatusOperationReceipt
+import com.irminsul.codex.data.project.TaskStatusUndoReceipt
 import com.irminsul.codex.data.agent.AgentDao
 import com.irminsul.codex.data.agent.AgentProfileRecord
 import com.irminsul.codex.data.agent.AgentRunRecord
@@ -38,10 +39,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AgentExecutionStepRecord::class,
         AgentSpecialistPreferenceEntity::class,
         TaskStatusOperationReceipt::class,
+        TaskStatusUndoReceipt::class,
         DocumentEntity::class,
         VaultVisualAnalysisJobEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 abstract class IrminsulDatabase : RoomDatabase() {
@@ -257,13 +259,20 @@ abstract class IrminsulDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds durable receipts for conditional task-status undo. */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS task_status_undo_receipts (idempotencyKey TEXT NOT NULL, originalOperationKey TEXT NOT NULL, taskId TEXT NOT NULL, expectedPostRevision INTEGER NOT NULL, expectedPostDigest TEXT NOT NULL, restoreDigest TEXT NOT NULL, resultingUpdatedAtEpochMillis INTEGER NOT NULL, PRIMARY KEY(idempotencyKey))")
+            }
+        }
+
         fun create(context: Context): IrminsulDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 IrminsulDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .build()
     }
 }
