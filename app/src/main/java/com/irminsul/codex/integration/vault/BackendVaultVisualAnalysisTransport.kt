@@ -144,7 +144,14 @@ class BackendVaultVisualAnalysisTransport(
                 }.getOrNull() ?: continue
                 if (!record.isCurrentAt(System.currentTimeMillis())) continue
                 qualifications[profile] = record
-                runCatching { qualificationRepository?.save(record) }
+                try {
+                    qualificationRepository?.save(record)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // The remote evidence is authoritative; a failed local audit-cache write
+                    // must not grant offline fallback or block a currently verified response.
+                }
             }
             if (qualifications.isEmpty()) return baseDeclaration
             val handwritten = VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS in qualifications
