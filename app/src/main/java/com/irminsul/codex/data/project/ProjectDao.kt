@@ -21,14 +21,18 @@ interface ProjectDao {
     @Query("SELECT * FROM task_status_undo_receipts WHERE idempotencyKey = :key")
     suspend fun getTaskStatusUndoReceipt(key: String): TaskStatusUndoReceipt?
 
-    @Query("UPDATE project_tasks SET updatedAtEpochMillis = :updatedAtEpochMillis, encryptedPayload = :encryptedPayload WHERE id = :taskId AND updatedAtEpochMillis = :expectedUpdatedAtEpochMillis")
-    suspend fun updateTaskStatusIfUnchanged(taskId: String, expectedUpdatedAtEpochMillis: Long, updatedAtEpochMillis: Long, encryptedPayload: String): Int
+    @Query("UPDATE project_tasks SET updatedAtEpochMillis = :updatedAtEpochMillis, encryptedPayload = :encryptedPayload WHERE id = :taskId AND updatedAtEpochMillis = :expectedUpdatedAtEpochMillis AND encryptedPayload = :expectedEncryptedPayload")
+    suspend fun updateTaskStatusIfUnchanged(taskId: String, expectedUpdatedAtEpochMillis: Long, updatedAtEpochMillis: Long, expectedEncryptedPayload: String, encryptedPayload: String): Int
 
     @Transaction
-    suspend fun applyTaskStatusUpdate(receipt: TaskStatusOperationReceipt, encryptedPayload: String): Boolean {
+    suspend fun applyTaskStatusUpdate(
+        receipt: TaskStatusOperationReceipt,
+        expectedEncryptedPayload: String,
+        encryptedPayload: String
+    ): Boolean {
         if (insertTaskStatusReceipt(receipt) == -1L) return false
         check(updateTaskStatusIfUnchanged(receipt.taskId, receipt.expectedUpdatedAtEpochMillis,
-            receipt.resultingUpdatedAtEpochMillis, encryptedPayload) == 1) {
+            receipt.resultingUpdatedAtEpochMillis, expectedEncryptedPayload, encryptedPayload) == 1) {
             "Task changed before the durable status update could commit."
         }
         return true
