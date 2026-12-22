@@ -418,11 +418,21 @@ def register_visual_model_qualification(
         # evidence for this exact model/profile. Revoke older approvals; incomplete corpora
         # (too few samples or missing category coverage) do not invalidate prior evidence.
         if evidence.sample_count >= evidence.required_samples and evidence.category_coverage_met:
-            revoke_visual_model_qualification(
+            revoked = revoke_visual_model_qualification(
                 database_path,
                 provider_id=provider_id,
                 model_id=model_id,
                 profile=profile,
+            )
+            logger.warning(
+                "Revoked %s prior visual qualification(s) after complete failed evaluation "
+                "for %s/%s/%s: score %.4f below %.4f.",
+                revoked, provider_id, model_id, profile, evidence.score, evidence.required_score,
+            )
+        else:
+            logger.info(
+                "Rejected incomplete visual evaluation for %s/%s/%s; prior qualification retained.",
+                provider_id, model_id, profile,
             )
         raise ValueError("Evaluation did not meet the profile's sample, score, and category-coverage gates.")
     if not evidence_matches_request(
