@@ -12,8 +12,6 @@ import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobRecord
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus
 import com.irminsul.codex.data.vault.VaultMathRecognitionQualificationEntity
 import com.irminsul.codex.domain.vault.VaultMathRecognitionQualification
-import com.irminsul.codex.domain.vault.VaultMathRecognitionProfileMetrics
-import com.irminsul.codex.domain.vault.VaultMathRecognitionAcceptanceThresholds
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisProfile
 import com.irminsul.codex.domain.agent.AgentProfile
 import com.irminsul.codex.domain.agent.AgentExecutionStep
@@ -194,20 +192,21 @@ class AgentCipher(context: Context) {
             JSONObject().apply {
                 put("version", VERSION)
                 put("modelVersion", qualification.modelVersion)
-                put("corpusId", qualification.corpusId)
-                put("corpusVersion", qualification.corpusVersion)
-                put("corpusManifestSha256", qualification.corpusManifestSha256)
-                put("sampleCount", qualification.metrics.sampleCount)
-                put("exactMatches", qualification.metrics.exactMatches)
-                put("abstentions", qualification.metrics.abstentions)
-                put("exactMatchRate", qualification.metrics.exactMatchRate)
-                put("characterErrorRate", qualification.metrics.characterErrorRate)
-                put("exactMatchWilsonLowerBound", qualification.metrics.exactMatchWilsonLowerBound)
-                put("minimumSamples", qualification.thresholds.minimumSamples)
-                put("minimumExactMatchRate", qualification.thresholds.minimumExactMatchRate)
-                put("maximumCharacterErrorRate", qualification.thresholds.maximumCharacterErrorRate)
-                put("maximumAbstentionRate", qualification.thresholds.maximumAbstentionRate)
-                put("minimumExactMatchWilsonLowerBound", qualification.thresholds.minimumExactMatchWilsonLowerBound)
+                put("datasetId", qualification.datasetId)
+                put("datasetVersion", qualification.datasetVersion)
+                put("datasetSha256", qualification.datasetSha256)
+                put("evaluatorVersion", qualification.evaluatorVersion)
+                put("sampleCount", qualification.sampleCount)
+                put("score", qualification.score)
+                put("requiredScore", qualification.requiredScore)
+                put("requiredSamples", qualification.requiredSamples)
+                put("evaluationConfigSha256", qualification.evaluationConfigSha256)
+                put("evidenceSha256", qualification.evidenceSha256)
+                put("categoryCounts", JSONObject().apply {
+                    qualification.categoryCounts.forEach { (category, count) -> put(category, count) }
+                })
+                put("categoryCoverageMet", qualification.categoryCoverageMet)
+                put("qualified", qualification.qualified)
             }.toString()
         )
     }
@@ -224,35 +223,30 @@ class AgentCipher(context: Context) {
             row.encryptedPayload
         ))
         checkVersion(payload)
-        val metrics = VaultMathRecognitionProfileMetrics(
-            profile = profile,
-            sampleCount = payload.getInt("sampleCount"),
-            exactMatches = payload.getInt("exactMatches"),
-            abstentions = payload.getInt("abstentions"),
-            exactMatchRate = payload.getDouble("exactMatchRate"),
-            characterErrorRate = payload.getDouble("characterErrorRate"),
-            exactMatchWilsonLowerBound = payload.getDouble("exactMatchWilsonLowerBound")
-        )
-        val thresholds = VaultMathRecognitionAcceptanceThresholds(
-            minimumSamples = payload.getInt("minimumSamples"),
-            minimumExactMatchRate = payload.getDouble("minimumExactMatchRate"),
-            maximumCharacterErrorRate = payload.getDouble("maximumCharacterErrorRate"),
-            maximumAbstentionRate = payload.getDouble("maximumAbstentionRate"),
-            minimumExactMatchWilsonLowerBound = payload.getDouble("minimumExactMatchWilsonLowerBound")
-        )
+        val countsJson = payload.getJSONObject("categoryCounts")
+        val counts = mutableMapOf<String, Int>()
+        countsJson.keys().forEach { category -> counts[category] = countsJson.getInt(category) }
         VaultMathRecognitionQualification(
             qualificationId = row.qualificationId,
             providerId = row.providerId,
             modelId = row.modelId,
             modelVersion = payload.getString("modelVersion"),
             profile = profile,
-            corpusId = payload.getString("corpusId"),
-            corpusVersion = payload.getString("corpusVersion"),
-            corpusManifestSha256 = payload.getString("corpusManifestSha256"),
-            metrics = metrics,
-            thresholds = thresholds,
+            datasetId = payload.getString("datasetId"),
+            datasetVersion = payload.getString("datasetVersion"),
+            datasetSha256 = payload.getString("datasetSha256"),
+            evaluatorVersion = payload.getString("evaluatorVersion"),
+            sampleCount = payload.getInt("sampleCount"),
+            score = payload.getDouble("score"),
+            requiredScore = payload.getDouble("requiredScore"),
+            requiredSamples = payload.getInt("requiredSamples"),
             evaluatedAtEpochMillis = row.evaluatedAtEpochMillis,
-            expiresAtEpochMillis = row.expiresAtEpochMillis
+            expiresAtEpochMillis = row.expiresAtEpochMillis,
+            evaluationConfigSha256 = payload.getString("evaluationConfigSha256"),
+            evidenceSha256 = payload.getString("evidenceSha256"),
+            categoryCounts = counts,
+            categoryCoverageMet = payload.getBoolean("categoryCoverageMet"),
+            qualified = payload.getBoolean("qualified")
         )
     }
 
