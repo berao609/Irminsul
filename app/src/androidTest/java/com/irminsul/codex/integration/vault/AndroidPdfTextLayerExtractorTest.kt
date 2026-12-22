@@ -70,7 +70,7 @@ class AndroidPdfTextLayerExtractorTest {
 
 
     @Test fun blankSelectableTextPageRemainsUnclaimedForExistingOcrFallback() = runBlocking {
-        val file = createPdf(listOf(""))
+        val file = createPdf(listOf(" "))
         try {
             val result = AndroidPdfTextLayerExtractor(context).extract(file, budget())
             assertEquals(VaultExtractionState.COMPLETE, result.state)
