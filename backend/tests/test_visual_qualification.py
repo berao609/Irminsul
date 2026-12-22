@@ -204,6 +204,22 @@ def test_offline_cli_defaults_to_non_mutating_dry_run(tmp_path, monkeypatch, cap
     assert stored is not None
     assert r"\frac" not in stored[0]
 
+    revoke_script = Path(__file__).resolve().parents[1] / "scripts" / "revoke_visual_model_qualification.py"
+    revoke_cli = runpy.run_path(str(revoke_script), run_name="qualification_revoke_cli")
+    monkeypatch.setattr(sys, "argv", [
+        "revoke_visual_model_qualification.py",
+        "--database", str(database_path),
+        "--model", MODEL_ID,
+        "--profile", "mathematical_equations",
+        "--dataset-id", "registered-corpus",
+        "--dataset-version", "1.0.0",
+    ])
+    assert revoke_cli["main"]() == 0
+    revoked_output = json.loads(capsys.readouterr().out)
+    assert revoked_output["revoked_records"] == 1
+    with sqlite3.connect(database_path) as db:
+        assert db.execute("SELECT COUNT(*) FROM visual_model_qualifications").fetchone()[0] == 0
+
 
 def test_registration_scores_full_adjudicated_corpus_and_publishes_exact_model_profile(tmp_path):
     with _make_client(tmp_path) as client:
