@@ -1,4 +1,6 @@
 import asyncio
+from dataclasses import asdict
+from datetime import datetime, timezone
 import base64
 import hashlib
 import hmac
@@ -18,7 +20,15 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import BaseModel, Field, field_validator
 
-from .visual import CONSENT_MAX_AGE_SECONDS, VisualAnalysisInput, dispatch_visual_analysis
+from .visual import (
+    CONSENT_MAX_AGE_SECONDS, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_VISUAL_PAGES,
+    MAX_TOTAL_IMAGE_BYTES, MAX_OUTPUT_CHARS, OPENROUTER_PROVIDER_ID,
+    SUPPORTED_VISUAL_MODELS, VisualAnalysisInput, dispatch_visual_analysis,
+)
+from .visual_evaluation import (
+    ANNOTATED_IMAGE_PROFILES, EVALUATOR_VERSION, EvaluationCase, EvaluationEvidence,
+    evaluate_corpus, evidence_matches_request,
+)
 
 logger = logging.getLogger("irminsul.automation")
 
@@ -247,6 +257,207 @@ def database(path: str):
         db.close()
 
 
+
+def _visual_qualification_aad(
+    provider_id: str, model_id: str, profile: str, dataset_id: str,
+    dataset_version: str, dataset_sha256: str, evidence_sha256: str
+) -> str:
+    return "/".join((
+        "visual-model-qualification", provider_id, model_id, profile,
+        dataset_id, dataset_version, dataset_sha256, evidence_sha256,
+    ))
+
+
+def _evidence_from_encrypted_row(row: sqlite3.Row, cipher: PayloadCipher) -> EvaluationEvidence:
+    aad = _visual_qualification_aad(
+        row["provider_id"], row["model_id"], row["profile"], row["dataset_id"],
+        row["dataset_version"], row["dataset_sha256"], row["evidence_sha256"],
+    )
+    try:
+        payload = json.loads(cipher.decrypt(row["evidence_ciphertext"], aad))
+        evidence = EvaluationEvidence(
+            provider_id=payload["provider_id"],
+            model_id=payload["model_id"],
+            profile=payload["profile"],
+            dataset_id=payload["dataset_id"],
+            dataset_version=payload["dataset_version"],
+            dataset_sha256=payload["dataset_sha256"],
+            evaluator_version=payload["evaluator_version"],
+            sample_count=payload["sample_count"],
+            score=payload["score"],
+            required_score=payload["required_score"],
+            required_samples=payload["required_samples"],
+            evaluated_at=payload["evaluated_at"],
+            expires_at=payload["expires_at"],
+            evaluation_config_sha256=payload["evaluation_config_sha256"],
+            evidence_sha256=payload["evidence_sha256"],
+            qualified=payload["qualified"],
+            category_counts=tuple(tuple(item) for item in payload.get("category_counts", ())),
+            category_coverage_met=payload.get("category_coverage_met"),
+        )
+    except Exception as error:
+        raise ValueError("Stored visual-model qualification failed authentication or validation.") from error
+    if (
+        evidence.provider_id != row["provider_id"]
+        or evidence.model_id != row["model_id"]
+        or evidence.profile != row["profile"]
+        or evidence.dataset_id != row["dataset_id"]
+        or evidence.dataset_version != row["dataset_version"]
+        or evidence.dataset_sha256.lower() != row["dataset_sha256"].lower()
+        or evidence.evaluator_version != row["evaluator_version"]
+        or evidence.sample_count != row["sample_count"]
+        or evidence.evidence_sha256 != row["evidence_sha256"]
+    ):
+        raise ValueError("Stored visual-model qualification metadata did not match its authenticated payload.")
+    return evidence
+
+
+def _find_current_visual_qualification(
+    db: sqlite3.Connection,
+    cipher: PayloadCipher,
+    *,
+    provider_id: str,
+    model_id: str,
+    profile: str,
+    now: datetime,
+) -> EvaluationEvidence | None:
+    if profile not in ANNOTATED_IMAGE_PROFILES:
+        return None
+    row = db.execute(
+        """SELECT * FROM visual_model_qualifications
+           WHERE provider_id=? AND model_id=? AND profile=? AND expires_at>?
+             AND evaluator_version=? AND sample_count>0
+           ORDER BY evaluated_at DESC, evidence_sha256 DESC LIMIT 1""",
+        (provider_id, model_id, profile, now.astimezone(timezone.utc).isoformat(), EVALUATOR_VERSION),
+    ).fetchone()
+    if row is None:
+        return None
+    evidence = _evidence_from_encrypted_row(row, cipher)
+    if not evidence_matches_request(
+        evidence,
+        provider_id=provider_id,
+        model_id=model_id,
+        profile=profile,
+        dataset_sha256=evidence.dataset_sha256,
+        now=now,
+    ):
+        return None
+    return evidence
+
+
+def require_visual_profile_qualification(
+    db: sqlite3.Connection,
+    cipher: PayloadCipher,
+    payload: VisualAnalysisInput,
+    now_epoch_seconds: int,
+) -> EvaluationEvidence | None:
+    if payload.profile == "general_document":
+        return None
+    now = datetime.fromtimestamp(now_epoch_seconds, tz=timezone.utc)
+    try:
+        evidence = _find_current_visual_qualification(
+            db, cipher,
+            provider_id=payload.provider_id,
+            model_id=payload.model_id,
+            profile=payload.profile,
+            now=now,
+        )
+    except ValueError as error:
+        logger.error("Visual-model qualification authentication failed for %s/%s.", payload.provider_id, payload.model_id)
+        raise HTTPException(503, "Stored specialist capability evidence is unavailable.") from error
+    if evidence is None:
+        raise HTTPException(
+            422,
+            "No current independently evaluated capability evidence exists for this exact provider/model/profile.",
+        )
+    return evidence
+
+
+def register_visual_model_qualification(
+    database_path: str,
+    cipher: PayloadCipher,
+    *,
+    provider_id: str,
+    model_id: str,
+    profile: str,
+    dataset_id: str,
+    dataset_version: str,
+    dataset_sha256: str,
+    cases: tuple[EvaluationCase, ...],
+    evaluated_at: datetime,
+    expires_at: datetime,
+) -> EvaluationEvidence:
+    """Trusted offline evaluation path. It scores labelled cases itself and stores only passing evidence."""
+    if provider_id != OPENROUTER_PROVIDER_ID or model_id not in SUPPORTED_VISUAL_MODELS:
+        raise ValueError("Qualification registration requires an approved exact provider/model pair.")
+    evidence = evaluate_corpus(
+        provider_id=provider_id,
+        model_id=model_id,
+        profile=profile,
+        dataset_id=dataset_id,
+        dataset_version=dataset_version,
+        dataset_sha256=dataset_sha256,
+        cases=cases,
+        evaluated_at=evaluated_at,
+        expires_at=expires_at,
+    )
+    if evidence.qualified is not True:
+        raise ValueError("Evaluation did not meet the profile's sample, score, and category-coverage gates.")
+    if not evidence_matches_request(
+        evidence, provider_id=provider_id, model_id=model_id, profile=profile,
+        dataset_sha256=dataset_sha256, now=evaluated_at,
+    ):
+        raise ValueError("Evaluation evidence did not match the exact registration request.")
+    initialize(database_path)
+    payload = json.dumps(asdict(evidence), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    aad = _visual_qualification_aad(
+        evidence.provider_id.strip().lower(), evidence.model_id, evidence.profile,
+        evidence.dataset_id, evidence.dataset_version, evidence.dataset_sha256,
+        evidence.evidence_sha256,
+    )
+    encrypted = cipher.encrypt(payload, aad)
+    with database(database_path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute(
+            """INSERT OR REPLACE INTO visual_model_qualifications(
+                provider_id,model_id,profile,dataset_id,dataset_version,dataset_sha256,
+                evaluator_version,sample_count,score,required_score,required_samples,
+                evaluated_at,expires_at,evidence_sha256,evidence_ciphertext
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                evidence.provider_id.strip().lower(), evidence.model_id, evidence.profile,
+                evidence.dataset_id, evidence.dataset_version, evidence.dataset_sha256.lower(),
+                evidence.evaluator_version, evidence.sample_count, evidence.score,
+                evidence.required_score, evidence.required_samples, evidence.evaluated_at,
+                evidence.expires_at, evidence.evidence_sha256, encrypted,
+            ),
+        )
+        db.commit()
+    return evidence
+
+
+def revoke_visual_model_qualification(
+    database_path: str, *, provider_id: str, model_id: str, profile: str,
+    dataset_id: str | None = None, dataset_version: str | None = None,
+) -> int:
+    """Local operator revocation. A missing dataset selector revokes every corpus record for the pair."""
+    with database(database_path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        if dataset_id is None:
+            cursor = db.execute(
+                "DELETE FROM visual_model_qualifications WHERE provider_id=? AND model_id=? AND profile=?",
+                (provider_id, model_id, profile),
+            )
+        else:
+            cursor = db.execute(
+                """DELETE FROM visual_model_qualifications
+                   WHERE provider_id=? AND model_id=? AND profile=? AND dataset_id=? AND dataset_version=?""",
+                (provider_id, model_id, profile, dataset_id, dataset_version),
+            )
+        db.commit()
+        return cursor.rowcount
+
+
 def initialize(path: str) -> None:
     with database(path) as db:
         db.executescript("""
@@ -262,6 +473,26 @@ def initialize(path: str) -> None:
                 updated_at INTEGER NOT NULL,
                 PRIMARY KEY(device_id, provider_id)
             );
+            CREATE TABLE IF NOT EXISTS visual_model_qualifications (
+                provider_id TEXT NOT NULL,
+                model_id TEXT NOT NULL,
+                profile TEXT NOT NULL,
+                dataset_id TEXT NOT NULL,
+                dataset_version TEXT NOT NULL,
+                dataset_sha256 TEXT NOT NULL,
+                evaluator_version TEXT NOT NULL,
+                sample_count INTEGER NOT NULL CHECK(sample_count > 0),
+                score REAL NOT NULL CHECK(score >= 0 AND score <= 1),
+                required_score REAL NOT NULL CHECK(required_score >= 0 AND required_score <= 1),
+                required_samples INTEGER NOT NULL CHECK(required_samples > 0),
+                evaluated_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                evidence_sha256 TEXT NOT NULL,
+                evidence_ciphertext TEXT NOT NULL,
+                PRIMARY KEY(provider_id,model_id,profile,dataset_id,dataset_version,dataset_sha256)
+            );
+            CREATE INDEX IF NOT EXISTS index_visual_model_qualifications_lookup
+                ON visual_model_qualifications(provider_id,model_id,profile,expires_at,evaluator_version);
             CREATE TABLE IF NOT EXISTS visual_analysis_jobs (
                 id TEXT PRIMARY KEY,
                 device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
