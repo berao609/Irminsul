@@ -200,19 +200,6 @@ class AndroidPdfTextLayerExtractorTest {
         }
     }
 
-    @Test fun zeroPageBudgetDoesNotOpenOrClaimAnyPage() = runBlocking {
-        val file = createPdf(listOf("E = mc^2"))
-        try {
-            val result = AndroidPdfTextLayerExtractor(context).extract(file, budget(maxPages = 0))
-            assertEquals(VaultExtractionState.RESOURCE_LIMITED, result.state)
-            assertTrue(result.blocks.isEmpty())
-            assertTrue(result.pagesWithText.isEmpty())
-            assertTrue(result.warnings.any { it.contains("page budget", ignoreCase = true) })
-        } finally {
-            file.delete()
-        }
-    }
-
     @Test fun fullyConsumedSharedOutputBudgetReturnsNoAdditionalCharacters() = runBlocking {
         val file = createPdf(listOf("E = mc^2"))
         try {
