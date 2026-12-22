@@ -974,7 +974,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(403, "Visual-analysis consent is expired. Review and confirm again.")
         with database(config.database_path) as db:
             db.execute("BEGIN IMMEDIATE")
-            require_visual_profile_qualification(db, cipher, payload, now_epoch())
+            require_visual_profile_qualification(db, cipher, payload, datetime.now(timezone.utc))
             credential = db.execute(
                 "SELECT 1 FROM provider_credentials WHERE device_id=? AND provider_id=?",
                 (device_id, payload.provider_id),
@@ -1062,7 +1062,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if confirmed_age < 0 or confirmed_age > CONSENT_MAX_AGE_SECONDS:
             raise HTTPException(403, "Visual-analysis consent is expired. Review and confirm again.")
         with database(config.database_path) as db:
-            require_visual_profile_qualification(db, cipher, payload, now_epoch())
+            require_visual_profile_qualification(db, cipher, payload, datetime.now(timezone.utc))
             row = db.execute(
                 "SELECT credential_ciphertext FROM provider_credentials WHERE device_id=? AND provider_id=?",
                 (device_id, payload.provider_id),
