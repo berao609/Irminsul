@@ -148,6 +148,8 @@ def main() -> int:
                 "sample_count": evidence.sample_count,
                 "score": evidence.score,
                 "evidence_sha256": evidence.evidence_sha256,
+                "category_coverage_met": evidence.category_coverage_met,
+                "category_counts": dict(evidence.category_counts),
                 "error": str(error),
             }, sort_keys=True))
             return 2
@@ -167,6 +169,8 @@ def main() -> int:
         "required_samples": evidence.required_samples,
         "evaluation_config_sha256": evidence.evaluation_config_sha256,
         "evidence_sha256": evidence.evidence_sha256,
+        "category_coverage_met": evidence.category_coverage_met,
+        "category_counts": dict(evidence.category_counts),
         "expires_at": evidence.expires_at,
     }, sort_keys=True))
     return 0 if evidence.qualified else 2
