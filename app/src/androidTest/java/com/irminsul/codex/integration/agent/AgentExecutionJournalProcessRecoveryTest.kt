@@ -77,10 +77,27 @@ class AgentExecutionJournalProcessRecoveryTest {
                     toolName = "project.create",
                     argumentsJson = """{"phase":"${status.name}"}""",
                     status = status,
+                    retrySafety = if (status == AgentExecutionStepStatus.APPROVED) AgentExecutionRetrySafety.LOCAL_IDEMPOTENT else AgentExecutionRetrySafety.NEVER,
                     createdAtEpochMillis = now + 3 + index,
                     updatedAtEpochMillis = now + 3 + index
                 ))
             }
+            firstRepository.createStep(AgentExecutionStep(
+                id = "step-local-interrupted", runId = "run-process", sequence = 5,
+                toolCallId = "call-local-interrupted", idempotencyKey = "run-process:5:call-local-interrupted",
+                toolName = "memory.capture", argumentsJson = """{"content":"local"}""",
+                status = AgentExecutionStepStatus.EXECUTING,
+                retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT,
+                createdAtEpochMillis = now + 10, updatedAtEpochMillis = now + 10
+            ))
+            firstRepository.createStep(AgentExecutionStep(
+                id = "step-external-interrupted", runId = "run-process", sequence = 6,
+                toolCallId = "call-external-interrupted", idempotencyKey = "run-process:6:call-external-interrupted",
+                toolName = "vault.note.create", argumentsJson = """{"name":"external"}""",
+                status = AgentExecutionStepStatus.EXECUTING,
+                retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+                createdAtEpochMillis = now + 11, updatedAtEpochMillis = now + 11
+            ))
         } finally {
             firstDatabase.close()
         }
@@ -107,14 +124,21 @@ class AgentExecutionJournalProcessRecoveryTest {
                     AgentExecutionStepStatus.CANCELLED,
                     AgentExecutionStepStatus.CANCELLED,
                     AgentExecutionStepStatus.CANCELLED,
+                    AgentExecutionStepStatus.RECOVERY_PENDING,
                     AgentExecutionStepStatus.OUTCOME_UNKNOWN,
-                    AgentExecutionStepStatus.SUCCEEDED
+                    AgentExecutionStepStatus.SUCCEEDED,
+                    AgentExecutionStepStatus.RECOVERY_PENDING,
+                    AgentExecutionStepStatus.OUTCOME_UNKNOWN
                 ),
                 recovered.map { it.status }
             )
             assertEquals("call-executing", recovered[3].toolCallId)
             assertEquals(true, recovered[3].failureReason.orEmpty().contains("interrupted"))
             assertEquals("call-succeeded", recovered[4].toolCallId)
+            assertEquals(true, recovered[2].isRecoveryEligible)
+            assertEquals(true, recovered[5].isRecoveryEligible)
+            assertEquals(false, recovered[6].isRecoveryEligible)
+            assertEquals(AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED, recovered[6].retrySafety)
             assertEquals("Uncertain side effects must never be replayed during startup recovery.", 0, providerCalls)
         } finally {
             reopenedDatabase.close()
