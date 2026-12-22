@@ -1,6 +1,7 @@
 package com.irminsul.codex.domain.assistant
 
 import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
 import com.irminsul.codex.domain.agent.AgentExecutionStep
 import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.model.StructuredData
@@ -227,6 +228,7 @@ class AssistantAgentOrchestrator(
                                 toolName = call.toolId,
                                 argumentsJson = encodeArguments(call.arguments),
                                 status = AgentExecutionStepStatus.PREPARED,
+                                retrySafety = dispatcher.retrySafety(call.toolId),
                                 createdAtEpochMillis = now,
                                 updatedAtEpochMillis = now
                             )
