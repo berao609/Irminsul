@@ -30,17 +30,23 @@ data class VaultMathRecognitionQualification(
     init {
         require(qualificationId.isNotBlank())
         require(providerId.isNotBlank())
-        require(modelId.isNotBlank() && modelVersion.isNotBlank())
+        require(modelId.isNotBlank() && modelVersion == modelId)
         require(profile == VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS ||
             profile == VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS)
         require(datasetId.isNotBlank() && datasetVersion.isNotBlank())
         require(datasetSha256.matches(SHA256))
         require(evaluatorVersion == CURRENT_EVALUATOR_VERSION)
-        require(sampleCount >= requiredSamples && requiredSamples > 0)
+        val expectedRequiredScore = when (profile) {
+            VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS -> 0.97
+            VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS -> 0.94
+            else -> error("Unsupported math profile.")
+        }
+        require(requiredSamples == 100 && sampleCount >= requiredSamples)
+        require(requiredScore == expectedRequiredScore)
         require(score.isFinite() && score in requiredScore..1.0)
-        require(requiredScore.isFinite() && requiredScore in 0.0..1.0)
         require(evaluatedAtEpochMillis > 0 && expiresAtEpochMillis > evaluatedAtEpochMillis)
         require(evaluationConfigSha256.matches(SHA256) && evidenceSha256.matches(SHA256))
+        require(qualificationId == "$providerId/$modelId/$profile/$evidenceSha256")
         require(categoryCoverageMet && MATH_CONTENT_CATEGORIES.all { (categoryCounts[it] ?: 0) >= 5 })
         require(qualified)
     }
