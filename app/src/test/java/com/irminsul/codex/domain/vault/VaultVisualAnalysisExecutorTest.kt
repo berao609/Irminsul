@@ -32,6 +32,24 @@ class VaultVisualAnalysisExecutorTest {
         expiresAtEpochMillis = 1_900_000_000_000
     )
 
+
+    private fun testQualification() = VaultMathRecognitionQualification(
+        qualificationId = "provider/vision-model@v1/math",
+        providerId = "provider",
+        modelId = "vision-model",
+        modelVersion = "v1",
+        profile = VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,
+        corpusId = "heldout-fixture",
+        corpusVersion = "1",
+        corpusManifestSha256 = "a".repeat(64),
+        metrics = VaultMathRecognitionProfileMetrics(
+            VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, 100, 98, 0, 0.98, 0.01, 0.92
+        ),
+        thresholds = VaultMathRecognitionAcceptanceThresholds(50, 0.9, 0.05, 0.1, 0.8),
+        evaluatedAtEpochMillis = 1_700_000_000_000,
+        expiresAtEpochMillis = 1_900_000_000_000
+    )
+
     @Test fun resumePollsExistingJobWithoutRecheckingConsentOrSubmittingAgain() = runBlocking {
         var consentChecked = false
         var resumedJobId: String? = null
@@ -56,7 +74,7 @@ class VaultVisualAnalysisExecutorTest {
                     )
                 }
             },
-            VaultVisualAnalysisCapabilityResolver { _, _ -> null },
+            VaultVisualAnalysisCapabilityResolver { _, _ -> testDeclaration() },
             { 1_800_000_000_000 }, 2, 1024, 2048
         )
 
@@ -211,7 +229,7 @@ class VaultVisualAnalysisExecutorTest {
                     pages: List<VaultVisualPagePayload>,
                     onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit
                 ) = VaultVisualAnalysisTransportResult(
-                    null,
+                    "v1",
                     listOf(VaultExtractedBlock("equation", "x = 1", VaultSourceLocation(page = 1))),
                     warnings = listOf("Some visual content was not resolved."),
                     state = VaultVisualAnalysisState.PARTIAL
