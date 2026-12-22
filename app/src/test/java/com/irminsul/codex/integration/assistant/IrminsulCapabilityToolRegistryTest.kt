@@ -269,6 +269,16 @@ class IrminsulCapabilityToolRegistryTest {
             AssistantToolExecutionIdentity("undo-run-2", "undo-step-2", undo.callId, "undo-key-2") {}
         )
         assertEquals(AssistantToolDispatchStatus.EXECUTION_FAILED, missingImageResult.status)
+        val failedOriginal = step.copy(
+            status = AgentExecutionStepStatus.FAILED,
+            resultJson = null,
+            failureReason = "Original mutation did not commit"
+        )
+        val failedResult = dispatcher(projects, FakeExecutionJournal(failedOriginal)).dispatchAsync(
+            undo, allowedPolicy(), AssistantToolConfirmation.Approved(undo.callId, undo.arguments),
+            AssistantToolExecutionIdentity("undo-run-3", "undo-step-3", undo.callId, "undo-key-3") {}
+        )
+        assertEquals(AssistantToolDispatchStatus.EXECUTION_FAILED, failedResult.status)
         assertEquals(post, projects.tasks.getValue(before.id))
     }
 
