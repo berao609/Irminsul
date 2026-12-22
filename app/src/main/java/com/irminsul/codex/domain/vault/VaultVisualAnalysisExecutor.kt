@@ -83,7 +83,33 @@ class VaultVisualAnalysisExecutor(
         onJobProgress: suspend (VaultVisualAnalysisJobProgress) -> Unit = {}
     ): VaultVisualAnalysisExecutionResult {
         require(jobId.isNotBlank())
+        val qualification = if (
+            request.profile == VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS ||
+            request.profile == VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS
+        ) {
+            val declaration = try {
+                capabilityResolver.resolve(request.providerId, request.modelId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            val record = declaration?.mathQualifications?.get(request.profile)
+            if (record == null || !record.isCurrentAt(clock()) ||
+                record.providerId != request.providerId || record.modelId != request.modelId
+            ) {
+                return VaultVisualAnalysisExecutionResult.Rejected(
+                    VaultVisualAnalysisExecutionResult.Rejection.CAPABILITY_UNAVAILABLE
+                )
+            }
+            record
+        } else null
         val response = transport.resume(request, jobId, onJobProgress)
+        if (qualification != null && response.modelVersion != qualification.modelVersion) {
+            return VaultVisualAnalysisExecutionResult.Rejected(
+                VaultVisualAnalysisExecutionResult.Rejection.MODEL_VERSION_UNQUALIFIED
+            )
+        }
         val allowedPages = request.targets.mapTo(mutableSetOf()) { it.page }
         if (response.blocks.any { it.location?.page?.let(allowedPages::contains) != true }) {
             return VaultVisualAnalysisExecutionResult.Rejected(
