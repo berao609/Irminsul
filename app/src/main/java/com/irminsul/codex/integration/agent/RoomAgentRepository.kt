@@ -129,21 +129,30 @@ class RoomAgentRepository(
                 .forEach { step ->
                     val recoveredStatus = when (step.status) {
                         com.irminsul.codex.domain.agent.AgentExecutionStepStatus.PREPARED,
-                        com.irminsul.codex.domain.agent.AgentExecutionStepStatus.AWAITING_APPROVAL,
-                        com.irminsul.codex.domain.agent.AgentExecutionStepStatus.APPROVED ->
+                        com.irminsul.codex.domain.agent.AgentExecutionStepStatus.AWAITING_APPROVAL ->
                             com.irminsul.codex.domain.agent.AgentExecutionStepStatus.CANCELLED
+                        com.irminsul.codex.domain.agent.AgentExecutionStepStatus.APPROVED,
                         com.irminsul.codex.domain.agent.AgentExecutionStepStatus.EXECUTING ->
-                            com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN
+                            if (step.retrySafety ==
+                                com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+                            ) com.irminsul.codex.domain.agent.AgentExecutionStepStatus.RECOVERY_PENDING
+                            else if (step.status ==
+                                com.irminsul.codex.domain.agent.AgentExecutionStepStatus.EXECUTING
+                            ) com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN
+                            else com.irminsul.codex.domain.agent.AgentExecutionStepStatus.CANCELLED
                         else -> null
                     }
                     if (recoveredStatus != null) {
                         updateStep(
                             step.copy(
                                 status = recoveredStatus,
-                                failureReason = if (recoveredStatus ==
-                                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN
-                                ) "Execution was interrupted; verify the target before retrying."
-                                else null,
+                                failureReason = when (recoveredStatus) {
+                                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN ->
+                                        "Execution was interrupted; verify the external effect before proceeding."
+                                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.RECOVERY_PENDING ->
+                                        "Local idempotent execution may be resumed only after fresh authorization, current-state validation, and renewed user approval."
+                                    else -> null
+                                },
                                 updatedAtEpochMillis = maxOf(
                                     recoveredAtEpochMillis,
                                     step.updatedAtEpochMillis + 1
