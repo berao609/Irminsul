@@ -1,6 +1,9 @@
 package com.irminsul.codex.presentation.viewmodel
 
 import com.irminsul.codex.domain.agent.AgentProfile
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.agent.AgentRepository
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
@@ -99,6 +102,39 @@ class AgentViewModelTest {
     }
 
     @Test
+    fun loadsBoundedRunStepDiagnosticsWithoutExposingToolPayloads() = runTest {
+        val repository = FakeAgentRepository()
+        val viewModel = AgentViewModel(repository, successfulService())
+        advanceUntilIdle()
+        repository.createStep(
+            AgentExecutionStep(
+                id = "step-1",
+                runId = "run-diagnostics",
+                sequence = 0,
+                toolCallId = "call-1",
+                idempotencyKey = "key-1",
+                toolName = "project.task.update_status",
+                argumentsJson = """{"task_id":"private-task"}""",
+                status = AgentExecutionStepStatus.SUCCEEDED,
+                resultJson = """{"status":"SUCCESS"}""",
+                createdAtEpochMillis = 10,
+                updatedAtEpochMillis = 20,
+                mutationBeforeImageJson = """{"encrypted-at-rest":"payload"}"""
+            )
+        )
+
+        viewModel.loadRunSteps("run-diagnostics")
+        advanceUntilIdle()
+
+        val step = viewModel.uiState.value.stepsByRun.getValue("run-diagnostics").single()
+        assertEquals("project.task.update_status", step.toolName)
+        assertEquals(AgentExecutionStepStatus.SUCCEEDED, step.status)
+        assertTrue(step.mutationBeforeImageJson != null)
+        assertEquals(null, viewModel.uiState.value.loadingStepsForRun)
+        assertTrue(viewModel.uiState.value.stepHistoryErrors.isEmpty())
+    }
+
+    @Test
     fun disabledAgentCannotStartRun() = runTest {
         val repository = FakeAgentRepository()
         val viewModel = AgentViewModel(repository, successfulService())
@@ -171,9 +207,10 @@ class AgentViewModelTest {
         AssistantConversationResult.Success(listOf(AssistantConversationMessage.Assistant("Done.")))
     }
 
-    private class FakeAgentRepository : AgentRepository {
+    private class FakeAgentRepository : AgentRepository, AgentExecutionJournal {
         private val agents = linkedMapOf<String, AgentProfile>()
         private val runs = linkedMapOf<String, AgentRun>()
+        private val steps = linkedMapOf<String, AgentExecutionStep>()
         override suspend fun createAgent(agent: AgentProfile) { agents[agent.id] = agent }
         override suspend fun updateAgent(agent: AgentProfile) { agents[agent.id] = agent }
         override suspend fun getAgent(id: String) = agents[id]
@@ -186,6 +223,12 @@ class AgentViewModelTest {
         override suspend fun updateRun(run: AgentRun) { runs[run.id] = run }
         override suspend fun listRuns(agentId: String?, limit: Int) =
             runs.values.filter { agentId == null || it.agentId == agentId }.sortedByDescending { it.createdAtEpochMillis }.take(limit)
+        override suspend fun createStep(step: AgentExecutionStep) { steps[step.id] = step }
+        override suspend fun updateStep(step: AgentExecutionStep) { steps[step.id] = step }
+        override suspend fun getStep(id: String) = steps[id]
+        override suspend fun listSteps(runId: String, limit: Int) =
+            steps.values.filter { it.runId == runId }.sortedBy { it.sequence }.take(limit)
+        override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis) = Unit
     }
 }
 
