@@ -410,14 +410,14 @@ class IrminsulCapabilityToolRegistry(
                 val recordedResult: JSONObject
                 try {
                     beforeImage = JSONObject(original.mutationBeforeImageJson)
-                    if (beforeImage.getString("schema") != "irminsul.mutation.before-image.v2" ||
-                        beforeImage.getString("run_id") != originalRunId ||
-                        beforeImage.getString("step_id") != originalStepId ||
-                        beforeImage.getString("call_id") != originalCallId ||
-                        beforeImage.getString("idempotency_key") != original.idempotencyKey ||
-                        beforeImage.getString("resource_type") != "project_task" ||
-                        beforeImage.getString("resource_id") != taskId ||
-                        beforeImage.getString("operation") != "update_status"
+                    if (beforeImage.requiredString("schema") != "irminsul.mutation.before-image.v2" ||
+                        beforeImage.requiredString("run_id") != originalRunId ||
+                        beforeImage.requiredString("step_id") != originalStepId ||
+                        beforeImage.requiredString("call_id") != originalCallId ||
+                        beforeImage.requiredString("idempotency_key") != original.idempotencyKey ||
+                        beforeImage.requiredString("resource_type") != "project_task" ||
+                        beforeImage.requiredString("resource_id") != taskId ||
+                        beforeImage.requiredString("operation") != "update_status"
                     ) return AssistantToolExecutionOutcome.Failure("The original before-image identity is invalid.")
                     val beforeJson = beforeImage.getJSONObject("before")
                     if (!listOf(
@@ -427,27 +427,27 @@ class IrminsulCapabilityToolRegistry(
                     ).all(beforeJson::has)
                     ) return AssistantToolExecutionOutcome.Failure("The original before-image does not contain the complete task snapshot.")
                     before = ProjectTask(
-                        id = beforeJson.getString("id"),
-                        projectId = beforeJson.getString("project_id"),
+                        id = beforeJson.requiredString("id"),
+                        projectId = beforeJson.requiredString("project_id"),
                         parentTaskId = beforeJson.optionalNullableString("parent_task_id"),
-                        title = beforeJson.getString("title"),
+                        title = beforeJson.requiredString("title"),
                         description = beforeJson.optionalNullableString("description"),
-                        status = ProjectTaskStatus.valueOf(beforeJson.getString("status")),
-                        priority = ProjectTaskPriority.valueOf(beforeJson.getString("priority")),
+                        status = ProjectTaskStatus.valueOf(beforeJson.requiredString("status")),
+                        priority = ProjectTaskPriority.valueOf(beforeJson.requiredString("priority")),
                         dueAtEpochMillis = beforeJson.optionalNullableLong("due_at_epoch_ms"),
                         completedAtEpochMillis = beforeJson.optionalNullableLong("completed_at_epoch_ms"),
-                        createdAtEpochMillis = beforeJson.getLong("created_at_epoch_ms"),
-                        updatedAtEpochMillis = beforeJson.getLong("updated_at_epoch_ms")
+                        createdAtEpochMillis = beforeJson.requiredLong("created_at_epoch_ms"),
+                        updatedAtEpochMillis = beforeJson.requiredLong("updated_at_epoch_ms")
                     )
-                    if (before.id != taskId || beforeImage.getLong("resource_revision_epoch_ms") != before.updatedAtEpochMillis) {
+                    if (before.id != taskId || beforeImage.requiredLong("resource_revision_epoch_ms") != before.updatedAtEpochMillis) {
                         return AssistantToolExecutionOutcome.Failure("The original before-image resource revision is invalid.")
                     }
                     originalArguments = JSONObject(original.argumentsJson)
-                    if (originalArguments.getString("task_id") != taskId ||
-                        originalArguments.getLong("expected_updated_at_epoch_ms") != before.updatedAtEpochMillis
+                    if (originalArguments.requiredString("task_id") != taskId ||
+                        originalArguments.requiredLong("expected_updated_at_epoch_ms") != before.updatedAtEpochMillis
                     ) return AssistantToolExecutionOutcome.Failure("The original call arguments do not match the before-image.")
                     recordedResult = JSONObject(original.resultJson)
-                    if (recordedResult.getString("status") != "SUCCESS") {
+                    if (recordedResult.requiredString("status") != "SUCCESS") {
                         return AssistantToolExecutionOutcome.Failure("The original mutation did not record a successful result.")
                     }
                 } catch (_: Exception) {
@@ -456,10 +456,13 @@ class IrminsulCapabilityToolRegistry(
 
                 val output = recordedResult.optJSONObject("output")
                     ?: return AssistantToolExecutionOutcome.Failure("The original mutation result is incomplete.")
-                val postRevision = output.optLong("updated_at_epoch_ms", -1L)
-                val postStatus = runCatching { ProjectTaskStatus.valueOf(output.optString("status")) }.getOrNull()
-                if (output.optString("task_id") != taskId || postRevision <= before.updatedAtEpochMillis ||
-                    postStatus == null || originalArguments.optString("status") != postStatus.name
+                val postRevision = (output.opt("updated_at_epoch_ms") as? Number)?.toString()?.toLongOrNull()
+                    ?: return AssistantToolExecutionOutcome.Failure("The original mutation result has an invalid task revision.")
+                val outputTaskId = output.opt("task_id") as? String
+                val outputStatus = output.opt("status") as? String
+                val postStatus = outputStatus?.let { runCatching { ProjectTaskStatus.valueOf(it) }.getOrNull() }
+                if (outputTaskId != taskId || postRevision <= before.updatedAtEpochMillis ||
+                    postStatus == null || originalArguments.requiredString("status") != postStatus.name
                 ) return AssistantToolExecutionOutcome.Failure("The original mutation result does not match its call identity.")
 
                 val expectedPost = before.copy(
@@ -543,11 +546,29 @@ class IrminsulCapabilityToolRegistry(
         }
     )
 
-    private fun JSONObject.optionalNullableString(name: String): String? =
-        if (!has(name) || isNull(name)) null else getString(name)
+    private fun JSONObject.requiredString(name: String): String =
+        get(name) as? String ?: throw IllegalArgumentException("Expected string field '$name'.")
 
-    private fun JSONObject.optionalNullableLong(name: String): Long? =
-        if (!has(name) || isNull(name)) null else getLong(name)
+    private fun JSONObject.requiredLong(name: String): Long {
+        val value = get(name)
+        require(value is Number) { "Expected integer field '$name'." }
+        return value.toString().toLongOrNull()
+            ?: throw IllegalArgumentException("Expected integer field '$name'.")
+    }
+
+    private fun JSONObject.optionalNullableString(name: String): String? {
+        val value = get(name)
+        return if (value == JSONObject.NULL) null else value as? String
+            ?: throw IllegalArgumentException("Expected nullable string field '$name'.")
+    }
+
+    private fun JSONObject.optionalNullableLong(name: String): Long? {
+        val value = get(name)
+        if (value == JSONObject.NULL) return null
+        require(value is Number) { "Expected nullable integer field '$name'." }
+        return value.toString().toLongOrNull()
+            ?: throw IllegalArgumentException("Expected nullable integer field '$name'.")
+    }
 
     private fun vaultNoteRead(repository: VaultRepository) = registration(
         id = "vault.note.read",
