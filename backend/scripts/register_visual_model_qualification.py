@@ -65,6 +65,13 @@ def _load_records(path: Path, images_root: Path) -> tuple[MathAnnotationRecord, 
             image_size = image_file.stat().st_size
             if image_size <= 0 or image_size > 20 * 1024 * 1024:
                 raise ValueError("Each corpus image must be between 1 byte and 20 MiB.")
+            with image_file.open("rb") as image_stream:
+                header = image_stream.read(12)
+            is_jpeg = header.startswith(b"\\xff\\xd8\\xff")
+            is_png = header.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+            is_webp = header[:4] == b"RIFF" and header[8:12] == b"WEBP"
+            if not (is_jpeg or is_png or is_webp):
+                raise ValueError("Corpus source must be a JPEG, PNG, or WebP image.")
             digest = hashlib.sha256()
             with image_file.open("rb") as image_stream:
                 for chunk in iter(lambda: image_stream.read(1024 * 1024), b""):
