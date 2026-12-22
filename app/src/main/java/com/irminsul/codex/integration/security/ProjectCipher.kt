@@ -60,6 +60,18 @@ class ProjectCipher(context: Context) {
                 row.createdAtEpochMillis, row.updatedAtEpochMillis)
         }
 
+    /** Encrypts a stable undo-request fingerprint without exposing task text or hashes at rest. */
+    fun encryptTaskUndoFingerprint(idempotencyKey: String, fingerprint: String): String = synchronized(LOCK) {
+        require(idempotencyKey.isNotBlank() && fingerprint.isNotBlank())
+        encrypt(aad("task-status-undo", idempotencyKey), fingerprint)
+    }
+
+    /** Authenticates and decrypts the fingerprint bound to one undo idempotency key. */
+    fun decryptTaskUndoFingerprint(idempotencyKey: String, encryptedFingerprint: String): String = synchronized(LOCK) {
+        require(idempotencyKey.isNotBlank())
+        decrypt(aad("task-status-undo", idempotencyKey), encryptedFingerprint)
+    }
+
     private fun encrypt(aad: ByteArray, value: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
