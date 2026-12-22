@@ -54,7 +54,7 @@ sealed interface VaultVisualAnalysisExecutionResult {
     data class Success(val result: VaultVisualAnalysisResult) : VaultVisualAnalysisExecutionResult
     data class Rejected(val reason: Rejection) : VaultVisualAnalysisExecutionResult
     enum class Rejection {
-        CONSENT_INVALID, SOURCE_MISMATCH, TARGET_MISMATCH, RESOURCE_LIMIT, UNSUPPORTED, CAPABILITY_UNAVAILABLE
+        CONSENT_INVALID, SOURCE_MISMATCH, TARGET_MISMATCH, RESOURCE_LIMIT, UNSUPPORTED, CAPABILITY_UNAVAILABLE, MODEL_VERSION_UNQUALIFIED
     }
 }
 
@@ -212,6 +212,16 @@ class VaultVisualAnalysisExecutor(
             return VaultVisualAnalysisExecutionResult.Rejected(
                 VaultVisualAnalysisExecutionResult.Rejection.RESOURCE_LIMIT
             )
+        }
+        if (request.profile == VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS ||
+            request.profile == VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS
+        ) {
+            val qualifiedVersion = declaration.qualifiedModelVersion(request.profile)
+            if (qualifiedVersion == null || response.modelVersion != qualifiedVersion) {
+                return VaultVisualAnalysisExecutionResult.Rejected(
+                    VaultVisualAnalysisExecutionResult.Rejection.MODEL_VERSION_UNQUALIFIED
+                )
+            }
         }
         val emptyCompleteResponse = response.blocks.isEmpty() &&
             response.state == VaultVisualAnalysisState.COMPLETE
