@@ -8,7 +8,7 @@ from typing import Literal
 
 import httpx
 from fastapi import HTTPException
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator
 
 OPENROUTER_PROVIDER_ID = "openrouter"
 OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
