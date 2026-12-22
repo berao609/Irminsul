@@ -63,6 +63,7 @@ data class TaskStatusUndoReceipt(
     @PrimaryKey val idempotencyKey: String,
     val originalOperationKey: String,
     val taskId: String,
+    val originalBeforeRevisionEpochMillis: Long,
     val expectedPostRevision: Long,
     val expectedPostDigest: String,
     val restoreDigest: String,
