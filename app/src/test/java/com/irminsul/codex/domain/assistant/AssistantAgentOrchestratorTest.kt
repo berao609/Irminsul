@@ -533,6 +533,47 @@ class AssistantAgentOrchestratorTest {
         )
     }
 
+    @Test
+    fun duplicateProviderToolCallIdentityIsJournaledOnceAndNeverRedispatched() = runTest {
+        val duplicate = toolCall("provider-duplicate")
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(duplicate, duplicate)),
+                AssistantTransportFinishReason.TOOL_CALLS
+            )
+        )
+        val journal = FakeExecutionJournal()
+        var executions = 0
+        val definition = toolDefinition()
+        val dispatcher = AssistantToolDispatcher(
+            AssistantToolRegistry(listOf(AssistantToolRegistration(
+                definition,
+                object : AssistantToolHandler {
+                    override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                        AssistantToolStateValidation.Valid
+                    override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                        executions++
+                        return AssistantToolExecutionOutcome.Success("done")
+                    }
+                }
+            )))
+        )
+        val result = AssistantAgentOrchestrator(
+            transport, dispatcher, allowedAuthorizer(), journal
+        ).run(
+            AssistantAgentRequest(
+                userMessage = "Run the action once.",
+                actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
+                executionRunId = "duplicate-run"
+            )
+        )
+
+        assertTrue(result is AssistantAgentOutcome.ProtocolFailed)
+        assertEquals(1, executions)
+        assertEquals(1, journal.listSteps("duplicate-run").size)
+        assertEquals(AgentExecutionStepStatus.SUCCEEDED, journal.listSteps("duplicate-run").single().status)
+    }
+
     private class FakeExecutionJournal : AgentExecutionJournal {
         private val steps = linkedMapOf<String, AgentExecutionStep>()
         override suspend fun createStep(step: AgentExecutionStep) {
