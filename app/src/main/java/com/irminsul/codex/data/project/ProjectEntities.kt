@@ -55,3 +55,16 @@ data class TaskStatusOperationReceipt(
     val requestedStatus: String,
     val resultingUpdatedAtEpochMillis: Long
 )
+
+
+/** Durable idempotency receipt for a guarded task-status undo. */
+@Entity(tableName = "task_status_undo_receipts")
+data class TaskStatusUndoReceipt(
+    @PrimaryKey val idempotencyKey: String,
+    val originalOperationKey: String,
+    val taskId: String,
+    val expectedPostRevision: Long,
+    val expectedPostDigest: String,
+    val restoreDigest: String,
+    val resultingUpdatedAtEpochMillis: Long
+)
