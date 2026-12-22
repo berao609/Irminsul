@@ -62,8 +62,9 @@ class VaultMathRecognitionEvaluatorTest {
         id: String,
         profile: VaultVisualAnalysisProfile,
         reference: String,
-        hypothesis: String?
-    ) = VaultMathRecognitionEvaluationCase(id, profile, reference, hypothesis)
+        hypothesis: String?,
+        recognizer: String = "fixture/model-v1"
+    ) = VaultMathRecognitionEvaluationCase(id, recognizer, profile, reference, hypothesis)
 
     @Test
     fun qualificationIsIndependentPerProfileAndCountsAbstentions() {
@@ -94,6 +95,23 @@ class VaultMathRecognitionEvaluatorTest {
         assertThrows(IllegalArgumentException::class.java) {
             VaultMathRecognitionAcceptanceThresholds(10, 1.1, 0.1, 0.0)
         }
+    }
+
+
+    @Test
+    fun metricsNeverMixPredictionsFromDifferentRecognizers() {
+        val report = VaultMathRecognitionEvaluator.evaluate(
+            listOf(
+                sample("same-source-a", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, "x=1", "x=1", "provider/model-a@v1"),
+                sample("same-source-b", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, "x=1", "x=2", "provider/model-b@v2")
+            )
+        )
+
+        assertEquals(2, report.byRecognizer.size)
+        assertEquals(1.0, report.byRecognizer.getValue("provider/model-a@v1")
+            .getValue(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS).exactMatchRate, 0.0)
+        assertEquals(0.0, report.byRecognizer.getValue("provider/model-b@v2")
+            .getValue(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS).exactMatchRate, 0.0)
     }
 
 }
