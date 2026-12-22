@@ -143,6 +143,67 @@ class AssistantRecoveredExecutionCoordinatorTest {
         assertTrue(result.dispatchResult?.status == AssistantToolDispatchStatus.STALE_CURRENT_STATE)
     }
 
+    @Test
+    fun authorizationRevokedAtFinalDispatchBoundaryPreventsEffect() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var executions = 0
+        var authorizations = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler {
+                executions++
+                AssistantToolExecutionOutcome.Success("unexpected")
+            }),
+            AssistantExecutionAuthorizer {
+                authorizations++
+                if (authorizations == 4) {
+                    AssistantExecutionAuthorization.Blocked(AssistantExecutionBlockReason.CONSENT_REQUIRED)
+                } else AssistantExecutionAuthorization.Allowed
+            }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, result.status)
+        assertEquals(4, authorizations)
+        assertEquals(0, executions)
+        assertEquals(AgentExecutionStepStatus.FAILED, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
+    fun uncertainExternalEffectIsNeverResumed() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep().copy(
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "External result is uncertain.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+        )
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var executions = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler {
+                executions++
+                AssistantToolExecutionOutcome.Success("unexpected")
+            }),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, result.status)
+        assertEquals(0, executions)
+        assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.steps.getValue(step.id).status)
+    }
+
     private fun recoveryStep() = AgentExecutionStep(
         id = "recovered-step",
         runId = "failed-run",
