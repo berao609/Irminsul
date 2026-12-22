@@ -189,6 +189,30 @@ class AssistantAgentOrchestrator(
                             )
                         }
 
+                        // Provider retries can redeliver a tool-call ID after a timeout or
+                        // transport reconnect. Never create a second checkpoint or dispatch the
+                        // same provider identity again. A terminal receipt may be reconciled by
+                        // a future explicit resume path; until then, fail closed.
+                        if (executionRunId != null) {
+                            val prior = executionJournal!!.listSteps(
+                                executionRunId,
+                                AgentExecutionJournal.MAX_PAGE_SIZE
+                            ).firstOrNull { it.toolCallId == call.callId }
+                            if (prior != null) {
+                                val sameRequest = prior.toolName == call.toolId &&
+                                    prior.argumentsJson == encodeArguments(call.arguments)
+                                return protocolFailure(
+                                    if (sameRequest) {
+                                        "The provider redelivered an already journaled tool call; execution was not repeated."
+                                    } else {
+                                        "The provider reused a tool-call identity with different arguments; execution was blocked."
+                                    },
+                                    conversation,
+                                    executedToolCalls
+                                )
+                            }
+                        }
+
                         var checkpoint: AgentExecutionStep? = null
                         val definition = definitions.firstOrNull { it.id == call.toolId }
                         val requiresApproval = definition?.risk?.requiresConfirmation == true
