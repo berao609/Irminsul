@@ -550,7 +550,7 @@ def test_visual_analysis_rejects_model_outside_server_allowlist(client):
 def test_visual_analysis_rejects_specialist_profile_without_exact_model_evidence(client, profile):
     response = client.post("/v1/visual-analysis", json=visual_payload(profile=profile))
     assert response.status_code == 422
-    assert "No evaluated capability evidence" in response.text
+    assert "No current independently evaluated capability evidence" in response.text
 
 
 def test_visual_analysis_accepts_general_document_profile_by_default(client):
