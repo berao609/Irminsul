@@ -80,6 +80,25 @@ class VaultVisualAnalysisContractTest {
         assertTrue(capabilities.supports(VaultVisualAnalysisProfile.VISUALLY_RICH_SCREENSHOT))
     }
 
+
+    @Test fun handwrittenMathCapabilityDoesNotImplyGeneralHandwritingTranscription() {
+        val capabilities = VaultVisualAnalysisCapabilities(
+            supportsImages = true,
+            supportsPdfPages = true,
+            supportsMathematicalNotation = true,
+            supportsLatexOutput = true,
+            supportsHandwriting = false,
+            supportsHandwrittenMathematics = true,
+            maxImageBytes = 2_000_000,
+            maxImagePixels = 12_000_000,
+            maxPagesPerRequest = 1,
+            maxOutputCharacters = 20_000
+        )
+
+        assertTrue(capabilities.supports(VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS))
+        assertFalse(capabilities.supports(VaultVisualAnalysisProfile.HANDWRITTEN_NOTES))
+    }
+
     @Test fun requestRequiresConsentBoundToExactSourceAndDestination() {
         val request = VaultVisualAnalysisRequest(
             source = source,
