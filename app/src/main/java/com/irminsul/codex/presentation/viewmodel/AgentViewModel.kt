@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.agent.AgentProfile
 import com.irminsul.codex.domain.agent.AgentExecutionJournal
 import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.agent.AgentRepository
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
@@ -24,10 +25,20 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+data class AgentExecutionStepSummary(
+    val id: String,
+    val sequence: Int,
+    val toolName: String,
+    val status: AgentExecutionStepStatus,
+    val createdAtEpochMillis: Long,
+    val updatedAtEpochMillis: Long,
+    val hasMutationBeforeImage: Boolean
+)
+
 data class AgentUiState(
     val agents: List<AgentProfile> = emptyList(),
     val runs: List<AgentRun> = emptyList(),
-    val stepsByRun: Map<String, List<AgentExecutionStep>> = emptyMap(),
+    val stepsByRun: Map<String, List<AgentExecutionStepSummary>> = emptyMap(),
     val loadingStepsForRun: String? = null,
     val stepHistoryErrors: Map<String, String> = emptyMap(),
     val isLoading: Boolean = false,
@@ -102,7 +113,7 @@ class AgentViewModel(
                 val steps = journal.listSteps(runId, AgentExecutionJournal.MAX_PAGE_SIZE)
                 check(steps.all { it.runId == runId }) { "Execution journal returned a step from another run." }
                 check(steps.size <= AgentExecutionJournal.MAX_PAGE_SIZE) { "Execution journal exceeded the bounded history page." }
-                _uiState.update { it.copy(stepsByRun = it.stepsByRun + (runId to steps.sortedBy(AgentExecutionStep::sequence))) }
+                _uiState.update { it.copy(stepsByRun = it.stepsByRun + (runId to steps.sortedBy(AgentExecutionStep::sequence).map { step -> AgentExecutionStepSummary(step.id, step.sequence, step.toolName, step.status, step.createdAtEpochMillis, step.updatedAtEpochMillis, step.mutationBeforeImageJson != null) })) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
