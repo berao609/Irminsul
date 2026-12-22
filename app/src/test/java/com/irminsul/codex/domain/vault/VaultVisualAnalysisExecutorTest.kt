@@ -78,7 +78,7 @@ class VaultVisualAnalysisExecutorTest {
                 ): VaultVisualAnalysisTransportResult {
                     resumedJobId = jobId
                     return VaultVisualAnalysisTransportResult(
-                        "v1",
+                        "vision-model",
                         listOf(VaultExtractedBlock("text", "Recovered result", VaultSourceLocation(page = 1)))
                     )
                 }
