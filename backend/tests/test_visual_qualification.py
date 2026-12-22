@@ -10,19 +10,23 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from irminsul_backend.app import (
     Settings,
     create_app,
+    database,
     ensure_visual_qualification_schema,
     register_visual_model_qualification,
     revoke_visual_model_qualification,
+    require_visual_profile_qualification,
 )
 from irminsul_backend.visual_evaluation import (
     MATH_CONTENT_CATEGORIES,
     MathAnnotation,
     MathAnnotationRecord,
+    VisualAnalysisInput,
 )
 
 TEST_KEY = base64.urlsafe_b64encode(b"q" * 32).decode("ascii")
@@ -346,3 +350,42 @@ def test_handwritten_math_requires_a_separate_handwritten_corpus_evaluation(tmp_
         assert [item["profile"] for item in response.json()["qualified_profiles"]] == [
             "handwritten_mathematics"
         ]
+
+
+def test_dispatch_gate_reloads_evidence_and_denies_after_operator_revocation(tmp_path):
+    with _make_client(tmp_path) as client:
+        _register(client)
+        payload = VisualAnalysisInput.model_validate({
+            "consent_id": "consent-math-gate-000001",
+            "consent_confirmed": True,
+            "consent_disclosure_version": "visual-provider-disclosure-v1",
+            "consent_confirmed_at": int(datetime.now(timezone.utc).timestamp()),
+            "source_document_id": "vault-doc-gate-001",
+            "source_revision": "revision-gate-000001",
+            "page": 1,
+            "task": "Transcribe the printed equation as LaTeX.",
+            "profile": "mathematical_equations",
+            "provider_id": "openrouter",
+            "model_id": MODEL_ID,
+            "mime_type": "image/jpeg",
+            "width": 100,
+            "height": 100,
+            "image_base64": base64.b64encode(b"small-image").decode("ascii"),
+        })
+        path = client.app.state.settings.database_path
+        with database(path) as db:
+            accepted = require_visual_profile_qualification(
+                db, client.app.state.cipher, payload, datetime.now(timezone.utc)
+            )
+        assert accepted is not None and accepted.qualified is True
+
+        assert revoke_visual_model_qualification(
+            path, provider_id="openrouter", model_id=MODEL_ID,
+            profile="mathematical_equations"
+        ) == 1
+        with database(path) as db:
+            with pytest.raises(HTTPException) as error:
+                require_visual_profile_qualification(
+                    db, client.app.state.cipher, payload, datetime.now(timezone.utc)
+                )
+        assert error.value.status_code == 422
