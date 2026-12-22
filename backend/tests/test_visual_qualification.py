@@ -447,7 +447,7 @@ def test_complete_failed_rerun_revokes_prior_qualification_for_exact_model_profi
         ]
 
         records, predictions = _qualified_math_cases()
-        failed_predictions = {case_id: "clearly-wrong-output" for case_id in predictions}
+        failed_predictions = {case_id: "z" for case_id in predictions}
         now = datetime.now(timezone.utc)
         with pytest.raises(ValueError, match="did not meet"):
             register_visual_model_qualification(
