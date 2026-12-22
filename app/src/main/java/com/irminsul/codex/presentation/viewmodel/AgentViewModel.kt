@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.agent.AgentProfile
 import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentExecutionStep
 import com.irminsul.codex.domain.agent.AgentRepository
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
@@ -26,6 +27,9 @@ import java.util.UUID
 data class AgentUiState(
     val agents: List<AgentProfile> = emptyList(),
     val runs: List<AgentRun> = emptyList(),
+    val stepsByRun: Map<String, List<AgentExecutionStep>> = emptyMap(),
+    val loadingStepsForRun: String? = null,
+    val stepHistoryErrors: Map<String, String> = emptyMap(),
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val runningAgentId: String? = null,
@@ -78,6 +82,33 @@ class AgentViewModel(
                 throw cancelled
             } catch (_: Exception) {
                 _uiState.update { it.copy(isLoading = false, error = "Agent workspace could not be loaded.") }
+            }
+        }
+    }
+
+    /** Loads bounded step metadata without exposing raw tool arguments or results. */
+    fun loadRunSteps(runId: String) {
+        if (runId.isBlank()) return
+        val current = _uiState.value
+        if (runId in current.stepsByRun || current.loadingStepsForRun == runId) return
+        val journal = repository as? AgentExecutionJournal
+        if (journal == null) {
+            _uiState.update { it.copy(stepHistoryErrors = it.stepHistoryErrors + (runId to "Detailed execution history is unavailable.")) }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(loadingStepsForRun = runId, stepHistoryErrors = it.stepHistoryErrors - runId) }
+            try {
+                val steps = journal.listSteps(runId, AgentExecutionJournal.MAX_PAGE_SIZE)
+                check(steps.all { it.runId == runId }) { "Execution journal returned a step from another run." }
+                check(steps.size <= AgentExecutionJournal.MAX_PAGE_SIZE) { "Execution journal exceeded the bounded history page." }
+                _uiState.update { it.copy(stepsByRun = it.stepsByRun + (runId to steps.sortedBy(AgentExecutionStep::sequence))) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(stepHistoryErrors = it.stepHistoryErrors + (runId to "Execution details could not be loaded.")) }
+            } finally {
+                _uiState.update { if (it.loadingStepsForRun == runId) it.copy(loadingStepsForRun = null) else it }
             }
         }
     }
