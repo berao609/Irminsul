@@ -8,6 +8,9 @@ import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.PushbackInputStream
 import java.nio.charset.StandardCharsets
+import java.nio.charset.Charset
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 import java.util.zip.ZipInputStream
 
 /**
@@ -38,7 +41,7 @@ private class PlainTextHandler(
     override val format: VaultExtractionFormat
 ) : VaultFormatHandler {
     override val id: String = if (format == VaultExtractionFormat.MARKDOWN) "builtin.markdown" else "builtin.text"
-    override val version: String = "2"
+    override val version: String = if (format == VaultExtractionFormat.PLAIN_TEXT) "3" else "2"
 
     override fun supports(displayName: String, mimeType: String?): Boolean {
         val name = displayName.lowercase()
@@ -55,50 +58,112 @@ private class PlainTextHandler(
         budget: VaultExtractionBudget
     ): VaultExtractionResult {
         val bounded = BudgetInputStream(input, budget.maxInputBytes)
-        val reader = BufferedReader(InputStreamReader(bounded, StandardCharsets.UTF_8), 16 * 1024)
+        val pushback = PushbackInputStream(bounded, 4)
+        val prefix = ByteArray(4)
+        var prefixLength = 0
+        try {
+            while (prefixLength < prefix.size) {
+                val read = pushback.read(prefix, prefixLength, prefix.size - prefixLength)
+                if (read < 0) break
+                prefixLength += read
+            }
+        } catch (_: InputBudgetExceededException) {
+            return VaultExtractionResult(
+                source, format, id, version, VaultExtractionState.RESOURCE_LIMITED,
+                emptyList(), bounded.bytesRead,
+                warnings = listOf("Text extraction stopped at the input-byte budget.")
+            )
+        }
+
+        val encoding = detectTextEncoding(prefix, prefixLength)
+        if (encoding == null) {
+            return VaultExtractionResult(
+                source, format, id, version, VaultExtractionState.FAILED,
+                emptyList(), bounded.bytesRead,
+                warnings = listOf("UTF-32 text is not supported; use UTF-8 or BOM-marked UTF-16.")
+            )
+        }
+        val remainingPrefix = prefixLength - encoding.bomLength
+        if (remainingPrefix > 0) {
+            pushback.unread(prefix, encoding.bomLength, remainingPrefix)
+        }
+        val decoder = encoding.charset.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+        val reader = BufferedReader(InputStreamReader(pushback, decoder), 16 * 1024)
         val blocks = mutableListOf<VaultExtractedBlock>()
         var characters = 0L
         var line = 0L
         val started = System.nanoTime()
         val lineReader = BudgetedLineReader(reader, budget.maxLineCharacters, budget.maxElapsedMillis, started)
         var state = VaultExtractionState.COMPLETE
+        var warning: String? = null
         try {
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                if (elapsedMillis(started) > budget.maxElapsedMillis) {
-                    state = VaultExtractionState.RESOURCE_LIMITED
-                    break
-                }
-                val value = lineReader.readLine() ?: break
-                line++
-                if (blocks.size.toLong() >= budget.maxRecords ||
-                    value.length.toLong() > budget.maxOutputCharacters - characters
-                ) {
-                    state = VaultExtractionState.RESOURCE_LIMITED
-                    break
-                }
-                characters += value.length
-                if (value.isNotBlank()) {
-                    blocks += VaultExtractedBlock(
-                        type = if (format == VaultExtractionFormat.MARKDOWN) "markdown-line" else "text-line",
-                        text = value,
-                        location = VaultSourceLocation(lineStart = line, lineEnd = line)
-                    )
+            reader.use {
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    if (elapsedMillis(started) > budget.maxElapsedMillis) {
+                        state = VaultExtractionState.RESOURCE_LIMITED
+                        break
+                    }
+                    val value = lineReader.readLine() ?: break
+                    line++
+                    if (blocks.size.toLong() >= budget.maxRecords ||
+                        value.length.toLong() > budget.maxOutputCharacters - characters
+                    ) {
+                        state = VaultExtractionState.RESOURCE_LIMITED
+                        break
+                    }
+                    characters += value.length
+                    if (value.isNotBlank()) {
+                        blocks += VaultExtractedBlock(
+                            type = if (format == VaultExtractionFormat.MARKDOWN) "markdown-line" else "text-line",
+                            text = value,
+                            location = VaultSourceLocation(lineStart = line, lineEnd = line)
+                        )
+                    }
                 }
             }
         } catch (_: InputBudgetExceededException) {
             state = VaultExtractionState.RESOURCE_LIMITED
         } catch (_: ExtractionLineLimitException) {
             state = VaultExtractionState.RESOURCE_LIMITED
+        } catch (_: CharacterCodingException) {
+            state = if (blocks.isEmpty()) VaultExtractionState.FAILED else VaultExtractionState.PARTIAL
+            warning = "Text contains malformed ${encoding.label} data; replacement characters were not inserted."
+        }
+        val warnings = buildList {
+            if (state == VaultExtractionState.RESOURCE_LIMITED) {
+                add("Extraction stopped at an input, output, record, or time budget.")
+            }
+            warning?.let(::add)
         }
         return VaultExtractionResult(
             source, format, id, version, state, blocks, bounded.bytesRead,
-            warnings = if (state == VaultExtractionState.RESOURCE_LIMITED)
-                listOf("Extraction stopped at an input, output, record, or time budget.") else emptyList()
+            warnings = warnings
         )
     }
-}
 
+    private data class TextEncoding(val charset: Charset, val bomLength: Int, val label: String)
+
+    private fun detectTextEncoding(prefix: ByteArray, length: Int): TextEncoding? {
+        fun byte(index: Int) = prefix[index].toInt() and 0xff
+        if (length >= 4 && (
+            (byte(0) == 0xff && byte(1) == 0xfe && byte(2) == 0x00 && byte(3) == 0x00) ||
+            (byte(0) == 0x00 && byte(1) == 0x00 && byte(2) == 0xfe && byte(3) == 0xff)
+        )) return null
+        if (length >= 3 && byte(0) == 0xef && byte(1) == 0xbb && byte(2) == 0xbf) {
+            return TextEncoding(StandardCharsets.UTF_8, 3, "UTF-8")
+        }
+        if (length >= 2 && byte(0) == 0xff && byte(1) == 0xfe) {
+            return TextEncoding(StandardCharsets.UTF_16LE, 2, "UTF-16LE")
+        }
+        if (length >= 2 && byte(0) == 0xfe && byte(1) == 0xff) {
+            return TextEncoding(StandardCharsets.UTF_16BE, 2, "UTF-16BE")
+        }
+        return TextEncoding(StandardCharsets.UTF_8, 0, "UTF-8")
+    }
+}
 
 /**
  * Bounded line-preserving extraction for structured source formats without executing or
