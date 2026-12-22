@@ -82,12 +82,13 @@ class RoomProjectRepository(
             taskId = expected.id,
             originalBeforeRevisionEpochMillis = request.originalBeforeRevisionEpochMillis,
             expectedPostRevision = expected.updatedAtEpochMillis,
-            expectedPostStatus = expected.status.name,
-            restoreStatus = request.restoreBefore.status.name,
+            encryptedRequestFingerprint = cipher.encryptTaskUndoFingerprint(
+                request.undoIdempotencyKey, undoRequestFingerprint(request)
+            ),
             resultingUpdatedAtEpochMillis = request.restoreBefore.updatedAtEpochMillis
         )
         dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)?.let { prior ->
-            if (prior == receipt) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
+            if (undoReceiptMatches(prior, request)) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
         }
     }
 
@@ -100,8 +101,9 @@ class RoomProjectRepository(
             taskId = expected.id,
             originalBeforeRevisionEpochMillis = request.originalBeforeRevisionEpochMillis,
             expectedPostRevision = expected.updatedAtEpochMillis,
-            expectedPostStatus = expected.status.name,
-            restoreStatus = restore.status.name,
+            encryptedRequestFingerprint = cipher.encryptTaskUndoFingerprint(
+                request.undoIdempotencyKey, undoRequestFingerprint(request)
+            ),
             resultingUpdatedAtEpochMillis = restore.updatedAtEpochMillis
         )
         val originalReceipt = dao.getTaskStatusReceipt(request.originalOperationKey)
@@ -112,7 +114,7 @@ class RoomProjectRepository(
             originalReceipt.resultingUpdatedAtEpochMillis != expected.updatedAtEpochMillis
         ) return@withContext TaskStatusUndoResult.CONFLICT
         dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)?.let { prior ->
-            return@withContext if (prior == receipt) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
+            return@withContext if (undoReceiptMatches(prior, request)) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
         }
         val currentRecord = dao.getTask(expected.id) ?: return@withContext TaskStatusUndoResult.CONFLICT
         val current = cipher.decryptTask(currentRecord)
@@ -128,14 +130,49 @@ class RoomProjectRepository(
             )
             if (applied) TaskStatusUndoResult.APPLIED else {
                 val prior = dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)
-                if (prior == receipt) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
+                if (prior != null && undoReceiptMatches(prior, request)) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: IllegalStateException) {
             val prior = dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)
-            if (prior == receipt) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
+            if (prior != null && undoReceiptMatches(prior, request)) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
         }
+    }
+
+    private fun undoReceiptMatches(receipt: TaskStatusUndoReceipt, request: TaskStatusUndoRequest): Boolean {
+        if (receipt.idempotencyKey != request.undoIdempotencyKey ||
+            receipt.originalOperationKey != request.originalOperationKey ||
+            receipt.taskId != request.expectedPostMutation.id ||
+            receipt.originalBeforeRevisionEpochMillis != request.originalBeforeRevisionEpochMillis ||
+            receipt.expectedPostRevision != request.expectedPostMutation.updatedAtEpochMillis ||
+            receipt.resultingUpdatedAtEpochMillis != request.restoreBefore.updatedAtEpochMillis
+        ) return false
+        return try {
+            cipher.decryptTaskUndoFingerprint(request.undoIdempotencyKey, receipt.encryptedRequestFingerprint) ==
+                undoRequestFingerprint(request)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun undoRequestFingerprint(request: TaskStatusUndoRequest): String {
+        fun fields(task: ProjectTask) = listOf(
+            task.id, task.projectId, task.parentTaskId, task.title, task.description,
+            task.status.name, task.priority.name, task.dueAtEpochMillis?.toString(),
+            task.completedAtEpochMillis?.toString(), task.createdAtEpochMillis.toString(),
+            task.updatedAtEpochMillis.toString()
+        )
+        val values = listOf(request.originalOperationKey, request.originalBeforeRevisionEpochMillis.toString()) +
+            fields(request.expectedPostMutation) + fields(request.restoreBefore)
+        val canonical = buildString {
+            values.forEach { value ->
+                append(value?.length ?: -1).append(':').append(value.orEmpty()).append(';')
+            }
+        }
+        return MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     override suspend fun getTask(id: String): ProjectTask? = withContext(ioDispatcher) {
