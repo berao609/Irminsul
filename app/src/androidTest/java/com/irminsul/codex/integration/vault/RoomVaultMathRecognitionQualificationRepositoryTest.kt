@@ -49,7 +49,7 @@ class RoomVaultMathRecognitionQualificationRepositoryTest {
         evaluatorVersion = VaultMathRecognitionQualification.CURRENT_EVALUATOR_VERSION,
         sampleCount = 300,
         score = 0.99,
-        requiredScore = 0.97,
+        requiredScore = if (profile == VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS) 0.94 else 0.97,
         requiredSamples = 100,
         evaluatedAtEpochMillis = now - 1000,
         expiresAtEpochMillis = expiry,
