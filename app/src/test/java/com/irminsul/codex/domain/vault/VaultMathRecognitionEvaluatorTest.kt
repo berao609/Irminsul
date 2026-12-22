@@ -2,6 +2,7 @@ package com.irminsul.codex.domain.vault
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class VaultMathRecognitionEvaluatorTest {
