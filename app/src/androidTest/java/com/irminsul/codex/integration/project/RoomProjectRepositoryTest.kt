@@ -133,7 +133,7 @@ class RoomProjectRepositoryTest {
             updatedAtEpochMillis = 901
         )
 
-        assertTrue(repository.updateTaskStatusIdempotently(updated, original, "run:step:call"))
+        assertTrue(repository.updateTaskStatusIdempotently(updated, original.updatedAtEpochMillis, original.status, original.completedAtEpochMillis, "run:step:call"))
         val persisted = repository.getTask(original.id)!!
         assertEquals(ProjectTaskStatus.COMPLETED, persisted.status)
         assertEquals(901L, persisted.updatedAtEpochMillis)
@@ -141,16 +141,16 @@ class RoomProjectRepositoryTest {
         // A retry may reconstruct a different candidate timestamp. The durable receipt
         // resolves it to the original committed mutation, not a second update.
         val replay = updated.copy(updatedAtEpochMillis = 1_500, completedAtEpochMillis = 1_500)
-        assertTrue(repository.updateTaskStatusIdempotently(replay, original, "run:step:call"))
+        assertTrue(repository.updateTaskStatusIdempotently(replay, original.updatedAtEpochMillis, persisted.status, persisted.completedAtEpochMillis, "run:step:call"))
         assertEquals(persisted, repository.getTask(original.id))
 
         val conflicting = updated.copy(
             status = ProjectTaskStatus.IN_PROGRESS,
             completedAtEpochMillis = null
         )
-        assertFalse(repository.updateTaskStatusIdempotently(conflicting, original, "run:step:call"))
+        assertFalse(repository.updateTaskStatusIdempotently(conflicting, original.updatedAtEpochMillis, original.status, original.completedAtEpochMillis, "run:step:call"))
         val changedContent = updated.copy(title = "Different task content")
-        assertFalse(repository.updateTaskStatusIdempotently(changedContent, original, "run:step:call"))
+        assertFalse(repository.updateTaskStatusIdempotently(changedContent, original.updatedAtEpochMillis, original.status, original.completedAtEpochMillis, "run:step:call"))
         assertEquals(persisted, repository.getTask(original.id))
     }
 
@@ -164,7 +164,7 @@ class RoomProjectRepositoryTest {
             completedAtEpochMillis = 901,
             updatedAtEpochMillis = 901
         )
-        assertTrue(repository.updateTaskStatusIdempotently(post, original, "original-operation"))
+        assertTrue(repository.updateTaskStatusIdempotently(post, original.updatedAtEpochMillis, original.status, original.completedAtEpochMillis, "original-operation"))
         val request = TaskStatusUndoRequest(
             originalOperationKey = "original-operation",
             undoIdempotencyKey = "undo-operation",
