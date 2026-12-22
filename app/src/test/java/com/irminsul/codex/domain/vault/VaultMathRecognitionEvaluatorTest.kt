@@ -138,11 +138,9 @@ class VaultMathRecognitionEvaluatorTest {
             sample("heldout-2", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, "x^2=1", "x^2=1")
                 .copy(provenance = heldOutProvenance())
         )
-        val corpus = VaultMathRecognitionCorpus(
+        val corpus = VaultMathRecognitionCorpus.create(
             corpusId = "printed-math-v1",
             version = "1.0.0",
-            manifestSha256 = "b".repeat(64),
-            split = VaultMathRecognitionDatasetSplit.HELD_OUT_TEST,
             cases = corpusCases
         )
         val report = VaultMathRecognitionEvaluator.evaluate(corpus)
@@ -163,22 +161,20 @@ class VaultMathRecognitionEvaluatorTest {
             "heldout", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, "x=1", "x=1"
         ).copy(provenance = heldOutProvenance())
         assertThrows(IllegalArgumentException::class.java) {
-            VaultMathRecognitionCorpus(
-                "printed-math-v1", "1.0.0", "c".repeat(64),
-                VaultMathRecognitionDatasetSplit.TRAIN, listOf(heldOut)
+            VaultMathRecognitionCorpus.create(
+                "printed-math-v1", "1.0.0", listOf(heldOut),
+                VaultMathRecognitionDatasetSplit.TRAIN
             )
         }
         assertThrows(IllegalArgumentException::class.java) {
-            VaultMathRecognitionCorpus(
-                "printed-math-v1", "1.0.0", "c".repeat(64),
-                VaultMathRecognitionDatasetSplit.HELD_OUT_TEST,
+            VaultMathRecognitionCorpus.create(
+                "printed-math-v1", "1.0.0",
                 listOf(heldOut.copy(provenance = heldOutProvenance(corpusVersion = "0.9.0")))
             )
         }
         assertThrows(IllegalArgumentException::class.java) {
-            VaultMathRecognitionCorpus(
-                "unit-fixtures", "1", "c".repeat(64),
-                VaultMathRecognitionDatasetSplit.HELD_OUT_TEST,
+            VaultMathRecognitionCorpus.create(
+                "unit-fixtures", "1",
                 listOf(sample("synthetic", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, "x=1", "x=1"))
             )
         }
@@ -250,9 +246,8 @@ class VaultMathRecognitionEvaluatorTest {
                 .copy(provenance = heldOutProvenance())
         )
         val report = VaultMathRecognitionEvaluator.evaluate(
-            VaultMathRecognitionCorpus(
-                "printed-math-v1", "1.0.0", "e".repeat(64),
-                VaultMathRecognitionDatasetSplit.HELD_OUT_TEST, cases
+            VaultMathRecognitionCorpus.create(
+                "printed-math-v1", "1.0.0", cases
             )
         )
         val qualification = VaultMathRecognitionQualification.from(
@@ -281,9 +276,8 @@ class VaultMathRecognitionEvaluatorTest {
                 .copy(provenance = heldOutProvenance())
         )
         val report = VaultMathRecognitionEvaluator.evaluate(
-            VaultMathRecognitionCorpus(
-                "printed-math-v1", "1.0.0", "f".repeat(64),
-                VaultMathRecognitionDatasetSplit.HELD_OUT_TEST, cases
+            VaultMathRecognitionCorpus.create(
+                "printed-math-v1", "1.0.0", cases
             )
         )
         assertThrows(IllegalArgumentException::class.java) {
@@ -302,6 +296,34 @@ class VaultMathRecognitionEvaluatorTest {
                 1_800_000_000_000, 1_800_086_400_000
             )
         }
+    }
+
+
+    @Test
+    fun corpusManifestDigestChangesWhenGroundTruthOrSourceProvenanceChanges() {
+        val base = sample(
+            "digest-sample", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, "x=1", "x=1"
+        ).copy(provenance = heldOutProvenance())
+        val original = VaultMathRecognitionCorpus.create("printed-math-v1", "1.0.0", listOf(base))
+        val changedLabel = base.copy(referenceLatex = "x=2")
+        val changedSource = base.copy(provenance = heldOutProvenance(sourceArtifactSha256 = "e".repeat(64)))
+
+        assertNotEquals(
+            original.manifestSha256,
+            VaultMathRecognitionCorpus.calculateManifestSha256("printed-math-v1", "1.0.0", listOf(changedLabel))
+        )
+        assertNotEquals(
+            original.manifestSha256,
+            VaultMathRecognitionCorpus.calculateManifestSha256("printed-math-v1", "1.0.0", listOf(changedSource))
+        )
+        // A different recognizer's output is not part of the corpus identity.
+        assertEquals(
+            original.manifestSha256,
+            VaultMathRecognitionCorpus.calculateManifestSha256(
+                "printed-math-v1", "1.0.0",
+                listOf(base.copy(recognizerId = "provider/other-model@v9", hypothesisLatex = "incorrect"))
+            )
+        )
     }
 
 }
