@@ -1,0 +1,255 @@
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import json
+import sqlite3
+from datetime import datetime, timedelta, timezone
+
+import httpx
+from fastapi.testclient import TestClient
+
+from irminsul_backend.app import (
+    PayloadCipher,
+    Settings,
+    create_app,
+    register_visual_model_qualification,
+    revoke_visual_model_qualification,
+)
+from irminsul_backend.visual_evaluation import (
+    MATH_CONTENT_CATEGORIES,
+    MathAnnotation,
+    MathAnnotationRecord,
+    build_math_evaluation_cases,
+    math_corpus_fingerprint,
+)
+
+TEST_KEY = base64.urlsafe_b64encode(b"q" * 32).decode("ascii")
+MODEL_ID = "google/gemini-4-hydrogen"
+
+
+def _qualified_math_cases():
+    categories = sorted(MATH_CONTENT_CATEGORIES)
+    records = []
+    predictions = {}
+    for index in range(100):
+        case_id = f"math-{index:03d}"
+        tag = categories[index // 5] if index < len(categories) * 5 else "algebra"
+        transcription = r"\\frac{x^2}{2}=y"
+        records.append(MathAnnotationRecord(
+            case_id=case_id,
+            profile="mathematical_equations",
+            image_sha256=hashlib.sha256(("image:" + case_id).encode()).hexdigest(),
+            annotations=(
+                MathAnnotation("reviewer-a", transcription),
+                MathAnnotation("reviewer-b", transcription),
+            ),
+            content_tags=(tag,),
+        ))
+        predictions[case_id] = transcription
+    frozen_records = tuple(records)
+    cases = build_math_evaluation_cases(frozen_records, predictions)
+    return frozen_records, cases
+
+
+def _make_client(tmp_path):
+    config = Settings(
+        database_path=str(tmp_path / "qualification.db"),
+        pairing_secret="test-pairing-secret",
+        worker_token="test-worker-secret",
+        encryption_key=TEST_KEY,
+        scheduler_interval_seconds=3600,
+    )
+    client = TestClient(create_app(config))
+    enrolled = client.post(
+        "/v1/devices/enroll",
+        headers={"X-Pairing-Token": "test-pairing-secret"},
+    )
+    assert enrolled.status_code == 201
+    client.headers.update({"Authorization": f"Bearer {enrolled.json()['access_token']}"})
+    return client
+
+
+def _register(client, *, expires_at=None):
+    records, cases = _qualified_math_cases()
+    now = datetime.now(timezone.utc)
+    return register_visual_model_qualification(
+        client.app.state.settings.database_path,
+        client.app.state.cipher,
+        provider_id="openrouter",
+        model_id=MODEL_ID,
+        profile="mathematical_equations",
+        dataset_id="printed-math-reviewed",
+        dataset_version="1.0.0",
+        dataset_sha256=math_corpus_fingerprint(records),
+        cases=cases,
+        evaluated_at=now,
+        expires_at=expires_at or now + timedelta(days=90),
+    )
+
+
+def test_registration_scores_full_adjudicated_corpus_and_publishes_exact_model_profile(tmp_path):
+    with _make_client(tmp_path) as client:
+        evidence = _register(client)
+        response = client.get(
+            "/v1/visual-analysis/capabilities",
+            params={"provider_id": "openrouter", "model_id": MODEL_ID},
+        )
+
+        assert evidence.qualified is True
+        assert evidence.sample_count == 100
+        assert evidence.category_coverage_met is True
+        assert response.status_code == 200
+        body = response.json()
+        assert body["provider_id"] == "openrouter"
+        assert body["model_id"] == MODEL_ID
+        assert len(body["qualified_profiles"]) == 1
+        qualified = body["qualified_profiles"][0]
+        assert qualified["profile"] == "mathematical_equations"
+        assert qualified["model_version"] == MODEL_ID
+        assert qualified["dataset_sha256"] == evidence.dataset_sha256
+        assert qualified["evidence_sha256"] == evidence.evidence_sha256
+        assert qualified["qualified"] is True
+
+
+def test_runtime_dispatch_accepts_only_a_persisted_exact_qualified_profile(tmp_path):
+    with _make_client(tmp_path) as client:
+        _register(client)
+        assert client.put("/v1/provider-credentials/openrouter", json={
+            "provider_id": "openrouter",
+            "api_key": "test-provider-key-never-persist",
+        }).status_code == 204
+        seen = {}
+
+        def provider(request):
+            body = json.loads(request.read().decode("utf-8"))
+            seen["model"] = body["model"]
+            return httpx.Response(200, json={
+                "model": body["model"],
+                "choices": [{"message": {"content": r"\\frac{x^2}{2}=y"}}],
+            })
+
+        client.app.state.visual_provider_client = httpx.AsyncClient(
+            transport=httpx.MockTransport(provider)
+        )
+        payload = {
+            "consent_id": "consent-math-qualified-0001",
+            "consent_confirmed": True,
+            "consent_disclosure_version": "visual-provider-disclosure-v1",
+            "consent_confirmed_at": int(datetime.now(timezone.utc).timestamp()),
+            "source_document_id": "vault-doc-math-001",
+            "source_revision": "revision-math-000001",
+            "page": 1,
+            "task": "Transcribe the printed equation as LaTeX.",
+            "profile": "mathematical_equations",
+            "provider_id": "openrouter",
+            "model_id": MODEL_ID,
+            "mime_type": "image/jpeg",
+            "width": 100,
+            "height": 100,
+            "image_base64": base64.b64encode(b"small-image").decode("ascii"),
+        }
+        try:
+            response = client.post("/v1/visual-analysis", json=payload)
+        finally:
+            asyncio.run(client.app.state.visual_provider_client.aclose())
+
+        assert response.status_code == 200
+        assert seen["model"] == MODEL_ID
+        assert response.json()["model_id"] == MODEL_ID
+        assert response.json()["model_version"] == MODEL_ID
+
+
+def test_unqualified_model_and_profile_pairs_remain_denied(tmp_path):
+    with _make_client(tmp_path) as client:
+        response = client.get(
+            "/v1/visual-analysis/capabilities",
+            params={"provider_id": "openrouter", "model_id": MODEL_ID},
+        )
+        assert response.status_code == 200
+        assert response.json()["qualified_profiles"] == []
+        assert client.post("/v1/visual-analysis", json={
+            "consent_id": "consent-math-unqualified-0001",
+            "consent_confirmed": True,
+            "consent_disclosure_version": "visual-provider-disclosure-v1",
+            "consent_confirmed_at": int(datetime.now(timezone.utc).timestamp()),
+            "source_document_id": "vault-doc-math-002",
+            "source_revision": "revision-math-000002",
+            "page": 1,
+            "task": "Transcribe the handwritten equation as LaTeX.",
+            "profile": "handwritten_mathematics",
+            "provider_id": "openrouter",
+            "model_id": MODEL_ID,
+            "mime_type": "image/jpeg",
+            "width": 100,
+            "height": 100,
+            "image_base64": base64.b64encode(b"small-image").decode("ascii"),
+        }).status_code == 422
+
+
+def test_revocation_and_expiry_remove_runtime_specialist_eligibility(tmp_path):
+    with _make_client(tmp_path) as client:
+        _register(client)
+        path = client.app.state.settings.database_path
+        assert revoke_visual_model_qualification(
+            path,
+            provider_id="openrouter",
+            model_id=MODEL_ID,
+            profile="mathematical_equations",
+            dataset_id="printed-math-reviewed",
+            dataset_version="1.0.0",
+        ) == 1
+        after_revoke = client.get(
+            "/v1/visual-analysis/capabilities",
+            params={"provider_id": "openrouter", "model_id": MODEL_ID},
+        )
+        assert after_revoke.json()["qualified_profiles"] == []
+
+        _register(client, expires_at=datetime.now(timezone.utc) - timedelta(seconds=1))
+        after_expiry = client.get(
+            "/v1/visual-analysis/capabilities",
+            params={"provider_id": "openrouter", "model_id": MODEL_ID},
+        )
+        assert after_expiry.json()["qualified_profiles"] == []
+
+
+def test_tampered_encrypted_qualification_fails_closed(tmp_path):
+    with _make_client(tmp_path) as client:
+        _register(client)
+        path = client.app.state.settings.database_path
+        with sqlite3.connect(path) as db:
+            db.execute(
+                "UPDATE visual_model_qualifications SET evidence_ciphertext='tampered' "
+                "WHERE provider_id='openrouter' AND model_id=? AND profile='mathematical_equations'",
+                (MODEL_ID,),
+            )
+            db.commit()
+        response = client.get(
+            "/v1/visual-analysis/capabilities",
+            params={"provider_id": "openrouter", "model_id": MODEL_ID},
+        )
+        assert response.status_code == 503
+
+
+def test_failed_corpus_cannot_be_registered_or_leave_a_partial_record(tmp_path):
+    with _make_client(tmp_path) as client:
+        records, cases = _qualified_math_cases()
+        now = datetime.now(timezone.utc)
+        with pytest.raises(ValueError, match="did not meet"):
+            register_visual_model_qualification(
+                client.app.state.settings.database_path,
+                client.app.state.cipher,
+                provider_id="openrouter",
+                model_id=MODEL_ID,
+                profile="mathematical_equations",
+                dataset_id="too-small",
+                dataset_version="1.0",
+                dataset_sha256=math_corpus_fingerprint(records),
+                cases=cases[:10],
+                evaluated_at=now,
+                expires_at=now + timedelta(days=90),
+            )
+        with sqlite3.connect(client.app.state.settings.database_path) as db:
+            count = db.execute("SELECT COUNT(*) FROM visual_model_qualifications").fetchone()[0]
+        assert count == 0
