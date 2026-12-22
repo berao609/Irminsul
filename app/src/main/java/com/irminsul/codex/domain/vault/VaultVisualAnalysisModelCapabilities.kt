@@ -10,13 +10,21 @@ data class VaultVisualAnalysisModelDeclaration(
     val capabilities: VaultVisualAnalysisCapabilities,
     val evidence: String,
     val verifiedAtEpochMillis: Long,
-    val expiresAtEpochMillis: Long
+    val expiresAtEpochMillis: Long,
+    val mathQualifications: Map<VaultVisualAnalysisProfile, VaultMathRecognitionQualification> = emptyMap()
 ) {
     init {
         require(providerId.isNotBlank() && modelId.isNotBlank())
         require(evidence.isNotBlank())
         require(verifiedAtEpochMillis > 0)
         require(expiresAtEpochMillis > verifiedAtEpochMillis)
+        require(mathQualifications.all { (profile, qualification) ->
+            profile == qualification.profile &&
+                qualification.providerId == providerId &&
+                qualification.modelId == modelId &&
+                (profile == VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS ||
+                    profile == VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS)
+        }) { "Math qualification evidence must match this exact model declaration." }
     }
 
     fun isCurrentAt(nowEpochMillis: Long): Boolean =
@@ -32,6 +40,11 @@ data class VaultVisualAnalysisModelDeclaration(
     ): Boolean {
         if (providerId != provider || modelId != model || !isCurrentAt(nowEpochMillis)) return false
         if (!capabilities.supports(profile) || pages.isEmpty()) return false
+        if (profile == VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS ||
+            profile == VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS) {
+            val qualification = mathQualifications[profile] ?: return false
+            if (!qualification.isCurrentAt(nowEpochMillis)) return false
+        }
         if (pages.size > capabilities.maxPagesPerRequest) return false
         if (maxOutputCharacters <= 0 || maxOutputCharacters > capabilities.maxOutputCharacters) return false
         return pages.all { page ->
@@ -39,6 +52,10 @@ data class VaultVisualAnalysisModelDeclaration(
                 page.width.toLong() * page.height.toLong() <= capabilities.maxImagePixels
         } && (pages.size == 1 || capabilities.supportsMultiPageContext)
     }
+
+
+    fun qualifiedModelVersion(profile: VaultVisualAnalysisProfile): String? =
+        mathQualifications[profile]?.modelVersion
 }
 
 /** Returns evidence only for the exact configured provider/model pair. Missing evidence fails closed. */
