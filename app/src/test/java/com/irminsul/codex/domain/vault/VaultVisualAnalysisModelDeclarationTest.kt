@@ -18,20 +18,26 @@ class VaultVisualAnalysisModelDeclarationTest {
     )
 
     private fun qualification() = VaultMathRecognitionQualification(
-        qualificationId = "provider-a/model-exact-1@v1/math",
+        qualificationId = "provider-a/model-exact-1@v1/MATHEMATICAL_EQUATIONS/evidence",
         providerId = "provider-a",
         modelId = "model-exact-1",
         modelVersion = "v1",
         profile = VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,
-        corpusId = "heldout-math",
-        corpusVersion = "1",
-        corpusManifestSha256 = "a".repeat(64),
-        metrics = VaultMathRecognitionProfileMetrics(
-            VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS, 200, 195, 0, 0.975, 0.01, 0.94
-        ),
-        thresholds = VaultMathRecognitionAcceptanceThresholds(100, 0.9, 0.05, 0.05, 0.85),
+        datasetId = "heldout-math",
+        datasetVersion = "1.0.0",
+        datasetSha256 = "a".repeat(64),
+        evaluatorVersion = VaultMathRecognitionQualification.CURRENT_EVALUATOR_VERSION,
+        sampleCount = 500,
+        score = 0.99,
+        requiredScore = 0.97,
+        requiredSamples = 100,
         evaluatedAtEpochMillis = 1000,
-        expiresAtEpochMillis = 2000
+        expiresAtEpochMillis = 2000,
+        evaluationConfigSha256 = "b".repeat(64),
+        evidenceSha256 = "c".repeat(64),
+        categoryCounts = VaultMathRecognitionQualification.MATH_CONTENT_CATEGORIES.associateWith { 5 },
+        categoryCoverageMet = true,
+        qualified = true
     )
 
     private val declaration = VaultVisualAnalysisModelDeclaration(
