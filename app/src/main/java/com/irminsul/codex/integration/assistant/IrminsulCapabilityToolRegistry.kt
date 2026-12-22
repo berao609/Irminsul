@@ -501,7 +501,7 @@ class IrminsulCapabilityToolRegistry(
                 }
 
                 return when (repository.undoTaskStatusMutation(
-                    TaskStatusUndoRequest(original.idempotencyKey, identity.idempotencyKey, expectedPost, restore)
+                    TaskStatusUndoRequest(original.idempotencyKey, identity.idempotencyKey, before.updatedAtEpochMillis, expectedPost, restore)
                 )) {
                     TaskStatusUndoResult.APPLIED -> success(
                         "Restored the task's pre-mutation state. The task revision was advanced.",
