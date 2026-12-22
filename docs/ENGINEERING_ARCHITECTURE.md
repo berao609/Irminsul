@@ -2088,3 +2088,13 @@ These findings reinforce existing implementation areas rather than create new wo
 7. **Engineering feedback:** Reproduce defects before changing code, keep regression tests at stable behavior boundaries, verify exact-head results, and preserve concise decisions/reversals/open promises at handoff.
 
 These principles apply within the existing PR #132 workstreams A (durable execution), B (Hybrid Graph RAG), D/F (capability security and agent definitions), and H (multimodal processing). They do not change the active multimodal order, add document formats, authorize new providers, or create a separate implementation plan. The existing PR checklist remains the sole implementation tracker.
+
+## Specialist visual qualification authority
+
+The backend owns specialist eligibility. The v4 evaluator and annotated-corpus builders in `backend/irminsul_backend/visual_evaluation.py` are the sole scoring authority. A trusted offline registration path rebuilds evaluation cases from adjudicated annotation records and exact model predictions; it never accepts a client-provided score or a client-created qualification object.
+
+Passing evidence is stored in the backend SQLite database as AES-GCM ciphertext. Provider/model/profile/dataset identity, evaluator version, sample count, score gate, timestamps, and evidence digest are indexed for lookup and cross-checked against the decrypted payload. The authenticated capability endpoint is read-only. There is no device API for registering or promoting evidence.
+
+Every specialist request is checked at three boundaries: enqueue, immediately before backend worker dispatch, and synchronous dispatch. A job that was queued while evidence was valid cannot dispatch after its evidence expires or is revoked. Specialist responses must attest the exact requested model ID.
+
+Android capability resolution fetches the authenticated backend record and validates its identity, evaluator version, profile gate, category coverage, digests, and expiry. The encrypted Room repository is a local audit/cache copy only; it is not consulted as an authorization fallback. If the backend cannot return current evidence, specialist capability remains unavailable. Printed equations and handwritten mathematics are qualified independently.
