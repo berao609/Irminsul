@@ -18,10 +18,10 @@ class VaultVisualAnalysisModelDeclarationTest {
     )
 
     private fun qualification() = VaultMathRecognitionQualification(
-        qualificationId = "provider-a/model-exact-1@v1/MATHEMATICAL_EQUATIONS/evidence",
+        qualificationId = "provider-a/model-exact-1/MATHEMATICAL_EQUATIONS/"+ "c".repeat(64),
         providerId = "provider-a",
         modelId = "model-exact-1",
-        modelVersion = "v1",
+        modelVersion = "model-exact-1",
         profile = VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS,
         datasetId = "heldout-math",
         datasetVersion = "1.0.0",
@@ -142,7 +142,7 @@ class VaultVisualAnalysisModelDeclarationTest {
     }
 
     @Test fun mathCapabilityRequiresCurrentExactModelVersionQualification() {
-        assertEquals("v1", declaration.qualifiedModelVersion(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS))
+        assertEquals("model-exact-1", declaration.qualifiedModelVersion(VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS))
         val expired = declaration.copy(
             mathQualifications = mapOf(
                 VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS to qualification().copy(expiresAtEpochMillis = 1500)
