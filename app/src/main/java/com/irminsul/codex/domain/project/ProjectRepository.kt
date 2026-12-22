@@ -40,7 +40,7 @@ interface ProjectRepository {
 
     suspend fun updateTaskStatusIdempotently(
         task: ProjectTask,
-        expectedUpdatedAtEpochMillis: Long,
+        expectedBefore: ProjectTask,
         idempotencyKey: String
     ): Boolean = false
 
