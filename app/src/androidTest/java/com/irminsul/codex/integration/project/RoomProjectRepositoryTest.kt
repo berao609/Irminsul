@@ -222,8 +222,8 @@ class RoomProjectRepositoryTest {
             taskId = original.id,
             originalBeforeRevisionEpochMillis = original.updatedAtEpochMillis,
             expectedPostRevision = post.updatedAtEpochMillis,
-            expectedPostDigest = "a".repeat(64),
-            restoreDigest = "b".repeat(64),
+            expectedPostStatus = post.status.name,
+            restoreStatus = original.status.name,
             resultingUpdatedAtEpochMillis = 902
         )
 
