@@ -25,7 +25,7 @@ internal object PdfSelectableMathSegmenter {
         """\\(?:frac|dfrac|tfrac|sqrt|sum|prod|int|oint|lim|partial|nabla|begin|left|right)\b"""
     )
     private val superscriptOrSubscript = Regex("""[\p{L}\p{N})]\s*[_^]\s*(?:[\p{L}\p{N}]|\{)""")
-    private val equationShape = Regex("""^[\p{L}\p{N}\s{}()\[\].,;:+*/=<>≤≥≠≈±×÷∑∏∫√∂∇∞_^|·∩\\-]{2,160}$""")
+    private val equationShape = Regex("""^[\p{L}\p{N}\s{}()\[\].,;:+*/=!<>≤≥≠≈±×÷∑∏∫√∂∇∞_^|·∩\\-]{2,160}$""")
     private val proseWord = Regex("""[\p{L}]{3,}""")
     private val proseIndicators = setOf(
         "the", "is", "are", "was", "were", "this", "that", "these", "those",
