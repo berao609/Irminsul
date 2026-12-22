@@ -556,10 +556,19 @@ class AssistantAgentOrchestratorTest {
         val dispatcher = AssistantToolDispatcher(
             AssistantToolRegistry(listOf(AssistantToolRegistration(
                 definition,
-                object : AssistantToolHandler {
+                object : AssistantDurableAsyncToolHandler {
                     override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
                         AssistantToolStateValidation.Valid
                     override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                        executions++
+                        return AssistantToolExecutionOutcome.Success("done")
+                    }
+                    override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
+                        AssistantToolExecutionOutcome.Success("done")
+                    override suspend fun executeAsync(
+                        arguments: StructuredData.ObjectValue,
+                        identity: AssistantToolExecutionIdentity
+                    ): AssistantToolExecutionOutcome {
                         executions++
                         return AssistantToolExecutionOutcome.Success("done")
                     }
