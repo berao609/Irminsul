@@ -5,7 +5,7 @@ Run from the backend directory. The default is a non-mutating dry run; IRMINSUL_
   python scripts/register_visual_model_qualification.py \
       --model google/gemini-4-hydrogen --profile mathematical_equations \
       --dataset-id printed-math-reviewed --dataset-version 1.0.0 \
-      --annotations corpus.json --predictions predictions.json
+      --annotations corpus.json --images-root images/ --predictions predictions.json
 
 Add --register --database data/irminsul.db to persist a passing result. A complete failed
 registered run revokes the previous approval for that exact model/profile.
