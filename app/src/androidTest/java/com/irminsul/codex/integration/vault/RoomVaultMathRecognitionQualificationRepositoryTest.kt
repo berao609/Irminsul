@@ -41,7 +41,7 @@ class RoomVaultMathRecognitionQualificationRepositoryTest {
         qualificationId = "openrouter/vendor/math-model/MATHEMATICAL_EQUATIONS/"+ "c".repeat(64),
         providerId = "openrouter",
         modelId = model,
-        modelVersion = "vendor/math-model",
+        modelVersion = model,
         profile = profile,
         datasetId = "heldout-v1",
         datasetVersion = "1.0",
