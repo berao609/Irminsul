@@ -36,6 +36,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -74,6 +75,25 @@ class IrminsulCapabilityToolRegistryTest {
         )
         assertEquals(AgentExecutionRetrySafety.NEVER, dispatcher.retrySafety("project.list"))
         assertEquals(AgentExecutionRetrySafety.NEVER, dispatcher.retrySafety("missing.tool"))
+
+        val recoveredStep = AgentExecutionStep(
+            id = "recovery-step", runId = "recovery-run", sequence = 0,
+            toolCallId = "recovery-call", idempotencyKey = "recovery-key",
+            toolName = "project.create", argumentsJson = """{"name":"Recovered"}""",
+            status = AgentExecutionStepStatus.RECOVERY_PENDING,
+            failureReason = "Fresh approval required.",
+            createdAtEpochMillis = 10, updatedAtEpochMillis = 11,
+            retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+        )
+        assertTrue(dispatcher.isRecoveryEligible(recoveredStep))
+        assertFalse(dispatcher.isRecoveryEligible(recoveredStep.copy(toolName = "vault.note.create")))
+        assertFalse(dispatcher.isRecoveryEligible(recoveredStep.copy(toolName = "missing.tool")))
+
+        val revokedRegistry = AssistantToolDispatcher(
+            AssistantToolRegistry(registrations.filterNot { it.definition.id == "project.create" }),
+            clock
+        )
+        assertFalse(revokedRegistry.isRecoveryEligible(recoveredStep))
     }
 
     @Test
