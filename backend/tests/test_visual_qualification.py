@@ -49,8 +49,7 @@ def _qualified_math_cases():
         ))
         predictions[case_id] = transcription
     frozen_records = tuple(records)
-    cases = build_math_evaluation_cases(frozen_records, predictions)
-    return frozen_records, cases
+    return frozen_records, predictions
 
 
 def _make_client(tmp_path):
@@ -72,7 +71,7 @@ def _make_client(tmp_path):
 
 
 def _register(client, *, evaluated_at=None, expires_at=None):
-    records, cases = _qualified_math_cases()
+    records, predictions = _qualified_math_cases()
     now = evaluated_at or datetime.now(timezone.utc)
     return register_visual_model_qualification(
         client.app.state.settings.database_path,
@@ -82,8 +81,8 @@ def _register(client, *, evaluated_at=None, expires_at=None):
         profile="mathematical_equations",
         dataset_id="printed-math-reviewed",
         dataset_version="1.0.0",
-        dataset_sha256=math_corpus_fingerprint(records),
-        cases=cases,
+        records=records,
+        predictions=predictions,
         evaluated_at=now,
         expires_at=expires_at or now + timedelta(days=90),
     )
@@ -239,7 +238,7 @@ def test_tampered_encrypted_qualification_fails_closed(tmp_path):
 
 def test_failed_corpus_cannot_be_registered_or_leave_a_partial_record(tmp_path):
     with _make_client(tmp_path) as client:
-        records, cases = _qualified_math_cases()
+        records, predictions = _qualified_math_cases()
         now = datetime.now(timezone.utc)
         with pytest.raises(ValueError, match="did not meet"):
             register_visual_model_qualification(
@@ -250,8 +249,8 @@ def test_failed_corpus_cannot_be_registered_or_leave_a_partial_record(tmp_path):
                 profile="mathematical_equations",
                 dataset_id="too-small",
                 dataset_version="1.0",
-                dataset_sha256=math_corpus_fingerprint(records),
-                cases=cases[:10],
+                records=records[:10],
+                predictions={key: value for key, value in predictions.items() if key in {record.case_id for record in records[:10]}},
                 evaluated_at=now,
                 expires_at=now + timedelta(days=90),
             )
