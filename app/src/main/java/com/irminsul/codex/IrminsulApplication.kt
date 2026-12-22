@@ -2,7 +2,6 @@ package com.irminsul.codex
 
 import android.app.Application
 import com.irminsul.codex.data.memory.IrminsulDatabase
-import com.irminsul.codex.integration.vault.QualifiedVaultVisualAnalysisCapabilityResolver
 import com.irminsul.codex.integration.vault.RoomVaultMathRecognitionQualificationRepository
 import com.irminsul.codex.domain.vault.VaultRepository
 import com.irminsul.codex.integration.vault.AndroidVaultRepository
@@ -137,14 +136,16 @@ class IrminsulApplication : Application() {
     /** One-shot visual consent and the only provider dispatch route for Vault visual analysis. */
     val vaultVisualAnalysisCoordinator: VaultVisualAnalysisCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         val consentStore = InMemoryVaultVisualAnalysisConsentStore()
-        val capabilityResolver = QualifiedVaultVisualAnalysisCapabilityResolver(
-            delegate = BuiltinVaultVisualAnalysisCapabilityResolver(),
-            qualifications = vaultMathRecognitionQualificationRepository
-        )
         val providerRepository = visualAnalysisProviderRepository
+        val transport = BackendVaultVisualAnalysisTransport(
+            automationConnectionStore,
+            providerRepository,
+            qualificationRepository = vaultMathRecognitionQualificationRepository
+        )
+        val capabilityResolver = transport
         val executor = VaultVisualAnalysisExecutor(
             consentVerifier = consentStore,
-            transport = BackendVaultVisualAnalysisTransport(automationConnectionStore, providerRepository),
+            transport = transport,
             capabilityResolver = capabilityResolver,
             maxPages = BuiltinVaultVisualAnalysisCapabilityResolver.MAX_PAGES_PER_REQUEST,
             maxBytesPerPage = BuiltinVaultVisualAnalysisCapabilityResolver.MAX_IMAGE_BYTES.toInt(),
