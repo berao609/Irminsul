@@ -53,39 +53,51 @@ class RoomProjectRepository(
 
     override suspend fun updateTaskStatusIdempotently(
         task: ProjectTask,
-        expectedUpdatedAtEpochMillis: Long,
+        expectedBefore: ProjectTask,
         idempotencyKey: String
     ): Boolean = withContext(ioDispatcher) {
         require(idempotencyKey.isNotBlank())
-        val currentRecord = dao.getTask(task.id) ?: throw ProjectTaskNotFoundException(task.id)
-        val current = cipher.decryptTask(currentRecord)
-        require(current.projectId == task.projectId && current.parentTaskId == task.parentTaskId) {
-            "A task's project and parent cannot be changed after creation."
+        require(task.id == expectedBefore.id && task.projectId == expectedBefore.projectId &&
+            task.parentTaskId == expectedBefore.parentTaskId &&
+            task.createdAtEpochMillis == expectedBefore.createdAtEpochMillis
+        ) { "A task-status mutation cannot change task identity or ownership." }
+        require(task.updatedAtEpochMillis > expectedBefore.updatedAtEpochMillis) {
+            "A task-status mutation must advance the task revision."
         }
-        val expectedBefore = task.copy(
-            status = current.status,
-            completedAtEpochMillis = current.completedAtEpochMillis,
-            updatedAtEpochMillis = expectedUpdatedAtEpochMillis
+        val expectedMutation = expectedBefore.copy(
+            status = task.status,
+            completedAtEpochMillis = task.completedAtEpochMillis,
+            updatedAtEpochMillis = task.updatedAtEpochMillis
         )
-        if (current != expectedBefore) return@withContext false
+        if (task != expectedMutation) return@withContext false
+
         val receipt = TaskStatusOperationReceipt(
-            idempotencyKey, task.id, expectedUpdatedAtEpochMillis, task.status.name,
+            idempotencyKey, task.id, expectedBefore.updatedAtEpochMillis, task.status.name,
             task.updatedAtEpochMillis
         )
-        if (dao.applyTaskStatusUpdate(receipt, currentRecord.encryptedPayload, cipher.encryptTask(task))) return@withContext true
-        val prior = dao.getTaskStatusReceipt(idempotencyKey) ?: return@withContext false
-        prior.taskId == receipt.taskId &&
-            prior.expectedUpdatedAtEpochMillis == receipt.expectedUpdatedAtEpochMillis &&
-            prior.requestedStatus == receipt.requestedStatus &&
-            dao.getTask(task.id)?.let(cipher::decryptTask)?.let { currentTask ->
-                val expectedReplay = task.copy(
-                    completedAtEpochMillis = if (task.status == ProjectTaskStatus.COMPLETED) {
-                        prior.resultingUpdatedAtEpochMillis
-                    } else null,
-                    updatedAtEpochMillis = prior.resultingUpdatedAtEpochMillis
-                )
-                currentTask == expectedReplay
-            } == true
+        dao.getTaskStatusReceipt(idempotencyKey)?.let { prior ->
+            if (prior.taskId != receipt.taskId ||
+                prior.expectedUpdatedAtEpochMillis != receipt.expectedUpdatedAtEpochMillis ||
+                prior.requestedStatus != receipt.requestedStatus
+            ) return@withContext false
+            val currentTask = dao.getTask(task.id)?.let(cipher::decryptTask) ?: return@withContext false
+            val expectedReplay = task.copy(
+                completedAtEpochMillis = if (task.status == ProjectTaskStatus.COMPLETED) {
+                    prior.resultingUpdatedAtEpochMillis
+                } else null,
+                updatedAtEpochMillis = prior.resultingUpdatedAtEpochMillis
+            )
+            return@withContext currentTask == expectedReplay
+        }
+
+        val currentRecord = dao.getTask(task.id) ?: throw ProjectTaskNotFoundException(task.id)
+        val current = cipher.decryptTask(currentRecord)
+        if (current != expectedBefore) return@withContext false
+        dao.applyTaskStatusUpdate(
+            receipt,
+            expectedEncryptedPayload = currentRecord.encryptedPayload,
+            encryptedPayload = cipher.encryptTask(task)
+        )
     }
 
     override suspend fun checkTaskStatusUndoReceipt(request: TaskStatusUndoRequest): TaskStatusUndoResult? = withContext(ioDispatcher) {
