@@ -6,6 +6,7 @@ import com.irminsul.codex.integration.security.ProjectCipher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 
 class RoomProjectRepository(
     private val dao: ProjectDao,
@@ -71,6 +72,60 @@ class RoomProjectRepository(
             dao.getTask(task.id)?.let(cipher::decryptTask)?.let {
                 it.status == task.status && it.updatedAtEpochMillis == prior.resultingUpdatedAtEpochMillis
             } == true
+    }
+
+    override suspend fun undoTaskStatusMutation(request: TaskStatusUndoRequest): TaskStatusUndoResult = withContext(ioDispatcher) {
+        val expected = request.expectedPostMutation
+        val restore = request.restoreBefore
+        val receipt = TaskStatusUndoReceipt(
+            idempotencyKey = request.undoIdempotencyKey,
+            originalOperationKey = request.originalOperationKey,
+            taskId = expected.id,
+            expectedPostRevision = expected.updatedAtEpochMillis,
+            expectedPostDigest = taskDigest(expected),
+            restoreDigest = taskDigest(restore),
+            resultingUpdatedAtEpochMillis = restore.updatedAtEpochMillis
+        )
+        dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)?.let { prior ->
+            return@withContext if (prior == receipt) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
+        }
+        val currentRecord = dao.getTask(expected.id) ?: return@withContext TaskStatusUndoResult.CONFLICT
+        val current = cipher.decryptTask(currentRecord)
+        if (current != expected) return@withContext TaskStatusUndoResult.CONFLICT
+        if (current.projectId != restore.projectId || current.parentTaskId != restore.parentTaskId) {
+            return@withContext TaskStatusUndoResult.CONFLICT
+        }
+        try {
+            val applied = dao.applyTaskStatusUndo(
+                receipt,
+                expectedPostEncryptedPayload = currentRecord.encryptedPayload,
+                restoreEncryptedPayload = cipher.encryptTask(restore)
+            )
+            if (applied) TaskStatusUndoResult.APPLIED else {
+                val prior = dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)
+                if (prior == receipt) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
+            }
+        } catch (_: IllegalStateException) {
+            val prior = dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)
+            if (prior == receipt) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
+        }
+    }
+
+    private fun taskDigest(task: ProjectTask): String {
+        val fields = listOf(
+            task.id, task.projectId, task.parentTaskId, task.title, task.description,
+            task.status.name, task.priority.name, task.dueAtEpochMillis?.toString(),
+            task.completedAtEpochMillis?.toString(), task.createdAtEpochMillis.toString(),
+            task.updatedAtEpochMillis.toString()
+        )
+        val canonical = buildString {
+            fields.forEach { field ->
+                append(field?.length ?: -1).append(':').append(field.orEmpty()).append(';')
+            }
+        }
+        return MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
     }
 
     override suspend fun getTask(id: String): ProjectTask? = withContext(ioDispatcher) {
