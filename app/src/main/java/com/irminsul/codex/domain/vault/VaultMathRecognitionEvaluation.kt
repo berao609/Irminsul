@@ -29,8 +29,8 @@ data class VaultMathRecognitionQualification(
 ) {
     init {
         require(qualificationId.isNotBlank())
-        require(providerId == "openrouter")
-        require(modelId.isNotBlank() && modelVersion == modelId)
+        require(providerId.isNotBlank())
+        require(modelId.isNotBlank() && modelVersion.isNotBlank())
         require(profile == VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS ||
             profile == VaultVisualAnalysisProfile.HANDWRITTEN_MATHEMATICS)
         require(datasetId.isNotBlank() && datasetVersion.isNotBlank())
