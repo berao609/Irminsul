@@ -18,6 +18,7 @@ import com.irminsul.codex.domain.vault.VaultVisualAnalysisResult
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisTarget
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobRecord
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisExecutor
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisCapabilityResolver
 import com.irminsul.codex.domain.vault.VaultVisualPagePayload
 import java.util.UUID
 
@@ -51,7 +52,7 @@ class VaultVisualAnalysisCoordinator(
     private val settingsRepository: AssistantProviderSettingsRepository,
     private val credentialRepository: AssistantProviderCredentialRepository,
     private val consentStore: InMemoryVaultVisualAnalysisConsentStore,
-    private val capabilityResolver: BuiltinVaultVisualAnalysisCapabilityResolver,
+    private val capabilityResolver: VaultVisualAnalysisCapabilityResolver,
     private val executor: VaultVisualAnalysisExecutor
 ) : VaultVisualAnalysisService {
     override fun supports(attachment: VaultAttachment): Boolean {
