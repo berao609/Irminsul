@@ -3738,3 +3738,11 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Existing coverage continues to verify exact page and UTF-16 selector provenance, multi-page extraction, page/record/byte/time/output budgets, partial results, and cancellation propagation.
 - The selectable-text equation segmenter remains a conservative candidate detector only. It does not claim verified math recognition or LaTeX transcription; every equation candidate carries an explicit source-verification warning.
 - **Verification:** new Android instrumentation tests are committed to PR #132. Exact-head Build Debug APK and instrumentation CI are pending; no local Gradle or physical-device result is claimed.
+
+## Plain-text encoding and malformed-input acceptance — 2026-12-23
+
+- Extended the bounded Markdown/plain-text handler to detect and strip UTF-8 BOMs and decode BOM-marked UTF-16LE/UTF-16BE. BOM-less files remain UTF-8 by default; UTF-32 is explicitly unsupported.
+- Switched to strict decoder error handling. Malformed byte sequences are never silently replaced with U+FFFD: a document with no valid text returns `FAILED`, while valid preceding lines return an explicit `PARTIAL` result with a warning.
+- Preserved byte, line, output, record, and elapsed-time budgets. Bumped the text handler version so prior extraction cache entries are not reused under the changed decoding contract.
+- Added tests for UTF-8 BOM removal, UTF-16LE/BE decoding, malformed UTF-8 fail-closed behavior, partial results after valid lines, UTF-32 rejection, and existing resource limits.
+- **Verification:** source and tests are committed to PR #132. Exact-head Android CI is pending; no local Gradle or device result is claimed.
