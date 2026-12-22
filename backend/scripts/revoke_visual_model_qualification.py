@@ -22,6 +22,8 @@ def main() -> int:
     parser.add_argument("--dataset-version")
     args = parser.parse_args()
 
+    if not args.model.strip():
+        raise SystemExit("--model must not be blank.")
     if (args.dataset_id is None) != (args.dataset_version is None):
         raise SystemExit("--dataset-id and --dataset-version must be supplied together.")
     if args.dataset_id is not None and (not args.dataset_id.strip() or not args.dataset_version.strip()):
