@@ -6,6 +6,7 @@ import com.irminsul.codex.integration.security.ProjectCipher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 
 class RoomProjectRepository(
