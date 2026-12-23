@@ -118,6 +118,21 @@ class AgentExecutionStepTransitionTest {
     }
 
     @Test
+    fun effectAdapterVersionIsImmutableAcrossStepTransitions() {
+        val external = prepared.copy(
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "provider.adapter.v1",
+            effectAdapterVersion = "provider-reconciler-v1"
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentExecutionStepTransition.validate(
+                external,
+                external.copy(effectAdapterVersion = "provider-reconciler-v2", updatedAtEpochMillis = 101)
+            )
+        }
+    }
+
+    @Test
     fun terminalStatesCannotBeChanged() {
         val cancelled = prepared.copy(status = AgentExecutionStepStatus.CANCELLED)
         assertThrows(IllegalArgumentException::class.java) {

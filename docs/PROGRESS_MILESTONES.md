@@ -1,3 +1,11 @@
+## SQL-enforced reconciliation evidence binding — 2026-12-23
+
+- Added Room migration 15→16 with SQL-visible adapter-version and request-fingerprint metadata on each append-only observation. Existing rows migrate with null metadata and remain readable, but cannot authorize a new confirmed checkpoint transition.
+- The checkpoint terminalization SQL now requires the latest observation to match the run/step/call/idempotency identity, adapter ID, exact adapter version, request fingerprint, and confirmed outcome. This closes the read-then-update gap that application-only validation would leave open.
+- AES-GCM decryption cross-checks the SQL-visible metadata against the encrypted payload. Metadata tampering is rejected, and the instrumentation test verifies that changing adapter version blocks terminalization until the exact value is restored.
+
+---
+
 ## Exact adapter-version pinning — 2026-12-23
 
 - Added an immutable adapter-version field to the encrypted execution checkpoint. The orchestrator captures the handler's explicit version before dispatch; legacy checkpoints without a version are not eligible for external reconciliation.

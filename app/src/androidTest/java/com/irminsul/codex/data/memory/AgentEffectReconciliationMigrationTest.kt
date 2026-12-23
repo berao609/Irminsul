@@ -52,6 +52,14 @@ class AgentEffectReconciliationMigrationTest {
                 it.moveToFirst()
                 it.getString(0)
             })
+            assertEquals("provider-v1", db.query("SELECT adapterVersion FROM agent_effect_reconciliation_receipts WHERE observationId = 'observation-2'").use {
+                it.moveToFirst()
+                it.getString(0)
+            })
+            assertEquals(null, db.query("SELECT adapterVersion FROM agent_effect_reconciliation_receipts WHERE observationId = 'run:0:call'").use {
+                it.moveToFirst()
+                it.getString(0)
+            })
             assertEquals("OUTCOME_UNKNOWN", db.query("SELECT outcome FROM agent_effect_reconciliation_receipts WHERE idempotencyKey = 'run:0:call' ORDER BY observedAtEpochMillis DESC, rowid DESC LIMIT 1").use {
                 it.moveToFirst()
                 it.getString(0)
