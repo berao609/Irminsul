@@ -30,7 +30,9 @@ data class AssistantAgentRequest(
     ),
     val maxToolCalls: Int = AssistantTransportRequest.DEFAULT_MAX_TOOL_CALLS,
     /** Existing RUNNING AgentRun to which tool checkpoints should be attached. */
-    val executionRunId: String? = null
+    val executionRunId: String? = null,
+    /** Lets the lifecycle owner finalize the run under the exact lease acquired here. */
+    val onExecutionLeaseAcquired: ((AgentRunLease) -> Unit)? = null
 ) {
     init {
         require(userMessage.isNotBlank()) { "User message must not be blank." }
@@ -149,6 +151,7 @@ class AssistantAgentOrchestrator(
             }
         } else null
         try {
+        executionLease?.let { request.onExecutionLeaseAcquired?.invoke(it) }
         var nextStepSequence = if (executionRunId != null) {
             executionJournal!!.listSteps(executionRunId, AgentExecutionJournal.MAX_PAGE_SIZE)
                 .maxOfOrNull { it.sequence + 1 } ?: 0
