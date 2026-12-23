@@ -287,7 +287,7 @@ class AssistantConversationServiceImpl(
                     CORE_CAPABILITY_PERMISSIONS_FOR_TOOL(registration.definition.id)
                 )
             }
-        val dispatcher = AssistantToolDispatcher(AssistantToolRegistry(activeRegistrations), clock)
+        val dispatcher = AssistantToolDispatcher(AssistantToolRegistry(mcpRegistrations + activeRegistrations), clock)
         return com.irminsul.codex.domain.assistant.AssistantRecoveredExecutionCoordinator(
             journal, dispatcher, createAuthorizer(), clock
         ).resume(
@@ -311,6 +311,7 @@ class AssistantConversationServiceImpl(
                 "Core capability tools are disabled."
             )
         }
+        val mcpRegistrations = buildMcpRegistrations()
         val moduleRegistrations = IrminsulCapabilityToolRegistry(
             memoryRepository = memoryRepository,
             knowledgeGraphRepository = knowledgeGraphRepository,
