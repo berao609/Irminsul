@@ -27,8 +27,10 @@ import com.irminsul.codex.domain.vault.VaultMutationReconciliation
 import com.irminsul.codex.domain.vault.VaultReadLimitException
 import com.irminsul.codex.domain.vault.VaultStreamReadResult
 import com.irminsul.codex.domain.vault.VaultCacheUsage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -480,7 +482,7 @@ class AndroidVaultRepository(
         val savedText = decodeUtf8(savedBytes)
         val updatedMetadata = queryMetadata(documentUri)
             ?: throw VaultStorageException("The note was saved, but its metadata could not be refreshed.")
-        runCatching { offlineContentCache.remove(tree.toString(), file) }
+        removeOfflineCopyBestEffort(tree.toString(), file)
         VaultNote(
             file = VaultFile(
                 file.documentId, updatedMetadata.name, file.relativePath,
@@ -556,6 +558,15 @@ class AndroidVaultRepository(
                 throw VaultStorageException("The provider could not verify the new note content.")
             }
             writeRecoveryJournal.clear(tree.toString(), id)
+        } catch (cancelled: CancellationException) {
+            val id = runCatching { DocumentsContract.getDocumentId(created) }.getOrNull()
+            val deleted = runCatching { DocumentsContract.deleteDocument(resolver, created) }.getOrDefault(false)
+            if (deleted && id != null) {
+                withContext(NonCancellable) {
+                    runCatching { writeRecoveryJournal.clear(tree.toString(), id) }
+                }
+            }
+            throw cancelled
         } catch (error: Exception) {
             val id = runCatching { DocumentsContract.getDocumentId(created) }.getOrNull()
             val deleted = runCatching { DocumentsContract.deleteDocument(resolver, created) }.getOrDefault(false)
@@ -700,8 +711,13 @@ class AndroidVaultRepository(
                     } catch (_: Exception) {
                         return@withContext VaultCreateResult.OutcomeUnknown
                     }
-                    val verified = runCatching { readDocumentBytes(documentUri) }.getOrNull()
-                        ?: return@withContext VaultCreateResult.OutcomeUnknown
+                    val verified = try {
+                        readDocumentBytes(documentUri)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        return@withContext VaultCreateResult.OutcomeUnknown
+                    }
                     if (VaultContentRevision.from(verified) != contentRevision) {
                         return@withContext VaultCreateResult.Conflict
                     }
@@ -888,7 +904,7 @@ class AndroidVaultRepository(
             throw VaultStorageException("A conflicting filename appeared during rename. Irminsul restored and verified the original filename.")
         }
         val newPath = if (parentPath.isEmpty()) renamed.name else "$parentPath/${renamed.name}"
-        runCatching { offlineContentCache.remove(tree.toString(), file) }
+        removeOfflineCopyBestEffort(tree.toString(), file)
         VaultFile(newId, renamed.name, newPath, renamed.size, renamed.modified, renamed.writable)
     }
 
@@ -916,7 +932,7 @@ class AndroidVaultRepository(
         if (!DocumentsContract.deleteDocument(resolver, sourceUri)) {
             throw VaultStorageException("The storage provider did not confirm deletion.")
         }
-        runCatching { offlineContentCache.remove(tree.toString(), file) }
+        removeOfflineCopyBestEffort(tree.toString(), file)
         Unit
     }
 
@@ -1146,6 +1162,20 @@ class AndroidVaultRepository(
             total += count
         }
         return output.toByteArray()
+    }
+
+    private suspend fun removeOfflineCopyBestEffort(treeUri: String, file: VaultFile) {
+        try {
+            offlineContentCache.remove(treeUri, file)
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                runCatching { offlineContentCache.remove(treeUri, file) }
+            }
+            throw cancelled
+        } catch (_: Exception) {
+            // The provider mutation is already committed. A later cache reconciliation
+            // can remove this derived copy without changing the canonical document.
+        }
     }
 
     private data class Child(
