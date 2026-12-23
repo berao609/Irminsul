@@ -651,6 +651,7 @@ class AssistantConversationServiceImpl(
                     try {
                         executionJournal!!.recoverInterruptedStepsOwned(candidate.id, lease, now)
                         if (candidate.status == AgentRunStatus.RUNNING) {
+                            val finalizationNow = clock.millis().coerceAtLeast(now)
                             val terminalRun = candidate.copy(
                                 status = if (candidate.id in expiredLeaseRunIds) AgentRunStatus.LEASE_EXPIRED
                                     else AgentRunStatus.INTERRUPTED,
@@ -659,13 +660,13 @@ class AssistantConversationServiceImpl(
                                 } else {
                                     "Assistant chat was interrupted. Unverified external effects remain blocked pending reconciliation."
                                 },
-                                finishedAtEpochMillis = maxOf(now, candidate.startedAtEpochMillis ?: candidate.createdAtEpochMillis)
+                                finishedAtEpochMillis = maxOf(finalizationNow, candidate.startedAtEpochMillis ?: candidate.createdAtEpochMillis)
                             )
-                            check(ownership.updateRunOwned(terminalRun, lease, now)) {
+                            check(ownership.updateRunOwned(terminalRun, lease, finalizationNow)) {
                                 "The orphaned run lost ownership before interruption could be persisted."
                             }
                         }
-                        ownership.releaseTerminalRunOwnership(candidate.id, clock.millis().coerceAtLeast(now))
+                        ownership.releaseTerminalRunOwnership(candidate.id, finalizationNow)
                     } finally {
                         ownership.releaseRunOwnership(lease, clock.millis().coerceAtLeast(now))
                     }
