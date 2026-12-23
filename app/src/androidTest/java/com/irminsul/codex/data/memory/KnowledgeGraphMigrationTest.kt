@@ -33,7 +33,8 @@ class KnowledgeGraphMigrationTest {
                 IrminsulDatabase.MIGRATION_7_8,
                 IrminsulDatabase.MIGRATION_8_9,
                 IrminsulDatabase.MIGRATION_9_10,
-                IrminsulDatabase.MIGRATION_10_11
+                IrminsulDatabase.MIGRATION_10_11,
+                IrminsulDatabase.MIGRATION_11_12
             )
             .build()
 
