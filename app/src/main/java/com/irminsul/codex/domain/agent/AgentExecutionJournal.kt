@@ -10,6 +10,41 @@ interface AgentExecutionJournal {
     /** Returns the immutable owner/run record needed to validate a recovered checkpoint. */
     suspend fun getRun(runId: String): AgentRun? = null
 
+
+    /** Owner-bound variants are mandatory for production durable execution. */
+    suspend fun createStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) {
+        throw UnsupportedOperationException("This journal does not enforce fenced checkpoint creation.")
+    }
+
+    suspend fun updateStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) {
+        throw UnsupportedOperationException("This journal does not enforce fenced checkpoint updates.")
+    }
+
+    suspend fun recordMutationBeforeImageOwned(
+        stepId: String,
+        beforeImageJson: String,
+        recordedAtEpochMillis: Long,
+        lease: AgentRunLease,
+        nowEpochMillis: Long
+    ) {
+        require(beforeImageJson.isNotBlank() && beforeImageJson.length <= AgentExecutionStep.MAX_PAYLOAD_CHARS)
+        require(recordedAtEpochMillis >= 0 && nowEpochMillis >= 0)
+        val current = getStep(stepId) ?: error("Agent execution step '$stepId' no longer exists.")
+        current.mutationBeforeImageJson?.let { existing ->
+            check(existing == beforeImageJson) { "A different mutation before-image is already recorded." }
+            return
+        }
+        check(current.status == AgentExecutionStepStatus.EXECUTING)
+        updateStepOwned(
+            current.copy(
+                mutationBeforeImageJson = beforeImageJson,
+                updatedAtEpochMillis = maxOf(recordedAtEpochMillis, current.updatedAtEpochMillis + 1)
+            ),
+            lease,
+            nowEpochMillis
+        )
+    }
+
     /**
      * Records a bounded before-image while the step is EXECUTING. Repeating the exact
      * same image is idempotent; changing it or recording after a terminal transition fails.
