@@ -9,7 +9,8 @@ class IrminsulAsciiWallpaperRendererTest {
     fun glyphRampMapsDarkCellsToSpacesAndBrightCellsToDenseGlyphs() {
         assertEquals(' ', asciiGlyphForLuminance(0f))
         assertEquals('@', asciiGlyphForLuminance(1f))
-        assertTrue(asciiGlyphForLuminance(0.8f) > asciiGlyphForLuminance(0.2f))
+        val ramp = " .,:-~=+*#%@"
+        assertTrue(ramp.indexOf(asciiGlyphForLuminance(0.8f)) > ramp.indexOf(asciiGlyphForLuminance(0.2f)))
     }
 
     @Test
