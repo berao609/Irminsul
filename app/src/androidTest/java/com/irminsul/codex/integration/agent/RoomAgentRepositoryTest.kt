@@ -502,6 +502,7 @@ class RoomAgentRepositoryTest {
         assertEquals(receipt, repository.getReconciliationReceipt(prepared.idempotencyKey))
         repository.updateStepOwned(confirmed, lease, 404)
         assertEquals(AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS, repository.getStep(prepared.id)!!.status)
+        assertEquals("test.provider.adapter", repository.getStep(prepared.id)!!.effectAdapterId)
     }
 
     @Test
