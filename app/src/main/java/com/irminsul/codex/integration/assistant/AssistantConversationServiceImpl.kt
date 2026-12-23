@@ -595,7 +595,6 @@ class AssistantConversationServiceImpl(
                         journal!!.recoverInterruptedStepsOwned(run.id, lease, now)
                         finishChatRun(run, failure, lease = lease)
                     } finally {
-                        ownership!!.releaseTerminalRunOwnership(run.id, clock.millis().coerceAtLeast(now))
                         ownership!!.releaseRunOwnership(lease, clock.millis().coerceAtLeast(now))
                     }
                 } else {
