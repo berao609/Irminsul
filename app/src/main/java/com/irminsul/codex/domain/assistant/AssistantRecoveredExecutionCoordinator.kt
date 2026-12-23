@@ -333,16 +333,14 @@ class AssistantRecoveredExecutionCoordinator(
                             result.observedAtEpochMillis, result.receiptPayloadJson, result.reason, result.resourceRevision
                         )
                     is AgentExternalEffectReconciliationResult.StillUnknown ->
-                        AgentEffectReconciliationReceipt(
-                            step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
-                            AgentEffectReconciliationOutcome.STILL_UNKNOWN,
-                            result.observedAtEpochMillis, null, result.reason
+                        return AssistantRecoveryResumeResult(
+                            AssistantRecoveryResumeStatus.OUTCOME_UNKNOWN,
+                            result.reason
                         )
                     is AgentExternalEffectReconciliationResult.Unsupported ->
-                        AgentEffectReconciliationReceipt(
-                            step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
-                            AgentEffectReconciliationOutcome.UNSUPPORTED,
-                            result.observedAtEpochMillis, null, result.reason
+                        return AssistantRecoveryResumeResult(
+                            AssistantRecoveryResumeStatus.UNSUPPORTED,
+                            result.reason
                         )
                 }
                 receiptRepository.persistReconciliationReceipt(mapped, lease, clock.millis().coerceAtLeast(0))
@@ -383,16 +381,7 @@ class AssistantRecoveredExecutionCoordinator(
                         "The adapter independently confirmed that the original external effect failed. No replay occurred."
                     )
                 }
-                AgentEffectReconciliationOutcome.STILL_UNKNOWN ->
-                    AssistantRecoveryResumeResult(
-                        AssistantRecoveryResumeStatus.OUTCOME_UNKNOWN,
-                        receipt.reason ?: "The adapter could not determine the external outcome. No replay occurred."
-                    )
-                AgentEffectReconciliationOutcome.UNSUPPORTED ->
-                    AssistantRecoveryResumeResult(
-                        AssistantRecoveryResumeStatus.UNSUPPORTED,
-                        receipt.reason ?: "The adapter does not support independent reconciliation. No replay occurred."
-                    )
+
             }
         } finally {
             heartbeat.cancel()
