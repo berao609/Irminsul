@@ -183,8 +183,15 @@ class RoomAgentRepository(
 
 
 
-    override suspend fun persistReconciliationReceipt(receipt: AgentEffectReconciliationReceipt) =
-        withContext(ioDispatcher) {
+    override suspend fun persistReconciliationReceipt(
+        receipt: AgentEffectReconciliationReceipt,
+        lease: AgentRunLease,
+        nowEpochMillis: Long
+    ) = withContext(ioDispatcher) {
+            require(lease.runId == receipt.runId && nowEpochMillis >= 0)
+            check(dao.isCurrentRunOwner(lease.runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration, nowEpochMillis)) {
+                "Reconciliation receipt persistence requires the current run owner."
+            }
             val stepRecord = dao.getExecutionStep(receipt.stepId)
                 ?: error("The original execution checkpoint no longer exists.")
             val step = cipher.decryptExecutionStep(stepRecord)
@@ -214,7 +221,12 @@ class RoomAgentRepository(
                 encryptedPayload = cipher.encryptReconciliationReceipt(receipt)
             )
             try {
-                dao.insertEffectReconciliationReceipt(record)
+                val inserted = dao.insertEffectReconciliationReceiptOwned(
+                    record.idempotencyKey, record.runId, record.stepId, record.callId, record.adapterId,
+                    record.outcome, record.observedAtEpochMillis, record.encryptedPayload,
+                    lease.ownerToken.sha256Hex(), lease.fencingGeneration, nowEpochMillis
+                )
+                check(inserted != -1L) { "Ownership or checkpoint identity changed before receipt persistence." }
             } catch (conflict: Exception) {
                 val winner = dao.getEffectReconciliationReceipt(receipt.idempotencyKey) ?: throw conflict
                 check(cipher.decryptReconciliationReceipt(winner) == receipt) {
