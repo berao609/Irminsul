@@ -569,7 +569,28 @@ class AssistantConversationServiceImpl(
             throw cancelled
         } catch (_: Exception) {
             val failure = AssistantConversationResult.Failure("The assistant could not complete this request.")
-            ownedChatRun?.let { finishChatRun(it, failure) }
+            ownedChatRun?.let { run ->
+                val journal = executionJournal
+                val ownership = journal as? AgentRunOwnershipRepository
+                val now = clock.millis().coerceAtLeast(0)
+                val lease = ownership?.claimRunOwnership(
+                    run.id, UUID.randomUUID().toString().replace("-", ""),
+                    now, CHAT_RUN_LEASE_DURATION_MILLIS
+                )
+                if (lease != null) {
+                    try {
+                        journal!!.recoverInterruptedStepsOwned(run.id, lease, now)
+                        finishChatRun(run, failure)
+                    } finally {
+                        ownership!!.releaseTerminalRunOwnership(run.id, clock.millis().coerceAtLeast(now))
+                        ownership.releaseRunOwnership(lease, clock.millis().coerceAtLeast(now))
+                    }
+                } else {
+                    // Do not terminalize a run owned by another process. It remains eligible
+                    // for takeover after its persisted lease expires.
+                    ACTIVE_CHAT_RUN_IDS.remove(run.id)
+                }
+            }
             failure
         }
     }
