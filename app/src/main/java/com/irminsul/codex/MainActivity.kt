@@ -22,6 +22,7 @@ import com.irminsul.codex.integration.migration.LegacyAccountDataCleanup
 import com.irminsul.codex.integration.security.AssistantProviderCredentialStore
 import com.irminsul.codex.presentation.IrminsulTheme
 import com.irminsul.codex.presentation.IrminsulScreen
+import com.irminsul.codex.presentation.DEFAULT_IRMINSUL_WALLPAPER_NAME
 import com.irminsul.codex.presentation.IrminsulStartupScreen
 import com.irminsul.codex.presentation.viewmodel.AgentViewModel
 import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
@@ -105,7 +106,7 @@ class MainActivity : ComponentActivity() {
                     }
                     IrminsulScreen(
                         embeddingSettingsStore = container.embeddingSettingsStore,
-                        initialWallpaper = appearancePreferences.getString("wallpaper", "AURORA") ?: "AURORA",
+                        initialWallpaper = appearancePreferences.getString("wallpaper", DEFAULT_IRMINSUL_WALLPAPER_NAME) ?: DEFAULT_IRMINSUL_WALLPAPER_NAME,
                         saveWallpaper = { value ->
                             appearancePreferences.edit().putString("wallpaper", value).apply()
                         },
