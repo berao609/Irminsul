@@ -50,6 +50,36 @@ interface AgentDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertExecutionStep(step: AgentExecutionStepRecord)
 
+    @Query("""
+        INSERT INTO agent_execution_steps
+            (id, runId, sequence, toolCallId, idempotencyKey, status,
+             createdAtEpochMillis, updatedAtEpochMillis, encryptedPayload)
+        SELECT :id, :runId, :sequence, :toolCallId, :idempotencyKey, :status,
+               :createdAtEpochMillis, :updatedAtEpochMillis, :encryptedPayload
+        WHERE EXISTS (
+            SELECT 1 FROM agent_run_ownership
+            WHERE runId = :runId
+              AND ownerTokenHash = :ownerTokenHash
+              AND fencingGeneration = :fencingGeneration
+              AND leaseExpiresAtEpochMillis > :nowEpochMillis
+        )
+        AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status = 'RUNNING')
+    """)
+    suspend fun insertExecutionStepOwned(
+        id: String,
+        runId: String,
+        sequence: Int,
+        toolCallId: String,
+        idempotencyKey: String,
+        status: String,
+        createdAtEpochMillis: Long,
+        updatedAtEpochMillis: Long,
+        encryptedPayload: String,
+        ownerTokenHash: String,
+        fencingGeneration: Long,
+        nowEpochMillis: Long
+    ): Long
+
     @Query("SELECT * FROM agent_execution_steps WHERE id = :id")
     suspend fun getExecutionStep(id: String): AgentExecutionStepRecord?
 
