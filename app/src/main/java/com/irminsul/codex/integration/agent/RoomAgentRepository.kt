@@ -249,7 +249,7 @@ class RoomAgentRepository(
     }
 
     /** Owner and fencing generation are checked inside the same SQL statement as insertion. */
-    suspend fun createStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) =
+    override suspend fun createStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) =
         withContext(ioDispatcher) {
             require(step.runId == lease.runId && nowEpochMillis >= 0)
             val record = step.toExecutionStepRecord()
@@ -262,7 +262,7 @@ class RoomAgentRepository(
         }
 
     /** Fencing and checkpoint CAS are enforced atomically by SQLite, not by a prior read. */
-    suspend fun updateStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) =
+    override suspend fun updateStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) =
         withContext(ioDispatcher) {
             require(step.runId == lease.runId && nowEpochMillis >= 0)
             val currentRecord = dao.getExecutionStep(step.id)
