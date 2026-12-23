@@ -54,7 +54,8 @@ class AgentExecutionStepTransitionTest {
     fun uncertainExternalOutcomeRequiresDistinctConfirmedReceiptState() {
         val executing = prepared.copy(
             status = AgentExecutionStepStatus.EXECUTING,
-            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter.v1"
         )
         val unknown = executing.copy(
             status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
