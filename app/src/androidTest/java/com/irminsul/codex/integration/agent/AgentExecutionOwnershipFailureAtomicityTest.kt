@@ -102,6 +102,16 @@ class AgentExecutionOwnershipFailureAtomicityTest {
                 createdAtEpochMillis = now + 3,
                 updatedAtEpochMillis = now + 3
             )
+            sql.execSQL("""
+                CREATE TRIGGER fail_checkpoint_insert
+                BEFORE INSERT ON agent_execution_steps
+                BEGIN SELECT RAISE(ABORT, 'forced checkpoint insert failure'); END
+            """.trimIndent())
+            assertThrows(Exception::class.java) {
+                runBlocking { repository.createStepOwned(prepared, lease, now + 3) }
+            }
+            assertNull(repository.getStep(prepared.id))
+            sql.execSQL("DROP TRIGGER fail_checkpoint_insert")
             repository.createStepOwned(prepared, lease, now + 3)
             sql.execSQL("""
                 CREATE TRIGGER fail_checkpoint_update
