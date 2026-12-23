@@ -559,7 +559,28 @@ class AssistantConversationServiceImpl(
     private suspend fun finishChatRun(run: AgentRun, result: AssistantConversationResult) {
         val repository = agentRepository ?: return
         val finishedAt = maxOf(clock.millis(), run.startedAtEpochMillis ?: run.createdAtEpochMillis)
-        val (status, summary) = when (result) {
+        // A completed provider response cannot convert an unresolved tool effect into
+        // success. If the journal cannot be inspected, fail closed rather than report
+        // a completed run whose side-effect state is unknown.
+        val unresolvedEffect = try {
+            executionJournal?.listSteps(run.id, AgentExecutionJournal.MAX_PAGE_SIZE)
+                ?.any { step ->
+                    step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN ||
+                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.RECOVERY_PENDING ||
+                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.PREPARED ||
+                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.AWAITING_APPROVAL ||
+                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.APPROVED ||
+                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.EXECUTING
+                } ?: false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            true
+        }
+        val (status, summary) = if (unresolvedEffect) {
+            AgentRunStatus.FAILED to
+                "The assistant response ended, but at least one tool effect remains unresolved. Verify the affected resource before taking further action."
+        } else when (result) {
             is AssistantConversationResult.Success -> {
                 val finalText = result.messages.filterIsInstance<AssistantConversationMessage.Assistant>()
                     .lastOrNull()?.text?.takeIf(String::isNotBlank) ?: "Assistant turn completed."
