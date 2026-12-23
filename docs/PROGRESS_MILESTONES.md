@@ -1,28 +1,32 @@
 # Irminsul Progress Milestones
 
-## Active implementation — durable run ownership and crash-safe recovery
+## Active implementation — durable run ownership, leases and crash-safe recovery
 
-**Status: In progress.** Initial persistent ownership and owner-fenced journal primitives are committed on PR #132. They are not yet a completed crash-recovery guarantee.
+**Status: Implementation committed; exact-head CI is pending.** The core ownership, owner-bound journal, run-finalization, recovery-takeover and vault receipt-reconciliation paths are implemented on PR #132. This is not yet a completed operational recovery guarantee: physical Android process-kill and broader provider acceptance remain open.
 
-**Implemented in this batch so far:**
-- Added Room schema migration 12→13 and agent_run_ownership, keyed to the canonical run with cascade deletion.
-- Persisted only a SHA-256 owner-token digest; the bearer token remains in process memory.
-- Added atomic claim/takeover with a monotonically increasing fencing generation, bounded renewable leases, heartbeat timestamps, conditional release, current-owner checks, and expired-running-run discovery.
-- Added owner-bound SQL checkpoint insertion and compare-and-set update. The ownership predicate, fencing generation, lease expiry, heartbeat monotonicity, and RUNNING run state are checked in the same SQLite statement as the checkpoint write.
-- Integrated Assistant orchestration to claim ownership before provider/tool work, renew a heartbeat during the invocation, bind checkpoint and before-image writes to the lease, and release in a non-cancellable cleanup section.
-- Added initial tests for competing claims, expiry/takeover, stale-owner fencing, renewal, release generation monotonicity, expired lease discovery, and migration cascade behavior.
+**Implemented in this batch:**
+- Added Room migration 12→13 for durable per-run ownership and 13→14 for encrypted, call-identity-bound external-effect receipts.
+- Persisted only SHA-256 owner-token digests. Added atomic claim/takeover, monotonically increasing fencing generations, bounded renewable leases, heartbeat timestamps, conditional release, current-owner checks, and expired-run discovery.
+- Bound checkpoint creation, checkpoint CAS updates, mutation before-images, reconciliation receipt insertion, and run terminalization to the current owner and fencing generation in SQL. Legacy unowned recovery is disabled; unowned journal/run mutations are rejected once a run has entered fenced ownership.
+- Integrated ordinary Assistant chat and Agent workspace execution with the same durable run lifecycle. The orchestrator reports its acquired lease to the lifecycle owner; the service keeps it alive through terminal-state commit and finalizes under that exact lease.
+- Recovery scans running, failed, interrupted and lease-expired runs for abandoned active checkpoints. Recovery renews its lease between checkpoint classifications and distinguishes safe local idempotent work from ambiguous external effects.
+- Added distinct run/step semantics for interruption, rejection, cancellation, lease expiry, recovery pending, outcome unknown, and independently confirmed external success/failure.
+- Added a typed adapter reconciliation contract. Each external call records its original adapter identity. Confirmed receipts are encrypted and bound to run, step, call, idempotency key, adapter, outcome and observation time. The database refuses to advance an uncertain checkpoint to a confirmed state unless the matching receipt is already durable.
+- Integrated the Android SAF vault adapter with read-only receipt reconciliation for Markdown create/update. A verified receipt or exact source/replacement revision can establish an outcome; ambiguous CREATING, partial create, conflicting content, unavailable permissions, and unsupported providers remain unknown. Reconciliation never replays the write.
+- Added coverage for competing workers, lease expiry/takeover, repository recreation, stale-owner checkpoint and run writes, clock rollback, migration/cascade, encrypted receipt storage, metadata tampering, receipt-gated checkpoint finalization, repeated unknown observations, and verified/lost/partial SAF create/update receipts.
 
 **Remaining acceptance gates — do not mark complete:**
-- Run and fix exact-head Android build, instrumentation, backend, Rust, and CodeQL checks.
-- Extend lease ownership to every durable execution entry point, including agent workspace and recovery workers; audit all call sites for any unowned journal mutation.
-- Make recovery takeover and checkpoint classification atomic under the newly acquired owner; explicitly distinguish interruption, rejection, user cancellation, lease expiry, recovery pending, and confirmed external outcomes.
-- Add process-death tests at pre-dispatch, post-effect/pre-receipt, and receipt-persisted boundaries.
-- Add typed adapter reconciliation outcomes and encrypted receipts bound to original run/step/call/idempotency identity; unsupported or unknown outcomes remain blocked.
-- Test authorization revocation and exact-call approval renewal during takeover, concurrent recovery, lease clock boundaries/rollback, and injected database failures.
-- Verify physical Android process-kill recovery. CI/emulator tests are not physical-device evidence.
+- Run and fix exact-head Android build/unit/instrumentation, Backend Service, Rust Backend, and CodeQL checks.
+- Verify physical Android process termination at pre-dispatch, post-effect/pre-receipt, and post-receipt/pre-checkpoint boundaries. File-backed repository recreation is not physical process-kill evidence.
+- Exercise at least one physical local SAF provider and one cloud-backed DocumentsProvider; current provider tests use controlled instrumentation fixtures.
+- Implement and qualify receipt reconciliation for any additional external provider/MCP adapter that claims the capability. Unsupported adapters must remain blocked; no generic MCP replay is allowed.
+- Add injected database-failure acceptance for claim, heartbeat, checkpoint, receipt, and terminalization transactions.
+- Complete adversarial approval revocation/current-authorization tests across every recovery entry point and verify all real adapters use the exact call identity.
+- Audit remaining production execution paths and ensure no path can bypass owner-bound checkpoint or run writes.
 
-**Current source work is implemented but unverified until exact-head CI completes.** Merge freeze remains unchanged.
+**Merge freeze:** PR #132 remains Draft, open and unmerged. CI/emulator tests do not substitute for physical-device acceptance.
 
+---
 ---
 
 **Purpose:** Track meaningful progress and verification for the current Irminsul product. The active record was reset to zero as part of the product transition.
