@@ -92,6 +92,10 @@ interface AgentExternalEffectReconciler {
 
 interface AgentEffectReconciliationRepository {
     /** Exact duplicate receipt persistence is idempotent; conflicting evidence is rejected. */
-    suspend fun persistReconciliationReceipt(receipt: AgentEffectReconciliationReceipt)
+    suspend fun persistReconciliationReceipt(
+        receipt: AgentEffectReconciliationReceipt,
+        lease: AgentRunLease,
+        nowEpochMillis: Long
+    )
     suspend fun getReconciliationReceipt(idempotencyKey: String): AgentEffectReconciliationReceipt?
 }
