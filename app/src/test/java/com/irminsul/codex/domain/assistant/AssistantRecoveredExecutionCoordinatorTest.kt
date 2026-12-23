@@ -402,6 +402,55 @@ class AssistantRecoveredExecutionCoordinatorTest {
 
 
     @Test
+    fun conflictObservationIsPersistedWithoutConfirmingOrReplayingTheMutation() = runTest {
+        val step = recoveryStep().copy(
+            toolName = "test.external",
+            argumentsJson = """{"resource":"external-1"}""",
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "The provider response was lost.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter"
+        )
+        val journal = FakeJournal().apply {
+            run = failedRun()
+            steps[step.id] = step
+        }
+        var calls = 0
+        val handler = object : AssistantDurableAsyncToolHandler, AssistantExternalEffectReconciler {
+            override val retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+            override val reconciliationAdapterId = "test.external.adapter"
+            override val effectAdapterId = "test.external.adapter"
+            override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
+            override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity) =
+                AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
+            override suspend fun reconcileExternalEffect(identity: AgentExternalEffectIdentity): AgentExternalEffectReconciliationResult {
+                calls++
+                return AgentExternalEffectReconciliationResult.Conflict(500, "Resource revision changed.", "rev-9")
+            }
+        }
+        val result = AssistantRecoveredExecutionCoordinator(
+            journal,
+            AssistantToolDispatcher(AssistantToolRegistry(listOf(
+                AssistantToolRegistration(
+                    AssistantToolDefinition("test.external", "External action.", emptyList(), AssistantToolRisk.CONSEQUENTIAL),
+                    handler
+                )
+            ))),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
+        ).reconcileUnknownEffect(step.id)
+
+        assertEquals(AssistantRecoveryResumeStatus.CONFLICT, result.status)
+        assertEquals(1, calls)
+        val receipt = journal.getReconciliationReceipt(step.idempotencyKey)!!
+        assertEquals(AgentEffectReconciliationOutcome.CONFLICT, receipt.outcome)
+        assertEquals("rev-9", receipt.resourceRevision)
+        assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
     fun stillUnknownObservationDoesNotBecomeStickyAndCanBeRechecked() = runTest {
         val step = recoveryStep().copy(
             toolName = "test.external",

@@ -18,7 +18,10 @@ data class AgentExternalEffectIdentity(
 
 enum class AgentEffectReconciliationOutcome {
     CONFIRMED_SUCCESS,
-    CONFIRMED_FAILURE
+    CONFIRMED_FAILURE,
+    CONFLICT,
+    OUTCOME_UNKNOWN,
+    UNSUPPORTED
 }
 
 /** Adapter result. Confirmation requires an independently observed, bounded receipt. */
@@ -31,6 +34,12 @@ sealed interface AgentExternalEffectReconciliationResult {
 
     data class ConfirmedFailure(
         val receiptPayloadJson: String,
+        val observedAtEpochMillis: Long,
+        val reason: String,
+        val resourceRevision: String? = null
+    ) : AgentExternalEffectReconciliationResult
+
+    data class Conflict(
         val observedAtEpochMillis: Long,
         val reason: String,
         val resourceRevision: String? = null
@@ -67,11 +76,20 @@ data class AgentEffectReconciliationReceipt(
         require(receiptPayloadJson == null || receiptPayloadJson.length <= 64_000)
         require(reason == null || reason.length <= 2_000)
         require(resourceRevision == null || resourceRevision.length <= 1_000)
-        require(
-            (outcome == AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS ||
-                outcome == AgentEffectReconciliationOutcome.CONFIRMED_FAILURE) ==
-                !receiptPayloadJson.isNullOrBlank()
-        ) { "Only independently confirmed outcomes may carry a receipt payload." }
+        val requiresPayload = outcome == AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS ||
+            outcome == AgentEffectReconciliationOutcome.CONFIRMED_FAILURE
+        require(requiresPayload == !receiptPayloadJson.isNullOrBlank()) {
+            "Only independently confirmed outcomes may carry a receipt payload."
+        }
+        require(outcome == AgentEffectReconciliationOutcome.CONFIRMED_FAILURE ||
+            outcome == AgentEffectReconciliationOutcome.CONFLICT ||
+            outcome == AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN ||
+            outcome == AgentEffectReconciliationOutcome.UNSUPPORTED || reason == null || reason.isNotBlank())
+        require(outcome !in setOf(
+            AgentEffectReconciliationOutcome.CONFLICT,
+            AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN,
+            AgentEffectReconciliationOutcome.UNSUPPORTED
+        ) || !reason.isNullOrBlank())
         require(outcome != AgentEffectReconciliationOutcome.CONFIRMED_FAILURE || !reason.isNullOrBlank())
     }
 }

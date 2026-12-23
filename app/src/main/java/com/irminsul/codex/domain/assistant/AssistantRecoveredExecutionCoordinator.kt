@@ -23,7 +23,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class AssistantRecoveryResumeStatus { RESUMED, RECONCILED_SUCCESS, RECONCILED_FAILURE, UNSUPPORTED, BLOCKED, DENIED, FAILED, OUTCOME_UNKNOWN }
+enum class AssistantRecoveryResumeStatus { RESUMED, RECONCILED_SUCCESS, RECONCILED_FAILURE, CONFLICT, UNSUPPORTED, BLOCKED, DENIED, FAILED, OUTCOME_UNKNOWN }
 
 data class AssistantRecoveryResumeResult(
     val status: AssistantRecoveryResumeStatus,
@@ -356,6 +356,12 @@ class AssistantRecoveredExecutionCoordinator(
                             AgentEffectReconciliationOutcome.CONFIRMED_FAILURE,
                             result.observedAtEpochMillis, result.receiptPayloadJson, result.reason, result.resourceRevision
                         )
+                    is AgentExternalEffectReconciliationResult.Conflict ->
+                        AgentEffectReconciliationReceipt(
+                            step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
+                            AgentEffectReconciliationOutcome.CONFLICT,
+                            result.observedAtEpochMillis, null, result.reason, result.resourceRevision
+                        )
                     is AgentExternalEffectReconciliationResult.StillUnknown ->
                         return AssistantRecoveryResumeResult(
                             AssistantRecoveryResumeStatus.OUTCOME_UNKNOWN,
@@ -391,6 +397,19 @@ class AssistantRecoveredExecutionCoordinator(
                         "The adapter independently confirmed the original external effect. No replay occurred."
                     )
                 }
+                AgentEffectReconciliationOutcome.CONFLICT -> AssistantRecoveryResumeResult(
+                    AssistantRecoveryResumeStatus.CONFLICT,
+                    (receipt.reason ?: "The external resource changed after the original operation.") +
+                        " No mutation was replayed; resolve the conflict before continuing."
+                )
+                AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN -> AssistantRecoveryResumeResult(
+                    AssistantRecoveryResumeStatus.OUTCOME_UNKNOWN,
+                    receipt.reason ?: "The external effect remains unknown. No mutation was replayed."
+                )
+                AgentEffectReconciliationOutcome.UNSUPPORTED -> AssistantRecoveryResumeResult(
+                    AssistantRecoveryResumeStatus.UNSUPPORTED,
+                    receipt.reason ?: "The adapter does not support safe reconciliation. No mutation was replayed."
+                )
                 AgentEffectReconciliationOutcome.CONFIRMED_FAILURE -> {
                     val confirmed = latest.copy(
                         status = AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE,

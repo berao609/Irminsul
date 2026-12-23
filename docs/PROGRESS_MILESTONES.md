@@ -3789,3 +3789,12 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Run-level outcome integrity: an Assistant provider response no longer marks its chat run COMPLETED when the execution journal contains OUTCOME_UNKNOWN, RECOVERY_PENDING, or any nonterminal checkpoint. Journal read failure also fails closed. Added an integration test proving the unknown step remains unchanged and the parent chat run is FAILED.
 
 - Local ownership race hardening: the Assistant chat run ID is now registered in the process-local active set before the first suspending repository write. This prevents a concurrent chat start in the same process from classifying a just-created run as orphaned between the durable QUEUED/RUNNING writes. The process-local guard is not a substitute for the still-open cross-process owner lease/token and heartbeat contract.
+
+
+## External-effect reconciliation outcome contract — implementation continuation (2026-12-23)
+
+- Extended the shared durable reconciliation outcome vocabulary to distinguish confirmed success, confirmed failure, conflict, unresolved outcome, and unsupported recovery. A resource conflict is not represented as a provider failure or a successful mutation.
+- Added an explicit adapter conflict result carrying the observed resource revision and a bounded reason. The recovery coordinator persists that observation as an encrypted, identity-bound receipt under the current fenced lease, then returns a conflict result without transitioning the original checkpoint to a confirmed terminal state and without replaying the mutation.
+- Added regression coverage proving a conflict receipt is durable, retains its resource revision, leaves the original step OUTCOME_UNKNOWN, and does not execute the mutation.
+- The Room receipt schema already stores outcomes as text, so this vocabulary extension does not require a schema migration. Existing success/failure terminal checkpoint guards remain restricted to matching confirmed receipt outcomes.
+- This does not qualify physical process death, provider-specific revision semantics, append-only observation history, or live MCP reconciliation. Those remain open acceptance requirements.
