@@ -1,7 +1,6 @@
 package com.irminsul.codex.domain.assistant
 
 import com.irminsul.codex.domain.agent.AgentExecutionJournal
-import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
 import com.irminsul.codex.domain.agent.AgentExecutionStep
 import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.agent.AgentRunStatus
@@ -135,13 +134,13 @@ class AssistantRecoveredExecutionCoordinator(
             cancel(awaiting, lease)
             throw cancelled
         } catch (_: Exception) {
-            cancel(awaiting)
+            cancel(awaiting, lease)
             return blocked("Fresh approval could not be obtained; recovery was cancelled.")
         }
         if (confirmation !is AssistantToolConfirmation.Approved ||
             confirmation.callId != call.callId || confirmation.arguments != call.arguments
         ) {
-            cancel(awaiting)
+            cancel(awaiting, lease)
             return AssistantRecoveryResumeResult(
                 AssistantRecoveryResumeStatus.DENIED,
                 "The exact recovered action was not approved; nothing was replayed."
@@ -303,7 +302,7 @@ class AssistantRecoveredExecutionCoordinator(
                 ) != null) { "Reconciliation ownership lease was lost." }
             }
         }
-        try {
+        return try {
             when (val authorization = authorizer.authorize()) {
                 is AssistantExecutionAuthorization.Blocked ->
                     return blocked("Current authorization does not permit reconciliation: ${authorization.reason}.")
