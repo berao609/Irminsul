@@ -515,7 +515,8 @@ class RoomAgentRepositoryTest {
         val prepared = executionStep().copy(
             id = "step-reconcile-tamper",
             runId = "run-reconcile-tamper",
-            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.provider.adapter"
         )
         repository.createStep(prepared)
         val approved = prepared.copy(status = AgentExecutionStepStatus.APPROVED, updatedAtEpochMillis = 301)
