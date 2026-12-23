@@ -154,6 +154,7 @@ class AndroidVaultRepositoryWriteFailureTest {
         assertTrue(reconciliation is VaultMutationReconciliation.ConfirmedSuccess)
         assertArrayEquals(replacement, file.readBytes())
         file.delete()
+        Unit
     }
 
     private class PartialWriteProvider(
