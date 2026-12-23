@@ -292,6 +292,36 @@ interface AgentDao {
         effectAdapterId: String?
     ): Int
 
+
+    @Query("""
+        UPDATE agent_runs
+        SET status = :newStatus,
+            finishedAtEpochMillis = :finishedAtEpochMillis,
+            encryptedPayload = :encryptedPayload
+        WHERE id = :id
+          AND status = :expectedStatus
+          AND encryptedPayload = :expectedEncryptedPayload
+          AND EXISTS (
+              SELECT 1 FROM agent_run_ownership
+              WHERE runId = :id
+                AND ownerTokenHash = :ownerTokenHash
+                AND fencingGeneration = :fencingGeneration
+                AND leaseExpiresAtEpochMillis > :nowEpochMillis
+                AND heartbeatAtEpochMillis <= :nowEpochMillis
+          )
+    """)
+    suspend fun updateRunIfStatusOwned(
+        id: String,
+        expectedStatus: String,
+        expectedEncryptedPayload: String,
+        newStatus: String,
+        finishedAtEpochMillis: Long?,
+        encryptedPayload: String,
+        ownerTokenHash: String,
+        fencingGeneration: Long,
+        nowEpochMillis: Long
+    ): Int
+
     @Query("SELECT * FROM agent_runs WHERE id = :id")
     suspend fun getRun(id: String): AgentRunRecord?
 
