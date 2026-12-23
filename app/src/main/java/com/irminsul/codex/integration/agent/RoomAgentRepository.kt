@@ -159,6 +159,13 @@ class RoomAgentRepository(
             dao.listExecutionSteps(runId, AgentExecutionJournal.MAX_PAGE_SIZE)
                 .map(cipher::decryptExecutionStep)
                 .forEach { step ->
+                    val now = maxOf(clock.millis().coerceAtLeast(0), heartbeatAt)
+                    val renewed = dao.renewRunOwnershipIfCurrent(
+                        runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration,
+                        now, Math.addExact(now, leaseDuration)
+                    )
+                    check(renewed == 1) { "Recovery lease expired or was superseded before the next checkpoint." }
+                    heartbeatAt = now
                     val recoveredStatus = when (step.status) {
                         com.irminsul.codex.domain.agent.AgentExecutionStepStatus.PREPARED,
                         com.irminsul.codex.domain.agent.AgentExecutionStepStatus.AWAITING_APPROVAL ->
@@ -186,10 +193,7 @@ class RoomAgentRepository(
                                     "Local idempotent execution may be resumed only after fresh authorization, current-state validation, and renewed user approval."
                                 else -> null
                             },
-                            updatedAtEpochMillis = maxOf(
-                                recoveredAtEpochMillis,
-                                step.updatedAtEpochMillis + 1
-                            )
+                            updatedAtEpochMillis = maxOf(now, step.updatedAtEpochMillis + 1)
                         )
                         try {
                             updateStepOwned(recovered, lease, now)
