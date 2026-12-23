@@ -12,6 +12,7 @@ import com.irminsul.codex.data.agent.AgentDao
 import com.irminsul.codex.data.agent.AgentProfileRecord
 import com.irminsul.codex.data.agent.AgentRunRecord
 import com.irminsul.codex.data.agent.AgentExecutionStepRecord
+import com.irminsul.codex.data.agent.AgentRunOwnershipRecord
 import com.irminsul.codex.data.agent.AgentSpecialistPreferenceDao
 import com.irminsul.codex.data.agent.AgentSpecialistPreferenceEntity
 import com.irminsul.codex.data.document.DocumentDao
@@ -39,6 +40,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AgentProfileRecord::class,
         AgentRunRecord::class,
         AgentExecutionStepRecord::class,
+        AgentRunOwnershipRecord::class,
         AgentSpecialistPreferenceEntity::class,
         TaskStatusOperationReceipt::class,
         TaskStatusUndoReceipt::class,
@@ -46,7 +48,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         VaultVisualAnalysisJobEntity::class,
         VaultMathRecognitionQualificationEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class IrminsulDatabase : RoomDatabase() {
@@ -291,13 +293,32 @@ abstract class IrminsulDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds persistent execution ownership with monotonically increasing fencing generations. */
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS agent_run_ownership (
+                        runId TEXT NOT NULL,
+                        ownerTokenHash TEXT,
+                        fencingGeneration INTEGER NOT NULL,
+                        leaseExpiresAtEpochMillis INTEGER NOT NULL,
+                        heartbeatAtEpochMillis INTEGER NOT NULL,
+                        PRIMARY KEY(runId),
+                        FOREIGN KEY(runId) REFERENCES agent_runs(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_run_ownership_leaseExpiresAtEpochMillis ON agent_run_ownership(leaseExpiresAtEpochMillis)")
+            }
+        }
+
         fun create(context: Context): IrminsulDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 IrminsulDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
                 .build()
     }
 }
