@@ -223,8 +223,9 @@ private fun AgentRunCard(
                             ) {
                                 Text("Step ${step.sequence + 1} · ${step.toolName}", style = MaterialTheme.typography.labelLarge)
                                 Text(step.status.name.lowercase().replace('_', ' '), style = MaterialTheme.typography.bodySmall, color = when (step.status) {
-                                    AgentExecutionStepStatus.SUCCEEDED -> MaterialTheme.colorScheme.primary
-                                    AgentExecutionStepStatus.FAILED, AgentExecutionStepStatus.OUTCOME_UNKNOWN -> MaterialTheme.colorScheme.error
+                                    AgentExecutionStepStatus.SUCCEEDED, AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS -> MaterialTheme.colorScheme.primary
+                                    AgentExecutionStepStatus.FAILED, AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                                    AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE -> MaterialTheme.colorScheme.error
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 })
                                 if (step.hasMutationBeforeImage) {
@@ -232,6 +233,12 @@ private fun AgentRunCard(
                                 }
                                 if (step.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN) {
                                     Text("Effect outcome requires reconciliation; it was not assumed successful.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                }
+                                if (step.status == AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS) {
+                                    Text("External effect independently confirmed by its adapter.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                                if (step.status == AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE) {
+                                    Text("External effect independently confirmed as failed by its adapter.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                 }
                                 if (step.status == AgentExecutionStepStatus.RECOVERY_PENDING) {
                                     Text("Local idempotent operation requires fresh authorization, current-state validation, and renewed approval before replay.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
