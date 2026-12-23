@@ -165,19 +165,19 @@ private fun sampleAsciiWallpaper(
     val base = when (wallpaper) {
         IrminsulWallpaper.AURORA -> verticalGradient(
             y,
-            intArrayOf(0xFF020817.toInt(), 0xFF09213A.toInt(), 0xFF061522.toInt(), 0xFF010609.toInt())
+            AURORA_COLOR_STOPS
         )
         IrminsulWallpaper.SUNSET -> verticalGradient(
             y,
-            intArrayOf(0xFF32105C.toInt(), 0xFF9B3E75.toInt(), 0xFFFF9B70.toInt(), 0xFF23113C.toInt())
+            SUNSET_COLOR_STOPS
         )
         IrminsulWallpaper.OCEAN -> verticalGradient(
             y,
-            intArrayOf(0xFF042B55.toInt(), 0xFF087D9D.toInt(), 0xFF03415C.toInt(), 0xFF001827.toInt())
+            OCEAN_COLOR_STOPS
         )
         IrminsulWallpaper.MIDNIGHT -> verticalGradient(
             y,
-            intArrayOf(0xFF02040C.toInt(), 0xFF101A35.toInt(), 0xFF050A18.toInt())
+            MIDNIGHT_COLOR_STOPS
         )
         IrminsulWallpaper.NONE -> android.graphics.Color.BLACK
     }
