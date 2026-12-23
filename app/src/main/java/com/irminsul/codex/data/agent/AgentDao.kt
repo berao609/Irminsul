@@ -145,6 +145,8 @@ interface AgentDao {
           AND ownerTokenHash = :ownerTokenHash
           AND fencingGeneration = :fencingGeneration
           AND leaseExpiresAtEpochMillis > :nowEpochMillis
+          AND heartbeatAtEpochMillis <= :nowEpochMillis
+          AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status = 'RUNNING')
     """)
     suspend fun renewRunOwnershipIfCurrent(
         runId: String,
@@ -163,6 +165,7 @@ interface AgentDao {
           AND ownerTokenHash = :ownerTokenHash
           AND fencingGeneration = :fencingGeneration
           AND leaseExpiresAtEpochMillis > :releasedAtEpochMillis
+          AND heartbeatAtEpochMillis <= :releasedAtEpochMillis
     """)
     suspend fun releaseRunOwnershipIfCurrent(
         runId: String,
@@ -178,6 +181,7 @@ interface AgentDao {
               AND ownerTokenHash = :ownerTokenHash
               AND fencingGeneration = :fencingGeneration
               AND leaseExpiresAtEpochMillis > :nowEpochMillis
+              AND heartbeatAtEpochMillis <= :nowEpochMillis
         )
     """)
     suspend fun isCurrentRunOwner(
@@ -188,8 +192,10 @@ interface AgentDao {
     ): Boolean
 
     @Query("""
-        SELECT * FROM agent_run_ownership
-        WHERE ownerTokenHash IS NOT NULL
+        SELECT agent_run_ownership.* FROM agent_run_ownership
+        INNER JOIN agent_runs ON agent_runs.id = agent_run_ownership.runId
+        WHERE agent_runs.status = 'RUNNING'
+          AND ownerTokenHash IS NOT NULL
           AND leaseExpiresAtEpochMillis <= :nowEpochMillis
         ORDER BY leaseExpiresAtEpochMillis ASC, runId ASC
         LIMIT :limit
@@ -212,7 +218,9 @@ interface AgentDao {
                 AND ownerTokenHash = :ownerTokenHash
                 AND fencingGeneration = :fencingGeneration
                 AND leaseExpiresAtEpochMillis > :nowEpochMillis
+                AND heartbeatAtEpochMillis <= :nowEpochMillis
           )
+          AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status = 'RUNNING')
     """)
     suspend fun updateExecutionStepIfStatusOwned(
         id: String,
