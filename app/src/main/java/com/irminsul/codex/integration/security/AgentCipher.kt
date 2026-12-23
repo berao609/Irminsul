@@ -158,6 +158,10 @@ class AgentCipher(context: Context) {
             row.encryptedPayload
         ))
         checkVersion(payload)
+        val authenticatedObservationId = payload.optString("observationId", row.observationId)
+        if (authenticatedObservationId != row.observationId) {
+            throw GeneralSecurityException("Reconciliation observation identity does not match its encrypted payload.")
+        }
         AgentEffectReconciliationReceipt(
             runId = row.runId,
             stepId = row.stepId,
