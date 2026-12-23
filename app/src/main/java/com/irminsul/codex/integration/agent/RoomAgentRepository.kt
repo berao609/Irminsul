@@ -11,6 +11,10 @@ import com.irminsul.codex.domain.agent.AgentExecutionStepTransition
 import com.irminsul.codex.domain.agent.AgentRepository
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunTransition
+import com.irminsul.codex.domain.agent.AgentRunLease
+import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
+import com.irminsul.codex.domain.agent.ExpiredAgentRunOwnership
+import java.security.MessageDigest
 import com.irminsul.codex.integration.security.AgentCipher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +24,7 @@ class RoomAgentRepository(
     private val dao: AgentDao,
     private val cipher: AgentCipher,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
-) : AgentRepository, AgentExecutionJournal {
+) : AgentRepository, AgentExecutionJournal, AgentRunOwnershipRepository {
     override suspend fun createAgent(agent: AgentProfile) = withContext(ioDispatcher) {
         dao.insertAgent(AgentProfileRecord(agent.id, agent.createdAtEpochMillis,
             agent.updatedAtEpochMillis, cipher.encryptAgent(agent)))
@@ -174,6 +178,122 @@ class RoomAgentRepository(
                     }
                 }
         }
+
+
+    override suspend fun claimRunOwnership(
+        runId: String,
+        ownerToken: String,
+        nowEpochMillis: Long,
+        leaseDurationMillis: Long
+    ): AgentRunLease? = withContext(ioDispatcher) {
+        validateLeaseRequest(ownerToken, nowEpochMillis, leaseDurationMillis)
+        val run = dao.getRun(runId) ?: return@withContext null
+        if (run.status != com.irminsul.codex.domain.agent.AgentRunStatus.RUNNING.name) return@withContext null
+        val expiresAt = Math.addExact(nowEpochMillis, leaseDurationMillis)
+        val tokenHash = ownerToken.sha256Hex()
+        dao.ensureRunOwnershipRow(runId)
+        val claimed = dao.claimRunOwnershipIfExpired(runId, tokenHash, nowEpochMillis, expiresAt)
+        if (claimed != 1) return@withContext null
+        val record = dao.getRunOwnership(runId) ?: error("Claimed run ownership row disappeared.")
+        check(record.ownerTokenHash == tokenHash && record.leaseExpiresAtEpochMillis == expiresAt)
+        AgentRunLease(runId, ownerToken, record.fencingGeneration, nowEpochMillis,
+            record.heartbeatAtEpochMillis, record.leaseExpiresAtEpochMillis)
+    }
+
+    override suspend fun renewRunOwnership(
+        lease: AgentRunLease,
+        nowEpochMillis: Long,
+        leaseDurationMillis: Long
+    ): AgentRunLease? = withContext(ioDispatcher) {
+        validateLeaseRequest(lease.ownerToken, nowEpochMillis, leaseDurationMillis)
+        if (nowEpochMillis < lease.heartbeatAtEpochMillis) return@withContext null
+        val expiresAt = Math.addExact(nowEpochMillis, leaseDurationMillis)
+        val renewed = dao.renewRunOwnershipIfCurrent(
+            lease.runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration,
+            nowEpochMillis, expiresAt
+        )
+        if (renewed != 1) return@withContext null
+        AgentRunLease(lease.runId, lease.ownerToken, lease.fencingGeneration,
+            lease.acquiredAtEpochMillis, nowEpochMillis, expiresAt)
+    }
+
+    override suspend fun releaseRunOwnership(
+        lease: AgentRunLease,
+        releasedAtEpochMillis: Long
+    ): Boolean = withContext(ioDispatcher) {
+        require(releasedAtEpochMillis >= lease.heartbeatAtEpochMillis)
+        dao.releaseRunOwnershipIfCurrent(
+            lease.runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration, releasedAtEpochMillis
+        ) == 1
+    }
+
+    override suspend fun isCurrentRunOwner(
+        lease: AgentRunLease,
+        nowEpochMillis: Long
+    ): Boolean = withContext(ioDispatcher) {
+        require(nowEpochMillis >= 0)
+        dao.isCurrentRunOwner(
+            lease.runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration, nowEpochMillis
+        )
+    }
+
+    override suspend fun listExpiredRunOwnership(
+        nowEpochMillis: Long,
+        limit: Int
+    ): List<ExpiredAgentRunOwnership> = withContext(ioDispatcher) {
+        require(nowEpochMillis >= 0 && limit in 1..AgentRunOwnershipRepository.MAX_PAGE_SIZE)
+        dao.listExpiredRunOwnership(nowEpochMillis, limit).map {
+            ExpiredAgentRunOwnership(it.runId, it.fencingGeneration,
+                it.heartbeatAtEpochMillis, it.leaseExpiresAtEpochMillis)
+        }
+    }
+
+    /** Owner and fencing generation are checked inside the same SQL statement as insertion. */
+    suspend fun createStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) =
+        withContext(ioDispatcher) {
+            require(step.runId == lease.runId && nowEpochMillis >= 0)
+            val record = step.toExecutionStepRecord()
+            val inserted = dao.insertExecutionStepOwned(
+                record.id, record.runId, record.sequence, record.toolCallId, record.idempotencyKey,
+                record.status, record.createdAtEpochMillis, record.updatedAtEpochMillis,
+                record.encryptedPayload, lease.ownerToken.sha256Hex(), lease.fencingGeneration, nowEpochMillis
+            )
+            check(inserted != -1L) { "Run ownership expired or was superseded before checkpoint creation." }
+        }
+
+    /** Fencing and checkpoint CAS are enforced atomically by SQLite, not by a prior read. */
+    suspend fun updateStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) =
+        withContext(ioDispatcher) {
+            require(step.runId == lease.runId && nowEpochMillis >= 0)
+            val currentRecord = dao.getExecutionStep(step.id)
+                ?: error("Agent execution step '${step.id}' no longer exists.")
+            val current = cipher.decryptExecutionStep(currentRecord)
+            AgentExecutionStepTransition.validate(current, step)
+            if (current == step) return@withContext
+            check(step.updatedAtEpochMillis > current.updatedAtEpochMillis)
+            val updated = dao.updateExecutionStepIfStatusOwned(
+                currentRecord.id, currentRecord.runId, currentRecord.idempotencyKey,
+                currentRecord.status, currentRecord.encryptedPayload, step.status.name,
+                step.updatedAtEpochMillis, cipher.encryptExecutionStep(step),
+                lease.ownerToken.sha256Hex(), lease.fencingGeneration, nowEpochMillis
+            )
+            check(updated == 1) {
+                "Execution owner lease or checkpoint changed; reload ownership and checkpoint before retrying."
+            }
+        }
+
+    private fun validateLeaseRequest(ownerToken: String, nowEpochMillis: Long, leaseDurationMillis: Long) {
+        require(ownerToken.length in AgentRunLease.MIN_OWNER_TOKEN_CHARS..AgentRunLease.MAX_OWNER_TOKEN_CHARS)
+        require(nowEpochMillis >= 0)
+        require(leaseDurationMillis in AgentRunOwnershipRepository.MIN_LEASE_DURATION_MILLIS..
+            AgentRunOwnershipRepository.MAX_LEASE_DURATION_MILLIS)
+        Math.addExact(nowEpochMillis, leaseDurationMillis)
+    }
+
+    private fun String.sha256Hex(): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 
     private fun AgentExecutionStep.toExecutionStepRecord() = AgentExecutionStepRecord(
         id = id,
