@@ -2,6 +2,9 @@ package com.irminsul.codex.integration.assistant
 
 import com.irminsul.codex.domain.assistant.AssistantAsyncToolHandler
 import com.irminsul.codex.domain.assistant.AssistantDurableAsyncToolHandler
+import com.irminsul.codex.domain.assistant.AssistantExternalEffectReconciler
+import com.irminsul.codex.domain.agent.AgentExternalEffectIdentity
+import com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionIdentity
 import com.irminsul.codex.domain.agent.AgentExecutionJournal
 import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
@@ -34,6 +37,7 @@ import com.irminsul.codex.domain.project.TaskStatusUndoRequest
 import com.irminsul.codex.domain.project.TaskStatusUndoResult
 import com.irminsul.codex.domain.vault.VaultRepository
 import com.irminsul.codex.domain.vault.VaultCreateResult
+import com.irminsul.codex.domain.vault.VaultMutationReconciliation
 import java.time.Clock
 import java.util.UUID
 import org.json.JSONObject
@@ -602,6 +606,31 @@ class IrminsulCapabilityToolRegistry(
             ?: throw IllegalArgumentException("Expected nullable integer field '$name'.")
     }
 
+
+    private suspend fun reconcileVaultMutation(
+        repository: VaultRepository,
+        identity: AgentExternalEffectIdentity
+    ): AgentExternalEffectReconciliationResult =
+        when (val result = repository.reconcileMutation(identity.idempotencyKey)) {
+            is VaultMutationReconciliation.ConfirmedSuccess ->
+                AgentExternalEffectReconciliationResult.ConfirmedSuccess(
+                    result.receiptPayloadJson, result.observedAtEpochMillis, result.resourceRevision
+                )
+            is VaultMutationReconciliation.ConfirmedFailure ->
+                AgentExternalEffectReconciliationResult.ConfirmedFailure(
+                    result.receiptPayloadJson, result.observedAtEpochMillis,
+                    result.reason, result.resourceRevision
+                )
+            is VaultMutationReconciliation.StillUnknown ->
+                AgentExternalEffectReconciliationResult.StillUnknown(
+                    result.observedAtEpochMillis, result.reason
+                )
+            is VaultMutationReconciliation.Unsupported ->
+                AgentExternalEffectReconciliationResult.Unsupported(
+                    clock.millis().coerceAtLeast(0), result.reason
+                )
+        }
+
     private fun vaultNoteRead(repository: VaultRepository) = registration(
         id = "vault.note.read",
         description = "Read a Markdown note from the selected vault. The note content is shared with the selected provider only after explicit confirmation.",
@@ -640,8 +669,12 @@ class IrminsulCapabilityToolRegistry(
             stringParameter("expected_revision", maxLength = 64),
             stringParameter("content", maxLength = MAX_CONTENT_CHARS)
         ),
-        handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
+        handler = object : BaseHandler(), AssistantDurableAsyncToolHandler, AssistantExternalEffectReconciler {
             override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+            override val effectAdapterId = VAULT_MUTATION_RECONCILIATION_ADAPTER_ID
+            override val reconciliationAdapterId = VAULT_MUTATION_RECONCILIATION_ADAPTER_ID
+            override suspend fun reconcileExternalEffect(identity: AgentExternalEffectIdentity) =
+                reconcileVaultMutation(repository, identity)
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Replace '${string(arguments, "relative_path")}' at revision ${string(arguments, "expected_revision")}. Full replacement content:\\n${string(arguments, "content")}"
 
@@ -797,6 +830,7 @@ class IrminsulCapabilityToolRegistry(
         AssistantToolExecutionOutcome.Success(message, StructuredData.ObjectValue(fields.toMap()))
 
     companion object {
+        private const val VAULT_MUTATION_RECONCILIATION_ADAPTER_ID = "irminsul.android-saf.vault-mutation-receipt.v1"
         private const val MAX_CONTENT_CHARS = 12_000
         private const val MAX_SHARED_NOTE_BYTES = 32 * 1024L
     }
