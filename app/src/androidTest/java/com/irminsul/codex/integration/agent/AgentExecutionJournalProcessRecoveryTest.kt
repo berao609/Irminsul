@@ -86,7 +86,7 @@ class AgentExecutionJournalProcessRecoveryTest {
             )
             assertFalse(reopened.updateRunOwned(interruptedRun, oldLease, 2_001))
             assertTrue(reopened.updateRunOwned(interruptedRun, newLease, 2_002))
-            assertNull(reopened.getRunOwnership("run-owner-restart")!!.ownerTokenHash)
+            assertNull(reopenedDatabase.agentDao().getRunOwnership("run-owner-restart")!!.ownerTokenHash)
             assertThrows(IllegalStateException::class.java) {
                 runBlocking {
                     reopened.updateRunOwned(
