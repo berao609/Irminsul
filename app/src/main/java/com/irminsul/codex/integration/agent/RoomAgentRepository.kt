@@ -384,6 +384,7 @@ class RoomAgentRepository(
         val step = cipher.decryptExecutionStep(stepRecord)
         check(step.runId == receipt.runId && step.toolCallId == receipt.callId &&
             step.idempotencyKey == receipt.idempotencyKey &&
+            step.argumentsJson.sha256Hex() == receipt.requestFingerprintSha256 &&
             step.effectAdapterId == receipt.adapterId &&
             step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN
         ) { "Reconciliation receipt does not match the unresolved original external call." }

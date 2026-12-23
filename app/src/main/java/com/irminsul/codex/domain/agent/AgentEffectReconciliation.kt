@@ -71,10 +71,13 @@ data class AgentEffectReconciliationReceipt(
     val reason: String? = null,
     val resourceRevision: String? = null,
     /** Unique immutable observation identity; a call may have many observations. */
-    val observationId: String = UUID.randomUUID().toString()
+    val observationId: String = UUID.randomUUID().toString(),
+    /** SHA-256 of the canonical original request arguments; never raw arguments. */
+    val requestFingerprintSha256: String? = null
 ) {
     init {
         require(observationId.matches(Regex("[0-9a-fA-F-]{36}")))
+        require(requestFingerprintSha256 == null || requestFingerprintSha256.matches(Regex("[0-9a-f]{64}")))
         require(runId.isNotBlank() && stepId.isNotBlank() && callId.isNotBlank())
         require(idempotencyKey.isNotBlank() && adapterId.isNotBlank())
         require(observedAtEpochMillis >= 0)

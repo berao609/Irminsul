@@ -1,3 +1,12 @@
+## External-effect request fingerprint binding — 2026-12-23
+
+- Reconciliation observations now carry the SHA-256 fingerprint of the exact canonical argument JSON from the original checkpoint. Raw tool arguments are not copied into the receipt.
+- The fingerprint is included in the AES-GCM authenticated payload. Recovery validates it against the original checkpoint before reusing prior confirmed evidence, and Room rejects a new observation whose fingerprint does not match the original call.
+- Legacy observations without a request fingerprint remain decryptable for migration continuity but are not eligible for reuse as confirmed evidence; they require a fresh adapter observation.
+- Adapter-version and independently normalized resource-identity binding remain open and are not claimed by this change.
+
+---
+
 ## Recovery-time capability authorization — implementation continuation (2026-12-23)
 
 - Preserved the original durable handler's retry-safety and effect-adapter identity when wrapping core capability handlers. The wrapper now also preserves the optional reconciliation interface; previously the wrapper hid it from the dispatcher, so the built-in SAF adapter could be unavailable to the recovery coordinator even when its underlying handler supported reconciliation.

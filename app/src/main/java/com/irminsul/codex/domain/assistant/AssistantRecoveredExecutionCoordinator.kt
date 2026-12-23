@@ -13,6 +13,7 @@ import com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult
 import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
 import com.irminsul.codex.domain.model.StructuredData
 import java.time.Clock
+import java.security.MessageDigest
 import java.util.concurrent.CancellationException
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -299,6 +300,9 @@ class AssistantRecoveredExecutionCoordinator(
             ?: return blocked("Durable ownership is unavailable; reconciliation was not attempted.")
         val receiptRepository = journal as? AgentEffectReconciliationRepository
             ?: return blocked("Encrypted reconciliation receipt storage is unavailable.")
+        val requestFingerprint = MessageDigest.getInstance("SHA-256")
+            .digest(step.argumentsJson.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
         val adapterId = dispatcher.reconciliationAdapterId(step.toolName)
             ?.takeIf { it == step.effectAdapterId }
             ?: return AssistantRecoveryResumeResult(
@@ -327,7 +331,8 @@ class AssistantRecoveredExecutionCoordinator(
             if (existing != null) {
                 check(existing.runId == step.runId && existing.stepId == step.id &&
                     existing.callId == step.toolCallId && existing.idempotencyKey == step.idempotencyKey &&
-                    existing.adapterId == adapterId) {
+                    existing.adapterId == adapterId &&
+                    existing.requestFingerprintSha256 == requestFingerprint) {
                     "Persisted reconciliation observation does not match the current adapter or original call."
                 }
             }
@@ -354,25 +359,29 @@ class AssistantRecoveredExecutionCoordinator(
                         AgentEffectReconciliationReceipt(
                             step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
                             AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
-                            result.observedAtEpochMillis, result.receiptPayloadJson, null, result.resourceRevision
+                            result.observedAtEpochMillis, result.receiptPayloadJson, null, result.resourceRevision,
+                            requestFingerprintSha256 = requestFingerprint
                         )
                     is AgentExternalEffectReconciliationResult.ConfirmedFailure ->
                         AgentEffectReconciliationReceipt(
                             step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
                             AgentEffectReconciliationOutcome.CONFIRMED_FAILURE,
-                            result.observedAtEpochMillis, result.receiptPayloadJson, result.reason, result.resourceRevision
+                            result.observedAtEpochMillis, result.receiptPayloadJson, result.reason, result.resourceRevision,
+                            requestFingerprintSha256 = requestFingerprint
                         )
                     is AgentExternalEffectReconciliationResult.Conflict ->
                         AgentEffectReconciliationReceipt(
                             step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
                             AgentEffectReconciliationOutcome.CONFLICT,
-                            result.observedAtEpochMillis, null, result.reason, result.resourceRevision
+                            result.observedAtEpochMillis, null, result.reason, result.resourceRevision,
+                            requestFingerprintSha256 = requestFingerprint
                         )
                     is AgentExternalEffectReconciliationResult.StillUnknown ->
                         AgentEffectReconciliationReceipt(
                             step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
                             AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN,
-                            result.observedAtEpochMillis, null, result.reason
+                            result.observedAtEpochMillis, null, result.reason,
+                            requestFingerprintSha256 = requestFingerprint
                         )
                     is AgentExternalEffectReconciliationResult.Unsupported ->
                         AgentEffectReconciliationReceipt(

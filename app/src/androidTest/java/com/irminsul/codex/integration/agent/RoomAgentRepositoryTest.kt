@@ -25,6 +25,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.security.GeneralSecurityException
+import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -568,7 +569,10 @@ class RoomAgentRepositoryTest {
             adapterId = "test.provider.adapter",
             outcome = AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
             observedAtEpochMillis = 402,
-            receiptPayloadJson = """{"receipt":"private"}"""
+            receiptPayloadJson = """{"receipt":"private"}""",
+            requestFingerprintSha256 = MessageDigest.getInstance("SHA-256")
+                .digest(prepared.argumentsJson.toByteArray())
+                .joinToString("") { "%02x".format(it) }
         )
         assertThrows(IllegalStateException::class.java) {
             runBlocking { repository.persistReconciliationReceipt(wrongIdentity, lease, 402) }
