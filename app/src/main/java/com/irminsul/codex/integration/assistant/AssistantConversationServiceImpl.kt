@@ -73,6 +73,11 @@ import com.irminsul.codex.domain.retrieval.RetrievalService
 import com.irminsul.codex.domain.retrieval.RetrievalSource
 import com.irminsul.codex.domain.retrieval.RetrievalSourceState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.time.Clock
@@ -735,6 +740,22 @@ class AssistantConversationServiceImpl(
         lease: AgentRunLease? = null
     ) {
         val repository = agentRepository ?: return
+        val ownership = executionJournal as? AgentRunOwnershipRepository
+        var ownedLease = lease
+        val finalizationHeartbeat = if (ownedLease != null && ownership != null) {
+            CoroutineScope(currentCoroutineContext()).launch {
+                while (isActive) {
+                    delay(CHAT_RUN_LEASE_HEARTBEAT_INTERVAL_MILLIS)
+                    val current = ownedLease ?: break
+                    ownedLease = ownership.renewRunOwnership(
+                        current,
+                        clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis),
+                        CHAT_RUN_LEASE_DURATION_MILLIS
+                    ) ?: error("The run lease was lost during finalization.")
+                }
+            }
+        } else null
+        try {
         val finishedAt = maxOf(clock.millis(), run.startedAtEpochMillis ?: run.createdAtEpochMillis)
         // A completed provider response cannot convert an unresolved tool effect into
         // success. If the journal cannot be inspected, fail closed rather than report
@@ -792,10 +813,9 @@ class AssistantConversationServiceImpl(
                 result = summary,
                 finishedAtEpochMillis = finishedAt
             )
-            val ownership = executionJournal as? AgentRunOwnershipRepository
-            if (lease != null) {
+            if (ownedLease != null) {
                 check(ownership?.updateRunOwned(
-                    terminalRun, lease, clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
+                    terminalRun, ownedLease!!, clock.millis().coerceAtLeast(ownedLease!!.heartbeatAtEpochMillis)
                 ) == true) {
                     "The run lost its execution lease before terminal state could be committed."
                 }
@@ -808,6 +828,9 @@ class AssistantConversationServiceImpl(
             }
         } finally {
             ACTIVE_CHAT_RUN_IDS.remove(run.id)
+        }
+        } finally {
+            finalizationHeartbeat?.cancel()
         }
     }
 
@@ -1916,6 +1939,7 @@ class AssistantConversationServiceImpl(
 
     companion object {
         private const val CHAT_RUN_LEASE_DURATION_MILLIS = 60_000L
+        private const val CHAT_RUN_LEASE_HEARTBEAT_INTERVAL_MILLIS = 20_000L
         private val ACTIVE_CHAT_RUN_IDS = ConcurrentHashMap.newKeySet<String>()
         private const val MCP_CAPABILITY_VERSION = "1"
         private const val ASSISTANT_FEATURE_ID = "assistant"
