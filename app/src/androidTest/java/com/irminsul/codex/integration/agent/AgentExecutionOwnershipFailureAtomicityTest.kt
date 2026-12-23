@@ -66,7 +66,7 @@ class AgentExecutionOwnershipFailureAtomicityTest {
                     )
                 }
             }
-            assertNull(repository.getRunOwnership("run-failure-atomicity")!!.ownerTokenHash)
+            assertNull(database.agentDao().getRunOwnership("run-failure-atomicity")!!.ownerTokenHash)
             sql.execSQL("DROP TRIGGER fail_owner_claim")
 
             val lease = repository.claimRunOwnership(
