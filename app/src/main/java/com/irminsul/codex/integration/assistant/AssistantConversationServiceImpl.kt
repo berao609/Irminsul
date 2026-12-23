@@ -489,7 +489,7 @@ class AssistantConversationServiceImpl(
                         )
                         if (lease != null) {
                             try {
-                                journal.recoverInterruptedStepsOwned(run.id, lease, now)
+                                journal!!.recoverInterruptedStepsOwned(run.id, lease, now)
                                 finishChatRun(
                                     run,
                                     AssistantConversationResult.Failure(
@@ -498,7 +498,7 @@ class AssistantConversationServiceImpl(
                                     AgentRunStatus.CANCELLED
                                 )
                             } finally {
-                                ownership.releaseRunOwnership(lease, clock.millis().coerceAtLeast(now))
+                                ownership!!.releaseRunOwnership(lease, clock.millis().coerceAtLeast(now))
                             }
                         } else {
                             ACTIVE_CHAT_RUN_IDS.remove(run.id)
@@ -528,6 +528,14 @@ class AssistantConversationServiceImpl(
             repository.listRuns(AgentProfile.ASSISTANT_CHAT_AGENT_ID, AgentRepository.MAX_PAGE_SIZE)
                 .filter { (it.status == AgentRunStatus.RUNNING || it.status == AgentRunStatus.QUEUED) && it.id !in ACTIVE_CHAT_RUN_IDS }
                 .forEach { interrupted ->
+                    if (interrupted.status == AgentRunStatus.QUEUED) {
+                        repository.updateRun(interrupted.copy(
+                            status = AgentRunStatus.INTERRUPTED,
+                            result = "Assistant chat was interrupted before execution began.",
+                            finishedAtEpochMillis = maxOf(now, interrupted.createdAtEpochMillis)
+                        ))
+                        return@forEach
+                    }
                     val lease = ownership.claimRunOwnership(
                         interrupted.id,
                         UUID.randomUUID().toString().replace("-", ""),
@@ -535,7 +543,7 @@ class AssistantConversationServiceImpl(
                         CHAT_RUN_LEASE_DURATION_MILLIS
                     ) ?: return@forEach
                     try {
-                        executionJournal.recoverInterruptedStepsOwned(interrupted.id, lease, now)
+                        executionJournal!!.recoverInterruptedStepsOwned(interrupted.id, lease, now)
                         repository.updateRun(interrupted.copy(
                             status = if (interrupted.id in expiredLeaseRunIds) AgentRunStatus.LEASE_EXPIRED
                                 else AgentRunStatus.INTERRUPTED,
