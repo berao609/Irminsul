@@ -115,13 +115,17 @@ object AgentExecutionStepTransition {
                     next.status == AgentExecutionStepStatus.FAILED ||
                     next.status == AgentExecutionStepStatus.REJECTED ||
                     next.status == AgentExecutionStepStatus.INTERRUPTED ||
-                    next.status == AgentExecutionStepStatus.CANCELLED
+                    next.status == AgentExecutionStepStatus.CANCELLED ||
+                    (next.status == AgentExecutionStepStatus.RECOVERY_PENDING &&
+                        previous.retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT)
             AgentExecutionStepStatus.AWAITING_APPROVAL ->
                 next.status == AgentExecutionStepStatus.APPROVED ||
                     next.status == AgentExecutionStepStatus.FAILED ||
                     next.status == AgentExecutionStepStatus.REJECTED ||
                     next.status == AgentExecutionStepStatus.INTERRUPTED ||
-                    next.status == AgentExecutionStepStatus.CANCELLED
+                    next.status == AgentExecutionStepStatus.CANCELLED ||
+                    (next.status == AgentExecutionStepStatus.RECOVERY_PENDING &&
+                        previous.retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT)
             AgentExecutionStepStatus.APPROVED ->
                 next.status == AgentExecutionStepStatus.EXECUTING ||
                     next.status == AgentExecutionStepStatus.FAILED ||
