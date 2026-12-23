@@ -188,7 +188,10 @@ class RoomAgentRepository(
     ): AgentRunLease? = withContext(ioDispatcher) {
         validateLeaseRequest(ownerToken, nowEpochMillis, leaseDurationMillis)
         val run = dao.getRun(runId) ?: return@withContext null
-        if (run.status != com.irminsul.codex.domain.agent.AgentRunStatus.RUNNING.name) return@withContext null
+        if (run.status !in setOf(
+                com.irminsul.codex.domain.agent.AgentRunStatus.RUNNING.name,
+                com.irminsul.codex.domain.agent.AgentRunStatus.FAILED.name
+            )) return@withContext null
         val expiresAt = Math.addExact(nowEpochMillis, leaseDurationMillis)
         val tokenHash = ownerToken.sha256Hex()
         dao.ensureRunOwnershipRow(runId)
