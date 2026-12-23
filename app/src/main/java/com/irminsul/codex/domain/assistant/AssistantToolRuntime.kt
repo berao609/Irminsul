@@ -269,6 +269,10 @@ class AssistantToolDispatcher(
     fun definitions(): List<AssistantToolDefinition> = registry.definitions()
 
 
+    fun reconciliationAdapterId(toolName: String): String? =
+        (registry.find(toolName)?.handler as? AssistantExternalEffectReconciler)?.reconciliationAdapterId
+            ?.takeIf(String::isNotBlank)
+
     suspend fun reconcileExternalEffect(step: AgentExecutionStep): AssistantExternalEffectReconciliation? {
         if (step.retrySafety != AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED) return null
         val handler = registry.find(step.toolName)?.handler as? AssistantExternalEffectReconciler ?: return null
