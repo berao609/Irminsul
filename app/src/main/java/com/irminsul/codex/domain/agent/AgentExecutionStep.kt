@@ -16,7 +16,9 @@ data class AgentExecutionStep(
     /** Encrypted-at-rest before-image for a reversible local mutation, recorded before dispatch. */
     val mutationBeforeImageJson: String? = null,
     /** Persisted adapter guarantee; legacy/missing metadata is always non-retryable. */
-    val retrySafety: AgentExecutionRetrySafety = AgentExecutionRetrySafety.NEVER
+    val retrySafety: AgentExecutionRetrySafety = AgentExecutionRetrySafety.NEVER,
+    /** Immutable adapter identity captured when the original call was prepared. */
+    val effectAdapterId: String? = null
 ) {
     init {
         require(id.isNotBlank() && runId.isNotBlank())
@@ -27,6 +29,7 @@ data class AgentExecutionStep(
         require(resultJson == null || resultJson.length <= MAX_PAYLOAD_CHARS)
         require(failureReason == null || failureReason.length <= MAX_FAILURE_CHARS)
         require(mutationBeforeImageJson == null || mutationBeforeImageJson.length <= MAX_PAYLOAD_CHARS)
+        require(effectAdapterId == null || (effectAdapterId.isNotBlank() && effectAdapterId.length <= 128))
         require(createdAtEpochMillis >= 0 && updatedAtEpochMillis >= createdAtEpochMillis)
         require(status == AgentExecutionStepStatus.SUCCEEDED ||
             status == AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS || resultJson == null)
@@ -86,6 +89,7 @@ object AgentExecutionStepTransition {
         require(previous.argumentsJson == next.argumentsJson)
         require(previous.createdAtEpochMillis == next.createdAtEpochMillis)
         require(previous.retrySafety == next.retrySafety) { "A persisted retry-safety guarantee is immutable." }
+        require(previous.effectAdapterId == next.effectAdapterId) { "The original effect adapter identity is immutable." }
         if (previous == next) return
         if (previous.mutationBeforeImageJson != null) {
             require(next.mutationBeforeImageJson == previous.mutationBeforeImageJson) {
