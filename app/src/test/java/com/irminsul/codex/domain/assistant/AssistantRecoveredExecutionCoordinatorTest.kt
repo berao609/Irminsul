@@ -644,7 +644,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
             if (observations.none { it.observationId == receipt.observationId }) observations += receipt
         }
         override suspend fun getReconciliationReceipt(idempotencyKey: String) =
-            receipts[idempotencyKey]?.maxWithOrNull(compareBy<AgentEffectReconciliationReceipt> { it.observedAtEpochMillis }.thenBy { it.observationId })
+            receipts[idempotencyKey]?.sortedBy { it.observedAtEpochMillis }?.lastOrNull()
         fun listReconciliationObservations(idempotencyKey: String) = receipts[idempotencyKey].orEmpty().sortedBy { it.observedAtEpochMillis }
 
     }

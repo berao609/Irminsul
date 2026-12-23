@@ -45,7 +45,11 @@ class AgentEffectReconciliationMigrationTest {
                 VALUES ('observation-2', 'run:0:call', 'run-1', 'step-1', 'call', 'provider.adapter', 'OUTCOME_UNKNOWN', 200, 'encrypted-unknown')
             """.trimIndent())
             db.execSQL("UPDATE agent_effect_reconciliation_receipts SET outcome = 'CONFLICT' WHERE observationId = 'run:0:call'")
-            assertEquals("CONFLICT", db.query("SELECT outcome FROM agent_effect_reconciliation_receipts WHERE idempotencyKey = 'run:0:call'").use {
+            assertEquals("CONFLICT", db.query("SELECT outcome FROM agent_effect_reconciliation_receipts WHERE observationId = 'run:0:call'").use {
+                it.moveToFirst()
+                it.getString(0)
+            })
+            assertEquals("OUTCOME_UNKNOWN", db.query("SELECT outcome FROM agent_effect_reconciliation_receipts WHERE idempotencyKey = 'run:0:call' ORDER BY observedAtEpochMillis DESC, rowid DESC LIMIT 1").use {
                 it.moveToFirst()
                 it.getString(0)
             })
