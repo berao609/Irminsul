@@ -406,6 +406,17 @@ class AssistantAgentOrchestrator(
                 }
             }
         }
+        } catch (failure: Throwable) {
+            heartbeatJob?.cancel()
+            if (executionLease != null) {
+                withContext(NonCancellable) {
+                    ownershipRepository!!.releaseRunOwnership(
+                        executionLease,
+                        clock.millis().coerceAtLeast(executionLease.heartbeatAtEpochMillis)
+                    )
+                }
+            }
+            throw failure
         } finally {
             heartbeatJob?.cancel()
             if (executionLease != null && !currentCoroutineContext().isActive) {
