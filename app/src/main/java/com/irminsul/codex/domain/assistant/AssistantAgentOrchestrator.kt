@@ -406,9 +406,6 @@ class AssistantAgentOrchestrator(
                 }
             }
         }
-    }
-
-
         } finally {
             heartbeatJob?.cancel()
             if (executionLease != null) {
