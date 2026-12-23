@@ -107,7 +107,7 @@ class AgentViewModel(
                     try {
                         journal.recoverInterruptedStepsOwned(candidate.id, lease, now)
                         if (candidate.status == AgentRunStatus.RUNNING) {
-                            repository.updateRun(candidate.copy(
+                            val terminalRun = candidate.copy(
                                 status = if (candidate.id in expiredLeaseIds) AgentRunStatus.LEASE_EXPIRED
                                     else AgentRunStatus.INTERRUPTED,
                                 result = if (candidate.id in expiredLeaseIds) {
@@ -117,7 +117,10 @@ class AgentViewModel(
                                 },
                                 startedAtEpochMillis = candidate.startedAtEpochMillis ?: candidate.createdAtEpochMillis,
                                 finishedAtEpochMillis = maxOf(now, candidate.startedAtEpochMillis ?: candidate.createdAtEpochMillis)
-                            ))
+                            )
+                            check(ownership.updateRunOwned(terminalRun, lease, now)) {
+                                "The interrupted run lost ownership before finalization."
+                            }
                         }
                         ownership.releaseTerminalRunOwnership(candidate.id, now)
                     } finally {
@@ -277,10 +280,13 @@ class AgentViewModel(
                         if (lease != null) {
                             try {
                                 journal.recoverInterruptedStepsOwned(latest.id, lease, finishedAt)
-                                repository.updateRun(latest.copy(status = AgentRunStatus.INTERRUPTED,
+                                val interruptedRun = latest.copy(status = AgentRunStatus.INTERRUPTED,
                                     result = "The run was interrupted before completion. Unverified effects remain blocked.",
                                     startedAtEpochMillis = latest.startedAtEpochMillis ?: finishedAt,
-                                    finishedAtEpochMillis = finishedAt))
+                                    finishedAtEpochMillis = finishedAt)
+                                check(ownership.updateRunOwned(interruptedRun, lease, finishedAt)) {
+                                    "The run lost ownership before interruption could be saved."
+                                }
                                 ownership.releaseTerminalRunOwnership(latest.id, finishedAt)
                             } finally {
                                 ownership.releaseRunOwnership(lease, System.currentTimeMillis().coerceAtLeast(finishedAt))
