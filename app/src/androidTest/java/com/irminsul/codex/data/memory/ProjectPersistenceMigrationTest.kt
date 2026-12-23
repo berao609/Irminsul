@@ -28,7 +28,9 @@ class ProjectPersistenceMigrationTest {
                 IrminsulDatabase.MIGRATION_8_9,
                 IrminsulDatabase.MIGRATION_9_10,
                 IrminsulDatabase.MIGRATION_10_11,
-                IrminsulDatabase.MIGRATION_11_12
+                IrminsulDatabase.MIGRATION_11_12,
+                IrminsulDatabase.MIGRATION_12_13,
+                IrminsulDatabase.MIGRATION_13_14
             )
             .build()
         try {
