@@ -819,7 +819,9 @@ class AssistantConversationServiceImpl(
                 ) == true) {
                     "The run lost its execution lease before terminal state could be committed."
                 }
-                ownership!!.releaseTerminalRunOwnership(run.id, finishedAt)
+                ownership!!.releaseTerminalRunOwnership(
+                    run.id, maxOf(finishedAt, ownedLease!!.heartbeatAtEpochMillis, clock.millis().coerceAtLeast(0))
+                )
             } else {
                 check(executionJournal == null) {
                     "Run finalization requires the persisted execution lease."
