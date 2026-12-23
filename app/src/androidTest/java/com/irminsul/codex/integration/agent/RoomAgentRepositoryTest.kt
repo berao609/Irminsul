@@ -582,6 +582,23 @@ class RoomAgentRepositoryTest {
         assertThrows(GeneralSecurityException::class.java) {
             runBlocking { repository.getReconciliationReceipt(prepared.idempotencyKey) }
         }
+
+        // A later observation is independently encrypted and may coexist with the
+        // first observation for the same idempotency key.
+        val laterObservation = receipt.copy(
+            outcome = AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN,
+            observedAtEpochMillis = 403,
+            receiptPayloadJson = null,
+            reason = "Provider has not converged."
+        )
+        repository.persistReconciliationReceipt(laterObservation, lease, 403)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET observationId = 'tampered-observation' WHERE idempotencyKey = ? AND observedAtEpochMillis = 403",
+            arrayOf(prepared.idempotencyKey)
+        )
+        assertThrows(GeneralSecurityException::class.java) {
+            runBlocking { repository.getReconciliationReceipt(prepared.idempotencyKey) }
+        }
         Unit
     }
 
