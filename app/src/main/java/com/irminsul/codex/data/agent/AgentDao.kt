@@ -59,7 +59,8 @@ interface AgentDao {
               AND ownerTokenHash = :ownerTokenHash
               AND fencingGeneration = :fencingGeneration
               AND leaseExpiresAtEpochMillis > :nowEpochMillis
-              AND heartbeatAtEpochMillis <= :nowEpochMillis
+              AND heartbeatAtEpochMillis = :expectedHeartbeatAtEpochMillis
+                AND heartbeatAtEpochMillis <= :nowEpochMillis
         )
         AND EXISTS (
             SELECT 1 FROM agent_execution_steps
@@ -79,7 +80,8 @@ interface AgentDao {
         encryptedPayload: String,
         ownerTokenHash: String,
         fencingGeneration: Long,
-        nowEpochMillis: Long
+        nowEpochMillis: Long,
+        expectedHeartbeatAtEpochMillis: Long
     ): Long
 
     @Query("SELECT * FROM agent_effect_reconciliation_receipts WHERE idempotencyKey = :idempotencyKey")
@@ -103,7 +105,8 @@ interface AgentDao {
               AND ownerTokenHash = :ownerTokenHash
               AND fencingGeneration = :fencingGeneration
               AND leaseExpiresAtEpochMillis > :nowEpochMillis
-              AND heartbeatAtEpochMillis <= :nowEpochMillis
+              AND heartbeatAtEpochMillis = :expectedHeartbeatAtEpochMillis
+                AND heartbeatAtEpochMillis <= :nowEpochMillis
         )
         AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status = 'RUNNING')
     """)
@@ -119,7 +122,8 @@ interface AgentDao {
         encryptedPayload: String,
         ownerTokenHash: String,
         fencingGeneration: Long,
-        nowEpochMillis: Long
+        nowEpochMillis: Long,
+        expectedHeartbeatAtEpochMillis: Long
     ): Long
 
     @Query("SELECT * FROM agent_execution_steps WHERE id = :id")
@@ -208,7 +212,8 @@ interface AgentDao {
           AND ownerTokenHash = :ownerTokenHash
           AND fencingGeneration = :fencingGeneration
           AND leaseExpiresAtEpochMillis > :nowEpochMillis
-          AND heartbeatAtEpochMillis <= :nowEpochMillis
+          AND heartbeatAtEpochMillis = :expectedHeartbeatAtEpochMillis
+                AND heartbeatAtEpochMillis <= :nowEpochMillis
           AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED', 'INTERRUPTED', 'LEASE_EXPIRED'))
     """)
     suspend fun renewRunOwnershipIfCurrent(
@@ -216,7 +221,8 @@ interface AgentDao {
         ownerTokenHash: String,
         fencingGeneration: Long,
         nowEpochMillis: Long,
-        leaseExpiresAtEpochMillis: Long
+        leaseExpiresAtEpochMillis: Long,
+        expectedHeartbeatAtEpochMillis: Long
     ): Int
 
     @Query("""
@@ -228,13 +234,15 @@ interface AgentDao {
           AND ownerTokenHash = :ownerTokenHash
           AND fencingGeneration = :fencingGeneration
           AND leaseExpiresAtEpochMillis > :releasedAtEpochMillis
+          AND heartbeatAtEpochMillis = :expectedHeartbeatAtEpochMillis
           AND heartbeatAtEpochMillis <= :releasedAtEpochMillis
     """)
     suspend fun releaseRunOwnershipIfCurrent(
         runId: String,
         ownerTokenHash: String,
         fencingGeneration: Long,
-        releasedAtEpochMillis: Long
+        releasedAtEpochMillis: Long,
+        expectedHeartbeatAtEpochMillis: Long
     ): Int
 
     @Query("""
@@ -244,14 +252,16 @@ interface AgentDao {
               AND ownerTokenHash = :ownerTokenHash
               AND fencingGeneration = :fencingGeneration
               AND leaseExpiresAtEpochMillis > :nowEpochMillis
-              AND heartbeatAtEpochMillis <= :nowEpochMillis
+              AND heartbeatAtEpochMillis = :expectedHeartbeatAtEpochMillis
+                AND heartbeatAtEpochMillis <= :nowEpochMillis
         )
     """)
     suspend fun isCurrentRunOwner(
         runId: String,
         ownerTokenHash: String,
         fencingGeneration: Long,
-        nowEpochMillis: Long
+        nowEpochMillis: Long,
+        expectedHeartbeatAtEpochMillis: Long
     ): Boolean
 
     @Query("""
@@ -281,6 +291,7 @@ interface AgentDao {
                 AND ownerTokenHash = :ownerTokenHash
                 AND fencingGeneration = :fencingGeneration
                 AND leaseExpiresAtEpochMillis > :nowEpochMillis
+                AND heartbeatAtEpochMillis = :expectedHeartbeatAtEpochMillis
                 AND heartbeatAtEpochMillis <= :nowEpochMillis
           )
           AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED', 'INTERRUPTED', 'LEASE_EXPIRED'))
@@ -312,7 +323,8 @@ interface AgentDao {
         ownerTokenHash: String,
         fencingGeneration: Long,
         nowEpochMillis: Long,
-        effectAdapterId: String?
+        effectAdapterId: String?,
+        expectedHeartbeatAtEpochMillis: Long
     ): Int
 
 
@@ -330,6 +342,7 @@ interface AgentDao {
                 AND ownerTokenHash = :ownerTokenHash
                 AND fencingGeneration = :fencingGeneration
                 AND leaseExpiresAtEpochMillis > :nowEpochMillis
+                AND heartbeatAtEpochMillis = :expectedHeartbeatAtEpochMillis
                 AND heartbeatAtEpochMillis <= :nowEpochMillis
           )
     """)
@@ -342,7 +355,8 @@ interface AgentDao {
         encryptedPayload: String,
         ownerTokenHash: String,
         fencingGeneration: Long,
-        nowEpochMillis: Long
+        nowEpochMillis: Long,
+        expectedHeartbeatAtEpochMillis: Long
     ): Int
 
 
@@ -356,11 +370,12 @@ interface AgentDao {
         encryptedPayload: String,
         ownerTokenHash: String,
         fencingGeneration: Long,
-        nowEpochMillis: Long
+        nowEpochMillis: Long,
+        expectedHeartbeatAtEpochMillis: Long
     ): Int {
         val updated = updateRunIfStatusOwned(
             id, expectedStatus, expectedEncryptedPayload, newStatus, finishedAtEpochMillis,
-            encryptedPayload, ownerTokenHash, fencingGeneration, nowEpochMillis
+            encryptedPayload, ownerTokenHash, fencingGeneration, nowEpochMillis, expectedHeartbeatAtEpochMillis
         )
         if (updated == 1) check(releaseTerminalRunOwnershipIfTerminal(id, nowEpochMillis) == 1) {
             "Terminal run ownership row could not be released atomically."
