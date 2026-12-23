@@ -94,6 +94,7 @@ class AgentCipher(context: Context) {
                 put("failureReason", step.failureReason ?: JSONObject.NULL)
                 put("mutationBeforeImageJson", step.mutationBeforeImageJson ?: JSONObject.NULL)
                 put("retrySafety", step.retrySafety.name)
+                put("effectAdapterId", step.effectAdapterId ?: JSONObject.NULL)
             }.toString())
     }
 
@@ -124,7 +125,8 @@ class AgentCipher(context: Context) {
             // Old encrypted checkpoints predate retry guarantees and must never be replayed.
             retrySafety = payload.optString("retrySafety", AgentExecutionRetrySafety.NEVER.name)
                 .let { value -> runCatching { enumValueOf<AgentExecutionRetrySafety>(value) }
-                    .getOrDefault(AgentExecutionRetrySafety.NEVER) }
+                    .getOrDefault(AgentExecutionRetrySafety.NEVER) },
+            effectAdapterId = payload.nullableString("effectAdapterId")
         )
     }
 
