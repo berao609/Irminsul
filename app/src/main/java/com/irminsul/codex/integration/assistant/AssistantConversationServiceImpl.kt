@@ -713,7 +713,7 @@ class AssistantConversationServiceImpl(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            true
+            false
         }
         val (status, summary) = if (terminalOverride != null) {
             terminalOverride to when (terminalOverride) {
