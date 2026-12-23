@@ -13,14 +13,13 @@
 - Added distinct run/step semantics for interruption, rejection, cancellation, lease expiry, recovery pending, outcome unknown, and independently confirmed external success/failure.
 - Added a typed adapter reconciliation contract. Each external call records its original adapter identity. Confirmed receipts are encrypted and bound to run, step, call, idempotency key, adapter, outcome and observation time. The database refuses to advance an uncertain checkpoint to a confirmed state unless the matching receipt is already durable.
 - Integrated the Android SAF vault adapter with read-only receipt reconciliation for Markdown create/update. A verified receipt or exact source/replacement revision can establish an outcome; ambiguous CREATING, partial create, conflicting content, unavailable permissions, and unsupported providers remain unknown. Reconciliation never replays the write.
-- Added coverage for competing workers, lease expiry/takeover, repository recreation, stale-owner checkpoint and run writes, clock rollback, migration/cascade, encrypted receipt storage, metadata tampering, receipt-gated checkpoint finalization, repeated unknown observations, and verified/lost/partial SAF create/update receipts.
+- Added coverage for competing workers, lease expiry/takeover, repository recreation, stale-owner checkpoint and run writes, clock rollback, migration/cascade, encrypted receipt storage, metadata tampering, receipt-gated checkpoint finalization, repeated unknown observations, verified/lost/partial SAF create/update receipts, and injected Room failures across claim, heartbeat, checkpoint update, receipt insertion and run finalization.
 
 **Remaining acceptance gates — do not mark complete:**
 - Run and fix exact-head Android build/unit/instrumentation, Backend Service, Rust Backend, and CodeQL checks.
 - Verify physical Android process termination at pre-dispatch, post-effect/pre-receipt, and post-receipt/pre-checkpoint boundaries. File-backed repository recreation is not physical process-kill evidence.
 - Exercise at least one physical local SAF provider and one cloud-backed DocumentsProvider; current provider tests use controlled instrumentation fixtures.
 - Implement and qualify receipt reconciliation for any additional external provider/MCP adapter that claims the capability. Unsupported adapters must remain blocked; no generic MCP replay is allowed.
-- Add injected database-failure acceptance for claim, heartbeat, checkpoint, receipt, and terminalization transactions.
 - Complete adversarial approval revocation/current-authorization tests across every recovery entry point and verify all real adapters use the exact call identity.
 - Audit remaining production execution paths and ensure no path can bypass owner-bound checkpoint or run writes.
 
