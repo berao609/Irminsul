@@ -253,7 +253,7 @@ class AgentViewModel(
                     )
                 }
                 val persistedRun = (repository as? AgentExecutionJournal)?.getRun(run.id)
-                if (persistedRun?.status !in AgentRunStatus.TERMINAL) {
+                if (persistedRun == null || persistedRun.status !in AgentRunStatus.TERMINAL) {
                     repository.updateRun(terminal)
                 }
                 (repository as? AgentRunOwnershipRepository)
