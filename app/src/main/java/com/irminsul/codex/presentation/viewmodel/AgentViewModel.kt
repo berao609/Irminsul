@@ -10,6 +10,7 @@ import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.agent.AgentRepository
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
+import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.AssistantConversationService
@@ -70,21 +71,45 @@ class AgentViewModel(
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val agents = repository.listAgents()
-                val runs = repository.listRuns()
+                var runs = repository.listRuns()
                 val now = System.currentTimeMillis()
+                val journal = repository as? AgentExecutionJournal
+                val ownership = repository as? AgentRunOwnershipRepository
+                val expiredLeaseIds = ownership?.listExpiredRunOwnership(
+                    now, AgentRunOwnershipRepository.MAX_PAGE_SIZE
+                )?.map { it.runId }?.toSet().orEmpty()
                 runs.filter { it.status == AgentRunStatus.QUEUED || it.status == AgentRunStatus.RUNNING }
                     .forEach { interrupted ->
-                        (repository as? AgentExecutionJournal)
-                            ?.recoverInterruptedSteps(interrupted.id, now)
-                        repository.updateRun(
-                            interrupted.copy(
-                                status = AgentRunStatus.FAILED,
-                                result = "This run was interrupted before completion. Retry the task.",
-                                startedAtEpochMillis = interrupted.startedAtEpochMillis ?: interrupted.createdAtEpochMillis,
-                                finishedAtEpochMillis = maxOf(now, interrupted.startedAtEpochMillis ?: interrupted.createdAtEpochMillis)
-                            )
-                        )
+                        if (interrupted.status == AgentRunStatus.QUEUED) {
+                            repository.updateRun(interrupted.copy(
+                                status = AgentRunStatus.INTERRUPTED,
+                                result = "This run was interrupted before execution began.",
+                                finishedAtEpochMillis = maxOf(now, interrupted.createdAtEpochMillis)
+                            ))
+                        } else {
+                            val lease = ownership?.claimRunOwnership(
+                                interrupted.id, UUID.randomUUID().toString().replace("-", ""), now, 60_000L
+                            ) ?: return@forEach
+                            try {
+                                journal?.recoverInterruptedStepsOwned(interrupted.id, lease, now)
+                                repository.updateRun(interrupted.copy(
+                                    status = if (interrupted.id in expiredLeaseIds) AgentRunStatus.LEASE_EXPIRED
+                                        else AgentRunStatus.INTERRUPTED,
+                                    result = if (interrupted.id in expiredLeaseIds) {
+                                        "The execution owner lease expired. Unverified effects remain blocked."
+                                    } else {
+                                        "This run was interrupted before completion. Unverified effects remain blocked."
+                                    },
+                                    startedAtEpochMillis = interrupted.startedAtEpochMillis ?: interrupted.createdAtEpochMillis,
+                                    finishedAtEpochMillis = maxOf(now, interrupted.startedAtEpochMillis ?: interrupted.createdAtEpochMillis)
+                                ))
+                                ownership.releaseTerminalRunOwnership(interrupted.id, now)
+                            } finally {
+                                ownership.releaseRunOwnership(lease, System.currentTimeMillis().coerceAtLeast(now))
+                            }
+                        }
                     }
+                runs = repository.listRuns()
                 val recoveredRuns = if (runs.any { it.status == AgentRunStatus.QUEUED || it.status == AgentRunStatus.RUNNING }) {
                     repository.listRuns()
                 } else runs
@@ -216,9 +241,9 @@ class AgentViewModel(
                         finishedAtEpochMillis = finishedAt
                     )
                 }
-                (repository as? AgentExecutionJournal)
-                    ?.recoverInterruptedSteps(run.id, finishedAt)
                 repository.updateRun(terminal)
+                (repository as? AgentRunOwnershipRepository)
+                    ?.releaseTerminalRunOwnership(run.id, finishedAt)
                 _uiState.update {
                     it.copy(message = if (terminal.status == AgentRunStatus.COMPLETED) "Agent run completed." else "Agent run failed.")
                 }
@@ -227,14 +252,25 @@ class AgentViewModel(
             } catch (_: Exception) {
                 try {
                     val latest = repository.listRuns(agent.id, 1).firstOrNull { it.id == run.id }
-                    if (latest != null && latest.status != AgentRunStatus.COMPLETED && latest.status != AgentRunStatus.FAILED) {
+                    if (latest != null && latest.status !in AgentRunStatus.TERMINAL) {
                         val finishedAt = System.currentTimeMillis()
-                        (repository as? AgentExecutionJournal)
-                            ?.recoverInterruptedSteps(latest.id, finishedAt)
-                        repository.updateRun(latest.copy(status = AgentRunStatus.FAILED,
-                            result = "The run could not be saved or completed. Retry the task.",
-                            startedAtEpochMillis = latest.startedAtEpochMillis ?: finishedAt,
-                            finishedAtEpochMillis = finishedAt))
+                        val journal = repository as? AgentExecutionJournal
+                        val ownership = repository as? AgentRunOwnershipRepository
+                        val lease = ownership?.claimRunOwnership(
+                            latest.id, UUID.randomUUID().toString().replace("-", ""), finishedAt, 60_000L
+                        )
+                        if (lease != null) {
+                            try {
+                                journal?.recoverInterruptedStepsOwned(latest.id, lease, finishedAt)
+                                repository.updateRun(latest.copy(status = AgentRunStatus.INTERRUPTED,
+                                    result = "The run was interrupted before completion. Unverified effects remain blocked.",
+                                    startedAtEpochMillis = latest.startedAtEpochMillis ?: finishedAt,
+                                    finishedAtEpochMillis = finishedAt))
+                                ownership.releaseTerminalRunOwnership(latest.id, finishedAt)
+                            } finally {
+                                ownership.releaseRunOwnership(lease, System.currentTimeMillis().coerceAtLeast(finishedAt))
+                            }
+                        }
                     }
                 } catch (_: Exception) { }
                 _uiState.update { it.copy(error = "Agent run could not be completed or saved.") }
