@@ -812,6 +812,7 @@ class AssistantConversationServiceImpl(
             is AssistantConversationResult.Failure ->
                 AgentRunStatus.FAILED to result.message.take(AgentRun.MAX_RESULT_CHARS)
         }
+        finalizationHeartbeat?.cancelAndJoin()
         try {
             val terminalRun = run.copy(
                 status = status,
