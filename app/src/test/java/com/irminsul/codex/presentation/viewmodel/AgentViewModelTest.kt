@@ -242,9 +242,10 @@ class AgentViewModelTest {
             check(isCurrentRunOwner(lease, nowEpochMillis))
             updateStep(step)
         }
-        override suspend fun recoverInterruptedStepsOwned(runId: String, lease: AgentRunLease, recoveredAtEpochMillis: Long) {
+        override suspend fun recoverInterruptedStepsOwned(runId: String, lease: AgentRunLease, recoveredAtEpochMillis: Long): AgentRunLease {
             check(isCurrentRunOwner(lease, recoveredAtEpochMillis))
             recoverInterruptedSteps(runId, recoveredAtEpochMillis)
+            return lease
         }
         override suspend fun claimRunOwnership(
             runId: String, ownerToken: String, nowEpochMillis: Long, leaseDurationMillis: Long
