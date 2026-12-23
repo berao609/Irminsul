@@ -369,7 +369,7 @@ class RoomAgentRepositoryTest {
         }
         val results = listOf(first.await(), second.await())
         assertEquals(1, results.count { it != null })
-        assertEquals(1L, repository.getRunOwnershipForTest("run-claim-race"))
+        assertEquals(1L, database.agentDao().getRunOwnership("run-claim-race")!!.fencingGeneration)
     }
 
     @Test
