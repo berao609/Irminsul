@@ -1,5 +1,13 @@
 package com.irminsul.codex.integration.assistant
 
+import com.irminsul.codex.domain.agent.AgentProfile
+import com.irminsul.codex.domain.agent.AgentRepository
+import com.irminsul.codex.domain.agent.AgentRun
+import com.irminsul.codex.domain.agent.AgentRunStatus
+import com.irminsul.codex.domain.agent.AgentRunTransition
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepTransition
 import com.irminsul.codex.domain.assistant.AssistantCapabilityGrant
 import com.irminsul.codex.domain.assistant.AssistantCapabilityGrantRepository
 import com.irminsul.codex.domain.assistant.AssistantCapabilityPermission
@@ -919,6 +927,8 @@ class AssistantConversationServiceImplTest {
                 transport(it)
             }
         }
+        val agentRepository = FakeAgentRepository()
+        val executionJournal = FakeAgentExecutionJournal(agentRepository)
         return AssistantConversationServiceImpl(
             settings,
             credentials,
@@ -928,8 +938,53 @@ class AssistantConversationServiceImplTest {
             retrievalService = retrievalService,
             projectRepository = projectRepository,
             enableSharedCapabilityTools = enableSharedCapabilityTools,
-            capabilityGrantRepository = capabilityGrantRepository
+            capabilityGrantRepository = capabilityGrantRepository,
+            executionJournal = executionJournal,
+            agentRepository = agentRepository
         )
+    }
+
+    private class FakeAgentRepository : AgentRepository {
+        private val agents = linkedMapOf<String, AgentProfile>()
+        private val runs = linkedMapOf<String, AgentRun>()
+        override suspend fun createAgent(agent: AgentProfile) { check(agents.putIfAbsent(agent.id, agent) == null) }
+        override suspend fun updateAgent(agent: AgentProfile) { check(agent.id in agents); agents[agent.id] = agent }
+        override suspend fun getAgent(id: String) = agents[id]
+        override suspend fun listAgents(limit: Int) = agents.values.take(limit)
+        override suspend fun deleteAgent(id: String) { agents.remove(id) }
+        override suspend fun createRun(run: AgentRun) { check(runs.putIfAbsent(run.id, run) == null) }
+        override suspend fun updateRun(run: AgentRun) {
+            val previous = runs[run.id] ?: error("Missing run.")
+            AgentRunTransition.validate(previous, run)
+            runs[run.id] = run
+        }
+        override suspend fun listRuns(agentId: String?, limit: Int) =
+            runs.values.filter { agentId == null || it.agentId == agentId }.take(limit)
+    }
+
+    private class FakeAgentExecutionJournal(
+        private val runs: AgentRepository
+    ) : AgentExecutionJournal {
+        private val steps = linkedMapOf<String, AgentExecutionStep>()
+        override suspend fun createStep(step: AgentExecutionStep) {
+            check(runs.listRuns(limit = AgentRepository.MAX_PAGE_SIZE).any {
+                it.id == step.runId && it.status == AgentRunStatus.RUNNING
+            })
+            check(steps.values.none { it.runId == step.runId && it.sequence == step.sequence })
+            check(steps.values.none { it.runId == step.runId && it.toolCallId == step.toolCallId })
+            check(steps.values.none { it.idempotencyKey == step.idempotencyKey })
+            steps[step.id] = step
+        }
+        override suspend fun updateStep(step: AgentExecutionStep) {
+            val previous = steps[step.id] ?: error("Missing step.")
+            AgentExecutionStepTransition.validate(previous, step)
+            steps[step.id] = step
+        }
+        override suspend fun getStep(id: String) = steps[id]
+        override suspend fun listSteps(runId: String, limit: Int) =
+            steps.values.filter { it.runId == runId }.sortedBy { it.sequence }.take(limit)
+        override suspend fun getRun(runId: String) = runs.listRuns(limit = AgentRepository.MAX_PAGE_SIZE).firstOrNull { it.id == runId }
+        override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long) = Unit
     }
 
     private fun coreGrant() = AssistantCapabilityGrant(
