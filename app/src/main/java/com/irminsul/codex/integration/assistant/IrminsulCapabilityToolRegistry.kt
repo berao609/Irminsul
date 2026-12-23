@@ -714,7 +714,12 @@ class IrminsulCapabilityToolRegistry(
             stringParameter("content", required = false, maxLength = MAX_CONTENT_CHARS),
             stringParameter("parent_relative_path", required = false, maxLength = 500)
         ),
-        handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
+        handler = object : BaseHandler(), AssistantDurableAsyncToolHandler, AssistantExternalEffectReconciler {
+            override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+            override val effectAdapterId = VAULT_MUTATION_RECONCILIATION_ADAPTER_ID
+            override val reconciliationAdapterId = VAULT_MUTATION_RECONCILIATION_ADAPTER_ID
+            override suspend fun reconcileExternalEffect(identity: AgentExternalEffectIdentity) =
+                reconcileVaultMutation(repository, identity)
             override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Create Markdown note '${string(arguments, "name")}'" +
