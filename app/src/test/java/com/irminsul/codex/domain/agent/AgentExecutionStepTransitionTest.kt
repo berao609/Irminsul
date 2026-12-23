@@ -104,6 +104,16 @@ class AgentExecutionStepTransitionTest {
         assertThrows(IllegalArgumentException::class.java) {
             AgentExecutionStepTransition.validate(approved, approved.copy(idempotencyKey = "other-key"))
         }
+        val external = prepared.copy(
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "provider.adapter.v1"
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentExecutionStepTransition.validate(
+                external,
+                external.copy(effectAdapterId = "provider.adapter.v2", updatedAtEpochMillis = 101)
+            )
+        }
     }
 
     @Test
