@@ -1,0 +1,30 @@
+package com.irminsul.codex.data.agent
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(
+    tableName = "agent_effect_reconciliation_receipts",
+    foreignKeys = [ForeignKey(
+        entity = AgentExecutionStepRecord::class,
+        parentColumns = ["id"],
+        childColumns = ["stepId"],
+        onDelete = ForeignKey.CASCADE
+    )],
+    indices = [
+        Index(value = ["stepId"]),
+        Index(value = ["runId", "observedAtEpochMillis"])
+    ]
+)
+data class AgentEffectReconciliationReceiptRecord(
+    @PrimaryKey val idempotencyKey: String,
+    val runId: String,
+    val stepId: String,
+    val callId: String,
+    val adapterId: String,
+    val outcome: String,
+    val observedAtEpochMillis: Long,
+    val encryptedPayload: String
+)
