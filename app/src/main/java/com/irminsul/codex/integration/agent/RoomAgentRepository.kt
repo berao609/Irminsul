@@ -297,7 +297,8 @@ class RoomAgentRepository(
                 currentRecord.id, currentRecord.runId, currentRecord.idempotencyKey,
                 currentRecord.status, currentRecord.encryptedPayload, step.status.name,
                 step.updatedAtEpochMillis, cipher.encryptExecutionStep(step),
-                lease.ownerToken.sha256Hex(), lease.fencingGeneration, nowEpochMillis
+                lease.ownerToken.sha256Hex(), lease.fencingGeneration, nowEpochMillis,
+                step.effectAdapterId
             )
             check(updated == 1) {
                 "Execution owner lease or checkpoint changed; reload ownership and checkpoint before retrying."
