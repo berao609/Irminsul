@@ -51,6 +51,51 @@ class AgentExecutionStepTransitionTest {
     }
 
     @Test
+    fun uncertainExternalOutcomeRequiresDistinctConfirmedReceiptState() {
+        val executing = prepared.copy(
+            status = AgentExecutionStepStatus.EXECUTING,
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+        )
+        val unknown = executing.copy(
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "Provider response was lost.",
+            updatedAtEpochMillis = 101
+        )
+        AgentExecutionStepTransition.validate(executing, unknown)
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentExecutionStepTransition.validate(
+                unknown,
+                unknown.copy(status = AgentExecutionStepStatus.SUCCEEDED, resultJson = """{"status":"ok"}""", failureReason = null)
+            )
+        }
+        val confirmed = unknown.copy(
+            status = AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS,
+            resultJson = """{"reconciliation":"confirmed"}""",
+            failureReason = null,
+            updatedAtEpochMillis = 102
+        )
+        AgentExecutionStepTransition.validate(unknown, confirmed)
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentExecutionStepTransition.validate(
+                confirmed,
+                confirmed.copy(status = AgentExecutionStepStatus.OUTCOME_UNKNOWN, resultJson = null, failureReason = "again")
+            )
+        }
+    }
+
+    @Test
+    fun approvalRejectionAndProcessInterruptionAreNotUserCancellation() {
+        val waiting = prepared.copy(status = AgentExecutionStepStatus.AWAITING_APPROVAL)
+        val rejected = waiting.copy(status = AgentExecutionStepStatus.REJECTED, updatedAtEpochMillis = 101)
+        AgentExecutionStepTransition.validate(waiting, rejected)
+        val interrupted = prepared.copy(status = AgentExecutionStepStatus.INTERRUPTED, updatedAtEpochMillis = 101)
+        AgentExecutionStepTransition.validate(prepared, interrupted)
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentExecutionStepTransition.validate(rejected, rejected.copy(status = AgentExecutionStepStatus.CANCELLED))
+        }
+    }
+
+    @Test
     fun rejectsChangesToCallIdentityOrArguments() {
         val approved = prepared.copy(status = AgentExecutionStepStatus.APPROVED)
         assertThrows(IllegalArgumentException::class.java) {
