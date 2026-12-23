@@ -1,0 +1,94 @@
+package com.irminsul.codex.domain.agent
+
+/** Stable identity supplied to an adapter that can independently inspect an external effect. */
+data class AgentExternalEffectIdentity(
+    val runId: String,
+    val stepId: String,
+    val callId: String,
+    val idempotencyKey: String,
+    val toolName: String,
+    val argumentsSha256: String
+) {
+    init {
+        require(runId.isNotBlank() && stepId.isNotBlank() && callId.isNotBlank())
+        require(idempotencyKey.isNotBlank() && toolName.isNotBlank())
+        require(argumentsSha256.matches(Regex("[0-9a-f]{64}")))
+    }
+}
+
+enum class AgentEffectReconciliationOutcome {
+    CONFIRMED_SUCCESS,
+    CONFIRMED_FAILURE,
+    STILL_UNKNOWN,
+    UNSUPPORTED
+}
+
+/** Adapter result. Confirmation requires an independently observed, bounded receipt. */
+sealed interface AgentExternalEffectReconciliationResult {
+    data class ConfirmedSuccess(
+        val receiptPayloadJson: String,
+        val observedAtEpochMillis: Long,
+        val resourceRevision: String? = null
+    ) : AgentExternalEffectReconciliationResult
+
+    data class ConfirmedFailure(
+        val receiptPayloadJson: String,
+        val observedAtEpochMillis: Long,
+        val reason: String,
+        val resourceRevision: String? = null
+    ) : AgentExternalEffectReconciliationResult
+
+    data class StillUnknown(
+        val observedAtEpochMillis: Long,
+        val reason: String
+    ) : AgentExternalEffectReconciliationResult
+
+    data class Unsupported(
+        val observedAtEpochMillis: Long,
+        val reason: String
+    ) : AgentExternalEffectReconciliationResult
+}
+
+/** Encrypted durable evidence tying an adapter observation to the original tool call. */
+data class AgentEffectReconciliationReceipt(
+    val runId: String,
+    val stepId: String,
+    val callId: String,
+    val idempotencyKey: String,
+    val adapterId: String,
+    val outcome: AgentEffectReconciliationOutcome,
+    val observedAtEpochMillis: Long,
+    val receiptPayloadJson: String? = null,
+    val reason: String? = null,
+    val resourceRevision: String? = null
+) {
+    init {
+        require(runId.isNotBlank() && stepId.isNotBlank() && callId.isNotBlank())
+        require(idempotencyKey.isNotBlank() && adapterId.isNotBlank())
+        require(observedAtEpochMillis >= 0)
+        require(receiptPayloadJson == null || receiptPayloadJson.length <= 64_000)
+        require(reason == null || reason.length <= 2_000)
+        require(resourceRevision == null || resourceRevision.length <= 1_000)
+        require(
+            (outcome == AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS ||
+                outcome == AgentEffectReconciliationOutcome.CONFIRMED_FAILURE) ==
+                !receiptPayloadJson.isNullOrBlank()
+        ) { "Only independently confirmed outcomes may carry a receipt payload." }
+        require((outcome == AgentEffectReconciliationOutcome.CONFIRMED_FAILURE) == !reason.isNullOrBlank() ||
+            outcome != AgentEffectReconciliationOutcome.CONFIRMED_FAILURE)
+    }
+}
+
+interface AgentExternalEffectReconciler {
+    /** Stable adapter identity; it must not be inferred from a tool name or provider brand. */
+    val reconciliationAdapterId: String
+    suspend fun reconcileExternalEffect(
+        identity: AgentExternalEffectIdentity
+    ): AgentExternalEffectReconciliationResult
+}
+
+interface AgentEffectReconciliationRepository {
+    /** Exact duplicate receipt persistence is idempotent; conflicting evidence is rejected. */
+    suspend fun persistReconciliationReceipt(receipt: AgentEffectReconciliationReceipt)
+    suspend fun getReconciliationReceipt(idempotencyKey: String): AgentEffectReconciliationReceipt?
+}
