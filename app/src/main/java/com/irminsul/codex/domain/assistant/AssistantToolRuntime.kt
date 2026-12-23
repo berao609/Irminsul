@@ -181,12 +181,17 @@ interface AssistantDurableAsyncToolHandler : AssistantAsyncToolHandler {
     val effectAdapterId: String?
         get() = null
 
+    /** Version of the concrete adapter contract; null means it cannot be safely reconciled. */
+    val effectAdapterVersion: String?
+        get() = null
+
     suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome
 }
 
 
 data class AssistantExternalEffectReconciliation(
     val adapterId: String,
+    val adapterVersion: String,
     val result: AgentExternalEffectReconciliationResult
 )
 
@@ -277,7 +282,7 @@ class AssistantToolDispatcher(
         val handler = registry.find(toolName)?.handler as? AssistantExternalEffectReconciler ?: return null
         val adapterId = handler.reconciliationAdapterId.takeIf(String::isNotBlank) ?: return null
         val durableHandler = handler as? AssistantDurableAsyncToolHandler ?: return null
-        return adapterId.takeIf { durableHandler.effectAdapterId == it }
+        return adapterId.takeIf { durableHandler.effectAdapterId == it && !durableHandler.effectAdapterVersion.isNullOrBlank() }
     }
 
     suspend fun reconcileExternalEffect(step: AgentExecutionStep): AssistantExternalEffectReconciliation? {
@@ -287,18 +292,23 @@ class AssistantToolDispatcher(
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(step.argumentsJson.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
-        if ((handler as? AssistantDurableAsyncToolHandler)?.effectAdapterId != step.effectAdapterId ||
-            handler.reconciliationAdapterId != step.effectAdapterId) return null
+        val durableHandler = handler as? AssistantDurableAsyncToolHandler ?: return null
+        val adapterVersion = durableHandler.effectAdapterVersion?.takeIf(String::isNotBlank) ?: return null
+        if (durableHandler.effectAdapterId != step.effectAdapterId ||
+            handler.reconciliationAdapterId != step.effectAdapterId ||
+            step.effectAdapterVersion != adapterVersion) return null
         val identity = AgentExternalEffectIdentity(
             runId = step.runId,
             stepId = step.id,
             callId = step.toolCallId,
             idempotencyKey = step.idempotencyKey,
             toolName = step.toolName,
-            argumentsSha256 = digest
+            argumentsSha256 = digest,
+            adapterVersion = adapterVersion
         )
         return AssistantExternalEffectReconciliation(
             handler.reconciliationAdapterId,
+            adapterVersion,
             handler.reconcileExternalEffect(identity)
         )
     }
@@ -310,6 +320,10 @@ class AssistantToolDispatcher(
 
     fun effectAdapterId(toolId: String): String? =
         (registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler)?.effectAdapterId
+            ?.takeIf(String::isNotBlank)
+
+    fun effectAdapterVersion(toolId: String): String? =
+        (registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler)?.effectAdapterVersion
             ?.takeIf(String::isNotBlank)
 
     /**

@@ -279,6 +279,7 @@ class AssistantAgentOrchestrator(
                                 status = AgentExecutionStepStatus.PREPARED,
                                 retrySafety = dispatcher.retrySafety(call.toolId),
                                 effectAdapterId = dispatcher.effectAdapterId(call.toolId),
+                                effectAdapterVersion = dispatcher.effectAdapterVersion(call.toolId),
                                 createdAtEpochMillis = now,
                                 updatedAtEpochMillis = now
                             )

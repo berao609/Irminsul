@@ -9,12 +9,14 @@ data class AgentExternalEffectIdentity(
     val callId: String,
     val idempotencyKey: String,
     val toolName: String,
-    val argumentsSha256: String
+    val argumentsSha256: String,
+    val adapterVersion: String
 ) {
     init {
         require(runId.isNotBlank() && stepId.isNotBlank() && callId.isNotBlank())
         require(idempotencyKey.isNotBlank() && toolName.isNotBlank())
         require(argumentsSha256.matches(Regex("[0-9a-f]{64}")))
+        require(adapterVersion.matches(Regex("[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")))
     }
 }
 
@@ -73,11 +75,14 @@ data class AgentEffectReconciliationReceipt(
     /** Unique immutable observation identity; a call may have many observations. */
     val observationId: String = UUID.randomUUID().toString(),
     /** SHA-256 of the canonical original request arguments; never raw arguments. */
-    val requestFingerprintSha256: String? = null
+    val requestFingerprintSha256: String? = null,
+    /** Version of the reconciler implementation that produced this evidence. */
+    val adapterVersion: String? = null
 ) {
     init {
         require(observationId.matches(Regex("[0-9a-fA-F-]{36}")))
         require(requestFingerprintSha256 == null || requestFingerprintSha256.matches(Regex("[0-9a-f]{64}")))
+        require(adapterVersion == null || adapterVersion.matches(Regex("[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")))
         require(runId.isNotBlank() && stepId.isNotBlank() && callId.isNotBlank())
         require(idempotencyKey.isNotBlank() && adapterId.isNotBlank())
         require(observedAtEpochMillis >= 0)
