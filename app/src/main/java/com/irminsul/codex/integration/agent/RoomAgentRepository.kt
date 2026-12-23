@@ -58,6 +58,9 @@ class RoomAgentRepository(
     }
 
     override suspend fun updateRun(run: AgentRun) = withContext(ioDispatcher) {
+        check(dao.getRunOwnership(run.id) == null) {
+            "This run has entered fenced ownership; finalize it with the active lease."
+        }
         val currentRecord = dao.getRun(run.id)
             ?: error("Agent run '${run.id}' no longer exists.")
         val current = cipher.decryptRun(currentRecord)
