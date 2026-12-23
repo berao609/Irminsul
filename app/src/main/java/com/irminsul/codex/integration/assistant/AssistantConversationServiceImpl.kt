@@ -650,8 +650,8 @@ class AssistantConversationServiceImpl(
                     ) ?: return@forEach
                     try {
                         executionJournal!!.recoverInterruptedStepsOwned(candidate.id, lease, now)
+                        val finalizationNow = clock.millis().coerceAtLeast(now)
                         if (candidate.status == AgentRunStatus.RUNNING) {
-                            val finalizationNow = clock.millis().coerceAtLeast(now)
                             val terminalRun = candidate.copy(
                                 status = if (candidate.id in expiredLeaseRunIds) AgentRunStatus.LEASE_EXPIRED
                                     else AgentRunStatus.INTERRUPTED,
