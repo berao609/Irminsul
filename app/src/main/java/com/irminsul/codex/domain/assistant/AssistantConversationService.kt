@@ -139,6 +139,13 @@ fun interface AssistantConversationService {
         "Recovered-step execution is unavailable in this service."
     )
 
+    /** Reconciles an uncertain external effect without replaying the original tool call. */
+    suspend fun reconcileUnknownEffect(stepId: String): AssistantRecoveryResumeResult =
+        AssistantRecoveryResumeResult(
+            AssistantRecoveryResumeStatus.BLOCKED,
+            "External effect reconciliation is unavailable in this service."
+        )
+
     /** Agent-run entry point that binds tool checkpoints to an existing RUNNING run. */
     suspend fun sendWithExecutionJournal(
         messages: List<AssistantConversationMessage>,
