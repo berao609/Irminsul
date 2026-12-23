@@ -85,13 +85,13 @@ interface AgentDao {
         expectedHeartbeatAtEpochMillis: Long
     ): Long
 
-    @Query("SELECT * FROM agent_effect_reconciliation_receipts WHERE idempotencyKey = :idempotencyKey ORDER BY observedAtEpochMillis DESC, observationId DESC LIMIT 1")
+    @Query("SELECT * FROM agent_effect_reconciliation_receipts WHERE idempotencyKey = :idempotencyKey ORDER BY observedAtEpochMillis DESC, rowid DESC LIMIT 1")
     suspend fun getEffectReconciliationReceipt(idempotencyKey: String): AgentEffectReconciliationReceiptRecord?
 
     @Query("SELECT * FROM agent_effect_reconciliation_receipts WHERE observationId = :observationId")
     suspend fun getEffectReconciliationObservation(observationId: String): AgentEffectReconciliationReceiptRecord?
 
-    @Query("SELECT * FROM agent_effect_reconciliation_receipts WHERE runId = :runId ORDER BY observedAtEpochMillis ASC LIMIT :limit")
+    @Query("SELECT * FROM agent_effect_reconciliation_receipts WHERE runId = :runId ORDER BY observedAtEpochMillis ASC, rowid ASC LIMIT :limit")
     suspend fun listEffectReconciliationReceipts(runId: String, limit: Int): List<AgentEffectReconciliationReceiptRecord>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
