@@ -45,7 +45,7 @@ interface AgentRunOwnershipRepository {
 
     suspend fun releaseRunOwnership(lease: AgentRunLease, releasedAtEpochMillis: Long): Boolean
     suspend fun releaseTerminalRunOwnership(runId: String, releasedAtEpochMillis: Long): Boolean
-    suspend fun updateRunOwned(run: AgentRun, lease: AgentRunLease, nowEpochMillis: Long): Boolean
+    suspend fun updateRunOwned(run: AgentRun, lease: AgentRunLease, nowEpochMillis: Long): Boolean = false
     suspend fun isCurrentRunOwner(lease: AgentRunLease, nowEpochMillis: Long): Boolean
     suspend fun listExpiredRunOwnership(nowEpochMillis: Long, limit: Int): List<ExpiredAgentRunOwnership>
 
