@@ -162,6 +162,30 @@ class AssistantConversationServiceImplTest {
     }
 
     @Test
+    fun sideEffectingCapabilitiesAreNotExposedWithoutDurableExecutionPersistence() = runTest {
+        val projects = RecordingProjectRepository()
+        var offeredProjectCreate = true
+        val service = createService(
+            projectRepository = projects,
+            enableSharedCapabilityTools = true,
+            capabilityGrantRepository = FakeCapabilityGrantRepository(coreGrant()),
+            provideDurableExecution = false
+        ) { request ->
+            offeredProjectCreate = request.tools.any { it.id == "project.create" }
+            success()
+        }
+
+        val result = service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Create a project")),
+            includeRelevantLocalMemory = false
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertTrue(result is AssistantConversationResult.Success)
+        assertTrue(!offeredProjectCreate)
+        assertTrue(projects.projects.isEmpty())
+    }
+
+    @Test
     fun coreToolsAreUnavailableWithoutAnExplicitGrant() = runTest {
         val toolAvailability = mutableListOf<Boolean>()
         val service = createService(
@@ -917,6 +941,7 @@ class AssistantConversationServiceImplTest {
         projectRepository: ProjectRepository? = null,
         enableSharedCapabilityTools: Boolean = false,
         capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
+        provideDurableExecution: Boolean = true,
         transport: (AssistantTransportRequest) -> AssistantTransportResult
     ): AssistantConversationServiceImpl {
         val settings = FakeProviderSettings()
@@ -939,8 +964,8 @@ class AssistantConversationServiceImplTest {
             projectRepository = projectRepository,
             enableSharedCapabilityTools = enableSharedCapabilityTools,
             capabilityGrantRepository = capabilityGrantRepository,
-            executionJournal = executionJournal,
-            agentRepository = agentRepository
+            executionJournal = executionJournal.takeIf { provideDurableExecution },
+            agentRepository = agentRepository.takeIf { provideDurableExecution }
         )
     }
 
