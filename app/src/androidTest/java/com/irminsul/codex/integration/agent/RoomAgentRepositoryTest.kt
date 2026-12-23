@@ -488,7 +488,8 @@ class RoomAgentRepositoryTest {
             id = "step-reconcile",
             runId = "run-reconcile",
             retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
-            effectAdapterId = "test.provider.adapter"
+            effectAdapterId = "test.provider.adapter",
+            effectAdapterVersion = "test-adapter-v1"
         )
         repository.createStep(prepared)
         val approved = prepared.copy(status = AgentExecutionStepStatus.APPROVED, updatedAtEpochMillis = 301)
@@ -522,6 +523,7 @@ class RoomAgentRepositoryTest {
             callId = prepared.toolCallId,
             idempotencyKey = prepared.idempotencyKey,
             adapterId = "test.provider.adapter",
+            adapterVersion = "test-adapter-v1",
             outcome = AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
             observedAtEpochMillis = 402,
             receiptPayloadJson = receiptJson,
@@ -552,7 +554,8 @@ class RoomAgentRepositoryTest {
             id = "step-reconcile-tamper",
             runId = "run-reconcile-tamper",
             retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
-            effectAdapterId = "test.provider.adapter"
+            effectAdapterId = "test.provider.adapter",
+            effectAdapterVersion = "test-adapter-v1"
         )
         repository.createStep(prepared)
         val approved = prepared.copy(status = AgentExecutionStepStatus.APPROVED, updatedAtEpochMillis = 301)
@@ -570,6 +573,7 @@ class RoomAgentRepositoryTest {
             callId = "different-call",
             idempotencyKey = prepared.idempotencyKey,
             adapterId = "test.provider.adapter",
+            adapterVersion = "test-adapter-v1",
             outcome = AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
             observedAtEpochMillis = 402,
             receiptPayloadJson = """{"receipt":"private"}""",

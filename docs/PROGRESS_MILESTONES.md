@@ -1,3 +1,13 @@
+## Exact adapter-version pinning — 2026-12-23
+
+- Added an immutable adapter-version field to the encrypted execution checkpoint. The orchestrator captures the handler's explicit version before dispatch; legacy checkpoints without a version are not eligible for external reconciliation.
+- The SAF Markdown create/update handlers now declare an explicit reconciler version. Guarded capability wrappers preserve both adapter ID and version instead of hiding them.
+- The reconciliation identity passed to adapters now includes the exact adapter version. The coordinator rejects version drift before reconciliation and stores the version in encrypted evidence. Room requires the receipt version to match the original checkpoint.
+- Generic adapters that do not declare a version remain unsupported for reconciliation. This is fail-closed, not an implicit default version.
+- Resource identity normalization and physical/live provider qualification remain open.
+
+---
+
 ## External-effect request fingerprint binding — 2026-12-23
 
 - Reconciliation observations now carry the SHA-256 fingerprint of the exact canonical argument JSON from the original checkpoint. Raw tool arguments are not copied into the receipt.

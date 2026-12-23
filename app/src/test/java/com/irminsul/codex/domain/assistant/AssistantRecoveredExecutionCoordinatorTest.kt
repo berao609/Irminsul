@@ -278,7 +278,8 @@ class AssistantRecoveredExecutionCoordinatorTest {
             status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
             failureReason = "External result is uncertain.",
             retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
-            effectAdapterId = "test.external.adapter"
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
         )
         journal.steps[step.id] = step
         journal.run = failedRun()
@@ -320,6 +321,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
         val handler = object : AssistantDurableAsyncToolHandler, AssistantExternalEffectReconciler {
             override val retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
             override val effectAdapterId = "test.external.adapter.v2"
+            override val effectAdapterVersion = "test-adapter-v2"
             override val reconciliationAdapterId = "test.external.adapter.v2"
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
             override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
@@ -357,7 +359,8 @@ class AssistantRecoveredExecutionCoordinatorTest {
             status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
             failureReason = "The provider response was lost.",
             retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
-            effectAdapterId = "test.external.adapter"
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
         )
         val journal = FakeJournal().apply {
             run = failedRun()
@@ -367,6 +370,8 @@ class AssistantRecoveredExecutionCoordinatorTest {
             override val retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
             override val reconciliationAdapterId = "test.external.adapter"
             override val effectAdapterId = "test.external.adapter"
+            override val effectAdapterVersion = "test-adapter-v1",
+            effectAdapterVersion = "test-adapter-v1"
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
             override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
@@ -410,7 +415,8 @@ class AssistantRecoveredExecutionCoordinatorTest {
             status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
             failureReason = "The provider response was lost.",
             retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
-            effectAdapterId = "test.external.adapter"
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
         )
         val journal = FakeJournal().apply {
             run = failedRun()
@@ -421,6 +427,8 @@ class AssistantRecoveredExecutionCoordinatorTest {
             override val retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
             override val reconciliationAdapterId = "test.external.adapter"
             override val effectAdapterId = "test.external.adapter"
+            override val effectAdapterVersion = "test-adapter-v1",
+            effectAdapterVersion = "test-adapter-v1"
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
             override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
@@ -459,7 +467,8 @@ class AssistantRecoveredExecutionCoordinatorTest {
             status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
             failureReason = "The provider response was lost.",
             retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
-            effectAdapterId = "test.external.adapter"
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
         )
         val journal = FakeJournal().apply {
             run = failedRun()
@@ -472,6 +481,8 @@ class AssistantRecoveredExecutionCoordinatorTest {
             override val retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
             override val reconciliationAdapterId = "test.external.adapter"
             override val effectAdapterId = "test.external.adapter"
+            override val effectAdapterVersion = "test-adapter-v1",
+            effectAdapterVersion = "test-adapter-v1"
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
             override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")

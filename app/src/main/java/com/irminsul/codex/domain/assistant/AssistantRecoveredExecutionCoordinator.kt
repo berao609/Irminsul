@@ -378,21 +378,24 @@ class AssistantRecoveredExecutionCoordinator(
                             step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
                             AgentEffectReconciliationOutcome.CONFIRMED_FAILURE,
                             result.observedAtEpochMillis, result.receiptPayloadJson, result.reason, result.resourceRevision,
-                            requestFingerprintSha256 = requestFingerprint
+                            requestFingerprintSha256 = requestFingerprint,
+                        adapterVersion = adapterVersion
                         )
                     is AgentExternalEffectReconciliationResult.Conflict ->
                         AgentEffectReconciliationReceipt(
                             step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
                             AgentEffectReconciliationOutcome.CONFLICT,
                             result.observedAtEpochMillis, null, result.reason, result.resourceRevision,
-                            requestFingerprintSha256 = requestFingerprint
+                            requestFingerprintSha256 = requestFingerprint,
+                        adapterVersion = adapterVersion
                         )
                     is AgentExternalEffectReconciliationResult.StillUnknown ->
                         AgentEffectReconciliationReceipt(
                             step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
                             AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN,
                             result.observedAtEpochMillis, null, result.reason,
-                            requestFingerprintSha256 = requestFingerprint
+                            requestFingerprintSha256 = requestFingerprint,
+                        adapterVersion = adapterVersion
                         )
                     is AgentExternalEffectReconciliationResult.Unsupported ->
                         AgentEffectReconciliationReceipt(
