@@ -28,13 +28,14 @@ data class AgentExecutionStep(
         require(failureReason == null || failureReason.length <= MAX_FAILURE_CHARS)
         require(mutationBeforeImageJson == null || mutationBeforeImageJson.length <= MAX_PAYLOAD_CHARS)
         require(createdAtEpochMillis >= 0 && updatedAtEpochMillis >= createdAtEpochMillis)
-        require(status == AgentExecutionStepStatus.SUCCEEDED || resultJson == null)
+        require(status == AgentExecutionStepStatus.SUCCEEDED ||
+            status == AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS || resultJson == null)
         require(status != AgentExecutionStepStatus.RECOVERY_PENDING || retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT) {
             "Only explicitly local-idempotent steps can enter recovery pending."
         }
         require(status in setOf(AgentExecutionStepStatus.FAILED, AgentExecutionStepStatus.OUTCOME_UNKNOWN,
             AgentExecutionStepStatus.RECOVERY_PENDING, AgentExecutionStepStatus.INTERRUPTED,
-            AgentExecutionStepStatus.LEASE_EXPIRED) || failureReason == null)
+            AgentExecutionStepStatus.LEASE_EXPIRED, AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE) || failureReason == null)
     }
 
     /** True only for interrupted local effects protected by the same durable idempotency key. */
@@ -69,6 +70,8 @@ enum class AgentExecutionStepStatus {
     INTERRUPTED,
     LEASE_EXPIRED,
     OUTCOME_UNKNOWN,
+    OUTCOME_CONFIRMED_SUCCESS,
+    OUTCOME_CONFIRMED_FAILURE,
     CANCELLED,
     RECOVERY_PENDING
 }
@@ -140,7 +143,11 @@ object AgentExecutionStepTransition {
             AgentExecutionStepStatus.REJECTED,
             AgentExecutionStepStatus.INTERRUPTED,
             AgentExecutionStepStatus.LEASE_EXPIRED,
-            AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            AgentExecutionStepStatus.OUTCOME_UNKNOWN ->
+                next.status == AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS ||
+                    next.status == AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE
+            AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS,
+            AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE,
             AgentExecutionStepStatus.CANCELLED -> false
         }
         require(allowed) { "Invalid execution step transition: ${previous.status} -> ${next.status}." }
