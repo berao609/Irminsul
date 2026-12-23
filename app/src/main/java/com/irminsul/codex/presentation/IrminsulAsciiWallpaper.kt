@@ -107,10 +107,10 @@ private data class AsciiCell(
     val luminance: Float
 )
 
-private val AURORA_COLOR_STOPS = AURORA_COLOR_STOPS
-private val SUNSET_COLOR_STOPS = SUNSET_COLOR_STOPS
-private val OCEAN_COLOR_STOPS = OCEAN_COLOR_STOPS
-private val MIDNIGHT_COLOR_STOPS = MIDNIGHT_COLOR_STOPS
+private val AURORA_COLOR_STOPS = intArrayOf(0xFF020817.toInt(), 0xFF09213A.toInt(), 0xFF061522.toInt(), 0xFF010609.toInt())
+private val SUNSET_COLOR_STOPS = intArrayOf(0xFF32105C.toInt(), 0xFF9B3E75.toInt(), 0xFFFF9B70.toInt(), 0xFF23113C.toInt())
+private val OCEAN_COLOR_STOPS = intArrayOf(0xFF042B55.toInt(), 0xFF087D9D.toInt(), 0xFF03415C.toInt(), 0xFF001827.toInt())
+private val MIDNIGHT_COLOR_STOPS = intArrayOf(0xFF02040C.toInt(), 0xFF101A35.toInt(), 0xFF050A18.toInt())
 
 private fun drawAsciiWallpaper(
     canvas: AndroidCanvas,
