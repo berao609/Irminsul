@@ -284,6 +284,7 @@ class AssistantConversationServiceImpl(
         }
         val enabledIds = AssistantCapabilityRegistry(listOf(manifest), grants)
             .tools().definitions().mapTo(mutableSetOf()) { it.id }
+        val mcpRegistrations = buildMcpRegistrations()
         val activeRegistrations = moduleRegistrations
             .filter { it.definition.id in enabledIds }
             .map { registration ->
@@ -357,7 +358,7 @@ class AssistantConversationServiceImpl(
                     CORE_CAPABILITY_PERMISSIONS_FOR_TOOL(registration.definition.id)
                 )
             }
-        val dispatcher = AssistantToolDispatcher(AssistantToolRegistry(activeRegistrations), clock)
+        val dispatcher = AssistantToolDispatcher(AssistantToolRegistry(mcpRegistrations + activeRegistrations), clock)
         return com.irminsul.codex.domain.assistant.AssistantRecoveredExecutionCoordinator(
             journal, dispatcher, createAuthorizer(), clock
         ).reconcileUnknownEffect(stepId)
