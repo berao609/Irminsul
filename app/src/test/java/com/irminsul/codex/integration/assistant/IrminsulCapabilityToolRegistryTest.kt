@@ -537,7 +537,7 @@ class IrminsulCapabilityToolRegistryTest {
         )
         val identity = AgentExternalEffectIdentity(
             "run-vault", "step-vault", "call-vault", "vault-operation-key",
-            "vault.note.create", "a".repeat(64)
+            "vault.note.create", "a".repeat(64), "saf-markdown-reconciler-v1"
         )
         listOf("vault.note.create", "vault.note.update").forEach { toolId ->
             val handler = registry.registrations().single { it.definition.id == toolId }.handler
