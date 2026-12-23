@@ -1080,6 +1080,11 @@ class AssistantConversationServiceImplTest {
             leases.remove(lease.runId)
             return true
         }
+        override suspend fun releaseTerminalRunOwnership(runId: String, releasedAtEpochMillis: Long): Boolean {
+            leases.remove(runId)
+            return true
+        }
+
         override suspend fun isCurrentRunOwner(lease: AgentRunLease, nowEpochMillis: Long): Boolean =
             leases[lease.runId]?.let { it.ownerToken == lease.ownerToken &&
                 it.fencingGeneration == lease.fencingGeneration && it.expiresAtEpochMillis > nowEpochMillis } == true
