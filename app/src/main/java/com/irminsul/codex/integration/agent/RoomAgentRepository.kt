@@ -83,6 +83,32 @@ class RoomAgentRepository(
         }
     }
 
+    override suspend fun updateRunOwned(
+        run: AgentRun,
+        lease: AgentRunLease,
+        nowEpochMillis: Long
+    ): Boolean = withContext(ioDispatcher) {
+        require(run.id == lease.runId && nowEpochMillis >= lease.heartbeatAtEpochMillis)
+        val currentRecord = dao.getRun(run.id) ?: return@withContext false
+        val current = cipher.decryptRun(currentRecord)
+        check(current.status == com.irminsul.codex.domain.agent.AgentRunStatus.RUNNING) {
+            "Only a running run can be finalized by its current execution owner."
+        }
+        AgentRunTransition.validate(current, run)
+        check(run.status in com.irminsul.codex.domain.agent.AgentRunStatus.TERMINAL)
+        dao.finalizeRunIfStatusOwned(
+            currentRecord.id,
+            currentRecord.status,
+            currentRecord.encryptedPayload,
+            run.status.name,
+            run.finishedAtEpochMillis,
+            cipher.encryptRun(run),
+            lease.ownerToken.sha256Hex(),
+            lease.fencingGeneration,
+            nowEpochMillis
+        ) == 1
+    }
+
     override suspend fun listRuns(agentId: String?, limit: Int): List<AgentRun> = withContext(ioDispatcher) {
         require(limit in 1..AgentRepository.MAX_PAGE_SIZE)
         dao.listRuns(agentId, limit).map(cipher::decryptRun)
