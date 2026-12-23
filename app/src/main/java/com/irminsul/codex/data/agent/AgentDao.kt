@@ -269,6 +269,7 @@ interface AgentDao {
                     AND runId = :runId
                     AND stepId = :id
                     AND callId = (SELECT toolCallId FROM agent_execution_steps WHERE id = :id)
+                    AND adapterId = :effectAdapterId
                     AND outcome = CASE :newStatus
                         WHEN 'OUTCOME_CONFIRMED_SUCCESS' THEN 'CONFIRMED_SUCCESS'
                         ELSE 'CONFIRMED_FAILURE'
@@ -287,7 +288,8 @@ interface AgentDao {
         encryptedPayload: String,
         ownerTokenHash: String,
         fencingGeneration: Long,
-        nowEpochMillis: Long
+        nowEpochMillis: Long,
+        effectAdapterId: String?
     ): Int
 
     @Query("SELECT * FROM agent_runs WHERE id = :id")
