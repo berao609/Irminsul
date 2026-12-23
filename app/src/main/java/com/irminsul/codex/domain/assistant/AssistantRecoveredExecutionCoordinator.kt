@@ -318,6 +318,11 @@ class AssistantRecoveredExecutionCoordinator(
                 }
                 existing
             } else {
+                when (val authorization = authorizer.authorize()) {
+                    is AssistantExecutionAuthorization.Blocked ->
+                        return blocked("Authorization changed before adapter reconciliation: ${authorization.reason}.")
+                    AssistantExecutionAuthorization.Allowed -> Unit
+                }
                 val observed = dispatcher.reconcileExternalEffect(step)
                     ?: return AssistantRecoveryResumeResult(
                         AssistantRecoveryResumeStatus.UNSUPPORTED,
