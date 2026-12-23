@@ -275,6 +275,7 @@ class AssistantAgentOrchestrator(
                                 argumentsJson = encodeArguments(call.arguments),
                                 status = AgentExecutionStepStatus.PREPARED,
                                 retrySafety = dispatcher.retrySafety(call.toolId),
+                                effectAdapterId = dispatcher.effectAdapterId(call.toolId),
                                 createdAtEpochMillis = now,
                                 updatedAtEpochMillis = now
                             )
