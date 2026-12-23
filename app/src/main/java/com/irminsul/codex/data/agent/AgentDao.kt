@@ -51,8 +51,8 @@ interface AgentDao {
 
     @Query("""
         INSERT INTO agent_effect_reconciliation_receipts
-            (observationId, idempotencyKey, runId, stepId, callId, adapterId, outcome, observedAtEpochMillis, encryptedPayload)
-        SELECT :observationId, :idempotencyKey, :runId, :stepId, :callId, :adapterId, :outcome, :observedAtEpochMillis, :encryptedPayload
+            (observationId, idempotencyKey, runId, stepId, callId, adapterId, outcome, observedAtEpochMillis, encryptedPayload, adapterVersion, requestFingerprintSha256)
+        SELECT :observationId, :idempotencyKey, :runId, :stepId, :callId, :adapterId, :outcome, :observedAtEpochMillis, :encryptedPayload, :adapterVersion, :requestFingerprintSha256
         WHERE EXISTS (
             SELECT 1 FROM agent_run_ownership
             WHERE runId = :runId
@@ -79,6 +79,8 @@ interface AgentDao {
         outcome: String,
         observedAtEpochMillis: Long,
         encryptedPayload: String,
+        adapterVersion: String?,
+        requestFingerprintSha256: String?,
         ownerTokenHash: String,
         fencingGeneration: Long,
         nowEpochMillis: Long,
@@ -312,6 +314,8 @@ interface AgentDao {
                     AND stepId = :id
                     AND callId = (SELECT toolCallId FROM agent_execution_steps WHERE id = :id)
                     AND adapterId = :effectAdapterId
+                    AND adapterVersion = :effectAdapterVersion
+                    AND requestFingerprintSha256 = :requestFingerprintSha256
                     AND outcome = CASE :newStatus
                         WHEN 'OUTCOME_CONFIRMED_SUCCESS' THEN 'CONFIRMED_SUCCESS'
                         ELSE 'CONFIRMED_FAILURE'
@@ -332,6 +336,8 @@ interface AgentDao {
         fencingGeneration: Long,
         nowEpochMillis: Long,
         effectAdapterId: String?,
+        effectAdapterVersion: String?,
+        requestFingerprintSha256: String,
         expectedHeartbeatAtEpochMillis: Long
     ): Int
 

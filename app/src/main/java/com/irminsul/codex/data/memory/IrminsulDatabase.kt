@@ -50,7 +50,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         VaultVisualAnalysisJobEntity::class,
         VaultMathRecognitionQualificationEntity::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = false
 )
 abstract class IrminsulDatabase : RoomDatabase() {
@@ -373,13 +373,22 @@ abstract class IrminsulDatabase : RoomDatabase() {
             }
         }
 
+
+        /** Adds SQL-visible adapter-version and request-fingerprint gates to receipt rows. */
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE agent_effect_reconciliation_receipts ADD COLUMN adapterVersion TEXT")
+                db.execSQL("ALTER TABLE agent_effect_reconciliation_receipts ADD COLUMN requestFingerprintSha256 TEXT")
+            }
+        }
+
         fun create(context: Context): IrminsulDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 IrminsulDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
                 .build()
     }
 }

@@ -28,5 +28,7 @@ data class AgentEffectReconciliationReceiptRecord(
     val adapterId: String,
     val outcome: String,
     val observedAtEpochMillis: Long,
-    val encryptedPayload: String
+    val encryptedPayload: String,
+    val adapterVersion: String?,
+    val requestFingerprintSha256: String?
 )

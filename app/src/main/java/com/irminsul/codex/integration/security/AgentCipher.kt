@@ -166,6 +166,9 @@ class AgentCipher(context: Context) {
         if (authenticatedObservationId != row.observationId) {
             throw GeneralSecurityException("Reconciliation observation identity does not match its encrypted payload.")
         }
+        if (payload.nullableString("adapterVersion") != row.adapterVersion ||
+            payload.nullableString("requestFingerprintSha256") != row.requestFingerprintSha256
+        ) throw GeneralSecurityException("Reconciliation evidence metadata does not match its encrypted payload.")
         AgentEffectReconciliationReceipt(
             runId = row.runId,
             stepId = row.stepId,
