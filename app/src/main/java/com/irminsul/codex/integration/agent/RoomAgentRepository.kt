@@ -4,6 +4,7 @@ import com.irminsul.codex.data.agent.AgentDao
 import com.irminsul.codex.data.agent.AgentProfileRecord
 import com.irminsul.codex.data.agent.AgentRunRecord
 import com.irminsul.codex.data.agent.AgentExecutionStepRecord
+import com.irminsul.codex.data.agent.AgentEffectReconciliationReceiptRecord
 import com.irminsul.codex.domain.agent.AgentProfile
 import com.irminsul.codex.domain.agent.AgentExecutionJournal
 import com.irminsul.codex.domain.agent.AgentExecutionStep
@@ -356,6 +357,57 @@ class RoomAgentRepository(
                 "Execution owner lease or checkpoint changed; reload ownership and checkpoint before retrying."
             }
         }
+
+    override suspend fun persistReconciliationReceipt(
+        receipt: AgentEffectReconciliationReceipt,
+        lease: AgentRunLease,
+        nowEpochMillis: Long
+    ) = withContext(ioDispatcher) {
+        require(receipt.runId == lease.runId && nowEpochMillis >= receipt.observedAtEpochMillis)
+        check(dao.isCurrentRunOwner(
+            lease.runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration, nowEpochMillis
+        )) { "Reconciliation receipt requires the current unexpired run owner." }
+
+        val stepRecord = dao.getExecutionStep(receipt.stepId)
+            ?: error("Reconciliation checkpoint '${receipt.stepId}' no longer exists.")
+        val step = cipher.decryptExecutionStep(stepRecord)
+        check(step.runId == receipt.runId && step.toolCallId == receipt.callId &&
+            step.idempotencyKey == receipt.idempotencyKey &&
+            step.effectAdapterId == receipt.adapterId &&
+            step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN
+        ) { "Reconciliation receipt does not match the unresolved original external call." }
+
+        val existing = dao.getEffectReconciliationReceipt(receipt.idempotencyKey)
+        if (existing != null) {
+            check(cipher.decryptReconciliationReceipt(existing) == receipt) {
+                "Conflicting reconciliation evidence already exists for this call."
+            }
+            return@withContext
+        }
+        val inserted = dao.insertEffectReconciliationReceiptOwned(
+            receipt.idempotencyKey,
+            receipt.runId,
+            receipt.stepId,
+            receipt.callId,
+            receipt.adapterId,
+            receipt.outcome.name,
+            receipt.observedAtEpochMillis,
+            cipher.encryptReconciliationReceipt(receipt),
+            lease.ownerToken.sha256Hex(),
+            lease.fencingGeneration,
+            nowEpochMillis
+        )
+        check(inserted != -1L) {
+            "Run ownership expired, was superseded, or the original checkpoint changed before receipt persistence."
+        }
+    }
+
+    override suspend fun getReconciliationReceipt(
+        idempotencyKey: String
+    ): AgentEffectReconciliationReceipt? = withContext(ioDispatcher) {
+        require(idempotencyKey.isNotBlank())
+        dao.getEffectReconciliationReceipt(idempotencyKey)?.let(cipher::decryptReconciliationReceipt)
+    }
 
     private fun validateLeaseRequest(ownerToken: String, nowEpochMillis: Long, leaseDurationMillis: Long) {
         require(ownerToken.length in AgentRunLease.MIN_OWNER_TOKEN_CHARS..AgentRunLease.MAX_OWNER_TOKEN_CHARS)
