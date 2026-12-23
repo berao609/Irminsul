@@ -172,7 +172,7 @@ private fun sampleAsciiWallpaper(
     }
 
     var color = base
-    var luminance = 0.22f + colorLuminance(base) * 0.34f
+    var luminance = colorLuminance(base) * 1.25f
 
     when (wallpaper) {
         IrminsulWallpaper.AURORA -> {
