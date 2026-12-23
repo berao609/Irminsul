@@ -105,7 +105,7 @@ class AgentViewModel(
                         candidate.id, UUID.randomUUID().toString().replace("-", ""), now, 60_000L
                     ) ?: return@forEach
                     try {
-                        journal.recoverInterruptedStepsOwned(candidate.id, lease, now)
+                        val recoveredLease = journal.recoverInterruptedStepsOwned(candidate.id, lease, now)
                         val finalizationNow = System.currentTimeMillis().coerceAtLeast(now)
                         if (candidate.status == AgentRunStatus.RUNNING) {
                             val terminalRun = candidate.copy(
@@ -119,7 +119,7 @@ class AgentViewModel(
                                 startedAtEpochMillis = candidate.startedAtEpochMillis ?: candidate.createdAtEpochMillis,
                                 finishedAtEpochMillis = maxOf(finalizationNow, candidate.startedAtEpochMillis ?: candidate.createdAtEpochMillis)
                             )
-                            check(ownership.updateRunOwned(terminalRun, lease, finalizationNow)) {
+                            check(ownership.updateRunOwned(terminalRun, recoveredLease, finalizationNow)) {
                                 "The interrupted run lost ownership before finalization."
                             }
                         }
@@ -271,7 +271,7 @@ class AgentViewModel(
                                 "The run lost ownership before terminal state could be committed."
                             }
                         } finally {
-                            ownership.releaseRunOwnership(lease, System.currentTimeMillis().coerceAtLeast(finishedAt))
+                            ownership.releaseRunOwnership(recoveredLease, System.currentTimeMillis().coerceAtLeast(finishedAt))
                         }
                     } else {
                         repository.updateRun(terminal)
@@ -295,13 +295,13 @@ class AgentViewModel(
                         )
                         if (lease != null) {
                             try {
-                                journal.recoverInterruptedStepsOwned(latest.id, lease, finishedAt)
+                                val recoveredLease = journal.recoverInterruptedStepsOwned(latest.id, lease, finishedAt)
                                 val finalizationNow = System.currentTimeMillis().coerceAtLeast(finishedAt)
                                 val interruptedRun = latest.copy(status = AgentRunStatus.INTERRUPTED,
                                     result = "The run was interrupted before completion. Unverified effects remain blocked.",
                                     startedAtEpochMillis = latest.startedAtEpochMillis ?: finishedAt,
                                     finishedAtEpochMillis = finalizationNow)
-                                check(ownership.updateRunOwned(interruptedRun, lease, finalizationNow)) {
+                                check(ownership.updateRunOwned(interruptedRun, recoveredLease, finalizationNow)) {
                                     "The run lost ownership before interruption could be saved."
                                 }
                             } finally {
