@@ -224,7 +224,7 @@ class RoomAgentRepository(
                             updatedAtEpochMillis = maxOf(now, step.updatedAtEpochMillis + 1)
                         )
                         try {
-                            updateStepOwned(recovered, lease, now)
+                            updateStepOwned(recovered, currentLease, now)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (conflict: Exception) {
