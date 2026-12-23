@@ -138,14 +138,14 @@ object AgentExecutionStepTransition {
             AgentExecutionStepStatus.RECOVERY_PENDING ->
                 next.status == AgentExecutionStepStatus.AWAITING_APPROVAL ||
                     next.status == AgentExecutionStepStatus.CANCELLED
+            AgentExecutionStepStatus.OUTCOME_UNKNOWN ->
+                next.status == AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS ||
+                    next.status == AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE
             AgentExecutionStepStatus.SUCCEEDED,
             AgentExecutionStepStatus.FAILED,
             AgentExecutionStepStatus.REJECTED,
             AgentExecutionStepStatus.INTERRUPTED,
             AgentExecutionStepStatus.LEASE_EXPIRED,
-            AgentExecutionStepStatus.OUTCOME_UNKNOWN ->
-                next.status == AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS ||
-                    next.status == AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE
             AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS,
             AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE,
             AgentExecutionStepStatus.CANCELLED -> false
