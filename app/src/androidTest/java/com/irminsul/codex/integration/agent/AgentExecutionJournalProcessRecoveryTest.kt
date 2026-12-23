@@ -84,6 +84,7 @@ class AgentExecutionJournalProcessRecoveryTest {
                 result = "Recovered after lease expiry.",
                 finishedAtEpochMillis = 2_002
             )
+            assertFalse(reopened.updateRunOwned(interruptedRun, oldLease, 2_001))
             assertTrue(reopened.updateRunOwned(interruptedRun, newLease, 2_002))
             assertNull(reopened.getRunOwnership("run-owner-restart")!!.ownerTokenHash)
             assertThrows(IllegalStateException::class.java) {
