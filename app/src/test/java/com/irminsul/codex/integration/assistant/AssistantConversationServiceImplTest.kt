@@ -8,6 +8,8 @@ import com.irminsul.codex.domain.agent.AgentRunTransition
 import com.irminsul.codex.domain.agent.AgentExecutionJournal
 import com.irminsul.codex.domain.agent.AgentExecutionStep
 import com.irminsul.codex.domain.agent.AgentExecutionStepTransition
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.assistant.AssistantCapabilityGrant
 import com.irminsul.codex.domain.assistant.AssistantCapabilityGrantRepository
 import com.irminsul.codex.domain.assistant.AssistantCapabilityPermission
@@ -159,6 +161,52 @@ class AssistantConversationServiceImplTest {
 
         assertTrue(result is AssistantConversationResult.Success)
         assertTrue(projects.projects.isEmpty())
+    }
+
+    @Test
+    fun assistantRunCannotBeMarkedCompletedWhileToolOutcomeRemainsUnknown() = runTest {
+        lateinit var agentRepository: FakeAgentRepository
+        lateinit var journal: FakeAgentExecutionJournal
+        var seeded = false
+        val service = createService(
+            onPersistenceCreated = { repository, executionJournal ->
+                agentRepository = repository
+                journal = executionJournal
+            }
+        ) { _ ->
+            if (!seeded) {
+                val run = agentRepository.listRuns(AgentProfile.ASSISTANT_CHAT_AGENT_ID).single()
+                journal.createStep(
+                    AgentExecutionStep(
+                        id = "unknown-effect-step",
+                        runId = run.id,
+                        sequence = 0,
+                        toolCallId = "unknown-effect-call",
+                        idempotencyKey = "${run.id}:0:unknown-effect-call",
+                        toolName = "mcp.external.write",
+                        argumentsJson = "{}",
+                        status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                        failureReason = "Provider response was lost.",
+                        retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+                        createdAtEpochMillis = 10,
+                        updatedAtEpochMillis = 10
+                    )
+                )
+                seeded = true
+            }
+            success()
+        }
+
+        val result = service.send(
+            listOf(AssistantConversationMessage.User("Check the result")),
+            includeRelevantLocalMemory = false
+        )
+
+        assertTrue(result is AssistantConversationResult.Success)
+        val run = agentRepository.listRuns(AgentProfile.ASSISTANT_CHAT_AGENT_ID).single()
+        assertEquals(AgentRunStatus.FAILED, run.status)
+        assertTrue(run.result.orEmpty().contains("remains unresolved"))
+        assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.listSteps(run.id).single().status)
     }
 
     @Test
@@ -942,6 +990,7 @@ class AssistantConversationServiceImplTest {
         enableSharedCapabilityTools: Boolean = false,
         capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
         provideDurableExecution: Boolean = true,
+        onPersistenceCreated: (FakeAgentRepository, FakeAgentExecutionJournal) -> Unit = { _, _ -> },
         transport: (AssistantTransportRequest) -> AssistantTransportResult
     ): AssistantConversationServiceImpl {
         val settings = FakeProviderSettings()
@@ -954,6 +1003,7 @@ class AssistantConversationServiceImplTest {
         }
         val agentRepository = FakeAgentRepository()
         val executionJournal = FakeAgentExecutionJournal(agentRepository)
+        onPersistenceCreated(agentRepository, executionJournal)
         return AssistantConversationServiceImpl(
             settings,
             credentials,
