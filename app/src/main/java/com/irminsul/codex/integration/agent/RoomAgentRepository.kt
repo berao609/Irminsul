@@ -98,6 +98,9 @@ class RoomAgentRepository(
     }
 
     override suspend fun updateStep(step: AgentExecutionStep) = withContext(ioDispatcher) {
+        check(dao.getRunOwnership(step.runId) == null) {
+            "This run has entered fenced ownership; update checkpoints with the active lease."
+        }
         val currentRecord = dao.getExecutionStep(step.id)
             ?: error("Agent execution step '${step.id}' no longer exists.")
         val current = cipher.decryptExecutionStep(currentRecord)
