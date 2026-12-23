@@ -408,7 +408,7 @@ class AssistantAgentOrchestrator(
         }
         } finally {
             heartbeatJob?.cancel()
-            if (executionLease != null) {
+            if (executionLease != null && !currentCoroutineContext().isActive) {
                 withContext(NonCancellable) {
                     ownershipRepository!!.releaseRunOwnership(
                         executionLease,
