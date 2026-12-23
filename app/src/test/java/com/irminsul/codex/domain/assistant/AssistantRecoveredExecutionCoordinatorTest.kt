@@ -274,7 +274,8 @@ class AssistantRecoveredExecutionCoordinatorTest {
         val step = recoveryStep().copy(
             status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
             failureReason = "External result is uncertain.",
-            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter"
         )
         journal.steps[step.id] = step
         journal.run = failedRun()
