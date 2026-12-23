@@ -554,6 +554,7 @@ class AssistantConversationServiceImpl(
                             },
                             finishedAtEpochMillis = maxOf(now, interrupted.startedAtEpochMillis ?: interrupted.createdAtEpochMillis)
                         ))
+                        ownership.releaseTerminalRunOwnership(interrupted.id, clock.millis().coerceAtLeast(now))
                     } finally {
                         ownership.releaseRunOwnership(lease, clock.millis().coerceAtLeast(now))
                     }
@@ -670,6 +671,8 @@ class AssistantConversationServiceImpl(
                 result = summary,
                 finishedAtEpochMillis = finishedAt
             ))
+            (executionJournal as? AgentRunOwnershipRepository)
+                ?.releaseTerminalRunOwnership(run.id, finishedAt)
         } finally {
             ACTIVE_CHAT_RUN_IDS.remove(run.id)
         }
