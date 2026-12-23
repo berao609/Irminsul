@@ -7,6 +7,11 @@ import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.agent.AgentRunStatus
 import com.irminsul.codex.domain.agent.AgentRunLease
 import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
+import com.irminsul.codex.domain.agent.AgentEffectReconciliationRepository
+import com.irminsul.codex.domain.agent.AgentEffectReconciliationReceipt
+import com.irminsul.codex.domain.agent.AgentEffectReconciliationOutcome
+import com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
 import com.irminsul.codex.domain.model.StructuredData
 import java.time.Clock
 import java.util.concurrent.CancellationException
@@ -19,7 +24,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class AssistantRecoveryResumeStatus { RESUMED, BLOCKED, DENIED, FAILED, OUTCOME_UNKNOWN }
+enum class AssistantRecoveryResumeStatus { RESUMED, RECONCILED_SUCCESS, RECONCILED_FAILURE, UNSUPPORTED, BLOCKED, DENIED, FAILED, OUTCOME_UNKNOWN }
 
 data class AssistantRecoveryResumeResult(
     val status: AssistantRecoveryResumeStatus,
@@ -254,6 +259,149 @@ class AssistantRecoveredExecutionCoordinator(
     companion object {
         private const val RECOVERY_LEASE_DURATION_MILLIS = 60_000L
         private const val RECOVERY_LEASE_HEARTBEAT_INTERVAL_MILLIS = 20_000L
+    }
+
+
+    /**
+     * Reconciles an uncertain external effect without replaying it. A confirmed
+     * terminal checkpoint is impossible until its encrypted, identity-bound receipt
+     * has been persisted by the canonical repository.
+     */
+    suspend fun reconcileUnknownEffect(stepId: String): AssistantRecoveryResumeResult {
+        val step = journal.getStep(stepId) ?: return blocked("The uncertain checkpoint no longer exists.")
+        if (step.status != AgentExecutionStepStatus.OUTCOME_UNKNOWN ||
+            step.retrySafety != AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+        ) return blocked("Only an uncertain external effect can enter adapter reconciliation.")
+        val run = journal.getRun(step.runId)
+            ?: return blocked("The original run cannot be verified; reconciliation was not attempted.")
+        if (run.id != step.runId || run.status != AgentRunStatus.FAILED) {
+            return blocked("The original run identity or failed state could not be verified.")
+        }
+        val ownership = journal as? AgentRunOwnershipRepository
+            ?: return blocked("Durable ownership is unavailable; reconciliation was not attempted.")
+        val receiptRepository = journal as? AgentEffectReconciliationRepository
+            ?: return blocked("Encrypted reconciliation receipt storage is unavailable.")
+        val adapterId = dispatcher.reconciliationAdapterId(step.toolName)
+            ?: return AssistantRecoveryResumeResult(
+                AssistantRecoveryResumeStatus.UNSUPPORTED,
+                "No current adapter exposes an independent reconciliation contract. The external effect remains unknown."
+            )
+        val lease = ownership.claimRunOwnership(
+            run.id, UUID.randomUUID().toString().replace("-", ""),
+            clock.millis().coerceAtLeast(0), RECOVERY_LEASE_DURATION_MILLIS
+        ) ?: return blocked("Another worker owns this reconciliation attempt.")
+        val heartbeat = CoroutineScope(currentCoroutineContext()).launch {
+            while (isActive) {
+                delay(RECOVERY_LEASE_HEARTBEAT_INTERVAL_MILLIS)
+                check(ownership.renewRunOwnership(
+                    lease, clock.millis().coerceAtLeast(0), RECOVERY_LEASE_DURATION_MILLIS
+                ) != null) { "Reconciliation ownership lease was lost." }
+            }
+        }
+        try {
+            when (val authorization = authorizer.authorize()) {
+                is AssistantExecutionAuthorization.Blocked ->
+                    return blocked("Current authorization does not permit reconciliation: ${authorization.reason}.")
+                AssistantExecutionAuthorization.Allowed -> Unit
+            }
+            val existing = receiptRepository.getReconciliationReceipt(step.idempotencyKey)
+            val receipt = if (existing != null) {
+                check(existing.runId == step.runId && existing.stepId == step.id &&
+                    existing.callId == step.toolCallId && existing.idempotencyKey == step.idempotencyKey &&
+                    existing.adapterId == adapterId) {
+                    "Persisted reconciliation receipt does not match the current adapter or original call."
+                }
+                existing
+            } else {
+                val observed = dispatcher.reconcileExternalEffect(step)
+                    ?: return AssistantRecoveryResumeResult(
+                        AssistantRecoveryResumeStatus.UNSUPPORTED,
+                        "The adapter no longer exposes reconciliation. The external effect remains unknown."
+                    )
+                check(observed.adapterId == adapterId) { "Adapter identity changed during reconciliation." }
+                val mapped = when (val result = observed.result) {
+                    is AgentExternalEffectReconciliationResult.ConfirmedSuccess ->
+                        AgentEffectReconciliationReceipt(
+                            step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
+                            AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
+                            result.observedAtEpochMillis, result.receiptPayloadJson, null, result.resourceRevision
+                        )
+                    is AgentExternalEffectReconciliationResult.ConfirmedFailure ->
+                        AgentEffectReconciliationReceipt(
+                            step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
+                            AgentEffectReconciliationOutcome.CONFIRMED_FAILURE,
+                            result.observedAtEpochMillis, result.receiptPayloadJson, result.reason, result.resourceRevision
+                        )
+                    is AgentExternalEffectReconciliationResult.StillUnknown ->
+                        AgentEffectReconciliationReceipt(
+                            step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
+                            AgentEffectReconciliationOutcome.STILL_UNKNOWN,
+                            result.observedAtEpochMillis, null, result.reason
+                        )
+                    is AgentExternalEffectReconciliationResult.Unsupported ->
+                        AgentEffectReconciliationReceipt(
+                            step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
+                            AgentEffectReconciliationOutcome.UNSUPPORTED,
+                            result.observedAtEpochMillis, null, result.reason
+                        )
+                }
+                receiptRepository.persistReconciliationReceipt(mapped)
+                receiptRepository.getReconciliationReceipt(step.idempotencyKey)
+                    ?: error("Reconciliation receipt was not durable after persistence.")
+            }
+            val latest = journal.getStep(step.id) ?: error("The original checkpoint disappeared.")
+            check(latest.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN &&
+                latest.runId == receipt.runId && latest.toolCallId == receipt.callId &&
+                latest.idempotencyKey == receipt.idempotencyKey) {
+                "The uncertain checkpoint changed while reconciliation was in progress."
+            }
+            when (receipt.outcome) {
+                AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS -> {
+                    val confirmed = latest.copy(
+                        status = AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS,
+                        resultJson = """{"reconciliation":"CONFIRMED_SUCCESS","adapter":${RecoveryArgumentsJson.quote(adapterId)}}""",
+                        failureReason = null,
+                        updatedAtEpochMillis = nextTimestamp(latest)
+                    )
+                    journal.updateStepOwned(confirmed, lease, clock.millis().coerceAtLeast(0))
+                    AssistantRecoveryResumeResult(
+                        AssistantRecoveryResumeStatus.RECONCILED_SUCCESS,
+                        "The adapter independently confirmed the original external effect. No replay occurred."
+                    )
+                }
+                AgentEffectReconciliationOutcome.CONFIRMED_FAILURE -> {
+                    val confirmed = latest.copy(
+                        status = AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE,
+                        resultJson = null,
+                        failureReason = (receipt.reason ?: "The adapter independently confirmed failure.")
+                            .take(AgentExecutionStep.MAX_FAILURE_CHARS),
+                        updatedAtEpochMillis = nextTimestamp(latest)
+                    )
+                    journal.updateStepOwned(confirmed, lease, clock.millis().coerceAtLeast(0))
+                    AssistantRecoveryResumeResult(
+                        AssistantRecoveryResumeStatus.RECONCILED_FAILURE,
+                        "The adapter independently confirmed that the original external effect failed. No replay occurred."
+                    )
+                }
+                AgentEffectReconciliationOutcome.STILL_UNKNOWN ->
+                    AssistantRecoveryResumeResult(
+                        AssistantRecoveryResumeStatus.OUTCOME_UNKNOWN,
+                        receipt.reason ?: "The adapter could not determine the external outcome. No replay occurred."
+                    )
+                AgentEffectReconciliationOutcome.UNSUPPORTED ->
+                    AssistantRecoveryResumeResult(
+                        AssistantRecoveryResumeStatus.UNSUPPORTED,
+                        receipt.reason ?: "The adapter does not support independent reconciliation. No replay occurred."
+                    )
+            }
+        } finally {
+            heartbeat.cancel()
+            withContext(NonCancellable) {
+                ownership.releaseRunOwnership(
+                    lease, clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
+                )
+            }
+        }
     }
 
     private fun executionIdentity(step: AgentExecutionStep, lease: AgentRunLease) = AssistantToolExecutionIdentity(
