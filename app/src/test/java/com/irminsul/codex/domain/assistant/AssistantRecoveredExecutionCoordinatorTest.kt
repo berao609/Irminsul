@@ -1,6 +1,9 @@
 package com.irminsul.codex.domain.assistant
 
 import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentRunLease
+import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
+import com.irminsul.codex.domain.agent.ExpiredAgentRunOwnership
 import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
 import com.irminsul.codex.domain.agent.AgentExecutionStep
 import com.irminsul.codex.domain.agent.AgentExecutionStepTransition
@@ -349,9 +352,11 @@ class AssistantRecoveredExecutionCoordinatorTest {
         ) = onExecute(identity)
     }
 
-    private class FakeJournal : AgentExecutionJournal {
+    private class FakeJournal : AgentExecutionJournal, AgentRunOwnershipRepository {
         val steps = linkedMapOf<String, AgentExecutionStep>()
         var run: AgentRun? = null
+        private var lease: AgentRunLease? = null
+        private var generation = 0L
         override suspend fun createStep(step: AgentExecutionStep) {
             check(steps.putIfAbsent(step.id, step) == null)
         }
@@ -360,10 +365,50 @@ class AssistantRecoveredExecutionCoordinatorTest {
             AgentExecutionStepTransition.validate(previous, step)
             steps[step.id] = step
         }
+        override suspend fun createStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) {
+            check(isCurrentRunOwner(lease, nowEpochMillis))
+            createStep(step)
+        }
+        override suspend fun updateStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) {
+            check(isCurrentRunOwner(lease, nowEpochMillis))
+            updateStep(step)
+        }
         override suspend fun getStep(id: String) = steps[id]
         override suspend fun listSteps(runId: String, limit: Int) =
             steps.values.filter { it.runId == runId }.sortedBy { it.sequence }.take(limit)
         override suspend fun getRun(runId: String) = run?.takeIf { it.id == runId }
         override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long) = Unit
+        override suspend fun claimRunOwnership(runId: String, ownerToken: String, nowEpochMillis: Long, leaseDurationMillis: Long): AgentRunLease? {
+            if (run?.id != runId || run?.status != AgentRunStatus.FAILED) return null
+            if (lease?.expiresAtEpochMillis?.let { it > nowEpochMillis } == true) return null
+            generation++
+            return AgentRunLease(runId, ownerToken, generation, nowEpochMillis, nowEpochMillis,
+                nowEpochMillis + leaseDurationMillis).also { lease = it }
+        }
+        override suspend fun renewRunOwnership(lease: AgentRunLease, nowEpochMillis: Long, leaseDurationMillis: Long): AgentRunLease? {
+            val current = this.lease ?: return null
+            if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.expiresAtEpochMillis <= nowEpochMillis) return null
+            return current.copy(heartbeatAtEpochMillis = nowEpochMillis,
+                expiresAtEpochMillis = nowEpochMillis + leaseDurationMillis).also { this.lease = it }
+        }
+        override suspend fun releaseRunOwnership(lease: AgentRunLease, releasedAtEpochMillis: Long): Boolean {
+            val current = this.lease ?: return false
+            if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.expiresAtEpochMillis <= releasedAtEpochMillis) return false
+            this.lease = null
+            return true
+        }
+        override suspend fun releaseTerminalRunOwnership(runId: String, releasedAtEpochMillis: Long): Boolean {
+            lease = null
+            return true
+        }
+        override suspend fun isCurrentRunOwner(lease: AgentRunLease, nowEpochMillis: Long): Boolean =
+            this.lease?.let { it.ownerToken == lease.ownerToken &&
+                it.fencingGeneration == lease.fencingGeneration && it.expiresAtEpochMillis > nowEpochMillis } == true
+        override suspend fun listExpiredRunOwnership(nowEpochMillis: Long, limit: Int): List<ExpiredAgentRunOwnership> =
+            listOfNotNull(lease?.takeIf { it.expiresAtEpochMillis <= nowEpochMillis }?.let {
+                ExpiredAgentRunOwnership(it.runId, it.fencingGeneration, it.heartbeatAtEpochMillis, it.expiresAtEpochMillis)
+            }).take(limit)
     }
 }
