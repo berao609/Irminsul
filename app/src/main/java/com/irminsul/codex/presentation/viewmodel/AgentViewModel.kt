@@ -252,7 +252,10 @@ class AgentViewModel(
                         finishedAtEpochMillis = finishedAt
                     )
                 }
-                repository.updateRun(terminal)
+                val persistedRun = (repository as? AgentExecutionJournal)?.getRun(run.id)
+                if (persistedRun?.status !in AgentRunStatus.TERMINAL) {
+                    repository.updateRun(terminal)
+                }
                 (repository as? AgentRunOwnershipRepository)
                     ?.releaseTerminalRunOwnership(run.id, finishedAt)
                 _uiState.update {
