@@ -282,6 +282,7 @@ class AssistantRecoveredExecutionCoordinator(
         val receiptRepository = journal as? AgentEffectReconciliationRepository
             ?: return blocked("Encrypted reconciliation receipt storage is unavailable.")
         val adapterId = dispatcher.reconciliationAdapterId(step.toolName)
+            ?.takeIf { it == step.effectAdapterId }
             ?: return AssistantRecoveryResumeResult(
                 AssistantRecoveryResumeStatus.UNSUPPORTED,
                 "No current adapter exposes an independent reconciliation contract. The external effect remains unknown."
