@@ -177,6 +177,10 @@ interface AssistantDurableAsyncToolHandler : AssistantAsyncToolHandler {
     val retrySafety: AgentExecutionRetrySafety
         get() = AgentExecutionRetrySafety.NEVER
 
+    /** Stable adapter identity persisted with the original call; required for external reconciliation. */
+    val effectAdapterId: String?
+        get() = null
+
     suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome
 }
 
@@ -269,16 +273,22 @@ class AssistantToolDispatcher(
     fun definitions(): List<AssistantToolDefinition> = registry.definitions()
 
 
-    fun reconciliationAdapterId(toolName: String): String? =
-        (registry.find(toolName)?.handler as? AssistantExternalEffectReconciler)?.reconciliationAdapterId
-            ?.takeIf(String::isNotBlank)
+    fun reconciliationAdapterId(toolName: String): String? {
+        val handler = registry.find(toolName)?.handler as? AssistantExternalEffectReconciler ?: return null
+        val adapterId = handler.reconciliationAdapterId.takeIf(String::isNotBlank) ?: return null
+        val durableHandler = handler as? AssistantDurableAsyncToolHandler ?: return null
+        return adapterId.takeIf { durableHandler.effectAdapterId == it }
+    }
 
     suspend fun reconcileExternalEffect(step: AgentExecutionStep): AssistantExternalEffectReconciliation? {
-        if (step.retrySafety != AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED) return null
+        if (step.retrySafety != AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED ||
+            step.effectAdapterId.isNullOrBlank()) return null
         val handler = registry.find(step.toolName)?.handler as? AssistantExternalEffectReconciler ?: return null
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(step.argumentsJson.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
+        if ((handler as? AssistantDurableAsyncToolHandler)?.effectAdapterId != step.effectAdapterId ||
+            handler.reconciliationAdapterId != step.effectAdapterId) return null
         val identity = AgentExternalEffectIdentity(
             runId = step.runId,
             stepId = step.id,
@@ -294,9 +304,16 @@ class AssistantToolDispatcher(
     }
 
     /** Returns only an explicitly declared durable adapter guarantee; all other tools fail closed. */
-    fun retrySafety(toolId: String): AgentExecutionRetrySafety =
-        (registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler)?.retrySafety
-            ?: AgentExecutionRetrySafety.NEVER
+    fun retrySafety(toolId: String): AgentExecutionRetrySafety {
+        val handler = registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler
+            ?: return AgentExecutionRetrySafety.NEVER
+        return if (handler.retrySafety == AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED &&
+            handler.effectAdapterId.isNullOrBlank()) AgentExecutionRetrySafety.NEVER else handler.retrySafety
+    }
+
+    fun effectAdapterId(toolId: String): String? =
+        (registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler)?.effectAdapterId
+            ?.takeIf(String::isNotBlank)
 
     /**
      * Rechecks the persisted guarantee against the currently registered handler.
