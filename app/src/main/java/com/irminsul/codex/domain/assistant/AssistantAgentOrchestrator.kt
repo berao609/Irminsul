@@ -285,7 +285,7 @@ class AssistantAgentOrchestrator(
                                 executionJournal!!.updateStepOwned(checkpoint!!, executionLease!!, clock.millis().coerceAtLeast(0))
                             } else {
                                 checkpoint = advanceStep(step, AgentExecutionStepStatus.APPROVED)
-                                executionJournal!!.updateStep(checkpoint!!)
+                                executionJournal!!.updateStepOwned(checkpoint!!, executionLease!!, clock.millis().coerceAtLeast(0))
                                 checkpoint = advanceStep(checkpoint!!, AgentExecutionStepStatus.EXECUTING)
                                 executionJournal!!.updateStep(checkpoint!!)
                             }
@@ -340,7 +340,7 @@ class AssistantAgentOrchestrator(
                             if (confirmation is AssistantToolConfirmation.Denied) {
                                 checkpoint?.let {
                                     val cancelled = advanceStep(it, AgentExecutionStepStatus.CANCELLED)
-                                    executionJournal?.updateStep(cancelled)
+                                    executionJournal?.updateStepOwned(cancelled, executionLease!!, clock.millis().coerceAtLeast(0))
                                 }
                                 checkpoint = null
                             }
