@@ -314,6 +314,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
         val handler = object : AssistantDurableAsyncToolHandler, AssistantExternalEffectReconciler {
             override val retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
             override val reconciliationAdapterId = "test.external.adapter"
+            override val effectAdapterId = "test.external.adapter"
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
             override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
