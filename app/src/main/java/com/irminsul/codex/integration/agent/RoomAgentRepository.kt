@@ -138,7 +138,7 @@ class RoomAgentRepository(
                     val recoveredStatus = when (step.status) {
                         com.irminsul.codex.domain.agent.AgentExecutionStepStatus.PREPARED,
                         com.irminsul.codex.domain.agent.AgentExecutionStepStatus.AWAITING_APPROVAL ->
-                            com.irminsul.codex.domain.agent.AgentExecutionStepStatus.CANCELLED
+                            com.irminsul.codex.domain.agent.AgentExecutionStepStatus.INTERRUPTED
                         com.irminsul.codex.domain.agent.AgentExecutionStepStatus.APPROVED,
                         com.irminsul.codex.domain.agent.AgentExecutionStepStatus.EXECUTING ->
                             if (step.retrySafety ==
@@ -147,7 +147,7 @@ class RoomAgentRepository(
                             else if (step.status ==
                                 com.irminsul.codex.domain.agent.AgentExecutionStepStatus.EXECUTING
                             ) com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN
-                            else com.irminsul.codex.domain.agent.AgentExecutionStepStatus.CANCELLED
+                            else com.irminsul.codex.domain.agent.AgentExecutionStepStatus.INTERRUPTED
                         else -> null
                     }
                     if (recoveredStatus != null) {
