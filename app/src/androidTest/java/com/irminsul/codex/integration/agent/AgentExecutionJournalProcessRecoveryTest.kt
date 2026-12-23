@@ -175,13 +175,13 @@ class AgentExecutionJournalProcessRecoveryTest {
             val viewModel = AgentViewModel(reopenedRepository, service)
             val state = withTimeout(10_000) { viewModel.uiState.first { !it.isLoading } }
             assertEquals(null, state.error)
-            assertEquals(AgentRunStatus.FAILED, state.runs.single { it.id == "run-process" }.status)
+            assertEquals(AgentRunStatus.INTERRUPTED, state.runs.single { it.id == "run-process" }.status)
 
             val recovered = reopenedRepository.listSteps("run-process")
             assertEquals(
                 listOf(
-                    AgentExecutionStepStatus.CANCELLED,
-                    AgentExecutionStepStatus.CANCELLED,
+                    AgentExecutionStepStatus.INTERRUPTED,
+                    AgentExecutionStepStatus.INTERRUPTED,
                     AgentExecutionStepStatus.RECOVERY_PENDING,
                     AgentExecutionStepStatus.OUTCOME_UNKNOWN,
                     AgentExecutionStepStatus.SUCCEEDED,
