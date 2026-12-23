@@ -222,6 +222,27 @@ class RoomAgentRepositoryTest {
     }
 
     @Test
+    fun staleLeaseHeartbeatCannotCreateCheckpointAfterRenewal() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-stale-heartbeat", agentId = agent.id, prompt = "Reject stale lease timestamps.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val originalLease = repository.claimRunOwnership(
+            "run-stale-heartbeat", "worker-token-000000000000000000000013", 1_000, 1_000
+        )!!
+        val renewedLease = repository.renewRunOwnership(originalLease, 1_500, 1_000)!!
+        val staleStep = executionStep().copy(id = "step-stale-heartbeat", runId = "run-stale-heartbeat")
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.createStepOwned(staleStep, originalLease, 1_200) }
+        }
+        assertNull(repository.getStep(staleStep.id))
+        assertTrue(repository.isCurrentRunOwner(renewedLease, 1_500))
+    }
+
+    @Test
     fun staleCheckpointCompareAndSetCannotOverwriteConcurrentSameStatusMutation() = runBlocking {
         val agent = agent()
         repository.createAgent(agent)
