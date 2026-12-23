@@ -379,7 +379,7 @@ class AssistantRecoveredExecutionCoordinator(
                             AgentEffectReconciliationOutcome.CONFIRMED_FAILURE,
                             result.observedAtEpochMillis, result.receiptPayloadJson, result.reason, result.resourceRevision,
                             requestFingerprintSha256 = requestFingerprint,
-                        adapterVersion = adapterVersion
+                            adapterVersion = adapterVersion
                         )
                     is AgentExternalEffectReconciliationResult.Conflict ->
                         AgentEffectReconciliationReceipt(
@@ -387,7 +387,7 @@ class AssistantRecoveredExecutionCoordinator(
                             AgentEffectReconciliationOutcome.CONFLICT,
                             result.observedAtEpochMillis, null, result.reason, result.resourceRevision,
                             requestFingerprintSha256 = requestFingerprint,
-                        adapterVersion = adapterVersion
+                            adapterVersion = adapterVersion
                         )
                     is AgentExternalEffectReconciliationResult.StillUnknown ->
                         AgentEffectReconciliationReceipt(
@@ -395,13 +395,15 @@ class AssistantRecoveredExecutionCoordinator(
                             AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN,
                             result.observedAtEpochMillis, null, result.reason,
                             requestFingerprintSha256 = requestFingerprint,
-                        adapterVersion = adapterVersion
+                            adapterVersion = adapterVersion
                         )
                     is AgentExternalEffectReconciliationResult.Unsupported ->
                         AgentEffectReconciliationReceipt(
                             step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
                             AgentEffectReconciliationOutcome.UNSUPPORTED,
-                            result.observedAtEpochMillis, null, result.reason
+                            result.observedAtEpochMillis, null, result.reason,
+                            requestFingerprintSha256 = requestFingerprint,
+                            adapterVersion = adapterVersion
                         )
                 }
                 receiptRepository.persistReconciliationReceipt(mapped, lease, clock.millis().coerceAtLeast(0))

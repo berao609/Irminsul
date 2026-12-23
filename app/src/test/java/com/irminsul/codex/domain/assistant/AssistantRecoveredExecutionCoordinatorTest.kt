@@ -311,7 +311,8 @@ class AssistantRecoveredExecutionCoordinatorTest {
             status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
             failureReason = "Original adapter outcome is uncertain.",
             retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
-            effectAdapterId = "test.external.adapter.v1"
+            effectAdapterId = "test.external.adapter.v1",
+            effectAdapterVersion = "test-adapter-v1"
         )
         val journal = FakeJournal().apply {
             run = failedRun()
@@ -346,8 +347,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
 
         assertEquals(AssistantRecoveryResumeStatus.UNSUPPORTED, result.status)
         assertEquals(0, reconciliationCalls)
-        assertEquals(AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN,
-            journal.getReconciliationReceipt(step.idempotencyKey)!!.outcome)
+        assertEquals(null, journal.getReconciliationReceipt(step.idempotencyKey))
         assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.steps.getValue(step.id).status)
     }
 
@@ -370,8 +370,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
             override val retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
             override val reconciliationAdapterId = "test.external.adapter"
             override val effectAdapterId = "test.external.adapter"
-            override val effectAdapterVersion = "test-adapter-v1",
-            effectAdapterVersion = "test-adapter-v1"
+            override val effectAdapterVersion = "test-adapter-v1"
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
             override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
@@ -427,8 +426,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
             override val retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
             override val reconciliationAdapterId = "test.external.adapter"
             override val effectAdapterId = "test.external.adapter"
-            override val effectAdapterVersion = "test-adapter-v1",
-            effectAdapterVersion = "test-adapter-v1"
+            override val effectAdapterVersion = "test-adapter-v1"
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
             override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
@@ -481,8 +479,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
             override val retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
             override val reconciliationAdapterId = "test.external.adapter"
             override val effectAdapterId = "test.external.adapter"
-            override val effectAdapterVersion = "test-adapter-v1",
-            effectAdapterVersion = "test-adapter-v1"
+            override val effectAdapterVersion = "test-adapter-v1"
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
             override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")

@@ -718,6 +718,7 @@ class IrminsulCapabilityToolRegistry(
         handler = object : BaseHandler(), AssistantDurableAsyncToolHandler, AssistantExternalEffectReconciler {
             override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
             override val effectAdapterId = VAULT_MUTATION_RECONCILIATION_ADAPTER_ID
+            override val effectAdapterVersion = VAULT_MUTATION_RECONCILIATION_ADAPTER_VERSION
             override val reconciliationAdapterId = VAULT_MUTATION_RECONCILIATION_ADAPTER_ID
             override suspend fun reconcileExternalEffect(identity: AgentExternalEffectIdentity) =
                 reconcileVaultMutation(repository, identity)
