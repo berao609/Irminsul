@@ -110,6 +110,10 @@ interface VaultRepository {
     suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote
 
     /** Returns null when the provider does not implement durable operation receipts. */
+    /** Read-only lookup of a durable provider mutation receipt; implementations never replay writes. */
+    suspend fun reconcileMutation(idempotencyKey: String): VaultMutationReconciliation =
+        VaultMutationReconciliation.Unsupported("This vault provider has no independent mutation-reconciliation capability.")
+
     suspend fun updateMarkdownIdempotently(
         file: VaultFile,
         expectedRevision: String,
@@ -133,6 +137,31 @@ interface VaultRepository {
     ): VaultCreateResult = VaultCreateResult.Unsupported
     suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String): VaultFile
     suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String)
+}
+
+
+sealed interface VaultMutationReconciliation {
+    data class ConfirmedSuccess(
+        val receiptPayloadJson: String,
+        val observedAtEpochMillis: Long,
+        val resourceRevision: String? = null
+    ) : VaultMutationReconciliation
+
+    data class ConfirmedFailure(
+        val receiptPayloadJson: String,
+        val observedAtEpochMillis: Long,
+        val reason: String,
+        val resourceRevision: String? = null
+    ) : VaultMutationReconciliation
+
+    data class StillUnknown(
+        val observedAtEpochMillis: Long,
+        val reason: String
+    ) : VaultMutationReconciliation
+
+    data class Unsupported(
+        val reason: String
+    ) : VaultMutationReconciliation
 }
 
 sealed interface VaultCreateResult {
