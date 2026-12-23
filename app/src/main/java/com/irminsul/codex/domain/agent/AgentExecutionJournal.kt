@@ -85,7 +85,7 @@ interface AgentExecutionJournal {
         runId: String,
         lease: AgentRunLease,
         recoveredAtEpochMillis: Long
-    ) {
+    ): AgentRunLease {
         throw UnsupportedOperationException("This journal does not support owner-fenced recovery.")
     }
 
