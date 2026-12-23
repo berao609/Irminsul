@@ -77,6 +77,15 @@ interface AgentExecutionJournal {
      */
     suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long)
 
+    /** Classifies interrupted checkpoints only while holding the current durable run lease. */
+    suspend fun recoverInterruptedStepsOwned(
+        runId: String,
+        lease: AgentRunLease,
+        recoveredAtEpochMillis: Long
+    ) {
+        throw UnsupportedOperationException("This journal does not support owner-fenced recovery.")
+    }
+
     companion object {
         const val DEFAULT_PAGE_SIZE = 100
         const val MAX_PAGE_SIZE = 500
