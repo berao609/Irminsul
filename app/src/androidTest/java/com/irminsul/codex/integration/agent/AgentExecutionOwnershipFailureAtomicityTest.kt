@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.irminsul.codex.data.IrminsulDatabase
+import com.irminsul.codex.data.memory.IrminsulDatabase
 import com.irminsul.codex.domain.agent.AgentEffectReconciliationOutcome
 import com.irminsul.codex.domain.agent.AgentEffectReconciliationReceipt
 import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
@@ -75,7 +75,7 @@ class AgentExecutionOwnershipFailureAtomicityTest {
                 now + 1,
                 60_000
             )!!
-            val ownerBeforeRenew = repository.getRunOwnership("run-failure-atomicity")!!
+            val ownerBeforeRenew = database.agentDao().getRunOwnership("run-failure-atomicity")!!
             sql.execSQL("""
                 CREATE TRIGGER fail_owner_heartbeat
                 BEFORE UPDATE OF heartbeatAtEpochMillis ON agent_run_ownership
@@ -84,7 +84,7 @@ class AgentExecutionOwnershipFailureAtomicityTest {
             assertThrows(Exception::class.java) {
                 runBlocking { repository.renewRunOwnership(lease, now + 2, 60_000) }
             }
-            val ownerAfterRenewFailure = repository.getRunOwnership("run-failure-atomicity")!!
+            val ownerAfterRenewFailure = database.agentDao().getRunOwnership("run-failure-atomicity")!!
             assertEquals(ownerBeforeRenew.heartbeatAtEpochMillis, ownerAfterRenewFailure.heartbeatAtEpochMillis)
             assertEquals(ownerBeforeRenew.leaseExpiresAtEpochMillis, ownerAfterRenewFailure.leaseExpiresAtEpochMillis)
             assertTrue(repository.isCurrentRunOwner(lease, now + 2))
@@ -192,7 +192,7 @@ class AgentExecutionOwnershipFailureAtomicityTest {
             }
             assertEquals(AgentRunStatus.RUNNING, repository.getRun("run-failure-atomicity")!!.status)
             assertTrue(repository.isCurrentRunOwner(lease, now + 7))
-            assertFalse(repository.getRunOwnership("run-failure-atomicity")!!.ownerTokenHash.isNullOrBlank())
+            assertFalse(database.agentDao().getRunOwnership("run-failure-atomicity")!!.ownerTokenHash.isNullOrBlank())
         } finally {
             database.close()
         }
