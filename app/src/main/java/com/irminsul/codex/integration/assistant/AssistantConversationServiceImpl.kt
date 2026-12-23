@@ -583,7 +583,7 @@ class AssistantConversationServiceImpl(
                         finishChatRun(run, failure)
                     } finally {
                         ownership!!.releaseTerminalRunOwnership(run.id, clock.millis().coerceAtLeast(now))
-                        ownership.releaseRunOwnership(lease, clock.millis().coerceAtLeast(now))
+                        ownership!!.releaseRunOwnership(lease, clock.millis().coerceAtLeast(now))
                     }
                 } else {
                     // Do not terminalize a run owned by another process. It remains eligible
