@@ -23,6 +23,7 @@ import com.irminsul.codex.domain.vault.VaultLocation
 import com.irminsul.codex.domain.vault.VaultListing
 import com.irminsul.codex.domain.vault.VaultNote
 import com.irminsul.codex.domain.vault.VaultRepository
+import com.irminsul.codex.domain.vault.VaultMutationReconciliation
 import com.irminsul.codex.domain.vault.VaultReadLimitException
 import com.irminsul.codex.domain.vault.VaultStreamReadResult
 import com.irminsul.codex.domain.vault.VaultCacheUsage
@@ -37,6 +38,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import org.json.JSONObject
 
 /** SAF-backed folder vault. No filesystem path or POSIX atomic-rename behavior is assumed. */
 class AndroidVaultRepository(
@@ -270,6 +272,98 @@ class AndroidVaultRepository(
         expectedRevision: String,
         content: String
     ): VaultNote = updateMarkdownInternal(file, expectedRevision, content, null)
+
+    override suspend fun reconcileMutation(idempotencyKey: String): VaultMutationReconciliation =
+        withContext(ioDispatcher) {
+            require(idempotencyKey.isNotBlank() && idempotencyKey.length <= 512)
+            val updateReceipt = writeRecoveryJournal.readOperationReceipt(idempotencyKey)
+            val createReceiptKey = "vault-create:$idempotencyKey"
+            val receipt = updateReceipt ?: writeRecoveryJournal.readOperationReceipt(createReceiptKey)
+                ?: return@withContext VaultMutationReconciliation.Unsupported(
+                    "No durable provider operation receipt exists for this call."
+                )
+            val isCreate = updateReceipt == null
+            val tree = Uri.parse(receipt.treeUri)
+            val observedAt = System.currentTimeMillis()
+            fun evidence(currentRevision: String? = null) = JSONObject().apply {
+                put("receiptKey", if (isCreate) createReceiptKey else idempotencyKey)
+                put("treeUri", receipt.treeUri)
+                put("documentId", receipt.documentId)
+                put("expectedRevision", receipt.expectedRevision)
+                put("replacementRevision", receipt.replacementRevision)
+                put("receiptState", receipt.state)
+                put("currentRevision", currentRevision ?: JSONObject.NULL)
+            }.toString()
+
+            if (isCreate && receipt.state == "PREPARED") {
+                return@withContext VaultMutationReconciliation.ConfirmedFailure(
+                    evidence(),
+                    observedAt,
+                    "The durable create receipt proves the provider create call had not started."
+                )
+            }
+            if (receipt.state == "VERIFIED") {
+                return@withContext VaultMutationReconciliation.ConfirmedSuccess(
+                    evidence(receipt.replacementRevision),
+                    observedAt,
+                    receipt.replacementRevision
+                )
+            }
+            if (receipt.state == "CREATING" || receipt.state == "CONFLICT" ||
+                receipt.documentId == "PENDING"
+            ) {
+                return@withContext VaultMutationReconciliation.StillUnknown(
+                    observedAt,
+                    "The provider receipt records an ambiguous or conflicting create operation."
+                )
+            }
+            if (!hasPersistedPermission(tree, write = false)) {
+                return@withContext VaultMutationReconciliation.StillUnknown(
+                    observedAt,
+                    "Read permission for the original vault is unavailable; the external outcome was not inferred."
+                )
+            }
+            val documentUri = try {
+                requireSafeDocumentId(receipt.documentId)
+                DocumentsContract.buildDocumentUriUsingTree(tree, receipt.documentId)
+            } catch (_: Exception) {
+                return@withContext VaultMutationReconciliation.StillUnknown(
+                    observedAt,
+                    "The original provider document identity cannot be inspected."
+                )
+            }
+            val currentBytes = try {
+                queryMetadata(documentUri) ?: return@withContext VaultMutationReconciliation.StillUnknown(
+                    observedAt, "The provider document is not currently readable."
+                )
+                readDocumentBytes(documentUri)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return@withContext VaultMutationReconciliation.StillUnknown(
+                    observedAt, "The provider document could not be read for reconciliation."
+                )
+            }
+            val currentRevision = VaultContentRevision.from(currentBytes)
+            val payload = evidence(currentRevision)
+            when {
+                currentRevision == receipt.replacementRevision ->
+                    VaultMutationReconciliation.ConfirmedSuccess(
+                        payload, observedAt, currentRevision
+                    )
+                !isCreate && receipt.state == "PREPARED" &&
+                    currentRevision == receipt.expectedRevision ->
+                    VaultMutationReconciliation.ConfirmedFailure(
+                        payload, observedAt,
+                        "The provider content still matches the exact pre-mutation revision; no overwrite was observed.",
+                        currentRevision
+                    )
+                else -> VaultMutationReconciliation.StillUnknown(
+                    observedAt,
+                    "The provider content does not prove either the original or replacement outcome."
+                )
+            }
+        }
 
     override suspend fun updateMarkdownIdempotently(
         file: VaultFile,
