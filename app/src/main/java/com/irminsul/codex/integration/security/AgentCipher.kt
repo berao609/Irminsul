@@ -143,6 +143,7 @@ class AgentCipher(context: Context) {
                 put("version", VERSION)
                 put("observationId", receipt.observationId)
                 put("requestFingerprintSha256", receipt.requestFingerprintSha256 ?: JSONObject.NULL)
+                put("adapterVersion", receipt.adapterVersion ?: JSONObject.NULL)
                 put("receiptPayloadJson", receipt.receiptPayloadJson ?: JSONObject.NULL)
                 put("reason", receipt.reason ?: JSONObject.NULL)
                 put("resourceRevision", receipt.resourceRevision ?: JSONObject.NULL)
@@ -177,7 +178,8 @@ class AgentCipher(context: Context) {
             reason = payload.nullableString("reason"),
             resourceRevision = payload.nullableString("resourceRevision"),
             observationId = payload.optString("observationId", row.observationId),
-            requestFingerprintSha256 = payload.nullableString("requestFingerprintSha256")
+            requestFingerprintSha256 = payload.nullableString("requestFingerprintSha256"),
+            adapterVersion = payload.nullableString("adapterVersion")
         )
     }
 

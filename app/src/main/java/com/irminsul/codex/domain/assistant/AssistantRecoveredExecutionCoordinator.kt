@@ -305,6 +305,12 @@ class AssistantRecoveredExecutionCoordinator(
             .joinToString("") { "%02x".format(it) }
         val adapterId = dispatcher.reconciliationAdapterId(step.toolName)
             ?.takeIf { it == step.effectAdapterId }
+        val adapterVersion = dispatcher.effectAdapterVersion(step.toolName)
+            ?.takeIf { it == step.effectAdapterVersion }
+        if (adapterId == null || adapterVersion == null) return AssistantRecoveryResumeResult(
+            AssistantRecoveryResumeStatus.UNSUPPORTED,
+            "The current adapter identity/version does not match the original checkpoint. The external effect remains unknown."
+        )
             ?: return AssistantRecoveryResumeResult(
                 AssistantRecoveryResumeStatus.UNSUPPORTED,
                 "No current adapter exposes an independent reconciliation contract. The external effect remains unknown."
@@ -332,11 +338,13 @@ class AssistantRecoveredExecutionCoordinator(
                 if (existing.runId != step.runId || existing.stepId != step.id ||
                     existing.callId != step.toolCallId || existing.idempotencyKey != step.idempotencyKey ||
                     existing.adapterId != adapterId ||
+                    (existing.adapterVersion != null && existing.adapterVersion != adapterVersion) ||
                     (existing.requestFingerprintSha256 != null && existing.requestFingerprintSha256 != requestFingerprint)
                 ) return blocked("Persisted reconciliation observation does not match the current adapter or original request.")
             }
             val reusable = existing?.takeIf {
                 it.requestFingerprintSha256 == requestFingerprint &&
+                    it.adapterVersion == adapterVersion &&
                     it.outcome in setOf(AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
                         AgentEffectReconciliationOutcome.CONFIRMED_FAILURE, AgentEffectReconciliationOutcome.CONFLICT)
             }
@@ -353,14 +361,17 @@ class AssistantRecoveredExecutionCoordinator(
                         AssistantRecoveryResumeStatus.UNSUPPORTED,
                         "The adapter no longer exposes reconciliation. The external effect remains unknown."
                     )
-                check(observed.adapterId == adapterId) { "Adapter identity changed during reconciliation." }
+                check(observed.adapterId == adapterId && observed.adapterVersion == adapterVersion) {
+                    "Adapter identity or version changed during reconciliation."
+                }
                 val mapped = when (val result = observed.result) {
                     is AgentExternalEffectReconciliationResult.ConfirmedSuccess ->
                         AgentEffectReconciliationReceipt(
                             step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
                             AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
                             result.observedAtEpochMillis, result.receiptPayloadJson, null, result.resourceRevision,
-                            requestFingerprintSha256 = requestFingerprint
+                            requestFingerprintSha256 = requestFingerprint,
+                            adapterVersion = adapterVersion
                         )
                     is AgentExternalEffectReconciliationResult.ConfirmedFailure ->
                         AgentEffectReconciliationReceipt(

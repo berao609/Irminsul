@@ -972,6 +972,8 @@ class AssistantConversationServiceImpl(
                     ?: com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.NEVER
             override val effectAdapterId: String?
                 get() = (delegate as? AssistantDurableAsyncToolHandler)?.effectAdapterId
+            override val effectAdapterVersion: String?
+                get() = (delegate as? AssistantDurableAsyncToolHandler)?.effectAdapterVersion
             override val reconciliationAdapterId: String
                 get() = (delegate as? com.irminsul.codex.domain.assistant.AssistantExternalEffectReconciler)
                     ?.reconciliationAdapterId.orEmpty()
@@ -1067,6 +1069,8 @@ class AssistantConversationServiceImpl(
                         ?: com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.NEVER
                 override val effectAdapterId: String?
                     get() = (delegate as? AssistantDurableAsyncToolHandler)?.effectAdapterId
+                override val effectAdapterVersion: String?
+                    get() = (delegate as? AssistantDurableAsyncToolHandler)?.effectAdapterVersion
                 override val reconciliationAdapterId: String
                     get() = (delegate as? com.irminsul.codex.domain.assistant.AssistantExternalEffectReconciler)
                         ?.reconciliationAdapterId.orEmpty()
