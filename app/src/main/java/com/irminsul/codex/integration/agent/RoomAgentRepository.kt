@@ -269,7 +269,12 @@ class RoomAgentRepository(
                 ?: error("Agent execution step '${step.id}' no longer exists.")
             val current = cipher.decryptExecutionStep(currentRecord)
             AgentExecutionStepTransition.validate(current, step)
-            if (current == step) return@withContext
+            if (current == step) {
+                check(dao.isCurrentRunOwner(lease.runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration, nowEpochMillis)) {
+                    "Execution owner lease expired or was superseded."
+                }
+                return@withContext
+            }
             check(step.updatedAtEpochMillis > current.updatedAtEpochMillis)
             val updated = dao.updateExecutionStepIfStatusOwned(
                 currentRecord.id, currentRecord.runId, currentRecord.idempotencyKey,
