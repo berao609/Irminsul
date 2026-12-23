@@ -25,6 +25,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.security.GeneralSecurityException
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 class RoomAgentRepositoryTest {
     private lateinit var database: IrminsulDatabase
@@ -209,6 +212,11 @@ class RoomAgentRepositoryTest {
         )
         repository.updateStep(inFlight)
 
+        repository = RoomAgentRepository(
+            database.agentDao(),
+            cipher,
+            clock = Clock.fixed(Instant.ofEpochMilli(400), ZoneOffset.UTC)
+        )
         val recoveryLease = repository.claimRunOwnership(
             "run-recovery", "worker-token-000000000000000000000013", 400, 5_000
         )!!
@@ -499,6 +507,7 @@ class RoomAgentRepositoryTest {
         val confirmed = unknown.copy(
             status = AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS,
             resultJson = """{"reconciliation":"confirmed"}""",
+            failureReason = null,
             updatedAtEpochMillis = 404
         )
         assertThrows(IllegalStateException::class.java) {
