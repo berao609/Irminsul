@@ -537,6 +537,17 @@ class RoomAgentRepositoryTest {
         val stored = database.agentDao().getEffectReconciliationReceipt(prepared.idempotencyKey)!!
         assertFalse(stored.encryptedPayload.contains(receiptJson))
         assertEquals(receipt, repository.getReconciliationReceipt(prepared.idempotencyKey))
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET adapterVersion = 'tampered' WHERE observationId = ?",
+            arrayOf(receipt.observationId)
+        )
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.updateStepOwned(confirmed, lease, 404) }
+        }
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET adapterVersion = ? WHERE observationId = ?",
+            arrayOf(receipt.adapterVersion, receipt.observationId)
+        )
         repository.updateStepOwned(confirmed, lease, 404)
         assertEquals(AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS, repository.getStep(prepared.id)!!.status)
         assertEquals("test.provider.adapter", repository.getStep(prepared.id)!!.effectAdapterId)

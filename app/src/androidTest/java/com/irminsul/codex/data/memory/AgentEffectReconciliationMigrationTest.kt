@@ -39,10 +39,13 @@ class AgentEffectReconciliationMigrationTest {
                         'CONFIRMED_SUCCESS', 100, 'encrypted-receipt')
             """.trimIndent())
             IrminsulDatabase.MIGRATION_14_15.migrate(db)
+            IrminsulDatabase.MIGRATION_15_16.migrate(db)
             db.execSQL("""
                 INSERT INTO agent_effect_reconciliation_receipts
-                    (observationId, idempotencyKey, runId, stepId, callId, adapterId, outcome, observedAtEpochMillis, encryptedPayload)
-                VALUES ('observation-2', 'run:0:call', 'run-1', 'step-1', 'call', 'provider.adapter', 'OUTCOME_UNKNOWN', 200, 'encrypted-unknown')
+                    (observationId, idempotencyKey, runId, stepId, callId, adapterId, outcome,
+                     observedAtEpochMillis, encryptedPayload, adapterVersion, requestFingerprintSha256)
+                VALUES ('observation-2', 'run:0:call', 'run-1', 'step-1', 'call', 'provider.adapter',
+                        'OUTCOME_UNKNOWN', 200, 'encrypted-unknown', 'provider-v1', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
             """.trimIndent())
             db.execSQL("UPDATE agent_effect_reconciliation_receipts SET outcome = 'CONFLICT' WHERE observationId = 'run:0:call'")
             assertEquals("CONFLICT", db.query("SELECT outcome FROM agent_effect_reconciliation_receipts WHERE observationId = 'run:0:call'").use {

@@ -308,7 +308,7 @@ interface AgentDao {
                   WHERE observationId = (
                       SELECT observationId FROM agent_effect_reconciliation_receipts
                       WHERE idempotencyKey = :idempotencyKey
-                      ORDER BY observedAtEpochMillis DESC, observationId DESC LIMIT 1
+                      ORDER BY observedAtEpochMillis DESC, rowid DESC LIMIT 1
                   )
                     AND runId = :runId
                     AND stepId = :id
