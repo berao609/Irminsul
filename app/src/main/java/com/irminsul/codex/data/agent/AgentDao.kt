@@ -165,7 +165,7 @@ interface AgentDao {
         WHERE runId = :runId
           AND (ownerTokenHash IS NULL OR leaseExpiresAtEpochMillis <= :nowEpochMillis)
           AND fencingGeneration < 9223372036854775807
-          AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED'))
+          AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED', 'INTERRUPTED', 'LEASE_EXPIRED'))
     """)
     suspend fun claimRunOwnershipIfExpired(
         runId: String,
@@ -186,7 +186,7 @@ interface AgentDao {
           AND fencingGeneration = :fencingGeneration
           AND leaseExpiresAtEpochMillis > :nowEpochMillis
           AND heartbeatAtEpochMillis <= :nowEpochMillis
-          AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED'))
+          AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED', 'INTERRUPTED', 'LEASE_EXPIRED'))
     """)
     suspend fun renewRunOwnershipIfCurrent(
         runId: String,
@@ -260,7 +260,7 @@ interface AgentDao {
                 AND leaseExpiresAtEpochMillis > :nowEpochMillis
                 AND heartbeatAtEpochMillis <= :nowEpochMillis
           )
-          AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED'))
+          AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED', 'INTERRUPTED', 'LEASE_EXPIRED'))
           AND (
               :newStatus NOT IN ('OUTCOME_CONFIRMED_SUCCESS', 'OUTCOME_CONFIRMED_FAILURE')
               OR EXISTS (
