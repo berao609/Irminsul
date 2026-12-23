@@ -11,6 +11,8 @@ import com.irminsul.codex.domain.agent.AgentExecutionStep
 import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.integration.security.AgentCipher
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -350,4 +352,90 @@ class RoomAgentRepositoryTest {
         repository.updateStep(succeeded)
         assertEquals(succeeded, repository.getStep(prepared.id))
     }
+
+    @Test
+    fun competingWorkersCannotClaimTheSameRun() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-claim-race", agentId = agent.id, prompt = "Competing workers.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val first = async(Dispatchers.IO) {
+            repository.claimRunOwnership("run-claim-race", "worker-token-000000000000000000000001", 1_000, 10_000)
+        }
+        val second = async(Dispatchers.IO) {
+            repository.claimRunOwnership("run-claim-race", "worker-token-000000000000000000000002", 1_000, 10_000)
+        }
+        val results = listOf(first.await(), second.await())
+        assertEquals(1, results.count { it != null })
+        assertEquals(1L, repository.getRunOwnershipForTest("run-claim-race"))
+    }
+
+    @Test
+    fun expiredLeaseCanBeTakenOverAndOldFencingGenerationCannotWrite() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-takeover", agentId = agent.id, prompt = "Take over after expiry.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val oldOwner = repository.claimRunOwnership(
+            "run-takeover", "worker-token-000000000000000000000003", 1_000, 1_000
+        )!!
+        val step = executionStep().copy(id = "step-fenced", runId = "run-takeover")
+        repository.createStepOwned(step, oldOwner, 1_100)
+
+        val newOwner = repository.claimRunOwnership(
+            "run-takeover", "worker-token-000000000000000000000004", 2_000, 5_000
+        )!!
+        assertEquals(oldOwner.fencingGeneration + 1, newOwner.fencingGeneration)
+        assertFalse(repository.isCurrentRunOwner(oldOwner, 2_000))
+        assertEquals(true, repository.isCurrentRunOwner(newOwner, 2_000))
+
+        val approved = step.copy(status = AgentExecutionStepStatus.APPROVED, updatedAtEpochMillis = 1_101)
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.updateStepOwned(approved, oldOwner, 2_001) }
+        }
+        repository.updateStepOwned(approved, newOwner, 2_001)
+        assertEquals(approved, repository.getStep(step.id))
+    }
+
+    @Test
+    fun expiredLeaseCannotBeRenewedAndReleasedGenerationIsNeverReused() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-renew", agentId = agent.id, prompt = "Lease lifecycle.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val first = repository.claimRunOwnership(
+            "run-renew", "worker-token-000000000000000000000005", 1_000, 2_000
+        )!!
+        val renewed = repository.renewRunOwnership(first, 2_000, 2_000)!!
+        assertEquals(4_000L, renewed.expiresAtEpochMillis)
+        assertEquals(false, repository.renewRunOwnership(first, 2_001, 2_000) != null)
+        assertEquals(true, repository.releaseRunOwnership(renewed, 2_100))
+        val next = repository.claimRunOwnership(
+            "run-renew", "worker-token-000000000000000000000006", 2_101, 2_000
+        )!!
+        assertEquals(first.fencingGeneration + 1, next.fencingGeneration)
+    }
+
+    @Test
+    fun expiredOwnershipListingIsBoundedAndDoesNotExposeBearerTokens() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-expired-list", agentId = agent.id, prompt = "Find abandoned ownership.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val token = "worker-token-000000000000000000000007"
+        repository.claimRunOwnership("run-expired-list", token, 1_000, 1_000)
+        val expired = repository.listExpiredRunOwnership(2_000, 10)
+        assertEquals("run-expired-list", expired.single().runId)
+        assertFalse(database.agentDao().getRunOwnership("run-expired-list")!!.ownerTokenHash == token)
+        assertEquals(64, database.agentDao().getRunOwnership("run-expired-list")!!.ownerTokenHash!!.length)
+    }
+
 }
