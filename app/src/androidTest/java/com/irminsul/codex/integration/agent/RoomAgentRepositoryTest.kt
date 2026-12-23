@@ -208,8 +208,8 @@ class RoomAgentRepositoryTest {
         repository.recoverInterruptedSteps("run-recovery", 400)
 
         val recovered = repository.listSteps("run-recovery")
-        assertEquals(AgentExecutionStepStatus.CANCELLED, recovered[0].status)
-        assertEquals(AgentExecutionStepStatus.CANCELLED, recovered[1].status)
+        assertEquals(AgentExecutionStepStatus.INTERRUPTED, recovered[0].status)
+        assertEquals(AgentExecutionStepStatus.INTERRUPTED, recovered[1].status)
         assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, recovered[2].status)
         assertFalse(recovered[2].failureReason.isNullOrBlank())
     }
