@@ -78,43 +78,53 @@ class AgentViewModel(
                 val expiredLeaseIds = ownership?.listExpiredRunOwnership(
                     now, AgentRunOwnershipRepository.MAX_PAGE_SIZE
                 )?.map { it.runId }?.toSet().orEmpty()
-                runs.filter { it.status == AgentRunStatus.QUEUED || it.status == AgentRunStatus.RUNNING }
-                    .forEach { interrupted ->
-                        if (interrupted.status == AgentRunStatus.QUEUED) {
-                            repository.updateRun(interrupted.copy(
-                                status = AgentRunStatus.INTERRUPTED,
-                                result = "This run was interrupted before execution began.",
-                                finishedAtEpochMillis = maxOf(now, interrupted.createdAtEpochMillis)
-                            ))
-                        } else {
-                            if (ownership == null || journal == null) return@forEach
-                            val lease = ownership.claimRunOwnership(
-                                interrupted.id, UUID.randomUUID().toString().replace("-", ""), now, 60_000L
-                            ) ?: return@forEach
-                            try {
-                                journal.recoverInterruptedStepsOwned(interrupted.id, lease, now)
-                                repository.updateRun(interrupted.copy(
-                                    status = if (interrupted.id in expiredLeaseIds) AgentRunStatus.LEASE_EXPIRED
-                                        else AgentRunStatus.INTERRUPTED,
-                                    result = if (interrupted.id in expiredLeaseIds) {
-                                        "The execution owner lease expired. Unverified effects remain blocked."
-                                    } else {
-                                        "This run was interrupted before completion. Unverified effects remain blocked."
-                                    },
-                                    startedAtEpochMillis = interrupted.startedAtEpochMillis ?: interrupted.createdAtEpochMillis,
-                                    finishedAtEpochMillis = maxOf(now, interrupted.startedAtEpochMillis ?: interrupted.createdAtEpochMillis)
-                                ))
-                                ownership.releaseTerminalRunOwnership(interrupted.id, now)
-                            } finally {
-                                ownership.releaseRunOwnership(lease, System.currentTimeMillis().coerceAtLeast(now))
-                            }
-                        }
+                runs.filter { it.status in setOf(
+                    AgentRunStatus.QUEUED, AgentRunStatus.RUNNING, AgentRunStatus.FAILED,
+                    AgentRunStatus.INTERRUPTED, AgentRunStatus.LEASE_EXPIRED
+                ) }.forEach { candidate ->
+                    if (candidate.status == AgentRunStatus.QUEUED) {
+                        repository.updateRun(candidate.copy(
+                            status = AgentRunStatus.INTERRUPTED,
+                            result = "This run was interrupted before execution began.",
+                            finishedAtEpochMillis = maxOf(now, candidate.createdAtEpochMillis)
+                        ))
+                        return@forEach
                     }
-                runs = repository.listRuns()
-                val recoveredRuns = if (runs.any { it.status == AgentRunStatus.QUEUED || it.status == AgentRunStatus.RUNNING }) {
-                    repository.listRuns()
-                } else runs
-                _uiState.update { it.copy(agents = agents, runs = recoveredRuns, isLoading = false) }
+                    if (ownership == null || journal == null) return@forEach
+                    val steps = journal.listSteps(candidate.id, AgentExecutionJournal.MAX_PAGE_SIZE)
+                    val needsRecovery = candidate.status == AgentRunStatus.RUNNING || steps.any {
+                        it.status in setOf(
+                            AgentExecutionStepStatus.PREPARED,
+                            AgentExecutionStepStatus.AWAITING_APPROVAL,
+                            AgentExecutionStepStatus.APPROVED,
+                            AgentExecutionStepStatus.EXECUTING
+                        )
+                    }
+                    if (!needsRecovery) return@forEach
+                    val lease = ownership.claimRunOwnership(
+                        candidate.id, UUID.randomUUID().toString().replace("-", ""), now, 60_000L
+                    ) ?: return@forEach
+                    try {
+                        journal.recoverInterruptedStepsOwned(candidate.id, lease, now)
+                        if (candidate.status == AgentRunStatus.RUNNING) {
+                            repository.updateRun(candidate.copy(
+                                status = if (candidate.id in expiredLeaseIds) AgentRunStatus.LEASE_EXPIRED
+                                    else AgentRunStatus.INTERRUPTED,
+                                result = if (candidate.id in expiredLeaseIds) {
+                                    "The execution owner lease expired. Unverified effects remain blocked."
+                                } else {
+                                    "This run was interrupted before completion. Unverified effects remain blocked."
+                                },
+                                startedAtEpochMillis = candidate.startedAtEpochMillis ?: candidate.createdAtEpochMillis,
+                                finishedAtEpochMillis = maxOf(now, candidate.startedAtEpochMillis ?: candidate.createdAtEpochMillis)
+                            ))
+                        }
+                        ownership.releaseTerminalRunOwnership(candidate.id, now)
+                    } finally {
+                        ownership.releaseRunOwnership(lease, System.currentTimeMillis().coerceAtLeast(now))
+                    }
+                }
+                runs = repository.listRuns()                _uiState.update { it.copy(agents = agents, runs = recoveredRuns, isLoading = false) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
