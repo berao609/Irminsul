@@ -1,3 +1,12 @@
+## Recovery-time capability authorization — implementation continuation (2026-12-23)
+
+- Preserved the original durable handler's retry-safety and effect-adapter identity when wrapping core capability handlers. The wrapper now also preserves the optional reconciliation interface; previously the wrapper hid it from the dispatcher, so the built-in SAF adapter could be unavailable to the recovery coordinator even when its underlying handler supported reconciliation.
+- Recovery-time reconciliation now enters the same active-grant admission gate as normal execution. Revocation or missing permission prevents the adapter inspection from running; the result remains unknown and is recorded rather than being treated as a provider failure.
+- MCP reconciliation wrappers re-check the current server list and enabled state as well as the exact capability grant before invoking an adapter-provided reconciler. Generic MCP tools still do not receive a replay/reconciliation implementation by default.
+- This closes the stale-registry/reconciliation-wrapper gap for the current built-in and MCP wrapper paths. Credential rotation, exact MCP endpoint/configuration fingerprint binding, adapter version identity, and comprehensive revocation race tests remain open.
+
+---
+
 ## Append-only external-effect reconciliation observations — 2026-12-23
 
 - Added Room migration 14→15 to convert the one-row-per-idempotency-key receipt table into append-only observations. Existing ciphertext is copied unchanged; the former idempotency key is retained as the first observation ID so existing encrypted payloads remain readable.
