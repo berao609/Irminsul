@@ -20,6 +20,7 @@ import com.irminsul.codex.domain.agent.AgentEffectReconciliationReceipt
 import java.security.MessageDigest
 import java.time.Clock
 import com.irminsul.codex.integration.security.AgentCipher
+import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -224,6 +225,8 @@ class RoomAgentRepository(
                         )
                         try {
                             updateStepOwned(recovered, lease, now)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
                         } catch (conflict: Exception) {
                             // Another recovery worker or the original executor won the
                             // checkpoint CAS. Never overwrite its newer state. Treat the
