@@ -148,7 +148,7 @@ class AssistantRecoveredExecutionCoordinator(
         }
 
         if (!dispatcher.isRecoveryHandlerCompatible(step.toolName, step.retrySafety)) {
-            cancel(awaiting)
+            cancel(awaiting, lease)
             return blocked("The tool capability changed while approval was pending.")
         }
         when (val authorization = authorizer.authorize()) {
