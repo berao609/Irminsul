@@ -44,7 +44,7 @@ data class AgentRun(
         require(status != AgentRunStatus.RUNNING || startedAtEpochMillis != null)
         require(status != AgentRunStatus.QUEUED || startedAtEpochMillis == null)
         require(finishedAtEpochMillis == null || finishedAtEpochMillis >= (startedAtEpochMillis ?: createdAtEpochMillis))
-        require((status == AgentRunStatus.COMPLETED || status == AgentRunStatus.FAILED) == (finishedAtEpochMillis != null))
+        require((status in AgentRunStatus.TERMINAL) == (finishedAtEpochMillis != null))
     }
 
     companion object {
@@ -53,4 +53,10 @@ data class AgentRun(
     }
 }
 
-enum class AgentRunStatus { QUEUED, RUNNING, COMPLETED, FAILED }
+enum class AgentRunStatus {
+    QUEUED, RUNNING, COMPLETED, FAILED, INTERRUPTED, CANCELLED, REJECTED, LEASE_EXPIRED;
+
+    companion object {
+        val TERMINAL = setOf(COMPLETED, FAILED, INTERRUPTED, CANCELLED, REJECTED, LEASE_EXPIRED)
+    }
+}
