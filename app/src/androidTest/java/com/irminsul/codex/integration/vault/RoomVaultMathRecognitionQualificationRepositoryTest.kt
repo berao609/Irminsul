@@ -104,7 +104,8 @@ class RoomVaultMathRecognitionQualificationRepositoryTest {
             VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS))
     }
 
-    @Test fun changingIndexedModelIdentityInvalidatesAuthenticatedPayload() = runBlocking {
+    @Test fun changingIndexedModelIdentityInvalidatesAuthenticatedPayload() {
+        runBlocking {
         val original = qualification()
         repository.save(original)
         val row = database.vaultMathRecognitionQualificationDao()
@@ -116,6 +117,7 @@ class RoomVaultMathRecognitionQualificationRepositoryTest {
                 repository.find("openrouter", "vendor/attacker-model",
                     VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS)
             }
+        }
         }
     }
 
