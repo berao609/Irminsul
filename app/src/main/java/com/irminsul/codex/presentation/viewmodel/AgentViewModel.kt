@@ -127,7 +127,7 @@ class AgentViewModel(
                             ownership.releaseTerminalRunOwnership(candidate.id, finalizationNow)
                         }
                     } finally {
-                        ownership.releaseRunOwnership(lease, System.currentTimeMillis().coerceAtLeast(now))
+                        ownership.releaseRunOwnership(recoveredLease, System.currentTimeMillis().coerceAtLeast(now))
                     }
                 }
                 runs = repository.listRuns()
@@ -271,7 +271,7 @@ class AgentViewModel(
                                 "The run lost ownership before terminal state could be committed."
                             }
                         } finally {
-                            ownership.releaseRunOwnership(recoveredLease, System.currentTimeMillis().coerceAtLeast(finishedAt))
+                            ownership.releaseRunOwnership(lease, System.currentTimeMillis().coerceAtLeast(finishedAt))
                         }
                     } else {
                         repository.updateRun(terminal)
@@ -305,7 +305,7 @@ class AgentViewModel(
                                     "The run lost ownership before interruption could be saved."
                                 }
                             } finally {
-                                ownership.releaseRunOwnership(lease, System.currentTimeMillis().coerceAtLeast(finishedAt))
+                                ownership.releaseRunOwnership(recoveredLease, System.currentTimeMillis().coerceAtLeast(finishedAt))
                             }
                         }
                     }
