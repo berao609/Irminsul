@@ -208,7 +208,10 @@ class RoomAgentRepositoryTest {
         )
         repository.updateStep(inFlight)
 
-        repository.recoverInterruptedSteps("run-recovery", 400)
+        val recoveryLease = repository.claimRunOwnership(
+            "run-recovery", "worker-token-000000000000000000000013", 400, 5_000
+        )!!
+        repository.recoverInterruptedStepsOwned("run-recovery", recoveryLease, 400)
 
         val recovered = repository.listSteps("run-recovery")
         assertEquals(AgentExecutionStepStatus.INTERRUPTED, recovered[0].status)
