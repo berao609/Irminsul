@@ -109,11 +109,11 @@ interface VaultRepository {
 
     suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote
 
-    /** Returns null when the provider does not implement durable operation receipts. */
     /** Read-only lookup of a durable provider mutation receipt; implementations never replay writes. */
     suspend fun reconcileMutation(idempotencyKey: String): VaultMutationReconciliation =
         VaultMutationReconciliation.Unsupported("This vault provider has no independent mutation-reconciliation capability.")
 
+    /** Returns null when the provider does not implement durable operation receipts. */
     suspend fun updateMarkdownIdempotently(
         file: VaultFile,
         expectedRevision: String,
