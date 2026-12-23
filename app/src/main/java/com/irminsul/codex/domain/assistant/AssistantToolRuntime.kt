@@ -3,6 +3,11 @@ package com.irminsul.codex.domain.assistant
 import com.irminsul.codex.domain.model.StructuredData
 import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
 import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExternalEffectIdentity
+import com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult
+import com.irminsul.codex.domain.agent.AgentExternalEffectReconciler
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
+import java.security.MessageDigest
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
@@ -176,6 +181,15 @@ interface AssistantDurableAsyncToolHandler : AssistantAsyncToolHandler {
     suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome
 }
 
+
+data class AssistantExternalEffectReconciliation(
+    val adapterId: String,
+    val result: AgentExternalEffectReconciliationResult
+)
+
+/** Optional read-only reconciliation surface for adapters that can verify external effects. */
+interface AssistantExternalEffectReconciler : AgentExternalEffectReconciler
+
 interface AssistantAsyncToolHandler : AssistantToolHandler {
     suspend fun validateCurrentStateAsync(arguments: StructuredData.ObjectValue): AssistantToolStateValidation =
         validateCurrentState(arguments)
@@ -254,6 +268,27 @@ class AssistantToolDispatcher(
 
     /** Exposes only registered tool metadata; handlers remain private to the dispatcher. */
     fun definitions(): List<AssistantToolDefinition> = registry.definitions()
+
+
+    suspend fun reconcileExternalEffect(step: AgentExecutionStep): AssistantExternalEffectReconciliation? {
+        if (step.retrySafety != AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED) return null
+        val handler = registry.find(step.toolName)?.handler as? AssistantExternalEffectReconciler ?: return null
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(step.argumentsJson.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val identity = AgentExternalEffectIdentity(
+            runId = step.runId,
+            stepId = step.id,
+            callId = step.toolCallId,
+            idempotencyKey = step.idempotencyKey,
+            toolName = step.toolName,
+            argumentsSha256 = digest
+        )
+        return AssistantExternalEffectReconciliation(
+            handler.reconciliationAdapterId,
+            handler.reconcileExternalEffect(identity)
+        )
+    }
 
     /** Returns only an explicitly declared durable adapter guarantee; all other tools fail closed. */
     fun retrySafety(toolId: String): AgentExecutionRetrySafety =
