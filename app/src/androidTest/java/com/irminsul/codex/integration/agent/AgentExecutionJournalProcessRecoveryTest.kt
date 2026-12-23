@@ -21,6 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -84,6 +85,7 @@ class AgentExecutionJournalProcessRecoveryTest {
                 finishedAtEpochMillis = 2_002
             )
             assertTrue(reopened.updateRunOwned(interruptedRun, newLease, 2_002))
+            assertNull(reopened.getRunOwnership("run-owner-restart")!!.ownerTokenHash)
             assertThrows(IllegalStateException::class.java) {
                 runBlocking {
                     reopened.updateRunOwned(
