@@ -106,8 +106,8 @@ class AgentViewModel(
                     ) ?: return@forEach
                     try {
                         journal.recoverInterruptedStepsOwned(candidate.id, lease, now)
+                        val finalizationNow = System.currentTimeMillis().coerceAtLeast(now)
                         if (candidate.status == AgentRunStatus.RUNNING) {
-                            val finalizationNow = System.currentTimeMillis().coerceAtLeast(now)
                             val terminalRun = candidate.copy(
                                 status = if (candidate.id in expiredLeaseIds) AgentRunStatus.LEASE_EXPIRED
                                     else AgentRunStatus.INTERRUPTED,
@@ -123,12 +123,15 @@ class AgentViewModel(
                                 "The interrupted run lost ownership before finalization."
                             }
                         }
-                        ownership.releaseTerminalRunOwnership(candidate.id, finalizationNow)
+                        if (candidate.status != AgentRunStatus.RUNNING) {
+                            ownership.releaseTerminalRunOwnership(candidate.id, finalizationNow)
+                        }
                     } finally {
                         ownership.releaseRunOwnership(lease, System.currentTimeMillis().coerceAtLeast(now))
                     }
                 }
-                runs = repository.listRuns()                _uiState.update { it.copy(agents = agents, runs = recoveredRuns, isLoading = false) }
+                runs = repository.listRuns()
+                _uiState.update { it.copy(agents = agents, runs = runs, isLoading = false) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
