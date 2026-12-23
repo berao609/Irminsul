@@ -18,9 +18,7 @@ data class AgentExternalEffectIdentity(
 
 enum class AgentEffectReconciliationOutcome {
     CONFIRMED_SUCCESS,
-    CONFIRMED_FAILURE,
-    STILL_UNKNOWN,
-    UNSUPPORTED
+    CONFIRMED_FAILURE
 }
 
 /** Adapter result. Confirmation requires an independently observed, bounded receipt. */
@@ -75,10 +73,6 @@ data class AgentEffectReconciliationReceipt(
                 !receiptPayloadJson.isNullOrBlank()
         ) { "Only independently confirmed outcomes may carry a receipt payload." }
         require(outcome != AgentEffectReconciliationOutcome.CONFIRMED_FAILURE || !reason.isNullOrBlank())
-        require(outcome !in setOf(
-            AgentEffectReconciliationOutcome.STILL_UNKNOWN,
-            AgentEffectReconciliationOutcome.UNSUPPORTED
-        ) || !reason.isNullOrBlank())
     }
 }
 
