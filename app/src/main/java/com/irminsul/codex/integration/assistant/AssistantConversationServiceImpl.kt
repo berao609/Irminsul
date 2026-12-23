@@ -49,6 +49,7 @@ import com.irminsul.codex.domain.assistant.AssistantToolDispatcher
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionOutcome
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionPolicy
 import com.irminsul.codex.domain.assistant.AssistantToolHandler
+import com.irminsul.codex.domain.assistant.AssistantReadOnlyToolHandler
 import com.irminsul.codex.domain.assistant.AssistantToolParameter
 import com.irminsul.codex.domain.assistant.AssistantToolRegistration
 import com.irminsul.codex.domain.assistant.AssistantToolRegistry
@@ -870,7 +871,7 @@ class AssistantConversationServiceImpl(
                     ),
                     risk = AssistantToolRisk.REVERSIBLE
                 )
-                val handler = object : AssistantToolHandler {
+                val handler = object : AssistantReadOnlyToolHandler {
                     override fun validateCurrentState(arguments: StructuredData.ObjectValue): AssistantToolStateValidation {
                         val query = (arguments.fields["query"] as? StructuredData.StringValue)?.value
                         return if (query.isNullOrBlank()) AssistantToolStateValidation.Invalid("A non-empty search query is required.")
@@ -909,7 +910,7 @@ class AssistantConversationServiceImpl(
                     ),
                     risk = AssistantToolRisk.REVERSIBLE
                 )
-                val handler = object : AssistantToolHandler {
+                val handler = object : AssistantReadOnlyToolHandler {
                     override fun validateCurrentState(arguments: StructuredData.ObjectValue): AssistantToolStateValidation {
                         val query = (arguments.fields["query"] as? StructuredData.StringValue)?.value
                         return if (query.isNullOrBlank()) AssistantToolStateValidation.Invalid("A non-empty search query is required.")
