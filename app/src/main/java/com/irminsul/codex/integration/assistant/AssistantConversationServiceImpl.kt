@@ -767,7 +767,8 @@ class AssistantConversationServiceImpl(
                 AgentRunStatus.CANCELLED -> "Assistant chat was cancelled. Any uncertain external effect remains recorded for reconciliation."
                 AgentRunStatus.INTERRUPTED -> "Assistant chat was interrupted; unresolved effects remain blocked."
                 AgentRunStatus.LEASE_EXPIRED -> "Execution ownership expired; unresolved effects remain blocked."
-                else -> (result as? AssistantConversationResult.Failure)?.message ?: "Assistant run ended."
+                else -> ((result as? AssistantConversationResult.Failure)?.message ?: "Assistant run ended.")
+                    .take(AgentRun.MAX_RESULT_CHARS)
             }
         } else if (unresolvedEffect) {
             AgentRunStatus.FAILED to
