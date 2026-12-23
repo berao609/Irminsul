@@ -48,6 +48,34 @@ class AgentRunTransitionTest {
     }
 
     @Test
+    fun recordsCancellationInterruptionAndLeaseExpiryAsDistinctTerminalStates() {
+        val running = queued.copy(status = AgentRunStatus.RUNNING, startedAtEpochMillis = 105)
+        listOf(
+            AgentRunStatus.INTERRUPTED,
+            AgentRunStatus.CANCELLED,
+            AgentRunStatus.LEASE_EXPIRED,
+            AgentRunStatus.REJECTED
+        ).forEachIndexed { index, status ->
+            AgentRunTransition.validate(
+                running,
+                running.copy(
+                    status = status,
+                    result = "Terminal state: ${status.name}",
+                    finishedAtEpochMillis = 110L + index
+                )
+            )
+        }
+        AgentRunTransition.validate(
+            queued,
+            queued.copy(
+                status = AgentRunStatus.INTERRUPTED,
+                result = "Interrupted before execution.",
+                finishedAtEpochMillis = 110
+            )
+        )
+    }
+
+    @Test
     fun permitsExactRetryButRejectsTerminalMutation() {
         val completed = queued.copy(
             status = AgentRunStatus.COMPLETED,
