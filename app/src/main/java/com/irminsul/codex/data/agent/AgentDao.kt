@@ -125,7 +125,7 @@ interface AgentDao {
         WHERE runId = :runId
           AND (ownerTokenHash IS NULL OR leaseExpiresAtEpochMillis <= :nowEpochMillis)
           AND fencingGeneration < 9223372036854775807
-          AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status = 'RUNNING')
+          AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED'))
     """)
     suspend fun claimRunOwnershipIfExpired(
         runId: String,
@@ -146,7 +146,7 @@ interface AgentDao {
           AND fencingGeneration = :fencingGeneration
           AND leaseExpiresAtEpochMillis > :nowEpochMillis
           AND heartbeatAtEpochMillis <= :nowEpochMillis
-          AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status = 'RUNNING')
+          AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED'))
     """)
     suspend fun renewRunOwnershipIfCurrent(
         runId: String,
@@ -220,7 +220,7 @@ interface AgentDao {
                 AND leaseExpiresAtEpochMillis > :nowEpochMillis
                 AND heartbeatAtEpochMillis <= :nowEpochMillis
           )
-          AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status = 'RUNNING')
+          AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED'))
     """)
     suspend fun updateExecutionStepIfStatusOwned(
         id: String,
