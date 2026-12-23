@@ -74,8 +74,11 @@ data class AgentEffectReconciliationReceipt(
                 outcome == AgentEffectReconciliationOutcome.CONFIRMED_FAILURE) ==
                 !receiptPayloadJson.isNullOrBlank()
         ) { "Only independently confirmed outcomes may carry a receipt payload." }
-        require((outcome == AgentEffectReconciliationOutcome.CONFIRMED_FAILURE) == !reason.isNullOrBlank() ||
-            outcome != AgentEffectReconciliationOutcome.CONFIRMED_FAILURE)
+        require(outcome != AgentEffectReconciliationOutcome.CONFIRMED_FAILURE || !reason.isNullOrBlank())
+        require(outcome !in setOf(
+            AgentEffectReconciliationOutcome.STILL_UNKNOWN,
+            AgentEffectReconciliationOutcome.UNSUPPORTED
+        ) || !reason.isNullOrBlank())
     }
 }
 
