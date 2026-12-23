@@ -52,7 +52,7 @@ internal fun IrminsulAsciiWallpaperLayer(
 
     var elapsedNanos by remember(wallpaper) { mutableStateOf(0L) }
     LaunchedEffect(wallpaper, animate, isForeground) {
-        if (!animate || !isForeground || wallpaper == IrminsulWallpaper.NONE) {
+        if (!animate || !isForeground || wallpaper == IrminsulWallpaper.NONE || wallpaper == IrminsulWallpaper.SUNSET) {
             elapsedNanos = 0L
             return@LaunchedEffect
         }
