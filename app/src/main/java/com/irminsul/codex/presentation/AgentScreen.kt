@@ -101,6 +101,7 @@ fun AgentScreen(viewModel: AgentViewModel, automationViewModel: AutomationViewMo
                     stepError = state.stepHistoryErrors[run.id],
                     resumeEnabled = !state.isSaving,
                     onResumeStep = viewModel::resumeRecoveredStep,
+                    onReconcileStep = viewModel::reconcileUnknownEffect,
                     onToggleDetails = {
                         expandedRunId = if (expanded) null else run.id
                         if (!expanded) viewModel.loadRunSteps(run.id)
@@ -195,6 +196,7 @@ private fun AgentRunCard(
     stepError: String?,
     resumeEnabled: Boolean,
     onResumeStep: (String) -> Unit,
+    onReconcileStep: (String) -> Unit,
     onToggleDetails: () -> Unit
 ) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -234,6 +236,9 @@ private fun AgentRunCard(
                                 if (step.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN) {
                                     Text("Effect outcome requires reconciliation; it was not assumed successful.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                 }
+                                    TextButton(onClick = { onReconcileStep(step.id) }, enabled = resumeEnabled) {
+                                        Text("Check external outcome")
+                                    }
                                 if (step.status == AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS) {
                                     Text("External effect independently confirmed by its adapter.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                 }
