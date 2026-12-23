@@ -97,6 +97,7 @@ class AgentExecutionJournalProcessRecoveryTest {
                 }
             }
             reopened.releaseTerminalRunOwnership("run-owner-restart", 2_002)
+            Unit
         } finally {
             reopenedDatabase.close()
             context.deleteDatabase(databaseName)
