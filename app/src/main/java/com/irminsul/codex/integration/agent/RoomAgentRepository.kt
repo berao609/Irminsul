@@ -152,14 +152,14 @@ class RoomAgentRepository(
                 AgentRunOwnershipRepository.MIN_LEASE_DURATION_MILLIS,
                 AgentRunOwnershipRepository.MAX_LEASE_DURATION_MILLIS
             )
-            val initialNow = maxOf(clock.millis().coerceAtLeast(0), heartbeatAt)
+            val initialNow = maxOf(clock.millis().coerceAtLeast(0), recoveredAtEpochMillis, heartbeatAt)
             check(dao.isCurrentRunOwner(runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration, initialNow)) {
                 "Recovery requires the current unexpired run owner."
             }
             dao.listExecutionSteps(runId, AgentExecutionJournal.MAX_PAGE_SIZE)
                 .map(cipher::decryptExecutionStep)
                 .forEach { step ->
-                    val now = maxOf(clock.millis().coerceAtLeast(0), heartbeatAt)
+                    val now = maxOf(clock.millis().coerceAtLeast(0), recoveredAtEpochMillis, heartbeatAt)
                     val renewed = dao.renewRunOwnershipIfCurrent(
                         runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration,
                         now, Math.addExact(now, leaseDuration)
