@@ -833,6 +833,14 @@ class AssistantConversationServiceImpl(
         }
         } finally {
             finalizationHeartbeat?.cancel()
+            if (ownedLease != null && !currentCoroutineContext().isActive) {
+                withContext(NonCancellable) {
+                    ownership?.releaseRunOwnership(
+                        ownedLease!!,
+                        clock.millis().coerceAtLeast(ownedLease!!.heartbeatAtEpochMillis)
+                    )
+                }
+            }
         }
     }
 
