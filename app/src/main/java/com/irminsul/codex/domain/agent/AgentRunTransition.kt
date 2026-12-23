@@ -19,10 +19,11 @@ object AgentRunTransition {
 
         val allowed = when (previous.status) {
             AgentRunStatus.QUEUED -> next.status == AgentRunStatus.RUNNING ||
-                next.status == AgentRunStatus.FAILED
-            AgentRunStatus.RUNNING -> next.status == AgentRunStatus.COMPLETED ||
-                next.status == AgentRunStatus.FAILED
-            AgentRunStatus.COMPLETED, AgentRunStatus.FAILED -> false
+                next.status == AgentRunStatus.FAILED || next.status == AgentRunStatus.REJECTED ||
+                next.status == AgentRunStatus.CANCELLED
+            AgentRunStatus.RUNNING -> next.status in AgentRunStatus.TERMINAL
+            AgentRunStatus.COMPLETED, AgentRunStatus.FAILED, AgentRunStatus.INTERRUPTED,
+            AgentRunStatus.CANCELLED, AgentRunStatus.REJECTED, AgentRunStatus.LEASE_EXPIRED -> false
         }
         require(allowed) {
             "Invalid agent run transition: ${previous.status} -> ${next.status}."
