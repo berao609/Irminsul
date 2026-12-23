@@ -768,7 +768,10 @@ class AssistantConversationServiceImpl(
                         step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.PREPARED ||
                         step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.AWAITING_APPROVAL ||
                         step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.APPROVED ||
-                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.EXECUTING
+                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.EXECUTING ||
+                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.INTERRUPTED ||
+                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.LEASE_EXPIRED ||
+                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.CANCELLED
                 } ?: false
         } catch (cancelled: CancellationException) {
             throw cancelled
