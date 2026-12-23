@@ -90,16 +90,27 @@ internal fun IrminsulAsciiWallpaperLayer(
 }
 
 /** Stable luminance-to-character mapping, kept pure for deterministic unit tests. */
+private const val ASCII_GLYPH_RAMP = " .,:-~=+*#%@"
+private val ASCII_GLYPH_TEXT = Array(ASCII_GLYPH_RAMP.length) { ASCII_GLYPH_RAMP[it].toString() }
+
 internal fun asciiGlyphForLuminance(luminance: Float): Char {
-    val ramp = " .,:-~=+*#%@"
+    return ASCII_GLYPH_RAMP[asciiGlyphIndexForLuminance(luminance)]
+}
+
+private fun asciiGlyphIndexForLuminance(luminance: Float): Int {
     val normalized = luminance.coerceIn(0f, 1f)
-    return ramp[(normalized * (ramp.length - 1)).roundToInt()]
+    return (normalized * (ASCII_GLYPH_RAMP.length - 1)).roundToInt()
 }
 
 private data class AsciiCell(
     val color: Int,
     val luminance: Float
 )
+
+private val AURORA_COLOR_STOPS = AURORA_COLOR_STOPS
+private val SUNSET_COLOR_STOPS = SUNSET_COLOR_STOPS
+private val OCEAN_COLOR_STOPS = OCEAN_COLOR_STOPS
+private val MIDNIGHT_COLOR_STOPS = MIDNIGHT_COLOR_STOPS
 
 private fun drawAsciiWallpaper(
     canvas: AndroidCanvas,
@@ -130,11 +141,11 @@ private fun drawAsciiWallpaper(
         for (column in 0 until columns) {
             val x = (column + 0.5f) / columns
             val cell = sampleAsciiWallpaper(wallpaper, x, y, width / height, timeSeconds)
-            val glyph = asciiGlyphForLuminance(cell.luminance)
-            if (glyph == ' ') continue
+            val glyphIndex = asciiGlyphIndexForLuminance(cell.luminance)
+            if (glyphIndex == 0) continue
             paint.color = cell.color
             canvas.drawText(
-                glyph.toString(),
+                ASCII_GLYPH_TEXT[glyphIndex],
                 (column + 0.5f) * actualCellWidth,
                 centerY,
                 paint
