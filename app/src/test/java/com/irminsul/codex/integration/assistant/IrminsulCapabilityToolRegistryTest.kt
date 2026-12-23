@@ -12,6 +12,9 @@ import com.irminsul.codex.domain.assistant.AssistantToolExecutionPolicy
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionIdentity
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionOutcome
 import com.irminsul.codex.domain.assistant.AssistantDurableAsyncToolHandler
+import com.irminsul.codex.domain.assistant.AssistantExternalEffectReconciler
+import com.irminsul.codex.domain.agent.AgentExternalEffectIdentity
+import com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult
 import com.irminsul.codex.domain.assistant.AssistantAsyncToolHandler
 import com.irminsul.codex.domain.assistant.AssistantToolRegistry
 import com.irminsul.codex.domain.memory.MemoryRecord
@@ -26,6 +29,7 @@ import com.irminsul.codex.domain.project.TaskStatusUndoResult
 import com.irminsul.codex.domain.model.StructuredData
 import com.irminsul.codex.domain.vault.VaultRepository
 import com.irminsul.codex.domain.vault.VaultCreateResult
+import com.irminsul.codex.domain.vault.VaultMutationReconciliation
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolder
 import com.irminsul.codex.domain.vault.VaultAttachment
@@ -516,6 +520,43 @@ class IrminsulCapabilityToolRegistryTest {
         assertEquals(0, vault.ordinaryCreateCalls)
     }
 
+
+    @Test
+    fun vaultMutationHandlersExposeReceiptReconciliationBoundToStableAdapterIdentity() = runTest {
+        val vault = FakeVaultRepository().apply {
+            reconciliationResult = VaultMutationReconciliation.ConfirmedSuccess(
+                """{"receipt":"provider-verified"}""", 900, "revision-2"
+            )
+        }
+        val registry = IrminsulCapabilityToolRegistry(
+            memoryRepository = FakeMemoryRepository(),
+            knowledgeGraphRepository = null,
+            projectRepository = null,
+            vaultRepository = vault,
+            clock = clock
+        )
+        val identity = AgentExternalEffectIdentity(
+            "run-vault", "step-vault", "call-vault", "vault-operation-key",
+            "vault.note.create", "a".repeat(64)
+        )
+        listOf("vault.note.create", "vault.note.update").forEach { toolId ->
+            val handler = registry.registrations().single { it.definition.id == toolId }.handler
+            val durable = handler as AssistantDurableAsyncToolHandler
+            val reconciler = handler as AssistantExternalEffectReconciler
+            assertEquals("irminsul.android-saf.vault-mutation-receipt.v1", durable.effectAdapterId)
+            assertEquals(durable.effectAdapterId, reconciler.reconciliationAdapterId)
+            assertEquals(
+                AgentExternalEffectReconciliationResult.ConfirmedSuccess(
+                    """{"receipt":"provider-verified"}""", 900, "revision-2"
+                ),
+                reconciler.reconcileExternalEffect(identity.copy(toolName = toolId))
+            )
+        }
+        assertEquals(2, vault.reconciliationCalls)
+        assertEquals(0, vault.durableCreateCalls)
+        assertEquals(0, vault.ordinaryCreateCalls)
+    }
+
     @Test
     fun taskStatusUndoIsNotAdvertisedWithoutDurableExecutionJournal() {
         val registry = IrminsulCapabilityToolRegistry(
@@ -568,6 +609,8 @@ class IrminsulCapabilityToolRegistryTest {
         var lastIdempotencyKey: String? = null
         var lastParentPath: String? = null
         private val file = VaultFile("doc-1", "durable note.md", "Research/durable note.md", 17, 1, true)
+        var reconciliationResult: VaultMutationReconciliation = VaultMutationReconciliation.Unsupported("not configured")
+        var reconciliationCalls = 0
         var createResult: VaultCreateResult = VaultCreateResult.Created(file, "revision")
 
         override suspend fun currentVault() = VaultLocation("content://test/tree/root", "Test vault", true, true)
@@ -583,6 +626,11 @@ class IrminsulCapabilityToolRegistryTest {
             ordinaryCreateCalls++
             return file
         }
+        override suspend fun reconcileMutation(idempotencyKey: String): VaultMutationReconciliation {
+            reconciliationCalls++
+            return reconciliationResult
+        }
+
         override suspend fun createMarkdownIdempotently(
             name: String,
             content: String,
