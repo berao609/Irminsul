@@ -388,14 +388,15 @@ class RoomAgentRepository(
             step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN
         ) { "Reconciliation receipt does not match the unresolved original external call." }
 
-        val existing = dao.getEffectReconciliationReceipt(receipt.idempotencyKey)
+        val existing = dao.getEffectReconciliationObservation(receipt.observationId)
         if (existing != null) {
             check(cipher.decryptReconciliationReceipt(existing) == receipt) {
-                "Conflicting reconciliation evidence already exists for this call."
+                "Conflicting reconciliation evidence already exists for this observation."
             }
             return@withContext
         }
         val inserted = dao.insertEffectReconciliationReceiptOwned(
+            receipt.observationId,
             receipt.idempotencyKey,
             receipt.runId,
             receipt.stepId,

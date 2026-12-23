@@ -14,12 +14,14 @@ import androidx.room.PrimaryKey
         onDelete = ForeignKey.CASCADE
     )],
     indices = [
+        Index(value = ["idempotencyKey", "observedAtEpochMillis"]),
         Index(value = ["stepId"]),
         Index(value = ["runId", "observedAtEpochMillis"])
     ]
 )
 data class AgentEffectReconciliationReceiptRecord(
-    @PrimaryKey val idempotencyKey: String,
+    @PrimaryKey val observationId: String,
+    val idempotencyKey: String,
     val runId: String,
     val stepId: String,
     val callId: String,

@@ -1,5 +1,7 @@
 package com.irminsul.codex.domain.agent
 
+import java.util.UUID
+
 /** Stable identity supplied to an adapter that can independently inspect an external effect. */
 data class AgentExternalEffectIdentity(
     val runId: String,
@@ -67,9 +69,12 @@ data class AgentEffectReconciliationReceipt(
     val observedAtEpochMillis: Long,
     val receiptPayloadJson: String? = null,
     val reason: String? = null,
-    val resourceRevision: String? = null
+    val resourceRevision: String? = null,
+    /** Unique immutable observation identity; a call may have many observations. */
+    val observationId: String = UUID.randomUUID().toString()
 ) {
     init {
+        require(observationId.matches(Regex("[0-9a-fA-F-]{36}")))
         require(runId.isNotBlank() && stepId.isNotBlank() && callId.isNotBlank())
         require(idempotencyKey.isNotBlank() && adapterId.isNotBlank())
         require(observedAtEpochMillis >= 0)

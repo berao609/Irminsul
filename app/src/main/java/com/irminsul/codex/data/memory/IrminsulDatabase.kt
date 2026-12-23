@@ -50,7 +50,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         VaultVisualAnalysisJobEntity::class,
         VaultMathRecognitionQualificationEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = false
 )
 abstract class IrminsulDatabase : RoomDatabase() {
@@ -337,13 +337,49 @@ abstract class IrminsulDatabase : RoomDatabase() {
             }
         }
 
+
+        /** Replaces the single receipt per call with append-only reconciliation observations. */
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS agent_effect_reconciliation_observations (
+                        observationId TEXT NOT NULL,
+                        idempotencyKey TEXT NOT NULL,
+                        runId TEXT NOT NULL,
+                        stepId TEXT NOT NULL,
+                        callId TEXT NOT NULL,
+                        adapterId TEXT NOT NULL,
+                        outcome TEXT NOT NULL,
+                        observedAtEpochMillis INTEGER NOT NULL,
+                        encryptedPayload TEXT NOT NULL,
+                        PRIMARY KEY(observationId),
+                        FOREIGN KEY(stepId) REFERENCES agent_execution_steps(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    INSERT INTO agent_effect_reconciliation_observations
+                        (observationId, idempotencyKey, runId, stepId, callId, adapterId,
+                         outcome, observedAtEpochMillis, encryptedPayload)
+                    SELECT idempotencyKey, idempotencyKey, runId, stepId, callId, adapterId,
+                           outcome, observedAtEpochMillis, encryptedPayload
+                    FROM agent_effect_reconciliation_receipts
+                """.trimIndent())
+                db.execSQL("DROP TABLE agent_effect_reconciliation_receipts")
+                db.execSQL("ALTER TABLE agent_effect_reconciliation_observations RENAME TO agent_effect_reconciliation_receipts")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_effect_reconciliation_receipts_idempotencyKey_observedAtEpochMillis ON agent_effect_reconciliation_receipts(idempotencyKey, observedAtEpochMillis)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_effect_reconciliation_receipts_stepId ON agent_effect_reconciliation_receipts(stepId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_effect_reconciliation_receipts_runId_observedAtEpochMillis ON agent_effect_reconciliation_receipts(runId, observedAtEpochMillis)")
+            }
+        }
+
         fun create(context: Context): IrminsulDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 IrminsulDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
                 .build()
     }
 }

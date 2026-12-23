@@ -139,6 +139,7 @@ class AgentCipher(context: Context) {
             ),
             JSONObject().apply {
                 put("version", VERSION)
+                put("observationId", receipt.observationId)
                 put("receiptPayloadJson", receipt.receiptPayloadJson ?: JSONObject.NULL)
                 put("reason", receipt.reason ?: JSONObject.NULL)
                 put("resourceRevision", receipt.resourceRevision ?: JSONObject.NULL)
@@ -167,7 +168,8 @@ class AgentCipher(context: Context) {
             observedAtEpochMillis = row.observedAtEpochMillis,
             receiptPayloadJson = payload.nullableString("receiptPayloadJson"),
             reason = payload.nullableString("reason"),
-            resourceRevision = payload.nullableString("resourceRevision")
+            resourceRevision = payload.nullableString("resourceRevision"),
+            observationId = payload.optString("observationId", row.observationId)
         )
     }
 

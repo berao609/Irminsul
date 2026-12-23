@@ -51,8 +51,8 @@ interface AgentDao {
 
     @Query("""
         INSERT INTO agent_effect_reconciliation_receipts
-            (idempotencyKey, runId, stepId, callId, adapterId, outcome, observedAtEpochMillis, encryptedPayload)
-        SELECT :idempotencyKey, :runId, :stepId, :callId, :adapterId, :outcome, :observedAtEpochMillis, :encryptedPayload
+            (observationId, idempotencyKey, runId, stepId, callId, adapterId, outcome, observedAtEpochMillis, encryptedPayload)
+        SELECT :observationId, :idempotencyKey, :runId, :stepId, :callId, :adapterId, :outcome, :observedAtEpochMillis, :encryptedPayload
         WHERE EXISTS (
             SELECT 1 FROM agent_run_ownership
             WHERE runId = :runId
@@ -70,6 +70,7 @@ interface AgentDao {
         AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED', 'INTERRUPTED', 'LEASE_EXPIRED'))
     """)
     suspend fun insertEffectReconciliationReceiptOwned(
+        observationId: String,
         idempotencyKey: String,
         runId: String,
         stepId: String,
@@ -84,8 +85,11 @@ interface AgentDao {
         expectedHeartbeatAtEpochMillis: Long
     ): Long
 
-    @Query("SELECT * FROM agent_effect_reconciliation_receipts WHERE idempotencyKey = :idempotencyKey")
+    @Query("SELECT * FROM agent_effect_reconciliation_receipts WHERE idempotencyKey = :idempotencyKey ORDER BY observedAtEpochMillis DESC, observationId DESC LIMIT 1")
     suspend fun getEffectReconciliationReceipt(idempotencyKey: String): AgentEffectReconciliationReceiptRecord?
+
+    @Query("SELECT * FROM agent_effect_reconciliation_receipts WHERE observationId = :observationId")
+    suspend fun getEffectReconciliationObservation(observationId: String): AgentEffectReconciliationReceiptRecord?
 
     @Query("SELECT * FROM agent_effect_reconciliation_receipts WHERE runId = :runId ORDER BY observedAtEpochMillis ASC LIMIT :limit")
     suspend fun listEffectReconciliationReceipts(runId: String, limit: Int): List<AgentEffectReconciliationReceiptRecord>
@@ -299,7 +303,11 @@ interface AgentDao {
               :newStatus NOT IN ('OUTCOME_CONFIRMED_SUCCESS', 'OUTCOME_CONFIRMED_FAILURE')
               OR EXISTS (
                   SELECT 1 FROM agent_effect_reconciliation_receipts
-                  WHERE idempotencyKey = :idempotencyKey
+                  WHERE observationId = (
+                      SELECT observationId FROM agent_effect_reconciliation_receipts
+                      WHERE idempotencyKey = :idempotencyKey
+                      ORDER BY observedAtEpochMillis DESC, observationId DESC LIMIT 1
+                  )
                     AND runId = :runId
                     AND stepId = :id
                     AND callId = (SELECT toolCallId FROM agent_execution_steps WHERE id = :id)

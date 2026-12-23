@@ -324,13 +324,17 @@ class AssistantRecoveredExecutionCoordinator(
                 AssistantExecutionAuthorization.Allowed -> Unit
             }
             val existing = receiptRepository.getReconciliationReceipt(step.idempotencyKey)
-            val receipt = if (existing != null) {
-                check(existing.runId == step.runId && existing.stepId == step.id &&
-                    existing.callId == step.toolCallId && existing.idempotencyKey == step.idempotencyKey &&
-                    existing.adapterId == adapterId) {
-                    "Persisted reconciliation receipt does not match the current adapter or original call."
+            val reusable = existing?.takeIf {
+                it.outcome in setOf(AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
+                    AgentEffectReconciliationOutcome.CONFIRMED_FAILURE, AgentEffectReconciliationOutcome.CONFLICT)
+            }
+            val receipt = if (reusable != null) {
+                check(reusable.runId == step.runId && reusable.stepId == step.id &&
+                    reusable.callId == step.toolCallId && reusable.idempotencyKey == step.idempotencyKey &&
+                    reusable.adapterId == adapterId) {
+                    "Persisted reconciliation observation does not match the current adapter or original call."
                 }
-                existing
+                reusable
             } else {
                 when (val authorization = authorizer.authorize()) {
                     is AssistantExecutionAuthorization.Blocked ->
@@ -363,19 +367,22 @@ class AssistantRecoveredExecutionCoordinator(
                             result.observedAtEpochMillis, null, result.reason, result.resourceRevision
                         )
                     is AgentExternalEffectReconciliationResult.StillUnknown ->
-                        return AssistantRecoveryResumeResult(
-                            AssistantRecoveryResumeStatus.OUTCOME_UNKNOWN,
-                            result.reason
+                        AgentEffectReconciliationReceipt(
+                            step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
+                            AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN,
+                            result.observedAtEpochMillis, null, result.reason
                         )
                     is AgentExternalEffectReconciliationResult.Unsupported ->
-                        return AssistantRecoveryResumeResult(
-                            AssistantRecoveryResumeStatus.UNSUPPORTED,
-                            result.reason
+                        AgentEffectReconciliationReceipt(
+                            step.runId, step.id, step.toolCallId, step.idempotencyKey, adapterId,
+                            AgentEffectReconciliationOutcome.UNSUPPORTED,
+                            result.observedAtEpochMillis, null, result.reason
                         )
                 }
                 receiptRepository.persistReconciliationReceipt(mapped, lease, clock.millis().coerceAtLeast(0))
                 receiptRepository.getReconciliationReceipt(step.idempotencyKey)
-                    ?: error("Reconciliation receipt was not durable after persistence.")
+                    ?.takeIf { it.observationId == mapped.observationId }
+                    ?: error("Reconciliation observation was not durable after persistence.")
             }
             val latest = journal.getStep(step.id) ?: error("The original checkpoint disappeared.")
             check(latest.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN &&
