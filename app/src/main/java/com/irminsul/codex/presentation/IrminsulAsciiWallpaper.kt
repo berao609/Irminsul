@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withFrameNanos
 import kotlin.math.abs
 import kotlin.math.max
@@ -58,6 +59,7 @@ internal fun IrminsulAsciiWallpaperLayer(
         val origin = withFrameNanos { it }
         while (true) {
             withFrameNanos { frameTime -> elapsedNanos = frameTime - origin }
+            delay(33L)
         }
     }
 
