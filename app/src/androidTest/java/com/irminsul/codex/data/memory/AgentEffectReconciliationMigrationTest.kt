@@ -1,0 +1,55 @@
+package com.irminsul.codex.data.memory
+
+import android.content.Context
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class AgentEffectReconciliationMigrationTest {
+    @Test
+    fun migrationAddsCallBoundReceiptTableWithStepCascade() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "agent-effect-reconciliation-migration-${System.nanoTime()}.db"
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(name)
+                .callback(object : SupportSQLiteOpenHelper.Callback(13) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL("CREATE TABLE agent_execution_steps (id TEXT NOT NULL PRIMARY KEY)")
+                    }
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                    override fun onConfigure(db: SupportSQLiteDatabase) {
+                        db.setForeignKeyConstraintsEnabled(true)
+                    }
+                })
+                .build()
+        )
+        try {
+            val db = helper.writableDatabase
+            db.execSQL("INSERT INTO agent_execution_steps(id) VALUES ('step-1')")
+            IrminsulDatabase.MIGRATION_13_14.migrate(db)
+            db.execSQL("""
+                INSERT INTO agent_effect_reconciliation_receipts
+                    (idempotencyKey, runId, stepId, callId, adapterId, outcome,
+                     observedAtEpochMillis, encryptedPayload)
+                VALUES ('run:0:call', 'run-1', 'step-1', 'call', 'provider.adapter',
+                        'CONFIRMED_SUCCESS', 100, 'encrypted-receipt')
+            """.trimIndent())
+            assertEquals(1, db.query("SELECT COUNT(*) FROM agent_effect_reconciliation_receipts").use {
+                it.moveToFirst()
+                it.getInt(0)
+            })
+            db.execSQL("DELETE FROM agent_execution_steps WHERE id = 'step-1'")
+            assertEquals(0, db.query("SELECT COUNT(*) FROM agent_effect_reconciliation_receipts").use {
+                it.moveToFirst()
+                it.getInt(0)
+            })
+        } finally {
+            helper.close()
+            context.deleteDatabase(name)
+        }
+    }
+}
