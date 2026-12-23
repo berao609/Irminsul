@@ -20,7 +20,7 @@ object AgentRunTransition {
         val allowed = when (previous.status) {
             AgentRunStatus.QUEUED -> next.status == AgentRunStatus.RUNNING ||
                 next.status == AgentRunStatus.FAILED || next.status == AgentRunStatus.REJECTED ||
-                next.status == AgentRunStatus.CANCELLED
+                next.status == AgentRunStatus.CANCELLED || next.status == AgentRunStatus.INTERRUPTED
             AgentRunStatus.RUNNING -> next.status in AgentRunStatus.TERMINAL
             AgentRunStatus.COMPLETED, AgentRunStatus.FAILED, AgentRunStatus.INTERRUPTED,
             AgentRunStatus.CANCELLED, AgentRunStatus.REJECTED, AgentRunStatus.LEASE_EXPIRED -> false
