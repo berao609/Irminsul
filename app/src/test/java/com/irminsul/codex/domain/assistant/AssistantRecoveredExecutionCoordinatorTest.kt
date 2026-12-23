@@ -21,6 +21,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import org.junit.Test
 
 class AssistantRecoveredExecutionCoordinatorTest {
