@@ -51,7 +51,7 @@ fun IrminsulScreen(
     getProjectViewModel: () -> ProjectViewModel,
     getAgentViewModel: () -> AgentViewModel,
     getAutomationViewModel: () -> AutomationViewModel,
-    initialWallpaper: String = IrminsulWallpaper.AURORA.name,
+    initialWallpaper: String = DEFAULT_IRMINSUL_WALLPAPER_NAME,
     saveWallpaper: (String) -> Unit = {}
 ) {
     var selectedDestination by rememberSaveable { mutableStateOf(IrminsulDestination.HOME.name) }
@@ -62,7 +62,7 @@ fun IrminsulScreen(
     var selectedWallpaperName by rememberSaveable { mutableStateOf(initialWallpaper) }
     var draftWallpaperName by rememberSaveable { mutableStateOf(selectedWallpaperName) }
     val selectedWallpaper = IrminsulWallpaper.values()
-        .firstOrNull { it.name == selectedWallpaperName } ?: IrminsulWallpaper.AURORA
+        .firstOrNull { it.name == selectedWallpaperName } ?: IrminsulWallpaper.NONE
     val draftWallpaper = IrminsulWallpaper.values()
         .firstOrNull { it.name == draftWallpaperName } ?: selectedWallpaper
     val destination = IrminsulDestination.valueOf(selectedDestination)
