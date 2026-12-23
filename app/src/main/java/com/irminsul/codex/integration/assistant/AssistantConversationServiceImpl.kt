@@ -532,7 +532,19 @@ class AssistantConversationServiceImpl(
             status = AgentRunStatus.QUEUED,
             createdAtEpochMillis = now
         )
-        repository.createRun(queued)
+        // Publish local ownership before the first suspending persistence call.
+        // Otherwise a second turn in this process could mistake this newly-created
+        // QUEUED/RUNNING run for an orphan during the startup reconciliation scan.
+        ACTIVE_CHAT_RUN_IDS.add(queued.id)
+        try {
+            repository.createRun(queued)
+        } catch (cancelled: CancellationException) {
+            ACTIVE_CHAT_RUN_IDS.remove(queued.id)
+            throw cancelled
+        } catch (error: Exception) {
+            ACTIVE_CHAT_RUN_IDS.remove(queued.id)
+            throw error
+        }
         val running = queued.copy(
             status = AgentRunStatus.RUNNING,
             startedAtEpochMillis = maxOf(now, clock.millis())
@@ -540,6 +552,7 @@ class AssistantConversationServiceImpl(
         try {
             repository.updateRun(running)
         } catch (cancelled: CancellationException) {
+            ACTIVE_CHAT_RUN_IDS.remove(queued.id)
             throw cancelled
         } catch (error: Exception) {
             val failedAt = maxOf(clock.millis(), running.startedAtEpochMillis ?: now) + 1
@@ -550,9 +563,9 @@ class AssistantConversationServiceImpl(
                     finishedAtEpochMillis = failedAt
                 ))
             }
+            ACTIVE_CHAT_RUN_IDS.remove(queued.id)
             throw error
         }
-        ACTIVE_CHAT_RUN_IDS.add(running.id)
         return running
     }
 
