@@ -5,6 +5,7 @@ import com.irminsul.codex.domain.agent.AgentProfile
 import com.irminsul.codex.domain.agent.AgentRepository
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
+import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
 import com.irminsul.codex.domain.assistant.AssistantAsyncToolHandler
 import com.irminsul.codex.domain.assistant.AssistantDurableAsyncToolHandler
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionIdentity
@@ -477,10 +478,31 @@ class AssistantConversationServiceImpl(
             runCatching {
                 withContext(NonCancellable) {
                     ownedChatRun?.let { run ->
-                        executionJournal?.recoverInterruptedSteps(run.id, clock.millis().coerceAtLeast(0))
-                        finishChatRun(run, AssistantConversationResult.Failure(
-                            "The chat turn was cancelled. In-flight external effects remain uncertain until verified."
-                        ))
+                        val journal = executionJournal
+                        val ownership = journal as? AgentRunOwnershipRepository
+                        val now = clock.millis().coerceAtLeast(0)
+                        val lease = ownership?.claimRunOwnership(
+                            run.id,
+                            UUID.randomUUID().toString().replace("-", ""),
+                            now,
+                            CHAT_RUN_LEASE_DURATION_MILLIS
+                        )
+                        if (lease != null) {
+                            try {
+                                journal.recoverInterruptedStepsOwned(run.id, lease, now)
+                                finishChatRun(
+                                    run,
+                                    AssistantConversationResult.Failure(
+                                        "The chat turn was cancelled. Any dispatched external effect without a verified receipt remains uncertain."
+                                    ),
+                                    AgentRunStatus.CANCELLED
+                                )
+                            } finally {
+                                ownership.releaseRunOwnership(lease, clock.millis().coerceAtLeast(now))
+                            }
+                        } else {
+                            ACTIVE_CHAT_RUN_IDS.remove(run.id)
+                        }
                     }
                 }
             }
@@ -498,16 +520,37 @@ class AssistantConversationServiceImpl(
         val now = clock.millis().coerceAtLeast(0)
         // A RUNNING chat run not owned by this live service instance survived an
         // earlier process/session. Reconcile its steps before admitting a new turn.
-        repository.listRuns(AgentProfile.ASSISTANT_CHAT_AGENT_ID, AgentRepository.MAX_PAGE_SIZE)
-            .filter { (it.status == AgentRunStatus.RUNNING || it.status == AgentRunStatus.QUEUED) && it.id !in ACTIVE_CHAT_RUN_IDS }
-            .forEach { interrupted ->
-                executionJournal.recoverInterruptedSteps(interrupted.id, now)
-                repository.updateRun(interrupted.copy(
-                    status = AgentRunStatus.FAILED,
-                    result = "Assistant chat was interrupted. Any external effect without a verified receipt remains uncertain.",
-                    finishedAtEpochMillis = maxOf(now, interrupted.startedAtEpochMillis ?: interrupted.createdAtEpochMillis)
-                ))
-            }
+        val ownership = executionJournal as? AgentRunOwnershipRepository
+        if (ownership != null) {
+            val expiredLeaseRunIds = ownership.listExpiredRunOwnership(
+                now, AgentRunOwnershipRepository.MAX_PAGE_SIZE
+            ).map { it.runId }.toSet()
+            repository.listRuns(AgentProfile.ASSISTANT_CHAT_AGENT_ID, AgentRepository.MAX_PAGE_SIZE)
+                .filter { (it.status == AgentRunStatus.RUNNING || it.status == AgentRunStatus.QUEUED) && it.id !in ACTIVE_CHAT_RUN_IDS }
+                .forEach { interrupted ->
+                    val lease = ownership.claimRunOwnership(
+                        interrupted.id,
+                        UUID.randomUUID().toString().replace("-", ""),
+                        now,
+                        CHAT_RUN_LEASE_DURATION_MILLIS
+                    ) ?: return@forEach
+                    try {
+                        executionJournal.recoverInterruptedStepsOwned(interrupted.id, lease, now)
+                        repository.updateRun(interrupted.copy(
+                            status = if (interrupted.id in expiredLeaseRunIds) AgentRunStatus.LEASE_EXPIRED
+                                else AgentRunStatus.INTERRUPTED,
+                            result = if (interrupted.id in expiredLeaseRunIds) {
+                                "The execution owner lease expired. Unverified external effects remain blocked pending reconciliation."
+                            } else {
+                                "Assistant chat was interrupted. Unverified external effects remain blocked pending reconciliation."
+                            },
+                            finishedAtEpochMillis = maxOf(now, interrupted.startedAtEpochMillis ?: interrupted.createdAtEpochMillis)
+                        ))
+                    } finally {
+                        ownership.releaseRunOwnership(lease, clock.millis().coerceAtLeast(now))
+                    }
+                }
+        }
         if (repository.getAgent(AgentProfile.ASSISTANT_CHAT_AGENT_ID) == null) {
             val profile = AgentProfile(
                 id = AgentProfile.ASSISTANT_CHAT_AGENT_ID,
@@ -569,7 +612,11 @@ class AssistantConversationServiceImpl(
         return running
     }
 
-    private suspend fun finishChatRun(run: AgentRun, result: AssistantConversationResult) {
+    private suspend fun finishChatRun(
+        run: AgentRun,
+        result: AssistantConversationResult,
+        terminalOverride: AgentRunStatus? = null
+    ) {
         val repository = agentRepository ?: return
         val finishedAt = maxOf(clock.millis(), run.startedAtEpochMillis ?: run.createdAtEpochMillis)
         // A completed provider response cannot convert an unresolved tool effect into
@@ -590,7 +637,14 @@ class AssistantConversationServiceImpl(
         } catch (_: Exception) {
             true
         }
-        val (status, summary) = if (unresolvedEffect) {
+        val (status, summary) = if (terminalOverride != null) {
+            terminalOverride to when (terminalOverride) {
+                AgentRunStatus.CANCELLED -> "Assistant chat was cancelled. Any uncertain external effect remains recorded for reconciliation."
+                AgentRunStatus.INTERRUPTED -> "Assistant chat was interrupted; unresolved effects remain blocked."
+                AgentRunStatus.LEASE_EXPIRED -> "Execution ownership expired; unresolved effects remain blocked."
+                else -> (result as? AssistantConversationResult.Failure)?.message ?: "Assistant run ended."
+            }
+        } else if (unresolvedEffect) {
             AgentRunStatus.FAILED to
                 "The assistant response ended, but at least one tool effect remains unresolved. Verify the affected resource before taking further action."
         } else when (result) {
@@ -1715,6 +1769,7 @@ class AssistantConversationServiceImpl(
         )
 
     companion object {
+        private const val CHAT_RUN_LEASE_DURATION_MILLIS = 60_000L
         private val ACTIVE_CHAT_RUN_IDS = ConcurrentHashMap.newKeySet<String>()
         private const val MCP_CAPABILITY_VERSION = "1"
         private const val ASSISTANT_FEATURE_ID = "assistant"
