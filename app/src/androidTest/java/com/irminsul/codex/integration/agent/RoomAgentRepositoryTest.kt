@@ -547,4 +547,23 @@ class RoomAgentRepositoryTest {
         }
     }
 
+
+    @Test
+    fun leaseHeartbeatRejectsClockRollbackAndDoesNotExtendFromEarlierTime() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-clock", agentId = agent.id, prompt = "Clock monotonicity.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val lease = repository.claimRunOwnership(
+            "run-clock", "worker-token-000000000000000000000012", 5_000, 2_000
+        )!!
+        assertEquals(null, repository.renewRunOwnership(lease, 4_999, 2_000))
+        assertFalse(repository.isCurrentRunOwner(lease, 4_999))
+        assertTrue(repository.isCurrentRunOwner(lease, 5_000))
+        val renewed = repository.renewRunOwnership(lease, 5_001, 2_000)
+        assertEquals(7_001L, renewed!!.expiresAtEpochMillis)
+    }
+
 }
