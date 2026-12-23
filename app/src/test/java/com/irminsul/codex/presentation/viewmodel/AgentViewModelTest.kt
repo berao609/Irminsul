@@ -275,6 +275,7 @@ class AgentViewModelTest {
         override suspend fun updateRunOwned(run: AgentRun, lease: AgentRunLease, nowEpochMillis: Long): Boolean {
             if (!isCurrentRunOwner(lease, nowEpochMillis)) return false
             updateRun(run)
+            releaseTerminalRunOwnership(run.id, nowEpochMillis)
             return true
         }
         override suspend fun releaseTerminalRunOwnership(runId: String, releasedAtEpochMillis: Long): Boolean {
