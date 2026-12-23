@@ -666,7 +666,9 @@ class AssistantConversationServiceImpl(
                                 "The orphaned run lost ownership before interruption could be persisted."
                             }
                         }
-                        ownership.releaseTerminalRunOwnership(candidate.id, finalizationNow)
+                        if (candidate.status != AgentRunStatus.RUNNING) {
+                            ownership.releaseTerminalRunOwnership(candidate.id, finalizationNow)
+                        }
                     } finally {
                         ownership.releaseRunOwnership(lease, clock.millis().coerceAtLeast(now))
                     }
@@ -822,9 +824,6 @@ class AssistantConversationServiceImpl(
                 ) == true) {
                     "The run lost its execution lease before terminal state could be committed."
                 }
-                ownership!!.releaseTerminalRunOwnership(
-                    run.id, maxOf(finishedAt, ownedLease!!.heartbeatAtEpochMillis, clock.millis().coerceAtLeast(0))
-                )
             } else {
                 check(executionJournal == null) {
                     "Run finalization requires the persisted execution lease."
