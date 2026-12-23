@@ -4,9 +4,18 @@ import com.irminsul.codex.domain.agent.AgentExecutionJournal
 import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
 import com.irminsul.codex.domain.agent.AgentExecutionStep
 import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
+import com.irminsul.codex.domain.agent.AgentRunLease
+import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
 import com.irminsul.codex.domain.model.StructuredData
 import java.time.Clock
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * One user invocation. The caller supplies a freshly compiled context and an explicit
@@ -103,6 +112,43 @@ class AssistantAgentOrchestrator(
         require(executionRunId == null || executionJournal != null) {
             "An execution journal is required when an execution run ID is supplied."
         }
+        val ownershipRepository = if (executionRunId != null) {
+            executionJournal as? AgentRunOwnershipRepository
+                ?: return AssistantAgentOutcome.ProtocolFailed(
+                    "Durable execution ownership is unavailable; tool execution was blocked.",
+                    conversation = request.history,
+                    executedToolCalls = 0
+                )
+        } else null
+        val executionLease: AgentRunLease? = if (executionRunId != null) {
+            val now = clock.millis().coerceAtLeast(0)
+            ownershipRepository!!.claimRunOwnership(
+                executionRunId,
+                UUID.randomUUID().toString().replace("-", "").padEnd(32, '0'),
+                now,
+                EXECUTION_LEASE_DURATION_MILLIS
+            ) ?: return AssistantAgentOutcome.ProtocolFailed(
+                "Another worker owns this run or the run is not eligible for execution.",
+                conversation = request.history,
+                executedToolCalls = 0
+            )
+        } else null
+        val heartbeatJob = if (executionLease != null) {
+            CoroutineScope(currentCoroutineContext()).launch {
+                while (isActive) {
+                    delay(EXECUTION_LEASE_HEARTBEAT_INTERVAL_MILLIS)
+                    val renewed = ownershipRepository!!.renewRunOwnership(
+                        executionLease,
+                        clock.millis().coerceAtLeast(0),
+                        EXECUTION_LEASE_DURATION_MILLIS
+                    )
+                    check(renewed != null) {
+                        "Durable execution lease was lost; this worker can no longer advance the run."
+                    }
+                }
+            }
+        } else null
+        try {
         var nextStepSequence = if (executionRunId != null) {
             executionJournal!!.listSteps(executionRunId, AgentExecutionJournal.MAX_PAGE_SIZE)
                 .maxOfOrNull { it.sequence + 1 } ?: 0
@@ -232,11 +278,11 @@ class AssistantAgentOrchestrator(
                                 createdAtEpochMillis = now,
                                 updatedAtEpochMillis = now
                             )
-                            executionJournal!!.createStep(step)
+                            executionJournal!!.createStepOwned(step, executionLease!!, clock.millis().coerceAtLeast(0))
                             checkpoint = step
                             if (requiresApproval) {
                                 checkpoint = advanceStep(step, AgentExecutionStepStatus.AWAITING_APPROVAL)
-                                executionJournal!!.updateStep(checkpoint!!)
+                                executionJournal!!.updateStepOwned(checkpoint!!, executionLease!!, clock.millis().coerceAtLeast(0))
                             } else {
                                 checkpoint = advanceStep(step, AgentExecutionStepStatus.APPROVED)
                                 executionJournal!!.updateStep(checkpoint!!)
@@ -249,8 +295,9 @@ class AssistantAgentOrchestrator(
                             AssistantToolExecutionIdentity(
                                 step.runId, step.id, step.toolCallId, step.idempotencyKey
                             ) { beforeImage ->
-                                executionJournal!!.recordMutationBeforeImage(
-                                    step.id, beforeImage, clock.millis().coerceAtLeast(0)
+                                executionJournal!!.recordMutationBeforeImageOwned(
+                                    step.id, beforeImage, clock.millis().coerceAtLeast(0), executionLease!!,
+                                    clock.millis().coerceAtLeast(0)
                                 )
                             }
                         }
@@ -267,7 +314,7 @@ class AssistantAgentOrchestrator(
                             if (executionAuthorization is AssistantExecutionAuthorization.Blocked) {
                                 checkpoint?.let {
                                     val cancelled = advanceStep(it, AgentExecutionStepStatus.CANCELLED)
-                                    executionJournal?.updateStep(cancelled)
+                                    executionJournal?.updateStepOwned(cancelled, executionLease!!, clock.millis().coerceAtLeast(0))
                                 }
                                 return AssistantAgentOutcome.Blocked(
                                     executionAuthorization.reason,
@@ -278,9 +325,9 @@ class AssistantAgentOrchestrator(
                             if (confirmation is AssistantToolConfirmation.Approved) {
                                 checkpoint?.let {
                                     val approved = advanceStep(it, AgentExecutionStepStatus.APPROVED)
-                                    executionJournal?.updateStep(approved)
+                                    executionJournal?.updateStepOwned(approved, executionLease!!, clock.millis().coerceAtLeast(0))
                                     val executing = advanceStep(approved, AgentExecutionStepStatus.EXECUTING)
-                                    executionJournal?.updateStep(executing)
+                                    executionJournal?.updateStepOwned(executing, executionLease!!, clock.millis().coerceAtLeast(0))
                                     checkpoint = executing
                                 }
                             }
@@ -332,14 +379,18 @@ class AssistantAgentOrchestrator(
                                             finalResult.message
                                         )
                                     }
-                                    executionJournal?.updateStep(
-                                        advanceStep(latestStep, status, resultJson, failureReason)
+                                    executionJournal?.updateStepOwned(
+                                        advanceStep(latestStep, status, resultJson, failureReason),
+                                        executionLease!!,
+                                        clock.millis().coerceAtLeast(0)
                                     )
                                 }
                                 else -> {
-                                    executionJournal?.updateStep(
+                                    executionJournal?.updateStepOwned(
                                         advanceStep(latestStep, AgentExecutionStepStatus.FAILED,
-                                            failureReason = finalResult.message)
+                                            failureReason = finalResult.message),
+                                        executionLease!!,
+                                        clock.millis().coerceAtLeast(0)
                                     )
                                 }
                             }
@@ -357,6 +408,24 @@ class AssistantAgentOrchestrator(
         }
     }
 
+
+        } finally {
+            heartbeatJob?.cancel()
+            if (executionLease != null) {
+                withContext(NonCancellable) {
+                    ownershipRepository!!.releaseRunOwnership(
+                        executionLease,
+                        clock.millis().coerceAtLeast(executionLease.heartbeatAtEpochMillis)
+                    )
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val EXECUTION_LEASE_DURATION_MILLIS = 60_000L
+        private const val EXECUTION_LEASE_HEARTBEAT_INTERVAL_MILLIS = 20_000L
+    }
 
     private fun advanceStep(
         step: AgentExecutionStep,
