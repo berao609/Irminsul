@@ -562,18 +562,19 @@ class AssistantConversationServiceImpl(
                             CHAT_RUN_LEASE_DURATION_MILLIS
                         )
                         if (lease != null) {
+                            var leaseToRelease = lease
                             try {
-                                val recoveredLease = journal!!.recoverInterruptedStepsOwned(run.id, lease, now)
+                                leaseToRelease = journal!!.recoverInterruptedStepsOwned(run.id, lease, now)
                                 finishChatRun(
                                     run,
                                     AssistantConversationResult.Failure(
                                         "The chat turn was cancelled. Any dispatched external effect without a verified receipt remains uncertain."
                                     ),
                                     AgentRunStatus.CANCELLED,
-                                    recoveredLease
+                                    leaseToRelease
                                 )
                             } finally {
-                                ownership!!.releaseRunOwnership(recoveredLease, clock.millis().coerceAtLeast(now))
+                                ownership!!.releaseRunOwnership(leaseToRelease, clock.millis().coerceAtLeast(now))
                             }
                         } else {
                             ACTIVE_CHAT_RUN_IDS.remove(run.id)
@@ -593,11 +594,12 @@ class AssistantConversationServiceImpl(
                     now, CHAT_RUN_LEASE_DURATION_MILLIS
                 )
                 if (lease != null) {
+                    var leaseToRelease = lease
                     try {
-                        val recoveredLease = journal!!.recoverInterruptedStepsOwned(run.id, lease, now)
-                        finishChatRun(run, failure, lease = recoveredLease)
+                        leaseToRelease = journal!!.recoverInterruptedStepsOwned(run.id, lease, now)
+                        finishChatRun(run, failure, lease = leaseToRelease)
                     } finally {
-                        ownership!!.releaseRunOwnership(recoveredLease, clock.millis().coerceAtLeast(now))
+                        ownership!!.releaseRunOwnership(leaseToRelease, clock.millis().coerceAtLeast(now))
                     }
                 } else {
                     // Do not terminalize a run owned by another process. It remains eligible
