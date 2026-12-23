@@ -1,0 +1,33 @@
+package com.irminsul.codex.presentation
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class IrminsulAsciiWallpaperRendererTest {
+    @Test
+    fun glyphRampMapsDarkCellsToSpacesAndBrightCellsToDenseGlyphs() {
+        assertEquals(' ', asciiGlyphForLuminance(0f))
+        assertEquals('@', asciiGlyphForLuminance(1f))
+        assertTrue(asciiGlyphForLuminance(0.8f) > asciiGlyphForLuminance(0.2f))
+    }
+
+    @Test
+    fun glyphRampClampsOutOfRangeLuminance() {
+        assertEquals(' ', asciiGlyphForLuminance(-1f))
+        assertEquals('@', asciiGlyphForLuminance(2f))
+    }
+
+    @Test
+    fun originalWallpaperCollectionIsPreserved() {
+        assertEquals(
+            listOf("NONE", "AURORA", "SUNSET", "OCEAN", "MIDNIGHT"),
+            IrminsulWallpaper.entries.map { it.name }
+        )
+    }
+
+    @Test
+    fun firstLaunchDefaultsToPureAmoledBlack() {
+        assertEquals(IrminsulWallpaper.NONE.name, DEFAULT_IRMINSUL_WALLPAPER_NAME)
+    }
+}
