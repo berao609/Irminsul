@@ -14,6 +14,7 @@ import android.test.mock.MockContentResolver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.irminsul.codex.domain.vault.VaultCreateResult
+import com.irminsul.codex.domain.vault.VaultMutationReconciliation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -115,6 +116,52 @@ class AndroidVaultRepositoryDurableCreateTest {
         assertEquals(VaultCreateResult.Conflict, result)
         assertEquals(0, fixture.provider.createCalls)
         assertEquals("user content", fixture.provider.contentFor("existing-1"))
+    }
+
+
+    @Test
+    fun verifiedCreateReceiptCanBeReconciledWithoutProviderReplay() = runBlocking {
+        val fixture = Fixture()
+        val key = UUID.randomUUID().toString()
+        val created = fixture.repository.createMarkdownIdempotently("reconcile.md", "verified body", "", key)
+        assertTrue(created is VaultCreateResult.Created)
+
+        val reconciliation = fixture.repository.reconcileMutation(key)
+        assertTrue(reconciliation is VaultMutationReconciliation.ConfirmedSuccess)
+        assertEquals(1, fixture.provider.createCalls)
+        assertEquals("verified body", fixture.provider.contentFor("note-1"))
+    }
+
+    @Test
+    fun lostCreateResponseRemainsUnknownAndReconciliationNeverCreatesAgain() = runBlocking {
+        val fixture = Fixture()
+        fixture.provider.failCreateResponseAfterCommit = true
+        val key = UUID.randomUUID().toString()
+        assertEquals(
+            VaultCreateResult.OutcomeUnknown,
+            fixture.repository.createMarkdownIdempotently("lost-response.md", "body", "", key)
+        )
+
+        val reconciliation = fixture.repository.reconcileMutation(key)
+        assertTrue(reconciliation is VaultMutationReconciliation.StillUnknown)
+        assertEquals(1, fixture.provider.createCalls)
+        assertEquals(1, fixture.provider.children.size)
+    }
+
+    @Test
+    fun partiallyCreatedDocumentIsNotMisreportedAsConfirmedSuccess() = runBlocking {
+        val fixture = Fixture()
+        fixture.provider.failFirstWrite = true
+        val key = UUID.randomUUID().toString()
+        assertEquals(
+            VaultCreateResult.OutcomeUnknown,
+            fixture.repository.createMarkdownIdempotently("partial.md", "body", "", key)
+        )
+
+        val reconciliation = fixture.repository.reconcileMutation(key)
+        assertTrue(reconciliation is VaultMutationReconciliation.StillUnknown)
+        assertEquals(1, fixture.provider.createCalls)
+        assertEquals("", fixture.provider.contentFor("note-1"))
     }
 
     private class Fixture {
