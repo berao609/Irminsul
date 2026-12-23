@@ -267,7 +267,6 @@ class AgentViewModel(
                             check(ownership.updateRunOwned(terminal, lease, finishedAt)) {
                                 "The run lost ownership before terminal state could be committed."
                             }
-                            ownership.releaseTerminalRunOwnership(run.id, finishedAt)
                         } finally {
                             ownership.releaseRunOwnership(lease, System.currentTimeMillis().coerceAtLeast(finishedAt))
                         }
@@ -302,7 +301,6 @@ class AgentViewModel(
                                 check(ownership.updateRunOwned(interruptedRun, lease, finalizationNow)) {
                                     "The run lost ownership before interruption could be saved."
                                 }
-                                ownership.releaseTerminalRunOwnership(latest.id, finalizationNow)
                             } finally {
                                 ownership.releaseRunOwnership(lease, System.currentTimeMillis().coerceAtLeast(finishedAt))
                             }
