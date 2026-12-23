@@ -107,7 +107,8 @@ class RoomAgentRepository(
             cipher.encryptRun(run),
             lease.ownerToken.sha256Hex(),
             lease.fencingGeneration,
-            nowEpochMillis
+            nowEpochMillis,
+            lease.heartbeatAtEpochMillis
         ) == 1
     }
 
@@ -175,25 +176,24 @@ class RoomAgentRepository(
     override suspend fun recoverInterruptedStepsOwned(runId: String, lease: AgentRunLease, recoveredAtEpochMillis: Long) =
         withContext(ioDispatcher) {
             require(recoveredAtEpochMillis >= 0 && lease.runId == runId)
-            var heartbeatAt = lease.heartbeatAtEpochMillis
+            var currentLease = lease
             val leaseDuration = (lease.expiresAtEpochMillis - lease.heartbeatAtEpochMillis).coerceIn(
                 AgentRunOwnershipRepository.MIN_LEASE_DURATION_MILLIS,
                 AgentRunOwnershipRepository.MAX_LEASE_DURATION_MILLIS
             )
-            val initialNow = maxOf(clock.millis().coerceAtLeast(0), recoveredAtEpochMillis, heartbeatAt)
-            check(dao.isCurrentRunOwner(runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration, initialNow)) {
+            val initialNow = maxOf(clock.millis().coerceAtLeast(0), recoveredAtEpochMillis, currentLease.heartbeatAtEpochMillis)
+            check(dao.isCurrentRunOwner(
+                runId, currentLease.ownerToken.sha256Hex(), currentLease.fencingGeneration,
+                initialNow, currentLease.heartbeatAtEpochMillis
+            )) {
                 "Recovery requires the current unexpired run owner."
             }
             dao.listExecutionSteps(runId, AgentExecutionJournal.MAX_PAGE_SIZE)
                 .map(cipher::decryptExecutionStep)
                 .forEach { step ->
-                    val now = maxOf(clock.millis().coerceAtLeast(0), recoveredAtEpochMillis, heartbeatAt)
-                    val renewed = dao.renewRunOwnershipIfCurrent(
-                        runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration,
-                        now, Math.addExact(now, leaseDuration)
-                    )
-                    check(renewed == 1) { "Recovery lease expired or was superseded before the next checkpoint." }
-                    heartbeatAt = now
+                    val now = maxOf(clock.millis().coerceAtLeast(0), recoveredAtEpochMillis, currentLease.heartbeatAtEpochMillis)
+                    currentLease = renewRunOwnership(currentLease, now, leaseDuration)
+                        ?: error("Recovery lease expired or was superseded before the next checkpoint.")
                     val recoveredStatus = when (step.status) {
                         com.irminsul.codex.domain.agent.AgentExecutionStepStatus.PREPARED,
                         com.irminsul.codex.domain.agent.AgentExecutionStepStatus.AWAITING_APPROVAL ->
@@ -275,7 +275,7 @@ class RoomAgentRepository(
         val expiresAt = Math.addExact(nowEpochMillis, leaseDurationMillis)
         val renewed = dao.renewRunOwnershipIfCurrent(
             lease.runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration,
-            nowEpochMillis, expiresAt
+            nowEpochMillis, expiresAt, lease.heartbeatAtEpochMillis
         )
         if (renewed != 1) return@withContext null
         AgentRunLease(lease.runId, lease.ownerToken, lease.fencingGeneration,
@@ -296,7 +296,8 @@ class RoomAgentRepository(
     ): Boolean = withContext(ioDispatcher) {
         require(releasedAtEpochMillis >= lease.heartbeatAtEpochMillis)
         dao.releaseRunOwnershipIfCurrent(
-            lease.runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration, releasedAtEpochMillis
+            lease.runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration,
+            releasedAtEpochMillis, lease.heartbeatAtEpochMillis
         ) == 1
     }
 
@@ -329,7 +330,8 @@ class RoomAgentRepository(
             val inserted = dao.insertExecutionStepOwned(
                 record.id, record.runId, record.sequence, record.toolCallId, record.idempotencyKey,
                 record.status, record.createdAtEpochMillis, record.updatedAtEpochMillis,
-                record.encryptedPayload, lease.ownerToken.sha256Hex(), lease.fencingGeneration, nowEpochMillis
+                record.encryptedPayload, lease.ownerToken.sha256Hex(), lease.fencingGeneration,
+                nowEpochMillis, lease.heartbeatAtEpochMillis
             )
             check(inserted != -1L) { "Run ownership expired or was superseded before checkpoint creation." }
         }
@@ -354,7 +356,7 @@ class RoomAgentRepository(
                 currentRecord.status, currentRecord.encryptedPayload, step.status.name,
                 step.updatedAtEpochMillis, cipher.encryptExecutionStep(step),
                 lease.ownerToken.sha256Hex(), lease.fencingGeneration, nowEpochMillis,
-                step.effectAdapterId
+                step.effectAdapterId, lease.heartbeatAtEpochMillis
             )
             check(updated == 1) {
                 "Execution owner lease or checkpoint changed; reload ownership and checkpoint before retrying."
@@ -398,7 +400,8 @@ class RoomAgentRepository(
             cipher.encryptReconciliationReceipt(receipt),
             lease.ownerToken.sha256Hex(),
             lease.fencingGeneration,
-            nowEpochMillis
+            nowEpochMillis,
+            lease.heartbeatAtEpochMillis
         )
         check(inserted != -1L) {
             "Run ownership expired, was superseded, or the original checkpoint changed before receipt persistence."
