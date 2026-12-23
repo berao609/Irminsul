@@ -563,17 +563,17 @@ class AssistantConversationServiceImpl(
                         )
                         if (lease != null) {
                             try {
-                                journal!!.recoverInterruptedStepsOwned(run.id, lease, now)
+                                val recoveredLease = journal!!.recoverInterruptedStepsOwned(run.id, lease, now)
                                 finishChatRun(
                                     run,
                                     AssistantConversationResult.Failure(
                                         "The chat turn was cancelled. Any dispatched external effect without a verified receipt remains uncertain."
                                     ),
                                     AgentRunStatus.CANCELLED,
-                                    lease
+                                    recoveredLease
                                 )
                             } finally {
-                                ownership!!.releaseRunOwnership(lease, clock.millis().coerceAtLeast(now))
+                                ownership!!.releaseRunOwnership(recoveredLease, clock.millis().coerceAtLeast(now))
                             }
                         } else {
                             ACTIVE_CHAT_RUN_IDS.remove(run.id)
@@ -594,10 +594,10 @@ class AssistantConversationServiceImpl(
                 )
                 if (lease != null) {
                     try {
-                        journal!!.recoverInterruptedStepsOwned(run.id, lease, now)
-                        finishChatRun(run, failure, lease = lease)
+                        val recoveredLease = journal!!.recoverInterruptedStepsOwned(run.id, lease, now)
+                        finishChatRun(run, failure, lease = recoveredLease)
                     } finally {
-                        ownership!!.releaseRunOwnership(lease, clock.millis().coerceAtLeast(now))
+                        ownership!!.releaseRunOwnership(recoveredLease, clock.millis().coerceAtLeast(now))
                     }
                 } else {
                     // Do not terminalize a run owned by another process. It remains eligible
@@ -651,7 +651,7 @@ class AssistantConversationServiceImpl(
                         CHAT_RUN_LEASE_DURATION_MILLIS
                     ) ?: return@forEach
                     try {
-                        executionJournal!!.recoverInterruptedStepsOwned(candidate.id, lease, now)
+                        val recoveredLease = executionJournal!!.recoverInterruptedStepsOwned(candidate.id, lease, now)
                         val finalizationNow = clock.millis().coerceAtLeast(now)
                         if (candidate.status == AgentRunStatus.RUNNING) {
                             val terminalRun = candidate.copy(
@@ -664,7 +664,7 @@ class AssistantConversationServiceImpl(
                                 },
                                 finishedAtEpochMillis = maxOf(finalizationNow, candidate.startedAtEpochMillis ?: candidate.createdAtEpochMillis)
                             )
-                            check(ownership.updateRunOwned(terminalRun, lease, finalizationNow)) {
+                            check(ownership.updateRunOwned(terminalRun, recoveredLease, finalizationNow)) {
                                 "The orphaned run lost ownership before interruption could be persisted."
                             }
                         }
@@ -672,7 +672,7 @@ class AssistantConversationServiceImpl(
                             ownership.releaseTerminalRunOwnership(candidate.id, finalizationNow)
                         }
                     } finally {
-                        ownership.releaseRunOwnership(lease, clock.millis().coerceAtLeast(now))
+                        ownership.releaseRunOwnership(recoveredLease, clock.millis().coerceAtLeast(now))
                     }
                 }
         }
