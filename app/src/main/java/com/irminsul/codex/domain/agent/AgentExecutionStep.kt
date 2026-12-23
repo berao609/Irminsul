@@ -30,6 +30,8 @@ data class AgentExecutionStep(
         require(failureReason == null || failureReason.length <= MAX_FAILURE_CHARS)
         require(mutationBeforeImageJson == null || mutationBeforeImageJson.length <= MAX_PAYLOAD_CHARS)
         require(effectAdapterId == null || (effectAdapterId.isNotBlank() && effectAdapterId.length <= 128))
+        require(status !in setOf(AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS,
+            AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE) || !effectAdapterId.isNullOrBlank())
         require(createdAtEpochMillis >= 0 && updatedAtEpochMillis >= createdAtEpochMillis)
         require(status == AgentExecutionStepStatus.SUCCEEDED ||
             status == AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS || resultJson == null)
