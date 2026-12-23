@@ -18,6 +18,9 @@ import kotlinx.coroutines.withTimeout
 import com.irminsul.codex.integration.security.AgentCipher
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -28,6 +31,59 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class AgentExecutionJournalProcessRecoveryTest {
+
+    @Test fun persistedLeaseSurvivesRepositoryRecreationAndFencesTheExpiredOwner() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "agent-owner-restart-${System.nanoTime()}.db"
+        val cipher = AgentCipher(context)
+        val firstDatabase = Room.databaseBuilder(context, IrminsulDatabase::class.java, databaseName).build()
+        val oldLease: AgentRunLease
+        try {
+            val first = RoomAgentRepository(firstDatabase.agentDao(), cipher)
+            first.createAgent(AgentProfile(
+                id = "agent-owner-restart", name = "Lease restart", role = "Test owner fencing",
+                instructions = "Stale workers must never write.", createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+            ))
+            first.createRun(AgentRun(
+                id = "run-owner-restart", agentId = "agent-owner-restart", prompt = "Persist ownership.",
+                status = AgentRunStatus.RUNNING, createdAtEpochMillis = 2, startedAtEpochMillis = 3
+            ))
+            first.createStep(AgentExecutionStep(
+                id = "step-owner-restart", runId = "run-owner-restart", sequence = 0,
+                toolCallId = "call-owner-restart", idempotencyKey = "run-owner-restart:0:call-owner-restart",
+                toolName = "project.task.update_status", argumentsJson = """{"task_id":"task-1"}""",
+                status = AgentExecutionStepStatus.PREPARED, createdAtEpochMillis = 4, updatedAtEpochMillis = 4
+            ))
+            oldLease = first.claimRunOwnership(
+                "run-owner-restart", "worker-token-000000000000000000000010", 1_000, 1_000
+            )!!
+        } finally {
+            firstDatabase.close()
+        }
+
+        val reopenedDatabase = Room.databaseBuilder(context, IrminsulDatabase::class.java, databaseName).build()
+        try {
+            val reopened = RoomAgentRepository(reopenedDatabase.agentDao(), cipher)
+            val newLease = reopened.claimRunOwnership(
+                "run-owner-restart", "worker-token-000000000000000000000011", 2_000, 5_000
+            )!!
+            assertEquals(oldLease.fencingGeneration + 1, newLease.fencingGeneration)
+            assertFalse(reopened.isCurrentRunOwner(oldLease, 2_001))
+            assertTrue(reopened.isCurrentRunOwner(newLease, 2_001))
+            val approved = reopened.getStep("step-owner-restart")!!.copy(
+                status = AgentExecutionStepStatus.APPROVED, updatedAtEpochMillis = 5
+            )
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking { reopened.updateStepOwned(approved, oldLease, 2_001) }
+            }
+            reopened.updateStepOwned(approved, newLease, 2_001)
+            assertEquals(AgentExecutionStepStatus.APPROVED, reopened.getStep("step-owner-restart")!!.status)
+        } finally {
+            reopenedDatabase.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
     @Test fun concurrentRecoveryWorkersConvergeWithoutOverwritingCheckpointState() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val databaseName = "agent-concurrent-recovery-${System.nanoTime()}.db"
