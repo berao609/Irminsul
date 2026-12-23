@@ -231,6 +231,20 @@ interface AgentDao {
                 AND heartbeatAtEpochMillis <= :nowEpochMillis
           )
           AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED'))
+          AND (
+              :newStatus NOT IN ('OUTCOME_CONFIRMED_SUCCESS', 'OUTCOME_CONFIRMED_FAILURE')
+              OR EXISTS (
+                  SELECT 1 FROM agent_effect_reconciliation_receipts
+                  WHERE idempotencyKey = :idempotencyKey
+                    AND runId = :runId
+                    AND stepId = :id
+                    AND callId = (SELECT toolCallId FROM agent_execution_steps WHERE id = :id)
+                    AND outcome = CASE :newStatus
+                        WHEN 'OUTCOME_CONFIRMED_SUCCESS' THEN 'CONFIRMED_SUCCESS'
+                        ELSE 'CONFIRMED_FAILURE'
+                    END
+              )
+          )
     """)
     suspend fun updateExecutionStepIfStatusOwned(
         id: String,
