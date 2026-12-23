@@ -147,6 +147,33 @@ class AgentExecutionStepTransitionTest {
     }
 
     @Test
+    fun safePreDispatchCheckpointsCanBeRecoveredOnlyThroughFreshApproval() {
+        val safePrepared = prepared.copy(retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT)
+        val pendingPrepared = safePrepared.copy(
+            status = AgentExecutionStepStatus.RECOVERY_PENDING,
+            failureReason = "Interrupted before approval."
+        )
+        AgentExecutionStepTransition.validate(safePrepared, pendingPrepared)
+        val awaiting = safePrepared.copy(
+            status = AgentExecutionStepStatus.AWAITING_APPROVAL,
+            updatedAtEpochMillis = 101
+        )
+        val pendingAwaiting = awaiting.copy(
+            status = AgentExecutionStepStatus.RECOVERY_PENDING,
+            failureReason = "Approval was interrupted.",
+            updatedAtEpochMillis = 102
+        )
+        AgentExecutionStepTransition.validate(awaiting, pendingAwaiting)
+        val unsafe = prepared.copy(retrySafety = AgentExecutionRetrySafety.NEVER)
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentExecutionStepTransition.validate(
+                unsafe,
+                unsafe.copy(status = AgentExecutionStepStatus.RECOVERY_PENDING, failureReason = "unsafe")
+            )
+        }
+    }
+
+    @Test
     fun recoveryPendingRequiresTransitionThroughFreshApprovalAndGuaranteeIsImmutable() {
         val pending = prepared.copy(
             status = AgentExecutionStepStatus.RECOVERY_PENDING,
