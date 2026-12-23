@@ -652,8 +652,9 @@ class AssistantConversationServiceImpl(
                         now,
                         CHAT_RUN_LEASE_DURATION_MILLIS
                     ) ?: return@forEach
+                    var leaseToRelease = lease
                     try {
-                        val recoveredLease = executionJournal!!.recoverInterruptedStepsOwned(candidate.id, lease, now)
+                        leaseToRelease = executionJournal!!.recoverInterruptedStepsOwned(candidate.id, lease, now)
                         val finalizationNow = clock.millis().coerceAtLeast(now)
                         if (candidate.status == AgentRunStatus.RUNNING) {
                             val terminalRun = candidate.copy(
@@ -666,7 +667,7 @@ class AssistantConversationServiceImpl(
                                 },
                                 finishedAtEpochMillis = maxOf(finalizationNow, candidate.startedAtEpochMillis ?: candidate.createdAtEpochMillis)
                             )
-                            check(ownership.updateRunOwned(terminalRun, recoveredLease, finalizationNow)) {
+                            check(ownership.updateRunOwned(terminalRun, leaseToRelease, finalizationNow)) {
                                 "The orphaned run lost ownership before interruption could be persisted."
                             }
                         }
@@ -674,7 +675,7 @@ class AssistantConversationServiceImpl(
                             ownership.releaseTerminalRunOwnership(candidate.id, finalizationNow)
                         }
                     } finally {
-                        ownership.releaseRunOwnership(recoveredLease, clock.millis().coerceAtLeast(now))
+                        ownership.releaseRunOwnership(leaseToRelease, clock.millis().coerceAtLeast(now))
                     }
                 }
         }
