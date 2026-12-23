@@ -75,7 +75,10 @@ interface AgentExecutionJournal {
      * become RECOVERY_PENDING; every other interrupted in-flight effect remains OUTCOME_UNKNOWN.
      * This classification never dispatches or resumes a tool.
      */
-    suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long)
+    @Deprecated("Use recoverInterruptedStepsOwned with a persisted fencing lease.")
+    suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long) {
+        throw UnsupportedOperationException("Unowned interrupted-step recovery is disabled.")
+    }
 
     /** Classifies interrupted checkpoints only while holding the current durable run lease. */
     suspend fun recoverInterruptedStepsOwned(
