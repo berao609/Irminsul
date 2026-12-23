@@ -78,6 +78,22 @@ class AgentExecutionJournalProcessRecoveryTest {
             }
             reopened.updateStepOwned(approved, newLease, 2_001)
             assertEquals(AgentExecutionStepStatus.APPROVED, reopened.getStep("step-owner-restart")!!.status)
+            val interruptedRun = reopened.getRun("run-owner-restart")!!.copy(
+                status = AgentRunStatus.INTERRUPTED,
+                result = "Recovered after lease expiry.",
+                finishedAtEpochMillis = 2_002
+            )
+            assertTrue(reopened.updateRunOwned(interruptedRun, newLease, 2_002))
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking {
+                    reopened.updateRunOwned(
+                        interruptedRun.copy(result = "stale owner overwrite"),
+                        oldLease,
+                        2_003
+                    )
+                }
+            }
+            reopened.releaseTerminalRunOwnership("run-owner-restart", 2_002)
         } finally {
             reopenedDatabase.close()
             context.deleteDatabase(databaseName)
