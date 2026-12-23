@@ -84,7 +84,7 @@ class AgentExecutionJournalProcessRecoveryTest {
         }
     }
 
-    @Test fun concurrentRecoveryWorkersConvergeWithoutOverwritingCheckpointState() = runBlocking {
+    @Test fun competingRecoveryWorkersCannotBothOwnTheSameRun() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val databaseName = "agent-concurrent-recovery-${System.nanoTime()}.db"
         val database = Room.databaseBuilder(context, IrminsulDatabase::class.java, databaseName).build()
@@ -123,12 +123,14 @@ class AgentExecutionJournalProcessRecoveryTest {
                 updatedAtEpochMillis = now + 2
             ))
 
-            coroutineScope {
-                listOf(
-                    async(Dispatchers.IO) { first.recoverInterruptedSteps("run-concurrent", now + 10) },
-                    async(Dispatchers.IO) { second.recoverInterruptedSteps("run-concurrent", now + 11) }
-                ).awaitAll()
-            }
+            val firstLease = first.claimRunOwnership(
+                "run-concurrent", "worker-token-000000000000000000000014", now + 10, 5_000
+            )!!
+            val secondLease = second.claimRunOwnership(
+                "run-concurrent", "worker-token-000000000000000000000015", now + 11, 5_000
+            )
+            assertEquals(null, secondLease)
+            first.recoverInterruptedStepsOwned("run-concurrent", firstLease, now + 12)
 
             val recovered = first.getStep("step-concurrent")
             assertEquals(AgentExecutionStepStatus.RECOVERY_PENDING, recovered?.status)
