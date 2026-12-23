@@ -345,7 +345,7 @@ class AssistantRecoveredExecutionCoordinator(
                             result.observedAtEpochMillis, null, result.reason
                         )
                 }
-                receiptRepository.persistReconciliationReceipt(mapped)
+                receiptRepository.persistReconciliationReceipt(mapped, lease, clock.millis().coerceAtLeast(0))
                 receiptRepository.getReconciliationReceipt(step.idempotencyKey)
                     ?: error("Reconciliation receipt was not durable after persistence.")
             }
