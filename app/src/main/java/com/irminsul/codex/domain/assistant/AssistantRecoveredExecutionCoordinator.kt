@@ -153,7 +153,7 @@ class AssistantRecoveredExecutionCoordinator(
         }
         when (val authorization = authorizer.authorize()) {
             is AssistantExecutionAuthorization.Blocked -> {
-                cancel(awaiting)
+                cancel(awaiting, lease)
                 return blocked("Authorization changed while approval was pending: ${authorization.reason}.")
             }
             AssistantExecutionAuthorization.Allowed -> Unit
