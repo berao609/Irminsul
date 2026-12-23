@@ -965,7 +965,17 @@ class AssistantConversationServiceImpl(
     ): AssistantToolRegistration {
         val delegate = registration.handler as? AssistantAsyncToolHandler
             ?: throw IllegalStateException("MCP tools must use the guarded asynchronous handler.")
-        return registration.copy(handler = object : AssistantDurableAsyncToolHandler {
+        return registration.copy(handler = object : AssistantDurableAsyncToolHandler,
+            com.irminsul.codex.domain.assistant.AssistantExternalEffectReconciler {
+            override val retrySafety =
+                (delegate as? AssistantDurableAsyncToolHandler)?.retrySafety
+                    ?: com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.NEVER
+            override val effectAdapterId: String?
+                get() = (delegate as? AssistantDurableAsyncToolHandler)?.effectAdapterId
+            override val reconciliationAdapterId: String
+                get() = (delegate as? com.irminsul.codex.domain.assistant.AssistantExternalEffectReconciler)
+                    ?.reconciliationAdapterId.orEmpty()
+
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
                 delegate.validateCurrentState(arguments)
 
@@ -1004,6 +1014,42 @@ class AssistantConversationServiceImpl(
                         )
                 }
             }
+
+            override suspend fun reconcileExternalEffect(
+                identity: com.irminsul.codex.domain.agent.AgentExternalEffectIdentity
+            ): com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult {
+                val reconciler = delegate as? com.irminsul.codex.domain.assistant.AssistantExternalEffectReconciler
+                    ?: return com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.Unsupported(
+                        clock.millis().coerceAtLeast(0), "This MCP tool has no independent reconciliation contract."
+                    )
+                val grants = capabilityGrantRepository
+                    ?: return com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.StillUnknown(
+                        clock.millis().coerceAtLeast(0), "Current capability authorization is unavailable."
+                    )
+                val servers = try {
+                    mcpServerRepository?.list().orEmpty()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    return com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.StillUnknown(
+                        clock.millis().coerceAtLeast(0), "The current MCP server configuration could not be verified."
+                    )
+                }
+                if (servers.none { it.serverId == capabilityId.removePrefix("mcp.") && it.enabled }) {
+                    return com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.Unsupported(
+                        clock.millis().coerceAtLeast(0), "The original MCP server is no longer enabled."
+                    )
+                }
+                return when (val admission = grants.withActiveGrant(
+                    capabilityId, manifestVersion, requiredPermissions
+                ) { reconciler.reconcileExternalEffect(identity) }) {
+                    is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted -> admission.value
+                    com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied ->
+                        com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.StillUnknown(
+                            clock.millis().coerceAtLeast(0), "The current MCP capability grant no longer authorizes reconciliation."
+                        )
+                }
+            }
         })
     }
 
@@ -1014,10 +1060,16 @@ class AssistantConversationServiceImpl(
         val delegate = registration.handler as? AssistantAsyncToolHandler
             ?: throw IllegalStateException("Core capability tools must support guarded asynchronous execution.")
         return registration.copy(
-            handler = object : AssistantDurableAsyncToolHandler {
+            handler = object : AssistantDurableAsyncToolHandler,
+                com.irminsul.codex.domain.assistant.AssistantExternalEffectReconciler {
                 override val retrySafety =
                     (delegate as? AssistantDurableAsyncToolHandler)?.retrySafety
                         ?: com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.NEVER
+                override val effectAdapterId: String?
+                    get() = (delegate as? AssistantDurableAsyncToolHandler)?.effectAdapterId
+                override val reconciliationAdapterId: String
+                    get() = (delegate as? com.irminsul.codex.domain.assistant.AssistantExternalEffectReconciler)
+                        ?.reconciliationAdapterId.orEmpty()
 
                 override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
                     delegate.validateCurrentState(arguments)
@@ -1054,6 +1106,28 @@ class AssistantConversationServiceImpl(
                         com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied ->
                             AssistantToolExecutionOutcome.Failure(
                                 "The capability permission is no longer active. Re-enable it in turn context settings before retrying."
+                            )
+                    }
+                }
+
+                override suspend fun reconcileExternalEffect(
+                    identity: com.irminsul.codex.domain.agent.AgentExternalEffectIdentity
+                ): com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult {
+                    val reconciler = delegate as? com.irminsul.codex.domain.assistant.AssistantExternalEffectReconciler
+                        ?: return com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.Unsupported(
+                            clock.millis().coerceAtLeast(0), "This capability has no independent reconciliation contract."
+                        )
+                    val grants = capabilityGrantRepository
+                        ?: return com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.StillUnknown(
+                            clock.millis().coerceAtLeast(0), "Current capability authorization is unavailable."
+                        )
+                    return when (val admission = grants.withActiveGrant(
+                        CORE_CAPABILITY_ID, CORE_CAPABILITY_VERSION, requiredPermissions
+                    ) { reconciler.reconcileExternalEffect(identity) }) {
+                        is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted -> admission.value
+                        com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied ->
+                            com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.StillUnknown(
+                                clock.millis().coerceAtLeast(0), "The current capability grant no longer authorizes reconciliation."
                             )
                     }
                 }
