@@ -32,7 +32,9 @@ data class AgentExecutionStep(
         require(status != AgentExecutionStepStatus.RECOVERY_PENDING || retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT) {
             "Only explicitly local-idempotent steps can enter recovery pending."
         }
-        require(status == AgentExecutionStepStatus.FAILED || status == AgentExecutionStepStatus.OUTCOME_UNKNOWN || status == AgentExecutionStepStatus.RECOVERY_PENDING || failureReason == null)
+        require(status in setOf(AgentExecutionStepStatus.FAILED, AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            AgentExecutionStepStatus.RECOVERY_PENDING, AgentExecutionStepStatus.INTERRUPTED,
+            AgentExecutionStepStatus.LEASE_EXPIRED) || failureReason == null)
     }
 
     /** True only for interrupted local effects protected by the same durable idempotency key. */
@@ -63,6 +65,9 @@ enum class AgentExecutionStepStatus {
     EXECUTING,
     SUCCEEDED,
     FAILED,
+    REJECTED,
+    INTERRUPTED,
+    LEASE_EXPIRED,
     OUTCOME_UNKNOWN,
     CANCELLED,
     RECOVERY_PENDING
@@ -101,14 +106,20 @@ object AgentExecutionStepTransition {
                 next.status == AgentExecutionStepStatus.AWAITING_APPROVAL ||
                     next.status == AgentExecutionStepStatus.APPROVED ||
                     next.status == AgentExecutionStepStatus.FAILED ||
+                    next.status == AgentExecutionStepStatus.REJECTED ||
+                    next.status == AgentExecutionStepStatus.INTERRUPTED ||
                     next.status == AgentExecutionStepStatus.CANCELLED
             AgentExecutionStepStatus.AWAITING_APPROVAL ->
                 next.status == AgentExecutionStepStatus.APPROVED ||
                     next.status == AgentExecutionStepStatus.FAILED ||
+                    next.status == AgentExecutionStepStatus.REJECTED ||
+                    next.status == AgentExecutionStepStatus.INTERRUPTED ||
                     next.status == AgentExecutionStepStatus.CANCELLED
             AgentExecutionStepStatus.APPROVED ->
                 next.status == AgentExecutionStepStatus.EXECUTING ||
                     next.status == AgentExecutionStepStatus.FAILED ||
+                    next.status == AgentExecutionStepStatus.REJECTED ||
+                    next.status == AgentExecutionStepStatus.INTERRUPTED ||
                     next.status == AgentExecutionStepStatus.CANCELLED ||
                     (next.status == AgentExecutionStepStatus.RECOVERY_PENDING &&
                         previous.retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT)
@@ -117,6 +128,8 @@ object AgentExecutionStepTransition {
                     next.status == AgentExecutionStepStatus.SUCCEEDED ||
                     next.status == AgentExecutionStepStatus.FAILED ||
                     next.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN ||
+                    next.status == AgentExecutionStepStatus.INTERRUPTED ||
+                    next.status == AgentExecutionStepStatus.LEASE_EXPIRED ||
                     (next.status == AgentExecutionStepStatus.RECOVERY_PENDING &&
                         previous.retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT)
             AgentExecutionStepStatus.RECOVERY_PENDING ->
@@ -124,6 +137,9 @@ object AgentExecutionStepTransition {
                     next.status == AgentExecutionStepStatus.CANCELLED
             AgentExecutionStepStatus.SUCCEEDED,
             AgentExecutionStepStatus.FAILED,
+            AgentExecutionStepStatus.REJECTED,
+            AgentExecutionStepStatus.INTERRUPTED,
+            AgentExecutionStepStatus.LEASE_EXPIRED,
             AgentExecutionStepStatus.OUTCOME_UNKNOWN,
             AgentExecutionStepStatus.CANCELLED -> false
         }
