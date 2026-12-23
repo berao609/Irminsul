@@ -304,12 +304,9 @@ class AssistantToolDispatcher(
     }
 
     /** Returns only an explicitly declared durable adapter guarantee; all other tools fail closed. */
-    fun retrySafety(toolId: String): AgentExecutionRetrySafety {
-        val handler = registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler
-            ?: return AgentExecutionRetrySafety.NEVER
-        return if (handler.retrySafety == AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED &&
-            handler.effectAdapterId.isNullOrBlank()) AgentExecutionRetrySafety.NEVER else handler.retrySafety
-    }
+    fun retrySafety(toolId: String): AgentExecutionRetrySafety =
+        (registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler)?.retrySafety
+            ?: AgentExecutionRetrySafety.NEVER
 
     fun effectAdapterId(toolId: String): String? =
         (registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler)?.effectAdapterId
