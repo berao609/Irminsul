@@ -100,6 +100,85 @@ class AgentExecutionJournalProcessRecoveryTest {
         }
     }
 
+
+    @Test fun confirmedReceiptSurvivesProcessRecreationBeforeCheckpointFinalization() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "agent-receipt-restart-${System.nanoTime()}.db"
+        val cipher = AgentCipher(context)
+        val firstDatabase = Room.databaseBuilder(context, IrminsulDatabase::class.java, databaseName).build()
+        val receipt: AgentEffectReconciliationReceipt
+        val oldLease: AgentRunLease
+        try {
+            val first = RoomAgentRepository(firstDatabase.agentDao(), cipher)
+            first.createAgent(AgentProfile(
+                id = "agent-receipt-restart", name = "Receipt restart", role = "Test durable evidence",
+                instructions = "Do not replay an uncertain external effect.", createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+            ))
+            first.createRun(AgentRun(
+                id = "run-receipt-restart", agentId = "agent-receipt-restart", prompt = "Persist provider receipt.",
+                status = AgentRunStatus.RUNNING, createdAtEpochMillis = 2, startedAtEpochMillis = 3
+            ))
+            val prepared = AgentExecutionStep(
+                id = "step-receipt-restart", runId = "run-receipt-restart", sequence = 0,
+                toolCallId = "call-receipt-restart", idempotencyKey = "run-receipt-restart:0:call-receipt-restart",
+                toolName = "vault.note.create", argumentsJson = """{"name":"receipt.md"}""",
+                status = AgentExecutionStepStatus.PREPARED, createdAtEpochMillis = 4, updatedAtEpochMillis = 4,
+                retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+                effectAdapterId = "irminsul.android-saf.vault-mutation-receipt.v1"
+            )
+            first.createStep(prepared)
+            val approved = prepared.copy(status = AgentExecutionStepStatus.APPROVED, updatedAtEpochMillis = 5)
+            first.updateStep(approved)
+            val executing = approved.copy(status = AgentExecutionStepStatus.EXECUTING, updatedAtEpochMillis = 6)
+            first.updateStep(executing)
+            val unknown = executing.copy(
+                status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                failureReason = "Provider response was lost.",
+                updatedAtEpochMillis = 7
+            )
+            first.updateStep(unknown)
+            oldLease = first.claimRunOwnership(
+                "run-receipt-restart", "worker-token-000000000000000000000016", 1_000, 1_000
+            )!!
+            receipt = AgentEffectReconciliationReceipt(
+                runId = unknown.runId,
+                stepId = unknown.id,
+                callId = unknown.toolCallId,
+                idempotencyKey = unknown.idempotencyKey,
+                adapterId = unknown.effectAdapterId!!,
+                outcome = AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
+                observedAtEpochMillis = 1_100,
+                receiptPayloadJson = """{"provider_receipt":"confirmed-before-process-death"}"""
+            )
+            first.persistReconciliationReceipt(receipt, oldLease, 1_100)
+        } finally {
+            firstDatabase.close()
+        }
+
+        val reopenedDatabase = Room.databaseBuilder(context, IrminsulDatabase::class.java, databaseName).build()
+        try {
+            val reopened = RoomAgentRepository(reopenedDatabase.agentDao(), cipher)
+            val newLease = reopened.claimRunOwnership(
+                "run-receipt-restart", "worker-token-000000000000000000000017", 2_000, 5_000
+            )!!
+            assertEquals(oldLease.fencingGeneration + 1, newLease.fencingGeneration)
+            assertEquals(receipt, reopened.getReconciliationReceipt(receipt.idempotencyKey))
+            val unknown = reopened.getStep(receipt.stepId)!!
+            assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, unknown.status)
+            val confirmed = unknown.copy(
+                status = AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS,
+                resultJson = """{"reconciliation":"confirmed"}""",
+                failureReason = null,
+                updatedAtEpochMillis = 2_001
+            )
+            reopened.updateStepOwned(confirmed, newLease, 2_001)
+            assertEquals(AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS, reopened.getStep(receipt.stepId)!!.status)
+        } finally {
+            reopenedDatabase.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
     @Test fun competingRecoveryWorkersCannotBothOwnTheSameRun() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val databaseName = "agent-concurrent-recovery-${System.nanoTime()}.db"
