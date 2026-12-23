@@ -9,6 +9,9 @@ import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
 import com.irminsul.codex.domain.agent.AgentExecutionStep
 import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
+import com.irminsul.codex.domain.agent.AgentEffectReconciliationReceipt
+import com.irminsul.codex.domain.agent.AgentEffectReconciliationOutcome
 import com.irminsul.codex.integration.security.AgentCipher
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.async
@@ -436,6 +439,112 @@ class RoomAgentRepositoryTest {
         assertEquals("run-expired-list", expired.single().runId)
         assertFalse(database.agentDao().getRunOwnership("run-expired-list")!!.ownerTokenHash == token)
         assertEquals(64, database.agentDao().getRunOwnership("run-expired-list")!!.ownerTokenHash!!.length)
+    }
+
+
+    @Test
+    fun confirmedExternalOutcomeRequiresEncryptedIdentityBoundReceipt() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-reconcile", agentId = agent.id, prompt = "Verify external effect.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val prepared = executionStep().copy(
+            id = "step-reconcile",
+            runId = "run-reconcile",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+        )
+        repository.createStep(prepared)
+        val approved = prepared.copy(status = AgentExecutionStepStatus.APPROVED, updatedAtEpochMillis = 301)
+        repository.updateStep(approved)
+        val executing = approved.copy(status = AgentExecutionStepStatus.EXECUTING, updatedAtEpochMillis = 302)
+        repository.updateStep(executing)
+        val unknown = executing.copy(
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "Provider response was lost.",
+            updatedAtEpochMillis = 303
+        )
+        repository.updateStep(unknown)
+        val lease = repository.claimRunOwnership(
+            "run-reconcile", "worker-token-000000000000000000000008", 400, 5_000
+        )!!
+
+        val confirmed = unknown.copy(
+            status = AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS,
+            resultJson = """{"reconciliation":"confirmed"}""",
+            updatedAtEpochMillis = 404
+        )
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.updateStepOwned(confirmed, lease, 401) }
+        }
+
+        val receiptJson = """{"provider_receipt":"opaque-transaction-123"}"""
+        val receipt = AgentEffectReconciliationReceipt(
+            runId = "run-reconcile",
+            stepId = "step-reconcile",
+            callId = prepared.toolCallId,
+            idempotencyKey = prepared.idempotencyKey,
+            adapterId = "test.provider.adapter",
+            outcome = AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
+            observedAtEpochMillis = 402,
+            receiptPayloadJson = receiptJson
+        )
+        repository.persistReconciliationReceipt(receipt, lease, 402)
+        repository.persistReconciliationReceipt(receipt, lease, 403)
+
+        val stored = database.agentDao().getEffectReconciliationReceipt(prepared.idempotencyKey)!!
+        assertFalse(stored.encryptedPayload.contains(receiptJson))
+        assertEquals(receipt, repository.getReconciliationReceipt(prepared.idempotencyKey))
+        repository.updateStepOwned(confirmed, lease, 404)
+        assertEquals(AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS, repository.getStep(prepared.id)!!.status)
+    }
+
+    @Test
+    fun reconciliationReceiptRejectsCallIdentityMismatchAndMetadataTampering() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-reconcile-tamper", agentId = agent.id, prompt = "Verify receipt identity.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val prepared = executionStep().copy(
+            id = "step-reconcile-tamper",
+            runId = "run-reconcile-tamper",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+        )
+        repository.createStep(prepared)
+        val approved = prepared.copy(status = AgentExecutionStepStatus.APPROVED, updatedAtEpochMillis = 301)
+        repository.updateStep(approved)
+        val executing = approved.copy(status = AgentExecutionStepStatus.EXECUTING, updatedAtEpochMillis = 302)
+        repository.updateStep(executing)
+        val unknown = executing.copy(status = AgentExecutionStepStatus.OUTCOME_UNKNOWN, failureReason = "Unknown.", updatedAtEpochMillis = 303)
+        repository.updateStep(unknown)
+        val lease = repository.claimRunOwnership(
+            "run-reconcile-tamper", "worker-token-000000000000000000000009", 400, 5_000
+        )!!
+        val wrongIdentity = AgentEffectReconciliationReceipt(
+            runId = "run-reconcile-tamper",
+            stepId = "step-reconcile-tamper",
+            callId = "different-call",
+            idempotencyKey = prepared.idempotencyKey,
+            adapterId = "test.provider.adapter",
+            outcome = AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
+            observedAtEpochMillis = 402,
+            receiptPayloadJson = """{"receipt":"private"}"""
+        )
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.persistReconciliationReceipt(wrongIdentity, lease, 402) }
+        }
+        val receipt = wrongIdentity.copy(callId = prepared.toolCallId)
+        repository.persistReconciliationReceipt(receipt, lease, 402)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET outcome = ? WHERE idempotencyKey = ?",
+            arrayOf(AgentEffectReconciliationOutcome.CONFIRMED_FAILURE.name, prepared.idempotencyKey)
+        )
+        assertThrows(GeneralSecurityException::class.java) {
+            runBlocking { repository.getReconciliationReceipt(prepared.idempotencyKey) }
+        }
     }
 
 }
