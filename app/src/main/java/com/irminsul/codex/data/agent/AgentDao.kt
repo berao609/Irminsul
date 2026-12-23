@@ -48,8 +48,38 @@ interface AgentDao {
 
 
 
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertEffectReconciliationReceipt(receipt: AgentEffectReconciliationReceiptRecord)
+    @Query("""
+        INSERT INTO agent_effect_reconciliation_receipts
+            (idempotencyKey, runId, stepId, callId, adapterId, outcome, observedAtEpochMillis, encryptedPayload)
+        SELECT :idempotencyKey, :runId, :stepId, :callId, :adapterId, :outcome, :observedAtEpochMillis, :encryptedPayload
+        WHERE EXISTS (
+            SELECT 1 FROM agent_run_ownership
+            WHERE runId = :runId
+              AND ownerTokenHash = :ownerTokenHash
+              AND fencingGeneration = :fencingGeneration
+              AND leaseExpiresAtEpochMillis > :nowEpochMillis
+              AND heartbeatAtEpochMillis <= :nowEpochMillis
+        )
+        AND EXISTS (
+            SELECT 1 FROM agent_execution_steps
+            WHERE id = :stepId AND runId = :runId AND toolCallId = :callId
+              AND idempotencyKey = :idempotencyKey AND status = 'OUTCOME_UNKNOWN'
+        )
+        AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED'))
+    """)
+    suspend fun insertEffectReconciliationReceiptOwned(
+        idempotencyKey: String,
+        runId: String,
+        stepId: String,
+        callId: String,
+        adapterId: String,
+        outcome: String,
+        observedAtEpochMillis: Long,
+        encryptedPayload: String,
+        ownerTokenHash: String,
+        fencingGeneration: Long,
+        nowEpochMillis: Long
+    ): Long
 
     @Query("SELECT * FROM agent_effect_reconciliation_receipts WHERE idempotencyKey = :idempotencyKey")
     suspend fun getEffectReconciliationReceipt(idempotencyKey: String): AgentEffectReconciliationReceiptRecord?
