@@ -47,6 +47,16 @@ interface AgentDao {
     ): Int
 
 
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertEffectReconciliationReceipt(receipt: AgentEffectReconciliationReceiptRecord)
+
+    @Query("SELECT * FROM agent_effect_reconciliation_receipts WHERE idempotencyKey = :idempotencyKey")
+    suspend fun getEffectReconciliationReceipt(idempotencyKey: String): AgentEffectReconciliationReceiptRecord?
+
+    @Query("SELECT * FROM agent_effect_reconciliation_receipts WHERE runId = :runId ORDER BY observedAtEpochMillis ASC LIMIT :limit")
+    suspend fun listEffectReconciliationReceipts(runId: String, limit: Int): List<AgentEffectReconciliationReceiptRecord>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertExecutionStep(step: AgentExecutionStepRecord)
 
