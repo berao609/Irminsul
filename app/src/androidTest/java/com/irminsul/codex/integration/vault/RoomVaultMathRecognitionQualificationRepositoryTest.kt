@@ -106,19 +106,19 @@ class RoomVaultMathRecognitionQualificationRepositoryTest {
 
     @Test fun changingIndexedModelIdentityInvalidatesAuthenticatedPayload() {
         runBlocking {
-        val original = qualification()
-        repository.save(original)
-        val row = database.vaultMathRecognitionQualificationDao()
-            .findLatest("openrouter", "vendor/math-model", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS.name)!!
-        database.vaultMathRecognitionQualificationDao().upsert(row.copy(modelId = "vendor/attacker-model"))
+            val original = qualification()
+            repository.save(original)
+            val row = database.vaultMathRecognitionQualificationDao()
+                .findLatest("openrouter", "vendor/math-model", VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS.name)!!
+            database.vaultMathRecognitionQualificationDao().upsert(row.copy(modelId = "vendor/attacker-model"))
 
-        assertThrows(java.security.GeneralSecurityException::class.java) {
-            runBlocking {
-                repository.find("openrouter", "vendor/attacker-model",
-                    VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS)
+            assertThrows(java.security.GeneralSecurityException::class.java) {
+                runBlocking {
+                    repository.find("openrouter", "vendor/attacker-model",
+                        VaultVisualAnalysisProfile.MATHEMATICAL_EQUATIONS)
+                }
             }
         }
-        }
     }
-
+    
 }
