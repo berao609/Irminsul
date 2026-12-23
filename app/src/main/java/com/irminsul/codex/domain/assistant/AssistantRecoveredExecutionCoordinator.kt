@@ -108,6 +108,8 @@ class AssistantRecoveredExecutionCoordinator(
         )
         try {
             journal.updateStepOwned(awaiting, lease, clock.millis().coerceAtLeast(0))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             return blocked("Another recovery request claimed or changed this checkpoint.")
         }
@@ -165,6 +167,8 @@ class AssistantRecoveredExecutionCoordinator(
         )
         try {
             journal.updateStepOwned(approved, lease, clock.millis().coerceAtLeast(0))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             return blocked("The checkpoint changed before approval could be committed.")
         }
@@ -187,6 +191,8 @@ class AssistantRecoveredExecutionCoordinator(
         )
         try {
             journal.updateStepOwned(executing, lease, clock.millis().coerceAtLeast(0))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             return blocked("The checkpoint could not be claimed for dispatch.")
         }
@@ -198,7 +204,14 @@ class AssistantRecoveredExecutionCoordinator(
                         .take(AgentExecutionStep.MAX_FAILURE_CHARS),
                     updatedAtEpochMillis = nextTimestamp(executing)
                 )
-                runCatching { journal.updateStepOwned(failed, lease, clock.millis().coerceAtLeast(0)) }
+                try {
+                    journal.updateStepOwned(failed, lease, clock.millis().coerceAtLeast(0))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // The authorization denial remains authoritative; the stale or unavailable
+                    // journal is left for the fenced startup-recovery path to classify.
+                }
                 return blocked("Authorization changed immediately before dispatch: ${authorization.reason}.")
             }
             AssistantExecutionAuthorization.Allowed -> Unit
@@ -234,6 +247,8 @@ class AssistantRecoveredExecutionCoordinator(
         }
         try {
             journal.updateStepOwned(terminal, lease, clock.millis().coerceAtLeast(0))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             return AssistantRecoveryResumeResult(
                 AssistantRecoveryResumeStatus.OUTCOME_UNKNOWN,
