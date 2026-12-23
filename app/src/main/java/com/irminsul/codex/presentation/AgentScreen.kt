@@ -205,7 +205,7 @@ private fun AgentRunCard(
             Text(run.prompt, style = MaterialTheme.typography.titleSmall, maxLines = 2)
             Text(run.status.name.lowercase().replace('_', ' '), style = MaterialTheme.typography.labelMedium, color = when (run.status) {
                 AgentRunStatus.COMPLETED -> MaterialTheme.colorScheme.primary
-                AgentRunStatus.FAILED -> MaterialTheme.colorScheme.error
+                AgentRunStatus.FAILED, AgentRunStatus.REJECTED, AgentRunStatus.LEASE_EXPIRED -> MaterialTheme.colorScheme.error
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
             })
             run.result?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
@@ -226,7 +226,8 @@ private fun AgentRunCard(
                                 Text("Step ${step.sequence + 1} · ${step.toolName}", style = MaterialTheme.typography.labelLarge)
                                 Text(step.status.name.lowercase().replace('_', ' '), style = MaterialTheme.typography.bodySmall, color = when (step.status) {
                                     AgentExecutionStepStatus.SUCCEEDED, AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS -> MaterialTheme.colorScheme.primary
-                                    AgentExecutionStepStatus.FAILED, AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                                    AgentExecutionStepStatus.FAILED, AgentExecutionStepStatus.REJECTED,
+                                    AgentExecutionStepStatus.LEASE_EXPIRED, AgentExecutionStepStatus.OUTCOME_UNKNOWN,
                                     AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE -> MaterialTheme.colorScheme.error
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 })
