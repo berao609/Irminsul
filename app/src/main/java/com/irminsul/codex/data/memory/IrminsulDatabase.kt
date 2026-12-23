@@ -13,6 +13,7 @@ import com.irminsul.codex.data.agent.AgentProfileRecord
 import com.irminsul.codex.data.agent.AgentRunRecord
 import com.irminsul.codex.data.agent.AgentExecutionStepRecord
 import com.irminsul.codex.data.agent.AgentRunOwnershipRecord
+import com.irminsul.codex.data.agent.AgentEffectReconciliationReceiptRecord
 import com.irminsul.codex.data.agent.AgentSpecialistPreferenceDao
 import com.irminsul.codex.data.agent.AgentSpecialistPreferenceEntity
 import com.irminsul.codex.data.document.DocumentDao
@@ -41,6 +42,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AgentRunRecord::class,
         AgentExecutionStepRecord::class,
         AgentRunOwnershipRecord::class,
+        AgentEffectReconciliationReceiptRecord::class,
         AgentSpecialistPreferenceEntity::class,
         TaskStatusOperationReceipt::class,
         TaskStatusUndoReceipt::class,
@@ -48,7 +50,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         VaultVisualAnalysisJobEntity::class,
         VaultMathRecognitionQualificationEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class IrminsulDatabase : RoomDatabase() {
@@ -312,13 +314,36 @@ abstract class IrminsulDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds encrypted, call-identity-bound external effect reconciliation receipts. */
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS agent_effect_reconciliation_receipts (
+                        idempotencyKey TEXT NOT NULL,
+                        runId TEXT NOT NULL,
+                        stepId TEXT NOT NULL,
+                        callId TEXT NOT NULL,
+                        adapterId TEXT NOT NULL,
+                        outcome TEXT NOT NULL,
+                        observedAtEpochMillis INTEGER NOT NULL,
+                        encryptedPayload TEXT NOT NULL,
+                        PRIMARY KEY(idempotencyKey),
+                        FOREIGN KEY(stepId) REFERENCES agent_execution_steps(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_effect_reconciliation_receipts_stepId ON agent_effect_reconciliation_receipts(stepId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_effect_reconciliation_receipts_runId_observedAtEpochMillis ON agent_effect_reconciliation_receipts(runId, observedAtEpochMillis)")
+            }
+        }
+
         fun create(context: Context): IrminsulDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 IrminsulDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .build()
     }
 }
