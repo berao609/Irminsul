@@ -14,6 +14,8 @@ import com.irminsul.codex.domain.agent.AgentRunTransition
 import com.irminsul.codex.domain.agent.AgentRunLease
 import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
 import com.irminsul.codex.domain.agent.ExpiredAgentRunOwnership
+import com.irminsul.codex.domain.agent.AgentEffectReconciliationRepository
+import com.irminsul.codex.domain.agent.AgentEffectReconciliationReceipt
 import java.security.MessageDigest
 import com.irminsul.codex.integration.security.AgentCipher
 import kotlinx.coroutines.CoroutineDispatcher
@@ -24,7 +26,7 @@ class RoomAgentRepository(
     private val dao: AgentDao,
     private val cipher: AgentCipher,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
-) : AgentRepository, AgentExecutionJournal, AgentRunOwnershipRepository {
+) : AgentRepository, AgentExecutionJournal, AgentRunOwnershipRepository, AgentEffectReconciliationRepository {
     override suspend fun createAgent(agent: AgentProfile) = withContext(ioDispatcher) {
         dao.insertAgent(AgentProfileRecord(agent.id, agent.createdAtEpochMillis,
             agent.updatedAtEpochMillis, cipher.encryptAgent(agent)))
@@ -179,6 +181,50 @@ class RoomAgentRepository(
                 }
         }
 
+
+
+    override suspend fun persistReconciliationReceipt(receipt: AgentEffectReconciliationReceipt) =
+        withContext(ioDispatcher) {
+            val stepRecord = dao.getExecutionStep(receipt.stepId)
+                ?: error("The original execution checkpoint no longer exists.")
+            val step = cipher.decryptExecutionStep(stepRecord)
+            check(step.runId == receipt.runId && step.toolCallId == receipt.callId &&
+                step.idempotencyKey == receipt.idempotencyKey) {
+                "Reconciliation receipt does not match the original run/step/call identity."
+            }
+            val existing = dao.getEffectReconciliationReceipt(receipt.idempotencyKey)
+            if (existing != null) {
+                check(cipher.decryptReconciliationReceipt(existing) == receipt) {
+                    "A conflicting reconciliation receipt already exists for this idempotency key."
+                }
+                return@withContext
+            }
+            val record = com.irminsul.codex.data.agent.AgentEffectReconciliationReceiptRecord(
+                idempotencyKey = receipt.idempotencyKey,
+                runId = receipt.runId,
+                stepId = receipt.stepId,
+                callId = receipt.callId,
+                adapterId = receipt.adapterId,
+                outcome = receipt.outcome.name,
+                observedAtEpochMillis = receipt.observedAtEpochMillis,
+                encryptedPayload = cipher.encryptReconciliationReceipt(receipt)
+            )
+            try {
+                dao.insertEffectReconciliationReceipt(record)
+            } catch (conflict: Exception) {
+                val winner = dao.getEffectReconciliationReceipt(receipt.idempotencyKey) ?: throw conflict
+                check(cipher.decryptReconciliationReceipt(winner) == receipt) {
+                    "A competing worker persisted conflicting reconciliation evidence."
+                }
+            }
+        }
+
+    override suspend fun getReconciliationReceipt(
+        idempotencyKey: String
+    ): AgentEffectReconciliationReceipt? = withContext(ioDispatcher) {
+        require(idempotencyKey.isNotBlank())
+        dao.getEffectReconciliationReceipt(idempotencyKey)?.let(cipher::decryptReconciliationReceipt)
+    }
 
     override suspend fun claimRunOwnership(
         runId: String,
