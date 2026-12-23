@@ -100,10 +100,10 @@ private fun asciiGlyphIndexForLuminance(luminance: Float): Int {
     return (normalized * (ASCII_GLYPH_RAMP.length - 1)).roundToInt()
 }
 
-private data class AsciiCell(
-    val color: Int,
-    val luminance: Float
-)
+private class AsciiCell {
+    var color: Int = android.graphics.Color.BLACK
+    var luminance: Float = 0f
+}
 
 private val AURORA_COLOR_STOPS = intArrayOf(0xFF020817.toInt(), 0xFF09213A.toInt(), 0xFF061522.toInt(), 0xFF010609.toInt())
 private val SUNSET_COLOR_STOPS = intArrayOf(0xFF32105C.toInt(), 0xFF9B3E75.toInt(), 0xFFFF9B70.toInt(), 0xFF23113C.toInt())
@@ -131,6 +131,7 @@ private fun drawAsciiWallpaper(
     paint.textSize = actualCellHeight * 0.82f
     val baselineOffset = -(paint.ascent() + paint.descent()) / 2f
     val saveCount = canvas.save()
+    val cell = AsciiCell()
     canvas.clipRect(0f, 0f, width, height)
 
     for (row in 0 until rows) {
@@ -138,7 +139,7 @@ private fun drawAsciiWallpaper(
         val centerY = (row + 0.5f) * actualCellHeight + baselineOffset
         for (column in 0 until columns) {
             val x = (column + 0.5f) / columns
-            val cell = sampleAsciiWallpaper(wallpaper, x, y, width / height, timeSeconds)
+            sampleAsciiWallpaper(wallpaper, x, y, width / height, timeSeconds, cell)
             val glyphIndex = asciiGlyphIndexForLuminance(cell.luminance)
             if (glyphIndex == 0) continue
             paint.color = cell.color
@@ -158,8 +159,9 @@ private fun sampleAsciiWallpaper(
     x: Float,
     y: Float,
     aspect: Float,
-    time: Float
-): AsciiCell {
+    time: Float,
+    result: AsciiCell
+) {
     val base = when (wallpaper) {
         IrminsulWallpaper.AURORA -> verticalGradient(
             y,
@@ -275,7 +277,8 @@ private fun sampleAsciiWallpaper(
         IrminsulWallpaper.NONE -> Unit
     }
 
-    return AsciiCell(color, luminance.coerceIn(0f, 1f))
+    result.color = color
+    result.luminance = luminance.coerceIn(0f, 1f)
 }
 
 private fun verticalGradient(y: Float, stops: IntArray): Int {
