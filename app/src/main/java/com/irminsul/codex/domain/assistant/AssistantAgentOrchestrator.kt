@@ -339,8 +339,8 @@ class AssistantAgentOrchestrator(
                             )
                             if (confirmation is AssistantToolConfirmation.Denied) {
                                 checkpoint?.let {
-                                    val cancelled = advanceStep(it, AgentExecutionStepStatus.CANCELLED)
-                                    executionJournal?.updateStepOwned(cancelled, executionLease!!, clock.millis().coerceAtLeast(0))
+                                    val rejected = advanceStep(it, AgentExecutionStepStatus.REJECTED)
+                                    executionJournal?.updateStepOwned(rejected, executionLease!!, clock.millis().coerceAtLeast(0))
                                 }
                                 checkpoint = null
                             }
