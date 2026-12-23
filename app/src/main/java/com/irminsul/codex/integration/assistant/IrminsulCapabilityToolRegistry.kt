@@ -720,7 +720,6 @@ class IrminsulCapabilityToolRegistry(
             override val reconciliationAdapterId = VAULT_MUTATION_RECONCILIATION_ADAPTER_ID
             override suspend fun reconcileExternalEffect(identity: AgentExternalEffectIdentity) =
                 reconcileVaultMutation(repository, identity)
-            override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Create Markdown note '${string(arguments, "name")}'" +
                     (optionalString(arguments, "parent_relative_path")?.takeIf(String::isNotBlank)?.let { " in $it" } ?: "") +
