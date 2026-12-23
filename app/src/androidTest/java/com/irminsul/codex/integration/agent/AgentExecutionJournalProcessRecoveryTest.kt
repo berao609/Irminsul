@@ -9,6 +9,10 @@ import com.irminsul.codex.domain.agent.*
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.AssistantConversationService
 import com.irminsul.codex.presentation.viewmodel.AgentViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
 import com.irminsul.codex.integration.security.AgentCipher
@@ -24,6 +28,61 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class AgentExecutionJournalProcessRecoveryTest {
+    @Test fun concurrentRecoveryWorkersConvergeWithoutOverwritingCheckpointState() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "agent-concurrent-recovery-${System.nanoTime()}.db"
+        val database = Room.databaseBuilder(context, IrminsulDatabase::class.java, databaseName).build()
+        try {
+            val cipher = AgentCipher(context)
+            val first = RoomAgentRepository(database.agentDao(), cipher)
+            val second = RoomAgentRepository(database.agentDao(), cipher)
+            val now = System.currentTimeMillis()
+            first.createAgent(AgentProfile(
+                id = "agent-concurrent",
+                name = "Concurrent recovery",
+                role = "Test recovery contention",
+                instructions = "Do not overwrite a newer checkpoint.",
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now
+            ))
+            first.createRun(AgentRun(
+                id = "run-concurrent",
+                agentId = "agent-concurrent",
+                prompt = "Recover one interrupted local effect.",
+                status = AgentRunStatus.RUNNING,
+                createdAtEpochMillis = now,
+                startedAtEpochMillis = now + 1
+            ))
+            first.createStep(AgentExecutionStep(
+                id = "step-concurrent",
+                runId = "run-concurrent",
+                sequence = 0,
+                toolCallId = "call-concurrent",
+                idempotencyKey = "run-concurrent:0:call-concurrent",
+                toolName = "project.task.update_status",
+                argumentsJson = """{"task_id":"task-1","status":"DONE"}""",
+                status = AgentExecutionStepStatus.EXECUTING,
+                retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT,
+                createdAtEpochMillis = now + 2,
+                updatedAtEpochMillis = now + 2
+            ))
+
+            coroutineScope {
+                listOf(
+                    async(Dispatchers.IO) { first.recoverInterruptedSteps("run-concurrent", now + 10) },
+                    async(Dispatchers.IO) { second.recoverInterruptedSteps("run-concurrent", now + 11) }
+                ).awaitAll()
+            }
+
+            val recovered = first.getStep("step-concurrent")
+            assertEquals(AgentExecutionStepStatus.RECOVERY_PENDING, recovered?.status)
+            assertEquals(AgentExecutionRetrySafety.LOCAL_IDEMPOTENT, recovered?.retrySafety)
+        } finally {
+            database.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
     @Test fun reopenedRepositoryRecoversEveryPreExecutionPhaseAndPreservesTerminalOutcomes() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val databaseName = "agent-process-recovery-${System.nanoTime()}.db"
