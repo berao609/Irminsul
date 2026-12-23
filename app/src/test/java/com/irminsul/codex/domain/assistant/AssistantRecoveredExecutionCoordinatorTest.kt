@@ -359,7 +359,8 @@ class AssistantRecoveredExecutionCoordinatorTest {
             argumentsJson = """{"resource":"external-1"}""",
             status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
             failureReason = "The provider response was lost.",
-            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter"
         )
         val journal = FakeJournal().apply {
             run = failedRun()
