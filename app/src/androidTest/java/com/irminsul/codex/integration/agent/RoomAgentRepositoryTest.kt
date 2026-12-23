@@ -524,7 +524,10 @@ class RoomAgentRepositoryTest {
             adapterId = "test.provider.adapter",
             outcome = AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
             observedAtEpochMillis = 402,
-            receiptPayloadJson = receiptJson
+            receiptPayloadJson = receiptJson,
+            requestFingerprintSha256 = MessageDigest.getInstance("SHA-256")
+                .digest(prepared.argumentsJson.toByteArray())
+                .joinToString("") { "%02x".format(it) }
         )
         repository.persistReconciliationReceipt(receipt, lease, 402)
         repository.persistReconciliationReceipt(receipt, lease, 403)

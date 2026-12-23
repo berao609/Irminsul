@@ -329,16 +329,16 @@ class AssistantRecoveredExecutionCoordinator(
             }
             val existing = receiptRepository.getReconciliationReceipt(step.idempotencyKey)
             if (existing != null) {
-                check(existing.runId == step.runId && existing.stepId == step.id &&
-                    existing.callId == step.toolCallId && existing.idempotencyKey == step.idempotencyKey &&
-                    existing.adapterId == adapterId &&
-                    existing.requestFingerprintSha256 == requestFingerprint) {
-                    "Persisted reconciliation observation does not match the current adapter or original call."
-                }
+                if (existing.runId != step.runId || existing.stepId != step.id ||
+                    existing.callId != step.toolCallId || existing.idempotencyKey != step.idempotencyKey ||
+                    existing.adapterId != adapterId ||
+                    (existing.requestFingerprintSha256 != null && existing.requestFingerprintSha256 != requestFingerprint)
+                ) return blocked("Persisted reconciliation observation does not match the current adapter or original request.")
             }
             val reusable = existing?.takeIf {
-                it.outcome in setOf(AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
-                    AgentEffectReconciliationOutcome.CONFIRMED_FAILURE, AgentEffectReconciliationOutcome.CONFLICT)
+                it.requestFingerprintSha256 == requestFingerprint &&
+                    it.outcome in setOf(AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
+                        AgentEffectReconciliationOutcome.CONFIRMED_FAILURE, AgentEffectReconciliationOutcome.CONFLICT)
             }
             val receipt = if (reusable != null) {
                 reusable
