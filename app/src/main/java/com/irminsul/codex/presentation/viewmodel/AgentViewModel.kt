@@ -322,6 +322,45 @@ class AgentViewModel(
         }
     }
 
+    /** Checks an uncertain external effect through its adapter; it never redispatches the tool. */
+    fun reconcileUnknownEffect(stepId: String) {
+        if (stepId.isBlank() || _uiState.value.runningAgentId != null || !beginSaving()) return
+        viewModelScope.launch {
+            try {
+                val result = conversationService.reconcileUnknownEffect(stepId)
+                val runId = (repository as? AgentExecutionJournal)?.getStep(stepId)?.runId
+                val refreshed = runId?.let { id ->
+                    runCatching { (repository as? AgentExecutionJournal)?.listSteps(id, AgentExecutionJournal.MAX_PAGE_SIZE).orEmpty() }
+                        .getOrNull()
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        message = result.message,
+                        error = if (result.status in setOf(
+                            com.irminsul.codex.domain.assistant.AssistantRecoveryResumeStatus.BLOCKED,
+                            com.irminsul.codex.domain.assistant.AssistantRecoveryResumeStatus.FAILED,
+                            com.irminsul.codex.domain.assistant.AssistantRecoveryResumeStatus.OUTCOME_UNKNOWN,
+                            com.irminsul.codex.domain.assistant.AssistantRecoveryResumeStatus.UNSUPPORTED,
+                            com.irminsul.codex.domain.assistant.AssistantRecoveryResumeStatus.RECONCILED_FAILURE
+                        )) result.message else null,
+                        stepsByRun = if (runId == null || refreshed == null) state.stepsByRun else
+                            state.stepsByRun + (runId to refreshed.sortedBy(AgentExecutionStep::sequence).map { step ->
+                                AgentExecutionStepSummary(step.id, step.sequence, step.toolName, step.status,
+                                    step.createdAtEpochMillis, step.updatedAtEpochMillis, step.mutationBeforeImageJson != null)
+                            })
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(error = "External effect reconciliation could not be completed safely.") }
+            } finally {
+                _uiState.update { it.copy(isSaving = false) }
+                refresh()
+            }
+        }
+    }
+
     private suspend fun awaitToolConfirmation(
         call: AssistantToolCall,
         preview: AssistantToolDispatchResult
