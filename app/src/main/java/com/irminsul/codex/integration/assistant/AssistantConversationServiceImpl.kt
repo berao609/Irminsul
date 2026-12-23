@@ -803,10 +803,14 @@ class AssistantConversationServiceImpl(
         ) -> AssistantToolConfirmation,
         executionRunId: String?
     ): AssistantConversationResult {
-        val mcpRegistrations = buildMcpRegistrations()
+        // Side-effecting capability and MCP adapters are exposed only when this turn
+        // has a persisted run and journal. A missing persistence dependency must never
+        // silently downgrade an ordinary Assistant turn to best-effort execution.
+        val hasDurableExecution = executionRunId != null && executionJournal != null
+        val mcpRegistrations = if (hasDurableExecution) buildMcpRegistrations() else emptyList()
         val registrations = buildList {
             addAll(mcpRegistrations)
-            if (enableSharedCapabilityTools) {
+            if (enableSharedCapabilityTools && hasDurableExecution) {
                 val moduleRegistrations = IrminsulCapabilityToolRegistry(
                     memoryRepository = memoryRepository,
                     knowledgeGraphRepository = knowledgeGraphRepository,
