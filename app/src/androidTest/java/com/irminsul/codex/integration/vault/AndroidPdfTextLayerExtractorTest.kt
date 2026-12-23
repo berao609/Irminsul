@@ -188,15 +188,17 @@ class AndroidPdfTextLayerExtractorTest {
         }
     }
 
-    @Test fun malformedPdfPropagatesIoFailureInsteadOfClaimingCompleteExtraction() = runBlocking {
-        val file = File.createTempFile("malformed-pdf-", ".pdf", context.cacheDir)
-        file.writeBytes(byteArrayOf(0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34))
-        try {
-            assertThrows(IOException::class.java) {
-                runBlocking { AndroidPdfTextLayerExtractor(context).extract(file, budget()) }
+    @Test fun malformedPdfPropagatesIoFailureInsteadOfClaimingCompleteExtraction() {
+        runBlocking {
+            val file = File.createTempFile("malformed-pdf-", ".pdf", context.cacheDir)
+            file.writeBytes(byteArrayOf(0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34))
+            try {
+                assertThrows(IOException::class.java) {
+                    runBlocking { AndroidPdfTextLayerExtractor(context).extract(file, budget()) }
+                }
+            } finally {
+                file.delete()
             }
-        } finally {
-            file.delete()
         }
     }
 
