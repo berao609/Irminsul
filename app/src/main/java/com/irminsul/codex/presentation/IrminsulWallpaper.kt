@@ -22,6 +22,8 @@ internal enum class IrminsulWallpaper(val title: String, val description: String
     MIDNIGHT("Midnight", "A quiet star field")
 }
 
+internal const val DEFAULT_IRMINSUL_WALLPAPER_NAME = "NONE"
+
 @Composable
 internal fun IrminsulWallpaperLayer(
     wallpaper: IrminsulWallpaper,
