@@ -695,6 +695,7 @@ class AssistantConversationServiceImpl(
             executionJournal?.listSteps(run.id, AgentExecutionJournal.MAX_PAGE_SIZE)
                 ?.any { step ->
                     step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN ||
+                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE ||
                         step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.RECOVERY_PENDING ||
                         step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.PREPARED ||
                         step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.AWAITING_APPROVAL ||
