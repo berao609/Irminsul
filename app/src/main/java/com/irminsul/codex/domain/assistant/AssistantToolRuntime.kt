@@ -132,6 +132,9 @@ sealed interface AssistantToolExecutionOutcome {
  * App-owned handler. Implementations must validate current state and call existing
  * application/domain functions; they must not mutate arbitrary internal state.
  */
+/** Marker for handlers that only read canonical local state and cannot cause effects. */
+interface AssistantReadOnlyToolHandler : AssistantToolHandler
+
 interface AssistantToolHandler {
     fun validateCurrentState(arguments: StructuredData.ObjectValue): AssistantToolStateValidation
 
@@ -373,7 +376,9 @@ class AssistantToolDispatcher(
         val registration = registry.find(call.toolId)
             ?: return result(call, AssistantToolDispatchStatus.UNKNOWN_TOOL, "The requested tool is not registered.")
         val handler = registration.handler
-        if (executionIdentity != null && handler !is AssistantDurableAsyncToolHandler) {
+        if (executionIdentity != null && handler !is AssistantDurableAsyncToolHandler &&
+            handler !is AssistantReadOnlyToolHandler
+        ) {
             return result(call, AssistantToolDispatchStatus.DURABLE_EXECUTION_UNSUPPORTED,
                 "This tool has no durable idempotency adapter and cannot run in a journaled execution.")
         }
