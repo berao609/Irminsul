@@ -324,7 +324,7 @@ class RoomAgentRepository(
     /** Owner and fencing generation are checked inside the same SQL statement as insertion. */
     override suspend fun createStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) =
         withContext(ioDispatcher) {
-            require(step.runId == lease.runId && nowEpochMillis >= 0)
+            require(step.runId == lease.runId && nowEpochMillis >= lease.heartbeatAtEpochMillis)
             val record = step.toExecutionStepRecord()
             val inserted = dao.insertExecutionStepOwned(
                 record.id, record.runId, record.sequence, record.toolCallId, record.idempotencyKey,
