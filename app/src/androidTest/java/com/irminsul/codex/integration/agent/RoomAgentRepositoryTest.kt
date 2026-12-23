@@ -586,6 +586,7 @@ class RoomAgentRepositoryTest {
         // A later observation is independently encrypted and may coexist with the
         // first observation for the same idempotency key.
         val laterObservation = receipt.copy(
+            observationId = java.util.UUID.randomUUID().toString(),
             outcome = AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN,
             observedAtEpochMillis = 403,
             receiptPayloadJson = null,
