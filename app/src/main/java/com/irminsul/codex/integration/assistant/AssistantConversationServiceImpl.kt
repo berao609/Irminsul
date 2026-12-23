@@ -6,6 +6,7 @@ import com.irminsul.codex.domain.agent.AgentRepository
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
 import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
+import com.irminsul.codex.domain.agent.AgentRunLease
 import com.irminsul.codex.domain.assistant.AssistantAsyncToolHandler
 import com.irminsul.codex.domain.assistant.AssistantDurableAsyncToolHandler
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionIdentity
@@ -448,6 +449,7 @@ class AssistantConversationServiceImpl(
             }
         } else null
         val effectiveExecutionRunId = executionRunId ?: ownedChatRun?.id
+        var acquiredExecutionLease: AgentRunLease? = null
 
         return try {
             val transport = transportFactory.create(
@@ -532,12 +534,16 @@ class AssistantConversationServiceImpl(
                         decision
                     }
                 },
-                executionRunId = effectiveExecutionRunId
-            ).also { result -> ownedChatRun?.let { finishChatRun(it, result) } }
+                executionRunId = effectiveExecutionRunId,
+                onExecutionLeaseAcquired = { acquiredExecutionLease = it }
+            ).also { result ->
+                val lifecycleRun = ownedChatRun ?: executionRunId?.let { executionJournal?.getRun(it) }
+                lifecycleRun?.let { finishChatRun(it, result, lease = acquiredExecutionLease) }
+            }
         } catch (cancelled: CancellationException) {
             runCatching {
                 withContext(NonCancellable) {
-                    ownedChatRun?.let { run ->
+                    (ownedChatRun ?: executionRunId?.let { executionJournal?.getRun(it) })?.let { run ->
                         val journal = executionJournal
                         val ownership = journal as? AgentRunOwnershipRepository
                         val now = clock.millis().coerceAtLeast(0)
@@ -555,7 +561,8 @@ class AssistantConversationServiceImpl(
                                     AssistantConversationResult.Failure(
                                         "The chat turn was cancelled. Any dispatched external effect without a verified receipt remains uncertain."
                                     ),
-                                    AgentRunStatus.CANCELLED
+                                    AgentRunStatus.CANCELLED,
+                                    lease
                                 )
                             } finally {
                                 ownership!!.releaseRunOwnership(lease, clock.millis().coerceAtLeast(now))
@@ -569,7 +576,7 @@ class AssistantConversationServiceImpl(
             throw cancelled
         } catch (_: Exception) {
             val failure = AssistantConversationResult.Failure("The assistant could not complete this request.")
-            ownedChatRun?.let { run ->
+            (ownedChatRun ?: executionRunId?.let { executionJournal?.getRun(it) })?.let { run ->
                 val journal = executionJournal
                 val ownership = journal as? AgentRunOwnershipRepository
                 val now = clock.millis().coerceAtLeast(0)
@@ -580,7 +587,7 @@ class AssistantConversationServiceImpl(
                 if (lease != null) {
                     try {
                         journal!!.recoverInterruptedStepsOwned(run.id, lease, now)
-                        finishChatRun(run, failure)
+                        finishChatRun(run, failure, lease = lease)
                     } finally {
                         ownership!!.releaseTerminalRunOwnership(run.id, clock.millis().coerceAtLeast(now))
                         ownership!!.releaseRunOwnership(lease, clock.millis().coerceAtLeast(now))
@@ -720,7 +727,8 @@ class AssistantConversationServiceImpl(
     private suspend fun finishChatRun(
         run: AgentRun,
         result: AssistantConversationResult,
-        terminalOverride: AgentRunStatus? = null
+        terminalOverride: AgentRunStatus? = null,
+        lease: AgentRunLease? = null
     ) {
         val repository = agentRepository ?: return
         val finishedAt = maxOf(clock.millis(), run.startedAtEpochMillis ?: run.createdAtEpochMillis)
@@ -774,13 +782,25 @@ class AssistantConversationServiceImpl(
                 AgentRunStatus.FAILED to result.message.take(AgentRun.MAX_RESULT_CHARS)
         }
         try {
-            repository.updateRun(run.copy(
+            val terminalRun = run.copy(
                 status = status,
                 result = summary,
                 finishedAtEpochMillis = finishedAt
-            ))
-            (executionJournal as? AgentRunOwnershipRepository)
-                ?.releaseTerminalRunOwnership(run.id, finishedAt)
+            )
+            val ownership = executionJournal as? AgentRunOwnershipRepository
+            if (lease != null) {
+                check(ownership?.updateRunOwned(
+                    terminalRun, lease, clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
+                ) == true) {
+                    "The run lost its execution lease before terminal state could be committed."
+                }
+                ownership.releaseTerminalRunOwnership(run.id, finishedAt)
+            } else {
+                check(executionJournal == null) {
+                    "Run finalization requires the persisted execution lease."
+                }
+                repository.updateRun(terminalRun)
+            }
         } finally {
             ACTIVE_CHAT_RUN_IDS.remove(run.id)
         }
@@ -1009,7 +1029,8 @@ class AssistantConversationServiceImpl(
             call: AssistantToolCall,
             preview: AssistantToolDispatchResult
         ) -> AssistantToolConfirmation,
-        executionRunId: String?
+        executionRunId: String?,
+        onExecutionLeaseAcquired: ((AgentRunLease) -> Unit)? = null
     ): AssistantConversationResult {
         // Side-effecting capability and MCP adapters are exposed only when this turn
         // has a persisted run and journal. A missing persistence dependency must never
@@ -1179,7 +1200,8 @@ class AssistantConversationServiceImpl(
                     context = context,
                     actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
                     maxToolCalls = if (registrations.isEmpty()) 0 else MAX_TOOL_CALLS,
-                    executionRunId = executionRunId
+                    executionRunId = executionRunId,
+                    onExecutionLeaseAcquired = onExecutionLeaseAcquired
                 ),
                 onTextDelta = onTextDelta,
                 confirmationProvider = confirmationProvider
