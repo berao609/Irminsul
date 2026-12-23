@@ -291,7 +291,7 @@ class AssistantAgentOrchestrator(
                                 checkpoint = advanceStep(step, AgentExecutionStepStatus.APPROVED)
                                 executionJournal!!.updateStepOwned(checkpoint!!, executionLease!!, clock.millis().coerceAtLeast(0))
                                 checkpoint = advanceStep(checkpoint!!, AgentExecutionStepStatus.EXECUTING)
-                                executionJournal!!.updateStep(checkpoint!!)
+                                executionJournal!!.updateStepOwned(checkpoint!!, executionLease!!, clock.millis().coerceAtLeast(0))
                             }
                         }
 
