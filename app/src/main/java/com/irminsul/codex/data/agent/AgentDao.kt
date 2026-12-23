@@ -103,6 +103,7 @@ interface AgentDao {
               AND ownerTokenHash = :ownerTokenHash
               AND fencingGeneration = :fencingGeneration
               AND leaseExpiresAtEpochMillis > :nowEpochMillis
+              AND heartbeatAtEpochMillis <= :nowEpochMillis
         )
         AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status = 'RUNNING')
     """)
