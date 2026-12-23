@@ -87,11 +87,12 @@ class AgentViewModel(
                                 finishedAtEpochMillis = maxOf(now, interrupted.createdAtEpochMillis)
                             ))
                         } else {
-                            val lease = ownership?.claimRunOwnership(
+                            if (ownership == null || journal == null) return@forEach
+                            val lease = ownership.claimRunOwnership(
                                 interrupted.id, UUID.randomUUID().toString().replace("-", ""), now, 60_000L
                             ) ?: return@forEach
                             try {
-                                journal?.recoverInterruptedStepsOwned(interrupted.id, lease, now)
+                                journal.recoverInterruptedStepsOwned(interrupted.id, lease, now)
                                 repository.updateRun(interrupted.copy(
                                     status = if (interrupted.id in expiredLeaseIds) AgentRunStatus.LEASE_EXPIRED
                                         else AgentRunStatus.INTERRUPTED,
@@ -256,12 +257,13 @@ class AgentViewModel(
                         val finishedAt = System.currentTimeMillis()
                         val journal = repository as? AgentExecutionJournal
                         val ownership = repository as? AgentRunOwnershipRepository
-                        val lease = ownership?.claimRunOwnership(
+                        if (ownership == null || journal == null) return@launch
+                        val lease = ownership.claimRunOwnership(
                             latest.id, UUID.randomUUID().toString().replace("-", ""), finishedAt, 60_000L
                         )
                         if (lease != null) {
                             try {
-                                journal?.recoverInterruptedStepsOwned(latest.id, lease, finishedAt)
+                                journal.recoverInterruptedStepsOwned(latest.id, lease, finishedAt)
                                 repository.updateRun(latest.copy(status = AgentRunStatus.INTERRUPTED,
                                     result = "The run was interrupted before completion. Unverified effects remain blocked.",
                                     startedAtEpochMillis = latest.startedAtEpochMillis ?: finishedAt,
