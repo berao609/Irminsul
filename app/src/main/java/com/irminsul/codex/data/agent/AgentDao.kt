@@ -361,7 +361,9 @@ interface AgentDao {
             id, expectedStatus, expectedEncryptedPayload, newStatus, finishedAtEpochMillis,
             encryptedPayload, ownerTokenHash, fencingGeneration, nowEpochMillis
         )
-        if (updated == 1) releaseTerminalRunOwnershipIfTerminal(id, nowEpochMillis)
+        if (updated == 1) check(releaseTerminalRunOwnershipIfTerminal(id, nowEpochMillis) == 1) {
+            "Terminal run ownership row could not be released atomically."
+        }
         return updated
     }
 
