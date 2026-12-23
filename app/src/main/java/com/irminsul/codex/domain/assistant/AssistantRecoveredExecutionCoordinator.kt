@@ -125,7 +125,7 @@ class AssistantRecoveredExecutionCoordinator(
         val confirmation = try {
             confirmationProvider(call, preview)
         } catch (cancelled: CancellationException) {
-            cancel(awaiting)
+            cancel(awaiting, lease)
             throw cancelled
         } catch (_: Exception) {
             cancel(awaiting)
@@ -171,7 +171,7 @@ class AssistantRecoveredExecutionCoordinator(
             AssistantExecutionAuthorization.Allowed -> Unit
         }
         if (!dispatcher.isRecoveryHandlerCompatible(step.toolName, step.retrySafety)) {
-            cancel(approved)
+            cancel(approved, lease)
             return blocked("The tool capability changed before dispatch.")
         }
 
@@ -241,9 +241,6 @@ class AssistantRecoveredExecutionCoordinator(
             else -> AssistantRecoveryResumeStatus.FAILED
         }
         return AssistantRecoveryResumeResult(status, dispatch.message, dispatch)
-    }
-
-
         } finally {
             heartbeat.cancel()
             withContext(NonCancellable) {
