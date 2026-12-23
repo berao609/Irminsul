@@ -307,7 +307,8 @@ class RoomAgentRepository(
     ): Boolean = withContext(ioDispatcher) {
         require(nowEpochMillis >= 0)
         dao.isCurrentRunOwner(
-            lease.runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration, nowEpochMillis
+            lease.runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration,
+            nowEpochMillis, lease.heartbeatAtEpochMillis
         )
     }
 
@@ -345,7 +346,10 @@ class RoomAgentRepository(
             val current = cipher.decryptExecutionStep(currentRecord)
             AgentExecutionStepTransition.validate(current, step)
             if (current == step) {
-                check(dao.isCurrentRunOwner(lease.runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration, nowEpochMillis)) {
+                check(dao.isCurrentRunOwner(
+                lease.runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration,
+                nowEpochMillis, lease.heartbeatAtEpochMillis
+            )) {
                     "Execution owner lease expired or was superseded."
                 }
                 return@withContext
@@ -370,7 +374,8 @@ class RoomAgentRepository(
     ) = withContext(ioDispatcher) {
         require(receipt.runId == lease.runId && nowEpochMillis >= receipt.observedAtEpochMillis)
         check(dao.isCurrentRunOwner(
-            lease.runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration, nowEpochMillis
+            lease.runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration,
+            nowEpochMillis, lease.heartbeatAtEpochMillis
         )) { "Reconciliation receipt requires the current unexpired run owner." }
 
         val stepRecord = dao.getExecutionStep(receipt.stepId)
