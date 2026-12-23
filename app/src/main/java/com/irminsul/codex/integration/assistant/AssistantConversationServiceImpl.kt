@@ -695,13 +695,21 @@ class AssistantConversationServiceImpl(
             executionJournal?.listSteps(run.id, AgentExecutionJournal.MAX_PAGE_SIZE)
                 ?.any { step ->
                     step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN ||
-                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE ||
                         step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.RECOVERY_PENDING ||
                         step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.PREPARED ||
                         step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.AWAITING_APPROVAL ||
                         step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.APPROVED ||
                         step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.EXECUTING
                 } ?: false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            true
+        }
+        val confirmedExternalFailure = try {
+            executionJournal?.listSteps(run.id, AgentExecutionJournal.MAX_PAGE_SIZE)
+                ?.any { it.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE }
+                ?: false
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -717,6 +725,9 @@ class AssistantConversationServiceImpl(
         } else if (unresolvedEffect) {
             AgentRunStatus.FAILED to
                 "The assistant response ended, but at least one tool effect remains unresolved. Verify the affected resource before taking further action."
+        } else if (confirmedExternalFailure) {
+            AgentRunStatus.FAILED to
+                "An external effect was independently confirmed to have failed. Review the recorded reconciliation receipt before retrying."
         } else when (result) {
             is AssistantConversationResult.Success -> {
                 val finalText = result.messages.filterIsInstance<AssistantConversationMessage.Assistant>()
