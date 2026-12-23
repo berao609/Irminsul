@@ -167,35 +167,30 @@ class AssistantConversationServiceImplTest {
     fun assistantRunCannotBeMarkedCompletedWhileToolOutcomeRemainsUnknown() = runTest {
         lateinit var agentRepository: FakeAgentRepository
         lateinit var journal: FakeAgentExecutionJournal
-        var seeded = false
         val service = createService(
             onPersistenceCreated = { repository, executionJournal ->
                 agentRepository = repository
                 journal = executionJournal
-            }
-        ) { _ ->
-            if (!seeded) {
-                val run = agentRepository.listRuns(AgentProfile.ASSISTANT_CHAT_AGENT_ID).single()
-                journal.createStep(
-                    AgentExecutionStep(
-                        id = "unknown-effect-step",
-                        runId = run.id,
-                        sequence = 0,
-                        toolCallId = "unknown-effect-call",
-                        idempotencyKey = "${run.id}:0:unknown-effect-call",
-                        toolName = "mcp.external.write",
-                        argumentsJson = "{}",
-                        status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
-                        failureReason = "Provider response was lost.",
-                        retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
-                        createdAtEpochMillis = 10,
-                        updatedAtEpochMillis = 10
+                repository.onRunStarted = { run ->
+                    executionJournal.createStep(
+                        AgentExecutionStep(
+                            id = "unknown-effect-step",
+                            runId = run.id,
+                            sequence = 0,
+                            toolCallId = "unknown-effect-call",
+                            idempotencyKey = "${run.id}:0:unknown-effect-call",
+                            toolName = "mcp.external.write",
+                            argumentsJson = "{}",
+                            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                            failureReason = "Provider response was lost.",
+                            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+                            createdAtEpochMillis = 10,
+                            updatedAtEpochMillis = 10
+                        )
                     )
-                )
-                seeded = true
+                }
             }
-            success()
-        }
+        ) { _ -> success() }
 
         val result = service.send(
             listOf(AssistantConversationMessage.User("Check the result")),
@@ -1022,6 +1017,7 @@ class AssistantConversationServiceImplTest {
     private class FakeAgentRepository : AgentRepository {
         private val agents = linkedMapOf<String, AgentProfile>()
         private val runs = linkedMapOf<String, AgentRun>()
+        var onRunStarted: suspend (AgentRun) -> Unit = {}
         override suspend fun createAgent(agent: AgentProfile) { check(agents.putIfAbsent(agent.id, agent) == null) }
         override suspend fun updateAgent(agent: AgentProfile) { check(agent.id in agents); agents[agent.id] = agent }
         override suspend fun getAgent(id: String) = agents[id]
@@ -1032,6 +1028,9 @@ class AssistantConversationServiceImplTest {
             val previous = runs[run.id] ?: error("Missing run.")
             AgentRunTransition.validate(previous, run)
             runs[run.id] = run
+            if (run.status == AgentRunStatus.RUNNING && previous.status != AgentRunStatus.RUNNING) {
+                onRunStarted(run)
+            }
         }
         override suspend fun listRuns(agentId: String?, limit: Int) =
             runs.values.filter { agentId == null || it.agentId == agentId }.take(limit)
