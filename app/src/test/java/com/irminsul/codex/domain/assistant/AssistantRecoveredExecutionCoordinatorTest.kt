@@ -305,13 +305,13 @@ class AssistantRecoveredExecutionCoordinatorTest {
 
 
     @Test
-    fun changedAdapterIdentityCannotReconcileAnOlderExternalCall() = runTest {
+    fun changedAdapterVersionCannotReconcileAnOlderExternalCall() = runTest {
         val step = recoveryStep().copy(
             toolName = "test.external",
             status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
             failureReason = "Original adapter outcome is uncertain.",
             retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
-            effectAdapterId = "test.external.adapter.v1",
+            effectAdapterId = "test.external.adapter",
             effectAdapterVersion = "test-adapter-v1"
         )
         val journal = FakeJournal().apply {
@@ -321,9 +321,9 @@ class AssistantRecoveredExecutionCoordinatorTest {
         var reconciliationCalls = 0
         val handler = object : AssistantDurableAsyncToolHandler, AssistantExternalEffectReconciler {
             override val retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
-            override val effectAdapterId = "test.external.adapter.v2"
+            override val effectAdapterId = "test.external.adapter"
             override val effectAdapterVersion = "test-adapter-v2"
-            override val reconciliationAdapterId = "test.external.adapter.v2"
+            override val reconciliationAdapterId = "test.external.adapter"
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
             override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
@@ -503,7 +503,8 @@ class AssistantRecoveredExecutionCoordinatorTest {
         )
         val first = coordinator.reconcileUnknownEffect(step.id)
         assertEquals(AssistantRecoveryResumeStatus.OUTCOME_UNKNOWN, first.status)
-        assertEquals(null, journal.getReconciliationReceipt(step.idempotencyKey))
+        assertEquals(AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN,
+            journal.getReconciliationReceipt(step.idempotencyKey)!!.outcome)
         assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.steps.getValue(step.id).status)
 
         adapterResult = AgentExternalEffectReconciliationResult.ConfirmedSuccess(
