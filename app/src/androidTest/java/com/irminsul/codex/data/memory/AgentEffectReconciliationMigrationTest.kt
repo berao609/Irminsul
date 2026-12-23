@@ -38,12 +38,18 @@ class AgentEffectReconciliationMigrationTest {
                 VALUES ('run:0:call', 'run-1', 'step-1', 'call', 'provider.adapter',
                         'CONFIRMED_SUCCESS', 100, 'encrypted-receipt')
             """.trimIndent())
-            db.execSQL("UPDATE agent_effect_reconciliation_receipts SET outcome = 'CONFLICT' WHERE idempotencyKey = 'run:0:call'")
+            IrminsulDatabase.MIGRATION_14_15.migrate(db)
+            db.execSQL("""
+                INSERT INTO agent_effect_reconciliation_receipts
+                    (observationId, idempotencyKey, runId, stepId, callId, adapterId, outcome, observedAtEpochMillis, encryptedPayload)
+                VALUES ('observation-2', 'run:0:call', 'run-1', 'step-1', 'call', 'provider.adapter', 'OUTCOME_UNKNOWN', 200, 'encrypted-unknown')
+            """.trimIndent())
+            db.execSQL("UPDATE agent_effect_reconciliation_receipts SET outcome = 'CONFLICT' WHERE observationId = 'run:0:call'")
             assertEquals("CONFLICT", db.query("SELECT outcome FROM agent_effect_reconciliation_receipts WHERE idempotencyKey = 'run:0:call'").use {
                 it.moveToFirst()
                 it.getString(0)
             })
-            assertEquals(1, db.query("SELECT COUNT(*) FROM agent_effect_reconciliation_receipts").use {
+            assertEquals(2, db.query("SELECT COUNT(*) FROM agent_effect_reconciliation_receipts WHERE idempotencyKey = 'run:0:call'").use {
                 it.moveToFirst()
                 it.getInt(0)
             })

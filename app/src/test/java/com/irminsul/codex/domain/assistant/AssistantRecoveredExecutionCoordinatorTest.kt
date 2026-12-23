@@ -344,7 +344,8 @@ class AssistantRecoveredExecutionCoordinatorTest {
 
         assertEquals(AssistantRecoveryResumeStatus.UNSUPPORTED, result.status)
         assertEquals(0, reconciliationCalls)
-        assertEquals(null, journal.getReconciliationReceipt(step.idempotencyKey))
+        assertEquals(AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN,
+            journal.getReconciliationReceipt(step.idempotencyKey)!!.outcome)
         assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.steps.getValue(step.id).status)
     }
 
@@ -503,6 +504,10 @@ class AssistantRecoveredExecutionCoordinatorTest {
         val second = coordinator.reconcileUnknownEffect(step.id)
         assertEquals(AssistantRecoveryResumeStatus.RECONCILED_SUCCESS, second.status)
         assertEquals(2, calls)
+        val observations = journal.listReconciliationObservations(step.idempotencyKey)
+        assertEquals(2, observations.size)
+        assertEquals(AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN, observations.first().outcome)
+        assertEquals(AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS, observations.last().outcome)
     }
 
     private fun recoveryStep() = AgentExecutionStep(
@@ -570,7 +575,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
         var run: AgentRun? = null
         private var lease: AgentRunLease? = null
         private var generation = 0L
-        private val receipts = linkedMapOf<String, AgentEffectReconciliationReceipt>()
+        private val receipts = linkedMapOf<String, MutableList<AgentEffectReconciliationReceipt>>()
         override suspend fun createStep(step: AgentExecutionStep) {
             check(steps.putIfAbsent(step.id, step) == null)
         }
@@ -634,11 +639,13 @@ class AssistantRecoveredExecutionCoordinatorTest {
             check(step.runId == receipt.runId && step.toolCallId == receipt.callId &&
                 step.idempotencyKey == receipt.idempotencyKey &&
                 step.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN)
-            val existing = receipts[receipt.idempotencyKey]
-            check(existing == null || existing == receipt)
-            receipts[receipt.idempotencyKey] = receipt
+            val observations = receipts.getOrPut(receipt.idempotencyKey) { mutableListOf() }
+            check(observations.none { it.observationId == receipt.observationId } || observations.any { it == receipt })
+            if (observations.none { it.observationId == receipt.observationId }) observations += receipt
         }
-        override suspend fun getReconciliationReceipt(idempotencyKey: String) = receipts[idempotencyKey]
+        override suspend fun getReconciliationReceipt(idempotencyKey: String) =
+            receipts[idempotencyKey]?.maxWithOrNull(compareBy<AgentEffectReconciliationReceipt> { it.observedAtEpochMillis }.thenBy { it.observationId })
+        fun listReconciliationObservations(idempotencyKey: String) = receipts[idempotencyKey].orEmpty().sortedBy { it.observedAtEpochMillis }
 
     }
 }

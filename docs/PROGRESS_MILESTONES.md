@@ -1,3 +1,14 @@
+## Append-only external-effect reconciliation observations — 2026-12-23
+
+- Added Room migration 14→15 to convert the one-row-per-idempotency-key receipt table into append-only observations. Existing ciphertext is copied unchanged; the former idempotency key is retained as the first observation ID so existing encrypted payloads remain readable.
+- Each new observation has a unique observation ID. OUTCOME_UNKNOWN and UNSUPPORTED results are now persisted as encrypted observations instead of being discarded. Later reconciliation attempts can add fresh evidence without overwriting prior observations.
+- Recovery reuses only confirmed success/failure or conflict observations. Unknown and unsupported observations allow a fresh read-only reconciliation attempt. SQL checkpoint confirmation now requires the latest observation for the exact call to match the terminal outcome; an older success cannot authorize a terminal transition after a newer contradictory observation.
+- Added coordinator regression coverage for unknown→confirmed-success convergence and migration coverage for multiple observations sharing one idempotency key plus step-cascade cleanup.
+- Still open: explicit adapter-version and resource-identity binding, dynamic capability-grant and credential revalidation across all adapters, a durable cross-system event timeline, physical process-kill tests, and live SAF/cloud/MCP provider qualification. This batch does not claim those gates complete.
+- Verification: source and regression tests are committed to PR #132. Exact-head CI must pass before this batch is considered verified; no local Gradle execution is claimed.
+
+---
+
 # Irminsul Progress Milestones
 
 ## Active implementation — durable run ownership, leases and crash-safe recovery
