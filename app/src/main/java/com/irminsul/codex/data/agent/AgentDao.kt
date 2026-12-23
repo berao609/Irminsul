@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Transaction
 
 @Dao
 interface AgentDao {
@@ -174,6 +175,27 @@ interface AgentDao {
         leaseExpiresAtEpochMillis: Long
     ): Int
 
+
+    @Query("""
+        UPDATE agent_run_ownership
+        SET ownerTokenHash = NULL,
+            leaseExpiresAtEpochMillis = 0,
+            heartbeatAtEpochMillis = CASE
+                WHEN heartbeatAtEpochMillis > :releasedAtEpochMillis THEN heartbeatAtEpochMillis
+                ELSE :releasedAtEpochMillis
+            END
+        WHERE runId = :runId
+          AND EXISTS (
+              SELECT 1 FROM agent_runs
+              WHERE id = :runId
+                AND status IN ('COMPLETED', 'FAILED', 'INTERRUPTED', 'CANCELLED', 'REJECTED', 'LEASE_EXPIRED')
+          )
+    """)
+    suspend fun releaseTerminalRunOwnershipIfTerminal(
+        runId: String,
+        releasedAtEpochMillis: Long
+    ): Int
+
     @Query("SELECT * FROM agent_run_ownership WHERE runId = :runId")
     suspend fun getRunOwnership(runId: String): AgentRunOwnershipRecord?
 
@@ -321,6 +343,27 @@ interface AgentDao {
         fencingGeneration: Long,
         nowEpochMillis: Long
     ): Int
+
+
+    @Transaction
+    suspend fun finalizeRunIfStatusOwned(
+        id: String,
+        expectedStatus: String,
+        expectedEncryptedPayload: String,
+        newStatus: String,
+        finishedAtEpochMillis: Long?,
+        encryptedPayload: String,
+        ownerTokenHash: String,
+        fencingGeneration: Long,
+        nowEpochMillis: Long
+    ): Int {
+        val updated = updateRunIfStatusOwned(
+            id, expectedStatus, expectedEncryptedPayload, newStatus, finishedAtEpochMillis,
+            encryptedPayload, ownerTokenHash, fencingGeneration, nowEpochMillis
+        )
+        if (updated == 1) releaseTerminalRunOwnershipIfTerminal(id, nowEpochMillis)
+        return updated
+    }
 
     @Query("SELECT * FROM agent_runs WHERE id = :id")
     suspend fun getRun(id: String): AgentRunRecord?
