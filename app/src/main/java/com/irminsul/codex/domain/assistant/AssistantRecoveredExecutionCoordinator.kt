@@ -5,9 +5,19 @@ import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
 import com.irminsul.codex.domain.agent.AgentExecutionStep
 import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.agent.AgentRunStatus
+import com.irminsul.codex.domain.agent.AgentRunLease
+import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
 import com.irminsul.codex.domain.model.StructuredData
 import java.time.Clock
 import java.util.concurrent.CancellationException
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class AssistantRecoveryResumeStatus { RESUMED, BLOCKED, DENIED, FAILED, OUTCOME_UNKNOWN }
 
@@ -43,6 +53,23 @@ class AssistantRecoveredExecutionCoordinator(
         if (run.id != step.runId || run.status != AgentRunStatus.FAILED) {
             return blocked("The original run identity or interrupted state could not be verified.")
         }
+        val ownership = journal as? AgentRunOwnershipRepository
+            ?: return blocked("Durable run ownership is unavailable; recovery was not attempted.")
+        val lease = ownership.claimRunOwnership(
+            run.id,
+            UUID.randomUUID().toString().replace("-", ""),
+            clock.millis().coerceAtLeast(0),
+            RECOVERY_LEASE_DURATION_MILLIS
+        ) ?: return blocked("Another worker owns this recovery attempt.")
+        val heartbeat = CoroutineScope(currentCoroutineContext()).launch {
+            while (isActive) {
+                delay(RECOVERY_LEASE_HEARTBEAT_INTERVAL_MILLIS)
+                check(ownership.renewRunOwnership(
+                    lease, clock.millis().coerceAtLeast(0), RECOVERY_LEASE_DURATION_MILLIS
+                ) != null) { "Recovery ownership lease was lost." }
+            }
+        }
+        try {
         val siblings = journal.listSteps(step.runId, AgentExecutionJournal.MAX_PAGE_SIZE)
         if (siblings.count { it.id == step.id } != 1 ||
             siblings.count { it.toolCallId == step.toolCallId } != 1 ||
@@ -74,12 +101,12 @@ class AssistantRecoveredExecutionCoordinator(
             updatedAtEpochMillis = nextTimestamp(step)
         )
         try {
-            journal.updateStep(awaiting)
+            journal.updateStepOwned(awaiting, lease, clock.millis().coerceAtLeast(0))
         } catch (_: Exception) {
             return blocked("Another recovery request claimed or changed this checkpoint.")
         }
 
-        val identity = executionIdentity(awaiting)
+        val identity = executionIdentity(awaiting, lease)
         val preview = dispatcher.dispatchAsync(
             call = call,
             policy = policy,
@@ -87,7 +114,7 @@ class AssistantRecoveredExecutionCoordinator(
             requireFreshConfirmation = true
         )
         if (preview.status != AssistantToolDispatchStatus.CONFIRMATION_REQUIRED) {
-            cancel(awaiting)
+            cancel(awaiting, lease)
             return AssistantRecoveryResumeResult(
                 AssistantRecoveryResumeStatus.BLOCKED,
                 "The current target or tool configuration failed validation; no replay occurred.",
@@ -131,14 +158,14 @@ class AssistantRecoveredExecutionCoordinator(
             updatedAtEpochMillis = nextTimestamp(awaiting)
         )
         try {
-            journal.updateStep(approved)
+            journal.updateStepOwned(approved, lease, clock.millis().coerceAtLeast(0))
         } catch (_: Exception) {
             return blocked("The checkpoint changed before approval could be committed.")
         }
 
         when (val authorization = authorizer.authorize()) {
             is AssistantExecutionAuthorization.Blocked -> {
-                cancel(approved)
+                cancel(approved, lease)
                 return blocked("Authorization changed before dispatch: ${authorization.reason}.")
             }
             AssistantExecutionAuthorization.Allowed -> Unit
@@ -153,7 +180,7 @@ class AssistantRecoveredExecutionCoordinator(
             updatedAtEpochMillis = nextTimestamp(approved)
         )
         try {
-            journal.updateStep(executing)
+            journal.updateStepOwned(executing, lease, clock.millis().coerceAtLeast(0))
         } catch (_: Exception) {
             return blocked("The checkpoint could not be claimed for dispatch.")
         }
@@ -165,7 +192,7 @@ class AssistantRecoveredExecutionCoordinator(
                         .take(AgentExecutionStep.MAX_FAILURE_CHARS),
                     updatedAtEpochMillis = nextTimestamp(executing)
                 )
-                runCatching { journal.updateStep(failed) }
+                runCatching { journal.updateStepOwned(failed, lease, clock.millis().coerceAtLeast(0)) }
                 return blocked("Authorization changed immediately before dispatch: ${authorization.reason}.")
             }
             AssistantExecutionAuthorization.Allowed -> Unit
@@ -175,7 +202,7 @@ class AssistantRecoveredExecutionCoordinator(
             call = call,
             policy = policy,
             confirmation = confirmation,
-            executionIdentity = executionIdentity(executing),
+            executionIdentity = executionIdentity(executing, lease),
             requireFreshConfirmation = true
         )
         val latest = journal.getStep(executing.id) ?: executing
@@ -200,7 +227,7 @@ class AssistantRecoveredExecutionCoordinator(
             )
         }
         try {
-            journal.updateStep(terminal)
+            journal.updateStepOwned(terminal, lease, clock.millis().coerceAtLeast(0))
         } catch (_: Exception) {
             return AssistantRecoveryResumeResult(
                 AssistantRecoveryResumeStatus.OUTCOME_UNKNOWN,
@@ -216,25 +243,43 @@ class AssistantRecoveredExecutionCoordinator(
         return AssistantRecoveryResumeResult(status, dispatch.message, dispatch)
     }
 
-    private fun executionIdentity(step: AgentExecutionStep) = AssistantToolExecutionIdentity(
+
+        } finally {
+            heartbeat.cancel()
+            withContext(NonCancellable) {
+                ownership.releaseRunOwnership(
+                    lease, clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
+                )
+            }
+        }
+    }
+
+    companion object {
+        private const val RECOVERY_LEASE_DURATION_MILLIS = 60_000L
+        private const val RECOVERY_LEASE_HEARTBEAT_INTERVAL_MILLIS = 20_000L
+    }
+
+    private fun executionIdentity(step: AgentExecutionStep, lease: AgentRunLease) = AssistantToolExecutionIdentity(
         runId = step.runId,
         stepId = step.id,
         callId = step.toolCallId,
         idempotencyKey = step.idempotencyKey
     ) { beforeImage ->
-        journal.recordMutationBeforeImage(step.id, beforeImage, clock.millis().coerceAtLeast(0))
+        journal.recordMutationBeforeImageOwned(
+            step.id, beforeImage, clock.millis().coerceAtLeast(0), lease, clock.millis().coerceAtLeast(0)
+        )
     }
 
-    private suspend fun cancel(step: AgentExecutionStep) {
+    private suspend fun cancel(step: AgentExecutionStep, lease: AgentRunLease) {
         val latest = journal.getStep(step.id) ?: return
         if (latest.status != AgentExecutionStepStatus.AWAITING_APPROVAL &&
             latest.status != AgentExecutionStepStatus.APPROVED
         ) return
-        journal.updateStep(latest.copy(
+        journal.updateStepOwned(latest.copy(
             status = AgentExecutionStepStatus.CANCELLED,
             failureReason = null,
             updatedAtEpochMillis = nextTimestamp(latest)
-        ))
+        ), lease, clock.millis().coerceAtLeast(0))
     }
 
     private fun nextTimestamp(step: AgentExecutionStep) =
