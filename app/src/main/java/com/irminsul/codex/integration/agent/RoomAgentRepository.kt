@@ -147,22 +147,30 @@ class RoomAgentRepository(
                         else -> null
                     }
                     if (recoveredStatus != null) {
-                        updateStep(
-                            step.copy(
-                                status = recoveredStatus,
-                                failureReason = when (recoveredStatus) {
-                                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN ->
-                                        "Execution was interrupted; verify the external effect before proceeding."
-                                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.RECOVERY_PENDING ->
-                                        "Local idempotent execution may be resumed only after fresh authorization, current-state validation, and renewed user approval."
-                                    else -> null
-                                },
-                                updatedAtEpochMillis = maxOf(
-                                    recoveredAtEpochMillis,
-                                    step.updatedAtEpochMillis + 1
-                                )
+                        val recovered = step.copy(
+                            status = recoveredStatus,
+                            failureReason = when (recoveredStatus) {
+                                com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN ->
+                                    "Execution was interrupted; verify the external effect before proceeding."
+                                com.irminsul.codex.domain.agent.AgentExecutionStepStatus.RECOVERY_PENDING ->
+                                    "Local idempotent execution may be resumed only after fresh authorization, current-state validation, and renewed user approval."
+                                else -> null
+                            },
+                            updatedAtEpochMillis = maxOf(
+                                recoveredAtEpochMillis,
+                                step.updatedAtEpochMillis + 1
                             )
                         )
+                        try {
+                            updateStep(recovered)
+                        } catch (conflict: Exception) {
+                            // Another recovery worker or the original executor won the
+                            // checkpoint CAS. Never overwrite its newer state. Treat the
+                            // conflict as converged only when a fresh read proves that the
+                            // checkpoint changed; storage/decryption failures still escape.
+                            val latest = getStep(step.id) ?: throw conflict
+                            if (latest == step) throw conflict
+                        }
                     }
                 }
         }
