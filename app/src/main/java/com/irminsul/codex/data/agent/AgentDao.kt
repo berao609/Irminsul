@@ -65,7 +65,7 @@ interface AgentDao {
             WHERE id = :stepId AND runId = :runId AND toolCallId = :callId
               AND idempotencyKey = :idempotencyKey AND status = 'OUTCOME_UNKNOWN'
         )
-        AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED'))
+        AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED', 'INTERRUPTED', 'LEASE_EXPIRED'))
     """)
     suspend fun insertEffectReconciliationReceiptOwned(
         idempotencyKey: String,
