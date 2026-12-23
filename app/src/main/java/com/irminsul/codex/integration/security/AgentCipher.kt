@@ -7,6 +7,7 @@ import android.util.Base64
 import com.irminsul.codex.data.agent.AgentProfileRecord
 import com.irminsul.codex.data.agent.AgentRunRecord
 import com.irminsul.codex.data.agent.AgentExecutionStepRecord
+import com.irminsul.codex.data.agent.AgentEffectReconciliationReceiptRecord
 import com.irminsul.codex.data.vault.VaultVisualAnalysisJobEntity
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobRecord
 import com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus
@@ -19,6 +20,8 @@ import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
+import com.irminsul.codex.domain.agent.AgentEffectReconciliationReceipt
+import com.irminsul.codex.domain.agent.AgentEffectReconciliationOutcome
 import org.json.JSONObject
 import java.nio.charset.StandardCharsets
 import java.security.GeneralSecurityException
@@ -124,6 +127,60 @@ class AgentCipher(context: Context) {
                     .getOrDefault(AgentExecutionRetrySafety.NEVER) }
         )
     }
+
+
+    fun encryptReconciliationReceipt(receipt: AgentEffectReconciliationReceipt): String = synchronized(LOCK) {
+        encrypt(
+            reconciliationReceiptAad(
+                receipt.idempotencyKey, receipt.runId, receipt.stepId, receipt.callId,
+                receipt.adapterId, receipt.outcome.name, receipt.observedAtEpochMillis
+            ),
+            JSONObject().apply {
+                put("version", VERSION)
+                put("receiptPayloadJson", receipt.receiptPayloadJson ?: JSONObject.NULL)
+                put("reason", receipt.reason ?: JSONObject.NULL)
+                put("resourceRevision", receipt.resourceRevision ?: JSONObject.NULL)
+            }.toString()
+        )
+    }
+
+    fun decryptReconciliationReceipt(
+        row: AgentEffectReconciliationReceiptRecord
+    ): AgentEffectReconciliationReceipt = synchronized(LOCK) {
+        val payload = JSONObject(decrypt(
+            reconciliationReceiptAad(
+                row.idempotencyKey, row.runId, row.stepId, row.callId,
+                row.adapterId, row.outcome, row.observedAtEpochMillis
+            ),
+            row.encryptedPayload
+        ))
+        checkVersion(payload)
+        AgentEffectReconciliationReceipt(
+            runId = row.runId,
+            stepId = row.stepId,
+            callId = row.callId,
+            idempotencyKey = row.idempotencyKey,
+            adapterId = row.adapterId,
+            outcome = enumValueOf<AgentEffectReconciliationOutcome>(row.outcome),
+            observedAtEpochMillis = row.observedAtEpochMillis,
+            receiptPayloadJson = payload.nullableString("receiptPayloadJson"),
+            reason = payload.nullableString("reason"),
+            resourceRevision = payload.nullableString("resourceRevision")
+        )
+    }
+
+    private fun reconciliationReceiptAad(
+        idempotencyKey: String,
+        runId: String,
+        stepId: String,
+        callId: String,
+        adapterId: String,
+        outcome: String,
+        observedAtEpochMillis: Long
+    ) = aad(
+        "effect_reconciliation_receipt", idempotencyKey, runId, stepId, callId,
+        adapterId, outcome, observedAtEpochMillis.toString()
+    )
 
     fun encryptVisualAnalysisJob(job: VaultVisualAnalysisJobRecord): String = synchronized(LOCK) {
         encrypt(
