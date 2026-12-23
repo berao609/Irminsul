@@ -552,6 +552,7 @@ class RoomAgentRepositoryTest {
         assertThrows(GeneralSecurityException::class.java) {
             runBlocking { repository.getReconciliationReceipt(prepared.idempotencyKey) }
         }
+        Unit
     }
 
 
