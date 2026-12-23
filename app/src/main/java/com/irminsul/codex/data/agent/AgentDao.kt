@@ -78,6 +78,126 @@ interface AgentDao {
     @Query("SELECT * FROM agent_execution_steps WHERE runId = :runId ORDER BY sequence ASC LIMIT :limit")
     suspend fun listExecutionSteps(runId: String, limit: Int): List<AgentExecutionStepRecord>
 
+    @Query("""
+        INSERT OR IGNORE INTO agent_run_ownership
+            (runId, ownerTokenHash, fencingGeneration, leaseExpiresAtEpochMillis, heartbeatAtEpochMillis)
+        VALUES (:runId, NULL, 0, 0, 0)
+    """)
+    suspend fun ensureRunOwnershipRow(runId: String): Long
+
+    /** Atomic claim/takeover. Exactly one competing worker can advance the generation. */
+    @Query("""
+        UPDATE agent_run_ownership
+        SET ownerTokenHash = :ownerTokenHash,
+            fencingGeneration = fencingGeneration + 1,
+            leaseExpiresAtEpochMillis = :leaseExpiresAtEpochMillis,
+            heartbeatAtEpochMillis = :nowEpochMillis
+        WHERE runId = :runId
+          AND (ownerTokenHash IS NULL OR leaseExpiresAtEpochMillis <= :nowEpochMillis)
+          AND fencingGeneration < 9223372036854775807
+          AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status = 'RUNNING')
+    """)
+    suspend fun claimRunOwnershipIfExpired(
+        runId: String,
+        ownerTokenHash: String,
+        nowEpochMillis: Long,
+        leaseExpiresAtEpochMillis: Long
+    ): Int
+
+    @Query("SELECT * FROM agent_run_ownership WHERE runId = :runId")
+    suspend fun getRunOwnership(runId: String): AgentRunOwnershipRecord?
+
+    @Query("""
+        UPDATE agent_run_ownership
+        SET leaseExpiresAtEpochMillis = :leaseExpiresAtEpochMillis,
+            heartbeatAtEpochMillis = :nowEpochMillis
+        WHERE runId = :runId
+          AND ownerTokenHash = :ownerTokenHash
+          AND fencingGeneration = :fencingGeneration
+          AND leaseExpiresAtEpochMillis > :nowEpochMillis
+    """)
+    suspend fun renewRunOwnershipIfCurrent(
+        runId: String,
+        ownerTokenHash: String,
+        fencingGeneration: Long,
+        nowEpochMillis: Long,
+        leaseExpiresAtEpochMillis: Long
+    ): Int
+
+    @Query("""
+        UPDATE agent_run_ownership
+        SET ownerTokenHash = NULL,
+            leaseExpiresAtEpochMillis = 0,
+            heartbeatAtEpochMillis = :releasedAtEpochMillis
+        WHERE runId = :runId
+          AND ownerTokenHash = :ownerTokenHash
+          AND fencingGeneration = :fencingGeneration
+          AND leaseExpiresAtEpochMillis > :releasedAtEpochMillis
+    """)
+    suspend fun releaseRunOwnershipIfCurrent(
+        runId: String,
+        ownerTokenHash: String,
+        fencingGeneration: Long,
+        releasedAtEpochMillis: Long
+    ): Int
+
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM agent_run_ownership
+            WHERE runId = :runId
+              AND ownerTokenHash = :ownerTokenHash
+              AND fencingGeneration = :fencingGeneration
+              AND leaseExpiresAtEpochMillis > :nowEpochMillis
+        )
+    """)
+    suspend fun isCurrentRunOwner(
+        runId: String,
+        ownerTokenHash: String,
+        fencingGeneration: Long,
+        nowEpochMillis: Long
+    ): Boolean
+
+    @Query("""
+        SELECT * FROM agent_run_ownership
+        WHERE ownerTokenHash IS NOT NULL
+          AND leaseExpiresAtEpochMillis <= :nowEpochMillis
+        ORDER BY leaseExpiresAtEpochMillis ASC, runId ASC
+        LIMIT :limit
+    """)
+    suspend fun listExpiredRunOwnership(nowEpochMillis: Long, limit: Int): List<AgentRunOwnershipRecord>
+
+    @Query("""
+        UPDATE agent_execution_steps
+        SET status = :newStatus,
+            updatedAtEpochMillis = :updatedAtEpochMillis,
+            encryptedPayload = :encryptedPayload
+        WHERE id = :id
+          AND runId = :runId
+          AND idempotencyKey = :idempotencyKey
+          AND status = :expectedStatus
+          AND encryptedPayload = :expectedEncryptedPayload
+          AND EXISTS (
+              SELECT 1 FROM agent_run_ownership
+              WHERE runId = :runId
+                AND ownerTokenHash = :ownerTokenHash
+                AND fencingGeneration = :fencingGeneration
+                AND leaseExpiresAtEpochMillis > :nowEpochMillis
+          )
+    """)
+    suspend fun updateExecutionStepIfStatusOwned(
+        id: String,
+        runId: String,
+        idempotencyKey: String,
+        expectedStatus: String,
+        expectedEncryptedPayload: String,
+        newStatus: String,
+        updatedAtEpochMillis: Long,
+        encryptedPayload: String,
+        ownerTokenHash: String,
+        fencingGeneration: Long,
+        nowEpochMillis: Long
+    ): Int
+
     @Query("SELECT * FROM agent_runs WHERE id = :id")
     suspend fun getRun(id: String): AgentRunRecord?
 
