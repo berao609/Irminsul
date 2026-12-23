@@ -1,5 +1,30 @@
 # Irminsul Progress Milestones
 
+## Active implementation — durable run ownership and crash-safe recovery
+
+**Status: In progress.** Initial persistent ownership and owner-fenced journal primitives are committed on PR #132. They are not yet a completed crash-recovery guarantee.
+
+**Implemented in this batch so far:**
+- Added Room schema migration 12→13 and agent_run_ownership, keyed to the canonical run with cascade deletion.
+- Persisted only a SHA-256 owner-token digest; the bearer token remains in process memory.
+- Added atomic claim/takeover with a monotonically increasing fencing generation, bounded renewable leases, heartbeat timestamps, conditional release, current-owner checks, and expired-running-run discovery.
+- Added owner-bound SQL checkpoint insertion and compare-and-set update. The ownership predicate, fencing generation, lease expiry, heartbeat monotonicity, and RUNNING run state are checked in the same SQLite statement as the checkpoint write.
+- Integrated Assistant orchestration to claim ownership before provider/tool work, renew a heartbeat during the invocation, bind checkpoint and before-image writes to the lease, and release in a non-cancellable cleanup section.
+- Added initial tests for competing claims, expiry/takeover, stale-owner fencing, renewal, release generation monotonicity, expired lease discovery, and migration cascade behavior.
+
+**Remaining acceptance gates — do not mark complete:**
+- Run and fix exact-head Android build, instrumentation, backend, Rust, and CodeQL checks.
+- Extend lease ownership to every durable execution entry point, including agent workspace and recovery workers; audit all call sites for any unowned journal mutation.
+- Make recovery takeover and checkpoint classification atomic under the newly acquired owner; explicitly distinguish interruption, rejection, user cancellation, lease expiry, recovery pending, and confirmed external outcomes.
+- Add process-death tests at pre-dispatch, post-effect/pre-receipt, and receipt-persisted boundaries.
+- Add typed adapter reconciliation outcomes and encrypted receipts bound to original run/step/call/idempotency identity; unsupported or unknown outcomes remain blocked.
+- Test authorization revocation and exact-call approval renewal during takeover, concurrent recovery, lease clock boundaries/rollback, and injected database failures.
+- Verify physical Android process-kill recovery. CI/emulator tests are not physical-device evidence.
+
+**Current source work is implemented but unverified until exact-head CI completes.** Merge freeze remains unchanged.
+
+---
+
 **Purpose:** Track meaningful progress and verification for the current Irminsul product. The active record was reset to zero as part of the product transition.
 
 ## Milestone 0 — Product reset and legacy retirement
