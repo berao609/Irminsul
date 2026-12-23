@@ -14,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.irminsul.codex.domain.vault.VaultContentRevision
 import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultMutationReconciliation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -127,6 +128,32 @@ class AndroidVaultRepositoryWriteFailureTest {
         assertTrue(journal.read(tree, DOCUMENT_ID) != null)
         file.delete()
         Unit
+    }
+
+
+    @Test fun verifiedUpdateReceiptCanBeReconciledWithoutRepeatingTheWrite() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val original = "Original provider content.".toByteArray()
+        val replacement = "Updated provider content.".toByteArray()
+        val file = File.createTempFile("vault-reconcile-update-", ".md", context.cacheDir).apply { writeBytes(original) }
+        val tree = "content://$AUTHORITY/tree/root"
+        val provider = PartialWriteProvider(file, failAttempts = emptySet())
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE).edit()
+            .putString("selected_vault_tree_uri", tree).commit()
+        val repository = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
+        val key = "reconcile-update-${System.currentTimeMillis()}"
+        val note = vaultFile(original.size)
+
+        val updated = repository.updateMarkdownIdempotently(
+            note, VaultContentRevision.from(original), String(replacement), key
+        )
+        assertEquals(String(replacement), updated.content)
+        val reconciliation = repository.reconcileMutation(key)
+        assertTrue(reconciliation is VaultMutationReconciliation.ConfirmedSuccess)
+        assertArrayEquals(replacement, file.readBytes())
+        file.delete()
     }
 
     private class PartialWriteProvider(
