@@ -607,35 +607,50 @@ class AssistantConversationServiceImpl(
                 now, AgentRunOwnershipRepository.MAX_PAGE_SIZE
             ).map { it.runId }.toSet()
             repository.listRuns(AgentProfile.ASSISTANT_CHAT_AGENT_ID, AgentRepository.MAX_PAGE_SIZE)
-                .filter { (it.status == AgentRunStatus.RUNNING || it.status == AgentRunStatus.QUEUED) && it.id !in ACTIVE_CHAT_RUN_IDS }
-                .forEach { interrupted ->
-                    if (interrupted.status == AgentRunStatus.QUEUED) {
-                        repository.updateRun(interrupted.copy(
+                .filter { it.status in setOf(
+                    AgentRunStatus.RUNNING, AgentRunStatus.QUEUED, AgentRunStatus.FAILED,
+                    AgentRunStatus.INTERRUPTED, AgentRunStatus.LEASE_EXPIRED
+                ) && it.id !in ACTIVE_CHAT_RUN_IDS }
+                .forEach { candidate ->
+                    if (candidate.status == AgentRunStatus.QUEUED) {
+                        repository.updateRun(candidate.copy(
                             status = AgentRunStatus.INTERRUPTED,
                             result = "Assistant chat was interrupted before execution began.",
-                            finishedAtEpochMillis = maxOf(now, interrupted.createdAtEpochMillis)
+                            finishedAtEpochMillis = maxOf(now, candidate.createdAtEpochMillis)
                         ))
                         return@forEach
                     }
+                    val steps = executionJournal!!.listSteps(candidate.id, AgentExecutionJournal.MAX_PAGE_SIZE)
+                    val needsRecovery = candidate.status == AgentRunStatus.RUNNING || steps.any {
+                        it.status in setOf(
+                            com.irminsul.codex.domain.agent.AgentExecutionStepStatus.PREPARED,
+                            com.irminsul.codex.domain.agent.AgentExecutionStepStatus.AWAITING_APPROVAL,
+                            com.irminsul.codex.domain.agent.AgentExecutionStepStatus.APPROVED,
+                            com.irminsul.codex.domain.agent.AgentExecutionStepStatus.EXECUTING
+                        )
+                    }
+                    if (!needsRecovery) return@forEach
                     val lease = ownership.claimRunOwnership(
-                        interrupted.id,
+                        candidate.id,
                         UUID.randomUUID().toString().replace("-", ""),
                         now,
                         CHAT_RUN_LEASE_DURATION_MILLIS
                     ) ?: return@forEach
                     try {
-                        executionJournal!!.recoverInterruptedStepsOwned(interrupted.id, lease, now)
-                        repository.updateRun(interrupted.copy(
-                            status = if (interrupted.id in expiredLeaseRunIds) AgentRunStatus.LEASE_EXPIRED
-                                else AgentRunStatus.INTERRUPTED,
-                            result = if (interrupted.id in expiredLeaseRunIds) {
-                                "The execution owner lease expired. Unverified external effects remain blocked pending reconciliation."
-                            } else {
-                                "Assistant chat was interrupted. Unverified external effects remain blocked pending reconciliation."
-                            },
-                            finishedAtEpochMillis = maxOf(now, interrupted.startedAtEpochMillis ?: interrupted.createdAtEpochMillis)
-                        ))
-                        ownership.releaseTerminalRunOwnership(interrupted.id, clock.millis().coerceAtLeast(now))
+                        executionJournal!!.recoverInterruptedStepsOwned(candidate.id, lease, now)
+                        if (candidate.status == AgentRunStatus.RUNNING) {
+                            repository.updateRun(candidate.copy(
+                                status = if (candidate.id in expiredLeaseRunIds) AgentRunStatus.LEASE_EXPIRED
+                                    else AgentRunStatus.INTERRUPTED,
+                                result = if (candidate.id in expiredLeaseRunIds) {
+                                    "The execution owner lease expired. Unverified external effects remain blocked pending reconciliation."
+                                } else {
+                                    "Assistant chat was interrupted. Unverified external effects remain blocked pending reconciliation."
+                                },
+                                finishedAtEpochMillis = maxOf(now, candidate.startedAtEpochMillis ?: candidate.createdAtEpochMillis)
+                            ))
+                        }
+                        ownership.releaseTerminalRunOwnership(candidate.id, clock.millis().coerceAtLeast(now))
                     } finally {
                         ownership.releaseRunOwnership(lease, clock.millis().coerceAtLeast(now))
                     }
