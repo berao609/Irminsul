@@ -17,6 +17,7 @@ import com.irminsul.codex.domain.agent.ExpiredAgentRunOwnership
 import com.irminsul.codex.domain.agent.AgentEffectReconciliationRepository
 import com.irminsul.codex.domain.agent.AgentEffectReconciliationReceipt
 import java.security.MessageDigest
+import java.time.Clock
 import com.irminsul.codex.integration.security.AgentCipher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +26,8 @@ import kotlinx.coroutines.withContext
 class RoomAgentRepository(
     private val dao: AgentDao,
     private val cipher: AgentCipher,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val clock: Clock = Clock.systemUTC()
 ) : AgentRepository, AgentExecutionJournal, AgentRunOwnershipRepository, AgentEffectReconciliationRepository {
     override suspend fun createAgent(agent: AgentProfile) = withContext(ioDispatcher) {
         dao.insertAgent(AgentProfileRecord(agent.id, agent.createdAtEpochMillis,
@@ -145,7 +147,13 @@ class RoomAgentRepository(
     override suspend fun recoverInterruptedStepsOwned(runId: String, lease: AgentRunLease, recoveredAtEpochMillis: Long) =
         withContext(ioDispatcher) {
             require(recoveredAtEpochMillis >= 0 && lease.runId == runId)
-            check(dao.isCurrentRunOwner(runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration, recoveredAtEpochMillis)) {
+            var heartbeatAt = lease.heartbeatAtEpochMillis
+            val leaseDuration = (lease.expiresAtEpochMillis - lease.heartbeatAtEpochMillis).coerceIn(
+                AgentRunOwnershipRepository.MIN_LEASE_DURATION_MILLIS,
+                AgentRunOwnershipRepository.MAX_LEASE_DURATION_MILLIS
+            )
+            val initialNow = maxOf(clock.millis().coerceAtLeast(0), heartbeatAt)
+            check(dao.isCurrentRunOwner(runId, lease.ownerToken.sha256Hex(), lease.fencingGeneration, initialNow)) {
                 "Recovery requires the current unexpired run owner."
             }
             dao.listExecutionSteps(runId, AgentExecutionJournal.MAX_PAGE_SIZE)
@@ -184,7 +192,7 @@ class RoomAgentRepository(
                             )
                         )
                         try {
-                            updateStepOwned(recovered, lease, recoveredAtEpochMillis)
+                            updateStepOwned(recovered, lease, now)
                         } catch (conflict: Exception) {
                             // Another recovery worker or the original executor won the
                             // checkpoint CAS. Never overwrite its newer state. Treat the
