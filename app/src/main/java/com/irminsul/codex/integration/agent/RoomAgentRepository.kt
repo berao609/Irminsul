@@ -192,6 +192,10 @@ class RoomAgentRepository(
                 step.idempotencyKey == receipt.idempotencyKey) {
                 "Reconciliation receipt does not match the original run/step/call identity."
             }
+            check(step.retrySafety == com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED &&
+                step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN) {
+                "Only an uncertain external effect may receive reconciliation evidence."
+            }
             val existing = dao.getEffectReconciliationReceipt(receipt.idempotencyKey)
             if (existing != null) {
                 check(cipher.decryptReconciliationReceipt(existing) == receipt) {
