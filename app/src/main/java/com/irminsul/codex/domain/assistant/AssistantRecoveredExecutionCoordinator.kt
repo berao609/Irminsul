@@ -55,7 +55,9 @@ class AssistantRecoveredExecutionCoordinator(
         }
         val run = journal.getRun(step.runId)
             ?: return blocked("The original run cannot be verified; recovery was not attempted.")
-        if (run.id != step.runId || run.status != AgentRunStatus.FAILED) {
+        if (run.id != step.runId || run.status !in setOf(
+                AgentRunStatus.FAILED, AgentRunStatus.INTERRUPTED, AgentRunStatus.LEASE_EXPIRED
+            )) {
             return blocked("The original run identity or interrupted state could not be verified.")
         }
         val ownership = journal as? AgentRunOwnershipRepository
@@ -274,7 +276,9 @@ class AssistantRecoveredExecutionCoordinator(
         ) return blocked("Only an uncertain external effect can enter adapter reconciliation.")
         val run = journal.getRun(step.runId)
             ?: return blocked("The original run cannot be verified; reconciliation was not attempted.")
-        if (run.id != step.runId || run.status != AgentRunStatus.FAILED) {
+        if (run.id != step.runId || run.status !in setOf(
+                AgentRunStatus.FAILED, AgentRunStatus.INTERRUPTED, AgentRunStatus.LEASE_EXPIRED
+            )) {
             return blocked("The original run identity or failed state could not be verified.")
         }
         val ownership = journal as? AgentRunOwnershipRepository
