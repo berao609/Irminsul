@@ -537,7 +537,7 @@ class IrminsulCapabilityToolRegistryTest {
         )
         val identity = AgentExternalEffectIdentity(
             "run-vault", "step-vault", "call-vault", "vault-operation-key",
-            "vault.note.create", "a".repeat(64), "saf-markdown-reconciler-v1"
+            "vault.note.create", "a".repeat(64), "saf-markdown-reconciler-v1", "b".repeat(64)
         )
         listOf("vault.note.create", "vault.note.update").forEach { toolId ->
             val handler = registry.registrations().single { it.definition.id == toolId }.handler
@@ -611,6 +611,7 @@ class IrminsulCapabilityToolRegistryTest {
         private val file = VaultFile("doc-1", "durable note.md", "Research/durable note.md", 17, 1, true)
         var reconciliationResult: VaultMutationReconciliation = VaultMutationReconciliation.Unsupported("not configured")
         var reconciliationCalls = 0
+        var lastResourceIdentitySha256: String? = null
         var createResult: VaultCreateResult = VaultCreateResult.Created(file, "revision")
 
         override suspend fun currentVault() = VaultLocation("content://test/tree/root", "Test vault", true, true)
@@ -631,6 +632,15 @@ class IrminsulCapabilityToolRegistryTest {
             return reconciliationResult
         }
 
+        override suspend fun reconcileMutation(
+            idempotencyKey: String,
+            resourceIdentitySha256: String
+        ): VaultMutationReconciliation {
+            reconciliationCalls++
+            lastResourceIdentitySha256 = resourceIdentitySha256
+            return reconciliationResult
+        }
+
         override suspend fun createMarkdownIdempotently(
             name: String,
             content: String,
@@ -641,6 +651,32 @@ class IrminsulCapabilityToolRegistryTest {
             lastIdempotencyKey = idempotencyKey
             lastParentPath = parentRelativePath
             return createResult
+        }
+
+        override suspend fun createMarkdownIdempotently(
+            name: String,
+            content: String,
+            parentRelativePath: String,
+            idempotencyKey: String,
+            resourceIdentitySha256: String
+        ): VaultCreateResult {
+            durableCreateCalls++
+            lastIdempotencyKey = idempotencyKey
+            lastParentPath = parentRelativePath
+            lastResourceIdentitySha256 = resourceIdentitySha256
+            return createResult
+        }
+
+        override suspend fun updateMarkdownIdempotently(
+            file: VaultFile,
+            expectedRevision: String,
+            content: String,
+            idempotencyKey: String,
+            resourceIdentitySha256: String
+        ): VaultNote? {
+            lastIdempotencyKey = idempotencyKey
+            lastResourceIdentitySha256 = resourceIdentitySha256
+            return VaultNote(file, content, "revision")
         }
         override suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String) = file
         override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = Unit
