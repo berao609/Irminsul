@@ -550,6 +550,17 @@ class RoomAgentRepositoryTest {
             "UPDATE agent_effect_reconciliation_receipts SET adapterVersion = ? WHERE observationId = ?",
             arrayOf(receipt.adapterVersion, receipt.observationId)
         )
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET resourceIdentitySha256 = ? WHERE observationId = ?",
+            arrayOf("f".repeat(64), receipt.observationId)
+        )
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.updateStepOwned(confirmed, lease, 404) }
+        }
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET resourceIdentitySha256 = ? WHERE observationId = ?",
+            arrayOf(receipt.resourceIdentitySha256, receipt.observationId)
+        )
         repository.updateStepOwned(confirmed, lease, 404)
         assertEquals(AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS, repository.getStep(prepared.id)!!.status)
         assertEquals("test.provider.adapter", repository.getStep(prepared.id)!!.effectAdapterId)
