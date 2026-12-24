@@ -152,7 +152,9 @@ class RoomAgentRepository(
             newStatus = step.status.name,
             updatedAtEpochMillis = step.updatedAtEpochMillis,
             encryptedPayload = cipher.encryptExecutionStep(step),
-            resourceIdentitySha256 = step.resourceIdentitySha256
+            resourceIdentitySha256 = step.resourceIdentitySha256,
+            providerConfigurationFingerprintSha256 = step.providerConfigurationFingerprintSha256,
+            credentialGenerationReference = step.credentialGenerationReference
         )
         check(updated == 1) {
             "Agent execution step '${step.id}' changed during this update. Reload it before retrying."
@@ -334,6 +336,7 @@ class RoomAgentRepository(
                 record.id, record.runId, record.sequence, record.toolCallId, record.idempotencyKey,
                 record.status, record.createdAtEpochMillis, record.updatedAtEpochMillis,
                 record.encryptedPayload, record.resourceIdentitySha256,
+                record.providerConfigurationFingerprintSha256, record.credentialGenerationReference,
                 lease.ownerToken.sha256Hex(), lease.fencingGeneration,
                 nowEpochMillis, lease.heartbeatAtEpochMillis
             )
@@ -364,7 +367,9 @@ class RoomAgentRepository(
                 step.updatedAtEpochMillis, cipher.encryptExecutionStep(step),
                 lease.ownerToken.sha256Hex(), lease.fencingGeneration, nowEpochMillis,
                 step.effectAdapterId, step.effectAdapterVersion,
-                step.argumentsJson.sha256Hex(), step.resourceIdentitySha256, lease.heartbeatAtEpochMillis
+                step.argumentsJson.sha256Hex(), step.resourceIdentitySha256,
+                step.providerConfigurationFingerprintSha256, step.credentialGenerationReference,
+                lease.heartbeatAtEpochMillis
             )
             check(updated == 1) {
                 "Execution owner lease or checkpoint changed; reload ownership and checkpoint before retrying."
@@ -392,6 +397,10 @@ class RoomAgentRepository(
             step.effectAdapterVersion == receipt.adapterVersion &&
             step.resourceIdentitySha256 != null &&
             step.resourceIdentitySha256 == receipt.resourceIdentitySha256 &&
+            step.providerConfigurationFingerprintSha256 != null &&
+            step.providerConfigurationFingerprintSha256 == receipt.providerConfigurationFingerprintSha256 &&
+            step.credentialGenerationReference != null &&
+            step.credentialGenerationReference == receipt.credentialGenerationReference &&
             step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN
         ) { "Reconciliation receipt does not match the unresolved original external call." }
 
@@ -415,6 +424,8 @@ class RoomAgentRepository(
             receipt.adapterVersion,
             receipt.requestFingerprintSha256,
             receipt.resourceIdentitySha256,
+            receipt.providerConfigurationFingerprintSha256,
+            receipt.credentialGenerationReference,
             lease.ownerToken.sha256Hex(),
             lease.fencingGeneration,
             nowEpochMillis,
@@ -455,7 +466,9 @@ class RoomAgentRepository(
         createdAtEpochMillis = createdAtEpochMillis,
         updatedAtEpochMillis = updatedAtEpochMillis,
         encryptedPayload = cipher.encryptExecutionStep(this),
-        resourceIdentitySha256 = resourceIdentitySha256
+        resourceIdentitySha256 = resourceIdentitySha256,
+        providerConfigurationFingerprintSha256 = providerConfigurationFingerprintSha256,
+        credentialGenerationReference = credentialGenerationReference
     )
 
     private fun AgentRun.toRecord() = AgentRunRecord(
