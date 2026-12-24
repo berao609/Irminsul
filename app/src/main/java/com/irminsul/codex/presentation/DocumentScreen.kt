@@ -107,14 +107,15 @@ fun DocumentScreen(
             item { Text("Loading encrypted documents…") }
         } else if (state.isLoading) {
             item { Text("Refreshing imported documents…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        } else if (state.documents.isEmpty()) {
+        }
+        if (state.documents.isEmpty() && !state.isLoading) {
             item {
                 Text(
                     "No documents imported yet. Your files are copied into encrypted local storage; the originals are not modified.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        } else {
+        } else if (state.documents.isNotEmpty()) {
             items(state.documents, key = { it.id }) { document ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
