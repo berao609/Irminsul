@@ -461,7 +461,12 @@ class DocumentRetrievalProvider(
     override val source = RetrievalSource.DOCUMENTS
 
     override suspend fun retrieve(query: RetrievalQuery): List<RetrievalEvidence> =
-        repository.search(query.text, query.limit).map { result ->
+        repository.search(query.text, query.limit)
+            .filter { result ->
+                query.selectedRecordIdsBySource[RetrievalSource.DOCUMENTS]
+                    ?.let { selected -> result.document.id in selected } ?: true
+            }
+            .map { result ->
             RetrievalEvidence(
                 id = "document:${result.document.id}:passage:${result.passage.ordinal}",
                 source = source,

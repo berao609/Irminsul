@@ -27,7 +27,12 @@ class VaultRetrievalProvider(
     override suspend fun retrieve(query: RetrievalQuery): List<RetrievalEvidence> = withContext(Dispatchers.Default) {
         val location = repository.currentVault() ?: return@withContext emptyList()
         require(location.isAvailable) { "The selected vault is not available." }
-        val candidates = repository.listMarkdownFiles().take(MAX_CANDIDATE_NOTES)
+        val selectedIds = query.selectedRecordIdsBySource[RetrievalSource.VAULT]
+        val candidates = repository.listMarkdownFiles()
+            .asSequence()
+            .filter { selectedIds == null || it.documentId in selectedIds }
+            .take(MAX_CANDIDATE_NOTES)
+            .toList()
         val notes = linkedMapOf<String, VaultNote>()
         val documents = linkedMapOf<String, VaultMarkdownDocument>()
         var scannedBytes = 0L

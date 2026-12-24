@@ -74,7 +74,9 @@ data class RetrievalQuery(
     val timeRange: RetrievalTimeRange = RetrievalTimeRange(),
     val includeUnverified: Boolean = false,
     /** Maximum candidates requested from each selected source before cross-source ranking. */
-    val perSourceLimit: Int = limit
+    val perSourceLimit: Int = limit,
+    /** Exact record allowlists for explicitly selected Library items. */
+    val selectedRecordIdsBySource: Map<RetrievalSource, Set<String>> = emptyMap()
 ) {
     init {
         require(text.isNotBlank()) { "Retrieval query must not be blank." }
@@ -87,12 +89,21 @@ data class RetrievalQuery(
         require(perSourceLimit in 1..limit) {
             "Per-source retrieval limit must be between 1 and the global limit."
         }
+        require(selectedRecordIdsBySource.keys.all { it in allowedSources }) {
+            "Exact record selections must belong to an explicitly allowed source."
+        }
+        require(selectedRecordIdsBySource.values.all { ids ->
+            ids.isNotEmpty() && ids.size <= MAX_SELECTED_RECORDS_PER_SOURCE &&
+                ids.all { it.isNotBlank() && it.length <= MAX_RECORD_ID_LENGTH }
+        }) { "Exact record selections must contain bounded, non-blank record IDs." }
     }
 
     companion object {
         const val DEFAULT_LIMIT = 10
         const val MAX_LIMIT = 50
         const val MAX_QUERY_LENGTH = 500
+        const val MAX_SELECTED_RECORDS_PER_SOURCE = 100
+        const val MAX_RECORD_ID_LENGTH = 256
     }
 }
 

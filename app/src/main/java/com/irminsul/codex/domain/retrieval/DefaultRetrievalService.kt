@@ -61,7 +61,9 @@ class DefaultRetrievalService(
                     "Retrieval provider returned evidence outside its authorized source scope."
                 }
                 val eligible = results.filter { item ->
+                    val selectedIds = query.selectedRecordIdsBySource[item.source]
                     item.source in query.allowedSources &&
+                        (selectedIds == null || item.sourceRecordId in selectedIds) &&
                         (if (item.hasValidityInterval) {
                             query.timeRange.overlaps(item.effectiveAt ?: item.capturedAt, item.validUntil)
                         } else {
