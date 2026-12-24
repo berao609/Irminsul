@@ -146,6 +146,7 @@ class AgentCipher(context: Context) {
                 put("observationId", receipt.observationId)
                 put("requestFingerprintSha256", receipt.requestFingerprintSha256 ?: JSONObject.NULL)
                 put("adapterVersion", receipt.adapterVersion ?: JSONObject.NULL)
+                put("resourceIdentitySha256", receipt.resourceIdentitySha256 ?: JSONObject.NULL)
                 put("receiptPayloadJson", receipt.receiptPayloadJson ?: JSONObject.NULL)
                 put("reason", receipt.reason ?: JSONObject.NULL)
                 put("resourceRevision", receipt.resourceRevision ?: JSONObject.NULL)
@@ -169,7 +170,8 @@ class AgentCipher(context: Context) {
             throw GeneralSecurityException("Reconciliation observation identity does not match its encrypted payload.")
         }
         if (payload.nullableString("adapterVersion") != row.adapterVersion ||
-            payload.nullableString("requestFingerprintSha256") != row.requestFingerprintSha256
+            payload.nullableString("requestFingerprintSha256") != row.requestFingerprintSha256 ||
+            payload.nullableString("resourceIdentitySha256") != row.resourceIdentitySha256
         ) throw GeneralSecurityException("Reconciliation evidence metadata does not match its encrypted payload.")
         AgentEffectReconciliationReceipt(
             runId = row.runId,
@@ -184,7 +186,8 @@ class AgentCipher(context: Context) {
             resourceRevision = payload.nullableString("resourceRevision"),
             observationId = payload.optString("observationId", row.observationId),
             requestFingerprintSha256 = payload.nullableString("requestFingerprintSha256"),
-            adapterVersion = payload.nullableString("adapterVersion")
+            adapterVersion = payload.nullableString("adapterVersion"),
+            resourceIdentitySha256 = payload.nullableString("resourceIdentitySha256")
         )
     }
 
