@@ -7,6 +7,16 @@ import com.irminsul.codex.domain.document.DocumentRecord
 import com.irminsul.codex.domain.document.DocumentRepository
 import com.irminsul.codex.domain.document.DocumentSearchResult
 import com.irminsul.codex.domain.document.ImportedDocumentFile
+import com.irminsul.codex.domain.document.ImportedDocumentMetadata
+import com.irminsul.codex.domain.vault.VaultAttachment
+import com.irminsul.codex.domain.vault.VaultAttachmentExtractor
+import com.irminsul.codex.domain.vault.VaultExtractionBudget
+import com.irminsul.codex.domain.vault.VaultExtractionFormat
+import com.irminsul.codex.domain.vault.VaultExtractionResult
+import com.irminsul.codex.domain.vault.VaultExtractionSource
+import com.irminsul.codex.domain.vault.VaultExtractionState
+import com.irminsul.codex.domain.vault.VaultExtractedBlock
+import com.irminsul.codex.domain.vault.VaultSourceLocation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -62,15 +72,91 @@ class DocumentViewModelTest {
         assertEquals("Imported notes.txt into encrypted local storage.", viewModel.uiState.value.message)
     }
 
-    private class TestDocumentFileStore : DocumentFileStore {
-        override suspend fun read(uri: String): ImportedDocumentFile = ImportedDocumentFile(
+    @Test
+    fun directPdfImportUsesLocalExtractorAndPersistsPageProvenance() = runTest(dispatcher) {
+        val repository = DelayedInitialReadDocumentRepository()
+        val metadata = ImportedDocumentMetadata(
+            title = "calculus.pdf",
+            mediaType = "application/pdf",
+            sourceUri = "content://provider/calculus",
+            sizeBytes = 4096L
+        )
+        val fileStore = TestDocumentFileStore(metadata)
+        val importService = DocumentImportService(fileStore, repository)
+        val extractor = TestPdfExtractor()
+        val viewModel = DocumentViewModel(repository, importService, fileStore, extractor)
+
+        repository.releaseInitialRead.complete(Unit)
+        advanceUntilIdle()
+        viewModel.importDocument(metadata.sourceUri)
+        advanceUntilIdle()
+
+        val saved = repository.records.single()
+        assertEquals("application/pdf", saved.mediaType)
+        assertEquals("COMPLETE", saved.extractionState)
+        assertEquals(3, saved.passages.single().page)
+        assertEquals("equation", saved.passages.single().semanticRole)
+        assertEquals(metadata.sourceUri, extractor.extractedAttachment?.contentUri)
+        assertFalse(viewModel.uiState.value.isImporting)
+        assertTrue(viewModel.uiState.value.message!!.contains("Assistant can retrieve"))
+    }
+
+    private class TestDocumentFileStore(
+        private val selectedMetadata: ImportedDocumentMetadata = ImportedDocumentMetadata(
             title = "notes.txt",
             mediaType = "text/plain",
+            sourceUri = "content://provider/notes",
+            sizeBytes = 24L
+        )
+    ) : DocumentFileStore {
+        override suspend fun metadata(uri: String): ImportedDocumentMetadata =
+            selectedMetadata.copy(sourceUri = uri)
+
+        override suspend fun read(uri: String): ImportedDocumentFile = ImportedDocumentFile(
+            title = selectedMetadata.title,
+            mediaType = selectedMetadata.mediaType,
             sourceUri = uri,
             bytes = "A durable imported note.".toByteArray()
         )
 
         override suspend fun release(uri: String) = Unit
+    }
+
+    private class TestPdfExtractor : VaultAttachmentExtractor {
+        var extractedAttachment: VaultAttachment? = null
+        override fun supports(attachment: VaultAttachment): Boolean =
+            attachment.mimeType == "application/pdf"
+
+        override suspend fun extract(
+            attachment: VaultAttachment,
+            budget: VaultExtractionBudget
+        ): VaultExtractionResult {
+            extractedAttachment = attachment
+            return VaultExtractionResult(
+                source = VaultExtractionSource(
+                    documentId = attachment.documentId,
+                    displayName = attachment.displayName,
+                    mimeType = attachment.mimeType,
+                    revision = "a".repeat(64),
+                    sizeBytes = attachment.sizeBytes,
+                    sourceUri = attachment.contentUri
+                ),
+                format = VaultExtractionFormat.PDF,
+                handlerId = "test.pdf",
+                handlerVersion = "1",
+                state = VaultExtractionState.COMPLETE,
+                blocks = listOf(
+                    VaultExtractedBlock(
+                        type = "equation",
+                        text = "x^2 + y^2 = z^2",
+                        location = VaultSourceLocation(page = 3),
+                        semanticRole = "equation",
+                        alternateRepresentations = mapOf("latex" to "x^2+y^2=z^2")
+                    )
+                ),
+                inputBytesRead = 4096
+            )
+        }
     }
 
     private class DelayedInitialReadDocumentRepository : DocumentRepository {
