@@ -111,13 +111,14 @@ class OpenAiCompatibleAssistantTransport(
         if (!consented) {
             return failure(AssistantTransportFailureKind.AUTHENTICATION, "AI data-use consent is no longer valid.")
         }
-        val apiKey = try {
-            credentialRepository.getApiKey(configuration.providerId)
+        val credential = try {
+            credentialRepository.getCredentialSnapshot(configuration.providerId)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             null
         } ?: return failure(AssistantTransportFailureKind.AUTHENTICATION, "The saved AI provider credential is unavailable.")
+        val apiKey = credential.apiKey
         if (apiKey.isBlank()) {
             return failure(AssistantTransportFailureKind.AUTHENTICATION, "The saved AI provider credential is unavailable.")
         }
@@ -173,12 +174,21 @@ class OpenAiCompatibleAssistantTransport(
             })
         }
 
-        return try {
+        val parsed = try {
             httpResponse.streamedResult ?: parseResponse(httpResponse.body, request.tools)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            failure(AssistantTransportFailureKind.MALFORMED_RESPONSE, "The AI provider returned an invalid response.")
+            return failure(AssistantTransportFailureKind.MALFORMED_RESPONSE, "The AI provider returned an invalid response.")
+        }
+        return when (parsed) {
+            is AssistantTransportResult.Success -> AssistantTransportResult.Success(
+                parsed.response.copy(
+                    providerConfigurationFingerprintSha256 = configuration.configurationFingerprintSha256(),
+                    credentialGenerationReference = credential.generationReference
+                )
+            )
+            is AssistantTransportResult.Failure -> parsed
         }
     }
 
