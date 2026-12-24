@@ -31,15 +31,26 @@ class AssistantProviderCredentialStore(context: Context) {
     )
 
     fun getCredentialGenerationReference(providerId: String): String? = synchronized(KEYSTORE_LOCK) {
+        generationReferenceLocked(providerId)
+    }
+
+    /** Resolves the key and its generation atomically, preventing rotation races. */
+    fun getCredentialSnapshot(providerId: String): Pair<String, String>? = synchronized(KEYSTORE_LOCK) {
+        val storedValue = preferences.getString(preferenceKey(providerId), null) ?: return@synchronized null
+        val generation = generationReferenceLocked(providerId) ?: return@synchronized null
+        decrypt(providerId, storedValue) to generation
+    }
+
+    private fun generationReferenceLocked(providerId: String): String? {
         val preferenceKey = preferenceKey(providerId)
-        if (!preferences.contains(preferenceKey)) return@synchronized null
+        if (!preferences.contains(preferenceKey)) return null
         val generationKey = generationPreferenceKey(providerId)
         val existing = preferences.getString(generationKey, null)
         if (existing != null) {
             if (!GENERATION_PATTERN.matches(existing)) {
                 throw GeneralSecurityException("Assistant credential generation metadata is malformed.")
             }
-            return@synchronized existing
+            return existing
         }
         // Existing encrypted credentials predate generation metadata. Bind them once;
         // subsequent rotations always replace this opaque reference.
@@ -47,7 +58,7 @@ class AssistantProviderCredentialStore(context: Context) {
         check(preferences.edit().putString(generationKey, generated).commit()) {
             "Could not persist assistant credential generation metadata."
         }
-        generated
+        return generated
     }
 
     fun getApiKey(providerId: String): String? = synchronized(KEYSTORE_LOCK) {
