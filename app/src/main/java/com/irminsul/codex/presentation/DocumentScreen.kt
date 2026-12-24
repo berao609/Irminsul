@@ -131,6 +131,20 @@ fun DocumentScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        document.extractionState?.let { extractionState ->
+                            Text(
+                                "Extraction ${extractionState.lowercase()} · ${document.extractionHandler ?: "local handler"} ${document.extractionVersion.orEmpty()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (extractionState == "COMPLETE") MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                if (document.sourceRevision != null) "Source revision verified"
+                                else "Source revision unverified",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
                             TextButton(onClick = {
                                 previewDocumentId = if (previewDocumentId == document.id) null else document.id
@@ -153,6 +167,31 @@ fun DocumentScreen(
                             val sourceText = reconstructPreviewText(document)
                             if (document.mediaType == "text/markdown") {
                                 MarkdownPreview(markdownRenderer = markdownRenderer, markdown = sourceText)
+                            } else if (document.extractionState != null) {
+                                Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                                    document.extractionWarnings.forEach { warning ->
+                                        Text("Extraction warning: " + warning,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    document.passages.forEach { passage ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                listOfNotNull(
+                                                    passage.page?.let { "Page $it" },
+                                                    passage.semanticRole
+                                                ).joinToString(" · ").ifBlank { "Extracted passage ${passage.ordinal + 1}" },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(passage.text, style = MaterialTheme.typography.bodyMedium)
+                                            passage.latex?.let { latex ->
+                                                Text("LaTeX: " + latex, style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                    }
+                                }
                             } else {
                                 Text(
                                     sourceText,
