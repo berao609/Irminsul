@@ -34,6 +34,64 @@ class RoomDocumentRepositoryTest {
     }
 
     @Test
+    fun extractedPdfProvenanceSurvivesDatabaseCloseAndReopen() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "document-restart-acceptance.db"
+        context.deleteDatabase(databaseName)
+        try {
+            database.close()
+            database = Room.databaseBuilder(context, IrminsulDatabase::class.java, databaseName).build()
+            repository = RoomDocumentRepository(database.documentDao(), DocumentCipher(context))
+
+            val imported = DocumentRecord(
+                id = "restart-pdf",
+                title = "integration-notes.pdf",
+                mediaType = "application/pdf",
+                sourceUri = "content://provider/restart-pdf",
+                importedAtEpochMillis = 1_700_000_000_000L,
+                originalByteCount = 8192,
+                passages = listOf(
+                    DocumentPassage(
+                        ordinal = 0,
+                        text = "The fundamental theorem connects differentiation and integration.",
+                        page = 9,
+                        semanticRole = "paragraph"
+                    ),
+                    DocumentPassage(
+                        ordinal = 1,
+                        text = "The derivative of x squared is two x.",
+                        page = 10,
+                        semanticRole = "equation",
+                        latex = "\\frac{d}{dx}x^2=2x"
+                    )
+                ),
+                extractionState = "PARTIAL",
+                extractionHandler = "android.pdf-text",
+                extractionVersion = "3",
+                sourceRevision = "e".repeat(64),
+                extractionWarnings = listOf("Page 11 contained unreadable glyphs.")
+            )
+            repository.save(imported)
+            database.close()
+
+            database = Room.databaseBuilder(context, IrminsulDatabase::class.java, databaseName).build()
+            repository = RoomDocumentRepository(database.documentDao(), DocumentCipher(context))
+
+            val restored = repository.get(imported.id)
+            assertEquals(imported, restored)
+            val result = repository.search("derivative squared").single()
+            assertEquals(imported.id, result.document.id)
+            assertEquals(10, result.passage.page)
+            assertEquals("equation", result.passage.semanticRole)
+            assertEquals("\\frac{d}{dx}x^2=2x", result.passage.latex)
+            assertEquals("PARTIAL", result.document.extractionState)
+            assertEquals(listOf("Page 11 contained unreadable glyphs."), result.document.extractionWarnings)
+        } finally {
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun importedDocumentIsEncryptedAndCanBeRetrieved() = runBlocking {
         val document = sampleDocument()
         repository.save(document)
