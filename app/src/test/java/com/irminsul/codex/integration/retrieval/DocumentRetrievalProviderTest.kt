@@ -17,6 +17,35 @@ import org.junit.Test
 
 class DocumentRetrievalProviderTest {
     @Test
+    fun exactDocumentSelectionExcludesOtherMatchingLibraryDocuments(): Unit = runBlocking {
+        val first = DocumentRecord(
+            id = "selected-pdf", title = "selected.pdf", mediaType = "application/pdf",
+            sourceUri = "content://provider/selected", importedAtEpochMillis = 1L,
+            originalByteCount = 128, passages = listOf(DocumentPassage(0, "derivative study notes"))
+        )
+        val second = first.copy(
+            id = "unselected-pdf", title = "unselected.pdf",
+            sourceUri = "content://provider/unselected"
+        )
+        val repository = object : DocumentRepository {
+            override suspend fun save(document: DocumentRecord) = Unit
+            override suspend fun get(id: String): DocumentRecord? = null
+            override suspend fun recent(limit: Int): List<DocumentRecord> = listOf(first, second)
+            override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> =
+                listOf(first, second).map { DocumentSearchResult(it, it.passages.single(), 0.9f) }
+            override suspend fun delete(id: String) = Unit
+        }
+        val results = DocumentRetrievalProvider(repository).retrieve(
+            RetrievalQuery(
+                text = "derivative study",
+                allowedSources = setOf(RetrievalSource.DOCUMENTS),
+                selectedRecordIdsBySource = mapOf(RetrievalSource.DOCUMENTS to setOf("selected-pdf"))
+            )
+        )
+        assertEquals(listOf("selected-pdf"), results.map { it.sourceRecordId })
+    }
+
+    @Test
     fun exposesPdfPageEquationAndExtractionProvenanceToAssistant(): Unit = runBlocking {
         val document = DocumentRecord(
             id = "pdf-source-1",
