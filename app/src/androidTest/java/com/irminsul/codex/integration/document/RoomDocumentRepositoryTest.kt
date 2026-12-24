@@ -87,6 +87,7 @@ class RoomDocumentRepositoryTest {
             assertEquals("PARTIAL", result.document.extractionState)
             assertEquals(listOf("Page 11 contained unreadable glyphs."), result.document.extractionWarnings)
         } finally {
+            runCatching { database.close() }
             context.deleteDatabase(databaseName)
         }
     }
