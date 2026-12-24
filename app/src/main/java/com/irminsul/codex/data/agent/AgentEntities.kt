@@ -56,5 +56,7 @@ data class AgentExecutionStepRecord(
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
     val encryptedPayload: String,
-    val resourceIdentitySha256: String?
+    val resourceIdentitySha256: String?,
+    val providerConfigurationFingerprintSha256: String?,
+    val credentialGenerationReference: String?
 )
