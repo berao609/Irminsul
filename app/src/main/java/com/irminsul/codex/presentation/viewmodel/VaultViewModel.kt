@@ -164,7 +164,7 @@ class VaultViewModel(
     fun canExtract(attachment: VaultAttachment): Boolean =
         attachmentExtractor?.supports(attachment) == true
 
-    /** Extracts one provider-backed attachment locally. Results remain transient and are never persisted. */
+    /** Extracts one provider-backed attachment locally; eligible PDF/DOCX results can be promoted to encrypted Library storage. */
     fun extractAttachment(attachment: VaultAttachment) {
         val extractor = attachmentExtractor ?: return
         val current = _uiState.value
