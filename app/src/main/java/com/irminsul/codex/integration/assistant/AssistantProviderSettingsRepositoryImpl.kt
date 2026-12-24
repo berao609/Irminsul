@@ -48,4 +48,11 @@ class AssistantProviderSettingsRepositoryImpl(
 
     override suspend fun getCredentialGenerationReference(providerId: String): String? =
         withContext(ioDispatcher) { credentialStore.getCredentialGenerationReference(providerId) }
+
+    override suspend fun getCredentialSnapshot(providerId: String): com.irminsul.codex.domain.assistant.AssistantProviderCredentialSnapshot? =
+        withContext(ioDispatcher) {
+            credentialStore.getCredentialSnapshot(providerId)?.let { (apiKey, generation) ->
+                com.irminsul.codex.domain.assistant.AssistantProviderCredentialSnapshot(apiKey, generation)
+            }
+        }
 }
