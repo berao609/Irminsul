@@ -478,8 +478,13 @@ class DocumentRetrievalProvider(
                     append(result.document.mediaType)
                     result.document.extractionState?.let { append("; extraction ").append(it.lowercase()) }
                     result.document.extractionHandler?.let { append("; handler ").append(it) }
+                    result.document.extractionVersion?.let { append(" v").append(it) }
                     result.passage.page?.let { append("; page ").append(it) }
                     result.passage.semanticRole?.let { append("; block ").append(it) }
+                    if (result.document.extractionWarnings.isNotEmpty()) {
+                        append("; extraction warnings: ")
+                        append(result.document.extractionWarnings.take(5).joinToString(" ").take(600))
+                    }
                 },
                 payload = StructuredData.ObjectValue(
                     buildMap {
@@ -491,7 +496,14 @@ class DocumentRetrievalProvider(
                         result.passage.semanticRole?.let { put("semantic_role", StructuredData.StringValue(it)) }
                         result.passage.latex?.let { put("latex", StructuredData.StringValue(it)) }
                         result.document.extractionState?.let { put("extraction_state", StructuredData.StringValue(it)) }
+                        result.document.extractionHandler?.let { put("extraction_handler", StructuredData.StringValue(it)) }
+                        result.document.extractionVersion?.let { put("extraction_version", StructuredData.StringValue(it)) }
                         result.document.sourceRevision?.let { put("source_revision", StructuredData.StringValue(it)) }
+                        if (result.document.extractionWarnings.isNotEmpty()) {
+                            put("extraction_warnings", StructuredData.ArrayValue(
+                                result.document.extractionWarnings.take(10).map { StructuredData.StringValue(it) }
+                            ))
+                        }
                     }
                 )
             )
