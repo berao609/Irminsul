@@ -71,22 +71,30 @@ class DocumentExtractionImportService(
         val sourceBytes = sourceBytesLong.toInt()
         val warnings = (result.warnings + result.blocks.flatMap { it.warnings })
             .distinct().take(100).map { it.take(500) }
+        val verifiedRevision = result.source.revision.takeIf { it.isNotBlank() }
+        val existing = verifiedRevision?.let { revision ->
+            repository.findBySourceRevision(sourceUri, revision)
+        }
         val record = DocumentRecord(
-            id = idFactory(),
+            id = existing?.id ?: idFactory(),
             title = result.source.displayName.take(DocumentRecord.MAX_TITLE_CHARACTERS)
                 .ifBlank { "Extracted document" },
             mediaType = mediaType,
             sourceUri = sourceUri,
-            importedAtEpochMillis = clock(),
+            importedAtEpochMillis = existing?.importedAtEpochMillis ?: clock(),
             originalByteCount = sourceBytes,
             passages = passages,
             extractionState = result.state.name,
             extractionHandler = result.handlerId,
             extractionVersion = result.handlerVersion,
-            sourceRevision = result.source.revision.takeIf { it.isNotBlank() },
+            sourceRevision = verifiedRevision,
             extractionWarnings = warnings
         )
-        repository.save(record)
+        when {
+            existing == null -> repository.save(record)
+            existing == record -> return existing
+            else -> repository.replace(record)
+        }
         return record
     }
 
