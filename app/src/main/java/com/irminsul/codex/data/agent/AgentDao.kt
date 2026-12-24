@@ -149,6 +149,7 @@ interface AgentDao {
           AND idempotencyKey = :idempotencyKey
           AND status = :expectedStatus
           AND encryptedPayload = :expectedEncryptedPayload
+          AND resourceIdentitySha256 IS :resourceIdentitySha256
     """)
     suspend fun updateExecutionStepIfStatus(
         id: String,
@@ -158,7 +159,8 @@ interface AgentDao {
         expectedEncryptedPayload: String,
         newStatus: String,
         updatedAtEpochMillis: Long,
-        encryptedPayload: String
+        encryptedPayload: String,
+        resourceIdentitySha256: String?
     ): Int
 
     @Query("SELECT * FROM agent_execution_steps WHERE runId = :runId ORDER BY sequence ASC LIMIT :limit")
