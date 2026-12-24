@@ -361,7 +361,20 @@ class AssistantConversationServiceImpl(
             }
         val dispatcher = AssistantToolDispatcher(AssistantToolRegistry(mcpRegistrations + activeRegistrations), clock)
         return com.irminsul.codex.domain.assistant.AssistantRecoveredExecutionCoordinator(
-            journal, dispatcher, createAuthorizer(), clock
+            journal = journal,
+            dispatcher = dispatcher,
+            authorizer = createAuthorizer(),
+            clock = clock,
+            providerIdentityVerifier = { step ->
+                val configuration = settingsRepository.loadConfiguration()
+                val generation = configuration?.let {
+                    credentialRepository.getCredentialGenerationReference(it.providerId)
+                }
+                configuration != null &&
+                    generation != null &&
+                    configuration.configurationFingerprintSha256() == step.providerConfigurationFingerprintSha256 &&
+                    generation == step.credentialGenerationReference
+            }
         ).reconcileUnknownEffect(stepId)
     }
 
