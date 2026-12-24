@@ -530,6 +530,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
         status = AgentExecutionStepStatus.RECOVERY_PENDING,
         failureReason = "Interrupted before completion.",
         retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT,
+        resourceIdentitySha256 = "a".repeat(64),
         createdAtEpochMillis = 1,
         updatedAtEpochMillis = 2
     )
