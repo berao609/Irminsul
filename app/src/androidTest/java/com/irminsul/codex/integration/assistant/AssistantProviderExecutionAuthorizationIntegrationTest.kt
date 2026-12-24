@@ -114,21 +114,31 @@ class AssistantProviderExecutionAuthorizationIntegrationTest {
     }
 
     @Test
-    fun repositoryConsentRevocationWaitsForDispatchAdmissionCriticalSection() = runBlocking {
+    fun everyProviderMutationWaitsForDispatchAdmissionCriticalSection() = runBlocking {
         settingsStore.saveConfiguration(configuration)
         settingsStore.grantConsent(configuration)
         credentialStore.saveApiKey(configuration.providerId, "integration-only-secret")
         val repository = AssistantProviderSettingsRepositoryImpl(settingsStore, credentialStore)
 
-        val revocation = AssistantProviderDispatchGate.withMutationLock {
-            val pending = async(Dispatchers.IO) { repository.revokeConsent() }
-            yield()
-            assertFalse("repository mutation must wait for the dispatch gate", pending.isCompleted)
-            pending
+        suspend fun assertMutationWaits(mutation: suspend () -> Unit) {
+            val pending = AssistantProviderDispatchGate.withMutationLock {
+                val deferred = async(Dispatchers.IO) { mutation() }
+                yield()
+                assertFalse("provider mutation must wait for the dispatch gate", deferred.isCompleted)
+                deferred
+            }
+            pending.await()
         }
 
-        revocation.await()
-        assertEquals(false, settingsStore.hasCurrentConsent(configuration))
+        val replacement = configuration.copy(model = "replacement-model")
+        assertMutationWaits { repository.saveConfiguration(replacement) }
+        assertMutationWaits { repository.grantConsent(replacement) }
+        assertMutationWaits { repository.saveApiKey(configuration.providerId, "replacement-secret") }
+        assertMutationWaits { repository.clearApiKey(configuration.providerId) }
+        assertMutationWaits { repository.revokeConsent() }
+
+        assertFalse(settingsStore.hasCurrentConsent(replacement))
+        assertEquals(null, credentialStore.getApiKey(configuration.providerId))
     }
 
     private suspend fun assertBlocked(expected: AssistantExecutionBlockReason) {
