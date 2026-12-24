@@ -102,7 +102,7 @@ data class RetrievalQuery(
         const val DEFAULT_LIMIT = 10
         const val MAX_LIMIT = 50
         const val MAX_QUERY_LENGTH = 500
-        const val MAX_SELECTED_RECORDS_PER_SOURCE = 100
+        const val MAX_SELECTED_RECORDS_PER_SOURCE = 50
         const val MAX_RECORD_ID_LENGTH = 256
     }
 }
