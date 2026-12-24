@@ -2,6 +2,19 @@ package com.irminsul.codex.domain.document
 
 interface DocumentRepository {
     suspend fun save(document: DocumentRecord)
+
+    /** Replace an existing canonical record after a verified source revision is re-extracted. */
+    suspend fun replace(document: DocumentRecord) = save(document)
+
+    /** Find one imported source by its exact URI and verified content revision. */
+    suspend fun findBySourceRevision(sourceUri: String, sourceRevision: String): DocumentRecord? {
+        require(sourceUri.startsWith("content://"))
+        require(sourceRevision.matches(Regex("[a-f0-9]{64}")))
+        return allForSemanticIndex(MAX_SEMANTIC_INDEX_PAGE_SIZE).firstOrNull {
+            it.sourceUri == sourceUri && it.sourceRevision == sourceRevision
+        }
+    }
+
     suspend fun get(id: String): DocumentRecord?
     suspend fun recent(limit: Int = DEFAULT_PAGE_SIZE): List<DocumentRecord>
 
