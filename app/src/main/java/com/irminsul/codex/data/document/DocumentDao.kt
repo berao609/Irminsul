@@ -11,6 +11,9 @@ interface DocumentDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(document: DocumentEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun replace(document: DocumentEntity)
+
     @Query("SELECT * FROM documents WHERE id = :id")
     suspend fun get(id: String): DocumentEntity?
 
