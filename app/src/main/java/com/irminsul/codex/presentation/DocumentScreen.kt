@@ -76,7 +76,7 @@ fun DocumentScreen(
         item {
             Text("Imported documents", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
-                "Keep local copies of supported plain-text and Markdown sources. Content and source metadata are encrypted on this device.",
+                "Keep encrypted local text and Markdown imports, plus page-aware PDF and DOCX extractions promoted from Vault.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
