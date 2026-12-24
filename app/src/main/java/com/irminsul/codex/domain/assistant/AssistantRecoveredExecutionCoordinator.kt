@@ -376,7 +376,9 @@ class AssistantRecoveredExecutionCoordinator(
                             result.observedAtEpochMillis, result.receiptPayloadJson, null, result.resourceRevision,
                             requestFingerprintSha256 = requestFingerprint,
                             adapterVersion = adapterVersion,
-                            resourceIdentitySha256 = step.resourceIdentitySha256
+                            resourceIdentitySha256 = step.resourceIdentitySha256,
+                            providerConfigurationFingerprintSha256 = step.providerConfigurationFingerprintSha256,
+                            credentialGenerationReference = step.credentialGenerationReference
                         )
                     is AgentExternalEffectReconciliationResult.ConfirmedFailure ->
                         AgentEffectReconciliationReceipt(
@@ -385,7 +387,9 @@ class AssistantRecoveredExecutionCoordinator(
                             result.observedAtEpochMillis, result.receiptPayloadJson, result.reason, result.resourceRevision,
                             requestFingerprintSha256 = requestFingerprint,
                             adapterVersion = adapterVersion,
-                            resourceIdentitySha256 = step.resourceIdentitySha256
+                            resourceIdentitySha256 = step.resourceIdentitySha256,
+                            providerConfigurationFingerprintSha256 = step.providerConfigurationFingerprintSha256,
+                            credentialGenerationReference = step.credentialGenerationReference
                         )
                     is AgentExternalEffectReconciliationResult.Conflict ->
                         AgentEffectReconciliationReceipt(
@@ -394,7 +398,9 @@ class AssistantRecoveredExecutionCoordinator(
                             result.observedAtEpochMillis, null, result.reason, result.resourceRevision,
                             requestFingerprintSha256 = requestFingerprint,
                             adapterVersion = adapterVersion,
-                            resourceIdentitySha256 = step.resourceIdentitySha256
+                            resourceIdentitySha256 = step.resourceIdentitySha256,
+                            providerConfigurationFingerprintSha256 = step.providerConfigurationFingerprintSha256,
+                            credentialGenerationReference = step.credentialGenerationReference
                         )
                     is AgentExternalEffectReconciliationResult.StillUnknown ->
                         AgentEffectReconciliationReceipt(
@@ -403,7 +409,9 @@ class AssistantRecoveredExecutionCoordinator(
                             result.observedAtEpochMillis, null, result.reason,
                             requestFingerprintSha256 = requestFingerprint,
                             adapterVersion = adapterVersion,
-                            resourceIdentitySha256 = step.resourceIdentitySha256
+                            resourceIdentitySha256 = step.resourceIdentitySha256,
+                            providerConfigurationFingerprintSha256 = step.providerConfigurationFingerprintSha256,
+                            credentialGenerationReference = step.credentialGenerationReference
                         )
                     is AgentExternalEffectReconciliationResult.Unsupported ->
                         AgentEffectReconciliationReceipt(
@@ -412,7 +420,9 @@ class AssistantRecoveredExecutionCoordinator(
                             result.observedAtEpochMillis, null, result.reason,
                             requestFingerprintSha256 = requestFingerprint,
                             adapterVersion = adapterVersion,
-                            resourceIdentitySha256 = step.resourceIdentitySha256
+                            resourceIdentitySha256 = step.resourceIdentitySha256,
+                            providerConfigurationFingerprintSha256 = step.providerConfigurationFingerprintSha256,
+                            credentialGenerationReference = step.credentialGenerationReference
                         )
                 }
                 receiptRepository.persistReconciliationReceipt(mapped, lease, clock.millis().coerceAtLeast(0))
