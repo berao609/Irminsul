@@ -9,6 +9,14 @@ interface AssistantProviderSettingsRepository {
     suspend fun revokeConsent()
 }
 
+/** Secret material is short-lived and never serialized or included in logs. */
+class AssistantProviderCredentialSnapshot internal constructor(
+    internal val apiKey: String,
+    val generationReference: String
+) {
+    override fun toString(): String = "AssistantProviderCredentialSnapshot(generationReference=$generationReference)"
+}
+
 /** Secret operations stay behind an integration-owned implementation. */
 interface AssistantProviderCredentialRepository {
     suspend fun getApiKey(providerId: String): String?
@@ -17,6 +25,12 @@ interface AssistantProviderCredentialRepository {
     suspend fun clearApiKey(providerId: String)
     /** Opaque non-secret generation reference; changes whenever the saved credential changes. */
     suspend fun getCredentialGenerationReference(providerId: String): String? = null
+    /** Implementations should resolve the key and generation under one lock. */
+    suspend fun getCredentialSnapshot(providerId: String): AssistantProviderCredentialSnapshot? {
+        val key = getApiKey(providerId) ?: return null
+        val generation = getCredentialGenerationReference(providerId) ?: return null
+        return AssistantProviderCredentialSnapshot(key, generation)
+    }
 }
 
 
