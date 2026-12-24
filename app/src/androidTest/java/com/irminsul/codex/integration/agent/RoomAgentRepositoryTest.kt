@@ -337,7 +337,8 @@ class RoomAgentRepositoryTest {
         argumentsJson = """{"relative_path":"private.md","content":"secret body"}""",
         status = AgentExecutionStepStatus.PREPARED,
         createdAtEpochMillis = 300,
-        updatedAtEpochMillis = 300
+        updatedAtEpochMillis = 300,
+        resourceIdentitySha256 = "a".repeat(64)
     )
 
     private fun agent() = AgentProfile(
@@ -529,7 +530,8 @@ class RoomAgentRepositoryTest {
             receiptPayloadJson = receiptJson,
             requestFingerprintSha256 = MessageDigest.getInstance("SHA-256")
                 .digest(prepared.argumentsJson.toByteArray())
-                .joinToString("") { "%02x".format(it) }
+                .joinToString("") { "%02x".format(it) },
+            resourceIdentitySha256 = prepared.resourceIdentitySha256
         )
         repository.persistReconciliationReceipt(receipt, lease, 402)
         repository.persistReconciliationReceipt(receipt, lease, 403)
@@ -590,7 +592,8 @@ class RoomAgentRepositoryTest {
             receiptPayloadJson = """{"receipt":"private"}""",
             requestFingerprintSha256 = MessageDigest.getInstance("SHA-256")
                 .digest(prepared.argumentsJson.toByteArray())
-                .joinToString("") { "%02x".format(it) }
+                .joinToString("") { "%02x".format(it) },
+            resourceIdentitySha256 = prepared.resourceIdentitySha256
         )
         assertThrows(IllegalStateException::class.java) {
             runBlocking { repository.persistReconciliationReceipt(wrongIdentity, lease, 402) }
