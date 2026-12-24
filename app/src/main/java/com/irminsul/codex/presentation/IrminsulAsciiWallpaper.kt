@@ -53,7 +53,7 @@ internal fun IrminsulAsciiWallpaperLayer(
 
     var elapsedNanos by remember(wallpaper) { mutableStateOf(0L) }
     LaunchedEffect(wallpaper, animate, isForeground) {
-        if (!animate || !isForeground || wallpaper == IrminsulWallpaper.NONE || wallpaper == IrminsulWallpaper.SUNSET) {
+        if (!animate || !isForeground || wallpaper == IrminsulWallpaper.NONE) {
             elapsedNanos = 0L
             return@LaunchedEffect
         }
@@ -127,14 +127,14 @@ private fun drawAsciiWallpaper(
 ) {
     // A stable, moderate grid keeps the visual recognisably ASCII without
     // generating thousands of tiny glyphs on high-density displays.
-    val cellWidth = 8.2f * density
-    val cellHeight = 12.4f * density
+    val cellWidth = 5.8f * density
+    val cellHeight = 8.8f * density
     val columns = (width / cellWidth).toInt().coerceAtLeast(1)
     val rows = (height / cellHeight).toInt().coerceAtLeast(1)
     val actualCellWidth = width / columns
     val actualCellHeight = height / rows
 
-    paint.textSize = actualCellHeight * 0.82f
+    paint.textSize = actualCellHeight * 0.76f
     val baselineOffset = -(paint.ascent() + paint.descent()) / 2f
     val saveCount = canvas.save()
     val cell = AsciiCell()
@@ -194,18 +194,23 @@ private fun sampleAsciiWallpaper(
 
     when (wallpaper) {
         IrminsulWallpaper.AURORA -> {
-            val ribbonOne = 0.43f + sin(x * 12.5f + time * 0.20f) * 0.105f
-            val ribbonTwo = 0.49f + sin(x * 10.0f - time * 0.15f + 1.4f) * 0.075f
+            val ribbonOne = 0.34f + sin(x * 10.5f + time * 0.24f) * 0.13f + sin(x * 4.2f - time * 0.10f) * 0.035f
+            val ribbonTwo = 0.46f + sin(x * 8.0f - time * 0.18f + 1.4f) * 0.095f
+            val ribbonThree = 0.27f + sin(x * 13.0f + time * 0.13f + 2.1f) * 0.055f
             val d1 = abs(y - ribbonOne)
             val d2 = abs(y - ribbonTwo)
-            if (d1 < 0.035f) {
+            val d3 = abs(y - ribbonThree)
+            if (d1 < 0.045f) {
                 luminance = max(luminance, 0.70f + (1f - d1 / 0.035f) * 0.24f)
                 color = blend(base, 0xFF16D6A0.toInt(), 0.70f)
-            } else if (d2 < 0.030f) {
-                luminance = max(luminance, 0.62f + (1f - d2 / 0.030f) * 0.20f)
+            } else if (d2 < 0.038f) {
+                luminance = max(luminance, 0.62f + (1f - d2 / 0.038f) * 0.20f)
                 color = blend(base, 0xFF24AFCB.toInt(), 0.68f)
+            } else if (d3 < 0.026f) {
+                luminance = max(luminance, 0.58f + (1f - d3 / 0.026f) * 0.18f)
+                color = blend(base, 0xFF8C75E8.toInt(), 0.66f)
             }
-            if (starAt(x, y, 97, 0.975f)) {
+            if (y < 0.30f && starAt(x, y, 97, 0.955f)) {
                 val twinkle = 0.72f + (sin(time * 1.4f + x * 31f + y * 17f) + 1f) * 0.14f
                 luminance = max(luminance, twinkle)
                 color = 0xFFEAFBFF.toInt()
@@ -219,6 +224,18 @@ private fun sampleAsciiWallpaper(
             }
         }
         IrminsulWallpaper.SUNSET -> {
+            // Falling sakura: tiny blossoms drift diagonally and loop at a slow,
+            // staggered pace so the warm sunset remains visible beneath them.
+            val driftX = (x * 17f + sin(time * 0.16f + y * 8f) * 0.035f + time * 0.018f) % 1f
+            val fallY = (y * 13f + time * 0.075f + x * 2.7f) % 1f
+            val blossomDistance = min(abs(driftX - 0.22f), min(abs(driftX - 0.54f), abs(driftX - 0.83f)))
+            if (fallY < 0.035f && blossomDistance < 0.018f) {
+                luminance = max(luminance, 0.78f)
+                color = 0xFFFFC5D9.toInt()
+            } else if (fallY in 0.035f..0.052f && blossomDistance < 0.010f) {
+                luminance = max(luminance, 0.55f)
+                color = 0xFFFFAFCB.toInt()
+            }
             val dx = (x - 0.70f) * aspect
             val dy = y - 0.57f
             val sunDistance = kotlin.math.sqrt(dx * dx + dy * dy)
@@ -258,6 +275,31 @@ private fun sampleAsciiWallpaper(
                 luminance = max(luminance, 0.76f)
                 color = 0xFFB4F5F1.toInt()
             }
+            // Slow, independently phased silhouettes: fish glide horizontally;
+            // jellyfish pulse and drift upward through the water column.
+            val fishPhase = (time * 0.055f + y * 1.7f) % 1f
+            val fishCenter = fishPhase
+            val fishY = 0.36f + sin(time * 0.22f + x * 8f) * 0.12f
+            val fishLocalX = abs(x - fishCenter)
+            if (fishLocalX < 0.050f && abs(y - fishY) < 0.014f) {
+                luminance = max(luminance, 0.72f)
+                color = 0xFFB8F1E9.toInt()
+            } else if (fishLocalX in 0.050f..0.068f && abs(y - fishY) < 0.020f) {
+                luminance = max(luminance, 0.56f)
+                color = 0xFF72D7D0.toInt()
+            }
+            val jellyX = (0.18f + (time * 0.018f) % 0.68f + sin(time * 0.19f) * 0.035f)
+            val jellyY = 0.70f - ((time * 0.025f) % 0.34f)
+            val jellyDx = abs(x - jellyX)
+            val jellyDy = y - jellyY
+            if (jellyDy in -0.026f..0f && jellyDx < 0.026f && jellyDx > 0.008f) {
+                luminance = max(luminance, 0.70f)
+                color = 0xFF9DE8F1.toInt()
+            } else if (jellyDy in 0f..0.055f && jellyDx < 0.018f &&
+                sin((jellyDy * 180f) + time * 1.8f) > 0.15f) {
+                luminance = max(luminance, 0.52f)
+                color = 0xFF72C9E5.toInt()
+            }
             val seabed = mountainMask(x, y, 0.86f, 0.055f, 3.4f)
             if (seabed > 0f) {
                 luminance = max(luminance, 0.34f)
@@ -269,6 +311,19 @@ private fun sampleAsciiWallpaper(
                 val twinkle = 0.62f + (sin(time * 0.85f + x * 22f + y * 13f) + 1f) * 0.18f
                 luminance = max(luminance, twinkle)
                 color = 0xFFE7EDFF.toInt()
+            }
+            val milkyWayCenter = 0.43f + (x - 0.5f) * 0.34f + sin(x * 5.0f) * 0.025f
+            val milkyWayDistance = abs(y - milkyWayCenter)
+            val dustNoise = abs(sin(x * 91f + y * 67f) * sin(x * 37f - y * 113f))
+            val milkyWay = (1f - milkyWayDistance / 0.19f).coerceIn(0f, 1f) * (0.35f + dustNoise * 0.65f)
+            if (milkyWay > 0.10f) {
+                luminance = max(luminance, 0.22f + milkyWay * 0.48f)
+                color = blend(color, 0xFF9BA8D8.toInt(), milkyWay * 0.52f)
+            }
+            if (starAt(x, y, 131, 0.965f)) {
+                val twinkle = 0.52f + (sin(time * 1.35f + x * 29f + y * 17f) + 1f) * 0.22f
+                luminance = max(luminance, twinkle)
+                color = 0xFFF0F2FF.toInt()
             }
             val first = mountainMask(x, y, 0.79f, 0.075f, 2.7f)
             val second = mountainMask(x, y, 0.91f, 0.055f, 6.2f)
