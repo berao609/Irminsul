@@ -343,7 +343,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
         val result = AssistantRecoveredExecutionCoordinator(
             journal, dispatcher, AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
             Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
-        ).reconcileUnknownEffect(step.id)
+        ) { true }.reconcileUnknownEffect(step.id)
 
         assertEquals(AssistantRecoveryResumeStatus.UNSUPPORTED, result.status)
         assertEquals(0, reconciliationCalls)
@@ -531,6 +531,8 @@ class AssistantRecoveredExecutionCoordinatorTest {
         failureReason = "Interrupted before completion.",
         retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT,
         resourceIdentitySha256 = "a".repeat(64),
+        providerConfigurationFingerprintSha256 = "c".repeat(64),
+        credentialGenerationReference = "11111111-1111-4111-8111-111111111111",
         createdAtEpochMillis = 1,
         updatedAtEpochMillis = 2
     )
