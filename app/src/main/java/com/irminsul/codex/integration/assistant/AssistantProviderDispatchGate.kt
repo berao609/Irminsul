@@ -24,3 +24,5 @@ object AssistantProviderDispatchGate {
         true
     }
 }
+
+internal class AssistantProviderDispatchDeniedException : Exception()
