@@ -1513,7 +1513,7 @@ class AssistantConversationServiceImpl(
         val sourceId: String,
         val sourceKind: AssistantContextSourceKind,
         val provenance: String,
-        val interpretationRule: String = "Relevance scores rank retrieval results; they are not truth or confidence scores. Preserve evidence state and provenance."
+        val interpretationRule: String = "Relevance scores rank retrieval results; they are not truth or confidence scores. Preserve evidence state and provenance. When using a retrieved fact, cite its exact citation_marker; never invent a citation or cite a source that was not supplied."
     )
 
     /**
@@ -1647,6 +1647,7 @@ class AssistantConversationServiceImpl(
                             StructuredData.ObjectValue(
                                 buildMap {
                                     put("id", StructuredData.StringValue(item.id))
+                                    put("citation_marker", StructuredData.StringValue("[source:${item.id}]"))
                                     put("source_record_id", StructuredData.StringValue(item.sourceRecordId))
                                     put("title", StructuredData.StringValue(item.title.take(MAX_RECORD_CHARS)))
                                     put("excerpt", StructuredData.StringValue(item.excerpt.take(MAX_RECORD_CHARS)))
@@ -1667,6 +1668,7 @@ class AssistantConversationServiceImpl(
                             )
                         }),
                         "ranking_strategy" to StructuredData.StringValue("balanced_reciprocal_rank_fusion"),
+                        "citation_format" to StructuredData.StringValue("Use the exact [source:evidence-id] marker attached to each evidence item when citing it."),
                         "source_search_state" to StructuredData.StringValue(outcome?.state?.name ?: "UNKNOWN"),
                         "interpretation_rule" to StructuredData.StringValue(spec.interpretationRule)
                     )
