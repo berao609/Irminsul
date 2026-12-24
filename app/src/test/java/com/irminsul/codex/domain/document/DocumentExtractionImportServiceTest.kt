@@ -1,0 +1,118 @@
+package com.irminsul.codex.domain.document
+
+import com.irminsul.codex.domain.vault.VaultExtractionFormat
+import com.irminsul.codex.domain.vault.VaultExtractionResult
+import com.irminsul.codex.domain.vault.VaultExtractionSource
+import com.irminsul.codex.domain.vault.VaultExtractionState
+import com.irminsul.codex.domain.vault.VaultExtractedBlock
+import com.irminsul.codex.domain.vault.VaultSourceLocation
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DocumentExtractionImportServiceTest {
+    @Test
+    fun savesPartialPdfWithPageAndEquationProvenance(): Unit = runBlocking {
+        val repository = FakeRepository()
+        val service = DocumentExtractionImportService(
+            repository = repository,
+            clock = { 456L },
+            idFactory = { "pdf-1" }
+        )
+        val result = VaultExtractionResult(
+            source = VaultExtractionSource(
+                documentId = "opaque-provider-id",
+                displayName = "calculus.pdf",
+                mimeType = "application/octet-stream",
+                revision = "a".repeat(64),
+                sizeBytes = 4096,
+                sourceUri = "content://provider/document/17"
+            ),
+            format = VaultExtractionFormat.PDF,
+            handlerId = "android.pdf-text",
+            handlerVersion = "3",
+            state = VaultExtractionState.PARTIAL,
+            blocks = listOf(
+                VaultExtractedBlock(
+                    type = "equation",
+                    text = "f(x) = x^2",
+                    location = VaultSourceLocation(page = 4),
+                    semanticRole = "equation",
+                    alternateRepresentations = mapOf("latex" to "f(x)=x^2")
+                )
+            ),
+            inputBytesRead = 4096,
+            warnings = listOf("One page was not readable.")
+        )
+
+        val saved = service.save(result)
+
+        assertEquals("pdf-1", saved.id)
+        assertEquals("application/pdf", saved.mediaType)
+        assertEquals("PARTIAL", saved.extractionState)
+        assertEquals("android.pdf-text", saved.extractionHandler)
+        assertEquals("a".repeat(64), saved.sourceRevision)
+        assertEquals(4, saved.passages.single().page)
+        assertEquals("equation", saved.passages.single().semanticRole)
+        assertEquals("f(x)=x^2", saved.passages.single().latex)
+        assertEquals(listOf("One page was not readable."), saved.extractionWarnings)
+        assertEquals(saved, repository.saved.single())
+    }
+
+    @Test
+    fun doesNotPersistFailedOrUnsupportedExtraction(): Unit = runBlocking {
+        val repository = FakeRepository()
+        val service = DocumentExtractionImportService(repository)
+        val failed = sampleResult(state = VaultExtractionState.FAILED)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { service.save(failed) }
+        }
+        val image = sampleResult(format = VaultExtractionFormat.IMAGE)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { service.save(image) }
+        }
+        assertTrue(repository.saved.isEmpty())
+    }
+
+    @Test
+    fun refusesToClaimUnverifiedSourceRevision(): Unit = runBlocking {
+        val repository = FakeRepository()
+        val saved = DocumentExtractionImportService(repository).save(
+            sampleResult(revision = "")
+        )
+        assertNull(saved.sourceRevision)
+    }
+
+    private fun sampleResult(
+        state: VaultExtractionState = VaultExtractionState.COMPLETE,
+        format: VaultExtractionFormat = VaultExtractionFormat.DOCX,
+        revision: String = "b".repeat(64)
+    ) = VaultExtractionResult(
+        source = VaultExtractionSource(
+            documentId = "opaque",
+            displayName = "notes.docx",
+            mimeType = null,
+            revision = revision,
+            sizeBytes = 128,
+            sourceUri = "content://provider/document/18"
+        ),
+        format = format,
+        handlerId = "test.handler",
+        handlerVersion = "1",
+        state = state,
+        blocks = listOf(VaultExtractedBlock(type = "paragraph", text = "Extracted content.")),
+        inputBytesRead = 128
+    )
+
+    private class FakeRepository : DocumentRepository {
+        val saved = mutableListOf<DocumentRecord>()
+        override suspend fun save(document: DocumentRecord) { saved += document }
+        override suspend fun get(id: String): DocumentRecord? = saved.firstOrNull { it.id == id }
+        override suspend fun recent(limit: Int): List<DocumentRecord> = saved.take(limit)
+        override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> = emptyList()
+        override suspend fun delete(id: String) { saved.removeAll { it.id == id } }
+    }
+}
