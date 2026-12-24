@@ -294,6 +294,31 @@ data: [DONE]
         assertEquals("revoked before enqueue must not reach the provider", 0, server.requestCount)
     }
 
+    @Test
+    fun providerConfigurationAndCredentialRotationThatWinGatePreventStaleRequest() = runBlocking {
+        val mutationEntered = CompletableDeferred<Unit>()
+        val releaseMutation = CompletableDeferred<Unit>()
+        val mutation = launch(Dispatchers.IO) {
+            AssistantProviderDispatchGate.withMutationLock {
+                mutationEntered.complete(Unit)
+                releaseMutation.await()
+                settings.configuration = settings.configuration.copy(model = "rotated-model")
+                credentials.generationReference = "22222222-2222-4222-8222-222222222222"
+            }
+        }
+        mutationEntered.await()
+
+        val pending = async(Dispatchers.IO) { transport.send(request()) }
+        yield()
+        releaseMutation.complete(Unit)
+        mutation.join()
+
+        val result = pending.await()
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.AUTHENTICATION, (result as AssistantTransportResult.Failure).failure.kind)
+        assertEquals(0, server.requestCount)
+    }
+
     private fun request() = AssistantTransportRequest(
         messages = listOf(AssistantConversationMessage.User("Hello")),
         context = AssistantContextEnvelope(
