@@ -301,33 +301,39 @@ class OpenAiCompatibleAssistantTransport(
         request: Request,
         authorizeDispatch: suspend () -> Boolean
     ): HttpResult = suspendCancellableCoroutine { continuation ->
-            val call = httpClient.newCall(request)
-            continuation.invokeOnCancellation { call.cancel() }
-            CoroutineScope(Dispatchers.IO).launch {
-                val admitted = try {
-                    AssistantProviderDispatchGate.dispatchIfAuthorized({ continuation.isActive && authorizeDispatch() }) {
-                    if (continuation.isActive) call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    if (continuation.isActive) continuation.resume(Result.failure(e))
-                }
+        val call = httpClient.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        CoroutineScope(Dispatchers.IO).launch {
+            val admitted = try {
+                AssistantProviderDispatchGate.dispatchIfAuthorized(
+                    authorize = { continuation.isActive && authorizeDispatch() },
+                    enqueue = {
+                        if (continuation.isActive) {
+                            call.enqueue(object : Callback {
+                                override fun onFailure(call: Call, e: IOException) {
+                                    if (continuation.isActive) continuation.resume(Result.failure(e))
+                                }
 
-                override fun onResponse(call: Call, response: Response) {
-                    val result = try {
-                        response.use {
-                            Result.success(HttpResult(it.code, readBoundedBody(it)))
+                                override fun onResponse(call: Call, response: Response) {
+                                    val result = try {
+                                        response.use { Result.success(HttpResult(it.code, readBoundedBody(it))) }
+                                    } catch (failure: Exception) {
+                                        Result.failure(failure)
+                                    }
+                                    if (continuation.isActive) continuation.resume(result)
+                                }
+                            })
                         }
-                    } catch (failure: Exception) {
-                        Result.failure(failure)
                     }
-                    if (continuation.isActive) continuation.resume(result)
-                }
-            })
-                }
-                if (!admitted && continuation.isActive) {
-                    continuation.resume(Result.failure(AssistantProviderDispatchDeniedException()))
-                }
+                )
+            } catch (_: Exception) {
+                false
             }
-        }.getOrThrow()
+            if (!admitted && continuation.isActive) {
+                continuation.resume(Result.failure(AssistantProviderDispatchDeniedException()))
+            }
+        }
+    }.getOrThrow()
 
     private fun readBoundedBody(response: Response): String {
         val body = response.body ?: return ""
