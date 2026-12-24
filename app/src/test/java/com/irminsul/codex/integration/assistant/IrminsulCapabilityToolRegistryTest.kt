@@ -553,6 +553,7 @@ class IrminsulCapabilityToolRegistryTest {
             )
         }
         assertEquals(2, vault.reconciliationCalls)
+        assertEquals("b".repeat(64), vault.lastResourceIdentitySha256)
         assertEquals(0, vault.durableCreateCalls)
         assertEquals(0, vault.ordinaryCreateCalls)
     }
