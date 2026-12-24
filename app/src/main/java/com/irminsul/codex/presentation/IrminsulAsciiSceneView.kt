@@ -74,7 +74,7 @@ internal class IrminsulAsciiSceneView(context: Context) : View(context) {
             when(scene){
                 Scene.SAKURA_SUNSET->{val dx=x-columns*.5f;val dy=(y-rows*.62f)*cellH/cellW;val d=sqrt(dx*dx+dy*dy)/min(columns*.19f,rows*.13f)
                     if(ny<.72f&&d<1f)put(c,x.toFloat(),y.toFloat(),if(d<.55f)'@' else if(d<.85f)'%' else '*',if(d<.68f)Color.rgb(255,224,148) else Color.rgb(245,142,82))
-                    else if(ny<.72f&&hash(x,y)<ny*.22f)put(c,x.toFloat(),y.toFloat(),if(ny<.28f)'.' else ':',blend(Color.rgb(34,18,44),Color.rgb(204,96,74),ny),)}
+                    else if(ny<.72f&&hash(x,y)<ny*.22f)put(c,x.toFloat(),y.toFloat(),if(ny<.28f)'.' else ':',blend(Color.rgb(34,18,44),Color.rgb(204,96,74),ny))}
                 Scene.OCEAN->{val t=(ny/.12f).coerceIn(0f,1f);if(y<rows*.12f&&hash(x,y)>t*.55f)put(c,x.toFloat(),y.toFloat(),if(t<.3f)'~' else '.',blend(Color.rgb(168,240,248),Color.rgb(4,16,28),t*.85f))}
                 Scene.AURORA->{if(y<rows*.72f&&hash(x,y)>.975f)put(c,x.toFloat(),y.toFloat(),'.',Color.rgb(212,226,245))}
                 Scene.MIDNIGHT->{val d=abs(nx*.85f+ny*.55f-.72f);val density=exp(-d*d*26f)*(.35f+.65f*abs(sin(x*1.7f+y*.8f)));if(density>.24f)put(c,x.toFloat(),y.toFloat(),if(density>.56f)';' else '.',if(density>.48f)Color.rgb(112,82,148) else Color.rgb(54,62,108))}
