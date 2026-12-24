@@ -51,8 +51,8 @@ interface AgentDao {
 
     @Query("""
         INSERT INTO agent_effect_reconciliation_receipts
-            (observationId, idempotencyKey, runId, stepId, callId, adapterId, outcome, observedAtEpochMillis, encryptedPayload, adapterVersion, requestFingerprintSha256)
-        SELECT :observationId, :idempotencyKey, :runId, :stepId, :callId, :adapterId, :outcome, :observedAtEpochMillis, :encryptedPayload, :adapterVersion, :requestFingerprintSha256
+            (observationId, idempotencyKey, runId, stepId, callId, adapterId, outcome, observedAtEpochMillis, encryptedPayload, adapterVersion, requestFingerprintSha256, resourceIdentitySha256)
+        SELECT :observationId, :idempotencyKey, :runId, :stepId, :callId, :adapterId, :outcome, :observedAtEpochMillis, :encryptedPayload, :adapterVersion, :requestFingerprintSha256, :resourceIdentitySha256
         WHERE EXISTS (
             SELECT 1 FROM agent_run_ownership
             WHERE runId = :runId
@@ -66,6 +66,8 @@ interface AgentDao {
             SELECT 1 FROM agent_execution_steps
             WHERE id = :stepId AND runId = :runId AND toolCallId = :callId
               AND idempotencyKey = :idempotencyKey AND status = 'OUTCOME_UNKNOWN'
+              AND resourceIdentitySha256 = :resourceIdentitySha256
+              AND resourceIdentitySha256 IS NOT NULL
         )
         AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED', 'INTERRUPTED', 'LEASE_EXPIRED'))
     """)
@@ -81,6 +83,7 @@ interface AgentDao {
         encryptedPayload: String,
         adapterVersion: String?,
         requestFingerprintSha256: String?,
+        resourceIdentitySha256: String,
         ownerTokenHash: String,
         fencingGeneration: Long,
         nowEpochMillis: Long,
@@ -102,9 +105,9 @@ interface AgentDao {
     @Query("""
         INSERT INTO agent_execution_steps
             (id, runId, sequence, toolCallId, idempotencyKey, status,
-             createdAtEpochMillis, updatedAtEpochMillis, encryptedPayload)
+             createdAtEpochMillis, updatedAtEpochMillis, encryptedPayload, resourceIdentitySha256)
         SELECT :id, :runId, :sequence, :toolCallId, :idempotencyKey, :status,
-               :createdAtEpochMillis, :updatedAtEpochMillis, :encryptedPayload
+               :createdAtEpochMillis, :updatedAtEpochMillis, :encryptedPayload, :resourceIdentitySha256
         WHERE EXISTS (
             SELECT 1 FROM agent_run_ownership
             WHERE runId = :runId
@@ -126,6 +129,7 @@ interface AgentDao {
         createdAtEpochMillis: Long,
         updatedAtEpochMillis: Long,
         encryptedPayload: String,
+        resourceIdentitySha256: String?,
         ownerTokenHash: String,
         fencingGeneration: Long,
         nowEpochMillis: Long,
@@ -291,6 +295,7 @@ interface AgentDao {
           AND idempotencyKey = :idempotencyKey
           AND status = :expectedStatus
           AND encryptedPayload = :expectedEncryptedPayload
+          AND resourceIdentitySha256 IS :resourceIdentitySha256
           AND EXISTS (
               SELECT 1 FROM agent_run_ownership
               WHERE runId = :runId
@@ -316,6 +321,10 @@ interface AgentDao {
                     AND adapterId = :effectAdapterId
                     AND adapterVersion = :effectAdapterVersion
                     AND requestFingerprintSha256 = :requestFingerprintSha256
+                    AND resourceIdentitySha256 = (
+                        SELECT resourceIdentitySha256 FROM agent_execution_steps WHERE id = :id
+                    )
+                    AND resourceIdentitySha256 IS NOT NULL
                     AND outcome = CASE :newStatus
                         WHEN 'OUTCOME_CONFIRMED_SUCCESS' THEN 'CONFIRMED_SUCCESS'
                         ELSE 'CONFIRMED_FAILURE'
@@ -338,6 +347,7 @@ interface AgentDao {
         effectAdapterId: String?,
         effectAdapterVersion: String?,
         requestFingerprintSha256: String,
+        resourceIdentitySha256: String?,
         expectedHeartbeatAtEpochMillis: Long
     ): Int
 
