@@ -26,6 +26,14 @@ class RoomDocumentRepository(
         ))
     }
 
+    override suspend fun replace(document: DocumentRecord) = withContext(ioDispatcher) {
+        dao.replace(DocumentEntity(
+            id = document.id,
+            importedAtEpochMillis = document.importedAtEpochMillis,
+            encryptedPayload = cipher.encrypt(document)
+        ))
+    }
+
     override suspend fun get(id: String): DocumentRecord? = withContext(ioDispatcher) {
         dao.get(id)?.let { cipher.decrypt(it.id, it.importedAtEpochMillis, it.encryptedPayload) }
     }
