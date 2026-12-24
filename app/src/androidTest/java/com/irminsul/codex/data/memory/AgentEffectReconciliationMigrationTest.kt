@@ -40,6 +40,7 @@ class AgentEffectReconciliationMigrationTest {
             """.trimIndent())
             IrminsulDatabase.MIGRATION_14_15.migrate(db)
             IrminsulDatabase.MIGRATION_15_16.migrate(db)
+            IrminsulDatabase.MIGRATION_16_17.migrate(db)
             db.execSQL("""
                 INSERT INTO agent_effect_reconciliation_receipts
                     (observationId, idempotencyKey, runId, stepId, callId, adapterId, outcome,
@@ -67,6 +68,14 @@ class AgentEffectReconciliationMigrationTest {
             assertEquals(2, db.query("SELECT COUNT(*) FROM agent_effect_reconciliation_receipts WHERE idempotencyKey = 'run:0:call'").use {
                 it.moveToFirst()
                 it.getInt(0)
+            })
+            assertEquals(null, db.query("SELECT resourceIdentitySha256 FROM agent_execution_steps WHERE id = 'step-1'").use {
+                it.moveToFirst()
+                it.getString(0)
+            })
+            assertEquals(null, db.query("SELECT resourceIdentitySha256 FROM agent_effect_reconciliation_receipts WHERE observationId = 'observation-2'").use {
+                it.moveToFirst()
+                it.getString(0)
             })
             db.execSQL("DELETE FROM agent_execution_steps WHERE id = 'step-1'")
             assertEquals(0, db.query("SELECT COUNT(*) FROM agent_effect_reconciliation_receipts").use {
