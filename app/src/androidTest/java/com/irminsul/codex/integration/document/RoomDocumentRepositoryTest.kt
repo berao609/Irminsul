@@ -46,6 +46,32 @@ class RoomDocumentRepositoryTest {
     }
 
     @Test
+    fun verifiedSourceRevisionCanBeReplacedWithoutCreatingAnotherRecord() = runBlocking {
+        val original = sampleDocument().copy(
+            sourceUri = "content://provider/revisioned-source",
+            sourceRevision = "d".repeat(64)
+        )
+        repository.save(original)
+
+        val found = repository.findBySourceRevision(original.sourceUri, "d".repeat(64))
+        assertEquals(original, found)
+
+        val replacement = original.copy(
+            title = "re-extracted-research.md",
+            importedAtEpochMillis = original.importedAtEpochMillis + 1,
+            extractionState = "COMPLETE",
+            extractionHandler = "android.pdf-text",
+            extractionVersion = "4",
+            passages = listOf(DocumentPassage(0, "Updated extraction with the same verified source bytes."))
+        )
+        repository.replace(replacement)
+
+        assertEquals(replacement, repository.get(original.id))
+        assertEquals(1, repository.allForSemanticIndex().size)
+        assertEquals(replacement, repository.findBySourceRevision(original.sourceUri, "d".repeat(64)))
+    }
+
+    @Test
     fun semanticIndexSnapshotPagesEveryImportedDocument() = runBlocking {
         val expected = (0 until 235).map { index ->
             sampleDocument(
