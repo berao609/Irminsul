@@ -408,6 +408,7 @@ class AndroidVaultRepository(
         idempotencyKey: String?,
         resourceIdentitySha256: String? = null
     ): VaultNote {
+        require(resourceIdentitySha256 == null || resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
         MUTATION_MUTEX.lock()
         try {
             return withContext(ioDispatcher) {

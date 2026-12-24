@@ -697,9 +697,11 @@ class IrminsulCapabilityToolRegistry(
                 val file = repository.listMarkdownFiles().firstOrNull { it.relativePath == path }
                     ?: return AssistantToolExecutionOutcome.Failure("The requested note no longer exists in the selected vault.")
                 val expectedRevision = string(arguments, "expected_revision")
+                val resourceIdentity = identity.resourceIdentitySha256
+                    ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
                 val updated = repository.updateMarkdownIdempotently(
                     file, expectedRevision, string(arguments, "content"), identity.idempotencyKey,
-                    identity.resourceIdentitySha256
+                    resourceIdentity
                 ) ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
                 return success(
                     "Updated or reconciled the same Markdown note operation.",
@@ -744,12 +746,14 @@ class IrminsulCapabilityToolRegistry(
                 if (!vault.isAvailable || !vault.isWritable) {
                     return AssistantToolExecutionOutcome.Failure("The selected vault is unavailable or read-only.")
                 }
+                val resourceIdentity = identity.resourceIdentitySha256
+                    ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
                 return when (val result = repository.createMarkdownIdempotently(
                     name = string(arguments, "name").trim(),
                     content = optionalString(arguments, "content").orEmpty(),
                     parentRelativePath = optionalString(arguments, "parent_relative_path").orEmpty().trim(),
                     idempotencyKey = identity.idempotencyKey,
-                    resourceIdentitySha256 = identity.resourceIdentitySha256
+                    resourceIdentitySha256 = resourceIdentity
                 )) {
                     is VaultCreateResult.Created -> success(
                         "Created the Markdown note in the selected vault.",
