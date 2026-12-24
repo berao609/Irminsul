@@ -128,7 +128,8 @@ class AgentExecutionJournalProcessRecoveryTest {
                 toolName = "vault.note.create", argumentsJson = """{"name":"receipt.md"}""",
                 status = AgentExecutionStepStatus.PREPARED, createdAtEpochMillis = 4, updatedAtEpochMillis = 4,
                 retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
-                effectAdapterId = "irminsul.android-saf.vault-mutation-receipt.v1"
+                effectAdapterId = "irminsul.android-saf.vault-mutation-receipt.v1",
+                effectAdapterVersion = "1"
             )
             first.createStep(prepared)
             val approved = prepared.copy(status = AgentExecutionStepStatus.APPROVED, updatedAtEpochMillis = 5)
@@ -152,7 +153,11 @@ class AgentExecutionJournalProcessRecoveryTest {
                 adapterId = unknown.effectAdapterId!!,
                 outcome = AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
                 observedAtEpochMillis = 1_100,
-                receiptPayloadJson = """{"provider_receipt":"confirmed-before-process-death"}"""
+                receiptPayloadJson = """{"provider_receipt":"confirmed-before-process-death"}""",
+                requestFingerprintSha256 = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(unknown.argumentsJson.toByteArray())
+                    .joinToString("") { "%02x".format(it) },
+                adapterVersion = unknown.effectAdapterVersion
             )
             first.persistReconciliationReceipt(receipt, oldLease, 1_100)
         } finally {
