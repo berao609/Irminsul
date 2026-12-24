@@ -473,14 +473,26 @@ class DocumentRetrievalProvider(
                 state = RetrievalEvidenceState.IMPORTED,
                 capturedAt = result.document.importedAtEpochMillis.toInstantOrNull(),
                 updatedAt = result.document.importedAtEpochMillis.toInstantOrNull(),
-                provenance = "Encrypted on-device document import; ${result.document.mediaType}",
+                provenance = buildString {
+                    append("Encrypted on-device document import; ")
+                    append(result.document.mediaType)
+                    result.document.extractionState?.let { append("; extraction ").append(it.lowercase()) }
+                    result.document.extractionHandler?.let { append("; handler ").append(it) }
+                    result.passage.page?.let { append("; page ").append(it) }
+                    result.passage.semanticRole?.let { append("; block ").append(it) }
+                },
                 payload = StructuredData.ObjectValue(
-                    mapOf(
-                        "document_id" to StructuredData.StringValue(result.document.id),
-                        "passage_ordinal" to StructuredData.NumberValue(result.passage.ordinal.toString()),
-                        "media_type" to StructuredData.StringValue(result.document.mediaType),
-                        "source_reference" to StructuredData.StringValue(result.document.title)
-                    )
+                    buildMap {
+                        put("document_id", StructuredData.StringValue(result.document.id))
+                        put("passage_ordinal", StructuredData.NumberValue(result.passage.ordinal.toString()))
+                        put("media_type", StructuredData.StringValue(result.document.mediaType))
+                        put("source_reference", StructuredData.StringValue(result.document.title))
+                        result.passage.page?.let { put("source_page", StructuredData.NumberValue(it.toString())) }
+                        result.passage.semanticRole?.let { put("semantic_role", StructuredData.StringValue(it)) }
+                        result.passage.latex?.let { put("latex", StructuredData.StringValue(it)) }
+                        result.document.extractionState?.let { put("extraction_state", StructuredData.StringValue(it)) }
+                        result.document.sourceRevision?.let { put("source_revision", StructuredData.StringValue(it)) }
+                    }
                 )
             )
         }
