@@ -83,6 +83,31 @@ class DocumentExtractionImportServiceTest {
     }
 
     @Test
+    fun newerHandlerReextractReplacesTheSameVerifiedSourceRecord(): Unit = runBlocking {
+        val repository = FakeRepository()
+        var nextId = 0
+        val service = DocumentExtractionImportService(
+            repository = repository,
+            clock = { 900L },
+            idFactory = { "doc-" + (++nextId) }
+        )
+        val original = sampleResult(format = VaultExtractionFormat.PDF)
+        val first = service.save(original)
+        val refreshed = service.save(
+            original.copy(
+                handlerVersion = "2",
+                blocks = listOf(VaultExtractedBlock(type = "paragraph", text = "Improved extraction."))
+            )
+        )
+
+        assertEquals(first.id, refreshed.id)
+        assertEquals("2", refreshed.extractionVersion)
+        assertEquals("Improved extraction.", refreshed.passages.single().text)
+        assertEquals(1, repository.saved.size)
+        assertEquals(1, nextId)
+    }
+
+    @Test
     fun doesNotPersistFailedOrUnsupportedExtraction(): Unit = runBlocking {
         val repository = FakeRepository()
         val service = DocumentExtractionImportService(repository)
