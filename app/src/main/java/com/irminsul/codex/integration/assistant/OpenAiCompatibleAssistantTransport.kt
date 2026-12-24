@@ -141,6 +141,30 @@ class OpenAiCompatibleAssistantTransport(
             .post(body.toRequestBody(JSON_MEDIA_TYPE))
             .build()
 
+        // Revalidate the exact configuration, consent and credential generation at the
+        // dispatch boundary. A settings/key change after request preparation must not
+        // cause an old request to be sent under stale authorization.
+        val finalAuthorization = try {
+            authorizer.authorize()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return failure(AssistantTransportFailureKind.AUTHENTICATION, "AI provider authorization could not be verified.")
+        }
+        if (finalAuthorization !is AssistantExecutionAuthorization.Allowed) {
+            return failure(AssistantTransportFailureKind.AUTHENTICATION, "AI provider configuration, credentials, or consent changed before dispatch.")
+        }
+        val identityStillCurrent = try {
+            providerIdentityIsCurrent(configuration, credential.generationReference)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+        if (!identityStillCurrent) {
+            return failure(AssistantTransportFailureKind.AUTHENTICATION, "AI provider configuration, consent, or credentials changed before dispatch.")
+        }
+
         val httpResponse = try {
             if (onTextDelta == null) execute(httpRequest) else executeStreaming(httpRequest, request.tools, onTextDelta)
         } catch (cancelled: CancellationException) {
@@ -303,6 +327,19 @@ class OpenAiCompatibleAssistantTransport(
             if (total > MAX_RESPONSE_BYTES) throw IOException("Response too large.")
         }
         return buffer.readUtf8()
+    }
+
+    private suspend fun providerIdentityIsCurrent(
+        originalConfiguration: AssistantProviderConfiguration,
+        originalCredentialGeneration: String
+    ): Boolean {
+        val currentConfiguration = settingsRepository.loadConfiguration() ?: return false
+        if (currentConfiguration.validationError() != null ||
+            currentConfiguration.configurationFingerprintSha256() != originalConfiguration.configurationFingerprintSha256()
+        ) return false
+        if (!settingsRepository.hasCurrentConsent(currentConfiguration)) return false
+        val currentCredential = credentialRepository.getCredentialSnapshot(currentConfiguration.providerId) ?: return false
+        return currentCredential.generationReference == originalCredentialGeneration
     }
 
     private fun resolveEndpoint(configuration: AssistantProviderConfiguration): HttpUrl? {
