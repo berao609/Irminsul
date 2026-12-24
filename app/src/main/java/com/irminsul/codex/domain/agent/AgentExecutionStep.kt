@@ -20,7 +20,9 @@ data class AgentExecutionStep(
     /** Immutable adapter identity captured when the original call was prepared. */
     val effectAdapterId: String? = null,
     /** Exact adapter implementation contract captured before the original dispatch. */
-    val effectAdapterVersion: String? = null
+    val effectAdapterVersion: String? = null,
+    /** SHA-256 of the normalized external resource identity, captured before dispatch. */
+    val resourceIdentitySha256: String? = null
 ) {
     init {
         require(id.isNotBlank() && runId.isNotBlank())
@@ -33,6 +35,7 @@ data class AgentExecutionStep(
         require(mutationBeforeImageJson == null || mutationBeforeImageJson.length <= MAX_PAYLOAD_CHARS)
         require(effectAdapterId == null || (effectAdapterId.isNotBlank() && effectAdapterId.length <= 128))
         require(effectAdapterVersion == null || effectAdapterVersion.matches(Regex("[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")))
+        require(resourceIdentitySha256 == null || resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
         require(status !in setOf(AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS,
             AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE) || !effectAdapterId.isNullOrBlank())
         require(createdAtEpochMillis >= 0 && updatedAtEpochMillis >= createdAtEpochMillis)
@@ -96,6 +99,7 @@ object AgentExecutionStepTransition {
         require(previous.retrySafety == next.retrySafety) { "A persisted retry-safety guarantee is immutable." }
         require(previous.effectAdapterId == next.effectAdapterId) { "The original effect adapter identity is immutable." }
         require(previous.effectAdapterVersion == next.effectAdapterVersion) { "The original effect adapter version is immutable." }
+        require(previous.resourceIdentitySha256 == next.resourceIdentitySha256) { "The original external resource identity is immutable." }
         if (previous == next) return
         if (previous.mutationBeforeImageJson != null) {
             require(next.mutationBeforeImageJson == previous.mutationBeforeImageJson) {

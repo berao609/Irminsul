@@ -674,6 +674,8 @@ class IrminsulCapabilityToolRegistry(
             override val effectAdapterId = VAULT_MUTATION_RECONCILIATION_ADAPTER_ID
             override val effectAdapterVersion = VAULT_MUTATION_RECONCILIATION_ADAPTER_VERSION
             override val reconciliationAdapterId = VAULT_MUTATION_RECONCILIATION_ADAPTER_ID
+            override fun effectResourceIdentity(arguments: StructuredData.ObjectValue) =
+                "vault.note.update\u0000${string(arguments, "relative_path").trim()}"
             override suspend fun reconcileExternalEffect(identity: AgentExternalEffectIdentity) =
                 reconcileVaultMutation(repository, identity)
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
@@ -720,6 +722,8 @@ class IrminsulCapabilityToolRegistry(
             override val effectAdapterId = VAULT_MUTATION_RECONCILIATION_ADAPTER_ID
             override val effectAdapterVersion = VAULT_MUTATION_RECONCILIATION_ADAPTER_VERSION
             override val reconciliationAdapterId = VAULT_MUTATION_RECONCILIATION_ADAPTER_ID
+            override fun effectResourceIdentity(arguments: StructuredData.ObjectValue) =
+                "vault.note.create\u0000${optionalString(arguments, "parent_relative_path").orEmpty().trim()}\u0000${string(arguments, "name").trim()}"
             override suspend fun reconcileExternalEffect(identity: AgentExternalEffectIdentity) =
                 reconcileVaultMutation(repository, identity)
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =

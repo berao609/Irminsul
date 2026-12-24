@@ -10,13 +10,15 @@ data class AgentExternalEffectIdentity(
     val idempotencyKey: String,
     val toolName: String,
     val argumentsSha256: String,
-    val adapterVersion: String
+    val adapterVersion: String,
+    val resourceIdentitySha256: String
 ) {
     init {
         require(runId.isNotBlank() && stepId.isNotBlank() && callId.isNotBlank())
         require(idempotencyKey.isNotBlank() && toolName.isNotBlank())
         require(argumentsSha256.matches(Regex("[0-9a-f]{64}")))
         require(adapterVersion.matches(Regex("[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")))
+        require(resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
     }
 }
 

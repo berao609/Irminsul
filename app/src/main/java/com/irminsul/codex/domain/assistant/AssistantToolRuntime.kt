@@ -158,9 +158,13 @@ data class AssistantToolExecutionIdentity(
     val stepId: String,
     val callId: String,
     val idempotencyKey: String,
+    val resourceIdentitySha256: String? = null,
     private val mutationBeforeImageRecorder: (suspend (String) -> Unit)? = null
 ) {
-    init { require(runId.isNotBlank() && stepId.isNotBlank() && callId.isNotBlank() && idempotencyKey.isNotBlank()) }
+    init {
+        require(runId.isNotBlank() && stepId.isNotBlank() && callId.isNotBlank() && idempotencyKey.isNotBlank())
+        require(resourceIdentitySha256 == null || resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
+    }
 
     /** Persist the before-image before a supported local mutation is attempted. */
     suspend fun recordMutationBeforeImage(beforeImageJson: String) {
@@ -184,6 +188,9 @@ interface AssistantDurableAsyncToolHandler : AssistantAsyncToolHandler {
     /** Version of the concrete adapter contract; null means it cannot be safely reconciled. */
     val effectAdapterVersion: String?
         get() = null
+
+    /** Canonical, resource-only identity; null keeps reconciliation fail-closed. */
+    fun effectResourceIdentity(arguments: StructuredData.ObjectValue): String? = null
 
     suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome
 }
@@ -304,7 +311,8 @@ class AssistantToolDispatcher(
             idempotencyKey = step.idempotencyKey,
             toolName = step.toolName,
             argumentsSha256 = digest,
-            adapterVersion = adapterVersion
+            adapterVersion = adapterVersion,
+            resourceIdentitySha256 = step.resourceIdentitySha256 ?: return null
         )
         return AssistantExternalEffectReconciliation(
             handler.reconciliationAdapterId,
@@ -325,6 +333,15 @@ class AssistantToolDispatcher(
     fun effectAdapterVersion(toolId: String): String? =
         (registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler)?.effectAdapterVersion
             ?.takeIf(String::isNotBlank)
+
+    fun effectResourceIdentitySha256(toolId: String, arguments: StructuredData.ObjectValue): String? {
+        val handler = registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler ?: return null
+        val identity = handler.effectResourceIdentity(arguments)?.takeIf(String::isNotBlank) ?: return null
+        if (identity.length > 4_096) return null
+        return MessageDigest.getInstance("SHA-256")
+            .digest(identity.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
 
     /**
      * Rechecks the persisted guarantee against the currently registered handler.

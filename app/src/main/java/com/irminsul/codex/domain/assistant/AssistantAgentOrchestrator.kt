@@ -280,6 +280,7 @@ class AssistantAgentOrchestrator(
                                 retrySafety = dispatcher.retrySafety(call.toolId),
                                 effectAdapterId = dispatcher.effectAdapterId(call.toolId),
                                 effectAdapterVersion = dispatcher.effectAdapterVersion(call.toolId),
+                                resourceIdentitySha256 = dispatcher.effectResourceIdentitySha256(call.toolId, call.arguments),
                                 createdAtEpochMillis = now,
                                 updatedAtEpochMillis = now
                             )
@@ -298,7 +299,8 @@ class AssistantAgentOrchestrator(
 
                         val executionIdentity = checkpoint?.let { step ->
                             AssistantToolExecutionIdentity(
-                                step.runId, step.id, step.toolCallId, step.idempotencyKey
+                                step.runId, step.id, step.toolCallId, step.idempotencyKey,
+                                step.resourceIdentitySha256
                             ) { beforeImage ->
                                 executionJournal!!.recordMutationBeforeImageOwned(
                                     step.id, beforeImage, clock.millis().coerceAtLeast(0), executionLease!!,

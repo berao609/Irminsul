@@ -96,6 +96,7 @@ class AgentCipher(context: Context) {
                 put("retrySafety", step.retrySafety.name)
                 put("effectAdapterId", step.effectAdapterId ?: JSONObject.NULL)
                 put("effectAdapterVersion", step.effectAdapterVersion ?: JSONObject.NULL)
+                put("resourceIdentitySha256", step.resourceIdentitySha256 ?: JSONObject.NULL)
             }.toString())
     }
 
@@ -128,7 +129,8 @@ class AgentCipher(context: Context) {
                 .let { value -> runCatching { enumValueOf<AgentExecutionRetrySafety>(value) }
                     .getOrDefault(AgentExecutionRetrySafety.NEVER) },
             effectAdapterId = payload.nullableString("effectAdapterId"),
-            effectAdapterVersion = payload.nullableString("effectAdapterVersion")
+            effectAdapterVersion = payload.nullableString("effectAdapterVersion"),
+            resourceIdentitySha256 = payload.nullableString("resourceIdentitySha256")
         )
     }
 

@@ -256,4 +256,13 @@ class AgentExecutionStepTransitionTest {
             )
         }
     }
+
+    @Test
+    fun resourceIdentityCannotChangeAfterCheckpointCreation() {
+        val original = prepared.copy(resourceIdentitySha256 = "a".repeat(64))
+        val changed = original.copy(resourceIdentitySha256 = "b".repeat(64))
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentExecutionStepTransition.validate(original, changed)
+        }
+    }
 }
