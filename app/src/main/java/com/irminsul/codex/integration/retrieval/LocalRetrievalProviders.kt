@@ -163,7 +163,7 @@ class KnowledgeGraphRetrievalProvider(
         }
 
         val directEvidence = matchedEntities.map { (entity, score) ->
-            entity.toEvidence(terms, score, allowedSources = query.allowedSources)
+            entity.toEvidence(terms, score, allowedSources = query.allowedSources, selectedRecordIdsBySource = query.selectedRecordIdsBySource)
         }
         val relationshipEvidence = relationships.map { (triple, score) ->
             val (edge, from, to) = triple
@@ -173,7 +173,7 @@ class KnowledgeGraphRetrievalProvider(
             entitiesById[entityId]?.let { entity -> entity to score }
         }
         val neighborEvidence = expandedEntities.map { (entity, score) ->
-            entity.toEvidence(terms, score, expanded = true, allowedSources = query.allowedSources)
+            entity.toEvidence(terms, score, expanded = true, allowedSources = query.allowedSources, selectedRecordIdsBySource = query.selectedRecordIdsBySource)
         }
         // A graph node may point to records in other canonical stores. Only
         // references whose source family is enabled for this turn are exposed.
@@ -187,7 +187,12 @@ class KnowledgeGraphRetrievalProvider(
                 // A target record cannot inherit stronger trust than the graph
                 // assertion and relationship path that introduced its link.
                 .filter { query.includeUnverified || linkState in TRUSTED_GRAPH_LINK_STATES }
-                .filter { it.source.toRetrievalSource() in query.allowedSources }
+                .filter { reference ->
+                    val targetSource = reference.source.toRetrievalSource()
+                    val selectedIds = query.selectedRecordIdsBySource[targetSource]
+                    targetSource in query.allowedSources &&
+                        (selectedIds == null || reference.publicRecordId() in selectedIds)
+                }
                 .take(MAX_SOURCE_REFERENCES_PER_ENTITY)
                 .map { reference -> EligibleGraphReference(reference, entity, entityScore, linkState) }
         }.take(MAX_GRAPH_SOURCE_REFERENCES)
@@ -247,7 +252,8 @@ class KnowledgeGraphRetrievalProvider(
         terms: List<String>,
         score: Float = relevance("$name ${description.orEmpty()}", terms),
         expanded: Boolean = false,
-        allowedSources: Set<RetrievalSource> = setOf(RetrievalSource.KNOWLEDGE_GRAPH)
+        allowedSources: Set<RetrievalSource> = setOf(RetrievalSource.KNOWLEDGE_GRAPH),
+        selectedRecordIdsBySource: Map<RetrievalSource, Set<String>> = emptyMap()
     ) = RetrievalEvidence(
         id = "knowledge:entity:$id",
         source = source,
@@ -275,7 +281,12 @@ class KnowledgeGraphRetrievalProvider(
                 ),
                 "source_references" to StructuredData.ArrayValue(
                     sourceReferences
-                        .filter { it.source.toRetrievalSource() in allowedSources }
+                        .filter { reference ->
+                            val targetSource = reference.source.toRetrievalSource()
+                            val selectedIds = selectedRecordIdsBySource[targetSource]
+                            targetSource in allowedSources &&
+                                (selectedIds == null || reference.publicRecordId() in selectedIds)
+                        }
                         .take(MAX_SOURCE_REFERENCES_PER_ENTITY)
                         .map { it.toStructuredReference() }
                 )
