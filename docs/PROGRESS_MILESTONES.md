@@ -3845,3 +3845,12 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added regression coverage proving a conflict receipt is durable, retains its resource revision, leaves the original step OUTCOME_UNKNOWN, and does not execute the mutation.
 - The Room receipt schema already stores outcomes as text, so this vocabulary extension does not require a schema migration. Existing success/failure terminal checkpoint guards remain restricted to matching confirmed receipt outcomes.
 - This does not qualify physical process death, provider-specific revision semantics, append-only observation history, or live MCP reconciliation. Those remain open acceptance requirements.
+
+
+## Android migration-fixture correction — 2026-12-24
+
+- Exact-head Build Debug APK run [51559198154](https://github.com/berao609/Irminsul/actions/runs/51559198154) passed lint and unit tests but failed Android instrumentation in `KnowledgeGraphMigrationTest.migrationFromVersionTwoPreservesExistingEncryptedData`.
+- Root cause: the version-2 fixture registered migrations only through 15→16 while the current Room schema is version 18. The production migration path itself is present and the repository database factory registers 16→17 and 17→18.
+- Updated the legacy fixture to register those two existing production migrations. No schema, production migration, data, or test assertion was weakened.
+- Fix commit: `c419e47870018f7b4136e1a5d4670c226038c96b`. Exact-head CI has been requested by the branch push; no result is claimed until GitHub reports runs for this SHA.
+- The failure correction does not change Priority 1 Library-to-Assistant scope or the PR merge freeze.
