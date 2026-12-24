@@ -8,7 +8,8 @@ data class VaultExtractionSource(
     val displayName: String,
     val mimeType: String?,
     val revision: String,
-    val sizeBytes: Long?
+    val sizeBytes: Long?,
+    val sourceUri: String? = null
 )
 
 enum class VaultExtractionFormat {
