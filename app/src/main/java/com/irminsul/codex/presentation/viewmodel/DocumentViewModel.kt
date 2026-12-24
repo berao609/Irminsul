@@ -30,21 +30,29 @@ class DocumentViewModel(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DocumentUiState())
     val uiState: StateFlow<DocumentUiState> = _uiState.asStateFlow()
+    private var refreshGeneration = 0L
 
     init { refresh() }
 
     fun refresh() {
-        if (_uiState.value.isLoading) return
+        val generation = ++refreshGeneration
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
             try {
                 val documents = repository.recent()
-                _uiState.update { it.copy(documents = documents, isLoading = false) }
+                if (generation == refreshGeneration) {
+                    _uiState.update { it.copy(documents = documents, isLoading = false) }
+                }
             } catch (cancelled: CancellationException) {
+                if (generation == refreshGeneration) {
+                    _uiState.update { it.copy(isLoading = false) }
+                }
                 throw cancelled
             } catch (_: Exception) {
-                _uiState.update {
-                    it.copy(isLoading = false, error = "Could not load encrypted documents. No stored data was changed.")
+                if (generation == refreshGeneration) {
+                    _uiState.update {
+                        it.copy(isLoading = false, error = "Could not load encrypted documents. No stored data was changed.")
+                    }
                 }
             }
         }
@@ -64,6 +72,7 @@ class DocumentViewModel(
                 }
                 refresh()
             } catch (cancelled: CancellationException) {
+                _uiState.update { it.copy(isImporting = false) }
                 throw cancelled
             } catch (error: Exception) {
                 _uiState.update {
