@@ -10,7 +10,7 @@ class VaultFileNameTest {
     }
 
     @Test fun folderNamesRejectTraversalSeparatorsAndControlCharacters() {
-        listOf("", "  ", ".", "..", "../private", "nested/folder", "nested\\\\folder", "bad\\nname").forEach { name ->
+        listOf("", "  ", ".", "..", "../private", "nested/folder", "nested\\\\folder", "bad\nname").forEach { name ->
             assertThrows(IllegalArgumentException::class.java) { VaultFolderName.validate(name) }
         }
     }
