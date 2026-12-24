@@ -482,7 +482,10 @@ class IrminsulCapabilityToolRegistryTest {
             AssistantToolExecutionOutcome.DurableExecutionUnsupported,
             asyncHandler.executeAsync(arguments)
         )
-        val identity = AssistantToolExecutionIdentity("run-1", "step-1", "call-1", "stable-create-key")
+        val identity = AssistantToolExecutionIdentity(
+            "run-1", "step-1", "call-1", "stable-create-key",
+            resourceIdentitySha256 = "a".repeat(64)
+        )
         val result = durableHandler.executeAsync(arguments, identity)
 
         assertTrue(result is AssistantToolExecutionOutcome.Success)
@@ -513,7 +516,10 @@ class IrminsulCapabilityToolRegistryTest {
 
         val result = handler.executeAsync(
             arguments,
-            AssistantToolExecutionIdentity("run-unknown", "step-unknown", "call-unknown", "unknown-key")
+            AssistantToolExecutionIdentity(
+                "run-unknown", "step-unknown", "call-unknown", "unknown-key",
+                resourceIdentitySha256 = "a".repeat(64)
+            )
         )
 
         assertTrue(result is AssistantToolExecutionOutcome.OutcomeUnknown)
