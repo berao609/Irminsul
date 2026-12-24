@@ -1,7 +1,6 @@
 package com.irminsul.codex.integration.assistant
 
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * Process-wide linearization gate for provider-setting/credential mutations and HTTP
@@ -12,16 +11,28 @@ import kotlinx.coroutines.sync.withLock
 object AssistantProviderDispatchGate {
     private val mutex = Mutex()
 
-    suspend fun <T> withMutationLock(block: suspend () -> T): T =
-        mutex.withLock { block() }
+    suspend fun <T> withMutationLock(block: suspend () -> T): T {
+        mutex.lock()
+        return try {
+            block()
+        } finally {
+            mutex.unlock()
+        }
+    }
 
     suspend fun dispatchIfAuthorized(
         authorize: suspend () -> Boolean,
         enqueue: () -> Unit
-    ): Boolean = mutex.withLock {
-        if (!authorize()) return@withLock false
-        enqueue()
-        true
+    ): Boolean {
+        mutex.lock()
+        return try {
+            if (!authorize()) false else {
+                enqueue()
+                true
+            }
+        } finally {
+            mutex.unlock()
+        }
     }
 }
 
