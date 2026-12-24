@@ -5,6 +5,7 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.SocketPolicy
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -177,8 +178,7 @@ data: {"type":"message_stop"}
         }
         mutationEntered.await()
 
-        val pending = async(Dispatchers.IO) { transport.send(request()) }
-        yield()
+        val pending = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) { transport.send(request()) }
         releaseMutation.complete(Unit)
         mutation.join()
 
@@ -205,8 +205,7 @@ data: {"type":"message_stop"}
         }
         mutationEntered.await()
 
-        val pending = async(Dispatchers.IO) { transport.send(request()) }
-        yield()
+        val pending = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) { transport.send(request()) }
         releaseMutation.complete(Unit)
         mutation.join()
 
