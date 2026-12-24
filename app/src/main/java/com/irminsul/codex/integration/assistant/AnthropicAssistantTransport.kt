@@ -219,10 +219,7 @@ class AnthropicAssistantTransport(
                 }
             } catch (_: Exception) {
                 false
-                    }
-                } catch (_: Exception) {
-                    false
-                }
+            }
                 if (!admitted && continuation.isActive) {
                     continuation.resume(Result.failure(AssistantProviderDispatchDeniedException()))
                 }
