@@ -88,6 +88,34 @@ class OpenAiCompatibleAssistantTransportTest {
     }
 
     @Test
+    fun configurationChangeAfterConsentCheckPreventsStaleProviderDispatch() = runBlocking {
+        settings.afterFirstConsentCheck = {
+            settings.configuration = settings.configuration.copy(model = "changed-model")
+        }
+        server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"must not be sent"}}]}"""))
+
+        val result = transport.send(request())
+
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.AUTHENTICATION, (result as AssistantTransportResult.Failure).failure.kind)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun credentialRotationAfterSnapshotPreventsStaleProviderDispatch() = runBlocking {
+        credentials.afterSnapshotRead = {
+            credentials.generationReference = "22222222-2222-4222-8222-222222222222"
+        }
+        server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"must not be sent"}}]}"""))
+
+        val result = transport.send(request())
+
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.AUTHENTICATION, (result as AssistantTransportResult.Failure).failure.kind)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
     fun streamsIncrementalTextAndReturnsCompletedAssistantMessage() = runBlocking {
         server.enqueue(MockResponse()
             .setHeader("Content-Type", "text/event-stream")
@@ -279,8 +307,14 @@ data: [DONE]
         var configuration: AssistantProviderConfiguration
     ) : AssistantProviderSettingsRepository {
         var consent = true
+        var afterFirstConsentCheck: (() -> Unit)? = null
+        private var consentChecks = 0
         override suspend fun loadConfiguration() = configuration
-        override suspend fun hasCurrentConsent(configuration: AssistantProviderConfiguration) = consent
+        override suspend fun hasCurrentConsent(configuration: AssistantProviderConfiguration): Boolean {
+            consentChecks++
+            if (consentChecks == 1) afterFirstConsentCheck?.invoke()
+            return consent
+        }
         override suspend fun saveConfiguration(configuration: AssistantProviderConfiguration) = Unit
         override suspend fun grantConsent(configuration: AssistantProviderConfiguration) { consent = true }
         override suspend fun revokeConsent() { consent = false }
@@ -289,8 +323,16 @@ data: [DONE]
     private class FakeCredentialRepository(
         private val key: String?
     ) : AssistantProviderCredentialRepository {
+        var generationReference = "11111111-1111-4111-8111-111111111111"
+        var afterSnapshotRead: (() -> Unit)? = null
         override suspend fun getApiKey(providerId: String) = key
-        override suspend fun getCredentialGenerationReference(providerId: String) = "11111111-1111-4111-8111-111111111111"
+        override suspend fun getCredentialGenerationReference(providerId: String) = generationReference
+        override suspend fun getCredentialSnapshot(providerId: String): AssistantProviderCredentialSnapshot? {
+            val currentKey = key ?: return null
+            val snapshot = AssistantProviderCredentialSnapshot(currentKey, generationReference)
+            afterSnapshotRead?.invoke()
+            return snapshot
+        }
         override suspend fun hasApiKey(providerId: String) = !key.isNullOrBlank()
         override suspend fun saveApiKey(providerId: String, apiKey: String) = Unit
         override suspend fun clearApiKey(providerId: String) = Unit
