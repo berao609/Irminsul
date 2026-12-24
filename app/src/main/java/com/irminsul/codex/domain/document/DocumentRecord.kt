@@ -53,7 +53,7 @@ data class DocumentRecord(
         require(extractionWarnings.size <= 100 && extractionWarnings.all { it.length <= 500 })
         require(sourceUri.startsWith("content://")) { "Document source must be a content URI." }
         require(importedAtEpochMillis >= 0) { "Import time must not be negative." }
-        require(originalByteCount in 1..MAX_FILE_BYTES) { "Document size is outside the supported range." }
+        require(originalByteCount in 1..MAX_SOURCE_BYTES) { "Document size is outside the supported range." }
         require(passages.isNotEmpty() && passages.size <= MAX_PASSAGES) {
             "Document passage count is outside the supported range."
         }
@@ -68,6 +68,7 @@ data class DocumentRecord(
     companion object {
         const val MAX_TITLE_CHARACTERS = 240
         const val MAX_FILE_BYTES = 5 * 1024 * 1024
+        const val MAX_SOURCE_BYTES = 32 * 1024 * 1024
         const val MAX_EXTRACTED_CHARACTERS = 250_000
         const val MAX_PASSAGES = 250
         val SUPPORTED_MEDIA_TYPES = setOf("text/plain", "text/markdown")
