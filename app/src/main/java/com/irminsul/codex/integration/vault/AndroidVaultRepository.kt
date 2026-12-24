@@ -275,6 +275,24 @@ class AndroidVaultRepository(
         content: String
     ): VaultNote = updateMarkdownInternal(file, expectedRevision, content, null)
 
+    override suspend fun reconcileMutation(
+        idempotencyKey: String,
+        resourceIdentitySha256: String
+    ): VaultMutationReconciliation {
+        require(resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
+        val updateReceipt = writeRecoveryJournal.readOperationReceipt(idempotencyKey)
+        val createReceipt = writeRecoveryJournal.readOperationReceipt("vault-create:$idempotencyKey")
+        val original = updateReceipt ?: createReceipt
+            ?: return VaultMutationReconciliation.Unsupported("No durable provider operation receipt exists for this call.")
+        if (original.resourceIdentitySha256 != resourceIdentitySha256) {
+            return VaultMutationReconciliation.StillUnknown(
+                System.currentTimeMillis().coerceAtLeast(0),
+                "The provider receipt does not match the original resource identity; no outcome was inferred."
+            )
+        }
+        return reconcileMutation(idempotencyKey)
+    }
+
     override suspend fun reconcileMutation(idempotencyKey: String): VaultMutationReconciliation =
         withContext(ioDispatcher) {
             require(idempotencyKey.isNotBlank() && idempotencyKey.length <= 512)
@@ -294,6 +312,7 @@ class AndroidVaultRepository(
                 put("expectedRevision", receipt.expectedRevision)
                 put("replacementRevision", receipt.replacementRevision)
                 put("receiptState", receipt.state)
+                put("resourceIdentitySha256", receipt.resourceIdentitySha256 ?: JSONObject.NULL)
                 put("currentRevision", currentRevision ?: JSONObject.NULL)
             }.toString()
 
@@ -374,11 +393,20 @@ class AndroidVaultRepository(
         idempotencyKey: String
     ): VaultNote = updateMarkdownInternal(file, expectedRevision, content, idempotencyKey)
 
+    override suspend fun updateMarkdownIdempotently(
+        file: VaultFile,
+        expectedRevision: String,
+        content: String,
+        idempotencyKey: String,
+        resourceIdentitySha256: String
+    ): VaultNote = updateMarkdownInternal(file, expectedRevision, content, idempotencyKey, resourceIdentitySha256)
+
     private suspend fun updateMarkdownInternal(
         file: VaultFile,
         expectedRevision: String,
         content: String,
-        idempotencyKey: String?
+        idempotencyKey: String?,
+        resourceIdentitySha256: String? = null
     ): VaultNote {
         MUTATION_MUTEX.lock()
         try {
@@ -403,7 +431,8 @@ class AndroidVaultRepository(
             if (priorReceipt.treeUri != tree.toString() ||
                 priorReceipt.documentId != file.documentId ||
                 priorReceipt.expectedRevision != expectedRevision ||
-                priorReceipt.replacementRevision != replacementRevision
+                priorReceipt.replacementRevision != replacementRevision ||
+                priorReceipt.resourceIdentitySha256 != resourceIdentitySha256
             ) throw VaultConflictException("This execution idempotency key belongs to a different vault mutation.")
             if (currentRevision == replacementRevision) {
                 if (priorReceipt.state == "PREPARED") {
@@ -436,7 +465,7 @@ class AndroidVaultRepository(
         if (idempotencyKey != null && priorReceipt == null) {
             writeRecoveryJournal.writeOperationReceipt(
                 VaultMutationReceipt(idempotencyKey, tree.toString(), file.documentId,
-                    expectedRevision, replacementRevision, "PREPARED")
+                    expectedRevision, replacementRevision, "PREPARED", resourceIdentitySha256)
             )
         }
         writeRecoveryJournal.write(
@@ -475,7 +504,7 @@ class AndroidVaultRepository(
         if (idempotencyKey != null) {
             writeRecoveryJournal.writeOperationReceipt(
                 VaultMutationReceipt(idempotencyKey, tree.toString(), file.documentId,
-                    expectedRevision, replacementRevision, "VERIFIED")
+                    expectedRevision, replacementRevision, "VERIFIED", resourceIdentitySha256)
             )
         }
         writeRecoveryJournal.clear(tree.toString(), file.documentId)
@@ -595,8 +624,25 @@ class AndroidVaultRepository(
         content: String,
         parentRelativePath: String,
         idempotencyKey: String
+    ): VaultCreateResult = createMarkdownIdempotentlyInternal(name, content, parentRelativePath, idempotencyKey, null)
+
+    override suspend fun createMarkdownIdempotently(
+        name: String,
+        content: String,
+        parentRelativePath: String,
+        idempotencyKey: String,
+        resourceIdentitySha256: String
+    ): VaultCreateResult = createMarkdownIdempotentlyInternal(name, content, parentRelativePath, idempotencyKey, resourceIdentitySha256)
+
+    private suspend fun createMarkdownIdempotentlyInternal(
+        name: String,
+        content: String,
+        parentRelativePath: String,
+        idempotencyKey: String,
+        resourceIdentitySha256: String?
     ): VaultCreateResult {
         require(idempotencyKey.isNotBlank() && idempotencyKey.length <= 512)
+        require(resourceIdentitySha256 == null || resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
         MUTATION_MUTEX.lock()
         try {
             return withContext(ioDispatcher) {
@@ -620,7 +666,8 @@ class AndroidVaultRepository(
                 if (prior != null && (
                     prior.treeUri != tree.toString() ||
                     prior.expectedRevision != requestRevision ||
-                    prior.replacementRevision != contentRevision
+                    prior.replacementRevision != contentRevision ||
+                    prior.resourceIdentitySha256 != resourceIdentitySha256
                 )) return@withContext VaultCreateResult.Conflict
                 if (prior?.state == "CONFLICT") return@withContext VaultCreateResult.Conflict
 
@@ -742,7 +789,7 @@ class AndroidVaultRepository(
                     if (prior == null) {
                         writeRecoveryJournal.writeOperationReceipt(
                             VaultMutationReceipt(receiptKey, tree.toString(), "PENDING",
-                                requestRevision, contentRevision, "PREPARED")
+                                requestRevision, contentRevision, "PREPARED", resourceIdentitySha256)
                         )
                     }
                     children
@@ -751,7 +798,7 @@ class AndroidVaultRepository(
                 // PREPARED proves this adapter has not yet entered the provider create call.
                 writeRecoveryJournal.writeOperationReceipt(
                     VaultMutationReceipt(receiptKey, tree.toString(), "PENDING",
-                        requestRevision, contentRevision, "CREATING")
+                        requestRevision, contentRevision, "CREATING", resourceIdentitySha256)
                 )
                 val created = try {
                     DocumentsContract.createDocument(resolver, parentUri, MIME_MARKDOWN, safeName)
@@ -771,13 +818,13 @@ class AndroidVaultRepository(
                 if (preflightChildren.any { it.id == documentId }) {
                     writeRecoveryJournal.writeOperationReceipt(
                         VaultMutationReceipt(receiptKey, tree.toString(), documentId,
-                            requestRevision, contentRevision, "CONFLICT")
+                            requestRevision, contentRevision, "CONFLICT", resourceIdentitySha256)
                     )
                     return@withContext VaultCreateResult.Conflict
                 }
                 val createdDocumentUri = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
                 val createdReceipt = VaultMutationReceipt(receiptKey, tree.toString(), documentId,
-                    requestRevision, contentRevision, "CREATED")
+                    requestRevision, contentRevision, "CREATED", resourceIdentitySha256)
                 // Persist the provider identity before writing any canonical content.
                 writeRecoveryJournal.writeOperationReceipt(createdReceipt)
 

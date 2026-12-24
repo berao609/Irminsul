@@ -113,12 +113,24 @@ interface VaultRepository {
     suspend fun reconcileMutation(idempotencyKey: String): VaultMutationReconciliation =
         VaultMutationReconciliation.Unsupported("This vault provider has no independent mutation-reconciliation capability.")
 
+    /** Reconciliation bound to the exact normalized resource identity captured before dispatch. */
+    suspend fun reconcileMutation(idempotencyKey: String, resourceIdentitySha256: String): VaultMutationReconciliation =
+        VaultMutationReconciliation.Unsupported("This vault provider cannot verify the original resource identity.")
+
     /** Returns null when the provider does not implement durable operation receipts. */
     suspend fun updateMarkdownIdempotently(
         file: VaultFile,
         expectedRevision: String,
         content: String,
         idempotencyKey: String
+    ): VaultNote? = null
+
+    suspend fun updateMarkdownIdempotently(
+        file: VaultFile,
+        expectedRevision: String,
+        content: String,
+        idempotencyKey: String,
+        resourceIdentitySha256: String
     ): VaultNote? = null
     suspend fun createMarkdown(name: String, content: String = "", parentRelativePath: String = ""): VaultFile
 
@@ -134,6 +146,14 @@ interface VaultRepository {
         content: String = "",
         parentRelativePath: String = "",
         idempotencyKey: String
+    ): VaultCreateResult = VaultCreateResult.Unsupported
+
+    suspend fun createMarkdownIdempotently(
+        name: String,
+        content: String,
+        parentRelativePath: String,
+        idempotencyKey: String,
+        resourceIdentitySha256: String
     ): VaultCreateResult = VaultCreateResult.Unsupported
     suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String): VaultFile
     suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String)

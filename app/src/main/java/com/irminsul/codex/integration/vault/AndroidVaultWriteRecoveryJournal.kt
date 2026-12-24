@@ -120,9 +120,11 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
             require(record.expectedRevision.matches(Regex("[0-9a-f]{64}")))
             require(record.replacementRevision.matches(Regex("[0-9a-f]{64}")))
             require(record.state in setOf("PREPARED", "CREATING", "CREATED", "VERIFIED", "CONFLICT"))
+            require(record.resourceIdentitySha256 == null || record.resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
             val payload = JSONObject().put("version", VERSION).put("treeUri", record.treeUri)
                 .put("documentId", record.documentId).put("expectedRevision", record.expectedRevision)
                 .put("replacementRevision", record.replacementRevision).put("state", record.state)
+                .put("resourceIdentitySha256", record.resourceIdentitySha256 ?: JSONObject.NULL)
                 .toString().toByteArray(StandardCharsets.UTF_8)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
@@ -154,11 +156,13 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
                     val json = JSONObject(String(cipher.doFinal(stored.copyOfRange(IV_BYTES, stored.size)), StandardCharsets.UTF_8))
                     check(json.getInt("version") == VERSION)
                     VaultMutationReceipt(idempotencyKey, json.getString("treeUri"), json.getString("documentId"),
-                        json.getString("expectedRevision"), json.getString("replacementRevision"), json.getString("state"))
+                        json.getString("expectedRevision"), json.getString("replacementRevision"), json.getString("state"),
+                        json.optString("resourceIdentitySha256").takeIf { it.isNotBlank() && it != "null" })
                         .also {
                             check(it.expectedRevision.matches(Regex("[0-9a-f]{64}")))
                             check(it.replacementRevision.matches(Regex("[0-9a-f]{64}")))
                             check(it.state in setOf("PREPARED", "CREATING", "CREATED", "VERIFIED", "CONFLICT"))
+                            check(it.resourceIdentitySha256 == null || it.resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
                         }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -275,5 +279,6 @@ internal data class VaultMutationReceipt(
     val documentId: String,
     val expectedRevision: String,
     val replacementRevision: String,
-    val state: String
+    val state: String,
+    val resourceIdentitySha256: String? = null
 )
