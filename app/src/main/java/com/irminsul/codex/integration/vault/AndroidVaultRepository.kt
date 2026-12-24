@@ -10,6 +10,7 @@ import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolder
 import com.irminsul.codex.domain.vault.VaultFolderTree
 import com.irminsul.codex.domain.vault.VaultFileName
+import com.irminsul.codex.domain.vault.VaultFolderName
 import com.irminsul.codex.domain.vault.VaultNameCollisionPolicy
 import com.irminsul.codex.domain.vault.VaultNameCollisionException
 import com.irminsul.codex.domain.vault.VaultSiblingName
@@ -521,6 +522,46 @@ class AndroidVaultRepository(
             content = savedText,
             revision = savedRevision
         )
+            }
+        } finally {
+            MUTATION_MUTEX.unlock()
+        }
+    }
+
+    override suspend fun createFolder(name: String, parentRelativePath: String): VaultFolder {
+        MUTATION_MUTEX.lock()
+        try {
+            return withContext(ioDispatcher) {
+                val tree = selectedTree(write = true)
+                val safeName = VaultFolderName.validate(name)
+                val parentPath = VaultFolderTree.normalize(parentRelativePath)
+                val parentUri = resolveDirectory(tree, parentPath)
+                val parentMetadata = queryMetadata(parentUri)
+                    ?: throw VaultStorageException("The destination folder is no longer available.")
+                if (!parentMetadata.canCreate) {
+                    throw VaultStorageException("The selected storage provider does not allow creating folders here.")
+                }
+                val parentId = DocumentsContract.getDocumentId(parentUri)
+                val siblings = queryChildren(tree, parentId)
+                if (siblings.any { it.name.equals(safeName, ignoreCase = true) }) {
+                    throw VaultStorageException("A file or folder with that name already exists.")
+                }
+                val created = DocumentsContract.createDocument(
+                    resolver, parentUri, Document.MIME_TYPE_DIR, safeName
+                ) ?: throw VaultStorageException("The storage provider could not create this folder.")
+                try {
+                    val metadata = queryMetadata(created)
+                        ?: throw VaultStorageException("The provider created a folder but could not verify it.")
+                    if (!metadata.directory || !metadata.name.equals(safeName, ignoreCase = true)) {
+                        throw VaultStorageException("The provider returned an unexpected folder entry.")
+                    }
+                    indexCache.clear(tree.toString())
+                    VaultFolder(if (parentPath.isEmpty()) safeName else "$parentPath/$safeName", safeName)
+                } catch (error: Exception) {
+                    runCatching { DocumentsContract.deleteDocument(resolver, created) }
+                    if (error is VaultStorageException) throw error
+                    throw VaultStorageException("The new folder could not be verified; it was removed where supported.")
+                }
             }
         } finally {
             MUTATION_MUTEX.unlock()
