@@ -40,15 +40,18 @@ class DefaultRetrievalService(
             try {
                 // Enforce the per-source budget at the service boundary. A provider
                 // cannot consume the full global budget before other sources run.
+                val providerAllowedSources = if (source == RetrievalSource.KNOWLEDGE_GRAPH) {
+                    query.allowedSources
+                } else {
+                    setOf(source)
+                }
                 val providerQuery = query.copy(
                     // The graph adapter may inspect links only to source families
                     // already authorized for this turn. All other adapters remain
                     // restricted to their own source family.
-                    allowedSources = if (source == RetrievalSource.KNOWLEDGE_GRAPH) {
-                        query.allowedSources
-                    } else {
-                        setOf(source)
-                    },
+                    allowedSources = providerAllowedSources,
+                    selectedRecordIdsBySource = query.selectedRecordIdsBySource
+                        .filterKeys { it in providerAllowedSources },
                     limit = query.perSourceLimit,
                     perSourceLimit = query.perSourceLimit
                 )

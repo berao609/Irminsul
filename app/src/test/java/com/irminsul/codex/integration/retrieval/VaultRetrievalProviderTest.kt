@@ -28,7 +28,11 @@ class VaultRetrievalProviderTest {
             RetrievalQuery(
                 "architecture",
                 setOf(RetrievalSource.VAULT),
-                selectedRecordIdsBySource = mapOf(RetrievalSource.VAULT to setOf("selected-note"))
+                selectedRecordIdsBySource = mapOf(
+                    RetrievalSource.VAULT to setOf(
+                        VaultContentRevision.from("selected-note".toByteArray(Charsets.UTF_8))
+                    )
+                )
             )
         )
         assertEquals(1, repository.reads)
