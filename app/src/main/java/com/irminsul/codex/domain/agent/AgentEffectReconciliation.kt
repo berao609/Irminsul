@@ -79,7 +79,9 @@ data class AgentEffectReconciliationReceipt(
     /** SHA-256 of the canonical original request arguments; never raw arguments. */
     val requestFingerprintSha256: String? = null,
     /** Version of the reconciler implementation that produced this evidence. */
-    val adapterVersion: String? = null
+    val adapterVersion: String? = null,
+    /** SQL-visible digest binding this observation to the original external resource. */
+    val resourceIdentitySha256: String? = null
 ) {
     init {
         require(observationId.matches(Regex("[0-9a-fA-F-]{36}")))
@@ -88,6 +90,7 @@ data class AgentEffectReconciliationReceipt(
         require(runId.isNotBlank() && stepId.isNotBlank() && callId.isNotBlank())
         require(idempotencyKey.isNotBlank() && adapterId.isNotBlank())
         require(observedAtEpochMillis >= 0)
+        require(resourceIdentitySha256 == null || resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
         require(receiptPayloadJson == null || receiptPayloadJson.length <= 64_000)
         require(reason == null || reason.length <= 2_000)
         require(resourceRevision == null || resourceRevision.length <= 1_000)
