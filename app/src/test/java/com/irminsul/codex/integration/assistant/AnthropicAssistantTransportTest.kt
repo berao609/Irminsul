@@ -155,6 +155,7 @@ data: {"type":"message_stop"}
     }
     private class FakeCredentials : AssistantProviderCredentialRepository {
         override suspend fun getApiKey(providerId: String) = "test-secret"
+        override suspend fun getCredentialGenerationReference(providerId: String) = "11111111-1111-4111-8111-111111111111"
         override suspend fun hasApiKey(providerId: String) = true
         override suspend fun saveApiKey(providerId: String, apiKey: String) = Unit
         override suspend fun clearApiKey(providerId: String) = Unit
