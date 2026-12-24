@@ -22,6 +22,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Renders the existing Irminsul wallpaper compositions as a character field.
@@ -34,7 +35,8 @@ import kotlin.math.sin
 internal fun IrminsulAsciiWallpaperLayer(
     wallpaper: IrminsulWallpaper,
     modifier: Modifier = Modifier,
-    animate: Boolean = true
+    animate: Boolean = true,
+    preview: Boolean = false
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var isForeground by remember(lifecycleOwner) {
@@ -82,7 +84,8 @@ internal fun IrminsulAsciiWallpaperLayer(
             width = size.width,
             height = size.height,
             timeSeconds = elapsedNanos / 1_000_000_000f,
-            density = density
+            density = density,
+            preview = preview
         )
     }
 }
@@ -90,6 +93,8 @@ internal fun IrminsulAsciiWallpaperLayer(
 /** Stable luminance-to-character mapping, kept pure for deterministic unit tests. */
 private const val ASCII_GLYPH_RAMP = " .,:-~=+*#%@"
 private val ASCII_GLYPH_TEXT = Array(ASCII_GLYPH_RAMP.length) { ASCII_GLYPH_RAMP[it].toString() }
+
+internal fun asciiPreviewLuminance(luminance: Float): Float = sqrt(luminance.coerceIn(0f, 1f))
 
 internal fun asciiGlyphForLuminance(luminance: Float): Char {
     return ASCII_GLYPH_RAMP[asciiGlyphIndexForLuminance(luminance)]
@@ -117,7 +122,8 @@ private fun drawAsciiWallpaper(
     width: Float,
     height: Float,
     timeSeconds: Float,
-    density: Float
+    density: Float,
+    preview: Boolean
 ) {
     // A stable, moderate grid keeps the visual recognisably ASCII without
     // generating thousands of tiny glyphs on high-density displays.
@@ -140,9 +146,10 @@ private fun drawAsciiWallpaper(
         for (column in 0 until columns) {
             val x = (column + 0.5f) / columns
             sampleAsciiWallpaper(wallpaper, x, y, width / height, timeSeconds, cell)
-            val glyphIndex = asciiGlyphIndexForLuminance(cell.luminance)
+            val displayLuminance = if (preview) asciiPreviewLuminance(cell.luminance) else cell.luminance
+            val glyphIndex = asciiGlyphIndexForLuminance(displayLuminance)
             if (glyphIndex == 0) continue
-            paint.color = cell.color
+            paint.color = if (preview) blend(cell.color, android.graphics.Color.WHITE, 0.30f) else cell.color
             canvas.drawText(
                 ASCII_GLYPH_TEXT[glyphIndex],
                 (column + 0.5f) * actualCellWidth,

@@ -6,6 +6,12 @@ import org.junit.Test
 
 class IrminsulAsciiWallpaperRendererTest {
     @Test
+    fun previewLuminanceMakesDarkArtworkVisibleAtThumbnailSize() {
+        assertTrue(asciiPreviewLuminance(0.01f) > 0.09f)
+        assertEquals(1f, asciiPreviewLuminance(1f), 0f)
+    }
+
+    @Test
     fun glyphRampMapsDarkCellsToSpacesAndBrightCellsToDenseGlyphs() {
         assertEquals(' ', asciiGlyphForLuminance(0f))
         assertEquals('@', asciiGlyphForLuminance(1f))
