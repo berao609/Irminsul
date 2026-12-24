@@ -10,7 +10,8 @@ data class AgentProfileRecord(
     @PrimaryKey val id: String,
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
-    val encryptedPayload: String
+    val encryptedPayload: String,
+    val resourceIdentitySha256: String? = null
 )
 
 @Entity(
