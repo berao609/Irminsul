@@ -395,7 +395,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
         val result = AssistantRecoveredExecutionCoordinator(
             journal, dispatcher, AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
             Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
-        ).reconcileUnknownEffect(step.id)
+        ) { true }.reconcileUnknownEffect(step.id)
 
         assertEquals(AssistantRecoveryResumeStatus.RECONCILED_SUCCESS, result.status)
         assertEquals(AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS, journal.steps.getValue(step.id).status)
@@ -500,7 +500,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
             ))),
             AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
             Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
-        )
+        ) { true }
         val first = coordinator.reconcileUnknownEffect(step.id)
         assertEquals(AssistantRecoveryResumeStatus.OUTCOME_UNKNOWN, first.status)
         assertEquals(AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN,
