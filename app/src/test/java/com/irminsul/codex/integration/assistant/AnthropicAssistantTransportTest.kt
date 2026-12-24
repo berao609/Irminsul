@@ -25,6 +25,7 @@ class AnthropicAssistantTransportTest {
     private lateinit var transport: AnthropicAssistantTransport
     private lateinit var settings: FakeSettings
     private lateinit var client: OkHttpClient
+    private lateinit var credentials: FakeCredentials
 
     @Before fun setup() {
         val certificate = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
@@ -34,7 +35,8 @@ class AnthropicAssistantTransportTest {
         server.start()
         client = OkHttpClient.Builder().sslSocketFactory(clientCertificates.sslSocketFactory(), clientCertificates.trustManager).build()
         settings = FakeSettings(config())
-        transport = AnthropicAssistantTransport(settings, FakeCredentials(), AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }, client)
+        credentials = FakeCredentials()
+        transport = AnthropicAssistantTransport(settings, credentials, AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }, client)
     }
 
     @After fun tearDown() { server.shutdown() }
@@ -185,6 +187,31 @@ data: {"type":"message_stop"}
         assertEquals("revoked before enqueue must not reach the provider", 0, server.requestCount)
     }
 
+    @Test
+    fun providerConfigurationAndCredentialRotationThatWinGatePreventStaleRequest() = runBlocking {
+        val mutationEntered = CompletableDeferred<Unit>()
+        val releaseMutation = CompletableDeferred<Unit>()
+        val mutation = launch(Dispatchers.IO) {
+            AssistantProviderDispatchGate.withMutationLock {
+                mutationEntered.complete(Unit)
+                releaseMutation.await()
+                settings.configuration = settings.configuration.copy(model = "rotated-model")
+                (transportCredentialStore()).generationReference = "22222222-2222-4222-8222-222222222222"
+            }
+        }
+        mutationEntered.await()
+
+        val pending = async(Dispatchers.IO) { transport.send(request()) }
+        yield()
+        releaseMutation.complete(Unit)
+        mutation.join()
+
+        val result = pending.await()
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.AUTHENTICATION, (result as AssistantTransportResult.Failure).failure.kind)
+        assertEquals(0, server.requestCount)
+    }
+
     private fun request() = AssistantTransportRequest(
         messages = listOf(AssistantConversationMessage.User("Hello")),
         tools = listOf(AssistantToolDefinition("test.action", "Select an item.", listOf(AssistantToolParameter("item_id", AssistantToolValueType.STRING)), AssistantToolRisk.REVERSIBLE))
@@ -206,8 +233,9 @@ data: {"type":"message_stop"}
         override suspend fun revokeConsent() { consent = false }
     }
     private class FakeCredentials : AssistantProviderCredentialRepository {
+        var generationReference = "11111111-1111-4111-8111-111111111111"
         override suspend fun getApiKey(providerId: String) = "test-secret"
-        override suspend fun getCredentialGenerationReference(providerId: String) = "11111111-1111-4111-8111-111111111111"
+        override suspend fun getCredentialGenerationReference(providerId: String) = generationReference
         override suspend fun hasApiKey(providerId: String) = true
         override suspend fun saveApiKey(providerId: String, apiKey: String) = Unit
         override suspend fun clearApiKey(providerId: String) = Unit
