@@ -281,6 +281,8 @@ class AssistantAgentOrchestrator(
                                 effectAdapterId = dispatcher.effectAdapterId(call.toolId),
                                 effectAdapterVersion = dispatcher.effectAdapterVersion(call.toolId),
                                 resourceIdentitySha256 = dispatcher.effectResourceIdentitySha256(call.toolId, call.arguments),
+                                providerConfigurationFingerprintSha256 = response.providerConfigurationFingerprintSha256,
+                                credentialGenerationReference = response.credentialGenerationReference,
                                 createdAtEpochMillis = now,
                                 updatedAtEpochMillis = now
                             )
