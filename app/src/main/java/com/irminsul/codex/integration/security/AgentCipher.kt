@@ -97,6 +97,8 @@ class AgentCipher(context: Context) {
                 put("effectAdapterId", step.effectAdapterId ?: JSONObject.NULL)
                 put("effectAdapterVersion", step.effectAdapterVersion ?: JSONObject.NULL)
                 put("resourceIdentitySha256", step.resourceIdentitySha256 ?: JSONObject.NULL)
+                put("providerConfigurationFingerprintSha256", step.providerConfigurationFingerprintSha256 ?: JSONObject.NULL)
+                put("credentialGenerationReference", step.credentialGenerationReference ?: JSONObject.NULL)
             }.toString())
     }
 
@@ -111,10 +113,14 @@ class AgentCipher(context: Context) {
         // Rows created before schema 17 may already contain the digest in their
         // encrypted payload while the new SQL column is necessarily NULL. Keep those
         // checkpoints readable, but SQL gates still prevent them from reconciling.
-        if (row.resourceIdentitySha256 != null &&
-            payload.nullableString("resourceIdentitySha256") != row.resourceIdentitySha256
+        if ((row.resourceIdentitySha256 != null &&
+                payload.nullableString("resourceIdentitySha256") != row.resourceIdentitySha256) ||
+            (row.providerConfigurationFingerprintSha256 != null &&
+                payload.nullableString("providerConfigurationFingerprintSha256") != row.providerConfigurationFingerprintSha256) ||
+            (row.credentialGenerationReference != null &&
+                payload.nullableString("credentialGenerationReference") != row.credentialGenerationReference)
         ) {
-            throw GeneralSecurityException("Execution resource identity does not match its SQL checkpoint.")
+            throw GeneralSecurityException("Execution identity metadata does not match its SQL checkpoint.")
         }
         AgentExecutionStep(
             id = row.id,
@@ -138,7 +144,9 @@ class AgentCipher(context: Context) {
                     .getOrDefault(AgentExecutionRetrySafety.NEVER) },
             effectAdapterId = payload.nullableString("effectAdapterId"),
             effectAdapterVersion = payload.nullableString("effectAdapterVersion"),
-            resourceIdentitySha256 = payload.nullableString("resourceIdentitySha256")
+            resourceIdentitySha256 = payload.nullableString("resourceIdentitySha256"),
+            providerConfigurationFingerprintSha256 = payload.nullableString("providerConfigurationFingerprintSha256"),
+            credentialGenerationReference = payload.nullableString("credentialGenerationReference")
         )
     }
 
@@ -155,6 +163,8 @@ class AgentCipher(context: Context) {
                 put("requestFingerprintSha256", receipt.requestFingerprintSha256 ?: JSONObject.NULL)
                 put("adapterVersion", receipt.adapterVersion ?: JSONObject.NULL)
                 put("resourceIdentitySha256", receipt.resourceIdentitySha256 ?: JSONObject.NULL)
+                put("providerConfigurationFingerprintSha256", receipt.providerConfigurationFingerprintSha256 ?: JSONObject.NULL)
+                put("credentialGenerationReference", receipt.credentialGenerationReference ?: JSONObject.NULL)
                 put("receiptPayloadJson", receipt.receiptPayloadJson ?: JSONObject.NULL)
                 put("reason", receipt.reason ?: JSONObject.NULL)
                 put("resourceRevision", receipt.resourceRevision ?: JSONObject.NULL)
@@ -179,7 +189,9 @@ class AgentCipher(context: Context) {
         }
         if (payload.nullableString("adapterVersion") != row.adapterVersion ||
             payload.nullableString("requestFingerprintSha256") != row.requestFingerprintSha256 ||
-            payload.nullableString("resourceIdentitySha256") != row.resourceIdentitySha256
+            (row.resourceIdentitySha256 != null && payload.nullableString("resourceIdentitySha256") != row.resourceIdentitySha256) ||
+            (row.providerConfigurationFingerprintSha256 != null && payload.nullableString("providerConfigurationFingerprintSha256") != row.providerConfigurationFingerprintSha256) ||
+            (row.credentialGenerationReference != null && payload.nullableString("credentialGenerationReference") != row.credentialGenerationReference)
         ) throw GeneralSecurityException("Reconciliation evidence metadata does not match its encrypted payload.")
         AgentEffectReconciliationReceipt(
             runId = row.runId,
@@ -195,7 +207,9 @@ class AgentCipher(context: Context) {
             observationId = payload.optString("observationId", row.observationId),
             requestFingerprintSha256 = payload.nullableString("requestFingerprintSha256"),
             adapterVersion = payload.nullableString("adapterVersion"),
-            resourceIdentitySha256 = payload.nullableString("resourceIdentitySha256")
+            resourceIdentitySha256 = payload.nullableString("resourceIdentitySha256"),
+            providerConfigurationFingerprintSha256 = payload.nullableString("providerConfigurationFingerprintSha256"),
+            credentialGenerationReference = payload.nullableString("credentialGenerationReference")
         )
     }
 
