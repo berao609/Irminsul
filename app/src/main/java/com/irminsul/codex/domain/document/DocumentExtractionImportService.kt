@@ -22,7 +22,7 @@ class DocumentExtractionImportService(
             result.source.revision.matches(Regex("[a-f0-9]{64}"))) {
             "The source revision is malformed."
         }
-        val sourceUri = result.source.documentId.takeIf { it.startsWith("content://") }
+        val sourceUri = result.source.sourceUri?.takeIf { it.startsWith("content://") }
             ?: throw IllegalArgumentException("The extracted source URI is unavailable.")
         val mediaType = result.source.mimeType?.substringBefore(';')?.lowercase()
             ?: when (result.format.name) {
