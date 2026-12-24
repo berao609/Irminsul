@@ -9,7 +9,6 @@ import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.View
 import kotlin.math.*
-import kotlin.random.Random
 
 internal class AsciiWallpaperAnimationClock {
     private var accumulatedMillis = 0L
@@ -42,7 +41,6 @@ internal class IrminsulAsciiSceneView(context: Context) : View(context) {
     private var cellH=0f
     private var baseline=0f
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface=Typeface.MONOSPACE; textAlign=Paint.Align.LEFT }
-    private val bg=Paint()
     private val glyph=CharArray(1)
     private val sakuraPetalGlyphs = charArrayOf('.', ',', '\'', '`', '*')
     private var cache:Bitmap?=null
@@ -90,6 +88,17 @@ internal class IrminsulAsciiSceneView(context: Context) : View(context) {
     private fun put(c:Canvas,x:Float,y:Float,char:Char,color:Int){if(char==' '||x<0f||x>=columns||y<0f||y>=rows)return;glyph[0]=char;paint.color=color;c.drawText(glyph,0,1,x*cellW,y*cellH+baseline,paint)}
     private fun hash(x:Int,y:Int):Float{var n=x*374761393+y*668265263;n=(n xor(n ushr 13))*1274126177;return ((n xor(n ushr 16))and 0x7fffffff)/2147483647f}
     private fun blend(a:Int,b:Int,t:Float):Int{val q=t.coerceIn(0f,1f);return Color.rgb((Color.red(a)*(1-q)+Color.red(b)*q).toInt(),(Color.green(a)*(1-q)+Color.green(b)*q).toInt(),(Color.blue(a)*(1-q)+Color.blue(b)*q).toInt())}
+    private fun drawBlossom(c:Canvas,cx:Float,cy:Float,seed:Int){
+        val pink=if(seed%3==0)Color.rgb(255,205,220) else Color.rgb(238,139,177)
+        val shade=Color.rgb(184,87,137)
+        put(c,cx,cy-1f,'*',pink)
+        put(c,cx-1f,cy,'(',pink)
+        put(c,cx,cy,'@',shade)
+        put(c,cx+1f,cy,')',pink)
+        put(c,cx,cy+1f,'*',pink)
+        if(seed%2==0)put(c,cx+2f,cy-1f,'.',Color.rgb(255,224,230))
+    }
+
     private fun drawStatic(c:Canvas){
         for(y in 0 until rows)for(x in 0 until columns){
             val nx=x.toFloat()/columns;val ny=y.toFloat()/rows
@@ -105,12 +114,65 @@ internal class IrminsulAsciiSceneView(context: Context) : View(context) {
         for(x in 0 until columns){val nx=x.toFloat()/columns
             when(scene){
                 Scene.SAKURA_SUNSET->{val d=abs(nx-.5f);val peak=if(d<.36f)(1f-(d/.36f).pow(.75f))*.22f else 0f;val far=rows*(.68f-peak-sin(nx*9f)*.025f-cos(nx*19f)*.01f);val near=rows*(.76f-sin(nx*5.2f+1.1f)*.055f-sin(nx*14f)*.015f);for(y in far.toInt() until rows)put(c,x.toFloat(),y.toFloat(),if(y<near)':' else '#',if(y<near)Color.rgb(74,38,62) else Color.rgb(38,19,34))}
-                Scene.OCEAN->{val ridge=rows*(.86f-sin(nx*4.5f)*.06f-cos(nx*13f)*.025f);for(y in ridge.toInt() until rows)put(c,x.toFloat(),y.toFloat(),if(y<ridge+3)'_' else '#',Color.rgb(14,52,68))}
+                Scene.OCEAN->{
+                    val ridge=rows*(.84f-sin(nx*4.5f)*.055f-cos(nx*13f)*.025f)
+                    for(y in ridge.toInt() until rows){
+                        val depth=(y-ridge)/max(1f,rows-ridge)
+                        val reef=sin(nx*31f+cos(nx*9f)*2f)
+                        val glyph=when{
+                            depth<.08f && reef>.45f -> '^'
+                            depth<.2f && reef<-.55f -> ':'
+                            depth>.55f && reef>.65f -> '#'
+                            y<ridge+3 -> '_'
+                            else -> '#'
+                        }
+                        put(c,x.toFloat(),y.toFloat(),glyph,if(depth>.55f)Color.rgb(10,37,49) else Color.rgb(17,66,76))
+                    }
+                }
                 Scene.AURORA->{val ridge=rows*(.8f+sin(nx*6.4f)*.05f-abs(cos(nx*15f))*.045f);for(y in ridge.toInt() until rows)put(c,x.toFloat(),y.toFloat(),if(y<ridge+3)'/' else '#',Color.rgb(14,22,34))}
                 else->Unit
             }
         }
-        if(scene==Scene.SAKURA_SUNSET){for(i in 0 until 24){val x=(i*7-10).toFloat();val y=rows*.12f+i*.17f;put(c,x,y,'#',Color.rgb(26,12,20));if(i%3==0)put(c,x+1,y-1,'*',Color.rgb(255,194,212))}}
+        if(scene==Scene.SAKURA_SUNSET){
+            // A foreground canopy with a trunk, primary limbs and fine twigs.
+            val bark=Color.rgb(31,13,24)
+            for(step in 0..34){
+                val y=rows*.98f-step*rows*.018f
+                val spread=step*.31f
+                put(c,columns*.18f+spread,y,'#',bark)
+                put(c,columns*.18f+spread+1f,y-1f,if(step%3==0)'/' else '#',bark)
+                put(c,columns*.82f-spread,y,'#',bark)
+                put(c,columns*.82f-spread-1f,y-1f,if(step%3==0)'\\' else '#',bark)
+            }
+            for(limb in 0 until 7){
+                val side=if(limb%2==0)1f else -1f
+                val originX=if(side>0f)columns*.19f else columns*.81f
+                val originY=rows*(.76f-limb*.045f)
+                val length=13f+(limb%3)*4f
+                for(step in 0..24){
+                    val p=step/24f
+                    val x=originX+side*(p*length)
+                    val y=originY-p*rows*.23f+sin(p*PI).toFloat()*2f
+                    put(c,x,y,if(step%4==0)'/' else '-',bark)
+                    if(step%6==0){
+                        put(c,x+side*2f,y-1f,'/',bark)
+                        put(c,x+side*3f,y-2f,'-',bark)
+                    }
+                }
+                val tipX=originX+side*length
+                val tipY=originY-rows*.23f
+                for(cluster in 0 until 5){
+                    val cx=tipX+side*((cluster-2)*2.4f)
+                    val cy=tipY+((cluster%3)-1)*2.1f
+                    drawBlossom(c,cx,cy,cluster+limb)
+                }
+            }
+            for(cluster in 0 until 14){
+                val x=8f+hash(cluster,11)*96f
+                val y=rows*(.16f+hash(cluster,29)*.39f)
+                drawBlossom(c,x,y,cluster)
+            }
+        }
     }
     private fun drawDynamic(c:Canvas,t:Float){
         when(scene){
@@ -119,10 +181,30 @@ internal class IrminsulAsciiSceneView(context: Context) : View(context) {
                 for(i in 0 until 7){val x=(i*23f+t*(.35f+i*.04f))%(columns+18)-9;for(k in 0 until 18)put(c,x+k,rows*(.34f+i%3*.1f),if(k%4==0)'=' else '-',Color.rgb(242,168,140))}
             }
             Scene.OCEAN->{
+                // Slowly shifting sunbeams descend from the surface.
+                for(ray in 0 until 9){
+                    val center=columns*(.08f+ray*.105f)+sin(t*.28f+ray*.8f)*2f
+                    val width=1f+(ray%3)*.65f
+                    for(y in 5 until (rows*.72f).toInt() step 2){
+                        val drift=sin(t*.22f+ray+y*.035f)*2.2f
+                        val x=center+drift+(y-5)*(.035f+(ray%2)*.018f)
+                        for(edge in -1..1)if(abs(edge)<=width.toInt())
+                            put(c,x+edge,y.toFloat(),if((y+ray)%5==0)'|' else '.',Color.argb((25+(1f-y.toFloat()/rows)*35).toInt(),75,185,207))
+                    }
+                }
                 for(r in 0 until 6)for(y in 4 until (rows*(.48f+(r%2)*.16f)).toInt() step 2){val x=columns*(.12f+r*.16f)+sin(t*.4f+r)*3.5f+(y-4)*.16f;put(c,x,y.toFloat(),if(y%4==0)':' else '.',Color.rgb(64,168,192))}
                 for(i in 0 until 6)for(h in 0 until 28){val x=if(i<3)6+i*6 else columns-20+(i-3)*7;val sway=sin(t*1.1f+h*.25f+i)*h*.18f;put(c,x+sway,(rows-6-h).toFloat(),if(sway>.3f)')' else if(sway<-.3f)'(' else '|',Color.rgb(22,108,102))}
                 for(i in 0 until 9){val x=((i*19f+t*(2.4f+i%3)*if(i%2==0)1 else -1)%columns+columns)%columns;val y=rows*(.28f+i%5*.1f)+sin(t*1.8f+i)*.8f;val fish=if(i%2==0)"><>" else "<><";fish.forEachIndexed{k,ch0->put(c,(x+k)%columns,y,ch0,Color.rgb(122,214,224))}}
-                for(i in 0 until 3){val x=columns*(.22f+i*.28f)+sin(t*.35f+i)*2.2f;val y=rows*(.24f+i*.12f)+cos(t*.45f+i)*3f;"(_._)".forEachIndexed{k,ch0->put(c,x-2+k,y,ch0,Color.rgb(172,232,255))};for(q in 1..4)put(c,x+sin(t*2.2f-q*.8f+i),y+q,if(q%2==0)'~' else '|',Color.rgb(64,168,192))}
+                for(i in 0 until 4){
+                    val x=columns*(.17f+i*.22f)+sin(t*.32f+i*1.7f)*2.5f
+                    val y=rows*(.22f+i*.105f)+cos(t*.42f+i)*3f
+                    val jelly=if(i%2==0)"(_._)" else "(. .)"
+                    jelly.forEachIndexed{k,ch0->put(c,x-2+k,y,ch0,Color.rgb(172,232,255))}
+                    for(tentacle in -2..2)for(q in 1..6){
+                        val sway=sin(t*1.5f+tentacle*.7f+q*.35f+i)*.7f
+                        put(c,x+tentacle+sway,y+q,if(q%2==0)'~' else '|',Color.rgb(64,168,192))
+                    }
+                }
                 for(i in 0 until 58){val x=i*37%columns+sin(t*.6f+i)*1.2f;val y=((i*13f-t*(.4f+i%4*.15f))%rows+rows)%rows;put(c,x,y,if(i%4==0)'*' else '.',Color.rgb(92,184,204))}
             }
             Scene.AURORA->{
