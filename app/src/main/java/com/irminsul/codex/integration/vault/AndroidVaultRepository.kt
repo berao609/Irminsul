@@ -954,7 +954,7 @@ class AndroidVaultRepository(
                 val targetParentUri = resolveDirectory(tree, targetPath)
                 val targetMetadata = queryMetadata(targetParentUri)
                     ?: throw VaultStorageException("The destination folder is no longer available.")
-                if (!targetMetadata.isDirectory || !targetMetadata.canCreate) {
+                if (!targetMetadata.directory || !targetMetadata.canCreate) {
                     throw VaultStorageException("The destination folder is not writable.")
                 }
                 val targetParentId = DocumentsContract.getDocumentId(targetParentUri)
