@@ -129,7 +129,8 @@ class AgentExecutionJournalProcessRecoveryTest {
                 status = AgentExecutionStepStatus.PREPARED, createdAtEpochMillis = 4, updatedAtEpochMillis = 4,
                 retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
                 effectAdapterId = "irminsul.android-saf.vault-mutation-receipt.v1",
-                effectAdapterVersion = "1"
+                effectAdapterVersion = "1",
+                resourceIdentitySha256 = "b".repeat(64)
             )
             first.createStep(prepared)
             val approved = prepared.copy(status = AgentExecutionStepStatus.APPROVED, updatedAtEpochMillis = 5)
@@ -157,7 +158,8 @@ class AgentExecutionJournalProcessRecoveryTest {
                 requestFingerprintSha256 = java.security.MessageDigest.getInstance("SHA-256")
                     .digest(unknown.argumentsJson.toByteArray())
                     .joinToString("") { "%02x".format(it) },
-                adapterVersion = unknown.effectAdapterVersion
+                adapterVersion = unknown.effectAdapterVersion,
+                resourceIdentitySha256 = unknown.resourceIdentitySha256
             )
             first.persistReconciliationReceipt(receipt, oldLease, 1_100)
         } finally {
