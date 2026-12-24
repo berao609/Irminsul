@@ -63,10 +63,11 @@ class AnthropicAssistantTransport(
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { false }
         if (!consent) return failure(AssistantTransportFailureKind.AUTHENTICATION, "AI data-use consent is no longer valid.")
-        val key = try { credentialRepository.getApiKey(config.providerId) }
+        val credential = try { credentialRepository.getCredentialSnapshot(config.providerId) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { null }
             ?: return failure(AssistantTransportFailureKind.AUTHENTICATION, "The saved AI provider credential is unavailable.")
+        val key = credential.apiKey
         if (key.isBlank()) return failure(AssistantTransportFailureKind.AUTHENTICATION, "The saved AI provider credential is unavailable.")
 
         val endpoint = resolveEndpoint(config) ?: return failure(AssistantTransportFailureKind.PROVIDER_ERROR, "The configured Anthropic endpoint is invalid.")
@@ -107,9 +108,18 @@ class AnthropicAssistantTransport(
             }
             return failure(kind, safeMessage)
         }
-        return try { response.streamedResult ?: parseResponse(response.body, request.tools) }
+        val parsed = try { response.streamedResult ?: parseResponse(response.body, request.tools) }
         catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { failure(AssistantTransportFailureKind.MALFORMED_RESPONSE, "The AI provider returned an invalid response.") }
+        catch (_: Exception) { return failure(AssistantTransportFailureKind.MALFORMED_RESPONSE, "The AI provider returned an invalid response.") }
+        return when (parsed) {
+            is AssistantTransportResult.Success -> AssistantTransportResult.Success(
+                parsed.response.copy(
+                    providerConfigurationFingerprintSha256 = config.configurationFingerprintSha256(),
+                    credentialGenerationReference = credential.generationReference
+                )
+            )
+            is AssistantTransportResult.Failure -> parsed
+        }
     }
 
 
