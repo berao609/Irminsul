@@ -21,15 +21,21 @@ class AssistantProviderSettingsRepositoryImpl(
         withContext(ioDispatcher) { settingsStore.hasCurrentConsent(configuration) }
 
     override suspend fun saveConfiguration(configuration: AssistantProviderConfiguration) {
-        withContext(ioDispatcher) { settingsStore.saveConfiguration(configuration) }
+        AssistantProviderDispatchGate.withMutationLock {
+            withContext(ioDispatcher) { settingsStore.saveConfiguration(configuration) }
+        }
     }
 
     override suspend fun grantConsent(configuration: AssistantProviderConfiguration) {
-        withContext(ioDispatcher) { settingsStore.grantConsent(configuration) }
+        AssistantProviderDispatchGate.withMutationLock {
+            withContext(ioDispatcher) { settingsStore.grantConsent(configuration) }
+        }
     }
 
     override suspend fun revokeConsent() {
-        withContext(ioDispatcher) { settingsStore.revokeConsent() }
+        AssistantProviderDispatchGate.withMutationLock {
+            withContext(ioDispatcher) { settingsStore.revokeConsent() }
+        }
     }
 
     override suspend fun getApiKey(providerId: String): String? =
@@ -39,11 +45,15 @@ class AssistantProviderSettingsRepositoryImpl(
         withContext(ioDispatcher) { !credentialStore.getApiKey(providerId).isNullOrBlank() }
 
     override suspend fun saveApiKey(providerId: String, apiKey: String) {
-        withContext(ioDispatcher) { credentialStore.saveApiKey(providerId, apiKey) }
+        AssistantProviderDispatchGate.withMutationLock {
+            withContext(ioDispatcher) { credentialStore.saveApiKey(providerId, apiKey) }
+        }
     }
 
     override suspend fun clearApiKey(providerId: String) {
-        withContext(ioDispatcher) { credentialStore.clearApiKey(providerId) }
+        AssistantProviderDispatchGate.withMutationLock {
+            withContext(ioDispatcher) { credentialStore.clearApiKey(providerId) }
+        }
     }
 
     override suspend fun getCredentialGenerationReference(providerId: String): String? =
