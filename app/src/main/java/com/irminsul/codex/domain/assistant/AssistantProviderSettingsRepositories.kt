@@ -15,6 +15,8 @@ interface AssistantProviderCredentialRepository {
     suspend fun hasApiKey(providerId: String): Boolean
     suspend fun saveApiKey(providerId: String, apiKey: String)
     suspend fun clearApiKey(providerId: String)
+    /** Opaque non-secret generation reference; changes whenever the saved credential changes. */
+    suspend fun getCredentialGenerationReference(providerId: String): String? = null
 }
 
 
