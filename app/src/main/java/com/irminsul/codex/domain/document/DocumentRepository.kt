@@ -4,7 +4,9 @@ interface DocumentRepository {
     suspend fun save(document: DocumentRecord)
 
     /** Replace an existing canonical record after a verified source revision is re-extracted. */
-    suspend fun replace(document: DocumentRecord) = save(document)
+    suspend fun replace(document: DocumentRecord) {
+        throw UnsupportedOperationException("This document repository does not support atomic record replacement.")
+    }
 
     /** Find one imported source by its exact URI and verified content revision. */
     suspend fun findBySourceRevision(sourceUri: String, sourceRevision: String): DocumentRecord? {
