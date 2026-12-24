@@ -158,7 +158,7 @@ class MainActivity : ComponentActivity() {
                         getVaultViewModel = {
                             ViewModelProvider(
                                 this@MainActivity,
-                                VaultViewModel.Factory(container.vaultRepository, container.vaultAttachmentExtractor, container.vaultVisualAnalysisCoordinator, container.vaultVisualAnalysisJobRepository)
+                                VaultViewModel.Factory(container.vaultRepository, container.vaultAttachmentExtractor, container.vaultVisualAnalysisCoordinator, container.vaultVisualAnalysisJobRepository, container.documentRepository)
                             )[VaultViewModel::class.java]
                         },
                         getProjectViewModel = {
