@@ -45,4 +45,7 @@ class AssistantProviderSettingsRepositoryImpl(
     override suspend fun clearApiKey(providerId: String) {
         withContext(ioDispatcher) { credentialStore.clearApiKey(providerId) }
     }
+
+    override suspend fun getCredentialGenerationReference(providerId: String): String? =
+        withContext(ioDispatcher) { credentialStore.getCredentialGenerationReference(providerId) }
 }
