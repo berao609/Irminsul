@@ -371,7 +371,8 @@ class AssistantRecoveredExecutionCoordinator(
                             AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
                             result.observedAtEpochMillis, result.receiptPayloadJson, null, result.resourceRevision,
                             requestFingerprintSha256 = requestFingerprint,
-                            adapterVersion = adapterVersion
+                            adapterVersion = adapterVersion,
+                            resourceIdentitySha256 = step.resourceIdentitySha256
                         )
                     is AgentExternalEffectReconciliationResult.ConfirmedFailure ->
                         AgentEffectReconciliationReceipt(
@@ -379,7 +380,8 @@ class AssistantRecoveredExecutionCoordinator(
                             AgentEffectReconciliationOutcome.CONFIRMED_FAILURE,
                             result.observedAtEpochMillis, result.receiptPayloadJson, result.reason, result.resourceRevision,
                             requestFingerprintSha256 = requestFingerprint,
-                            adapterVersion = adapterVersion
+                            adapterVersion = adapterVersion,
+                            resourceIdentitySha256 = step.resourceIdentitySha256
                         )
                     is AgentExternalEffectReconciliationResult.Conflict ->
                         AgentEffectReconciliationReceipt(
@@ -387,7 +389,8 @@ class AssistantRecoveredExecutionCoordinator(
                             AgentEffectReconciliationOutcome.CONFLICT,
                             result.observedAtEpochMillis, null, result.reason, result.resourceRevision,
                             requestFingerprintSha256 = requestFingerprint,
-                            adapterVersion = adapterVersion
+                            adapterVersion = adapterVersion,
+                            resourceIdentitySha256 = step.resourceIdentitySha256
                         )
                     is AgentExternalEffectReconciliationResult.StillUnknown ->
                         AgentEffectReconciliationReceipt(
@@ -395,7 +398,8 @@ class AssistantRecoveredExecutionCoordinator(
                             AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN,
                             result.observedAtEpochMillis, null, result.reason,
                             requestFingerprintSha256 = requestFingerprint,
-                            adapterVersion = adapterVersion
+                            adapterVersion = adapterVersion,
+                            resourceIdentitySha256 = step.resourceIdentitySha256
                         )
                     is AgentExternalEffectReconciliationResult.Unsupported ->
                         AgentEffectReconciliationReceipt(
@@ -403,7 +407,8 @@ class AssistantRecoveredExecutionCoordinator(
                             AgentEffectReconciliationOutcome.UNSUPPORTED,
                             result.observedAtEpochMillis, null, result.reason,
                             requestFingerprintSha256 = requestFingerprint,
-                            adapterVersion = adapterVersion
+                            adapterVersion = adapterVersion,
+                            resourceIdentitySha256 = step.resourceIdentitySha256
                         )
                 }
                 receiptRepository.persistReconciliationReceipt(mapped, lease, clock.millis().coerceAtLeast(0))
