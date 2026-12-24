@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.vault.VaultAttachment
+import com.irminsul.codex.domain.document.DocumentRepository
+import com.irminsul.codex.domain.document.DocumentExtractionImportService
 import com.irminsul.codex.domain.vault.VaultAttachmentExtractor
 import com.irminsul.codex.domain.vault.VaultExtractionBudget
 import com.irminsul.codex.domain.vault.VaultExtractionResult
@@ -72,6 +74,7 @@ data class VaultUiState(
     val isExtracting: Boolean = false,
     val extractionAttachmentId: String? = null,
     val extractionResult: VaultExtractionResult? = null,
+    val isSavingExtractionToLibrary: Boolean = false,
     val isPreparingVisualAnalysis: Boolean = false,
     val visualAnalysisAttachmentId: String? = null,
     val visualAnalysisPreparation: VaultVisualAnalysisPreparation? = null,
@@ -113,7 +116,8 @@ class VaultViewModel(
     private val repository: VaultRepository,
     private val attachmentExtractor: VaultAttachmentExtractor? = null,
     private val visualAnalysisCoordinator: VaultVisualAnalysisService? = null,
-    private val visualAnalysisJobRepository: VaultVisualAnalysisJobRepository? = null
+    private val visualAnalysisJobRepository: VaultVisualAnalysisJobRepository? = null,
+    private val documentRepository: DocumentRepository? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(VaultUiState())
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
@@ -497,6 +501,33 @@ class VaultViewModel(
         _uiState.update { it.copy(isExtracting = false, extractionAttachmentId = null) }
     }
 
+    /** Saves a successful local PDF/DOCX extraction as an encrypted Library source. */
+    fun saveExtractionToLibrary() {
+        val result = _uiState.value.extractionResult ?: return
+        val documents = documentRepository ?: run {
+            _uiState.update { it.copy(error = "Library document storage is unavailable.") }
+            return
+        }
+        if (_uiState.value.isSavingExtractionToLibrary) return
+        if (result.state !in setOf(
+                com.irminsul.codex.domain.vault.VaultExtractionState.COMPLETE,
+                com.irminsul.codex.domain.vault.VaultExtractionState.PARTIAL
+            )) return
+        _uiState.update { it.copy(isSavingExtractionToLibrary = true, error = null, message = null) }
+        viewModelScope.launch {
+            try {
+                val saved = DocumentExtractionImportService(documents).save(result)
+                _uiState.update {
+                    it.copy(isSavingExtractionToLibrary = false, message = "Saved " + saved.title + " to encrypted Library documents. Assistant can now retrieve its extracted passages.")
+                }
+            } catch (cancelled: CancellationException) {
+                _uiState.update { it.copy(isSavingExtractionToLibrary = false) }
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { it.copy(isSavingExtractionToLibrary = false, error = error.message?.take(180) ?: "Could not save extraction to Library.") }
+            }
+        }
+    }
     fun clearExtraction() {
         cancelExtraction()
         _uiState.update { it.copy(extractionResult = null) }
@@ -1569,12 +1600,13 @@ class VaultViewModel(
         private val repository: VaultRepository,
         private val attachmentExtractor: VaultAttachmentExtractor? = null,
         private val visualAnalysisCoordinator: VaultVisualAnalysisService? = null,
-        private val visualAnalysisJobRepository: VaultVisualAnalysisJobRepository? = null
+        private val visualAnalysisJobRepository: VaultVisualAnalysisJobRepository? = null,
+        private val documentRepository: DocumentRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(VaultViewModel::class.java))
-            return VaultViewModel(repository, attachmentExtractor, visualAnalysisCoordinator, visualAnalysisJobRepository) as T
+            return VaultViewModel(repository, attachmentExtractor, visualAnalysisCoordinator, visualAnalysisJobRepository, documentRepository) as T
         }
     }
 
