@@ -108,7 +108,12 @@ class AgentCipher(context: Context) {
             row.encryptedPayload
         ))
         checkVersion(payload)
-        if (payload.nullableString("resourceIdentitySha256") != row.resourceIdentitySha256) {
+        // Rows created before schema 17 may already contain the digest in their
+        // encrypted payload while the new SQL column is necessarily NULL. Keep those
+        // checkpoints readable, but SQL gates still prevent them from reconciling.
+        if (row.resourceIdentitySha256 != null &&
+            payload.nullableString("resourceIdentitySha256") != row.resourceIdentitySha256
+        ) {
             throw GeneralSecurityException("Execution resource identity does not match its SQL checkpoint.")
         }
         AgentExecutionStep(
