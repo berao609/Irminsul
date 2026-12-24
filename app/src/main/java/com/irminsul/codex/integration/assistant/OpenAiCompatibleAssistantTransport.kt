@@ -216,7 +216,8 @@ class OpenAiCompatibleAssistantTransport(
         val call = httpClient.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         CoroutineScope(Dispatchers.IO).launch {
-            val admitted = AssistantProviderDispatchGate.dispatchIfAuthorized(authorizeDispatch) {
+            val admitted = try {
+                AssistantProviderDispatchGate.dispatchIfAuthorized({ continuation.isActive && authorizeDispatch() }) {
                 if (continuation.isActive) call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 if (continuation.isActive) continuation.resume(Result.failure(e))
@@ -283,6 +284,9 @@ class OpenAiCompatibleAssistantTransport(
                 if (continuation.isActive) continuation.resume(result)
             }
         })
+                }
+            } catch (_: Exception) {
+                false
             }
             if (!admitted && continuation.isActive) {
                 continuation.resume(Result.failure(AssistantProviderDispatchDeniedException()))
