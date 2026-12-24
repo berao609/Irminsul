@@ -427,7 +427,6 @@ The reported black wallpaper-selection window, where the preview and currently s
 ### Decisions established by existing authority
 
 - The existing UI/UX reference guide remains the only UI/UX authority.
-- No HoYoLAB reference is used.
 - Native Kotlin and Jetpack Compose remain the implementation baseline.
 - Existing AMOLED, Home dashboard, workspace, navigation, and contextual-panel decisions remain in force.
 - Agent UI must reflect real durable state and preserve security/authorization boundaries.
