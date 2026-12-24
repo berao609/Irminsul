@@ -45,7 +45,7 @@ class AssistantProviderDispatchGateTest {
     }
 
     @Test
-    fun dispatchAdmissionReleasesGateBeforeNetworkResponseCompletes() = runBlocking {
+    fun dispatchAdmissionReleasesGateBeforeNetworkResponseCompletes(): Unit = runBlocking {
         val enqueued = CompletableDeferred<Unit>()
         val mutationEntered = CompletableDeferred<Unit>()
 
