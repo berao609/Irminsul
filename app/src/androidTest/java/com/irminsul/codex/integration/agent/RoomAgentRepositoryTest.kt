@@ -565,6 +565,28 @@ class RoomAgentRepositoryTest {
             "UPDATE agent_effect_reconciliation_receipts SET resourceIdentitySha256 = ? WHERE observationId = ?",
             arrayOf(receipt.resourceIdentitySha256, receipt.observationId)
         )
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET providerConfigurationFingerprintSha256 = ? WHERE observationId = ?",
+            arrayOf("d".repeat(64), receipt.observationId)
+        )
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.updateStepOwned(confirmed, lease, 404) }
+        }
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET providerConfigurationFingerprintSha256 = ? WHERE observationId = ?",
+            arrayOf(receipt.providerConfigurationFingerprintSha256, receipt.observationId)
+        )
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET credentialGenerationReference = ? WHERE observationId = ?",
+            arrayOf("22222222-2222-4222-8222-222222222222", receipt.observationId)
+        )
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.updateStepOwned(confirmed, lease, 404) }
+        }
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET credentialGenerationReference = ? WHERE observationId = ?",
+            arrayOf(receipt.credentialGenerationReference, receipt.observationId)
+        )
         repository.updateStepOwned(confirmed, lease, 404)
         assertEquals(AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS, repository.getStep(prepared.id)!!.status)
         assertEquals("test.provider.adapter", repository.getStep(prepared.id)!!.effectAdapterId)
