@@ -303,6 +303,8 @@ class AssistantRecoveredExecutionCoordinator(
         val requestFingerprint = MessageDigest.getInstance("SHA-256")
             .digest(step.argumentsJson.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
+        val resourceIdentity = step.resourceIdentitySha256
+            ?: return blocked("The original checkpoint has no resource identity; reconciliation remains disabled.")
         val adapterId = dispatcher.reconciliationAdapterId(step.toolName)
             ?.takeIf { it == step.effectAdapterId }
         val adapterVersion = dispatcher.effectAdapterVersion(step.toolName)
@@ -338,12 +340,14 @@ class AssistantRecoveredExecutionCoordinator(
                 if (existing.runId != step.runId || existing.stepId != step.id ||
                     existing.callId != step.toolCallId || existing.idempotencyKey != step.idempotencyKey ||
                     existing.adapterId != adapterId ||
+                    existing.resourceIdentitySha256 != resourceIdentity ||
                     (existing.adapterVersion != null && existing.adapterVersion != adapterVersion) ||
                     (existing.requestFingerprintSha256 != null && existing.requestFingerprintSha256 != requestFingerprint)
                 ) return blocked("Persisted reconciliation observation does not match the current adapter or original request.")
             }
             val reusable = existing?.takeIf {
                 it.requestFingerprintSha256 == requestFingerprint &&
+                    it.resourceIdentitySha256 == resourceIdentity &&
                     it.adapterVersion == adapterVersion &&
                     it.outcome in setOf(AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
                         AgentEffectReconciliationOutcome.CONFIRMED_FAILURE, AgentEffectReconciliationOutcome.CONFLICT)
@@ -419,7 +423,8 @@ class AssistantRecoveredExecutionCoordinator(
             val latest = journal.getStep(step.id) ?: error("The original checkpoint disappeared.")
             check(latest.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN &&
                 latest.runId == receipt.runId && latest.toolCallId == receipt.callId &&
-                latest.idempotencyKey == receipt.idempotencyKey) {
+                latest.idempotencyKey == receipt.idempotencyKey &&
+                latest.resourceIdentitySha256 == receipt.resourceIdentitySha256) {
                 "The uncertain checkpoint changed while reconciliation was in progress."
             }
             when (receipt.outcome) {
