@@ -11,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,6 +67,33 @@ class AssistantProviderExecutionAuthorizationIntegrationTest {
 
         settingsStore.revokeConsent()
         assertBlocked(AssistantExecutionBlockReason.CONSENT_REQUIRED)
+    }
+
+    @Test
+    fun changingEndpointInvalidatesPreviouslyGrantedConsent() = runBlocking {
+        settingsStore.saveConfiguration(configuration)
+        settingsStore.grantConsent(configuration)
+        credentialStore.saveApiKey(configuration.providerId, "integration-only-secret")
+        assertSame(AssistantExecutionAuthorization.Allowed, authorizer.authorize())
+
+        settingsStore.saveConfiguration(configuration.copy(endpoint = "https://api.example.invalid/v2"))
+
+        assertBlocked(AssistantExecutionBlockReason.CONSENT_REQUIRED)
+    }
+
+    @Test
+    fun credentialRotationChangesTheGenerationWithoutChangingProviderConsent() = runBlocking {
+        settingsStore.saveConfiguration(configuration)
+        settingsStore.grantConsent(configuration)
+        credentialStore.saveApiKey(configuration.providerId, "first-integration-secret")
+        val original = credentialStore.getCredentialSnapshot(configuration.providerId)!!
+
+        credentialStore.saveApiKey(configuration.providerId, "replacement-integration-secret")
+        val replacement = credentialStore.getCredentialSnapshot(configuration.providerId)!!
+
+        assertNotEquals(original.second, replacement.second)
+        assertEquals("replacement-integration-secret", replacement.first)
+        assertSame(AssistantExecutionAuthorization.Allowed, authorizer.authorize())
     }
 
     @Test
