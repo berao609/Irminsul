@@ -25,12 +25,12 @@ internal fun IrminsulAsciiWallpaperLayer(
                 modifier = modifier,
                 factory = { context ->
                     IrminsulAsciiSceneView(context).apply {
-                        configure(scene, preview)
+                        configure(scene, preview || !animate)
                         if (!animate || preview) pauseAnimation()
                     }
                 },
                 update = { view ->
-                    view.configure(scene, preview)
+                    view.configure(scene, preview || !animate)
                     if (animate && !preview) view.resumeAnimation() else view.pauseAnimation()
                 },
                 onRelease = { it.pauseAnimation() }
