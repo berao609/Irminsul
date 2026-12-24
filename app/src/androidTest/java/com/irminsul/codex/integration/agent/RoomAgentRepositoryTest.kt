@@ -290,7 +290,10 @@ class RoomAgentRepositoryTest {
             expectedEncryptedPayload = expectedEncryptedPayload,
             newStatus = winning.status.name,
             updatedAtEpochMillis = winning.updatedAtEpochMillis,
-            encryptedPayload = cipher.encryptExecutionStep(winning)
+            encryptedPayload = cipher.encryptExecutionStep(winning),
+            resourceIdentitySha256 = executing.resourceIdentitySha256,
+            providerConfigurationFingerprintSha256 = executing.providerConfigurationFingerprintSha256,
+            credentialGenerationReference = executing.credentialGenerationReference
         )
         val staleUpdate = database.agentDao().updateExecutionStepIfStatus(
             id = executing.id,
@@ -300,7 +303,10 @@ class RoomAgentRepositoryTest {
             expectedEncryptedPayload = expectedEncryptedPayload,
             newStatus = stale.status.name,
             updatedAtEpochMillis = stale.updatedAtEpochMillis,
-            encryptedPayload = cipher.encryptExecutionStep(stale)
+            encryptedPayload = cipher.encryptExecutionStep(stale),
+            resourceIdentitySha256 = executing.resourceIdentitySha256,
+            providerConfigurationFingerprintSha256 = executing.providerConfigurationFingerprintSha256,
+            credentialGenerationReference = executing.credentialGenerationReference
         )
 
         assertEquals(1, firstUpdate)
