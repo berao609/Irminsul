@@ -34,7 +34,7 @@ class RoomDocumentRepositoryTest {
     }
 
     @Test
-    fun extractedPdfProvenanceSurvivesDatabaseCloseAndReopen() = runBlocking {
+    fun extractedPdfAndDocxProvenanceSurviveDatabaseCloseAndReopen() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val databaseName = "document-restart-acceptance.db"
         context.deleteDatabase(databaseName)
@@ -72,6 +72,27 @@ class RoomDocumentRepositoryTest {
                 extractionWarnings = listOf("Page 11 contained unreadable glyphs.")
             )
             repository.save(imported)
+            val importedDocx = DocumentRecord(
+                id = "restart-docx",
+                title = "integration-notes.docx",
+                mediaType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                sourceUri = "content://provider/restart-docx",
+                importedAtEpochMillis = 1_700_000_000_001L,
+                originalByteCount = 6144,
+                passages = listOf(
+                    DocumentPassage(
+                        ordinal = 0,
+                        text = "A DOCX document explains eigenvalues and eigenvectors.",
+                        page = 2,
+                        semanticRole = "paragraph"
+                    )
+                ),
+                extractionState = "COMPLETE",
+                extractionHandler = "android.docx-text",
+                extractionVersion = "2",
+                sourceRevision = "f".repeat(64)
+            )
+            repository.save(importedDocx)
             database.close()
 
             database = Room.databaseBuilder(context, IrminsulDatabase::class.java, databaseName).build()
@@ -79,6 +100,22 @@ class RoomDocumentRepositoryTest {
 
             val restored = repository.get(imported.id)
             assertEquals(imported, restored)
+            assertEquals(importedDocx, repository.get(importedDocx.id))
+            val docxResult = repository.search("eigenvalues eigenvectors").single()
+            assertEquals(importedDocx.id, docxResult.document.id)
+            assertEquals("android.docx-text", docxResult.document.extractionHandler)
+            assertEquals("COMPLETE", docxResult.document.extractionState)
+            val docxEvidence = com.irminsul.codex.integration.retrieval.DocumentRetrievalProvider(repository)
+                .retrieve(
+                    com.irminsul.codex.domain.retrieval.RetrievalQuery(
+                        text = "eigenvalues eigenvectors",
+                        allowedSources = setOf(com.irminsul.codex.domain.retrieval.RetrievalSource.DOCUMENTS)
+                    )
+                ).single()
+            assertEquals("document:" + importedDocx.id + ":passage:0", docxEvidence.id)
+            assertTrue(docxEvidence.provenance.contains("application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+            assertTrue(docxEvidence.provenance.contains("handler android.docx-text"))
+            assertTrue(docxEvidence.provenance.contains("extraction complete"))
             val result = repository.search("derivative squared").single()
             assertEquals(imported.id, result.document.id)
             assertEquals(10, result.passage.page)
