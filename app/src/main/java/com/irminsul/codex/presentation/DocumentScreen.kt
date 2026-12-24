@@ -76,7 +76,7 @@ fun DocumentScreen(
         item {
             Text("Imported documents", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
-                "Keep encrypted local text and Markdown imports, plus page-aware PDF and DOCX extractions promoted from Vault.",
+                "Import encrypted text and Markdown, or extract PDF and DOCX locally into searchable Library documents.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -84,7 +84,13 @@ fun DocumentScreen(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
                 Button(
-                    onClick = { importLauncher.launch(arrayOf("text/plain", "text/markdown", "text/x-markdown")) },
+                    onClick = { importLauncher.launch(arrayOf(
+                        "text/plain",
+                        "text/markdown",
+                        "text/x-markdown",
+                        "application/pdf",
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    )) },
                     enabled = !state.isImporting
                 ) {
                     Text(if (state.isImporting) "Importing…" else "Import document")
