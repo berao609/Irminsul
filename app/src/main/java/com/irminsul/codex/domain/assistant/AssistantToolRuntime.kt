@@ -312,7 +312,9 @@ class AssistantToolDispatcher(
             toolName = step.toolName,
             argumentsSha256 = digest,
             adapterVersion = adapterVersion,
-            resourceIdentitySha256 = step.resourceIdentitySha256 ?: return null
+            resourceIdentitySha256 = step.resourceIdentitySha256 ?: return null,
+            providerConfigurationFingerprintSha256 = step.providerConfigurationFingerprintSha256 ?: return null,
+            credentialGenerationReference = step.credentialGenerationReference ?: return null
         )
         return AssistantExternalEffectReconciliation(
             handler.reconciliationAdapterId,
