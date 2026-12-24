@@ -3,6 +3,7 @@ package com.irminsul.codex.integration.assistant
 import kotlinx.coroutines.withTimeout
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 
@@ -282,8 +283,7 @@ data: [DONE]
         }
         mutationEntered.await()
 
-        val pending = async(Dispatchers.IO) { transport.send(request()) }
-        yield()
+        val pending = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) { transport.send(request()) }
         releaseMutation.complete(Unit)
         mutation.join()
 
@@ -310,8 +310,7 @@ data: [DONE]
         }
         mutationEntered.await()
 
-        val pending = async(Dispatchers.IO) { transport.send(request()) }
-        yield()
+        val pending = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) { transport.send(request()) }
         releaseMutation.complete(Unit)
         mutation.join()
 
