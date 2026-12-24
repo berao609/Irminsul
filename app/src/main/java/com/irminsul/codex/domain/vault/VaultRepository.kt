@@ -132,6 +132,10 @@ interface VaultRepository {
         idempotencyKey: String,
         resourceIdentitySha256: String
     ): VaultNote? = null
+    /** Creates a provider-backed folder without moving or rewriting existing entries. */
+    suspend fun createFolder(name: String, parentRelativePath: String = ""): VaultFolder =
+        throw UnsupportedOperationException("This vault provider does not support folder creation.")
+
     suspend fun createMarkdown(name: String, content: String = "", parentRelativePath: String = ""): VaultFile
 
     /**
@@ -331,6 +335,18 @@ object VaultNameCollisionPolicy {
                 it.displayName.equals(candidateName, ignoreCase = true) }) {
             throw VaultNameCollisionException()
         }
+    }
+}
+
+object VaultFolderName {
+    fun validate(value: String): String {
+        val name = value.trim()
+        require(name.isNotEmpty()) { "Enter a folder name." }
+        require(name.length <= 100) { "Folder names must be 100 characters or fewer." }
+        require(name !in setOf(".", "..")) { "That folder name is not allowed." }
+        require(name.none { it == '/' || it == '\\' }) { "Folder names cannot contain path separators." }
+        require(name.none { it.isISOControl() }) { "Folder names cannot contain control characters." }
+        return name
     }
 }
 
