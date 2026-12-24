@@ -37,9 +37,17 @@ class DocumentCipher(context: Context) {
                     put(JSONObject().apply {
                         put("ordinal", passage.ordinal)
                         put("text", passage.text)
+                        passage.page?.let { put("page", it) }
+                        passage.semanticRole?.let { put("semanticRole", it) }
+                        passage.latex?.let { put("latex", it) }
                     })
                 }
             })
+            document.extractionState?.let { put("extractionState", it) }
+            document.extractionHandler?.let { put("extractionHandler", it) }
+            document.extractionVersion?.let { put("extractionVersion", it) }
+            document.sourceRevision?.let { put("sourceRevision", it) }
+            put("extractionWarnings", JSONArray().apply { document.extractionWarnings.forEach(::put) })
         }
         encryptPayload(document.id, payload.toString())
     }
@@ -47,7 +55,8 @@ class DocumentCipher(context: Context) {
     fun decrypt(id: String, importedAtEpochMillis: Long, encryptedPayload: String): DocumentRecord =
         synchronized(KEYSTORE_LOCK) {
             val payload = JSONObject(decryptPayload(id, encryptedPayload))
-            if (payload.optInt("payloadVersion") != PAYLOAD_VERSION || payload.getString("id") != id) {
+            val payloadVersion = payload.optInt("payloadVersion", 1)
+            if (payloadVersion !in 1..PAYLOAD_VERSION || payload.getString("id") != id) {
                 throw GeneralSecurityException("Document payload metadata is invalid.")
             }
             val passages = payload.getJSONArray("passages")
@@ -60,8 +69,21 @@ class DocumentCipher(context: Context) {
                 originalByteCount = payload.getInt("originalByteCount"),
                 passages = (0 until passages.length()).map { index ->
                     val item = passages.getJSONObject(index)
-                    DocumentPassage(item.getInt("ordinal"), item.getString("text"))
-                }
+                    DocumentPassage(
+                        ordinal = item.getInt("ordinal"),
+                        text = item.getString("text"),
+                        page = if (item.has("page")) item.optInt("page").takeIf { it > 0 } else null,
+                        semanticRole = item.optString("semanticRole").takeIf { it.isNotBlank() },
+                        latex = item.optString("latex").takeIf { it.isNotBlank() }
+                    )
+                },
+                extractionState = payload.optString("extractionState").takeIf { it.isNotBlank() },
+                extractionHandler = payload.optString("extractionHandler").takeIf { it.isNotBlank() },
+                extractionVersion = payload.optString("extractionVersion").takeIf { it.isNotBlank() },
+                sourceRevision = payload.optString("sourceRevision").takeIf { it.isNotBlank() },
+                extractionWarnings = payload.optJSONArray("extractionWarnings")?.let { values ->
+                    (0 until values.length()).map { values.getString(it) }
+                } ?: emptyList()
             )
             if (document.importedAtEpochMillis != importedAtEpochMillis) {
                 throw GeneralSecurityException("Document metadata does not match its encrypted payload.")
@@ -137,7 +159,7 @@ class DocumentCipher(context: Context) {
         private const val ANDROID_KEY_STORE = "AndroidKeyStore"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val FORMAT_PREFIX = "v1:"
-        private const val PAYLOAD_VERSION = 1
+        private const val PAYLOAD_VERSION = 2
         private const val PAYLOAD_TYPE = "document"
         private const val IV_LENGTH_BYTES = 12
         private const val GCM_TAG_LENGTH_BITS = 128
