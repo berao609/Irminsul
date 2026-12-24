@@ -51,8 +51,8 @@ interface AgentDao {
 
     @Query("""
         INSERT INTO agent_effect_reconciliation_receipts
-            (observationId, idempotencyKey, runId, stepId, callId, adapterId, outcome, observedAtEpochMillis, encryptedPayload, adapterVersion, requestFingerprintSha256, resourceIdentitySha256)
-        SELECT :observationId, :idempotencyKey, :runId, :stepId, :callId, :adapterId, :outcome, :observedAtEpochMillis, :encryptedPayload, :adapterVersion, :requestFingerprintSha256, :resourceIdentitySha256
+            (observationId, idempotencyKey, runId, stepId, callId, adapterId, outcome, observedAtEpochMillis, encryptedPayload, adapterVersion, requestFingerprintSha256, resourceIdentitySha256, providerConfigurationFingerprintSha256, credentialGenerationReference)
+        SELECT :observationId, :idempotencyKey, :runId, :stepId, :callId, :adapterId, :outcome, :observedAtEpochMillis, :encryptedPayload, :adapterVersion, :requestFingerprintSha256, :resourceIdentitySha256, :providerConfigurationFingerprintSha256, :credentialGenerationReference
         WHERE EXISTS (
             SELECT 1 FROM agent_run_ownership
             WHERE runId = :runId
@@ -68,6 +68,10 @@ interface AgentDao {
               AND idempotencyKey = :idempotencyKey AND status = 'OUTCOME_UNKNOWN'
               AND resourceIdentitySha256 = :resourceIdentitySha256
               AND resourceIdentitySha256 IS NOT NULL
+              AND providerConfigurationFingerprintSha256 = :providerConfigurationFingerprintSha256
+              AND credentialGenerationReference = :credentialGenerationReference
+              AND providerConfigurationFingerprintSha256 IS NOT NULL
+              AND credentialGenerationReference IS NOT NULL
         )
         AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED', 'INTERRUPTED', 'LEASE_EXPIRED'))
     """)
@@ -84,6 +88,8 @@ interface AgentDao {
         adapterVersion: String?,
         requestFingerprintSha256: String?,
         resourceIdentitySha256: String?,
+        providerConfigurationFingerprintSha256: String?,
+        credentialGenerationReference: String?,
         ownerTokenHash: String,
         fencingGeneration: Long,
         nowEpochMillis: Long,
@@ -105,9 +111,9 @@ interface AgentDao {
     @Query("""
         INSERT INTO agent_execution_steps
             (id, runId, sequence, toolCallId, idempotencyKey, status,
-             createdAtEpochMillis, updatedAtEpochMillis, encryptedPayload, resourceIdentitySha256)
+             createdAtEpochMillis, updatedAtEpochMillis, encryptedPayload, resourceIdentitySha256, providerConfigurationFingerprintSha256, credentialGenerationReference)
         SELECT :id, :runId, :sequence, :toolCallId, :idempotencyKey, :status,
-               :createdAtEpochMillis, :updatedAtEpochMillis, :encryptedPayload, :resourceIdentitySha256
+               :createdAtEpochMillis, :updatedAtEpochMillis, :encryptedPayload, :resourceIdentitySha256, :providerConfigurationFingerprintSha256, :credentialGenerationReference
         WHERE EXISTS (
             SELECT 1 FROM agent_run_ownership
             WHERE runId = :runId
@@ -130,6 +136,8 @@ interface AgentDao {
         updatedAtEpochMillis: Long,
         encryptedPayload: String,
         resourceIdentitySha256: String?,
+        providerConfigurationFingerprintSha256: String?,
+        credentialGenerationReference: String?,
         ownerTokenHash: String,
         fencingGeneration: Long,
         nowEpochMillis: Long,
@@ -150,6 +158,8 @@ interface AgentDao {
           AND status = :expectedStatus
           AND encryptedPayload = :expectedEncryptedPayload
           AND resourceIdentitySha256 IS :resourceIdentitySha256
+          AND providerConfigurationFingerprintSha256 IS :providerConfigurationFingerprintSha256
+          AND credentialGenerationReference IS :credentialGenerationReference
     """)
     suspend fun updateExecutionStepIfStatus(
         id: String,
@@ -160,7 +170,9 @@ interface AgentDao {
         newStatus: String,
         updatedAtEpochMillis: Long,
         encryptedPayload: String,
-        resourceIdentitySha256: String?
+        resourceIdentitySha256: String?,
+        providerConfigurationFingerprintSha256: String?,
+        credentialGenerationReference: String?
     ): Int
 
     @Query("SELECT * FROM agent_execution_steps WHERE runId = :runId ORDER BY sequence ASC LIMIT :limit")
@@ -298,6 +310,8 @@ interface AgentDao {
           AND status = :expectedStatus
           AND encryptedPayload = :expectedEncryptedPayload
           AND resourceIdentitySha256 IS :resourceIdentitySha256
+          AND providerConfigurationFingerprintSha256 IS :providerConfigurationFingerprintSha256
+          AND credentialGenerationReference IS :credentialGenerationReference
           AND EXISTS (
               SELECT 1 FROM agent_run_ownership
               WHERE runId = :runId
@@ -327,6 +341,14 @@ interface AgentDao {
                         SELECT resourceIdentitySha256 FROM agent_execution_steps WHERE id = :id
                     )
                     AND resourceIdentitySha256 IS NOT NULL
+                    AND providerConfigurationFingerprintSha256 = (
+                        SELECT providerConfigurationFingerprintSha256 FROM agent_execution_steps WHERE id = :id
+                    )
+                    AND credentialGenerationReference = (
+                        SELECT credentialGenerationReference FROM agent_execution_steps WHERE id = :id
+                    )
+                    AND providerConfigurationFingerprintSha256 IS NOT NULL
+                    AND credentialGenerationReference IS NOT NULL
                     AND outcome = CASE :newStatus
                         WHEN 'OUTCOME_CONFIRMED_SUCCESS' THEN 'CONFIRMED_SUCCESS'
                         ELSE 'CONFIRMED_FAILURE'
@@ -350,6 +372,8 @@ interface AgentDao {
         effectAdapterVersion: String?,
         requestFingerprintSha256: String,
         resourceIdentitySha256: String?,
+        providerConfigurationFingerprintSha256: String?,
+        credentialGenerationReference: String?,
         expectedHeartbeatAtEpochMillis: Long
     ): Int
 
