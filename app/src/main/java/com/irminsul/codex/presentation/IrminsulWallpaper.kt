@@ -24,10 +24,10 @@ import androidx.compose.ui.window.Dialog
 
 internal enum class IrminsulWallpaper(val title: String, val description: String) {
     NONE("None", "Pure AMOLED black"),
-    AURORA("Aurora", "Northern lights over distant mountains"),
-    SUNSET("Sunset", "Warm dusk over layered peaks"),
-    OCEAN("Ocean", "Deep water and soft teal light"),
-    MIDNIGHT("Midnight", "A quiet star field")
+    AURORA("Aurora", "Flowing northern lights above a starry mountain range"),
+    SUNSET("Sunset", "A warm sunset with gently falling sakura"),
+    OCEAN("Ocean", "Quiet sea life drifting through deep teal water"),
+    MIDNIGHT("Midnight", "The Milky Way beneath softly twinkling stars")
 }
 
 internal const val DEFAULT_IRMINSUL_WALLPAPER_NAME = "NONE"
