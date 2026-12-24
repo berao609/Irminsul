@@ -41,7 +41,8 @@ class AssistantRecoveredExecutionCoordinator(
     private val journal: AgentExecutionJournal,
     private val dispatcher: AssistantToolDispatcher,
     private val authorizer: AssistantExecutionAuthorizer,
-    private val clock: Clock = Clock.systemUTC()
+    private val clock: Clock = Clock.systemUTC(),
+    private val providerIdentityVerifier: suspend (AgentExecutionStep) -> Boolean = { false }
 ) {
     suspend fun resume(
         stepId: String,
@@ -286,6 +287,12 @@ class AssistantRecoveredExecutionCoordinator(
      */
     suspend fun reconcileUnknownEffect(stepId: String): AssistantRecoveryResumeResult {
         val step = journal.getStep(stepId) ?: return blocked("The uncertain checkpoint no longer exists.")
+        if (step.providerConfigurationFingerprintSha256.isNullOrBlank() ||
+            step.credentialGenerationReference.isNullOrBlank() ||
+            !providerIdentityVerifier(step)
+        ) {
+            return blocked("The provider configuration or credential generation changed; reconciliation was not attempted.")
+        }
         if (step.status != AgentExecutionStepStatus.OUTCOME_UNKNOWN ||
             step.retrySafety != AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
         ) return blocked("Only an uncertain external effect can enter adapter reconciliation.")
