@@ -83,7 +83,7 @@ interface AgentDao {
         encryptedPayload: String,
         adapterVersion: String?,
         requestFingerprintSha256: String?,
-        resourceIdentitySha256: String,
+        resourceIdentitySha256: String?,
         ownerTokenHash: String,
         fencingGeneration: Long,
         nowEpochMillis: Long,
