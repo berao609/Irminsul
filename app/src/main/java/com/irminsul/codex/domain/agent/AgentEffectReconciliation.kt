@@ -11,7 +11,9 @@ data class AgentExternalEffectIdentity(
     val toolName: String,
     val argumentsSha256: String,
     val adapterVersion: String,
-    val resourceIdentitySha256: String
+    val resourceIdentitySha256: String,
+    val providerConfigurationFingerprintSha256: String? = null,
+    val credentialGenerationReference: String? = null
 ) {
     init {
         require(runId.isNotBlank() && stepId.isNotBlank() && callId.isNotBlank())
@@ -19,6 +21,8 @@ data class AgentExternalEffectIdentity(
         require(argumentsSha256.matches(Regex("[0-9a-f]{64}")))
         require(adapterVersion.matches(Regex("[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")))
         require(resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
+        require(providerConfigurationFingerprintSha256 == null || providerConfigurationFingerprintSha256.matches(Regex("[0-9a-f]{64}")))
+        require(credentialGenerationReference == null || credentialGenerationReference.matches(Regex("[0-9a-fA-F-]{36}")))
     }
 }
 
