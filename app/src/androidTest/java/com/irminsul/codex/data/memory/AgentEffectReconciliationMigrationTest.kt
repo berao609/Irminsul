@@ -41,6 +41,7 @@ class AgentEffectReconciliationMigrationTest {
             IrminsulDatabase.MIGRATION_14_15.migrate(db)
             IrminsulDatabase.MIGRATION_15_16.migrate(db)
             IrminsulDatabase.MIGRATION_16_17.migrate(db)
+            IrminsulDatabase.MIGRATION_17_18.migrate(db)
             db.execSQL("""
                 INSERT INTO agent_effect_reconciliation_receipts
                     (observationId, idempotencyKey, runId, stepId, callId, adapterId, outcome,
@@ -89,6 +90,14 @@ class AgentEffectReconciliationMigrationTest {
                         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', ?)
             """.trimIndent(), arrayOf(resourceIdentity))
             assertEquals(resourceIdentity, db.query("SELECT resourceIdentitySha256 FROM agent_effect_reconciliation_receipts WHERE observationId = 'observation-3'").use {
+                it.moveToFirst()
+                it.getString(0)
+            })
+            assertEquals(null, db.query("SELECT providerConfigurationFingerprintSha256, credentialGenerationReference FROM agent_execution_steps WHERE id = 'step-1'").use {
+                it.moveToFirst()
+                it.getString(0)
+            })
+            assertEquals(null, db.query("SELECT providerConfigurationFingerprintSha256 FROM agent_effect_reconciliation_receipts WHERE observationId = 'observation-2'").use {
                 it.moveToFirst()
                 it.getString(0)
             })
