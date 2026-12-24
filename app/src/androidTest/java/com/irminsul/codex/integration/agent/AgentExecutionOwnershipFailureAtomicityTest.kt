@@ -147,7 +147,8 @@ class AgentExecutionOwnershipFailureAtomicityTest {
                 createdAtEpochMillis = now + 5,
                 updatedAtEpochMillis = now + 5,
                 retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
-                effectAdapterId = "irminsul.android-saf.vault-mutation-receipt.v1"
+                effectAdapterId = "irminsul.android-saf.vault-mutation-receipt.v1",
+                resourceIdentitySha256 = "c".repeat(64)
             )
             repository.createStepOwned(unknown, lease, now + 5)
             val receipt = AgentEffectReconciliationReceipt(
@@ -158,7 +159,8 @@ class AgentExecutionOwnershipFailureAtomicityTest {
                 adapterId = unknown.effectAdapterId!!,
                 outcome = AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
                 observedAtEpochMillis = now + 6,
-                receiptPayloadJson = """{"provider":"verified"}"""
+                receiptPayloadJson = """{"provider":"verified"}""",
+                resourceIdentitySha256 = unknown.resourceIdentitySha256
             )
             sql.execSQL("""
                 CREATE TRIGGER fail_receipt_insert
