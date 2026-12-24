@@ -339,7 +339,7 @@ private fun DestinationContent(
             providerViewModel = remember { getAssistantProviderSettingsViewModel() },
             onOpenProviderSettings = onOpenProviderSettings
         )
-        IrminsulDestination.LIBRARY -> LibraryScreen(getMemoryViewModel, getKnowledgeViewModel, getDocumentViewModel, getVaultViewModel, Modifier.fillMaxSize().padding(padding), LibrarySection.VAULT)
+        IrminsulDestination.LIBRARY -> LibraryScreen(getMemoryViewModel, getKnowledgeViewModel, getDocumentViewModel, getVaultViewModel, Modifier.fillMaxSize().padding(padding), DEFAULT_LIBRARY_SECTION)
         IrminsulDestination.PROJECTS -> ProjectScreen(remember { getProjectViewModel() }, Modifier.fillMaxSize().padding(padding))
         else -> Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)
@@ -379,7 +379,7 @@ private fun LibraryScreen(
     getDocumentViewModel: () -> DocumentViewModel,
     getVaultViewModel: () -> VaultViewModel,
     modifier: Modifier = Modifier,
-    initialSection: LibrarySection = LibrarySection.VAULT
+    initialSection: LibrarySection = DEFAULT_LIBRARY_SECTION
 ) {
     var sectionName by rememberSaveable { mutableStateOf(initialSection.name) }
     val section = LibrarySection.valueOf(sectionName)
