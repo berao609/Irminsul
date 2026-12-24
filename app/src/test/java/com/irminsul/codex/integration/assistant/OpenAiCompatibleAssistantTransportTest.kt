@@ -290,6 +290,7 @@ data: [DONE]
         private val key: String?
     ) : AssistantProviderCredentialRepository {
         override suspend fun getApiKey(providerId: String) = key
+        override suspend fun getCredentialGenerationReference(providerId: String) = "11111111-1111-4111-8111-111111111111"
         override suspend fun hasApiKey(providerId: String) = !key.isNullOrBlank()
         override suspend fun saveApiKey(providerId: String, apiKey: String) = Unit
         override suspend fun clearApiKey(providerId: String) = Unit
