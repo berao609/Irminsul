@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import com.irminsul.codex.domain.document.DocumentFileStore
 import com.irminsul.codex.domain.document.DocumentRecord
 import com.irminsul.codex.domain.document.ImportedDocumentFile
+import com.irminsul.codex.domain.document.ImportedDocumentMetadata
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
