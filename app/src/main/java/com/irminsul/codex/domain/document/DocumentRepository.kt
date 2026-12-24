@@ -10,7 +10,7 @@ interface DocumentRepository {
     suspend fun findBySourceRevision(sourceUri: String, sourceRevision: String): DocumentRecord? {
         require(sourceUri.startsWith("content://"))
         require(sourceRevision.matches(Regex("[a-f0-9]{64}")))
-        return allForSemanticIndex(MAX_SEMANTIC_INDEX_PAGE_SIZE).firstOrNull {
+        return allForSemanticIndex().firstOrNull {
             it.sourceUri == sourceUri && it.sourceRevision == sourceRevision
         }
     }
