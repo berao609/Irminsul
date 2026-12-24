@@ -77,6 +77,21 @@ class AgentEffectReconciliationMigrationTest {
                 it.moveToFirst()
                 it.getString(0)
             })
+            val resourceIdentity = "b".repeat(64)
+            db.execSQL("UPDATE agent_execution_steps SET resourceIdentitySha256 = ? WHERE id = 'step-1'", arrayOf(resourceIdentity))
+            db.execSQL("""
+                INSERT INTO agent_effect_reconciliation_receipts
+                    (observationId, idempotencyKey, runId, stepId, callId, adapterId, outcome,
+                     observedAtEpochMillis, encryptedPayload, adapterVersion, requestFingerprintSha256,
+                     resourceIdentitySha256)
+                VALUES ('observation-3', 'run:0:call', 'run-1', 'step-1', 'call', 'provider.adapter',
+                        'OUTCOME_UNKNOWN', 300, 'encrypted-resource-bound', 'provider-v1',
+                        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', ?)
+            """.trimIndent(), arrayOf(resourceIdentity))
+            assertEquals(resourceIdentity, db.query("SELECT resourceIdentitySha256 FROM agent_effect_reconciliation_receipts WHERE observationId = 'observation-3'").use {
+                it.moveToFirst()
+                it.getString(0)
+            })
             db.execSQL("DELETE FROM agent_execution_steps WHERE id = 'step-1'")
             assertEquals(0, db.query("SELECT COUNT(*) FROM agent_effect_reconciliation_receipts").use {
                 it.moveToFirst()
