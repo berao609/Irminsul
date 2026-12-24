@@ -22,7 +22,11 @@ data class AgentExecutionStep(
     /** Exact adapter implementation contract captured before the original dispatch. */
     val effectAdapterVersion: String? = null,
     /** SHA-256 of the normalized external resource identity, captured before dispatch. */
-    val resourceIdentitySha256: String? = null
+    val resourceIdentitySha256: String? = null,
+    /** Exact provider configuration fingerprint that produced this tool proposal. */
+    val providerConfigurationFingerprintSha256: String? = null,
+    /** Opaque reference to the credential generation used for the provider request. */
+    val credentialGenerationReference: String? = null
 ) {
     init {
         require(id.isNotBlank() && runId.isNotBlank())
@@ -36,6 +40,8 @@ data class AgentExecutionStep(
         require(effectAdapterId == null || (effectAdapterId.isNotBlank() && effectAdapterId.length <= 128))
         require(effectAdapterVersion == null || effectAdapterVersion.matches(Regex("[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")))
         require(resourceIdentitySha256 == null || resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
+        require(providerConfigurationFingerprintSha256 == null || providerConfigurationFingerprintSha256.matches(Regex("[0-9a-f]{64}")))
+        require(credentialGenerationReference == null || credentialGenerationReference.matches(Regex("[0-9a-fA-F-]{36}")))
         require(status !in setOf(AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS,
             AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE) || !effectAdapterId.isNullOrBlank())
         require(createdAtEpochMillis >= 0 && updatedAtEpochMillis >= createdAtEpochMillis)
@@ -100,6 +106,8 @@ object AgentExecutionStepTransition {
         require(previous.effectAdapterId == next.effectAdapterId) { "The original effect adapter identity is immutable." }
         require(previous.effectAdapterVersion == next.effectAdapterVersion) { "The original effect adapter version is immutable." }
         require(previous.resourceIdentitySha256 == next.resourceIdentitySha256) { "The original external resource identity is immutable." }
+        require(previous.providerConfigurationFingerprintSha256 == next.providerConfigurationFingerprintSha256) { "The original provider configuration identity is immutable." }
+        require(previous.credentialGenerationReference == next.credentialGenerationReference) { "The original provider credential generation is immutable." }
         if (previous == next) return
         if (previous.mutationBeforeImageJson != null) {
             require(next.mutationBeforeImageJson == previous.mutationBeforeImageJson) {
