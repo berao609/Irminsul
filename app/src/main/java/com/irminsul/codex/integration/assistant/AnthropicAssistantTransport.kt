@@ -237,17 +237,29 @@ class AnthropicAssistantTransport(
         continuation.invokeOnCancellation { call.cancel() }
         CoroutineScope(Dispatchers.IO).launch {
             val admitted = try {
-                    AssistantProviderDispatchGate.dispatchIfAuthorized({ continuation.isActive && authorizeDispatch() }) {
-                if (continuation.isActive) call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (continuation.isActive) continuation.resume(Result.failure(e))
-            }
-            override fun onResponse(call: Call, response: Response) {
-                val result = try { response.use { Result.success(HttpResult(it.code, readBounded(it))) } }
-                catch (error: Exception) { Result.failure(error) }
-                if (continuation.isActive) continuation.resume(result)
-            }
-        })
+                AssistantProviderDispatchGate.dispatchIfAuthorized(
+                    authorize = { continuation.isActive && authorizeDispatch() },
+                    enqueue = {
+                        if (continuation.isActive) {
+                            call.enqueue(object : Callback {
+                                override fun onFailure(call: Call, e: IOException) {
+                                    if (continuation.isActive) continuation.resume(Result.failure(e))
+                                }
+
+                                override fun onResponse(call: Call, response: Response) {
+                                    val result = try {
+                                        response.use { Result.success(HttpResult(it.code, readBounded(it))) }
+                                    } catch (error: Exception) {
+                                        Result.failure(error)
+                                    }
+                                    if (continuation.isActive) continuation.resume(result)
+                                }
+                            })
+                        }
+                    }
+                )
+            } catch (_: Exception) {
+                false
             }
             if (!admitted && continuation.isActive) {
                 continuation.resume(Result.failure(AssistantProviderDispatchDeniedException()))
