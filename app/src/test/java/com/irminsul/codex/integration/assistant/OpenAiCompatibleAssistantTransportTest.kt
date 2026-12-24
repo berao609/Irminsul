@@ -1,5 +1,9 @@
 package com.irminsul.codex.integration.assistant
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
+
 import com.irminsul.codex.domain.assistant.*
 import com.irminsul.codex.domain.model.StructuredData
 import kotlinx.coroutines.Dispatchers
@@ -261,6 +265,33 @@ data: [DONE]
         assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
         pending.cancelAndJoin()
         assertTrue(pending.isCancelled)
+    }
+
+    @Test
+    fun consentRevocationThatWinsDispatchGatePreventsProviderRequest() = runBlocking {
+        val mutationEntered = CompletableDeferred<Unit>()
+        val releaseMutation = CompletableDeferred<Unit>()
+        val mutation = launch(Dispatchers.IO) {
+            AssistantProviderDispatchGate.withMutationLock {
+                mutationEntered.complete(Unit)
+                releaseMutation.await()
+                settings.consent = false
+            }
+        }
+        mutationEntered.await()
+
+        val pending = async(Dispatchers.IO) { transport.send(request()) }
+        yield()
+        releaseMutation.complete(Unit)
+        mutation.join()
+
+        val result = pending.await()
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(
+            AssistantTransportFailureKind.AUTHENTICATION,
+            (result as AssistantTransportResult.Failure).failure.kind
+        )
+        assertEquals("revoked before enqueue must not reach the provider", 0, server.requestCount)
     }
 
     private fun request() = AssistantTransportRequest(
