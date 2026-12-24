@@ -11,6 +11,28 @@ import android.view.View
 import kotlin.math.*
 import kotlin.random.Random
 
+internal class AsciiWallpaperAnimationClock {
+    private var accumulatedMillis = 0L
+    private var startedAtMillis: Long? = null
+
+    fun start(nowMillis: Long) {
+        if (startedAtMillis == null) startedAtMillis = nowMillis
+    }
+
+    fun pause(nowMillis: Long) {
+        val started = startedAtMillis ?: return
+        accumulatedMillis += (nowMillis - started).coerceAtLeast(0L)
+        startedAtMillis = null
+    }
+
+    fun elapsedMillis(nowMillis: Long): Long {
+        val active = startedAtMillis?.let { (nowMillis - it).coerceAtLeast(0L) } ?: 0L
+        return accumulatedMillis + active
+    }
+}
+
+internal const val ASCII_WALLPAPER_FRAME_INTERVAL_MS = 38L
+
 /** Four ASCII environments hosted by the existing Compose wallpaper surface. */
 internal class IrminsulAsciiSceneView(context: Context) : View(context) {
     enum class Scene { SAKURA_SUNSET, OCEAN, AURORA, MIDNIGHT }
@@ -22,20 +44,20 @@ internal class IrminsulAsciiSceneView(context: Context) : View(context) {
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface=Typeface.MONOSPACE; textAlign=Paint.Align.LEFT }
     private val bg=Paint()
     private val glyph=CharArray(1)
+    private val sakuraPetalGlyphs = charArrayOf('.', ',', '\'', '`', '*')
     private var cache:Bitmap?=null
     private var dirty=true
     private var scene=Scene.SAKURA_SUNSET
     private var preview=false
     private var running=false
-    private var elapsedBeforePause=0L
-    private var startedAt=0L
+    private val animationClock = AsciiWallpaperAnimationClock()
     private var lastFrame=0L
     private val frame=object:Runnable {
         override fun run() {
             if(!running || !isAttachedToWindow || windowVisibility!=VISIBLE) return
             val now=SystemClock.uptimeMillis()
             if(now-lastFrame>=38L){lastFrame=now;invalidate()}
-            postDelayed(this,38L)
+            postDelayed(this,ASCII_WALLPAPER_FRAME_INTERVAL_MS)
         }
     }
     fun configure(next:Scene,isPreview:Boolean){
@@ -43,8 +65,8 @@ internal class IrminsulAsciiSceneView(context: Context) : View(context) {
         if(scene!=next){scene=next;dirty=true;invalidate()}
         if(preview)pauseAnimation() else resumeAnimation()
     }
-    fun resumeAnimation(){if(running||preview||!isAttachedToWindow||windowVisibility!=VISIBLE)return;running=true;startedAt=SystemClock.uptimeMillis();lastFrame=0L;post(frame)}
-    fun pauseAnimation(){if(running)elapsedBeforePause+=SystemClock.uptimeMillis()-startedAt;running=false;removeCallbacks(frame)}
+    fun resumeAnimation(){if(running||preview||!isAttachedToWindow||windowVisibility!=VISIBLE)return;running=true;animationClock.start(SystemClock.uptimeMillis());lastFrame=0L;post(frame)}
+    fun pauseAnimation(){if(running)animationClock.pause(SystemClock.uptimeMillis());running=false;removeCallbacks(frame)}
     override fun onAttachedToWindow(){super.onAttachedToWindow();resumeAnimation()}
     override fun onDetachedFromWindow(){pauseAnimation();cache?.recycle();cache=null;dirty=true;super.onDetachedFromWindow()}
     override fun onWindowVisibilityChanged(visibility:Int){super.onWindowVisibilityChanged(visibility);if(visibility==VISIBLE)resumeAnimation() else pauseAnimation()}
@@ -61,7 +83,7 @@ internal class IrminsulAsciiSceneView(context: Context) : View(context) {
         val bitmap=cache?:return
         if(dirty){val staticCanvas=Canvas(bitmap);staticCanvas.drawColor(background());drawStatic(staticCanvas);dirty=false}
         canvas.drawBitmap(bitmap,0f,0f,null)
-        val elapsed=elapsedBeforePause+(if(running)SystemClock.uptimeMillis()-startedAt else 0L)
+        val elapsed=animationClock.elapsedMillis(SystemClock.uptimeMillis())
         drawDynamic(canvas,elapsed/1000f)
     }
     private fun background()=when(scene){Scene.SAKURA_SUNSET->Color.rgb(20,11,24);Scene.OCEAN->Color.rgb(4,16,28);Scene.AURORA->Color.rgb(6,10,18);Scene.MIDNIGHT->Color.rgb(4,5,11)}
@@ -93,7 +115,7 @@ internal class IrminsulAsciiSceneView(context: Context) : View(context) {
     private fun drawDynamic(c:Canvas,t:Float){
         when(scene){
             Scene.SAKURA_SUNSET->{
-                for(i in 0 until 72){val y=(i*13f+t*(1.6f+i%4*.45f))%rows;val x=(i*17f+t*1.2f+sin(t*1.15f+i)*3.8f+columns*10)%columns;put(c,x,y,charArrayOf('.',',','\'','`','*')[i%5],if(i%3==0)Color.rgb(255,194,212) else Color.rgb(232,132,158))}
+                for(i in 0 until 72){val y=(i*13f+t*(1.6f+i%4*.45f))%rows;val x=(i*17f+t*1.2f+sin(t*1.15f+i)*3.8f+columns*10)%columns;put(c,x,y,sakuraPetalGlyphs[i%5],if(i%3==0)Color.rgb(255,194,212) else Color.rgb(232,132,158))}
                 for(i in 0 until 7){val x=(i*23f+t*(.35f+i*.04f))%(columns+18)-9;for(k in 0 until 18)put(c,x+k,rows*(.34f+i%3*.1f),if(k%4==0)'=' else '-',Color.rgb(242,168,140))}
             }
             Scene.OCEAN->{

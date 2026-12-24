@@ -5,6 +5,14 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 
+internal fun IrminsulWallpaper.toAsciiScene(): IrminsulAsciiSceneView.Scene? = when (this) {
+    IrminsulWallpaper.NONE -> null
+    IrminsulWallpaper.SUNSET -> IrminsulAsciiSceneView.Scene.SAKURA_SUNSET
+    IrminsulWallpaper.OCEAN -> IrminsulAsciiSceneView.Scene.OCEAN
+    IrminsulWallpaper.AURORA -> IrminsulAsciiSceneView.Scene.AURORA
+    IrminsulWallpaper.MIDNIGHT -> IrminsulAsciiSceneView.Scene.MIDNIGHT
+}
+
 @Composable
 internal fun IrminsulAsciiWallpaperLayer(
     wallpaper: IrminsulWallpaper,
@@ -12,13 +20,7 @@ internal fun IrminsulAsciiWallpaperLayer(
     animate: Boolean = true,
     preview: Boolean = false
 ) {
-    val scene = when (wallpaper) {
-        IrminsulWallpaper.NONE -> null
-        IrminsulWallpaper.SUNSET -> IrminsulAsciiSceneView.Scene.SAKURA_SUNSET
-        IrminsulWallpaper.OCEAN -> IrminsulAsciiSceneView.Scene.OCEAN
-        IrminsulWallpaper.AURORA -> IrminsulAsciiSceneView.Scene.AURORA
-        IrminsulWallpaper.MIDNIGHT -> IrminsulAsciiSceneView.Scene.MIDNIGHT
-    }
+    val scene = wallpaper.toAsciiScene()
     if (scene != null) {
         key(scene, preview) {
             AndroidView(
