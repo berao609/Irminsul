@@ -1,5 +1,9 @@
 package com.irminsul.codex.integration.assistant
 
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withTimeout
+import okhttp3.mockwebserver.SocketPolicy
+
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -210,6 +214,18 @@ data: {"type":"message_stop"}
         assertTrue(result is AssistantTransportResult.Failure)
         assertEquals(AssistantTransportFailureKind.AUTHENTICATION, (result as AssistantTransportResult.Failure).failure.kind)
         assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun revocationCanProceedAfterCallIsEnqueuedWithoutWaitingForResponse() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val pending = async(Dispatchers.IO) { transport.send(request()) }
+        assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+
+        withTimeout(2_000) {
+            AssistantProviderDispatchGate.withMutationLock { settings.consent = false }
+        }
+        pending.cancelAndJoin()
     }
 
     private fun request() = AssistantTransportRequest(
