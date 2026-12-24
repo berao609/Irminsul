@@ -595,6 +595,26 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                             Text(warning, style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        if (result.format in setOf(
+                                com.irminsul.codex.domain.vault.VaultExtractionFormat.PDF,
+                                com.irminsul.codex.domain.vault.VaultExtractionFormat.DOCX
+                            ) && result.state in setOf(
+                                com.irminsul.codex.domain.vault.VaultExtractionState.COMPLETE,
+                                com.irminsul.codex.domain.vault.VaultExtractionState.PARTIAL
+                            )
+                        ) {
+                            TextButton(
+                                enabled = !state.isSavingExtractionToLibrary,
+                                onClick = viewModel::saveExtractionToLibrary
+                            ) {
+                                Text(if (state.isSavingExtractionToLibrary) "Saving to Library…" else "Save extracted content to Library")
+                            }
+                            Text(
+                                "Saved passages are encrypted locally, retain page labels and extraction status, and become searchable by Assistant.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         result.blocks.take(60).forEach { block ->
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 val sourceLocation = block.location
