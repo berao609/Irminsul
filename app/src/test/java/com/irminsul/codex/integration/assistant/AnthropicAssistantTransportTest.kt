@@ -52,6 +52,19 @@ class AnthropicAssistantTransportTest {
         assertTrue(body.getJSONArray("tools").getJSONObject(0).has("input_schema"))
     }
 
+    @Test fun configurationChangeAfterConsentCheckPreventsStaleDispatch() = runBlocking {
+        settings.afterFirstConsentCheck = {
+            settings.configuration = settings.configuration.copy(model = "changed-model")
+        }
+        server.enqueue(MockResponse().setBody("""{"content":[{"type":"text","text":"must not be sent"}],"stop_reason":"end_turn"}"""))
+
+        val result = transport.send(request())
+
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.AUTHENTICATION, (result as AssistantTransportResult.Failure).failure.kind)
+        assertEquals(0, server.requestCount)
+    }
+
     @Test fun streamsAnthropicTextUntilMessageStop() = runBlocking {
         server.enqueue(MockResponse()
             .setHeader("Content-Type", "text/event-stream")
@@ -147,8 +160,14 @@ data: {"type":"message_stop"}
 
     private class FakeSettings(var configuration: AssistantProviderConfiguration) : AssistantProviderSettingsRepository {
         var consent = true
+        var afterFirstConsentCheck: (() -> Unit)? = null
+        private var consentChecks = 0
         override suspend fun loadConfiguration() = configuration
-        override suspend fun hasCurrentConsent(configuration: AssistantProviderConfiguration) = consent
+        override suspend fun hasCurrentConsent(configuration: AssistantProviderConfiguration): Boolean {
+            consentChecks++
+            if (consentChecks == 1) afterFirstConsentCheck?.invoke()
+            return consent
+        }
         override suspend fun saveConfiguration(configuration: AssistantProviderConfiguration) = Unit
         override suspend fun grantConsent(configuration: AssistantProviderConfiguration) { consent = true }
         override suspend fun revokeConsent() { consent = false }
