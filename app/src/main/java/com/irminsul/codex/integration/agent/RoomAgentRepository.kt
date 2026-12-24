@@ -151,7 +151,8 @@ class RoomAgentRepository(
             expectedEncryptedPayload = currentRecord.encryptedPayload,
             newStatus = step.status.name,
             updatedAtEpochMillis = step.updatedAtEpochMillis,
-            encryptedPayload = cipher.encryptExecutionStep(step)
+            encryptedPayload = cipher.encryptExecutionStep(step),
+            resourceIdentitySha256 = step.resourceIdentitySha256
         )
         check(updated == 1) {
             "Agent execution step '${step.id}' changed during this update. Reload it before retrying."
