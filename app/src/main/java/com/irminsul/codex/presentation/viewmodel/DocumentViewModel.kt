@@ -7,6 +7,11 @@ import com.irminsul.codex.domain.document.DocumentFileStore
 import com.irminsul.codex.domain.document.DocumentImportService
 import com.irminsul.codex.domain.document.DocumentRecord
 import com.irminsul.codex.domain.document.DocumentRepository
+import com.irminsul.codex.domain.document.DocumentExtractionImportService
+import com.irminsul.codex.domain.vault.VaultAttachment
+import com.irminsul.codex.domain.vault.VaultAttachmentExtractor
+import com.irminsul.codex.domain.vault.VaultExtractionBudget
+import com.irminsul.codex.domain.vault.VaultExtractionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,7 +31,8 @@ data class DocumentUiState(
 class DocumentViewModel(
     private val repository: DocumentRepository,
     private val importService: DocumentImportService,
-    private val fileStore: DocumentFileStore
+    private val fileStore: DocumentFileStore,
+    private val attachmentExtractor: VaultAttachmentExtractor? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DocumentUiState())
     val uiState: StateFlow<DocumentUiState> = _uiState.asStateFlow()
@@ -63,11 +69,54 @@ class DocumentViewModel(
         _uiState.update { it.copy(isImporting = true, error = null, message = null) }
         viewModelScope.launch {
             try {
-                val imported = importService.ingest(uri)
+                val metadata = fileStore.metadata(uri)
+                val imported = if (metadata.mediaType in EXTRACTABLE_MEDIA_TYPES) {
+                    val extractor = attachmentExtractor
+                        ?: throw IllegalStateException("Local PDF/DOCX extraction is unavailable.")
+                    if (metadata.sizeBytes != null && metadata.sizeBytes > MAX_EXTRACTION_INPUT_BYTES) {
+                        throw IllegalArgumentException("The selected document exceeds the 32 MiB extraction limit.")
+                    }
+                    val attachment = VaultAttachment(
+                        documentId = UriIdentity.forContentUri(uri),
+                        displayName = metadata.title,
+                        relativePath = "",
+                        sizeBytes = metadata.sizeBytes,
+                        mimeType = metadata.mediaType,
+                        contentUri = metadata.sourceUri
+                    )
+                    require(extractor.supports(attachment)) {
+                        "No safe local extraction handler supports this PDF or DOCX file."
+                    }
+                    val result = extractor.extract(
+                        attachment,
+                        VaultExtractionBudget(
+                            maxInputBytes = MAX_EXTRACTION_INPUT_BYTES,
+                            maxOutputCharacters = DocumentRecord.MAX_EXTRACTED_CHARACTERS.toLong(),
+                            maxElapsedMillis = 20_000,
+                            maxNestingDepth = 64,
+                            maxRecords = 10_000,
+                            maxPages = 20,
+                            maxImagePixels = 12_000_000
+                        )
+                    )
+                    if (result.state !in setOf(VaultExtractionState.COMPLETE, VaultExtractionState.PARTIAL)) {
+                        throw IllegalArgumentException(
+                            result.warnings.firstOrNull()?.take(180)
+                                ?: "The selected document could not be extracted safely."
+                        )
+                    }
+                    DocumentExtractionImportService(repository).save(result)
+                } else {
+                    importService.ingest(uri)
+                }
                 _uiState.update {
                     it.copy(
                         isImporting = false,
-                        message = "Imported ${imported.title} into encrypted local storage."
+                        message = if (imported.extractionState != null) {
+                            "Imported ${imported.title} with ${imported.extractionState.lowercase()} local extraction. Assistant can retrieve its saved passages."
+                        } else {
+                            "Imported ${imported.title} into encrypted local storage."
+                        }
                     )
                 }
                 refresh()
@@ -110,17 +159,33 @@ class DocumentViewModel(
         }
     }
 
+    private object UriIdentity {
+        fun forContentUri(value: String): String =
+            java.security.MessageDigest.getInstance("SHA-256")
+                .digest(value.toByteArray(Charsets.UTF_8))
+                .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+    }
+
+    private companion object {
+        const val MAX_EXTRACTION_INPUT_BYTES = 32L * 1024 * 1024
+        val EXTRACTABLE_MEDIA_TYPES = setOf(
+            "application/pdf",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        )
+    }
+
     class Factory(
         private val repository: DocumentRepository,
         private val importService: DocumentImportService,
-        private val fileStore: DocumentFileStore
+        private val fileStore: DocumentFileStore,
+        private val attachmentExtractor: VaultAttachmentExtractor? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(DocumentViewModel::class.java)) {
                 "Unknown ViewModel class: " + modelClass.name
             }
-            return DocumentViewModel(repository, importService, fileStore) as T
+            return DocumentViewModel(repository, importService, fileStore, attachmentExtractor) as T
         }
     }
 }
