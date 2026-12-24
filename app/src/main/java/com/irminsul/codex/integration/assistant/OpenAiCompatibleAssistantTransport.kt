@@ -287,12 +287,15 @@ class OpenAiCompatibleAssistantTransport(
                 }
             } catch (_: Exception) {
                 false
+                    }
+                } catch (_: Exception) {
+                    false
+                }
+                if (!admitted && continuation.isActive) {
+                    continuation.resume(Result.failure(AssistantProviderDispatchDeniedException()))
+                }
             }
-            if (!admitted && continuation.isActive) {
-                continuation.resume(Result.failure(AssistantProviderDispatchDeniedException()))
-            }
-        }
-    }.getOrThrow()
+        }.getOrThrow()
 
     private suspend fun execute(
         request: Request,
@@ -301,7 +304,8 @@ class OpenAiCompatibleAssistantTransport(
             val call = httpClient.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             CoroutineScope(Dispatchers.IO).launch {
-                val admitted = AssistantProviderDispatchGate.dispatchIfAuthorized(authorizeDispatch) {
+                val admitted = try {
+                    AssistantProviderDispatchGate.dispatchIfAuthorized({ continuation.isActive && authorizeDispatch() }) {
                     if (continuation.isActive) call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
                     if (continuation.isActive) continuation.resume(Result.failure(e))
