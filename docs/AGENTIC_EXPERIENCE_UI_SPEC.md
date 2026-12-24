@@ -25,7 +25,7 @@ In particular, retain its established:
 - App-wide AMOLED visual system and existing shared semantic theme tokens.
 - Native Kotlin and Jetpack Compose implementation requirement.
 
-**HoYoLAB is not a reference for this initiative and must not be introduced into its specification, design rationale, or implementation.** Do not copy a new palette, layout language, or component system from the four candidate libraries.
+Do not introduce unrelated external visual references or copy a new palette, layout language, or component system from the four candidate libraries.
 
 ## 2. Product outcomes
 
@@ -455,7 +455,6 @@ These questions should be answered by source inspection and tests before impleme
 ## 17. Acceptance criteria for this specification
 
 - [x] Existing UI/UX authority inspected and preserved.
-- [x] HoYoLAB excluded.
 - [x] Native Compose implementation constraint documented.
 - [x] Existing Agent and Assistant presentation/state baseline inspected.
 - [x] Durable run, step, approval, recovery, and reconciliation states mapped to truthful UI requirements.
