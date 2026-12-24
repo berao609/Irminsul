@@ -338,7 +338,9 @@ class RoomAgentRepositoryTest {
         status = AgentExecutionStepStatus.PREPARED,
         createdAtEpochMillis = 300,
         updatedAtEpochMillis = 300,
-        resourceIdentitySha256 = "a".repeat(64)
+        resourceIdentitySha256 = "a".repeat(64),
+        providerConfigurationFingerprintSha256 = "c".repeat(64),
+        credentialGenerationReference = "11111111-1111-4111-8111-111111111111"
     )
 
     private fun agent() = AgentProfile(
@@ -531,7 +533,9 @@ class RoomAgentRepositoryTest {
             requestFingerprintSha256 = MessageDigest.getInstance("SHA-256")
                 .digest(prepared.argumentsJson.toByteArray())
                 .joinToString("") { "%02x".format(it) },
-            resourceIdentitySha256 = prepared.resourceIdentitySha256
+            resourceIdentitySha256 = prepared.resourceIdentitySha256,
+            providerConfigurationFingerprintSha256 = prepared.providerConfigurationFingerprintSha256,
+            credentialGenerationReference = prepared.credentialGenerationReference
         )
         repository.persistReconciliationReceipt(receipt, lease, 402)
         repository.persistReconciliationReceipt(receipt, lease, 403)
