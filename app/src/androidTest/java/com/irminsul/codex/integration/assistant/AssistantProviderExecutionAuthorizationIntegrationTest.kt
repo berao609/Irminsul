@@ -1,5 +1,9 @@
 package com.irminsul.codex.integration.assistant
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.yield
+
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -10,6 +14,7 @@ import com.irminsul.codex.integration.security.AssistantProviderCredentialStore
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertNotEquals
 import org.junit.Before
@@ -106,6 +111,24 @@ class AssistantProviderExecutionAuthorizationIntegrationTest {
         settingsStore.saveConfiguration(configuration.copy(model = "different-model"))
 
         assertBlocked(AssistantExecutionBlockReason.CONSENT_REQUIRED)
+    }
+
+    @Test
+    fun repositoryConsentRevocationWaitsForDispatchAdmissionCriticalSection() = runBlocking {
+        settingsStore.saveConfiguration(configuration)
+        settingsStore.grantConsent(configuration)
+        credentialStore.saveApiKey(configuration.providerId, "integration-only-secret")
+        val repository = AssistantProviderSettingsRepositoryImpl(settingsStore, credentialStore)
+
+        val revocation = AssistantProviderDispatchGate.withMutationLock {
+            val pending = async(Dispatchers.IO) { repository.revokeConsent() }
+            yield()
+            assertFalse("repository mutation must wait for the dispatch gate", pending.isCompleted)
+            pending
+        }
+
+        revocation.await()
+        assertEquals(false, settingsStore.hasCurrentConsent(configuration))
     }
 
     private suspend fun assertBlocked(expected: AssistantExecutionBlockReason) {
