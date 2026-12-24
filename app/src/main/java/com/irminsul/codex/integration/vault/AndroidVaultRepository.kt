@@ -925,6 +925,84 @@ class AndroidVaultRepository(
         }
     }
 
+    override suspend fun moveMarkdown(
+        file: VaultFile,
+        expectedRevision: String,
+        targetRelativeFolder: String
+    ): VaultFile {
+        MUTATION_MUTEX.lock()
+        try {
+            return withContext(ioDispatcher) {
+                val tree = selectedTree(write = true)
+                indexCache.clear(tree.toString())
+                requireSafeDocumentId(file.documentId)
+                val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+                val sourceMetadata = queryMetadata(sourceUri)
+                    ?: throw VaultStorageException("This note is no longer available in the selected vault.")
+                if (!isMarkdown(sourceMetadata.name)) throw VaultStorageException("Only Markdown notes can be moved.")
+                if (!sourceMetadata.writable) throw VaultStorageException("The storage provider reports that this note is read-only.")
+                if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
+                    throw VaultConflictException()
+                }
+                val sourceFlags = queryDocumentFlags(sourceUri)
+                if (sourceFlags and Document.FLAG_SUPPORTS_MOVE == 0) {
+                    throw VaultStorageException("This storage provider does not support moving this note safely.")
+                }
+                val targetPath = VaultFolderTree.normalize(targetRelativeFolder)
+                val sourceParentPath = file.relativePath.substringBeforeLast('/', "")
+                if (targetPath == sourceParentPath) return@withContext file
+                val targetParentUri = resolveDirectory(tree, targetPath)
+                val targetMetadata = queryMetadata(targetParentUri)
+                    ?: throw VaultStorageException("The destination folder is no longer available.")
+                if (!targetMetadata.isDirectory || !targetMetadata.canCreate) {
+                    throw VaultStorageException("The destination folder is not writable.")
+                }
+                val targetParentId = DocumentsContract.getDocumentId(targetParentUri)
+                try {
+                    VaultNameCollisionPolicy.requireUnique(
+                        sourceMetadata.name,
+                        queryChildren(tree, targetParentId).map { VaultSiblingName(it.id, it.name) }
+                    )
+                } catch (_: VaultNameCollisionException) {
+                    throw VaultStorageException("A file with that name already exists in the destination folder.")
+                }
+                if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
+                    throw VaultConflictException()
+                }
+                val sourceParentUri = resolveDirectory(tree, sourceParentPath)
+                val movedUri = DocumentsContract.moveDocument(
+                    resolver, sourceUri, sourceParentUri, targetParentUri
+                ) ?: throw VaultStorageException("The storage provider could not move this note.")
+                val movedMetadata = queryMetadata(movedUri)
+                    ?: throw VaultStorageException("The note was moved, but its new location could not be verified.")
+                if (!isMarkdown(movedMetadata.name) || movedMetadata.name != sourceMetadata.name) {
+                    throw VaultStorageException("The provider changed the note name or file type during the move.")
+                }
+                val movedId = DocumentsContract.getDocumentId(movedUri)
+                val movedRevision = VaultContentRevision.from(readDocumentBytes(movedUri))
+                if (movedRevision != expectedRevision) {
+                    throw VaultStorageException("The note moved, but its content changed. Reopen it before editing.")
+                }
+                val destinationPath = if (targetPath.isEmpty()) movedMetadata.name else "$targetPath/${movedMetadata.name}"
+                removeOfflineCopyBestEffort(tree.toString(), file)
+                VaultFile(movedId, movedMetadata.name, destinationPath,
+                    movedMetadata.size, movedMetadata.modified, movedMetadata.writable)
+            }
+        } finally {
+            MUTATION_MUTEX.unlock()
+        }
+    }
+
+    private fun queryDocumentFlags(uri: Uri): Int {
+        val cursor = resolver.query(uri, arrayOf(Document.COLUMN_FLAGS), null, null, null)
+            ?: throw VaultStorageException("The storage provider could not verify move capability.")
+        return cursor.use {
+            if (!it.moveToFirst()) throw VaultStorageException("The source note is no longer available.")
+            val index = it.getColumnIndex(Document.COLUMN_FLAGS)
+            if (index < 0 || it.isNull(index)) 0 else it.getInt(index)
+        }
+    }
+
     override suspend fun renameMarkdown(
         file: VaultFile,
         expectedRevision: String,
