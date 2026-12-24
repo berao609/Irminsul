@@ -51,6 +51,8 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showCreate by remember { mutableStateOf(false) }
+    var showCreateFolder by remember { mutableStateOf(false) }
+    var folderName by remember { mutableStateOf("") }
     var noteName by remember { mutableStateOf("") }
     var noteContent by remember { mutableStateOf("") }
     var confirmClearOfflineCopies by remember { mutableStateOf(false) }
@@ -327,6 +329,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                         Button(onClick = { folderPicker.launch(null) }) { Text(if (state.vault == null || state.providerStatus == VaultProviderStatus.ACCESS_REQUIRED) "Reconnect folder" else "Change folder") }
                         if (state.vault != null) TextButton(onClick = viewModel::rebuildIndex) { Text("Refresh") }
                         if (state.providerStatus == VaultProviderStatus.AVAILABLE && state.vault?.isWritable == true) {
+                            TextButton(onClick = { showCreateFolder = true; folderName = "" }) { Text("New folder") }
                             TextButton(onClick = { noteName = ""; noteContent = ""; showCreate = true }) { Text("Quick note") }
                         }
                     }
@@ -796,6 +799,39 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
         text = { Text("This removes the encrypted read-only copies saved on this device for the selected vault. It does not delete or modify any original files.") },
         confirmButton = { TextButton(onClick = { confirmClearOfflineCopies = false; viewModel.clearOfflineCopies() }) { Text("Remove copies") } },
         dismissButton = { TextButton(onClick = { confirmClearOfflineCopies = false }) { Text("Cancel") } }
+    )
+
+    if (showCreateFolder) AlertDialog(
+        onDismissRequest = { if (!state.isCreatingFolder) showCreateFolder = false },
+        title = { Text("Create folder") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                Text(
+                    if (state.currentFolderPath.isEmpty()) "Create a folder in the vault root."
+                    else "Create a folder inside ${state.currentFolderPath}.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = folderName,
+                    onValueChange = { folderName = it },
+                    label = { Text("Folder name") },
+                    singleLine = true,
+                    enabled = !state.isCreatingFolder
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = folderName.isNotBlank() && !state.isCreatingFolder, onClick = {
+                val name = folderName
+                showCreateFolder = false
+                viewModel.createFolder(name)
+                folderName = ""
+            }) { Text(if (state.isCreatingFolder) "Creating…" else "Create folder") }
+        },
+        dismissButton = {
+            TextButton(enabled = !state.isCreatingFolder, onClick = { showCreateFolder = false }) { Text("Cancel") }
+        }
     )
 
     if (showCreate) AlertDialog(
