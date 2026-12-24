@@ -72,6 +72,19 @@ class DocumentCipherTest {
         sourceUri = "content://private-provider/document/secret",
         importedAtEpochMillis = 100,
         originalByteCount = 80,
-        passages = listOf(DocumentPassage(0, "Sensitive imported document content"))
+        passages = listOf(
+            DocumentPassage(
+                ordinal = 0,
+                text = "Sensitive imported document content",
+                page = 7,
+                semanticRole = "equation",
+                latex = "x^2 + y^2 = z^2"
+            )
+        ),
+        extractionState = "PARTIAL",
+        extractionHandler = "android.pdf-text",
+        extractionVersion = "3",
+        sourceRevision = "c".repeat(64),
+        extractionWarnings = listOf("A page could not be decoded.")
     )
 }
