@@ -653,7 +653,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                             }
                         }
                         if (result.blocks.size > 60) {
-                            Text("Showing the first 60 of ${result.blocks.size} extracted blocks. The full result remains transient and is not stored.",
+                            Text("Showing the first 60 of ${result.blocks.size} extracted blocks. Save to Library stores all eligible passages, not only this preview.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
