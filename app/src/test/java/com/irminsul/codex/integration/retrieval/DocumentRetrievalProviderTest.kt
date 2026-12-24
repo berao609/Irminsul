@@ -60,8 +60,11 @@ class DocumentRetrievalProviderTest {
         assertEquals(RetrievalMethod.LEXICAL, evidence.method)
         assertEquals(RetrievalEvidenceState.IMPORTED, evidence.state)
         assertTrue(evidence.provenance.contains("extraction partial"))
+        assertTrue(evidence.provenance.contains("handler android.pdf-text"))
+        assertTrue(evidence.provenance.contains("v3"))
         assertTrue(evidence.provenance.contains("page 6"))
         assertTrue(evidence.provenance.contains("block equation"))
+        assertTrue(evidence.provenance.contains("One page could not be decoded"))
         val payload = evidence.payload!!.fields
         assertEquals(StructuredData.NumberValue("6"), payload["source_page"])
         assertEquals(
@@ -69,6 +72,12 @@ class DocumentRetrievalProviderTest {
             payload["latex"]
         )
         assertEquals(StructuredData.StringValue("PARTIAL"), payload["extraction_state"])
+        assertEquals(StructuredData.StringValue("android.pdf-text"), payload["extraction_handler"])
+        assertEquals(StructuredData.StringValue("3"), payload["extraction_version"])
+        assertEquals(
+            StructuredData.ArrayValue(listOf(StructuredData.StringValue("One page could not be decoded."))),
+            payload["extraction_warnings"]
+        )
         assertEquals(StructuredData.StringValue("a".repeat(64)), payload["source_revision"])
     }
 }
