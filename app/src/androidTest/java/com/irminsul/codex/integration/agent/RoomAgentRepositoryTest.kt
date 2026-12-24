@@ -630,7 +630,9 @@ class RoomAgentRepositoryTest {
             requestFingerprintSha256 = MessageDigest.getInstance("SHA-256")
                 .digest(prepared.argumentsJson.toByteArray())
                 .joinToString("") { "%02x".format(it) },
-            resourceIdentitySha256 = prepared.resourceIdentitySha256
+            resourceIdentitySha256 = prepared.resourceIdentitySha256,
+            providerConfigurationFingerprintSha256 = prepared.providerConfigurationFingerprintSha256,
+            credentialGenerationReference = prepared.credentialGenerationReference
         )
         assertThrows(IllegalStateException::class.java) {
             runBlocking { repository.persistReconciliationReceipt(wrongIdentity, lease, 402) }
