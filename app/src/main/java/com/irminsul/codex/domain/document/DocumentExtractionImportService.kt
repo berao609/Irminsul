@@ -24,12 +24,11 @@ class DocumentExtractionImportService(
         }
         val sourceUri = result.source.sourceUri?.takeIf { it.startsWith("content://") }
             ?: throw IllegalArgumentException("The extracted source URI is unavailable.")
-        val mediaType = result.source.mimeType?.substringBefore(';')?.lowercase()
-            ?: when (result.format.name) {
-                "PDF" -> "application/pdf"
-                "DOCX" -> DOCX_MEDIA_TYPE
-                else -> throw IllegalArgumentException("This extraction format cannot be saved as a Library document.")
-            }
+        val mediaType = when (result.format.name) {
+            "PDF" -> "application/pdf"
+            "DOCX" -> DOCX_MEDIA_TYPE
+            else -> throw IllegalArgumentException("This extraction format cannot be saved as a Library document.")
+        }
         require(mediaType in DocumentRecord.SUPPORTED_EXTRACTED_MEDIA_TYPES) {
             "Only PDF and DOCX extraction results can be promoted in this workflow."
         }
@@ -65,8 +64,11 @@ class DocumentExtractionImportService(
             }
         }
         require(passages.isNotEmpty()) { "The extraction contains no readable text to save." }
-        val sourceBytes = (result.source.sizeBytes ?: result.inputBytesRead)
-            .coerceIn(1L, DocumentRecord.MAX_SOURCE_BYTES.toLong()).toInt()
+        val sourceBytesLong = result.source.sizeBytes ?: result.inputBytesRead
+        require(sourceBytesLong in 1L..DocumentRecord.MAX_SOURCE_BYTES.toLong()) {
+            "The original source exceeds the Library storage metadata limit."
+        }
+        val sourceBytes = sourceBytesLong.toInt()
         val warnings = (result.warnings + result.blocks.flatMap { it.warnings })
             .distinct().take(100).map { it.take(500) }
         val record = DocumentRecord(
