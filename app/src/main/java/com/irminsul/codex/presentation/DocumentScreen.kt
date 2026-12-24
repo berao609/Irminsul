@@ -74,9 +74,9 @@ fun DocumentScreen(
         verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)
     ) {
         item {
-            Text("Documents", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text("Imported documents", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
-                "Import plain-text or Markdown files. Content and source metadata are encrypted on this device.",
+                "Keep local copies of supported plain-text and Markdown sources. Content and source metadata are encrypted on this device.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -121,11 +121,9 @@ fun DocumentScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
-                            if (document.mediaType == "text/markdown") {
-                                TextButton(onClick = {
-                                    previewDocumentId = if (previewDocumentId == document.id) null else document.id
-                                }) { Text(if (previewDocumentId == document.id) "Hide preview" else "Preview") }
-                            }
+                            TextButton(onClick = {
+                                previewDocumentId = if (previewDocumentId == document.id) null else document.id
+                            }) { Text(if (previewDocumentId == document.id) "Hide preview" else "Preview") }
                             TextButton(
                                 onClick = { pendingDelete = document },
                                 enabled = state.deletingId != document.id
@@ -133,9 +131,24 @@ fun DocumentScreen(
                                 Text(if (state.deletingId == document.id) "Deleting…" else "Delete")
                             }
                         }
+                        Text(
+                            "Imported " + java.text.DateFormat.getDateTimeInstance().format(
+                                java.util.Date(document.importedAtEpochMillis)
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         if (previewDocumentId == document.id) {
-                            val markdown = reconstructPreviewText(document)
-                            MarkdownPreview(markdownRenderer = markdownRenderer, markdown = markdown)
+                            val sourceText = reconstructPreviewText(document)
+                            if (document.mediaType == "text/markdown") {
+                                MarkdownPreview(markdownRenderer = markdownRenderer, markdown = sourceText)
+                            } else {
+                                Text(
+                                    sourceText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }
