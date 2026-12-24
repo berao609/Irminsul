@@ -41,7 +41,8 @@ class AndroidVaultAttachmentExtractor(
             displayName = attachment.displayName,
             mimeType = attachment.mimeType,
             revision = "",
-            sizeBytes = attachment.sizeBytes
+            sizeBytes = attachment.sizeBytes,
+            sourceUri = attachment.contentUri
         )
         val handler = registry.resolve(attachment.displayName, attachment.mimeType)
             ?: return@withContext VaultExtractionResult(
