@@ -332,7 +332,8 @@ class RoomAgentRepository(
             val inserted = dao.insertExecutionStepOwned(
                 record.id, record.runId, record.sequence, record.toolCallId, record.idempotencyKey,
                 record.status, record.createdAtEpochMillis, record.updatedAtEpochMillis,
-                record.encryptedPayload, lease.ownerToken.sha256Hex(), lease.fencingGeneration,
+                record.encryptedPayload, record.resourceIdentitySha256,
+                lease.ownerToken.sha256Hex(), lease.fencingGeneration,
                 nowEpochMillis, lease.heartbeatAtEpochMillis
             )
             check(inserted != -1L) { "Run ownership expired or was superseded before checkpoint creation." }
