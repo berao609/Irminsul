@@ -447,7 +447,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
             ))),
             AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
             Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
-        ).reconcileUnknownEffect(step.id)
+        ) { true }.reconcileUnknownEffect(step.id)
 
         assertEquals(AssistantRecoveryResumeStatus.CONFLICT, result.status)
         assertEquals(1, calls)
