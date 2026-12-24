@@ -151,7 +151,8 @@ class MainActivity : ComponentActivity() {
                                 DocumentViewModel.Factory(
                                     container.documentRepository,
                                     container.documentImportService,
-                                    container.documentFileStore
+                                    container.documentFileStore,
+                                    container.vaultAttachmentExtractor
                                 )
                             )[DocumentViewModel::class.java]
                         },
