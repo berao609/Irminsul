@@ -339,7 +339,7 @@ private fun DestinationContent(
             providerViewModel = remember { getAssistantProviderSettingsViewModel() },
             onOpenProviderSettings = onOpenProviderSettings
         )
-        IrminsulDestination.LIBRARY -> LibraryScreen(getMemoryViewModel, getKnowledgeViewModel, getDocumentViewModel, getVaultViewModel, Modifier.fillMaxSize().padding(padding), LibrarySection.KNOWLEDGE)
+        IrminsulDestination.LIBRARY -> LibraryScreen(getMemoryViewModel, getKnowledgeViewModel, getDocumentViewModel, getVaultViewModel, Modifier.fillMaxSize().padding(padding), LibrarySection.VAULT)
         IrminsulDestination.PROJECTS -> ProjectScreen(remember { getProjectViewModel() }, Modifier.fillMaxSize().padding(padding))
         else -> Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)
