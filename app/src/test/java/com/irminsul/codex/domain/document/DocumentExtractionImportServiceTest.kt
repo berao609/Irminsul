@@ -63,6 +63,26 @@ class DocumentExtractionImportServiceTest {
     }
 
     @Test
+    fun repeatedVerifiedSourceRevisionReusesTheExistingLibraryRecord(): Unit = runBlocking {
+        val repository = FakeRepository()
+        var nextId = 0
+        val service = DocumentExtractionImportService(
+            repository = repository,
+            clock = { 789L },
+            idFactory = { "pdf-" + (++nextId) }
+        )
+        val result = sampleResult(format = VaultExtractionFormat.PDF)
+
+        val first = service.save(result)
+        val second = service.save(result)
+
+        assertEquals("pdf-1", first.id)
+        assertEquals(first, second)
+        assertEquals(1, repository.saved.size)
+        assertEquals(1, nextId)
+    }
+
+    @Test
     fun doesNotPersistFailedOrUnsupportedExtraction(): Unit = runBlocking {
         val repository = FakeRepository()
         val service = DocumentExtractionImportService(repository)
@@ -110,6 +130,10 @@ class DocumentExtractionImportServiceTest {
     private class FakeRepository : DocumentRepository {
         val saved = mutableListOf<DocumentRecord>()
         override suspend fun save(document: DocumentRecord) { saved += document }
+        override suspend fun replace(document: DocumentRecord) {
+            val index = saved.indexOfFirst { it.id == document.id }
+            if (index < 0) saved += document else saved[index] = document
+        }
         override suspend fun get(id: String): DocumentRecord? = saved.firstOrNull { it.id == id }
         override suspend fun recent(limit: Int): List<DocumentRecord> = saved.take(limit)
         override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> = emptyList()
