@@ -101,6 +101,29 @@ class AgentEffectReconciliationMigrationTest {
                 it.moveToFirst()
                 it.getString(0)
             })
+            val providerFingerprint = "c".repeat(64)
+            val credentialGeneration = "11111111-1111-4111-8111-111111111111"
+            db.execSQL(
+                "UPDATE agent_execution_steps SET providerConfigurationFingerprintSha256 = ?, credentialGenerationReference = ? WHERE id = 'step-1'",
+                arrayOf(providerFingerprint, credentialGeneration)
+            )
+            db.execSQL("""
+                INSERT INTO agent_effect_reconciliation_receipts
+                    (observationId, idempotencyKey, runId, stepId, callId, adapterId, outcome,
+                     observedAtEpochMillis, encryptedPayload, adapterVersion, requestFingerprintSha256,
+                     resourceIdentitySha256, providerConfigurationFingerprintSha256, credentialGenerationReference)
+                VALUES ('observation-4', 'run:0:call', 'run-1', 'step-1', 'call', 'provider.adapter',
+                        'OUTCOME_UNKNOWN', 400, 'encrypted-provider-bound', 'provider-v1',
+                        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', ?, ?, ?)
+            """.trimIndent(), arrayOf(resourceIdentity, providerFingerprint, credentialGeneration))
+            assertEquals(providerFingerprint, db.query("SELECT providerConfigurationFingerprintSha256 FROM agent_effect_reconciliation_receipts WHERE observationId = 'observation-4'").use {
+                it.moveToFirst()
+                it.getString(0)
+            })
+            assertEquals(credentialGeneration, db.query("SELECT credentialGenerationReference FROM agent_execution_steps WHERE id = 'step-1'").use {
+                it.moveToFirst()
+                it.getString(0)
+            })
             db.execSQL("DELETE FROM agent_execution_steps WHERE id = 'step-1'")
             assertEquals(0, db.query("SELECT COUNT(*) FROM agent_effect_reconciliation_receipts").use {
                 it.moveToFirst()
