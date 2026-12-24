@@ -1513,6 +1513,33 @@ class VaultViewModel(
         }
     }
 
+    fun moveSelectedNote(targetRelativeFolder: String) {
+        val state = _uiState.value
+        if (state.selectedNoteIsOfflineCopy || state.isMutating) return
+        val note = state.selectedNote ?: return
+        val target = VaultFolderTree.normalize(targetRelativeFolder)
+        graphJob?.cancel()
+        _uiState.update { it.copy(graph = null, isBuildingGraph = false, graphError = null,
+            isMutating = true, error = null, message = null) }
+        viewModelScope.launch {
+            try {
+                val moved = repository.moveMarkdown(note.file, note.revision, target)
+                val listing = repository.listSnapshot()
+                _uiState.update { it.copy(files = listing.files, folders = listing.folders,
+                    attachments = listing.attachments, isMutating = false,
+                    message = "Moved ${moved.displayName} to ${moved.relativePath.substringBeforeLast('/', "the vault root")}."
+                ) }
+                openNote(moved)
+            } catch (cancelled: CancellationException) {
+                _uiState.update { it.copy(isMutating = false) }
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { it.copy(isMutating = false,
+                    error = error.message ?: "Could not move this note.") }
+            }
+        }
+    }
+
     fun deleteSelectedNote() {
         if (_uiState.value.selectedNoteIsOfflineCopy) return
         val note = _uiState.value.selectedNote ?: return
