@@ -159,6 +159,10 @@ interface VaultRepository {
         idempotencyKey: String,
         resourceIdentitySha256: String
     ): VaultCreateResult = VaultCreateResult.Unsupported
+    /** Moves a note only when the provider advertises move support and the source revision is unchanged. */
+    suspend fun moveMarkdown(file: VaultFile, expectedRevision: String, targetRelativeFolder: String): VaultFile =
+        throw UnsupportedOperationException("This vault provider does not support moving notes.")
+
     suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String): VaultFile
     suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String)
 }
