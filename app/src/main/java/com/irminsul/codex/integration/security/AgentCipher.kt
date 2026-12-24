@@ -108,6 +108,9 @@ class AgentCipher(context: Context) {
             row.encryptedPayload
         ))
         checkVersion(payload)
+        if (payload.nullableString("resourceIdentitySha256") != row.resourceIdentitySha256) {
+            throw GeneralSecurityException("Execution resource identity does not match its SQL checkpoint.")
+        }
         AgentExecutionStep(
             id = row.id,
             runId = row.runId,
