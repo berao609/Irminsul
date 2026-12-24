@@ -82,11 +82,19 @@ fun DocumentScreen(
             )
         }
         item {
-            Button(
-                onClick = { importLauncher.launch(arrayOf("text/plain", "text/markdown", "text/x-markdown")) },
-                enabled = !state.isImporting
-            ) {
-                Text(if (state.isImporting) "Importing…" else "Import document")
+            Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                Button(
+                    onClick = { importLauncher.launch(arrayOf("text/plain", "text/markdown", "text/x-markdown")) },
+                    enabled = !state.isImporting
+                ) {
+                    Text(if (state.isImporting) "Importing…" else "Import document")
+                }
+                TextButton(
+                    onClick = viewModel::refresh,
+                    enabled = !state.isLoading && !state.isImporting
+                ) {
+                    Text(if (state.isLoading) "Refreshing…" else "Refresh")
+                }
             }
         }
         state.error?.let { error ->
@@ -97,6 +105,8 @@ fun DocumentScreen(
         }
         if (state.isLoading && state.documents.isEmpty()) {
             item { Text("Loading encrypted documents…") }
+        } else if (state.isLoading) {
+            item { Text("Refreshing imported documents…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else if (state.documents.isEmpty()) {
             item {
                 Text(
