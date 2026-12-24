@@ -228,6 +228,21 @@ data: {"type":"message_stop"}
         pending.cancelAndJoin()
     }
 
+    @Test
+    fun revocationBlocksSecondDispatchWhileFirstAdmittedRequestRemainsInFlight() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val first = async(Dispatchers.IO) { transport.send(request()) }
+        assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+
+        AssistantProviderDispatchGate.withMutationLock { settings.consent = false }
+        val second = transport.send(request())
+
+        assertTrue(second is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.AUTHENTICATION, (second as AssistantTransportResult.Failure).failure.kind)
+        assertEquals("only the request admitted before revocation may reach the provider", 1, server.requestCount)
+        first.cancelAndJoin()
+    }
+
     private fun request() = AssistantTransportRequest(
         messages = listOf(AssistantConversationMessage.User("Hello")),
         tools = listOf(AssistantToolDefinition("test.action", "Select an item.", listOf(AssistantToolParameter("item_id", AssistantToolValueType.STRING)), AssistantToolRisk.REVERSIBLE))
