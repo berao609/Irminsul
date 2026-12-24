@@ -86,6 +86,28 @@ class RoomDocumentRepositoryTest {
             assertEquals("\\frac{d}{dx}x^2=2x", result.passage.latex)
             assertEquals("PARTIAL", result.document.extractionState)
             assertEquals(listOf("Page 11 contained unreadable glyphs."), result.document.extractionWarnings)
+
+            // Exercise Assistant retrieval over the reopened encrypted Room repository.
+            val assistantEvidence = com.irminsul.codex.integration.retrieval.DocumentRetrievalProvider(repository)
+                .retrieve(
+                    com.irminsul.codex.domain.retrieval.RetrievalQuery(
+                        text = "derivative squared",
+                        allowedSources = setOf(com.irminsul.codex.domain.retrieval.RetrievalSource.DOCUMENTS)
+                    )
+                ).single()
+            assertEquals("document:" + imported.id + ":passage:1", assistantEvidence.id)
+            assertTrue(assistantEvidence.provenance.contains("extraction partial"))
+            assertTrue(assistantEvidence.provenance.contains("handler android.pdf-text"))
+            assertTrue(assistantEvidence.provenance.contains("page 10"))
+            assertTrue(assistantEvidence.provenance.contains("Page 11 contained unreadable glyphs"))
+            assertEquals(
+                com.irminsul.codex.domain.model.StructuredData.StringValue("\\frac{d}{dx}x^2=2x"),
+                assistantEvidence.payload!!.fields["latex"]
+            )
+            assertEquals(
+                com.irminsul.codex.domain.model.StructuredData.StringValue("PARTIAL"),
+                assistantEvidence.payload!!.fields["extraction_state"]
+            )
         } finally {
             runCatching { database.close() }
             context.deleteDatabase(databaseName)
