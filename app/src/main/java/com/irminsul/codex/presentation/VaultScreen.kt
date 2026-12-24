@@ -163,6 +163,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
         var showDiscardDialog by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
         var closeAfterDiscard by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
         var showRenameDialog by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
+        var showMoveDialog by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
         var showDeleteDialog by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
         var renameValue by remember(note.file.documentId, note.revision) {
             mutableStateOf(note.file.displayName)
@@ -191,6 +192,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
                     if (!state.selectedNoteIsOfflineCopy && !isEditing && state.providerStatus == VaultProviderStatus.AVAILABLE && note.file.isWritable && state.vault?.isWritable == true) {
                         TextButton(enabled = !state.isMutating, onClick = { renameValue = note.file.displayName; showRenameDialog = true }) { Text("Rename") }
+                        TextButton(enabled = !state.isMutating && !isEditing, onClick = { showMoveDialog = true }) { Text("Move") }
                         TextButton(enabled = !state.isMutating, onClick = { showDeleteDialog = true }) { Text("Delete") }
                     }
                     if (!state.selectedNoteIsOfflineCopy && state.providerStatus == VaultProviderStatus.AVAILABLE && note.file.isWritable && state.vault?.isWritable == true) {
@@ -289,6 +291,29 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                 showRenameDialog = false; viewModel.renameSelectedNote(renameValue)
             }) { Text("Rename") } },
             dismissButton = { TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") } }
+        )
+        if (showMoveDialog) AlertDialog(
+            onDismissRequest = { showMoveDialog = false },
+            title = { Text("Move note") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                    Text("Choose a destination folder. The original note is moved only if the storage provider explicitly supports it.")
+                    TextButton(enabled = !state.isMutating, onClick = {
+                        showMoveDialog = false
+                        viewModel.moveSelectedNote("")
+                    }) { Text("Vault root") }
+                    state.folders
+                        .filter { it.relativePath != note.file.relativePath.substringBeforeLast('/', "") }
+                        .sortedBy { it.relativePath }
+                        .forEach { folder ->
+                            TextButton(enabled = !state.isMutating, onClick = {
+                                showMoveDialog = false
+                                viewModel.moveSelectedNote(folder.relativePath)
+                            }) { Text(folder.relativePath) }
+                        }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showMoveDialog = false }) { Text("Close") } }
         )
         if (showDeleteDialog) AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
