@@ -1,0 +1,74 @@
+package com.irminsul.codex.integration.retrieval
+
+import com.irminsul.codex.domain.document.DocumentPassage
+import com.irminsul.codex.domain.document.DocumentRecord
+import com.irminsul.codex.domain.document.DocumentRepository
+import com.irminsul.codex.domain.document.DocumentSearchResult
+import com.irminsul.codex.domain.retrieval.RetrievalMethod
+import com.irminsul.codex.domain.retrieval.RetrievalQuery
+import com.irminsul.codex.domain.retrieval.RetrievalSource
+import com.irminsul.codex.domain.retrieval.RetrievalEvidenceState
+import com.irminsul.codex.domain.model.StructuredData
+import java.time.Instant
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DocumentRetrievalProviderTest {
+    @Test
+    fun exposesPdfPageEquationAndExtractionProvenanceToAssistant(): Unit = runBlocking {
+        val document = DocumentRecord(
+            id = "pdf-source-1",
+            title = "calculus.pdf",
+            mediaType = "application/pdf",
+            sourceUri = "content://provider/calculus",
+            importedAtEpochMillis = 1_700_000_000_000L,
+            originalByteCount = 4096,
+            passages = listOf(
+                DocumentPassage(
+                    ordinal = 0,
+                    text = "The derivative of x squared is two x.",
+                    page = 6,
+                    semanticRole = "equation",
+                    latex = "\\frac{d}{dx}x^2=2x"
+                )
+            ),
+            extractionState = "PARTIAL",
+            extractionHandler = "android.pdf-text",
+            extractionVersion = "3",
+            sourceRevision = "a".repeat(64),
+            extractionWarnings = listOf("One page could not be decoded.")
+        )
+        val repository = object : DocumentRepository {
+            override suspend fun save(document: DocumentRecord) = Unit
+            override suspend fun get(id: String): DocumentRecord? = null
+            override suspend fun recent(limit: Int): List<DocumentRecord> = listOf(document)
+            override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> =
+                listOf(DocumentSearchResult(document, document.passages.single(), 0.9f))
+            override suspend fun delete(id: String) = Unit
+        }
+
+        val evidence = DocumentRetrievalProvider(repository).retrieve(
+            RetrievalQuery(
+                text = "derivative x squared",
+                allowedSources = setOf(RetrievalSource.DOCUMENTS)
+            )
+        ).single()
+
+        assertEquals(RetrievalSource.DOCUMENTS, evidence.source)
+        assertEquals(RetrievalMethod.LEXICAL, evidence.method)
+        assertEquals(RetrievalEvidenceState.IMPORTED, evidence.state)
+        assertTrue(evidence.provenance.contains("extraction partial"))
+        assertTrue(evidence.provenance.contains("page 6"))
+        assertTrue(evidence.provenance.contains("block equation"))
+        val payload = evidence.payload!!.fields
+        assertEquals(StructuredData.NumberValue("6"), payload["source_page"])
+        assertEquals(
+            StructuredData.StringValue("\\frac{d}{dx}x^2=2x"),
+            payload["latex"]
+        )
+        assertEquals(StructuredData.StringValue("PARTIAL"), payload["extraction_state"])
+        assertEquals(StructuredData.StringValue("a".repeat(64)), payload["source_revision"])
+    }
+}
