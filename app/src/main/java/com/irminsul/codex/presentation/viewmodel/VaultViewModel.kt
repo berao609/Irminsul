@@ -93,6 +93,7 @@ data class VaultUiState(
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val isCreating: Boolean = false,
+    val isCreatingFolder: Boolean = false,
     val isSaving: Boolean = false,
     val isMutating: Boolean = false,
     val currentFolderPath: String = "",
@@ -1439,6 +1440,32 @@ class VaultViewModel(
     }
 
     fun reloadSelectedNote() { _uiState.value.selectedNote?.file?.let(::openNote) }
+
+    fun createFolder(name: String) {
+        val current = _uiState.value
+        if (current.providerStatus != VaultProviderStatus.AVAILABLE ||
+            current.vault?.isWritable != true || current.isCreatingFolder
+        ) return
+        val parentPath = current.currentFolderPath
+        _uiState.update { it.copy(isCreatingFolder = true, error = null, message = null) }
+        viewModelScope.launch {
+            try {
+                val folder = repository.createFolder(name, parentPath)
+                val listing = repository.listSnapshot()
+                _uiState.update {
+                    it.copy(files = listing.files, folders = listing.folders,
+                        attachments = listing.attachments, isCreatingFolder = false,
+                        message = "Created folder ${folder.relativePath}.")
+                }
+            } catch (cancelled: CancellationException) {
+                _uiState.update { it.copy(isCreatingFolder = false) }
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { it.copy(isCreatingFolder = false,
+                    error = error.message ?: "Could not create this folder.") }
+            }
+        }
+    }
 
     fun createNote(name: String, content: String = "") {
         if (_uiState.value.isCreating) return
