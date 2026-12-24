@@ -200,7 +200,7 @@ data: {"type":"message_stop"}
                 mutationEntered.complete(Unit)
                 releaseMutation.await()
                 settings.configuration = settings.configuration.copy(model = "rotated-model")
-                (transportCredentialStore()).generationReference = "22222222-2222-4222-8222-222222222222"
+                credentials.generationReference = "22222222-2222-4222-8222-222222222222"
             }
         }
         mutationEntered.await()
