@@ -24,6 +24,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -131,7 +132,16 @@ fun DocumentScreen(
                         modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.md),
                         verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
                     ) {
-                        Text(document.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Checkbox(checked = document.id in state.selectedDocumentIds,
+                                onCheckedChange = { viewModel.setSelected(document.id, it) },
+                                enabled = !state.isLoading && state.deletingId != document.id)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(document.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(if (document.id in state.selectedDocumentIds) "Selected for Assistant" else "Not shared with Assistant",
+                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                         Text(
                             "${document.mediaType} · ${document.passages.size} passages · ${document.originalByteCount / 1024} KiB",
                             style = MaterialTheme.typography.bodySmall,

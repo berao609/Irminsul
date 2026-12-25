@@ -69,6 +69,7 @@ import com.irminsul.codex.domain.knowledge.KnowledgeEntity
 import com.irminsul.codex.domain.knowledge.KnowledgeRelationship
 import com.irminsul.codex.domain.model.StructuredData
 import com.irminsul.codex.domain.retrieval.RetrievalQuery
+import com.irminsul.codex.domain.retrieval.RetrievalSource
 import com.irminsul.codex.domain.retrieval.RetrievalService
 import com.irminsul.codex.domain.retrieval.RetrievalSource
 import com.irminsul.codex.domain.retrieval.RetrievalSourceState
@@ -121,7 +122,8 @@ class AssistantConversationServiceImpl(
     private val mcpServerRepository: AssistantMcpServerRepository? = null,
     private val mcpServerTransport: AssistantMcpServerTransport? = null,
     private val executionJournal: AgentExecutionJournal? = null,
-    private val agentRepository: AgentRepository? = null
+    private val agentRepository: AgentRepository? = null,
+    private val selectedDocumentIds: () -> Set<String> = { emptySet() }
 ) : AssistantConversationService {
 
     override suspend fun send(
@@ -453,7 +455,7 @@ class AssistantConversationServiceImpl(
 
         val authorizer = createAuthorizer()
         val context = try {
-            compileContext(latestMessage.text, includeRelevantLocalMemory, includeRelevantKnowledge, includeRelevantProjects, includeRelevantDocuments, includeRelevantConversations, includeRelevantVault)
+            compileContext(latestMessage.text, includeRelevantLocalMemory, includeRelevantKnowledge, includeRelevantProjects, includeRelevantDocuments, includeRelevantConversations, includeRelevantVault, selectedDocumentIds())
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -1421,7 +1423,8 @@ class AssistantConversationServiceImpl(
         includeRelevantProjects: Boolean,
         includeRelevantDocuments: Boolean,
         includeRelevantConversations: Boolean,
-        includeRelevantVault: Boolean
+        includeRelevantVault: Boolean,
+        selectedDocumentIds: Set<String>
     ): AssistantContextEnvelope {
         val now = clock.instant()
         val selected = if (retrievalService != null) {
@@ -1431,7 +1434,8 @@ class AssistantConversationServiceImpl(
                 includeMemory = includeRelevantLocalMemory,
                 includeKnowledge = includeRelevantKnowledge,
                 includeProjects = includeRelevantProjects,
-                includeDocuments = includeRelevantDocuments,
+                includeDocuments = includeRelevantDocuments && selectedDocumentIds.isNotEmpty(),
+                selectedDocumentIds = selectedDocumentIds,
                 includeConversations = includeRelevantConversations,
                 includeVault = includeRelevantVault
             )
@@ -1528,6 +1532,7 @@ class AssistantConversationServiceImpl(
         includeKnowledge: Boolean,
         includeProjects: Boolean,
         includeDocuments: Boolean,
+        selectedDocumentIds: Set<String>,
         includeConversations: Boolean,
         includeVault: Boolean
     ): Map<AssistantContextSection, AssistantContextContribution> {
@@ -1586,7 +1591,10 @@ class AssistantConversationServiceImpl(
                     text = userMessage.take(MAX_QUERY_CHARS),
                     allowedSources = baseSources,
                     limit = MAX_CONTEXT_EVIDENCE,
-                    perSourceLimit = MAX_EVIDENCE_PER_SOURCE
+                    perSourceLimit = MAX_EVIDENCE_PER_SOURCE,
+                    selectedRecordIdsBySource = if (includeDocuments && selectedDocumentIds.isNotEmpty()) {
+                        mapOf(RetrievalSource.DOCUMENTS to selectedDocumentIds.take(RetrievalQuery.MAX_SELECTED_RECORDS_PER_SOURCE).toSet())
+                    } else emptyMap()
                 )
             )
         } catch (cancelled: CancellationException) {

@@ -12,6 +12,7 @@ import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultAttachmentExtractor
 import com.irminsul.codex.domain.vault.VaultExtractionBudget
 import com.irminsul.codex.domain.vault.VaultExtractionState
+import com.irminsul.codex.integration.document.LibrarySelectionStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,20 +26,35 @@ data class DocumentUiState(
     val isImporting: Boolean = false,
     val deletingId: String? = null,
     val error: String? = null,
-    val message: String? = null
+    val message: String? = null,
+    val selectedDocumentIds: Set<String> = emptySet()
 )
 
 class DocumentViewModel(
     private val repository: DocumentRepository,
     private val importService: DocumentImportService,
     private val fileStore: DocumentFileStore,
-    private val attachmentExtractor: VaultAttachmentExtractor? = null
+    private val attachmentExtractor: VaultAttachmentExtractor? = null,
+    private val selectionStore: LibrarySelectionStore? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DocumentUiState())
     val uiState: StateFlow<DocumentUiState> = _uiState.asStateFlow()
     private var refreshGeneration = 0L
 
-    init { refresh() }
+    init {
+        selectionStore?.let { store ->
+            _uiState.update { it.copy(selectedDocumentIds = store.selectedIds()) }
+            viewModelScope.launch {
+                store.selections.collect { selected -> _uiState.update { it.copy(selectedDocumentIds = selected) } }
+            }
+        }
+        refresh()
+    }
+
+    fun setSelected(documentId: String, selected: Boolean) {
+        if (_uiState.value.documents.none { it.id == documentId }) return
+        selectionStore?.setSelected(documentId, selected)
+    }
 
     fun refresh() {
         val generation = ++refreshGeneration
@@ -46,8 +62,9 @@ class DocumentViewModel(
         viewModelScope.launch {
             try {
                 val documents = repository.recent()
+                selectionStore?.retainExisting(documents.mapTo(mutableSetOf()) { it.id })
                 if (generation == refreshGeneration) {
-                    _uiState.update { it.copy(documents = documents, isLoading = false) }
+                    _uiState.update { it.copy(documents = documents, selectedDocumentIds = selectionStore?.selectedIds().orEmpty(), isLoading = false) }
                 }
             } catch (cancelled: CancellationException) {
                 if (generation == refreshGeneration) {
@@ -141,6 +158,7 @@ class DocumentViewModel(
         viewModelScope.launch {
             try {
                 repository.delete(document.id)
+                selectionStore?.setSelected(document.id, false)
                 runCatching { fileStore.release(document.sourceUri) }
                 _uiState.update {
                     it.copy(
@@ -178,14 +196,15 @@ class DocumentViewModel(
         private val repository: DocumentRepository,
         private val importService: DocumentImportService,
         private val fileStore: DocumentFileStore,
-        private val attachmentExtractor: VaultAttachmentExtractor? = null
+        private val attachmentExtractor: VaultAttachmentExtractor? = null,
+        private val selectionStore: LibrarySelectionStore? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(DocumentViewModel::class.java)) {
                 "Unknown ViewModel class: " + modelClass.name
             }
-            return DocumentViewModel(repository, importService, fileStore, attachmentExtractor) as T
+            return DocumentViewModel(repository, importService, fileStore, attachmentExtractor, selectionStore) as T
         }
     }
 }

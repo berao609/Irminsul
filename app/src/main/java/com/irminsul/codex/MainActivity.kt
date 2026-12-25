@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import com.irminsul.codex.integration.assistant.AssistantConversationServiceImpl
+import com.irminsul.codex.integration.document.LibrarySelectionStore
 import com.irminsul.codex.domain.agent.AgentExecutionJournal
 import com.irminsul.codex.integration.assistant.AssistantProviderSettingsRepositoryImpl
 import com.irminsul.codex.integration.assistant.DefaultAssistantTransportFactory
@@ -82,7 +83,8 @@ class MainActivity : ComponentActivity() {
                 if (container == null || settingsRepository == null) {
                     IrminsulStartupScreen(error = startupError)
                 } else {
-                    val conversationService = remember(container, settingsRepository) {
+                    val librarySelectionStore = remember(applicationContext) { LibrarySelectionStore(applicationContext) }
+                    val conversationService = remember(container, settingsRepository, librarySelectionStore) {
                         lazy {
                             AssistantConversationServiceImpl(
                                 settingsRepository,
@@ -97,7 +99,8 @@ class MainActivity : ComponentActivity() {
                                 mcpServerRepository = container.assistantMcpServerRepository,
                                 mcpServerTransport = container.assistantMcpServerTransport,
                                 executionJournal = container.agentRepository as? AgentExecutionJournal,
-                                agentRepository = container.agentRepository
+                                agentRepository = container.agentRepository,
+                                selectedDocumentIds = librarySelectionStore::selectedIds
                             )
                         }
                     }
@@ -152,7 +155,8 @@ class MainActivity : ComponentActivity() {
                                     container.documentRepository,
                                     container.documentImportService,
                                     container.documentFileStore,
-                                    container.vaultAttachmentExtractor
+                                    container.vaultAttachmentExtractor,
+                                    librarySelectionStore
                                 )
                             )[DocumentViewModel::class.java]
                         },
