@@ -437,7 +437,7 @@ class AssistantConversationServiceImplTest {
         var captured: AssistantTransportRequest? = null
         val documents = FakeDocumentRepository()
         val retrieval = DefaultRetrievalService(listOf(DocumentRetrievalProvider(documents)))
-        val service = createService(retrievalService = retrieval) { request ->
+        val service = createService(retrievalService = retrieval, selectedDocumentIds = { setOf("document-architecture") }) { request ->
             captured = request
             success()
         }
@@ -913,7 +913,7 @@ class AssistantConversationServiceImplTest {
             }
         }
         var capturedTransport: AssistantTransportRequest? = null
-        val service = createService(retrievalService = retrieval) { request ->
+        val service = createService(retrievalService = retrieval, selectedDocumentIds = { setOf("test-selected-document") }) { request ->
             capturedTransport = request
             success()
         }
@@ -988,6 +988,7 @@ class AssistantConversationServiceImplTest {
         enableSharedCapabilityTools: Boolean = false,
         capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
         provideDurableExecution: Boolean = true,
+        selectedDocumentIds: () -> Set<String> = { emptySet() },
         onPersistenceCreated: (FakeAgentRepository, FakeAgentExecutionJournal) -> Unit = { _, _ -> },
         transport: (AssistantTransportRequest) -> AssistantTransportResult
     ): AssistantConversationServiceImpl {
@@ -1013,7 +1014,8 @@ class AssistantConversationServiceImplTest {
             enableSharedCapabilityTools = enableSharedCapabilityTools,
             capabilityGrantRepository = capabilityGrantRepository,
             executionJournal = executionJournal.takeIf { provideDurableExecution },
-            agentRepository = agentRepository.takeIf { provideDurableExecution }
+            agentRepository = agentRepository.takeIf { provideDurableExecution },
+            selectedDocumentIds = selectedDocumentIds
         )
     }
 
