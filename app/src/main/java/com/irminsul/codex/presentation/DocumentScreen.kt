@@ -50,6 +50,7 @@ fun DocumentScreen(
     viewModel: DocumentViewModel,
     modifier: Modifier = Modifier,
     initialDocumentId: String? = null,
+    initialPassageOrdinal: Int? = null,
     onInitialDocumentOpened: (String) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -57,14 +58,19 @@ fun DocumentScreen(
     var pendingDelete by remember { mutableStateOf<DocumentRecord?>(null) }
     var previewDocumentId by remember { mutableStateOf<String?>(null) }
     var unavailableInitialDocumentId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(initialDocumentId) {
+    var highlightedPassageOrdinal by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(initialDocumentId, initialPassageOrdinal) {
         val requestedId = initialDocumentId ?: return@LaunchedEffect
         viewModel.refresh()
         viewModel.uiState.first { it.isLoading }
         val loadedState = viewModel.uiState.first { !it.isLoading }
-        if (loadedState.documents.any { it.id == requestedId }) {
+        val requestedDocument = loadedState.documents.firstOrNull { it.id == requestedId }
+        if (requestedDocument != null) {
             previewDocumentId = requestedId
-            unavailableInitialDocumentId = null
+            highlightedPassageOrdinal = initialPassageOrdinal?.takeIf { ordinal ->
+                requestedDocument.passages.any { it.ordinal == ordinal }
+            }
+            unavailableInitialDocumentId = if (initialPassageOrdinal != null && highlightedPassageOrdinal == null) requestedId else null
         } else {
             unavailableInitialDocumentId = requestedId
         }
@@ -208,6 +214,21 @@ fun DocumentScreen(
                         )
                         if (previewDocumentId == document.id) {
                             val sourceText = reconstructPreviewText(document)
+                            val citedPassage = document.passages.firstOrNull { it.ordinal == highlightedPassageOrdinal }
+                            if (citedPassage != null) {
+                                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                                    Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                                        Text(
+                                            listOfNotNull("Cited passage", citedPassage.page?.let { page -> "Page " + page }, "Passage " + (citedPassage.ordinal + 1)).joinToString(" · "),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(citedPassage.text, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                        citedPassage.latex?.let { latex -> Text("LaTeX: " + latex, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer) }
+                                    }
+                                }
+                            }
                             if (document.mediaType == "text/markdown") {
                                 MarkdownPreview(markdownRenderer = markdownRenderer, markdown = sourceText)
                             } else if (document.extractionState != null) {

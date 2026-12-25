@@ -1,12 +1,13 @@
 package com.irminsul.codex.domain.assistant
 
-/** Extracts only document evidence markers using the stable retrieval ID format. */
-object AssistantDocumentCitation {
-    private val documentMarker = Regex("""\[source:verified:document:(.+?):passage:\d+\]""")
+data class AssistantDocumentCitationTarget(val documentId: String, val passageOrdinal: Int)
 
-    fun documentIds(text: String): List<String> = documentMarker.findAll(text)
-        .map { it.groupValues[1] }
-        .filter { it.isNotBlank() }
-        .distinct()
-        .toList()
+object AssistantDocumentCitation {
+    private val marker = Regex("""\[source:verified:document:(.+?):passage:(\d+)\]""")
+    fun targets(text: String): List<AssistantDocumentCitationTarget> = marker.findAll(text)
+        .mapNotNull { match ->
+            val id = match.groupValues[1].takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val ordinal = match.groupValues[2].toIntOrNull() ?: return@mapNotNull null
+            AssistantDocumentCitationTarget(id, ordinal)
+        }.distinct().toList()
 }

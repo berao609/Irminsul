@@ -56,6 +56,7 @@ fun IrminsulScreen(
 ) {
     var selectedDestination by rememberSaveable { mutableStateOf(IrminsulDestination.HOME.name) }
     var pendingLibraryDocumentId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingLibraryPassageOrdinal by rememberSaveable { mutableStateOf<Int?>(null) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var mcpSettingsOpen by rememberSaveable { mutableStateOf(false) }
     var optionsOpen by rememberSaveable { mutableStateOf(false) }
@@ -254,14 +255,18 @@ fun IrminsulScreen(
                         getAgentViewModel = getAgentViewModel,
                         getAutomationViewModel = getAutomationViewModel,
                         pendingLibraryDocumentId = pendingLibraryDocumentId,
-                        onOpenLibrarySource = { documentId ->
+                        onOpenLibrarySource = { documentId, passageOrdinal ->
                             pendingLibraryDocumentId = documentId
+                            pendingLibraryPassageOrdinal = passageOrdinal
                             selectedDestination = IrminsulDestination.LIBRARY.name
                             settingsOpen = false
                             mcpSettingsOpen = false
                         },
                         onLibrarySourceOpened = { documentId ->
-                            if (pendingLibraryDocumentId == documentId) pendingLibraryDocumentId = null
+                            if (pendingLibraryDocumentId == documentId) {
+                                pendingLibraryDocumentId = null
+                                pendingLibraryPassageOrdinal = null
+                            }
                         }
                     )
                 }
@@ -343,7 +348,8 @@ private fun DestinationContent(
     getAgentViewModel: () -> AgentViewModel,
     getAutomationViewModel: () -> AutomationViewModel,
     pendingLibraryDocumentId: String?,
-    onOpenLibrarySource: (String) -> Unit,
+    pendingLibraryPassageOrdinal: Int?,
+    onOpenLibrarySource: (String, Int) -> Unit,
     onLibrarySourceOpened: (String) -> Unit
 ) {
     when (destination) {
@@ -358,6 +364,7 @@ private fun DestinationContent(
             getMemoryViewModel, getKnowledgeViewModel, getDocumentViewModel, getVaultViewModel,
             Modifier.fillMaxSize().padding(padding), DEFAULT_LIBRARY_SECTION,
             openDocumentId = pendingLibraryDocumentId,
+            openPassageOrdinal = pendingLibraryPassageOrdinal,
             onSourceOpened = onLibrarySourceOpened
         )
         IrminsulDestination.PROJECTS -> ProjectScreen(remember { getProjectViewModel() }, Modifier.fillMaxSize().padding(padding))
@@ -401,10 +408,11 @@ private fun LibraryScreen(
     modifier: Modifier = Modifier,
     initialSection: LibrarySection = DEFAULT_LIBRARY_SECTION,
     openDocumentId: String? = null,
+    openPassageOrdinal: Int? = null,
     onSourceOpened: (String) -> Unit = {}
 ) {
     var sectionName by rememberSaveable { mutableStateOf(initialSection.name) }
-    LaunchedEffect(openDocumentId) {
+    LaunchedEffect(openDocumentId, openPassageOrdinal) {
         if (openDocumentId != null) sectionName = LibrarySection.DOCUMENTS.name
     }
     val section = LibrarySection.valueOf(sectionName)
@@ -422,6 +430,7 @@ private fun LibraryScreen(
                 LibrarySection.DOCUMENTS -> DocumentScreen(
                     remember { getDocumentViewModel() }, Modifier.fillMaxSize(),
                     initialDocumentId = openDocumentId,
+                    initialPassageOrdinal = openPassageOrdinal,
                     onInitialDocumentOpened = onSourceOpened
                 )
                 LibrarySection.VAULT -> VaultScreen(remember { getVaultViewModel() }, Modifier.fillMaxSize())

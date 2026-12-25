@@ -60,7 +60,7 @@ fun AssistantScreen(
     modifier: Modifier = Modifier,
     providerViewModel: AssistantProviderSettingsViewModel? = null,
     onOpenProviderSettings: () -> Unit = {},
-    onOpenLibrarySource: (String) -> Unit = {}
+    onOpenLibrarySource: (String, Int) -> Unit = { _, _ -> }
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val providerStateFlow = providerViewModel?.uiState
@@ -401,11 +401,11 @@ fun AssistantScreen(
                                 isUser = false,
                                 statusLabel = status
                             )
-                            val citedDocumentIds = remember(message.text) { AssistantDocumentCitation.documentIds(message.text) }
-                            if (citedDocumentIds.isNotEmpty()) {
+                            val citedSources = remember(message.text) { AssistantDocumentCitation.targets(message.text) }
+                            if (citedSources.isNotEmpty()) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    citedDocumentIds.forEachIndexed { sourceIndex, documentId ->
-                                        TextButton(onClick = { onOpenLibrarySource(documentId) }) {
+                                    citedSources.forEachIndexed { sourceIndex, source ->
+                                        TextButton(onClick = { onOpenLibrarySource(source.documentId, source.passageOrdinal) }) {
                                             Text("Open source " + (sourceIndex + 1))
                                         }
                                     }

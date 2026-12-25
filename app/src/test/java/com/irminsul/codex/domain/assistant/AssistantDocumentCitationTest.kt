@@ -4,23 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AssistantDocumentCitationTest {
-    @Test
-    fun extractsDistinctDocumentIdsFromEvidenceMarkers() {
+    @Test fun extractsExactDocumentAndPassageTargets() {
         assertEquals(
-            listOf("doc-123", "doc-456"),
-            AssistantDocumentCitation.documentIds(
-                "First [source:verified:document:doc-123:passage:0], again [source:verified:document:doc-123:passage:2], and [source:verified:document:doc-456:passage:1]."
-            )
+            listOf(AssistantDocumentCitationTarget("doc-123", 0), AssistantDocumentCitationTarget("doc-123", 2), AssistantDocumentCitationTarget("doc-456", 1)),
+            AssistantDocumentCitation.targets("First [source:verified:document:doc-123:passage:0], again [source:verified:document:doc-123:passage:2], and [source:verified:document:doc-456:passage:1].")
         )
     }
-
-    @Test
-    fun ignoresOtherSourcesAndMalformedMarkers() {
-        assertEquals(
-            emptyList<String>(),
-            AssistantDocumentCitation.documentIds(
-                "[source:verified:memory:abc] [source:verified:document::passage:x] [source:document:doc-1]"
-            )
-        )
+    @Test fun ignoresOtherSourcesAndMalformedMarkers() {
+        assertEquals(emptyList<AssistantDocumentCitationTarget>(), AssistantDocumentCitation.targets("[source:verified:memory:abc] [source:verified:document::passage:x] [source:document:doc-1]"))
     }
 }
