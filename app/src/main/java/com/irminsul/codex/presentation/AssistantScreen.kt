@@ -389,7 +389,13 @@ fun AssistantScreen(
                         is AssistantConversationMessage.Assistant -> {
                             MessageCard(
                                 label = if (message.toolCalls.isNotEmpty()) "Tool activity" else "Irminsul",
-                                content = message.text,
+                                content = message.text.ifBlank {
+                                    if (message.toolCalls.isNotEmpty()) {
+                                        "Requested tool: " + message.toolCalls.joinToString { it.toolId }
+                                    } else {
+                                        "The provider returned an unsupported action proposal."
+                                    }
+                                },
                                 isUser = false,
                                 statusLabel = status
                             )
