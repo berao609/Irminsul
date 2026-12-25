@@ -215,3 +215,14 @@ internal class IrminsulAsciiSceneView(context: Context) : View(context) {
         }
     }
 }
+
+// Keep thumbnail previews legible without changing the full-size scene renderer.
+internal fun asciiPreviewLuminance(luminance: Float): Float =
+    kotlin.math.sqrt(luminance.coerceIn(0f, 1f)).coerceAtLeast(0.1f)
+
+internal fun asciiGlyphForLuminance(luminance: Float): Char {
+    val ramp = " .,:-~=+*#%@"
+    val normalized = luminance.coerceIn(0f, 1f)
+    val index = (normalized * (ramp.length - 1)).roundToInt()
+    return ramp[index]
+}
