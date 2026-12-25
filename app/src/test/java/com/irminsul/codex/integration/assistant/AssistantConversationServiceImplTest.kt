@@ -87,6 +87,28 @@ import org.junit.Test
 class AssistantConversationServiceImplTest {
 
     @Test
+    fun providerCannotMakeFabricatedCitationLookVerified() = runTest {
+        val service = createService { _ ->
+            AssistantTransportResult.Success(
+                AssistantTransportResponse(
+                    AssistantConversationMessage.Assistant("Unsupported claim [source:fabricated-id]."),
+                    AssistantTransportFinishReason.COMPLETED
+                )
+            )
+        }
+
+        val result = service.send(
+            listOf(AssistantConversationMessage.User("Answer without local sources")),
+            includeRelevantLocalMemory = false
+        )
+
+        val answer = (result as AssistantConversationResult.Success).messages
+            .filterIsInstance<AssistantConversationMessage.Assistant>()
+            .single().text
+        assertEquals("Unsupported claim [unverified citation].", answer)
+    }
+
+    @Test
     fun capabilityGrantIsReloadedForEveryAssistantTurnAndRevocationTakesEffect() = runTest {
         val projects = RecordingProjectRepository()
         val grants = FakeCapabilityGrantRepository(coreGrant())
