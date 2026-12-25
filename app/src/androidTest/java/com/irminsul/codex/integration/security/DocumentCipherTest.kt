@@ -78,7 +78,8 @@ class DocumentCipherTest {
                 text = "Sensitive imported document content",
                 page = 7,
                 semanticRole = "equation",
-                latex = "x^2 + y^2 = z^2"
+                latex = "x^2 + y^2 = z^2",
+                sourceSelector = "word/document.xml:p[7]"
             )
         ),
         extractionState = "PARTIAL",
