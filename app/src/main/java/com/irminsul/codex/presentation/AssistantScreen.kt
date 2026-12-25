@@ -395,6 +395,12 @@ fun AssistantScreen(
                             isUser = false,
                             statusLabel = status
                         )
+                        if (message.toolCalls.isEmpty() && message.text.isNotBlank()) {
+                            TextButton(
+                                onClick = { viewModel.saveAssistantAnswer(message.text) },
+                                enabled = !state.isSavingAnswer
+                            ) { Text(if (state.isSavingAnswer) "Saving…" else "Save answer to Library") }
+                        }
                         is AssistantConversationMessage.ToolResult -> MessageCard(
                             label = "Tool result",
                             content = message.outcome.message,

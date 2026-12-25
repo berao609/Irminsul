@@ -138,7 +138,8 @@ class MainActivity : ComponentActivity() {
                                     container.assistantCapabilityGrantRepository,
                                     container.assistantMcpServerRepository,
                                     container.assistantMcpCredentialStore,
-                                    container.assistantMcpServerTransport
+                                    container.assistantMcpServerTransport,
+                                    container.vaultRepository
                                 )
                             )[AssistantChatViewModel::class.java]
                         },
