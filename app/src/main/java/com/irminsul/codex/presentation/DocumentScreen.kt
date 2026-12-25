@@ -255,6 +255,13 @@ fun DocumentScreen(
                                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                                             fontWeight = FontWeight.SemiBold
                                         )
+                                        citedPassage.sourceSelector?.let { selector ->
+                                            Text(
+                                                "Source location · " + selector,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                            )
+                                        }
                                         Text(citedPassage.text, color = MaterialTheme.colorScheme.onSecondaryContainer)
                                         citedPassage.latex?.let { latex -> Text("LaTeX: " + latex, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer) }
                                     }
@@ -275,7 +282,8 @@ fun DocumentScreen(
                                                 listOfNotNull(
                                                     passage.page?.let { "Page $it" },
                                                     passage.semanticRole
-                                                ).joinToString(" · ").ifBlank { "Extracted passage ${passage.ordinal + 1}" },
+                                                ).joinToString(" · ").ifBlank { "Extracted passage ${passage.ordinal + 1}" } +
+                                                    passage.sourceSelector?.let { " · " + it }.orEmpty(),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
