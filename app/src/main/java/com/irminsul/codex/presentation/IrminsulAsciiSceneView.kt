@@ -209,7 +209,7 @@ internal class IrminsulAsciiSceneView(context: Context) : View(context) {
             }
             Scene.AURORA->{
                 for(i in 0 until 140){val x=(i*47%columns).toFloat();val y=(i*31%max(1,(rows*.72f).toInt())).toFloat();val tw=.5f+.5f*sin(t*1.4f+i);if(tw>.35f)put(c,x,y,if(tw>.85f)'+' else '.',Color.rgb(150,205,220))}
-                for(x in 0 until columns){val nx=x.toFloat()/columns;val top=rows*.46f+sin(nx*5.2f+t*.42f)*6.5f+cos(nx*9.8f-t*.28f)*3.8f;val env=sin(nx.toDouble()*PI).coerceAtLeast(0.0).pow(0.65).toFloat();for(d in 0 until (rows*.34f).toInt() step 2){val v=(1f-d/(rows*.34f)).pow(1.45f)*env*(.65f+.35f*sin(nx*14f+t*.7f));if(v>.14f)put(c,x.toFloat(),top-d*.55f,":-=+*#"[min(6,(v*7).toInt())],if(d<rows*.11f)Color.rgb(62,224,162) else Color.rgb(72,206,228))}}
+                for(x in 0 until columns){val nx=x.toFloat()/columns;val top=rows*.46f+sin(nx*5.2f+t*.42f)*6.5f+cos(nx*9.8f-t*.28f)*3.8f;val env=sin(nx.toDouble()*PI).coerceAtLeast(0.0).pow(0.65).toFloat();for(d in 0 until (rows*.34f).toInt() step 2){val v=(1f-d/(rows*.34f)).pow(1.45f)*env*(.65f+.35f*sin(nx*14f+t*.7f));if(v>.14f)put(c,x.toFloat(),top-d*.55f,":-=+*#"[((v*7).toInt()).coerceIn(0, 5)],if(d<rows*.11f)Color.rgb(62,224,162) else Color.rgb(72,206,228))}}
             }
             Scene.MIDNIGHT->for(i in 0 until 190){val x=(i*47%columns+t*.16f)%columns;val y=(i*31%rows).toFloat();val tw=.55f+.45f*sin(t*(.9f+i%3*.5f)+i);put(c,x,y,if(i%9==0&&tw>.75f)'*' else if(i%3==0)'+' else '.',Color.rgb((150+70*tw).toInt(),(165+65*tw).toInt(),255))}
         }
