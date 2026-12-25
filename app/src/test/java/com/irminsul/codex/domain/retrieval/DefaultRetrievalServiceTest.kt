@@ -495,4 +495,24 @@ class DefaultRetrievalServiceTest {
         }
     }
 
+    @Test
+    fun exactDocumentAllowlistFiltersNativeLibraryEvidenceAtCoordinatorBoundary() = runBlocking {
+        val documents = provider(RetrievalSource.DOCUMENTS) {
+            listOf(
+                evidence("library-selected").copy(sourceRecordId = "document-1"),
+                evidence("library-unselected").copy(sourceRecordId = "document-2")
+            )
+        }
+        val service = DefaultRetrievalService(listOf(documents), clock)
+        val response = service.retrieve(
+            RetrievalQuery(
+                text = "selected Library record",
+                allowedSources = setOf(RetrievalSource.DOCUMENTS),
+                selectedRecordIdsBySource = mapOf(RetrievalSource.DOCUMENTS to setOf("document-1"))
+            )
+        )
+        assertEquals(listOf("library-selected"), response.evidence.map { it.id })
+    }
+
+
 }
