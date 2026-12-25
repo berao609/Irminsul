@@ -9,11 +9,15 @@ data class DocumentPassage(
     val text: String,
     val page: Int? = null,
     val semanticRole: String? = null,
-    val latex: String? = null
+    val latex: String? = null,
+    /** Exact package-part/paragraph selector when the extractor can establish one. */
+    val sourceSelector: String? = null
 ) {
     init {
         require(ordinal >= 0) { "Passage ordinal must not be negative." }
         require(page == null || page > 0) { "Passage page must be positive." }
+        require(sourceSelector == null || (sourceSelector.length <= MAX_SOURCE_SELECTOR_CHARACTERS &&
+            sourceSelector.none { it.isISOControl() })) { "Passage source selector is invalid or too long." }
         require(text.isNotBlank() && text.length <= MAX_PASSAGE_CHARACTERS) {
             "Passage text is empty or exceeds the supported size."
         }
@@ -21,6 +25,7 @@ data class DocumentPassage(
 
     companion object {
         const val MAX_PASSAGE_CHARACTERS = 1_200
+        const val MAX_SOURCE_SELECTOR_CHARACTERS = 512
     }
 }
 
