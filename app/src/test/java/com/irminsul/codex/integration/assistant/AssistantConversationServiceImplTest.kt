@@ -459,7 +459,10 @@ class AssistantConversationServiceImplTest {
         var captured: AssistantTransportRequest? = null
         val documents = FakeDocumentRepository()
         val retrieval = DefaultRetrievalService(listOf(DocumentRetrievalProvider(documents)))
-        val service = createService(retrievalService = retrieval) { request ->
+        val service = createService(
+            retrievalService = retrieval,
+            selectedDocumentIds = { setOf("document-architecture") }
+        ) { request ->
             captured = request
             success()
         }
