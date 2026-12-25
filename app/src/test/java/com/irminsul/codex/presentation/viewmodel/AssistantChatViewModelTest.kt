@@ -10,6 +10,13 @@ import com.irminsul.codex.domain.assistant.AssistantToolDispatchStatus
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionTrace
 import com.irminsul.codex.domain.assistant.AssistantTransportRequest
 import com.irminsul.codex.domain.model.StructuredData
+import com.irminsul.codex.domain.vault.VaultAttachment
+import com.irminsul.codex.domain.vault.VaultCreateResult
+import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultFolder
+import com.irminsul.codex.domain.vault.VaultLocation
+import com.irminsul.codex.domain.vault.VaultNote
+import com.irminsul.codex.domain.vault.VaultRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -305,6 +312,76 @@ class AssistantChatViewModelTest {
 
         assertTrue(service.lastMessages.size <= AssistantTransportRequest.MAX_MESSAGES)
         assertTrue(service.lastMessages.last() is AssistantConversationMessage.User)
+    }
+
+    @Test
+    fun savingAssistantAnswerStoresClearlyUnverifiedNoteAndRefreshesLibrary() = runTest(dispatcher) {
+        val vault = FakeAnswerVault(VaultCreateResult.Created(fakeVaultFile(), "revision-1"))
+        var refreshCount = 0
+        val saver = AssistantChatViewModel(service, vaultRepository = vault, onLibraryNoteSaved = { refreshCount++ })
+
+        saver.saveAssistantAnswer("A grounded answer [source:verified:document:doc-1:passage:2].")
+        advanceUntilIdle()
+
+        assertEquals(1, vault.createCount)
+        assertTrue(vault.savedName.endsWith(".md"))
+        assertTrue(vault.savedContent.contains("type: assistant-generated-answer"))
+        assertTrue(vault.savedContent.contains("source_verification: unverified-synthesis"))
+        assertTrue(vault.savedContent.contains("AI-generated synthesis, not a verified source record"))
+        assertTrue(vault.savedContent.contains("[source:verified:document:doc-1:passage:2]"))
+        assertEquals("Saved AI-generated answer to the selected Library vault.", saver.uiState.value.librarySaveMessage)
+        assertEquals(1, refreshCount)
+    }
+
+    @Test
+    fun unknownAnswerSaveOutcomeIsNotAutomaticallyRetried() = runTest(dispatcher) {
+        val vault = FakeAnswerVault(VaultCreateResult.OutcomeUnknown)
+        val saver = AssistantChatViewModel(service, vaultRepository = vault)
+
+        saver.saveAssistantAnswer("Keep this answer")
+        advanceUntilIdle()
+
+        assertEquals(1, vault.createCount)
+        assertTrue(saver.uiState.value.librarySaveMessage.orEmpty().contains("outcome is unknown"))
+    }
+
+    private fun fakeVaultFile() = VaultFile(
+        documentId = "saved-answer-1",
+        displayName = "Answer.md",
+        relativePath = "Answer.md",
+        sizeBytes = 120,
+        lastModifiedMillis = 1L,
+        isWritable = true
+    )
+
+    private class FakeAnswerVault(
+        private val createResult: VaultCreateResult
+    ) : VaultRepository {
+        var createCount = 0
+        var savedName = ""
+        var savedContent = ""
+        override suspend fun currentVault() = VaultLocation("content://vault", "Study Vault", true, true)
+        override suspend fun selectVault(treeUri: String) = Unit
+        override suspend fun clearVault() = Unit
+        override suspend fun listMarkdownFiles(): List<VaultFile> = emptyList()
+        override suspend fun listFolders(): List<VaultFolder> = emptyList()
+        override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
+        override suspend fun readMarkdown(file: VaultFile): VaultNote = error("Not used by answer-save tests")
+        override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote = error("Not used by answer-save tests")
+        override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile = error("Unsafe fallback must not be used")
+        override suspend fun createMarkdownIdempotently(
+            name: String,
+            content: String,
+            parentRelativePath: String,
+            idempotencyKey: String
+        ): VaultCreateResult {
+            createCount++
+            savedName = name
+            savedContent = content
+            return createResult
+        }
+        override suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String): VaultFile = error("Not used by answer-save tests")
+        override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = Unit
     }
 
     private class FakeConversationService : AssistantConversationService {
