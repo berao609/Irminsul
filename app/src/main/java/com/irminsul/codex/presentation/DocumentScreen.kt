@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.document.DocumentRecord
 import com.irminsul.codex.presentation.viewmodel.DocumentViewModel
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun DocumentScreen(
@@ -56,18 +57,17 @@ fun DocumentScreen(
     var previewDocumentId by remember { mutableStateOf<String?>(null) }
     var unavailableInitialDocumentId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(initialDocumentId) {
-        if (initialDocumentId != null) viewModel.refresh()
-    }
-    LaunchedEffect(initialDocumentId, state.documents, state.isLoading) {
         val requestedId = initialDocumentId ?: return@LaunchedEffect
-        if (state.documents.any { it.id == requestedId }) {
+        viewModel.refresh()
+        viewModel.uiState.first { it.isLoading }
+        val loadedState = viewModel.uiState.first { !it.isLoading }
+        if (loadedState.documents.any { it.id == requestedId }) {
             previewDocumentId = requestedId
             unavailableInitialDocumentId = null
-            onInitialDocumentOpened(requestedId)
-        } else if (!state.isLoading && state.documents.isNotEmpty()) {
+        } else {
             unavailableInitialDocumentId = requestedId
-            onInitialDocumentOpened(requestedId)
         }
+        onInitialDocumentOpened(requestedId)
     }
     val markdownRenderer = remember(context) {
         Markwon.builder(context).usePlugin(CorePlugin.create()).build()
