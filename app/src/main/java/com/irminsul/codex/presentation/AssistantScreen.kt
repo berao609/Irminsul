@@ -289,7 +289,7 @@ fun AssistantScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text("Allow imported document access for this turn", style = MaterialTheme.typography.labelLarge)
                 Text(
-                    "Shares passages only from documents explicitly selected in Library. No selection means no imported documents are searched or shared. This is separate from memory, knowledge, project, and conversation-history access.",
+                    "Select exact documents in Library first. Only those selected records can be searched and shared for this turn; an empty selection shares none. This is separate from memory, knowledge, project, and conversation-history access.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -1444,7 +1444,7 @@ class AssistantConversationServiceImpl(
                 if (includeRelevantLocalMemory) put(AssistantContextSection.MEMORY, memoryContribution(userMessage, now))
                 if (includeRelevantKnowledge) put(AssistantContextSection.KNOWLEDGE, knowledgeContribution(userMessage, now))
                 if (includeRelevantProjects) put(AssistantContextSection.PROJECTS, projectContribution(userMessage, now))
-                if (includeRelevantDocuments) put(AssistantContextSection.DOCUMENTS, documentContribution(userMessage, now))
+                // Fail closed: without exact-ID retrieval, imported documents are not searched.
                 if (includeRelevantConversations) put(AssistantContextSection.CONVERSATIONS, conversationContribution(userMessage, now))
                 if (includeRelevantVault) put(AssistantContextSection.VAULT, vaultContribution(userMessage, now))
             }

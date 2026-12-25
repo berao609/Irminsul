@@ -17,6 +17,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -62,7 +63,12 @@ class DocumentViewModel(
         viewModelScope.launch {
             try {
                 val documents = repository.recent()
-                selectionStore?.retainExisting(documents.mapTo(mutableSetOf()) { it.id })
+                selectionStore?.let { store ->
+                    val stillAvailable = store.selectedIds().filterTo(mutableSetOf()) { id ->
+                        repository.get(id) != null
+                    }
+                    store.retainExisting(stillAvailable)
+                }
                 if (generation == refreshGeneration) {
                     _uiState.update { it.copy(documents = documents, selectedDocumentIds = selectionStore?.selectedIds().orEmpty(), isLoading = false) }
                 }
