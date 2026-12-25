@@ -1,5 +1,7 @@
 package com.irminsul.codex.presentation
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -57,7 +59,8 @@ fun DocumentScreen(
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<DocumentRecord?>(null) }
     var previewDocumentId by remember { mutableStateOf<String?>(null) }
-    var unavailableInitialDocumentId by remember { mutableStateOf<String?>(null) }
+    var unavailableInitialMessage by remember { mutableStateOf<String?>(null) }
+    var openOriginalError by remember { mutableStateOf<String?>(null) }
     var highlightedPassageOrdinal by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(initialDocumentId, initialPassageOrdinal) {
         val requestedId = initialDocumentId ?: return@LaunchedEffect
@@ -70,9 +73,11 @@ fun DocumentScreen(
             highlightedPassageOrdinal = initialPassageOrdinal?.takeIf { ordinal ->
                 requestedDocument.passages.any { it.ordinal == ordinal }
             }
-            unavailableInitialDocumentId = if (initialPassageOrdinal != null && highlightedPassageOrdinal == null) requestedId else null
+            unavailableInitialMessage = if (initialPassageOrdinal != null && highlightedPassageOrdinal == null) {
+                "The cited passage is not present in the current extracted record. The document is available, but this passage cannot be highlighted."
+            } else null
         } else {
-            unavailableInitialDocumentId = requestedId
+            unavailableInitialMessage = "This cited Library document is no longer available. Refresh the Library or check whether it was deleted."
         }
         onInitialDocumentOpened(requestedId)
     }
@@ -131,13 +136,14 @@ fun DocumentScreen(
         state.error?.let { error ->
             item { Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
-        unavailableInitialDocumentId?.let {
+        unavailableInitialMessage?.let { message ->
             item {
-                Text(
-                    "This cited Library document is no longer available. Refresh the Library or check whether it was deleted.",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        openOriginalError?.let { message ->
+            item {
+                Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         }
         state.message?.let { message ->
@@ -198,6 +204,20 @@ fun DocumentScreen(
                             TextButton(onClick = {
                                 previewDocumentId = if (previewDocumentId == document.id) null else document.id
                             }) { Text(if (previewDocumentId == document.id) "Hide preview" else "Preview") }
+                            TextButton(onClick = {
+                                openOriginalError = null
+                                val original = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(Uri.parse(document.sourceUri), document.mediaType)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                try {
+                                    context.startActivity(Intent.createChooser(original, "Open original document"))
+                                } catch (_: ActivityNotFoundException) {
+                                    openOriginalError = "No installed app can open this original document. Its extracted Library copy is still available."
+                                } catch (_: SecurityException) {
+                                    openOriginalError = "Android could not grant access to the original file. Its extracted Library copy is still available."
+                                }
+                            }) { Text("Open original") }
                             TextButton(
                                 onClick = { pendingDelete = document },
                                 enabled = state.deletingId != document.id
