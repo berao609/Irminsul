@@ -383,23 +383,18 @@ fun AssistantScreen(
                             isUser = true,
                             statusLabel = status
                         )
-                        is AssistantConversationMessage.Assistant -> MessageCard(
-                            label = if (message.toolCalls.isNotEmpty()) "Tool activity" else "Irminsul",
-                            content = message.text.ifBlank {
-                                if (message.toolCalls.isNotEmpty()) {
-                                    "Requested tool: ${message.toolCalls.joinToString { it.toolId }}"
-                                } else {
-                                    "The provider returned an unsupported action proposal."
+                        is AssistantConversationMessage.Assistant -> {
+                            MessageCard(
+                                label = if (message.toolCalls.isNotEmpty()) "Tool activity" else "Irminsul",
+                                content = message.text,
+                                isUser = false,
+                                statusLabel = status
+                            )
+                            if (message.toolCalls.isEmpty() && message.text.isNotBlank()) {
+                                TextButton(onClick = { viewModel.saveAssistantAnswer(message.text) }, enabled = !state.isSavingAnswer) {
+                                    Text(if (state.isSavingAnswer) "Saving…" else "Save answer to Library")
                                 }
-                            },
-                            isUser = false,
-                            statusLabel = status
-                        )
-                        if (message.toolCalls.isEmpty() && message.text.isNotBlank()) {
-                            TextButton(
-                                onClick = { viewModel.saveAssistantAnswer(message.text) },
-                                enabled = !state.isSavingAnswer
-                            ) { Text(if (state.isSavingAnswer) "Saving…" else "Save answer to Library") }
+                            }
                         }
                         is AssistantConversationMessage.ToolResult -> MessageCard(
                             label = "Tool result",
@@ -439,6 +434,9 @@ fun AssistantScreen(
 
         state.error?.let { error ->
             Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        state.librarySaveMessage?.let { message ->
+            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         OutlinedTextField(
             value = state.draft,
