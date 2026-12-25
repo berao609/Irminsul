@@ -8,6 +8,7 @@ import com.irminsul.codex.domain.agent.AgentRunStatus
 import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
 import com.irminsul.codex.domain.agent.AgentRunLease
 import com.irminsul.codex.domain.assistant.AssistantAsyncToolHandler
+import com.irminsul.codex.domain.assistant.AssistantCitationValidator
 import com.irminsul.codex.domain.assistant.AssistantDurableAsyncToolHandler
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionIdentity
 import com.irminsul.codex.domain.assistant.AssistantAgentOrchestrator
