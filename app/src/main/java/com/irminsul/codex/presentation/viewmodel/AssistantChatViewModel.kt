@@ -525,7 +525,7 @@ class AssistantChatViewModel(
                     is VaultCreateResult.Created,
                     is VaultCreateResult.AlreadyCreated -> {
                         _uiState.update { it.copy(librarySaveMessage = "Saved AI-generated answer to the selected Library vault.") }
-                        onLibraryNoteSaved()
+                        runCatching { onLibraryNoteSaved() }
                     }
                     VaultCreateResult.OutcomeUnknown -> _uiState.update {
                         it.copy(librarySaveMessage = "Save outcome is unknown. Do not retry automatically; check the vault for the note.")

@@ -54,7 +54,11 @@ class DocumentViewModel(
 
     fun setSelected(documentId: String, selected: Boolean) {
         if (_uiState.value.documents.none { it.id == documentId }) return
-        selectionStore?.setSelected(documentId, selected)
+        try {
+            selectionStore?.setSelected(documentId, selected)
+        } catch (error: Exception) {
+            _uiState.update { it.copy(error = error.message?.take(160) ?: "Library selection could not be saved.") }
+        }
     }
 
     fun refresh() {
