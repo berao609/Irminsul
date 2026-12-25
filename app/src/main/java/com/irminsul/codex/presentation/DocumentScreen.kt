@@ -1,6 +1,8 @@
 package com.irminsul.codex.presentation
 
 import android.content.ActivityNotFoundException
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
 import android.content.Intent
 import android.net.Uri
 import android.text.SpannableStringBuilder
@@ -17,7 +19,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -39,13 +43,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.document.DocumentRecord
 import com.irminsul.codex.presentation.viewmodel.DocumentViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 @Composable
 fun DocumentScreen(
@@ -235,6 +242,9 @@ fun DocumentScreen(
                         if (previewDocumentId == document.id) {
                             val sourceText = reconstructPreviewText(document)
                             val citedPassage = document.passages.firstOrNull { it.ordinal == highlightedPassageOrdinal }
+                            if (document.mediaType == "application/pdf") {
+                                OriginalPdfPagePreview(sourceUri = document.sourceUri, initialPage = citedPassage?.page ?: 1)
+                            }
                             if (citedPassage != null) {
                                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                                     Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
@@ -308,6 +318,85 @@ fun DocumentScreen(
     }
 }
 
+
+@Composable
+private fun OriginalPdfPagePreview(sourceUri: String, initialPage: Int) {
+    val contentResolver = LocalContext.current.contentResolver
+    var pageNumber by remember(sourceUri, initialPage) {
+        mutableStateOf(initialPage.coerceAtLeast(1))
+    }
+    val rendered by produceState<PdfPageRenderResult>(
+        initialValue = PdfPageRenderResult(),
+        key1 = sourceUri,
+        key2 = pageNumber
+    ) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val descriptor = contentResolver.openFileDescriptor(Uri.parse(sourceUri), "r")
+                    ?: error("The original PDF is no longer accessible.")
+                descriptor.use { file ->
+                    PdfRenderer(file).use { renderer ->
+                        require(renderer.pageCount > 0) { "The original PDF has no pages." }
+                        require(pageNumber in 1..renderer.pageCount) {
+                            "The cited page $pageNumber is outside this PDF's ${renderer.pageCount} pages."
+                        }
+                        renderer.openPage(pageNumber - 1).use { page ->
+                            val scale = minOf(1f, 1600f / page.width, 2200f / page.height)
+                            val bitmap = Bitmap.createBitmap(
+                                (page.width * scale).toInt().coerceAtLeast(1),
+                                (page.height * scale).toInt().coerceAtLeast(1),
+                                Bitmap.Config.ARGB_8888
+                            )
+                            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            PdfPageRenderResult(bitmap = bitmap, pageCount = renderer.pageCount)
+                        }
+                    }
+                }
+            }.getOrElse { failure ->
+                PdfPageRenderResult(error = failure.message ?: "The original PDF page could not be rendered.")
+            }
+        }
+    }
+    DisposableEffect(rendered.bitmap) {
+        onDispose { rendered.bitmap?.recycle() }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+        Text("Original PDF", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        if (rendered.bitmap != null) {
+            Text("Page $pageNumber of ${rendered.pageCount}", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Image(
+                bitmap = rendered.bitmap.asImageBitmap(),
+                contentDescription = "Original PDF page $pageNumber",
+                modifier = Modifier.fillMaxWidth().heightIn(max = 640.dp)
+            )
+        } else if (rendered.error != null) {
+            Text(rendered.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            Text("The extracted Library passages remain available below.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall)
+        } else {
+            Text("Rendering original page $pageNumber…", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (rendered.pageCount > 1) {
+            Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                TextButton(onClick = { pageNumber = (pageNumber - 1).coerceAtLeast(1) }, enabled = pageNumber > 1) {
+                    Text("Previous page")
+                }
+                TextButton(onClick = { pageNumber = (pageNumber + 1).coerceAtMost(rendered.pageCount) },
+                    enabled = pageNumber < rendered.pageCount) {
+                    Text("Next page")
+                }
+            }
+        }
+    }
+}
+
+private data class PdfPageRenderResult(
+    val bitmap: Bitmap? = null,
+    val pageCount: Int = 0,
+    val error: String? = null
+)
 
 /** Retrieval passages overlap by up to 120 characters; remove that overlap in the preview. */
 private fun reconstructPreviewText(document: DocumentRecord): String {
