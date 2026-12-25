@@ -354,6 +354,7 @@ private fun OriginalPdfPagePreview(sourceUri: String, initialPage: Int) {
                     }
                 }
             }.getOrElse { failure ->
+                if (failure is CancellationException) throw failure
                 PdfPageRenderResult(error = failure.message ?: "The original PDF page could not be rendered.")
             }
         }
