@@ -501,7 +501,6 @@ class AssistantChatViewModel(
                 val conversationIdentity = _uiState.value.conversationId ?: "unsaved-conversation"
                 val answerHash = sha256(content)
                 val operationKey = sha256("assistant-answer:$conversationIdentity:$answerHash")
-                val timestamp = System.currentTimeMillis()
                 val title = content.lineSequence().firstOrNull()?.trim()?.take(48)
                     ?.replace(Regex("[^A-Za-z0-9 -]"), "")?.trim().orEmpty()
                     .ifBlank { "Assistant answer" }
