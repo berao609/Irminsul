@@ -359,21 +359,23 @@ private fun OriginalPdfPagePreview(sourceUri: String, initialPage: Int) {
             }
         }
     }
-    DisposableEffect(rendered.bitmap) {
-        onDispose { rendered.bitmap?.recycle() }
+    val renderedBitmap = rendered.bitmap
+    val renderError = rendered.error
+    DisposableEffect(renderedBitmap) {
+        onDispose { renderedBitmap?.recycle() }
     }
     Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
         Text("Original PDF", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        if (rendered.bitmap != null) {
+        if (renderedBitmap != null) {
             Text("Page $pageNumber of ${rendered.pageCount}", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Image(
-                bitmap = rendered.bitmap.asImageBitmap(),
+                bitmap = renderedBitmap.asImageBitmap(),
                 contentDescription = "Original PDF page $pageNumber",
                 modifier = Modifier.fillMaxWidth().heightIn(max = 640.dp)
             )
-        } else if (rendered.error != null) {
-            Text(rendered.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        } else if (renderError != null) {
+            Text(renderError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             Text("The extracted Library passages remain available below.", color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall)
         } else {
