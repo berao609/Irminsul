@@ -41,7 +41,8 @@ class DocumentExtractionImportServiceTest {
                     text = "f(x) = x^2",
                     location = VaultSourceLocation(page = 4),
                     semanticRole = "equation",
-                    alternateRepresentations = mapOf("latex" to "f(x)=x^2")
+                    alternateRepresentations = mapOf("latex" to "f(x)=x^2"),
+                    location = VaultSourceLocation(page = 4, selector = "word/document.xml:p[3]")
                 )
             ),
             inputBytesRead = 4096,
@@ -58,6 +59,7 @@ class DocumentExtractionImportServiceTest {
         assertEquals(4, saved.passages.single().page)
         assertEquals("equation", saved.passages.single().semanticRole)
         assertEquals("f(x)=x^2", saved.passages.single().latex)
+        assertEquals("word/document.xml:p[3]", saved.passages.single().sourceSelector)
         assertEquals(listOf("One page was not readable."), saved.extractionWarnings)
         assertEquals(saved, repository.saved.single())
     }
