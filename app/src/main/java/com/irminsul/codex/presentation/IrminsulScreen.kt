@@ -255,6 +255,7 @@ fun IrminsulScreen(
                         getAgentViewModel = getAgentViewModel,
                         getAutomationViewModel = getAutomationViewModel,
                         pendingLibraryDocumentId = pendingLibraryDocumentId,
+                        pendingLibraryPassageOrdinal = pendingLibraryPassageOrdinal,
                         onOpenLibrarySource = { documentId, passageOrdinal ->
                             pendingLibraryDocumentId = documentId
                             pendingLibraryPassageOrdinal = passageOrdinal
