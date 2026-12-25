@@ -38,6 +38,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -544,7 +547,24 @@ private fun MessageCard(
             verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
         ) {
             Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-            Text(content, style = MaterialTheme.typography.bodyMedium)
+            val citationColor = MaterialTheme.colorScheme.tertiary
+            Text(
+                buildAnnotatedString {
+                    var cursor = 0
+                    while (cursor < content.length) {
+                        val start = content.indexOf("[source:", cursor)
+                        if (start < 0) { append(content.substring(cursor)); break }
+                        val end = content.indexOf("]", start)
+                        if (end < 0) { append(content.substring(cursor)); break }
+                        append(content.substring(cursor, start))
+                        withStyle(SpanStyle(color = citationColor, fontWeight = FontWeight.SemiBold)) {
+                            append(content.substring(start, end + 1))
+                        }
+                        cursor = end + 1
+                    }
+                },
+                style = MaterialTheme.typography.bodyMedium
+            )
             statusLabel?.let {
                 Text(
                     it,
