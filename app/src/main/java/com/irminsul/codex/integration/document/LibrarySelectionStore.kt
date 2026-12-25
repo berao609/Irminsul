@@ -6,15 +6,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Durable device-local allowlist for imported Library records shared with Assistant. */
-class LibrarySelectionStore(context: Context) {
+class LibrarySelectionStore(context: Context) : LibrarySelection {
     private val preferences = context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     private val lock = Any()
     private val mutableSelections = MutableStateFlow(readFromDisk())
-    val selections: StateFlow<Set<String>> = mutableSelections.asStateFlow()
+    override val selections: StateFlow<Set<String>> = mutableSelections.asStateFlow()
 
-    fun selectedIds(): Set<String> = synchronized(lock) { mutableSelections.value.toSet() }
+    override fun selectedIds(): Set<String> = synchronized(lock) { mutableSelections.value.toSet() }
 
-    fun setSelected(documentId: String, selected: Boolean) {
+    override fun setSelected(documentId: String, selected: Boolean) {
         require(documentId.isNotBlank() && documentId.length <= MAX_ID_LENGTH)
         synchronized(lock) {
             val current = mutableSelections.value
@@ -29,7 +29,7 @@ class LibrarySelectionStore(context: Context) {
     }
 
     /** Prunes deleted records only after a successful authoritative Library refresh. */
-    fun retainExisting(existingIds: Set<String>) {
+    override fun retainExisting(existingIds: Set<String>) {
         synchronized(lock) {
             val next = mutableSelections.value.intersect(existingIds)
             if (next != mutableSelections.value) persist(next)
