@@ -64,8 +64,9 @@ class DocumentViewModel(
             try {
                 val documents = repository.recent()
                 selectionStore?.let { store ->
-                    val stillAvailable = store.selectedIds().filterTo(mutableSetOf()) { id ->
-                        repository.get(id) != null
+                    val stillAvailable = mutableSetOf<String>()
+                    for (id in store.selectedIds()) {
+                        if (repository.get(id) != null) stillAvailable += id
                     }
                     store.retainExisting(stillAvailable)
                 }
