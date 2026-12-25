@@ -55,6 +55,7 @@ fun IrminsulScreen(
     saveWallpaper: (String) -> Unit = {}
 ) {
     var selectedDestination by rememberSaveable { mutableStateOf(IrminsulDestination.HOME.name) }
+    var pendingLibraryDocumentId by rememberSaveable { mutableStateOf<String?>(null) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var mcpSettingsOpen by rememberSaveable { mutableStateOf(false) }
     var optionsOpen by rememberSaveable { mutableStateOf(false) }
@@ -251,7 +252,17 @@ fun IrminsulScreen(
                         getVaultViewModel = getVaultViewModel,
                         getProjectViewModel = getProjectViewModel,
                         getAgentViewModel = getAgentViewModel,
-                        getAutomationViewModel = getAutomationViewModel
+                        getAutomationViewModel = getAutomationViewModel,
+                        pendingLibraryDocumentId = pendingLibraryDocumentId,
+                        onOpenLibrarySource = { documentId ->
+                            pendingLibraryDocumentId = documentId
+                            selectedDestination = IrminsulDestination.LIBRARY.name
+                            settingsOpen = false
+                            mcpSettingsOpen = false
+                        },
+                        onLibrarySourceOpened = { documentId ->
+                            if (pendingLibraryDocumentId == documentId) pendingLibraryDocumentId = null
+                        }
                     )
                 }
             }
@@ -330,16 +341,25 @@ private fun DestinationContent(
     getVaultViewModel: () -> VaultViewModel,
     getProjectViewModel: () -> ProjectViewModel,
     getAgentViewModel: () -> AgentViewModel,
-    getAutomationViewModel: () -> AutomationViewModel
+    getAutomationViewModel: () -> AutomationViewModel,
+    pendingLibraryDocumentId: String?,
+    onOpenLibrarySource: (String) -> Unit,
+    onLibrarySourceOpened: (String) -> Unit
 ) {
     when (destination) {
         IrminsulDestination.ASSISTANT -> AssistantScreen(
             viewModel = remember { getAssistantChatViewModel() },
             modifier = Modifier.fillMaxSize().padding(padding),
             providerViewModel = remember { getAssistantProviderSettingsViewModel() },
-            onOpenProviderSettings = onOpenProviderSettings
+            onOpenProviderSettings = onOpenProviderSettings,
+            onOpenLibrarySource = onOpenLibrarySource
         )
-        IrminsulDestination.LIBRARY -> LibraryScreen(getMemoryViewModel, getKnowledgeViewModel, getDocumentViewModel, getVaultViewModel, Modifier.fillMaxSize().padding(padding), DEFAULT_LIBRARY_SECTION)
+        IrminsulDestination.LIBRARY -> LibraryScreen(
+            getMemoryViewModel, getKnowledgeViewModel, getDocumentViewModel, getVaultViewModel,
+            Modifier.fillMaxSize().padding(padding), DEFAULT_LIBRARY_SECTION,
+            openDocumentId = pendingLibraryDocumentId,
+            onSourceOpened = onLibrarySourceOpened
+        )
         IrminsulDestination.PROJECTS -> ProjectScreen(remember { getProjectViewModel() }, Modifier.fillMaxSize().padding(padding))
         else -> Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)
@@ -379,9 +399,14 @@ private fun LibraryScreen(
     getDocumentViewModel: () -> DocumentViewModel,
     getVaultViewModel: () -> VaultViewModel,
     modifier: Modifier = Modifier,
-    initialSection: LibrarySection = DEFAULT_LIBRARY_SECTION
+    initialSection: LibrarySection = DEFAULT_LIBRARY_SECTION,
+    openDocumentId: String? = null,
+    onSourceOpened: (String) -> Unit = {}
 ) {
     var sectionName by rememberSaveable { mutableStateOf(initialSection.name) }
+    LaunchedEffect(openDocumentId) {
+        if (openDocumentId != null) sectionName = LibrarySection.DOCUMENTS.name
+    }
     val section = LibrarySection.valueOf(sectionName)
     val stateHolder = rememberSaveableStateHolder()
     Column(modifier.fillMaxSize()) {
@@ -394,7 +419,11 @@ private fun LibraryScreen(
             when (section) {
                 LibrarySection.MEMORY -> MemoryScreen(remember { getMemoryViewModel() }, Modifier.fillMaxSize().padding(horizontal = IrminsulSpacing.lg, vertical = IrminsulSpacing.md))
                 LibrarySection.KNOWLEDGE -> KnowledgeScreen(remember { getKnowledgeViewModel() }, Modifier.fillMaxSize())
-                LibrarySection.DOCUMENTS -> DocumentScreen(remember { getDocumentViewModel() }, Modifier.fillMaxSize())
+                LibrarySection.DOCUMENTS -> DocumentScreen(
+                    remember { getDocumentViewModel() }, Modifier.fillMaxSize(),
+                    initialDocumentId = openDocumentId,
+                    onInitialDocumentOpened = onSourceOpened
+                )
                 LibrarySection.VAULT -> VaultScreen(remember { getVaultViewModel() }, Modifier.fillMaxSize())
             }
         }

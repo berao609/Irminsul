@@ -46,12 +46,29 @@ import com.irminsul.codex.presentation.viewmodel.DocumentViewModel
 @Composable
 fun DocumentScreen(
     viewModel: DocumentViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialDocumentId: String? = null,
+    onInitialDocumentOpened: (String) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<DocumentRecord?>(null) }
     var previewDocumentId by remember { mutableStateOf<String?>(null) }
+    var unavailableInitialDocumentId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(initialDocumentId) {
+        if (initialDocumentId != null) viewModel.refresh()
+    }
+    LaunchedEffect(initialDocumentId, state.documents, state.isLoading) {
+        val requestedId = initialDocumentId ?: return@LaunchedEffect
+        if (state.documents.any { it.id == requestedId }) {
+            previewDocumentId = requestedId
+            unavailableInitialDocumentId = null
+            onInitialDocumentOpened(requestedId)
+        } else if (!state.isLoading && state.documents.isNotEmpty()) {
+            unavailableInitialDocumentId = requestedId
+            onInitialDocumentOpened(requestedId)
+        }
+    }
     val markdownRenderer = remember(context) {
         Markwon.builder(context).usePlugin(CorePlugin.create()).build()
     }
@@ -106,6 +123,15 @@ fun DocumentScreen(
         }
         state.error?.let { error ->
             item { Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        }
+        unavailableInitialDocumentId?.let {
+            item {
+                Text(
+                    "This cited Library document is no longer available. Refresh the Library or check whether it was deleted.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
         state.message?.let { message ->
             item { Text(message, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }

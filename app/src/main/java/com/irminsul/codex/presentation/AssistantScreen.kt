@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
+import com.irminsul.codex.domain.assistant.AssistantDocumentCitation
 import com.irminsul.codex.domain.assistant.AssistantProviderRegistry
 import com.irminsul.codex.domain.assistant.StoredAssistantConversation
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
@@ -58,7 +59,8 @@ fun AssistantScreen(
     viewModel: AssistantChatViewModel,
     modifier: Modifier = Modifier,
     providerViewModel: AssistantProviderSettingsViewModel? = null,
-    onOpenProviderSettings: () -> Unit = {}
+    onOpenProviderSettings: () -> Unit = {},
+    onOpenLibrarySource: (String) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val providerStateFlow = providerViewModel?.uiState
@@ -399,6 +401,16 @@ fun AssistantScreen(
                                 isUser = false,
                                 statusLabel = status
                             )
+                            val citedDocumentIds = remember(message.text) { AssistantDocumentCitation.documentIds(message.text) }
+                            if (citedDocumentIds.isNotEmpty()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    citedDocumentIds.forEachIndexed { sourceIndex, documentId ->
+                                        TextButton(onClick = { onOpenLibrarySource(documentId) }) {
+                                            Text("Open source " + (sourceIndex + 1))
+                                        }
+                                    }
+                                }
+                            }
                             if (message.toolCalls.isEmpty() && message.text.isNotBlank()) {
                                 TextButton(onClick = { viewModel.saveAssistantAnswer(message.text) }, enabled = !state.isSavingAnswer) {
                                     Text(if (state.isSavingAnswer) "Saving…" else "Save answer to Library")
