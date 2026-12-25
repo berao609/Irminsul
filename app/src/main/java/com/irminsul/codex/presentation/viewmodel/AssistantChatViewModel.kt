@@ -78,7 +78,8 @@ class AssistantChatViewModel(
     private val mcpServerRepository: AssistantMcpServerRepository? = null,
     private val mcpCredentialStore: AssistantMcpCredentialStore? = null,
     private val mcpServerTransport: AssistantMcpServerTransport? = null,
-    private val vaultRepository: VaultRepository? = null
+    private val vaultRepository: VaultRepository? = null,
+    private val onLibraryNoteSaved: () -> Unit = {}
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         AssistantChatUiState(isHistoryEnabled = conversationRepository != null)
@@ -522,8 +523,9 @@ class AssistantChatViewModel(
                 }
                 when (vault.createMarkdownIdempotently(fileName, note, "", operationKey)) {
                     is VaultCreateResult.Created,
-                    is VaultCreateResult.AlreadyCreated -> _uiState.update {
-                        it.copy(librarySaveMessage = "Saved AI-generated answer to the selected Library vault.")
+                    is VaultCreateResult.AlreadyCreated -> {
+                        _uiState.update { it.copy(librarySaveMessage = "Saved AI-generated answer to the selected Library vault.") }
+                        onLibraryNoteSaved()
                     }
                     VaultCreateResult.OutcomeUnknown -> _uiState.update {
                         it.copy(librarySaveMessage = "Save outcome is unknown. Do not retry automatically; check the vault for the note.")
@@ -841,14 +843,15 @@ class AssistantChatViewModel(
         private val mcpServerRepository: AssistantMcpServerRepository? = null,
         private val mcpCredentialStore: AssistantMcpCredentialStore? = null,
         private val mcpServerTransport: AssistantMcpServerTransport? = null,
-        private val vaultRepository: VaultRepository? = null
+        private val vaultRepository: VaultRepository? = null,
+        private val onLibraryNoteSaved: () -> Unit = {}
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(AssistantChatViewModel::class.java)) {
                 "Unknown ViewModel class: ${modelClass.name}"
             }
-            return AssistantChatViewModel(conversationService, conversationRepository, capabilityGrantRepository, mcpServerRepository, mcpCredentialStore, mcpServerTransport, vaultRepository) as T
+            return AssistantChatViewModel(conversationService, conversationRepository, capabilityGrantRepository, mcpServerRepository, mcpCredentialStore, mcpServerTransport, vaultRepository, onLibraryNoteSaved) as T
         }
     }
 

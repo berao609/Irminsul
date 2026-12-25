@@ -139,7 +139,13 @@ class MainActivity : ComponentActivity() {
                                     container.assistantMcpServerRepository,
                                     container.assistantMcpCredentialStore,
                                     container.assistantMcpServerTransport,
-                                    container.vaultRepository
+                                    container.vaultRepository,
+                                    onLibraryNoteSaved = {
+                                        ViewModelProvider(
+                                            this@MainActivity,
+                                            VaultViewModel.Factory(container.vaultRepository, container.vaultAttachmentExtractor, container.vaultVisualAnalysisCoordinator, container.vaultVisualAnalysisJobRepository, container.documentRepository)
+                                        )[VaultViewModel::class.java].refresh()
+                                    }
                                 )
                             )[AssistantChatViewModel::class.java]
                         },
