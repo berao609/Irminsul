@@ -7,7 +7,7 @@ class AssistantCitationValidatorTest {
     @Test
     fun preservesMarkersForEvidenceIncludedInTheCurrentTurn() {
         assertEquals(
-            "The PDF states this [source:doc-17].",
+            "The PDF states this [source:verified:doc-17].",
             AssistantCitationValidator.validate(
                 "The PDF states this [source:doc-17].",
                 setOf("doc-17")
@@ -40,7 +40,7 @@ class AssistantCitationValidatorTest {
     @Test
     fun allowsRepeatedUseOfTheSameVerifiedEvidence() {
         assertEquals(
-            "[source:doc-17] supports this; see also [source:doc-17].",
+            "[source:verified:doc-17] supports this; see also [source:verified:doc-17].",
             AssistantCitationValidator.validate(
                 "[source:doc-17] supports this; see also [source:doc-17].",
                 setOf("doc-17")

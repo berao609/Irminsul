@@ -13,7 +13,7 @@ object AssistantCitationValidator {
         return markerLike.replace(text) { match ->
             val token = match.value
             val id = completeMarker.matchEntire(token)?.groupValues?.getOrNull(1)
-            if (id != null && id in allowedEvidenceIds) token else "[unverified citation]"
+            if (id != null && id in allowedEvidenceIds) "[source:verified:$id]" else "[unverified citation]"
         }
     }
 }

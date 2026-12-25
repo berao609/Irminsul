@@ -570,7 +570,7 @@ private fun MessageCard(
                 buildAnnotatedString {
                     var cursor = 0
                     while (cursor < content.length) {
-                        val start = content.indexOf("[source:", cursor)
+                        val start = content.indexOf("[source:verified:", cursor)
                         if (start < 0) { append(content.substring(cursor)); break }
                         val end = content.indexOf("]", start)
                         if (end < 0) { append(content.substring(cursor)); break }
