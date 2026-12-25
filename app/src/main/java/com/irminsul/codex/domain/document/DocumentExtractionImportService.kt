@@ -54,7 +54,10 @@ class DocumentExtractionImportService(
                         page = block.location?.page,
                         semanticRole = block.semanticRole ?: block.type,
                         latex = block.alternateRepresentations["latex"]
-                            ?.takeIf { it.length <= DocumentPassage.MAX_PASSAGE_CHARACTERS }
+                            ?.takeIf { it.length <= DocumentPassage.MAX_PASSAGE_CHARACTERS },
+                        sourceSelector = block.location?.selector
+                            ?.takeIf { it.length <= DocumentPassage.MAX_SOURCE_SELECTOR_CHARACTERS &&
+                                it.none(Char::isISOControl) }
                     )
                     require(passages.size <= DocumentRecord.MAX_PASSAGES) {
                         "Extracted output contains too many passages for one Library document."
