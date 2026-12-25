@@ -558,9 +558,11 @@ class AssistantConversationServiceImpl(
                 },
                 executionRunId = effectiveExecutionRunId,
                 onExecutionLeaseAcquired = { acquiredExecutionLease = it }
-            ).also { result ->
+            ).let { rawResult ->
+                val result = validateCitationMarkers(rawResult, context)
                 val lifecycleRun = ownedChatRun ?: executionRunId?.let { executionJournal?.getRun(it) }
                 lifecycleRun?.let { finishChatRun(it, result, lease = acquiredExecutionLease) }
+                result
             }
         } catch (cancelled: CancellationException) {
             runCatching {
@@ -863,6 +865,38 @@ class AssistantConversationServiceImpl(
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * Provider output is untrusted: only evidence IDs attached to this turn's compiled
+     * context may be rendered as citations. Unknown and malformed markers are made
+     * visibly unverified before the result is persisted or returned to the UI.
+     */
+    private fun validateCitationMarkers(
+        result: AssistantConversationResult,
+        context: AssistantContextEnvelope
+    ): AssistantConversationResult {
+        val allowedEvidenceIds = context.sections.flatMap { section ->
+            val evidence = section.payload?.fields?.get("evidence") as? StructuredData.ArrayValue
+            evidence?.items.orEmpty().mapNotNull { item ->
+                val fields = (item as? StructuredData.ObjectValue)?.fields ?: return@mapNotNull null
+                (fields["id"] as? StructuredData.StringValue)?.value
+            }
+        }.toSet()
+        return when (result) {
+            is AssistantConversationResult.Failure -> result
+            is AssistantConversationResult.Success -> result.copy(
+                messages = result.messages.map { message ->
+                    if (message !is AssistantConversationMessage.Assistant || message.text.isBlank()) {
+                        message
+                    } else {
+                        message.copy(
+                            text = AssistantCitationValidator.validate(message.text, allowedEvidenceIds)
+                        )
+                    }
+                }
+            )
         }
     }
 
