@@ -40,6 +40,7 @@ class DocumentCipher(context: Context) {
                         passage.page?.let { put("page", it) }
                         passage.semanticRole?.let { put("semanticRole", it) }
                         passage.latex?.let { put("latex", it) }
+                        passage.sourceSelector?.let { put("sourceSelector", it) }
                     })
                 }
             })
@@ -74,7 +75,10 @@ class DocumentCipher(context: Context) {
                         text = item.getString("text"),
                         page = if (item.has("page")) item.optInt("page").takeIf { it > 0 } else null,
                         semanticRole = item.optString("semanticRole").takeIf { it.isNotBlank() },
-                        latex = item.optString("latex").takeIf { it.isNotBlank() }
+                        latex = item.optString("latex").takeIf { it.isNotBlank() },
+                        sourceSelector = item.optString("sourceSelector")
+                            .takeIf { it.isNotBlank() && it.length <= DocumentPassage.MAX_SOURCE_SELECTOR_CHARACTERS &&
+                                it.none(Char::isISOControl) }
                     )
                 },
                 extractionState = payload.optString("extractionState").takeIf { it.isNotBlank() },
@@ -159,7 +163,7 @@ class DocumentCipher(context: Context) {
         private const val ANDROID_KEY_STORE = "AndroidKeyStore"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val FORMAT_PREFIX = "v1:"
-        private const val PAYLOAD_VERSION = 2
+        private const val PAYLOAD_VERSION = 3
         private const val PAYLOAD_TYPE = "document"
         private const val IV_LENGTH_BYTES = 12
         private const val GCM_TAG_LENGTH_BITS = 128
