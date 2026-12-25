@@ -12,7 +12,7 @@ import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.vault.VaultAttachmentExtractor
 import com.irminsul.codex.domain.vault.VaultExtractionBudget
 import com.irminsul.codex.domain.vault.VaultExtractionState
-import com.irminsul.codex.integration.document.LibrarySelectionStore
+import com.irminsul.codex.domain.document.LibrarySelection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +36,7 @@ class DocumentViewModel(
     private val importService: DocumentImportService,
     private val fileStore: DocumentFileStore,
     private val attachmentExtractor: VaultAttachmentExtractor? = null,
-    private val selectionStore: LibrarySelectionStore? = null
+    private val selectionStore: LibrarySelection? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DocumentUiState())
     val uiState: StateFlow<DocumentUiState> = _uiState.asStateFlow()
@@ -208,7 +208,7 @@ class DocumentViewModel(
         private val importService: DocumentImportService,
         private val fileStore: DocumentFileStore,
         private val attachmentExtractor: VaultAttachmentExtractor? = null,
-        private val selectionStore: LibrarySelectionStore? = null
+        private val selectionStore: LibrarySelection? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
