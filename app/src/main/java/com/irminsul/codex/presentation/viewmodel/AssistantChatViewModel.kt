@@ -505,11 +505,10 @@ class AssistantChatViewModel(
                 val title = content.lineSequence().firstOrNull()?.trim()?.take(48)
                     ?.replace(Regex("[^A-Za-z0-9 -]"), "")?.trim().orEmpty()
                     .ifBlank { "Assistant answer" }
-                val fileName = "Assistant - $title - $timestamp.md"
+                val fileName = "Assistant - $title - ${operationKey.take(12)}.md"
                 val note = buildString {
                     appendLine("---")
                     appendLine("type: assistant-generated-answer")
-                    appendLine("created_at_epoch_ms: $timestamp")
                     appendLine("conversation_id: \"$conversationIdentity\"")
                     appendLine("source_verification: unverified-synthesis")
                     appendLine("---")
