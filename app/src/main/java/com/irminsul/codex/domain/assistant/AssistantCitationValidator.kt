@@ -5,7 +5,7 @@ package com.irminsul.codex.domain.assistant
  * Invalid markers remain visible as unverified references instead of looking authoritative.
  */
 object AssistantCitationValidator {
-    private val markerLike = Regex("""\[source:[^\]\r\n]{0,256}(?:\]|$)""")
+    private val markerLike = Regex("""\[source:[^\]\r\n]*(?:\]|$)""")
     private val completeMarker = Regex("""^\[source:([A-Za-z0-9][A-Za-z0-9._:-]{0,127})\]$""")
 
     fun validate(text: String, allowedEvidenceIds: Set<String>): String {
