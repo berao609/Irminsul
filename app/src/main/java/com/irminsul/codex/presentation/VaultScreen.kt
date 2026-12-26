@@ -248,7 +248,7 @@ fun VaultScreen(
                         enabled = !state.isManagingCache,
                         onClick = viewModel::removeSelectedOfflineCopy
                     ) {
-                        Text(if (state.isManagingCache) "Removing offline copy…" else "Remove encrypted offline copy")
+                        Text(if (state.isManagingCache) "Finishing offline-cache operation…" else "Remove encrypted offline copy")
                     }
                 } else {
                     TextButton(
@@ -258,7 +258,7 @@ fun VaultScreen(
                             viewModel::removeSelectedOfflineCopy else viewModel::cacheSelectedNoteOffline
                     ) {
                         Text(
-                            if (state.isManagingCache) "Updating offline copy…"
+                            if (state.isManagingCache) "Finishing offline-cache operation…"
                             else if (state.selectedNoteHasOfflineCopy) "Remove encrypted offline copy"
                             else "Save encrypted offline copy"
                         )
