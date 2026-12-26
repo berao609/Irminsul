@@ -336,6 +336,13 @@ class AssistantChatViewModelTest {
         assertTrue(vault.savedContent.contains("[source:verified:document:doc-1:passage:2]"))
         assertEquals("Saved AI-generated answer to the selected Library vault.", saver.uiState.value.librarySaveMessage)
         assertEquals(1, refreshCount)
+
+        // Reopening the canonical vault note preserves the complete Markdown
+        // body and front matter rather than reconstructing a lossy summary.
+        val reopened = vault.readMarkdown(fakeVaultFile())
+        assertEquals(vault.savedContent, reopened.content)
+        assertTrue(reopened.content.contains("source_citations:"))
+        assertTrue(reopened.content.contains("[source:verified:document:doc-1:passage:2]"))
     }
 
     @Test
@@ -371,7 +378,10 @@ class AssistantChatViewModelTest {
         override suspend fun listMarkdownFiles(): List<VaultFile> = emptyList()
         override suspend fun listFolders(): List<VaultFolder> = emptyList()
         override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
-        override suspend fun readMarkdown(file: VaultFile): VaultNote = error("Not used by answer-save tests")
+        override suspend fun readMarkdown(file: VaultFile): VaultNote {
+            check(savedContent.isNotEmpty()) { "No saved answer exists to reopen." }
+            return VaultNote(file, savedContent, "revision-1")
+        }
         override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote = error("Not used by answer-save tests")
         override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile = error("Unsafe fallback must not be used")
         override suspend fun createMarkdownIdempotently(
