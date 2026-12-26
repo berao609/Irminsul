@@ -115,6 +115,17 @@ data class VaultStreamedNote(
     val error: String? = null
 )
 
+internal fun VaultUiState.withoutSelectedNote(): VaultUiState = copy(
+    selectedNote = null,
+    streamedNote = null,
+    selectedDocument = null,
+    savedAnswerCitations = emptyList(),
+    linkIndex = null,
+    selectedNoteIsOfflineCopy = false,
+    selectedNoteHasOfflineCopy = false,
+    isMutating = false
+)
+
 class VaultViewModel(
     private val repository: VaultRepository,
     private val attachmentExtractor: VaultAttachmentExtractor? = null,
@@ -1141,9 +1152,9 @@ class VaultViewModel(
             openStreamedNote(file)
             return
         }
-        _uiState.update { it.copy(streamedNote = null) }
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
+        _uiState.update { it.withoutSelectedNote().copy(error = null, message = null) }
         openNoteJob = viewModelScope.launch {
             try {
                 val treeUri = _uiState.value.vault?.treeUri
@@ -1280,11 +1291,13 @@ class VaultViewModel(
     private fun openStreamedNote(file: VaultFile) {
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
-        _uiState.update { it.copy(
-            selectedNote = null, selectedDocument = null, savedAnswerCitations = emptyList(), linkIndex = null,
-            streamedNote = VaultStreamedNote(file), selectedNoteIsOfflineCopy = false,
-            selectedNoteHasOfflineCopy = false, error = null, message = null
-        ) }
+        _uiState.update {
+            it.withoutSelectedNote().copy(
+                streamedNote = VaultStreamedNote(file),
+                error = null,
+                message = null
+            )
+        }
         openNoteJob = viewModelScope.launch {
             val pendingLine = StringBuilder()
             val pendingLines = mutableListOf<String>()
@@ -1391,8 +1404,7 @@ class VaultViewModel(
     fun closeNote() {
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
-        _uiState.update { it.copy(selectedNote = null, selectedDocument = null, savedAnswerCitations = emptyList(), streamedNote = null, linkIndex = null,
-            selectedNoteIsOfflineCopy = false, selectedNoteHasOfflineCopy = false, error = null, message = null) }
+        _uiState.update { it.withoutSelectedNote().copy(error = null, message = null) }
     }
 
     fun cacheSelectedNoteOffline() {
@@ -1429,12 +1441,7 @@ class VaultViewModel(
                 val usage = repository.cacheUsage(treeUri)
                 if (state.selectedNoteIsOfflineCopy) {
                     _uiState.update {
-                        it.copy(
-                            selectedNote = null,
-                            selectedDocument = null,
-                            linkIndex = null,
-                            selectedNoteIsOfflineCopy = false,
-                            selectedNoteHasOfflineCopy = false,
+                        it.withoutSelectedNote().copy(
                             cacheUsage = usage,
                             message = "Encrypted offline copy removed. The original vault note was not changed."
                         )
@@ -1596,9 +1603,9 @@ class VaultViewModel(
                 val folders = listing.folders
                 val attachments = listing.attachments
                 _uiState.update {
-                    it.copy(files = files, folders = folders, attachments = attachments,
-                        selectedNote = null, selectedDocument = null, linkIndex = null,
-                        isMutating = false, message = "Deleted ${note.file.displayName}.")
+                    it.copy(files = files, folders = folders, attachments = attachments)
+                        .withoutSelectedNote()
+                        .copy(message = "Deleted ${note.file.displayName}.")
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
