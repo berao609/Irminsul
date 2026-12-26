@@ -159,11 +159,13 @@ object AssistantSavedAnswerCitations {
                         it.length <= MAX_SOURCE_SELECTOR_CHARACTERS &&
                             it.none(Char::isISOControl)
                     }
-                    snapshots[key] = SaveSnapshot(
-                        revision = validRevision,
-                        page = page?.takeIf { it > 0 },
-                        selector = validSelector
-                    )
+                    if (revision == null || validRevision != null) {
+                        snapshots[key] = SaveSnapshot(
+                            revision = validRevision,
+                            page = page?.takeIf { it > 0 },
+                            selector = validSelector
+                        )
+                    }
                 }
             }
             documentId = null
