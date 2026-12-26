@@ -8,6 +8,7 @@ enum class SavedAnswerCitationStatus {
     SOURCE_REVISION_MATCHES_SAVE_SNAPSHOT,
     SOURCE_REVISION_CHANGED_SINCE_SAVE,
     SAVE_TIME_REVISION_UNAVAILABLE,
+    CURRENT_REVISION_UNAVAILABLE,
     DOCUMENT_MISSING,
     PASSAGE_MISSING,
     LOOKUP_UNAVAILABLE
@@ -83,6 +84,8 @@ object AssistantSavedAnswerCitations {
                     snapshot == null -> SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED
                     snapshot.revision.isNullOrBlank() || snapshot.revision == "unavailable" ->
                         SavedAnswerCitationStatus.SAVE_TIME_REVISION_UNAVAILABLE
+                    document.sourceRevision == null ->
+                        SavedAnswerCitationStatus.CURRENT_REVISION_UNAVAILABLE
                     document.sourceRevision == snapshot.revision ->
                         SavedAnswerCitationStatus.SOURCE_REVISION_MATCHES_SAVE_SNAPSHOT
                     else -> SavedAnswerCitationStatus.SOURCE_REVISION_CHANGED_SINCE_SAVE
