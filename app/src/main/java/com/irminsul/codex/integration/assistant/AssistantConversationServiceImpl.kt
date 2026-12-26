@@ -1468,7 +1468,8 @@ class AssistantConversationServiceImpl(
                 includeMemory = includeRelevantLocalMemory,
                 includeKnowledge = includeRelevantKnowledge,
                 includeProjects = includeRelevantProjects,
-                includeDocuments = includeRelevantDocuments && selectedDocumentIds.isNotEmpty(),
+                includeDocuments = includeRelevantDocuments && selectedDocumentIds.isNotEmpty() &&
+                    selectedDocumentIds.size <= RetrievalQuery.MAX_SELECTED_RECORDS_PER_SOURCE,
                 selectedDocumentIds = selectedDocumentIds,
                 includeConversations = includeRelevantConversations,
                 includeVault = includeRelevantVault
@@ -1483,20 +1484,35 @@ class AssistantConversationServiceImpl(
                 if (includeRelevantVault) put(AssistantContextSection.VAULT, vaultContribution(userMessage, now))
             }
         }
-        val selectedWithDocumentStatus = if (includeRelevantDocuments && selectedDocumentIds.isEmpty()) {
-            selected + (AssistantContextSection.DOCUMENTS to AssistantContextContribution(
-                section = AssistantContextSection.DOCUMENTS,
-                ownerId = DOCUMENTS_OWNER_ID,
-                source = AssistantContextSource(
-                    sourceId = "local-document-library",
-                    kind = AssistantContextSourceKind.LOCAL_DOCUMENTS,
-                    retrievedAt = now,
-                    provenance = "User-enabled search of explicitly selected encrypted Library documents"
-                ),
-                state = AssistantContextDataState.MISSING,
-                message = "No Library documents are selected. Select documents in Library before enabling document context."
-            ))
-        } else selected
+        val selectedWithDocumentStatus = when {
+            includeRelevantDocuments && selectedDocumentIds.size > RetrievalQuery.MAX_SELECTED_RECORDS_PER_SOURCE ->
+                selected + (AssistantContextSection.DOCUMENTS to AssistantContextContribution(
+                    section = AssistantContextSection.DOCUMENTS,
+                    ownerId = DOCUMENTS_OWNER_ID,
+                    source = AssistantContextSource(
+                        sourceId = "local-document-library",
+                        kind = AssistantContextSourceKind.LOCAL_DOCUMENTS,
+                        retrievedAt = now,
+                        provenance = "User-enabled search of explicitly selected encrypted Library documents"
+                    ),
+                    state = AssistantContextDataState.FAILED,
+                    message = "Too many Library documents are selected. The maximum is " + RetrievalQuery.MAX_SELECTED_RECORDS_PER_SOURCE + "; deselect documents before sending."
+                ))
+            includeRelevantDocuments && selectedDocumentIds.isEmpty() ->
+                selected + (AssistantContextSection.DOCUMENTS to AssistantContextContribution(
+                    section = AssistantContextSection.DOCUMENTS,
+                    ownerId = DOCUMENTS_OWNER_ID,
+                    source = AssistantContextSource(
+                        sourceId = "local-document-library",
+                        kind = AssistantContextSourceKind.LOCAL_DOCUMENTS,
+                        retrievedAt = now,
+                        provenance = "User-enabled search of explicitly selected encrypted Library documents"
+                    ),
+                    state = AssistantContextDataState.MISSING,
+                    message = "No Library documents are selected. Select documents in Library before enabling document context."
+                ))
+            else -> selected
+        }
 
         val provider = AssistantContextProvider { request ->
             buildList {
