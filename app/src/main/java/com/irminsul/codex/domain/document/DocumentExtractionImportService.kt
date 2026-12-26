@@ -27,6 +27,9 @@ class DocumentExtractionImportService(
         val mediaType = when (result.format.name) {
             "PDF" -> "application/pdf"
             "DOCX" -> DOCX_MEDIA_TYPE
+            "IMAGE" -> result.source.mimeType?.lowercase()
+                ?.takeIf { it in DocumentRecord.SUPPORTED_EXTRACTED_MEDIA_TYPES }
+                ?: throw IllegalArgumentException("The image MIME type is not supported for Library promotion.")
             else -> throw IllegalArgumentException("This extraction format cannot be saved as a Library document.")
         }
         require(mediaType in DocumentRecord.SUPPORTED_EXTRACTED_MEDIA_TYPES) {
@@ -55,9 +58,23 @@ class DocumentExtractionImportService(
                         semanticRole = block.semanticRole ?: block.type,
                         latex = block.alternateRepresentations["latex"]
                             ?.takeIf { it.length <= DocumentPassage.MAX_PASSAGE_CHARACTERS },
-                        sourceSelector = block.location?.selector
-                            ?.takeIf { it.length <= DocumentPassage.MAX_SOURCE_SELECTOR_CHARACTERS &&
-                                it.none(Char::isISOControl) }
+                        sourceSelector = (block.location?.selector ?: block.location?.let { location ->
+                            val coordinates = listOf(
+                                location.regionLeft, location.regionTop,
+                                location.regionRight, location.regionBottom
+                            )
+                            if (coordinates.all { it != null } &&
+                                !location.coordinateSpace.isNullOrBlank() &&
+                                location.coordinateWidth != null && location.coordinateHeight != null
+                            ) {
+                                "region:" + location.coordinateSpace + ":" +
+                                    coordinates.joinToString(",") + "@" +
+                                    location.coordinateWidth + "x" + location.coordinateHeight
+                            } else null
+                        })?.takeIf {
+                            it.length <= DocumentPassage.MAX_SOURCE_SELECTOR_CHARACTERS &&
+                                it.none(Char::isISOControl)
+                        }
                     )
                     require(passages.size <= DocumentRecord.MAX_PASSAGES) {
                         "Extracted output contains too many passages for one Library document."
