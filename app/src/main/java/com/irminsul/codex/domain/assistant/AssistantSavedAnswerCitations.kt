@@ -65,10 +65,10 @@ object AssistantSavedAnswerCitations {
      * A Markdown horizontal rule in ordinary note content is not metadata.
      */
     private fun savedAnswerFrontMatter(note: String): SavedAnswerFrontMatter? {
-        if (!note.startsWith("---\\n")) return null
-        val closingDelimiter = note.indexOf("\\n---\\n", startIndex = 4)
+        if (!note.startsWith("---\n")) return null
+        val closingDelimiter = note.indexOf("\n---\n", startIndex = 4)
         if (closingDelimiter < 0) return null
-        val bodyStart = closingDelimiter + "\\n---\\n".length
+        val bodyStart = closingDelimiter + "\n---\n".length
         return SavedAnswerFrontMatter(
             content = note.substring(4, closingDelimiter),
             bodyStart = bodyStart
