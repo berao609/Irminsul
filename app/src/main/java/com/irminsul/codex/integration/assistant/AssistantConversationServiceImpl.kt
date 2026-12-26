@@ -1483,6 +1483,21 @@ class AssistantConversationServiceImpl(
                 if (includeRelevantVault) put(AssistantContextSection.VAULT, vaultContribution(userMessage, now))
             }
         }
+        val selectedWithDocumentStatus = if (includeRelevantDocuments && selectedDocumentIds.isEmpty()) {
+            selected + (AssistantContextSection.DOCUMENTS to AssistantContextContribution(
+                section = AssistantContextSection.DOCUMENTS,
+                ownerId = DOCUMENTS_OWNER_ID,
+                source = AssistantContextSource(
+                    sourceId = "local-document-library",
+                    kind = AssistantContextSourceKind.LOCAL_DOCUMENTS,
+                    retrievedAt = now,
+                    provenance = "User-enabled search of explicitly selected encrypted Library documents"
+                ),
+                state = AssistantContextDataState.MISSING,
+                message = "No Library documents are selected. Select documents in Library before enabling document context."
+            ))
+        } else selected
+
         val provider = AssistantContextProvider { request ->
             buildList {
                 add(
@@ -1506,7 +1521,7 @@ class AssistantConversationServiceImpl(
                     )
                 )
                 if (AssistantContextSection.MEMORY in request.requestedSections) {
-                    selected[AssistantContextSection.MEMORY]?.let { add(it) }
+                    selectedWithDocumentStatus[AssistantContextSection.MEMORY]?.let { add(it) }
                 }
                 if (AssistantContextSection.KNOWLEDGE in request.requestedSections) {
                     selected[AssistantContextSection.KNOWLEDGE]?.let { add(it) }
