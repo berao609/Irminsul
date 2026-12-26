@@ -648,7 +648,8 @@ fun VaultScreen(
                         }
                         if (result.format in setOf(
                                 com.irminsul.codex.domain.vault.VaultExtractionFormat.PDF,
-                                com.irminsul.codex.domain.vault.VaultExtractionFormat.DOCX
+                                com.irminsul.codex.domain.vault.VaultExtractionFormat.DOCX,
+                                com.irminsul.codex.domain.vault.VaultExtractionFormat.IMAGE
                             ) && result.state in setOf(
                                 com.irminsul.codex.domain.vault.VaultExtractionState.COMPLETE,
                                 com.irminsul.codex.domain.vault.VaultExtractionState.PARTIAL
@@ -661,7 +662,7 @@ fun VaultScreen(
                                 Text(if (state.isSavingExtractionToLibrary) "Saving to Library…" else "Save extracted content to Library")
                             }
                             Text(
-                                "Saved passages are encrypted locally, retain page labels and extraction status, and become searchable by Assistant.",
+                                "Saved passages are encrypted locally, retain page or image-region provenance and extraction status, and become searchable by Assistant.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
