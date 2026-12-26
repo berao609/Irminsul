@@ -1161,7 +1161,7 @@ class VaultViewModel(
                         val document = withContext(Dispatchers.Default) {
                             VaultMarkdownParser.parse(offline.content, offline.file.displayName)
                         }
-                        val savedAnswerCitations = AssistantSavedAnswerCitations.resolve(
+                        val savedAnswerCitations = AssistantSavedAnswerCitations.resolveSavedNote(
                             offline.content, documentRepository
                         )
                         _uiState.update {
@@ -1185,7 +1185,7 @@ class VaultViewModel(
                 val document = withContext(Dispatchers.Default) {
                     VaultMarkdownParser.parse(note.content, note.file.displayName)
                 }
-                val savedAnswerCitations = AssistantSavedAnswerCitations.resolve(
+                val savedAnswerCitations = AssistantSavedAnswerCitations.resolveSavedNote(
                     note.content, documentRepository
                 )
                 val filesSnapshot = _uiState.value.files
