@@ -201,6 +201,23 @@ class AssistantSavedAnswerCitationsTest {
         assertTrue(cancellationPropagated)
     }
 
+    @Test
+    fun duplicateFieldsInsideOneSnapshotInvalidateItsProvenance() = runBlocking {
+        val revision = "a".repeat(64)
+        val note = savedNote(revision).replace(
+            "    source_revision_at_save: \"$revision\"",
+            "    source_revision_at_save: \"$revision\"\\n" +
+                "    source_revision_at_save: \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\""
+        )
+        val resolved = AssistantSavedAnswerCitations.resolveSavedNote(
+            note,
+            FakeDocumentRepository(mapOf("doc-1" to document("doc-1", revision)))
+        )
+
+        assertEquals(SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED, resolved.single().status)
+        assertEquals(null, resolved.single().sourceRevisionAtSave)
+    }
+
     private fun savedNote(revision: String) = """---
 type: assistant-generated-answer
 source_revision_status: captured-at-save-only-not-answer-generation
