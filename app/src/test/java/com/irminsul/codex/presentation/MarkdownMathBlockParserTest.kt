@@ -1,6 +1,7 @@
 package com.irminsul.codex.presentation
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -11,8 +12,10 @@ class MarkdownMathBlockParserTest {
         assertEquals(4, blocks.size)
         assertTrue(blocks[0] is MarkdownMathBlock.Markdown)
         assertEquals("x^2", (blocks[1] as MarkdownMathBlock.Math).latex)
+        assertFalse((blocks[1] as MarkdownMathBlock.Math).displayMode)
         assertTrue(blocks[2] is MarkdownMathBlock.Markdown)
         assertEquals("\\frac{1}{2}", (blocks[3] as MarkdownMathBlock.Math).latex)
+        assertTrue((blocks[3] as MarkdownMathBlock.Math).displayMode)
     }
 
     @Test
