@@ -41,6 +41,9 @@ class RichMarkdownContentTest {
             }
         }
 
-        composeRule.onNodeWithText(source).fetchSemanticsNode()
+        // Fences are Markdown syntax, not rendered text. The code payload must remain
+        // visible to accessibility as literal text and must not be routed through RaTeX.
+        composeRule.onNodeWithText("\$x^2\$").fetchSemanticsNode()
+        composeRule.onNodeWithText(source, substring = true).assertDoesNotExist()
     }
 }
