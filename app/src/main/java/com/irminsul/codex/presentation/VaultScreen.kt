@@ -960,53 +960,7 @@ fun VaultScreen(
 
 @Composable
 private fun MarkdownPreview(source: String) {
-    val codeLines = mutableListOf<String>()
-    var inCodeBlock = false
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        source.lineSequence().forEach { line ->
-            if (line.trimStart().startsWith("```")) {
-                if (inCodeBlock) {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                        Text(codeLines.joinToString("\n"), modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.md),
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                    codeLines.clear()
-                }
-                inCodeBlock = !inCodeBlock
-            } else if (inCodeBlock) {
-                codeLines += line
-            } else {
-                val heading = Regex("^(#{1,6})\\s+(.+)$").matchEntire(line)
-                when {
-                    line.isBlank() -> androidx.compose.foundation.layout.Spacer(Modifier.height(2.dp))
-                    heading != null -> {
-                        val style = when (heading.groupValues[1].length) {
-                            1 -> MaterialTheme.typography.headlineSmall
-                            2 -> MaterialTheme.typography.titleLarge
-                            3 -> MaterialTheme.typography.titleMedium
-                            else -> MaterialTheme.typography.titleSmall
-                        }
-                        Text(heading.groupValues[2], style = style, fontWeight = FontWeight.SemiBold)
-                    }
-                    line.startsWith(">") -> Text("│ " + line.removePrefix(">").trim(),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    line.startsWith("- ") || line.startsWith("* ") || line.startsWith("+ ") ->
-                        Text("• " + line.drop(2), style = MaterialTheme.typography.bodyMedium)
-                    Regex("^\\d+[.)]\\s+").containsMatchIn(line) ->
-                        Text(line, style = MaterialTheme.typography.bodyMedium)
-                    line.trim() == "---" || line.trim() == "***" ->
-                        Text("────────────────", color = MaterialTheme.colorScheme.outline)
-                    else -> Text(line, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
-        if (inCodeBlock) {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Text(codeLines.joinToString("\n"), modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.md),
-                    style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
+    RichMarkdownContent(source, Modifier.fillMaxWidth())
 }
 
 
