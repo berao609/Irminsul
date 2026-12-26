@@ -99,6 +99,73 @@ class AssistantSavedAnswerCitationsTest {
         assertEquals(SavedAnswerCitationStatus.PASSAGE_MISSING, missingPassage.single().status)
     }
 
+    @Test
+    fun duplicateSaveSnapshotsForSameCitationAreTreatedAsUnverified() = runBlocking {
+        val revision = "a".repeat(64)
+        val note = savedNote(revision).replace(
+            "    source_selector_at_save: \"page[3]/block[2]\"",
+            "    source_selector_at_save: \"page[3]/block[2]\"\\n" +
+                "  - document_id: \"doc-1\"\\n" +
+                "    passage_ordinal: 0\\n" +
+                "    source_revision_at_save: \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\""
+        )
+        val resolved = AssistantSavedAnswerCitations.resolveSavedNote(
+            note,
+            FakeDocumentRepository(mapOf("doc-1" to document("doc-1", revision)))
+        )
+
+        assertEquals(1, resolved.size)
+        assertEquals(SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED, resolved.single().status)
+        assertEquals(null, resolved.single().sourceRevisionAtSave)
+    }
+
+    @Test
+    fun malformedRevisionSnapshotDoesNotMasqueradeAsAChangedSource() = runBlocking {
+        val note = savedNote("not-a-sha256-revision")
+        val resolved = AssistantSavedAnswerCitations.resolveSavedNote(
+            note,
+            FakeDocumentRepository(mapOf("doc-1" to document("doc-1", "b".repeat(64))))
+        )
+
+        assertEquals(SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED, resolved.single().status)
+        assertEquals(null, resolved.single().sourceRevisionAtSave)
+    }
+
+    @Test
+    fun markdownHorizontalRulesWithoutFrontMatterDoNotHideCitations() = runBlocking {
+        val note = """
+            Study notes
+            ---
+
+            Evidence [source:verified:document:doc-1:passage:0].
+
+            ---
+            More notes.
+        """.trimIndent()
+        val resolved = AssistantSavedAnswerCitations.resolveSavedNote(
+            note,
+            FakeDocumentRepository(mapOf("doc-1" to document("doc-1")))
+        )
+
+        assertEquals(1, resolved.size)
+        assertEquals(SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED, resolved.single().status)
+    }
+
+    @Test
+    fun oversizedFrontMatterIsIgnoredWithoutDroppingTheAnswerCitation() = runBlocking {
+        val note = savedNote("a".repeat(64)).replace(
+            "source_revision_status:",
+            "padding: \"" + "x".repeat(65 * 1024) + "\"\\nsource_revision_status:"
+        )
+        val resolved = AssistantSavedAnswerCitations.resolveSavedNote(
+            note,
+            FakeDocumentRepository(mapOf("doc-1" to document("doc-1", "a".repeat(64))))
+        )
+
+        assertEquals(1, resolved.size)
+        assertEquals(SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED, resolved.single().status)
+    }
+
     private fun savedNote(revision: String) = """---
 type: assistant-generated-answer
 source_revision_status: captured-at-save-only-not-answer-generation
