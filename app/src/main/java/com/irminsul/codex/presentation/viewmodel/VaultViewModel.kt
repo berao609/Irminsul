@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.domain.document.DocumentRepository
 import com.irminsul.codex.domain.document.DocumentExtractionImportService
+import com.irminsul.codex.domain.assistant.AssistantSavedAnswerCitations
+import com.irminsul.codex.domain.assistant.SavedAnswerCitationReference
 import com.irminsul.codex.domain.vault.VaultAttachmentExtractor
 import com.irminsul.codex.domain.vault.VaultExtractionBudget
 import com.irminsul.codex.domain.vault.VaultExtractionResult
@@ -89,6 +91,7 @@ data class VaultUiState(
     val selectedNote: com.irminsul.codex.domain.vault.VaultNote? = null,
     val streamedNote: VaultStreamedNote? = null,
     val selectedDocument: VaultMarkdownDocument? = null,
+    val savedAnswerCitations: List<SavedAnswerCitationReference> = emptyList(),
     val linkIndex: VaultLinkIndex? = null,
     val graph: VaultGraphIndex? = null,
     val isBuildingGraph: Boolean = false,
@@ -1158,10 +1161,14 @@ class VaultViewModel(
                         val document = withContext(Dispatchers.Default) {
                             VaultMarkdownParser.parse(offline.content, offline.file.displayName)
                         }
+                        val savedAnswerCitations = AssistantSavedAnswerCitations.resolve(
+                            offline.content, documentRepository
+                        )
                         _uiState.update {
                             it.copy(
                                 selectedNote = offline,
                                 selectedDocument = document,
+                                savedAnswerCitations = savedAnswerCitations,
                                 linkIndex = null,
                                 selectedNoteIsOfflineCopy = true,
                                 selectedNoteHasOfflineCopy = true,
@@ -1178,11 +1185,15 @@ class VaultViewModel(
                 val document = withContext(Dispatchers.Default) {
                     VaultMarkdownParser.parse(note.content, note.file.displayName)
                 }
+                val savedAnswerCitations = AssistantSavedAnswerCitations.resolve(
+                    note.content, documentRepository
+                )
                 val filesSnapshot = _uiState.value.files
                 _uiState.update {
                     it.copy(
                         selectedNote = note,
                         selectedDocument = document,
+                        savedAnswerCitations = savedAnswerCitations,
                         selectedNoteIsOfflineCopy = false,
                         selectedNoteHasOfflineCopy = hasOfflineCopy,
                         linkIndex = null,
@@ -1270,7 +1281,7 @@ class VaultViewModel(
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
         _uiState.update { it.copy(
-            selectedNote = null, selectedDocument = null, linkIndex = null,
+            selectedNote = null, selectedDocument = null, savedAnswerCitations = emptyList(), linkIndex = null,
             streamedNote = VaultStreamedNote(file), selectedNoteIsOfflineCopy = false,
             selectedNoteHasOfflineCopy = false, error = null, message = null
         ) }
@@ -1380,7 +1391,7 @@ class VaultViewModel(
     fun closeNote() {
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
-        _uiState.update { it.copy(selectedNote = null, selectedDocument = null, streamedNote = null, linkIndex = null,
+        _uiState.update { it.copy(selectedNote = null, selectedDocument = null, savedAnswerCitations = emptyList(), streamedNote = null, linkIndex = null,
             selectedNoteIsOfflineCopy = false, selectedNoteHasOfflineCopy = false, error = null, message = null) }
     }
 
