@@ -506,6 +506,34 @@ class AssistantConversationServiceImplTest {
     }
 
     @Test
+    fun optedInDocumentsWithNoExplicitSelectionExplainThatNoLibrarySourceWasShared() = runTest {
+        var captured: AssistantTransportRequest? = null
+        val documents = FakeDocumentRepository()
+        val retrieval = DefaultRetrievalService(listOf(DocumentRetrievalProvider(documents)))
+        val service = createService(
+            retrievalService = retrieval,
+            selectedDocumentIds = { emptySet() }
+        ) { request ->
+            captured = request
+            success()
+        }
+
+        val result = service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Find the selected notes")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = false,
+            includeRelevantDocuments = true
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertTrue(result is AssistantConversationResult.Success)
+        assertEquals(0, documents.searchReads)
+        val section = requireNotNull(captured).context!!.sections.single { it.section.name == "DOCUMENTS" }
+        assertEquals("MISSING", section.state.name)
+        assertTrue(section.message.orEmpty().contains("No Library documents are selected"))
+    }
+
+    @Test
     fun optedInDocumentsUseSharedRetrievalAndPreserveSourceMetadata() = runTest {
         var captured: AssistantTransportRequest? = null
         val documents = FakeDocumentRepository()
