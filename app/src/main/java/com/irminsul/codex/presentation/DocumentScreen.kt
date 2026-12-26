@@ -495,8 +495,9 @@ private fun OriginalImageRegionPreview(sourceUri: String, sourceSelector: String
             runCatching {
                 val uri = Uri.parse(sourceUri)
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                val boundsStream = contentResolver.openInputStream(uri)
                     ?: error("The original image is no longer accessible.")
+                boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
                 require(bounds.outWidth > 0 && bounds.outHeight > 0) {
                     "The original image dimensions could not be read."
                 }
@@ -544,10 +545,13 @@ private fun OriginalImageRegionPreview(sourceUri: String, sourceSelector: String
                 )
                 if (region != null) {
                     androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
-                        val left = size.width * region.left / region.width
-                        val top = size.height * region.top / region.height
-                        val right = size.width * region.right / region.width
-                        val bottom = size.height * region.bottom / region.height
+                        val scale = minOf(size.width / bitmap.width, size.height / bitmap.height)
+                        val imageLeft = (size.width - bitmap.width * scale) / 2f
+                        val imageTop = (size.height - bitmap.height * scale) / 2f
+                        val left = imageLeft + region.left.toFloat() / region.width * bitmap.width * scale
+                        val top = imageTop + region.top.toFloat() / region.height * bitmap.height * scale
+                        val right = imageLeft + region.right.toFloat() / region.width * bitmap.width * scale
+                        val bottom = imageTop + region.bottom.toFloat() / region.height * bitmap.height * scale
                         drawRect(
                             color = Color(0xFFFFC857),
                             topLeft = Offset(left, top),
