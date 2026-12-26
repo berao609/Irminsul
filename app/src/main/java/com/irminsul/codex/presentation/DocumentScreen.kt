@@ -6,15 +6,8 @@ import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
 import android.content.Intent
 import android.net.Uri
-import android.text.SpannableStringBuilder
-import android.text.Spanned
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import android.widget.TextView
-import androidx.compose.ui.viewinterop.AndroidView
-import io.noties.markwon.Markwon
-import io.noties.markwon.core.CorePlugin
-import io.ratex.RaTeXSpan
 import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,7 +45,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -96,9 +88,6 @@ fun DocumentScreen(
             unavailableInitialMessage = "This cited Library document is no longer available. Refresh the Library or check whether it was deleted."
         }
         onInitialDocumentOpened(requestedId)
-    }
-    val markdownRenderer = remember(context) {
-        Markwon.builder(context).usePlugin(CorePlugin.create()).build()
     }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -296,7 +285,7 @@ fun DocumentScreen(
                                 }
                             }
                             if (document.mediaType == "text/markdown") {
-                                MarkdownPreview(markdownRenderer = markdownRenderer, markdown = sourceText)
+                                RichMarkdownContent(sourceText)
                             } else if (document.extractionState != null) {
                                 Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
                                     document.extractionWarnings.forEach { warning ->
@@ -589,104 +578,3 @@ private fun reconstructPreviewText(document: DocumentRecord): String {
     }
     return result.toString()
 }
-
-@Composable
-private fun MarkdownPreview(markdownRenderer: Markwon, markdown: String) {
-    val context = LocalContext.current
-    val mathColor = MaterialTheme.colorScheme.onSurface.toArgb()
-    val renderedMarkdown by produceState<CharSequence>(
-        initialValue = markdownRenderer.toMarkdown(markdown),
-        key1 = markdown,
-        key2 = mathColor,
-        key3 = context
-    ) {
-        val matches = LATEX_FORMULA_PATTERN.findAll(markdown)
-            .take(MAX_PREVIEW_LATEX_SCAN)
-            .toList()
-        val tokens = matches.mapIndexed { index, match ->
-            val displayFormula = match.groups[1]?.value ?: match.groups[3]?.value
-            val inlineFormula = match.groups[2]?.value ?: match.groups[4]?.value
-            var placeholder = "IRMINLATEXPLACEHOLDER" + index + "END"
-            while (markdown.contains(placeholder)) placeholder += "X"
-            MarkdownLatexToken(
-                start = match.range.first,
-                endExclusive = match.range.last + 1,
-                placeholder = placeholder,
-                rawSource = match.value,
-                latex = (displayFormula ?: inlineFormula).orEmpty().trim(),
-                displayMode = displayFormula != null,
-                shouldRender = index < MAX_PREVIEW_LATEX_FORMULAS &&
-                    (displayFormula ?: inlineFormula).orEmpty().length <= MAX_PREVIEW_LATEX_CHARACTERS
-            )
-        }
-        val preparedMarkdown = StringBuilder(markdown)
-        tokens.asReversed().forEach { token ->
-            preparedMarkdown.replace(token.start, token.endExclusive, token.placeholder)
-        }
-        val output = SpannableStringBuilder(markdownRenderer.toMarkdown(preparedMarkdown.toString()))
-        tokens.asReversed().forEach { token ->
-            val start = output.indexOf(token.placeholder)
-            if (start < 0) return@forEach
-            val endExclusive = start + token.placeholder.length
-            if (!token.shouldRender || token.latex.isBlank()) {
-                output.replace(start, endExclusive, token.rawSource)
-                return@forEach
-            }
-            val span = try {
-                RaTeXSpan.create(
-                    context = context,
-                    latex = token.latex,
-                    fontSize = if (token.displayMode) 22f else 16f,
-                    color = mathColor,
-                    displayMode = token.displayMode
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                output.replace(start, endExclusive, token.rawSource)
-                return@forEach
-            } catch (_: LinkageError) {
-                output.replace(start, endExclusive, token.rawSource)
-                return@forEach
-            }
-            val replacement = if (token.displayMode) "\n\u200B\n" else "\u200B"
-            output.replace(start, endExclusive, replacement)
-            val spanStart = start + if (token.displayMode) 1 else 0
-            output.setSpan(span, spanStart, spanStart + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        value = output
-    }
-
-    AndroidView(
-        modifier = Modifier.fillMaxWidth(),
-        factory = { viewContext ->
-            TextView(viewContext).apply {
-                textSize = 15f
-                setTextColor(mathColor)
-                setPadding(0, 8, 0, 8)
-            }
-        },
-        update = { textView ->
-            textView.setTextColor(mathColor)
-            textView.text = renderedMarkdown
-        }
-    )
-}
-
-private data class MarkdownLatexToken(
-    val start: Int,
-    val endExclusive: Int,
-    val placeholder: String,
-    val rawSource: String,
-    val latex: String,
-    val displayMode: Boolean,
-    val shouldRender: Boolean
-)
-
-private val LATEX_FORMULA_PATTERN = Regex(
-    """\$\$(.+?)\$\$|(?<!\$)\$(?!\$)(.+?)(?<!\$)\$|\\\[(.+?)\\\]|\\\((.+?)\\\)""",
-    setOf(RegexOption.DOT_MATCHES_ALL)
-)
-private const val MAX_PREVIEW_LATEX_FORMULAS = 64
-private const val MAX_PREVIEW_LATEX_SCAN = 128
-private const val MAX_PREVIEW_LATEX_CHARACTERS = 2048
