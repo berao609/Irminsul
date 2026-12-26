@@ -79,7 +79,12 @@ data class DocumentRecord(
         val SUPPORTED_MEDIA_TYPES = setOf("text/plain", "text/markdown")
         val SUPPORTED_EXTRACTED_MEDIA_TYPES = setOf(
             "application/pdf",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "image/bmp",
+            "image/gif"
         )
     }
 }
