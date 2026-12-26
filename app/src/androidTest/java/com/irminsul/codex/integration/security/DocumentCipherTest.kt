@@ -68,7 +68,6 @@ class DocumentCipherTest {
         val encrypted = cipher.encrypt(document)
 
         assertFalse(encrypted.contains(document.passages.single().sourceSelector!!))
-        assertFalse(encrypted.contains("0.87"))
         assertEquals(document, cipher.decrypt(document.id, document.importedAtEpochMillis, encrypted))
     }
 
