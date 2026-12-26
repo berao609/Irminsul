@@ -137,11 +137,13 @@ object AssistantSavedAnswerCitations {
         var revision: String? = null
         var page: Int? = null
         var selector: String? = null
+        var invalidEntry = false
+        val seenFields = mutableSetOf<String>()
 
         fun commit() {
             val id = documentId
             val index = ordinal
-            if (id != null && id.isNotBlank() && id.length <= MAX_DOCUMENT_ID_CHARACTERS &&
+            if (!invalidEntry && id != null && id.isNotBlank() && id.length <= MAX_DOCUMENT_ID_CHARACTERS &&
                 id.none(Char::isISOControl) && index != null && index >= 0
             ) {
                 val key = id to index
@@ -173,6 +175,14 @@ object AssistantSavedAnswerCitations {
             revision = null
             page = null
             selector = null
+            invalidEntry = false
+            seenFields.clear()
+        }
+
+        fun markFieldOnce(name: String): Boolean {
+            if (seenFields.add(name)) return true
+            invalidEntry = true
+            return false
         }
 
         var entryCount = 0
@@ -185,14 +195,18 @@ object AssistantSavedAnswerCitations {
                     if (entryCount > MAX_SAVED_CITATION_SNAPSHOTS) return emptyMap()
                     documentId = unquote(trimmed.substringAfter(":").trim())
                 }
-                documentId != null && trimmed.startsWith("passage_ordinal:") ->
-                    ordinal = trimmed.substringAfter(":").trim().toIntOrNull()
-                documentId != null && trimmed.startsWith("source_revision_at_save:") ->
-                    revision = unquote(trimmed.substringAfter(":").trim())
-                documentId != null && trimmed.startsWith("source_page_at_save:") ->
-                    page = trimmed.substringAfter(":").trim().toIntOrNull()
-                documentId != null && trimmed.startsWith("source_selector_at_save:") ->
-                    selector = unquote(trimmed.substringAfter(":").trim())
+                documentId != null && trimmed.startsWith("passage_ordinal:") -> {
+                    if (markFieldOnce("passage_ordinal")) ordinal = trimmed.substringAfter(":").trim().toIntOrNull()
+                }
+                documentId != null && trimmed.startsWith("source_revision_at_save:") -> {
+                    if (markFieldOnce("source_revision_at_save")) revision = unquote(trimmed.substringAfter(":").trim())
+                }
+                documentId != null && trimmed.startsWith("source_page_at_save:") -> {
+                    if (markFieldOnce("source_page_at_save")) page = trimmed.substringAfter(":").trim().toIntOrNull()
+                }
+                documentId != null && trimmed.startsWith("source_selector_at_save:") -> {
+                    if (markFieldOnce("source_selector_at_save")) selector = unquote(trimmed.substringAfter(":").trim())
+                }
             }
         }
         commit()
