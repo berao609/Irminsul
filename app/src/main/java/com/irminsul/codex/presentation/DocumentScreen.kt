@@ -114,7 +114,7 @@ fun DocumentScreen(
         item {
             Text("Imported documents", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
-                "Import encrypted text and Markdown, or extract PDF and DOCX locally into searchable Library documents.",
+                "Import text and Markdown, or extract PDF, DOCX, and printed text from images locally into searchable Library documents.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -127,7 +127,12 @@ fun DocumentScreen(
                         "text/markdown",
                         "text/x-markdown",
                         "application/pdf",
-                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        "image/png",
+                        "image/jpeg",
+                        "image/webp",
+                        "image/bmp",
+                        "image/gif"
                     )) },
                     enabled = !state.isImporting
                 ) {
