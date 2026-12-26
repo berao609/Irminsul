@@ -450,7 +450,7 @@ private data class ImageRegionRenderResult(
     val error: String? = null
 )
 
-private data class OcrImageRegion(
+internal data class OcrImageRegion(
     val left: Int,
     val top: Int,
     val right: Int,
