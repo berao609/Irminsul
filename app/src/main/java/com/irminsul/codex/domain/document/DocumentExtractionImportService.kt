@@ -33,7 +33,7 @@ class DocumentExtractionImportService(
             else -> throw IllegalArgumentException("This extraction format cannot be saved as a Library document.")
         }
         require(mediaType in DocumentRecord.SUPPORTED_EXTRACTED_MEDIA_TYPES) {
-            "Only PDF and DOCX extraction results can be promoted in this workflow."
+            "Only PDF, DOCX, and supported printed-image OCR extraction results can be promoted in this workflow."
         }
         val passages = mutableListOf<DocumentPassage>()
         var totalCharacters = 0
