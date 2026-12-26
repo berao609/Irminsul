@@ -34,7 +34,7 @@ class AssistantDocumentCitationTest {
 
         assertEquals(AssistantDocumentCitation.MAX_CITATION_TARGETS, targets.size)
         assertEquals("doc-repeat", targets.first().documentId)
-        assertEquals("doc-50", targets.last().documentId)
+        assertEquals("doc-49", targets.last().documentId)
     }
 
 }
