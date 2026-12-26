@@ -50,7 +50,7 @@ class SavedAnswerCitationListTest {
         ).assertExists()
         composeRule.onNodeWithText("Original Library document is missing. This reference is stale.")
             .assertExists()
-        composeRule.onAllNodesWithText("Open current source passage").assertCountEquals(1)
+        assertEquals(1, composeRule.onAllNodesWithText("Open current source passage").fetchSemanticsNodes().size)
         composeRule.onNodeWithText("Open current source passage").performClick()
 
         assertEquals("doc-changed" to 2, openedTarget)
