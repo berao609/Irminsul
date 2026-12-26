@@ -21,8 +21,8 @@ interface DocumentRepository {
     suspend fun recent(limit: Int = DEFAULT_PAGE_SIZE): List<DocumentRecord>
 
     /** Complete canonical snapshot for derived indexing; implementations must fail closed on incomplete scans. */
-    suspend fun allForSemanticIndex(pageSize: Int = MAX_PAGE_SIZE): List<DocumentRecord> {
-        require(pageSize in 1..MAX_PAGE_SIZE)
+    suspend fun allForSemanticIndex(pageSize: Int = MAX_SEMANTIC_INDEX_PAGE_SIZE): List<DocumentRecord> {
+        require(pageSize in 1..MAX_SEMANTIC_INDEX_PAGE_SIZE)
         val result = recent(pageSize)
         check(result.size < pageSize) {
             "Document repository does not support a complete semantic-index scan."
@@ -33,8 +33,10 @@ interface DocumentRepository {
     suspend fun delete(id: String)
 
     companion object {
-        const val DEFAULT_PAGE_SIZE = 20
-        const val MAX_PAGE_SIZE = 20
+        // The Library's visible source-selection window must be at least as large
+        // as its 50-document Assistant selection limit.
+        const val DEFAULT_PAGE_SIZE = 50
+        const val MAX_PAGE_SIZE = 50
         const val MAX_SEARCH_DOCUMENTS = 100
         const val MAX_SEMANTIC_INDEX_PAGE_SIZE = 100
         const val DEFAULT_RESULT_LIMIT = 10
