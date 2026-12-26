@@ -42,6 +42,12 @@ class HybridGraphRetrievalService(
             )
         }
         val lexicalResponse = lexical.retrieve(query)
+        // Apply the exact-record allowlist again at the hybrid boundary. The
+        // lexical coordinator enforces it too, but this layer must not trust a
+        // provider or a previously-built response to have done so.
+        val lexicalEvidence = lexicalResponse.evidence.filter { evidence ->
+            isSelectedForQuery(evidence, query)
+        }
         val semantic = try {
             accessLock.withLock {
                 val config = configuration() ?: return@withLock emptyList()
@@ -58,6 +64,7 @@ class HybridGraphRetrievalService(
                 ).filter { record ->
                     val evidence = record.evidence
                     if (evidence.source !in query.allowedSources) return@filter false
+                    if (!isSelectedForQuery(evidence, query)) return@filter false
                     val inTimeRange = if (evidence.hasValidityInterval) {
                         query.timeRange.overlaps(evidence.effectiveAt ?: evidence.capturedAt, evidence.validUntil)
                     } else {
@@ -85,7 +92,7 @@ class HybridGraphRetrievalService(
         }
 
         val rankedBySource = query.allowedSources.sortedBy { it.ordinal }.flatMap { source ->
-            val candidates = lexicalResponse.evidence.filter { it.source == source }
+            val candidates = lexicalEvidence.filter { it.source == source }
                 .sortedByDescending { it.score } +
                 semantic.filter { it.source == source }.sortedByDescending { it.score }
             HybridRetrievalRanker.rank(candidates)
@@ -118,6 +125,12 @@ class HybridGraphRetrievalService(
             sourceOutcomes = outcomes
         )
     }
+
+    private fun isSelectedForQuery(
+        evidence: RetrievalEvidence,
+        query: RetrievalQuery
+    ): Boolean = query.selectedRecordIdsBySource[evidence.source]
+        ?.contains(evidence.sourceRecordId) ?: true
 
     private data class RankedEvidence(
         val evidence: RetrievalEvidence,
