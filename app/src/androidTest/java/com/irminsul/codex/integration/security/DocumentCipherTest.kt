@@ -56,7 +56,8 @@ class DocumentCipherTest {
                     ordinal = 0,
                     text = "The derivative of x squared is two x.",
                     semanticRole = "text",
-                    sourceSelector = "region:rendered-pixel:10,20,110,80@1024x768"
+                    sourceSelector = "region:rendered-pixel:10,20,110,80@1024x768",
+                    recognitionConfidence = 0.87
                 )
             ),
             extractionState = "COMPLETE",
@@ -67,7 +68,19 @@ class DocumentCipherTest {
         val encrypted = cipher.encrypt(document)
 
         assertFalse(encrypted.contains(document.passages.single().sourceSelector!!))
+        assertFalse(encrypted.contains("0.87"))
         assertEquals(document, cipher.decrypt(document.id, document.importedAtEpochMillis, encrypted))
+    }
+
+
+    @Test
+    fun invalidRecognitionConfidenceIsRejected() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            DocumentPassage(ordinal = 0, text = "OCR", recognitionConfidence = Double.NaN)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            DocumentPassage(ordinal = 0, text = "OCR", recognitionConfidence = 1.01)
+        }
     }
 
     @Test
