@@ -328,6 +328,7 @@ class AssistantChatViewModelTest {
         assertTrue(vault.savedContent.contains("type: assistant-generated-answer"))
         assertTrue(vault.savedContent.contains("source_verification: unverified-synthesis"))
         assertTrue(vault.savedContent.contains("source_citation_status: markers-preserved-not-revalidated-at-save"))
+        assertTrue(vault.savedContent.contains("source_revision_status: not-captured-at-answer-generation"))
         assertTrue(vault.savedContent.contains("source_citations:"))
         assertTrue(vault.savedContent.contains("document_id: \"doc-1\""))
         assertTrue(vault.savedContent.contains("passage_ordinal: 2"))
