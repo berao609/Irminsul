@@ -51,7 +51,11 @@ class HybridGraphRetrievalService(
         val semantic = try {
             accessLock.withLock {
                 val config = configuration() ?: return@withLock emptyList()
-                indexing.reconcile(query.allowedSources, config.indexModelId)
+                indexing.reconcile(
+                    query.allowedSources,
+                    config.indexModelId,
+                    query.selectedRecordIdsBySource
+                )
                 val vectors = embedder.embed(listOf(query.text), config.indexModelId)
                 require(vectors.size == 1 && vectors.single().modelId == config.indexModelId)
                 val candidates = index.searchRecords(
@@ -157,11 +161,22 @@ class CanonicalSemanticIndexCoordinator(
     }
     private val indexingService = SemanticIndexingService(embedder, index)
 
-    suspend fun reconcile(allowedSources: Set<RetrievalSource>, modelId: String) {
+    suspend fun reconcile(
+        allowedSources: Set<RetrievalSource>,
+        modelId: String,
+        selectedRecordIdsBySource: Map<RetrievalSource, Set<String>> = emptyMap()
+    ) {
         allowedSources.sortedBy { it.ordinal }.forEach { source ->
             val adapter = sourcesByType[source] ?: return@forEach
             try {
-                indexingService.rebuildIncrementally(source, modelId, adapter.snapshot())
+                val canonicalSnapshot = adapter.snapshot()
+                // Exact Library selections constrain what is sent to the embedding
+                // provider, not merely what is returned after vector search.
+                val selectedIds = selectedRecordIdsBySource[source]
+                val eligibleSnapshot = if (selectedIds == null) canonicalSnapshot else {
+                    canonicalSnapshot.filter { it.evidence.sourceRecordId in selectedIds }
+                }
+                indexingService.rebuildIncrementally(source, modelId, eligibleSnapshot)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
