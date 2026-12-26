@@ -7,6 +7,7 @@ import com.irminsul.codex.domain.document.DocumentSearchResult
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AssistantSavedAnswerCitationsTest {
@@ -60,13 +61,65 @@ class AssistantSavedAnswerCitationsTest {
         assertTrue(unavailable.single().documentTitle == null)
     }
 
-    private fun document(id: String) = DocumentRecord(
+    @Test
+    fun reopeningComparesSaveTimeRevisionWithoutClaimingGenerationTimeProof() = runBlocking {
+        val savedRevision = "a".repeat(64)
+        val currentRevision = "b".repeat(64)
+        val unchanged = AssistantSavedAnswerCitations.resolveSavedNote(savedNote(savedRevision),
+            FakeDocumentRepository(mapOf("doc-1" to document("doc-1", savedRevision))))
+        assertEquals(SavedAnswerCitationStatus.SOURCE_REVISION_MATCHES_SAVE_SNAPSHOT, unchanged.single().status)
+        assertEquals(savedRevision, unchanged.single().sourceRevisionAtSave)
+        assertEquals(savedRevision, unchanged.single().currentSourceRevision)
+        assertEquals(3, unchanged.single().pageAtSave)
+        assertEquals("page[3]/block[2]", unchanged.single().selectorAtSave)
+
+        val changed = AssistantSavedAnswerCitations.resolveSavedNote(savedNote(savedRevision),
+            FakeDocumentRepository(mapOf("doc-1" to document("doc-1", currentRevision))))
+        assertEquals(SavedAnswerCitationStatus.SOURCE_REVISION_CHANGED_SINCE_SAVE, changed.single().status)
+        assertEquals(currentRevision, changed.single().currentSourceRevision)
+
+        val unavailable = AssistantSavedAnswerCitations.resolveSavedNote(savedNote("unavailable"),
+            FakeDocumentRepository(mapOf("doc-1" to document("doc-1", currentRevision))))
+        assertEquals(SavedAnswerCitationStatus.SAVE_TIME_REVISION_UNAVAILABLE, unavailable.single().status)
+    }
+
+    @Test
+    fun savedNoteReopeningKeepsMissingDocumentAndPassageStale() = runBlocking {
+        val note = savedNote("a".repeat(64)).replace("doc-1", "doc-gone")
+        val missing = AssistantSavedAnswerCitations.resolveSavedNote(note, FakeDocumentRepository(emptyMap()))
+        assertEquals(SavedAnswerCitationStatus.DOCUMENT_MISSING, missing.single().status)
+
+        val missingPassageNote = savedNote("a".repeat(64)).replace("passage:0", "passage:9")
+            .replace("passage_ordinal: 0", "passage_ordinal: 9")
+        val missingPassage = AssistantSavedAnswerCitations.resolveSavedNote(missingPassageNote,
+            FakeDocumentRepository(mapOf("doc-1" to document("doc-1", "a".repeat(64)))))
+        assertEquals(SavedAnswerCitationStatus.PASSAGE_MISSING, missingPassage.single().status)
+    }
+
+    private fun savedNote(revision: String) = """---
+type: assistant-generated-answer
+source_revision_status: captured-at-save-only-not-answer-generation
+source_citations:
+  - document_id: "doc-1"
+    passage_ordinal: 0
+    source_revision_at_save: "$revision"
+    source_page_at_save: 3
+    source_selector_at_save: "page[3]/block[2]"
+---
+
+# Answer
+
+Evidence [source:verified:document:doc-1:passage:0].
+"""
+
+    private fun document(id: String, revision: String? = null) = DocumentRecord(
         id = id,
         title = "Original source",
         mediaType = "text/markdown",
         sourceUri = "content://documents/$id",
         importedAtEpochMillis = 1L,
         originalByteCount = 10,
+        sourceRevision = revision,
         passages = listOf(DocumentPassage(ordinal = 0, text = "The original evidence."))
     )
 
