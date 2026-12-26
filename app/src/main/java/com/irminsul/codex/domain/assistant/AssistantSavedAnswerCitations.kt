@@ -151,9 +151,9 @@ object AssistantSavedAnswerCitations {
     private fun unquote(value: String): String {
         if (value.length < 2 || value.first() != '"' || value.last() != '"') return value
         return value.substring(1, value.lastIndex)
-            .replace("\\\\n", "\\n")
-            .replace("\\\\r", "\\r")
-            .replace("\\\\\"", "\"")
-            .replace("\\\\\\", "\\")
+            .replace("\\n", "\n")
+            .replace("\\r", "\r")
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\")
     }
 }
