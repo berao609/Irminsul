@@ -2,6 +2,7 @@ package com.irminsul.codex.presentation
 
 import android.content.ActivityNotFoundException
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
 import android.content.Intent
 import android.net.Uri
@@ -16,6 +17,7 @@ import io.noties.markwon.core.CorePlugin
 import io.ratex.RaTeXSpan
 import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,8 +45,13 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -261,6 +268,12 @@ fun DocumentScreen(
                             if (document.mediaType == "application/pdf") {
                                 OriginalPdfPagePreview(sourceUri = document.sourceUri, initialPage = citedPassage?.page ?: 1)
                             }
+                            if (document.mediaType.startsWith("image/")) {
+                                OriginalImageRegionPreview(
+                                    sourceUri = document.sourceUri,
+                                    sourceSelector = citedPassage?.sourceSelector
+                                )
+                            }
                             if (citedPassage != null) {
                                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                                     Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
@@ -431,6 +444,121 @@ private data class PdfPageRenderResult(
     val pageCount: Int = 0,
     val error: String? = null
 )
+
+private data class ImageRegionRenderResult(
+    val bitmap: Bitmap? = null,
+    val error: String? = null
+)
+
+private data class OcrImageRegion(
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int,
+    val width: Int,
+    val height: Int
+) {
+    companion object {
+        private val pattern = Regex("""^region:rendered-pixel:(\d+),(\d+),(\d+),(\d+)@(\d+)x(\d+)$""")
+
+        fun parse(selector: String?): OcrImageRegion? {
+            val match = selector?.let(pattern::matchEntire) ?: return null
+            val values = match.groupValues.drop(1).map { it.toIntOrNull() ?: return null }
+            val (left, top, right, bottom, width, height) = values
+            if (width <= 0 || height <= 0 || left < 0 || top < 0 ||
+                right <= left || bottom <= top || right > width || bottom > height
+            ) return null
+            return OcrImageRegion(left, top, right, bottom, width, height)
+        }
+    }
+}
+
+@Composable
+private fun OriginalImageRegionPreview(sourceUri: String, sourceSelector: String?) {
+    val contentResolver = LocalContext.current.contentResolver
+    val region = remember(sourceSelector) { OcrImageRegion.parse(sourceSelector) }
+    val rendered by produceState<ImageRegionRenderResult>(
+        initialValue = ImageRegionRenderResult(),
+        key1 = sourceUri
+    ) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val uri = Uri.parse(sourceUri)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    ?: error("The original image is no longer accessible.")
+                require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+                    "The original image dimensions could not be read."
+                }
+                var sampleSize = 1
+                while ((bounds.outWidth.toLong() / sampleSize) *
+                    (bounds.outHeight.toLong() / sampleSize) > MAX_ORIGINAL_IMAGE_PREVIEW_PIXELS &&
+                    sampleSize < 32768
+                ) sampleSize *= 2
+                val bitmap = contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(
+                        stream,
+                        null,
+                        BitmapFactory.Options().apply {
+                            inSampleSize = sampleSize
+                            inPreferredConfig = Bitmap.Config.ARGB_8888
+                        }
+                    )
+                } ?: error("The original image could not be decoded.")
+                ImageRegionRenderResult(bitmap = bitmap)
+            }.getOrElse { failure ->
+                if (failure is CancellationException) throw failure
+                ImageRegionRenderResult(error = failure.message ?: "The original image could not be rendered.")
+            }
+        }
+    }
+    val bitmap = rendered.bitmap
+    DisposableEffect(bitmap) {
+        onDispose { bitmap?.recycle() }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+        Text("Original image", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        if (bitmap != null) {
+            Text(
+                if (region != null) "Highlighted OCR region · compare the transcription with this original."
+                else "Original image preview · no valid OCR region is available for the selected passage.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Box(Modifier.fillMaxWidth()) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = "Original imported image",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 640.dp)
+                )
+                if (region != null) {
+                    androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                        val left = size.width * region.left / region.width
+                        val top = size.height * region.top / region.height
+                        val right = size.width * region.right / region.width
+                        val bottom = size.height * region.bottom / region.height
+                        drawRect(
+                            color = Color(0xFFFFC857),
+                            topLeft = Offset(left, top),
+                            size = Size(right - left, bottom - top),
+                            style = Stroke(width = 3.dp.toPx())
+                        )
+                    }
+                }
+            }
+        } else if (rendered.error != null) {
+            Text(rendered.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            Text("The encrypted extracted Library passages remain available below.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+        } else {
+            Text("Loading original image…", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private const val MAX_ORIGINAL_IMAGE_PREVIEW_PIXELS = 12_000_000L
 
 /** Retrieval passages overlap by up to 120 characters; remove that overlap in the preview. */
 private fun reconstructPreviewText(document: DocumentRecord): String {
