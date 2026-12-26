@@ -166,6 +166,41 @@ class AssistantSavedAnswerCitationsTest {
         assertEquals(SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED, resolved.single().status)
     }
 
+    @Test
+    fun incompleteFrontMatterDoesNotDiscardCitationBodyOrTrustItsSnapshot() = runBlocking {
+        val note = savedNote("a".repeat(64)).replace("\\n---\\n\\n# Answer", "\\n# Answer")
+        val resolved = AssistantSavedAnswerCitations.resolveSavedNote(
+            note,
+            FakeDocumentRepository(mapOf("doc-1" to document("doc-1", "a".repeat(64))))
+        )
+
+        assertEquals(1, resolved.size)
+        assertEquals(SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED, resolved.single().status)
+        assertEquals(null, resolved.single().sourceRevisionAtSave)
+    }
+
+    @Test
+    fun repositoryCancellationIsPropagatedInsteadOfReportedAsUnavailable() = runBlocking {
+        val repository = object : DocumentRepository {
+            override suspend fun save(document: DocumentRecord) = Unit
+            override suspend fun get(id: String): DocumentRecord? {
+                throw kotlinx.coroutines.CancellationException("caller cancelled")
+            }
+            override suspend fun recent(limit: Int): List<DocumentRecord> = emptyList()
+            override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> = emptyList()
+            override suspend fun delete(id: String) = Unit
+        }
+
+        var cancellationPropagated = false
+        try {
+            AssistantSavedAnswerCitations.resolveSavedNote(savedNote("a".repeat(64)), repository)
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            cancellationPropagated = true
+        }
+
+        assertTrue(cancellationPropagated)
+    }
+
     private fun savedNote(revision: String) = """---
 type: assistant-generated-answer
 source_revision_status: captured-at-save-only-not-answer-generation
