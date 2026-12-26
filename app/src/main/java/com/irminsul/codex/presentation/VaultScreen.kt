@@ -245,7 +245,7 @@ fun VaultScreen(
                                     "Could not check this reference. It is not being treated as valid."
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("\${title} · passage \${citation.passageOrdinal + 1}", style = MaterialTheme.typography.labelLarge)
+                                Text("${title} · passage ${citation.passageOrdinal + 1}", style = MaterialTheme.typography.labelLarge)
                                 Text(statusText, style = MaterialTheme.typography.bodySmall,
                                     color = if (citation.status == SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED)
                                         MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
