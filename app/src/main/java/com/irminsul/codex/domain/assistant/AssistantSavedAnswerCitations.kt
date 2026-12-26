@@ -105,8 +105,8 @@ object AssistantSavedAnswerCitations {
 
     /** Parses only the bounded, known YAML fields emitted by AssistantChatViewModel. */
     private fun parseSaveSnapshots(note: String): Map<Pair<String, Int>, SaveSnapshot> {
-        val frontMatter = note.trimStart().takeIf { it.startsWith("---\\n") }
-            ?.substringAfter("---\\n")?.substringBefore("\\n---") ?: return emptyMap()
+        val frontMatter = note.trimStart().takeIf { it.startsWith("---\n") }
+            ?.substringAfter("---\n")?.substringBefore("\n---") ?: return emptyMap()
         val snapshots = linkedMapOf<Pair<String, Int>, SaveSnapshot>()
         var documentId: String? = null
         var ordinal: Int? = null
@@ -151,9 +151,9 @@ object AssistantSavedAnswerCitations {
     private fun unquote(value: String): String {
         if (value.length < 2 || value.first() != '"' || value.last() != '"') return value
         return value.substring(1, value.lastIndex)
-            .replace("\\n", "\n")
-            .replace("\\r", "\r")
-            .replace("\\\"", "\"")
-            .replace("\\\\", "\\")
+            .replace("\n", "\n")
+            .replace("\r", "\r")
+            .replace("\\"", "\"")
+            .replace("\\\", "\")
     }
 }
