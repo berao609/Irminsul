@@ -333,7 +333,7 @@ class AssistantChatViewModelTest {
         assertTrue(vault.savedContent.contains("source_verification: unverified-synthesis"))
         assertTrue(vault.savedContent.contains("source_citation_status: markers-preserved-not-revalidated-at-save"))
         assertTrue(vault.savedContent.contains("source_revision_status: captured-at-save-only-not-answer-generation"))
-        assertTrue(vault.savedContent.contains("source_revision_at_save: \"revision-hash\""))
+        assertTrue(vault.savedContent.contains("source_revision_at_save: \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\""))
         assertTrue(vault.savedContent.contains("source_page_at_save: 3"))
         assertTrue(vault.savedContent.contains("lookup_status_at_save: available_at_save_unverified"))
         assertTrue(vault.savedContent.contains("source_citations:"))
@@ -373,8 +373,12 @@ class AssistantChatViewModelTest {
             sourceUri = "content://source/doc-1",
             importedAtEpochMillis = 1L,
             originalByteCount = 1024,
-            passages = listOf(DocumentPassage(ordinal = 2, text = "Evidence passage", page = 3, sourceSelector = "page[3]/block[2]")),
-            sourceRevision = "revision-hash"
+            passages = listOf(
+                DocumentPassage(ordinal = 0, text = "Earlier passage"),
+                DocumentPassage(ordinal = 1, text = "Middle passage"),
+                DocumentPassage(ordinal = 2, text = "Evidence passage", page = 3, sourceSelector = "page[3]/block[2]")
+            ),
+            sourceRevision = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
         )
         override suspend fun save(document: DocumentRecord) = Unit
         override suspend fun get(id: String): DocumentRecord? = source.takeIf { id == it.id }
