@@ -161,6 +161,53 @@ class HybridGraphRetrievalServiceTest {
     }
 
     @Test
+    fun exactSelectedRecordAllowlistFiltersBothLexicalAndSemanticCandidates() = runBlocking {
+        val index = com.irminsul.codex.domain.retrieval.InMemoryVectorIndex()
+        val source = MutableSemanticSource(RetrievalSource.DOCUMENTS, "doc-selected").apply {
+            documents = listOf(
+                document("doc-selected", "selected-r1", "the selected source contains the answer"),
+                document("doc-unselected", "unselected-r1", "the unselected source contains the answer")
+            )
+        }
+        val embedder = RecordingEmbedder()
+        val config = EmbeddingEndpointConfiguration(
+            "https://api.example.org/v1", "embedding-model", "test-key"
+        )
+        val lexicalEvidence = source.documents.map { document ->
+            document.evidence.copy(method = RetrievalMethod.LEXICAL, score = 0.9f)
+        }
+        val service = HybridGraphRetrievalService(
+            lexical = lexicalService { query ->
+                // Deliberately return an over-broad lexical response to verify
+                // that the hybrid boundary independently enforces the allowlist.
+                RetrievalResponse(
+                    query.text,
+                    Instant.EPOCH,
+                    lexicalEvidence,
+                    listOf(RetrievalSourceOutcome(RetrievalSource.DOCUMENTS, RetrievalSourceState.SEARCHED, 2))
+                )
+            },
+            embedder = embedder,
+            index = index,
+            indexing = CanonicalSemanticIndexCoordinator(listOf(source), embedder, index),
+            configuration = { config }
+        )
+
+        val response = service.retrieve(
+            RetrievalQuery(
+                text = "find the answer",
+                allowedSources = setOf(RetrievalSource.DOCUMENTS),
+                selectedRecordIdsBySource = mapOf(
+                    RetrievalSource.DOCUMENTS to setOf("doc-selected")
+                )
+            )
+        )
+
+        assertEquals(setOf("doc-selected"), response.evidence.map { it.sourceRecordId }.toSet())
+        assertTrue(response.evidence.none { it.sourceRecordId == "doc-unselected" })
+    }
+
+    @Test
     fun semanticRetrievalWaitsForSharedConsentGateBeforeReadingConfigurationOrIndexing() = runBlocking {
         val index = com.irminsul.codex.domain.retrieval.InMemoryVectorIndex()
         val source = MutableSemanticSource()
