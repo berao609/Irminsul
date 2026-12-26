@@ -39,6 +39,11 @@ class VaultUiStateTest {
             message = "Keep unrelated screen feedback."
         )
 
+        assertTrue(original.isShowing(original.selectedNote!!, offlineCopy = true))
+        assertFalse(original.isShowing(original.selectedNote!!, offlineCopy = false))
+        val otherFile = file.copy(documentId = "note-2")
+        assertFalse(original.isShowing(VaultNote(otherFile, "# Other", "revision-1"), offlineCopy = true))
+
         val cleared = original.withoutSelectedNote()
 
         assertNull(cleared.selectedNote)
