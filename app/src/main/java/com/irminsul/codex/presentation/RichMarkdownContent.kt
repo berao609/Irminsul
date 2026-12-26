@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -27,7 +30,12 @@ internal fun RichMarkdownContent(source: String, modifier: Modifier = Modifier) 
             when (block) {
                 is MarkdownMathBlock.Markdown -> if (block.source.isNotBlank()) {
                     AndroidView(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().semantics {
+                            // AndroidView's TextView content is otherwise absent from Compose's
+                            // semantics tree, making rendered answers invisible to accessibility
+                            // services and UI tests. Expose the same source text as its semantic label.
+                            text = listOf(AnnotatedString(block.source))
+                        },
                         factory = { viewContext ->
                             TextView(viewContext).apply {
                                 setTextColor(contentColor)
