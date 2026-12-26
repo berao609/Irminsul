@@ -24,7 +24,7 @@ class RichMarkdownContentTest {
             }
         }
 
-        composeRule.onNodeWithText("A **grounded** statement.").fetchSemanticsNode()
+        composeRule.onNodeWithText("A grounded statement.").fetchSemanticsNode()
         composeRule.onNodeWithText("x^2 + y^2 = z^2").fetchSemanticsNode()
     }
 
