@@ -477,6 +477,35 @@ class AssistantConversationServiceImplTest {
     }
 
     @Test
+    fun oversizedDocumentSelectionFailsClosedInsteadOfSilentlyUsingFirstFifty() = runTest {
+        var captured: AssistantTransportRequest? = null
+        val documents = FakeDocumentRepository()
+        val retrieval = DefaultRetrievalService(listOf(DocumentRetrievalProvider(documents)))
+        val selectedIds = (1..51).mapTo(linkedSetOf()) { "document-$it" }
+        val service = createService(
+            retrievalService = retrieval,
+            selectedDocumentIds = { selectedIds }
+        ) { request ->
+            captured = request
+            success()
+        }
+
+        val result = service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Find the selected notes")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = false,
+            includeRelevantDocuments = true
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertTrue(result is AssistantConversationResult.Success)
+        assertEquals(0, documents.searchReads)
+        val section = requireNotNull(captured).context!!.sections.single { it.section.name == "DOCUMENTS" }
+        assertEquals("FAILED", section.state.name)
+        assertTrue(section.message.orEmpty().contains("record IDs"))
+    }
+
+    @Test
     fun optedInDocumentsUseSharedRetrievalAndPreserveSourceMetadata() = runTest {
         var captured: AssistantTransportRequest? = null
         val documents = FakeDocumentRepository()
