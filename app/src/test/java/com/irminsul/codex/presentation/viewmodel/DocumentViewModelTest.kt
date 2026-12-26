@@ -98,6 +98,9 @@ class DocumentViewModelTest {
         )
         repository.releaseInitialRead.complete(Unit)
         advanceUntilIdle()
+        // The deliberately stale first snapshot is empty; load the repository-backed list before selecting.
+        viewModel.refresh()
+        advanceUntilIdle()
 
         (1..50).forEach { viewModel.setSelected("document-$it", true) }
         viewModel.setSelected("document-51", true)
