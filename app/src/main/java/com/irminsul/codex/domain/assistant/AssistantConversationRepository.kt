@@ -92,6 +92,18 @@ interface AssistantConversationRepository {
     /** Returns at most [limit] newest messages after decrypting only that bounded page. */
     suspend fun recentMessages(limit: Int): List<StoredAssistantConversationMessage> = emptyList()
 
+    /** Complete completed-message snapshot for derived indexing; tool and incomplete messages are excluded. */
+    suspend fun allMessagesForSemanticIndex(
+        pageSize: Int = MAX_SEMANTIC_INDEX_PAGE_SIZE
+    ): List<StoredAssistantConversationMessage> {
+        require(pageSize in 1..MAX_SEMANTIC_INDEX_PAGE_SIZE)
+        val result = recentMessages(pageSize)
+        check(result.size < pageSize) {
+            "Conversation repository does not support a complete semantic-index scan."
+        }
+        return result
+    }
+
     /** Bounded fallback for exact ID lookup; persistent stores should override it with an indexed lookup. */
     suspend fun findMessage(messageId: String): StoredAssistantConversationMessage? =
         recentMessages(MAX_REFERENCE_LOOKUP_MESSAGES).firstOrNull { it.message.id == messageId }
@@ -101,5 +113,6 @@ interface AssistantConversationRepository {
 
     companion object {
         const val MAX_REFERENCE_LOOKUP_MESSAGES = 200
+        const val MAX_SEMANTIC_INDEX_PAGE_SIZE = 200
     }
 }

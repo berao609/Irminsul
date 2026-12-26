@@ -35,11 +35,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.composables.icons.lucide.R
 import com.irminsul.codex.presentation.viewmodel.*
+import com.irminsul.codex.domain.retrieval.EmbeddingSettingsRepository
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IrminsulScreen(
+    embeddingSettingsStore: EmbeddingSettingsRepository,
     getAssistantProviderSettingsViewModel: () -> AssistantProviderSettingsViewModel,
     getMemoryViewModel: () -> MemoryViewModel,
     getAssistantChatViewModel: () -> AssistantChatViewModel,
@@ -49,17 +51,20 @@ fun IrminsulScreen(
     getProjectViewModel: () -> ProjectViewModel,
     getAgentViewModel: () -> AgentViewModel,
     getAutomationViewModel: () -> AutomationViewModel,
-    initialWallpaper: String = IrminsulWallpaper.AURORA.name,
+    initialWallpaper: String = DEFAULT_IRMINSUL_WALLPAPER_NAME,
     saveWallpaper: (String) -> Unit = {}
 ) {
     var selectedDestination by rememberSaveable { mutableStateOf(IrminsulDestination.HOME.name) }
+    var pendingLibraryDocumentId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingLibraryPassageOrdinal by rememberSaveable { mutableStateOf<Int?>(null) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var mcpSettingsOpen by rememberSaveable { mutableStateOf(false) }
     var optionsOpen by rememberSaveable { mutableStateOf(false) }
     var wallpaperOpen by rememberSaveable { mutableStateOf(false) }
     var selectedWallpaperName by rememberSaveable { mutableStateOf(initialWallpaper) }
     var draftWallpaperName by rememberSaveable { mutableStateOf(selectedWallpaperName) }
     val selectedWallpaper = IrminsulWallpaper.values()
-        .firstOrNull { it.name == selectedWallpaperName } ?: IrminsulWallpaper.AURORA
+        .firstOrNull { it.name == selectedWallpaperName } ?: IrminsulWallpaper.NONE
     val draftWallpaper = IrminsulWallpaper.values()
         .firstOrNull { it.name == draftWallpaperName } ?: selectedWallpaper
     val destination = IrminsulDestination.valueOf(selectedDestination)
@@ -87,6 +92,7 @@ fun IrminsulScreen(
         when {
             wallpaperOpen -> wallpaperOpen = false
             optionsOpen -> optionsOpen = false
+            mcpSettingsOpen -> mcpSettingsOpen = false
             else -> settingsOpen = false
         }
     }
@@ -126,6 +132,7 @@ fun IrminsulScreen(
                                 onClick = {
                                     selectedDestination = item.name
                                     settingsOpen = false
+                                    mcpSettingsOpen = false
                                     scope.launch { drawerState.close() }
                                 }
                             )
@@ -144,11 +151,23 @@ fun IrminsulScreen(
                         modifier = Modifier.padding(top = IrminsulSpacing.md)
                     )
                     NavigationDrawerItem(
-                        label = { Text("AI provider settings") },
+                        label = { Text("MCP Servers") },
                         icon = { Icon(painterResource(R.drawable.lucide_ic_settings), contentDescription = null) },
-                        selected = settingsOpen,
+                        selected = settingsOpen && mcpSettingsOpen,
                         onClick = {
                             settingsOpen = true
+                            mcpSettingsOpen = true
+                            scope.launch { drawerState.close() }
+                        },
+                        modifier = Modifier.padding(top = IrminsulSpacing.md)
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("AI provider settings") },
+                        icon = { Icon(painterResource(R.drawable.lucide_ic_settings), contentDescription = null) },
+                        selected = settingsOpen && !mcpSettingsOpen,
+                        onClick = {
+                            settingsOpen = true
+                            mcpSettingsOpen = false
                             scope.launch { drawerState.close() }
                         },
                         modifier = Modifier.padding(top = IrminsulSpacing.md)
@@ -179,13 +198,13 @@ fun IrminsulScreen(
                         .liquidGlass(topBarShape),
                     title = {
                         Text(
-                            if (settingsOpen) "Settings" else if (destination == IrminsulDestination.HOME) "Irminsul" else destination.label,
+                            if (settingsOpen) if (mcpSettingsOpen) "MCP Servers" else "Settings" else if (destination == IrminsulDestination.HOME) "Irminsul" else destination.label,
                             fontWeight = FontWeight.SemiBold
                         )
                     },
                     navigationIcon = {
                         IconButton(onClick = {
-                            if (settingsOpen) settingsOpen = false else scope.launch { drawerState.open() }
+                            if (settingsOpen) { if (mcpSettingsOpen) mcpSettingsOpen = false else settingsOpen = false } else scope.launch { drawerState.open() }
                         }) {
                             Icon(
                                 painterResource(if (settingsOpen) R.drawable.lucide_ic_arrow_left else R.drawable.lucide_ic_menu),
@@ -205,13 +224,19 @@ fun IrminsulScreen(
             }
         ) { padding ->
             if (settingsOpen) {
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)
-                        .padding(horizontal = IrminsulSpacing.md, vertical = IrminsulSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)
-                ) {
-                    Text("Configure the AI provider used by the assistant.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    AssistantProviderSettingsSection(remember { getAssistantProviderSettingsViewModel() })
+                if (mcpSettingsOpen) {
+                    AssistantMcpServersSettingsScreen(remember { getAssistantChatViewModel() }, Modifier.padding(padding))
+                } else {
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)
+                            .padding(horizontal = IrminsulSpacing.md, vertical = IrminsulSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)
+                    ) {
+                        Text("Configure the AI provider used by the assistant.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        AssistantProviderSettingsSection(remember { getAssistantProviderSettingsViewModel() })
+                        SemanticEmbeddingSettingsSection(embeddingSettingsStore)
+                        TextButton(onClick = { mcpSettingsOpen = true }) { Text("Manage MCP servers") }
+                    }
                 }
             } else {
                 stateHolder.SaveableStateProvider(destination.name) {
@@ -222,13 +247,28 @@ fun IrminsulScreen(
                         getMemoryViewModel = getMemoryViewModel,
                         getAssistantChatViewModel = getAssistantChatViewModel,
                         getAssistantProviderSettingsViewModel = getAssistantProviderSettingsViewModel,
-                        onOpenProviderSettings = { settingsOpen = true },
+                        onOpenProviderSettings = { mcpSettingsOpen = false; settingsOpen = true },
                         getKnowledgeViewModel = getKnowledgeViewModel,
                         getDocumentViewModel = getDocumentViewModel,
                         getVaultViewModel = getVaultViewModel,
                         getProjectViewModel = getProjectViewModel,
                         getAgentViewModel = getAgentViewModel,
-                        getAutomationViewModel = getAutomationViewModel
+                        getAutomationViewModel = getAutomationViewModel,
+                        pendingLibraryDocumentId = pendingLibraryDocumentId,
+                        pendingLibraryPassageOrdinal = pendingLibraryPassageOrdinal,
+                        onOpenLibrarySource = { documentId, passageOrdinal ->
+                            pendingLibraryDocumentId = documentId
+                            pendingLibraryPassageOrdinal = passageOrdinal
+                            selectedDestination = IrminsulDestination.LIBRARY.name
+                            settingsOpen = false
+                            mcpSettingsOpen = false
+                        },
+                        onLibrarySourceOpened = { documentId ->
+                            if (pendingLibraryDocumentId == documentId) {
+                                pendingLibraryDocumentId = null
+                                pendingLibraryPassageOrdinal = null
+                            }
+                        }
                     )
                 }
             }
@@ -307,16 +347,28 @@ private fun DestinationContent(
     getVaultViewModel: () -> VaultViewModel,
     getProjectViewModel: () -> ProjectViewModel,
     getAgentViewModel: () -> AgentViewModel,
-    getAutomationViewModel: () -> AutomationViewModel
+    getAutomationViewModel: () -> AutomationViewModel,
+    pendingLibraryDocumentId: String?,
+    pendingLibraryPassageOrdinal: Int?,
+    onOpenLibrarySource: (String, Int) -> Unit,
+    onLibrarySourceOpened: (String) -> Unit
 ) {
     when (destination) {
         IrminsulDestination.ASSISTANT -> AssistantScreen(
             viewModel = remember { getAssistantChatViewModel() },
             modifier = Modifier.fillMaxSize().padding(padding),
             providerViewModel = remember { getAssistantProviderSettingsViewModel() },
-            onOpenProviderSettings = onOpenProviderSettings
+            onOpenProviderSettings = onOpenProviderSettings,
+            onOpenLibrarySource = onOpenLibrarySource
         )
-        IrminsulDestination.LIBRARY -> LibraryScreen(getMemoryViewModel, getKnowledgeViewModel, getDocumentViewModel, getVaultViewModel, Modifier.fillMaxSize().padding(padding), LibrarySection.KNOWLEDGE)
+        IrminsulDestination.LIBRARY -> LibraryScreen(
+            getMemoryViewModel, getKnowledgeViewModel, getDocumentViewModel, getVaultViewModel,
+            Modifier.fillMaxSize().padding(padding), DEFAULT_LIBRARY_SECTION,
+            openDocumentId = pendingLibraryDocumentId,
+            openPassageOrdinal = pendingLibraryPassageOrdinal,
+            onSourceOpened = onLibrarySourceOpened,
+            onOpenLibrarySource = onOpenLibrarySource
+        )
         IrminsulDestination.PROJECTS -> ProjectScreen(remember { getProjectViewModel() }, Modifier.fillMaxSize().padding(padding))
         else -> Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)
@@ -356,9 +408,16 @@ private fun LibraryScreen(
     getDocumentViewModel: () -> DocumentViewModel,
     getVaultViewModel: () -> VaultViewModel,
     modifier: Modifier = Modifier,
-    initialSection: LibrarySection = LibrarySection.VAULT
+    initialSection: LibrarySection = DEFAULT_LIBRARY_SECTION,
+    openDocumentId: String? = null,
+    openPassageOrdinal: Int? = null,
+    onSourceOpened: (String) -> Unit = {},
+    onOpenLibrarySource: (String, Int) -> Unit = { _, _ -> }
 ) {
     var sectionName by rememberSaveable { mutableStateOf(initialSection.name) }
+    LaunchedEffect(openDocumentId, openPassageOrdinal) {
+        if (openDocumentId != null) sectionName = LibrarySection.DOCUMENTS.name
+    }
     val section = LibrarySection.valueOf(sectionName)
     val stateHolder = rememberSaveableStateHolder()
     Column(modifier.fillMaxSize()) {
@@ -371,8 +430,17 @@ private fun LibraryScreen(
             when (section) {
                 LibrarySection.MEMORY -> MemoryScreen(remember { getMemoryViewModel() }, Modifier.fillMaxSize().padding(horizontal = IrminsulSpacing.lg, vertical = IrminsulSpacing.md))
                 LibrarySection.KNOWLEDGE -> KnowledgeScreen(remember { getKnowledgeViewModel() }, Modifier.fillMaxSize())
-                LibrarySection.DOCUMENTS -> DocumentScreen(remember { getDocumentViewModel() }, Modifier.fillMaxSize())
-                LibrarySection.VAULT -> VaultScreen(remember { getVaultViewModel() }, Modifier.fillMaxSize())
+                LibrarySection.DOCUMENTS -> DocumentScreen(
+                    remember { getDocumentViewModel() }, Modifier.fillMaxSize(),
+                    initialDocumentId = openDocumentId,
+                    initialPassageOrdinal = openPassageOrdinal,
+                    onInitialDocumentOpened = onSourceOpened
+                )
+                LibrarySection.VAULT -> VaultScreen(
+                    remember { getVaultViewModel() },
+                    Modifier.fillMaxSize(),
+                    onOpenLibrarySource = onOpenLibrarySource
+                )
             }
         }
     }

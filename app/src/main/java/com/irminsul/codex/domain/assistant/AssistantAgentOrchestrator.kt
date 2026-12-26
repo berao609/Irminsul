@@ -1,5 +1,22 @@
 package com.irminsul.codex.domain.assistant
 
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
+import com.irminsul.codex.domain.agent.AgentRunLease
+import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
+import com.irminsul.codex.domain.model.StructuredData
+import java.time.Clock
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
 /**
  * One user invocation. The caller supplies a freshly compiled context and an explicit
  * action policy; this class does not capture UI or account state itself.
@@ -11,14 +28,21 @@ data class AssistantAgentRequest(
     val actionPolicy: AssistantToolExecutionPolicy = AssistantToolExecutionPolicy(
         canExecuteActions = false
     ),
-    val maxToolCalls: Int = AssistantTransportRequest.DEFAULT_MAX_TOOL_CALLS
+    val maxToolCalls: Int = AssistantTransportRequest.DEFAULT_MAX_TOOL_CALLS,
+    /** Existing RUNNING AgentRun to which tool checkpoints should be attached. */
+    val executionRunId: String? = null,
+    /** Lets the lifecycle owner finalize the run under the exact lease acquired here. */
+    val onExecutionLeaseAcquired: ((AgentRunLease) -> Unit)? = null
 ) {
     init {
         require(userMessage.isNotBlank()) { "User message must not be blank." }
         require(history.size < AssistantTransportRequest.MAX_MESSAGES) {
             "Conversation history leaves no room for the current user message."
         }
-        require(maxToolCalls in 1..AssistantTransportRequest.MAX_MAX_TOOL_CALLS) {
+        require(executionRunId == null || executionRunId.isNotBlank()) {
+            "Execution run ID must not be blank."
+        }
+        require(maxToolCalls in 0..AssistantTransportRequest.MAX_MAX_TOOL_CALLS) {
             "Tool call limit is outside the supported range."
         }
     }
@@ -68,7 +92,10 @@ sealed interface AssistantAgentOutcome {
 class AssistantAgentOrchestrator(
     private val transport: AssistantTransport,
     private val dispatcher: AssistantToolDispatcher,
-    private val authorizer: AssistantExecutionAuthorizer
+    private val authorizer: AssistantExecutionAuthorizer,
+    private val executionJournal: AgentExecutionJournal? = null,
+    private val clock: Clock = Clock.systemUTC(),
+    private val newStepId: () -> String = { UUID.randomUUID().toString() }
 ) {
     suspend fun run(
         request: AssistantAgentRequest,
@@ -83,6 +110,52 @@ class AssistantAgentOrchestrator(
         }
         var executedToolCalls = 0
         val definitions = dispatcher.definitions()
+        val executionRunId = request.executionRunId
+        require(executionRunId == null || executionJournal != null) {
+            "An execution journal is required when an execution run ID is supplied."
+        }
+        val ownershipRepository = if (executionRunId != null) {
+            executionJournal as? AgentRunOwnershipRepository
+                ?: return AssistantAgentOutcome.ProtocolFailed(
+                    "Durable execution ownership is unavailable; tool execution was blocked.",
+                    conversation = request.history,
+                    executedToolCalls = 0
+                )
+        } else null
+        val executionLease: AgentRunLease? = if (executionRunId != null) {
+            val now = clock.millis().coerceAtLeast(0)
+            ownershipRepository!!.claimRunOwnership(
+                executionRunId,
+                UUID.randomUUID().toString().replace("-", "").padEnd(32, '0'),
+                now,
+                EXECUTION_LEASE_DURATION_MILLIS
+            ) ?: return AssistantAgentOutcome.ProtocolFailed(
+                "Another worker owns this run or the run is not eligible for execution.",
+                conversation = request.history,
+                executedToolCalls = 0
+            )
+        } else null
+        val heartbeatJob = if (executionLease != null) {
+            CoroutineScope(currentCoroutineContext()).launch {
+                while (isActive) {
+                    delay(EXECUTION_LEASE_HEARTBEAT_INTERVAL_MILLIS)
+                    val renewed = ownershipRepository!!.renewRunOwnership(
+                        executionLease,
+                        clock.millis().coerceAtLeast(0),
+                        EXECUTION_LEASE_DURATION_MILLIS
+                    )
+                    check(renewed != null) {
+                        "Durable execution lease was lost; this worker can no longer advance the run."
+                    }
+                }
+            }
+        } else null
+        try {
+        executionLease?.let { request.onExecutionLeaseAcquired?.invoke(it) }
+        var nextStepSequence = if (executionRunId != null) {
+            executionJournal!!.listSteps(executionRunId, AgentExecutionJournal.MAX_PAGE_SIZE)
+                .maxOfOrNull { it.sequence + 1 } ?: 0
+        } else 0
 
         while (true) {
             val requestAuthorization = authorizer.authorize()
@@ -141,6 +214,13 @@ class AssistantAgentOrchestrator(
                             executedToolCalls
                         )
                     }
+                    if (definitions.isEmpty()) {
+                        return protocolFailure(
+                            "The provider requested a tool call, but no tools are available for this turn.",
+                            conversation,
+                            executedToolCalls
+                        )
+                    }
 
                     for (call in toolCalls) {
                         if (executedToolCalls >= request.maxToolCalls) {
@@ -159,9 +239,81 @@ class AssistantAgentOrchestrator(
                             )
                         }
 
+                        // Provider retries can redeliver a tool-call ID after a timeout or
+                        // transport reconnect. Never create a second checkpoint or dispatch the
+                        // same provider identity again. A terminal receipt may be reconciled by
+                        // a future explicit resume path; until then, fail closed.
+                        if (executionRunId != null) {
+                            val prior = executionJournal!!.listSteps(
+                                executionRunId,
+                                AgentExecutionJournal.MAX_PAGE_SIZE
+                            ).firstOrNull { it.toolCallId == call.callId }
+                            if (prior != null) {
+                                val sameRequest = prior.toolName == call.toolId &&
+                                    prior.argumentsJson == encodeArguments(call.arguments)
+                                return protocolFailure(
+                                    if (sameRequest) {
+                                        "The provider redelivered an already journaled tool call; execution was not repeated."
+                                    } else {
+                                        "The provider reused a tool-call identity with different arguments; execution was blocked."
+                                    },
+                                    conversation,
+                                    executedToolCalls
+                                )
+                            }
+                        }
+
+                        var checkpoint: AgentExecutionStep? = null
+                        val definition = definitions.firstOrNull { it.id == call.toolId }
+                        val requiresApproval = definition?.risk?.requiresConfirmation == true
+                        if (executionRunId != null) {
+                            val now = clock.millis()
+                            val step = AgentExecutionStep(
+                                id = newStepId(),
+                                runId = executionRunId,
+                                sequence = nextStepSequence++,
+                                toolCallId = call.callId,
+                                idempotencyKey = "$executionRunId:${nextStepSequence - 1}:${call.callId}",
+                                toolName = call.toolId,
+                                argumentsJson = encodeArguments(call.arguments),
+                                status = AgentExecutionStepStatus.PREPARED,
+                                retrySafety = dispatcher.retrySafety(call.toolId),
+                                effectAdapterId = dispatcher.effectAdapterId(call.toolId),
+                                effectAdapterVersion = dispatcher.effectAdapterVersion(call.toolId),
+                                resourceIdentitySha256 = dispatcher.effectResourceIdentitySha256(call.toolId, call.arguments),
+                                providerConfigurationFingerprintSha256 = response.providerConfigurationFingerprintSha256,
+                                credentialGenerationReference = response.credentialGenerationReference,
+                                createdAtEpochMillis = now,
+                                updatedAtEpochMillis = now
+                            )
+                            executionJournal!!.createStepOwned(step, executionLease!!, clock.millis().coerceAtLeast(0))
+                            checkpoint = step
+                            if (requiresApproval) {
+                                checkpoint = advanceStep(step, AgentExecutionStepStatus.AWAITING_APPROVAL)
+                                executionJournal!!.updateStepOwned(checkpoint!!, executionLease!!, clock.millis().coerceAtLeast(0))
+                            } else {
+                                checkpoint = advanceStep(step, AgentExecutionStepStatus.APPROVED)
+                                executionJournal!!.updateStepOwned(checkpoint!!, executionLease!!, clock.millis().coerceAtLeast(0))
+                                checkpoint = advanceStep(checkpoint!!, AgentExecutionStepStatus.EXECUTING)
+                                executionJournal!!.updateStepOwned(checkpoint!!, executionLease!!, clock.millis().coerceAtLeast(0))
+                            }
+                        }
+
+                        val executionIdentity = checkpoint?.let { step ->
+                            AssistantToolExecutionIdentity(
+                                step.runId, step.id, step.toolCallId, step.idempotencyKey,
+                                step.resourceIdentitySha256
+                            ) { beforeImage ->
+                                executionJournal!!.recordMutationBeforeImageOwned(
+                                    step.id, beforeImage, clock.millis().coerceAtLeast(0), executionLease!!,
+                                    clock.millis().coerceAtLeast(0)
+                                )
+                            }
+                        }
                         val initialResult = dispatcher.dispatchAsync(
                             call = call,
-                            policy = request.actionPolicy
+                            policy = request.actionPolicy,
+                            executionIdentity = executionIdentity
                         )
                         val finalResult = if (
                             initialResult.status == AssistantToolDispatchStatus.CONFIRMATION_REQUIRED
@@ -169,19 +321,88 @@ class AssistantAgentOrchestrator(
                             val confirmation = confirmationProvider(call, initialResult)
                             val executionAuthorization = authorizer.authorize()
                             if (executionAuthorization is AssistantExecutionAuthorization.Blocked) {
+                                checkpoint?.let {
+                                    val cancelled = advanceStep(it, AgentExecutionStepStatus.CANCELLED)
+                                    executionJournal?.updateStepOwned(cancelled, executionLease!!, clock.millis().coerceAtLeast(0))
+                                }
                                 return AssistantAgentOutcome.Blocked(
                                     executionAuthorization.reason,
                                     conversation.toList(),
                                     executedToolCalls
                                 )
                             }
-                            dispatcher.dispatchAsync(
+                            if (confirmation is AssistantToolConfirmation.Approved) {
+                                checkpoint?.let {
+                                    val approved = advanceStep(it, AgentExecutionStepStatus.APPROVED)
+                                    executionJournal?.updateStepOwned(approved, executionLease!!, clock.millis().coerceAtLeast(0))
+                                    val executing = advanceStep(approved, AgentExecutionStepStatus.EXECUTING)
+                                    executionJournal?.updateStepOwned(executing, executionLease!!, clock.millis().coerceAtLeast(0))
+                                    checkpoint = executing
+                                }
+                            }
+                            val dispatched = dispatcher.dispatchAsync(
                                 call = call,
                                 policy = request.actionPolicy,
-                                confirmation = confirmation
+                                confirmation = confirmation,
+                                executionIdentity = executionIdentity
                             )
+                            if (confirmation is AssistantToolConfirmation.Denied) {
+                                checkpoint?.let {
+                                    val rejected = advanceStep(it, AgentExecutionStepStatus.REJECTED)
+                                    executionJournal?.updateStepOwned(rejected, executionLease!!, clock.millis().coerceAtLeast(0))
+                                }
+                                checkpoint = null
+                            }
+                            dispatched
                         } else {
                             initialResult
+                        }
+
+                        checkpoint?.let { step ->
+                            // A handler may persist a before-image during execution. Reload the
+                            // CAS-owned checkpoint so the terminal update cannot erase that image.
+                            val latestStep = executionJournal?.getStep(step.id) ?: step
+                            when {
+                                latestStep.status == AgentExecutionStepStatus.AWAITING_APPROVAL &&
+                                    finalResult.status == AssistantToolDispatchStatus.CONFIRMATION_REQUIRED -> Unit
+                                latestStep.status == AgentExecutionStepStatus.EXECUTING -> {
+                                    val (status, resultJson, failureReason) = when (finalResult.status) {
+                                        AssistantToolDispatchStatus.SUCCESS -> Triple(
+                                            AgentExecutionStepStatus.SUCCEEDED,
+                                            encodeDispatchResult(finalResult),
+                                            null
+                                        )
+                                        AssistantToolDispatchStatus.OUTCOME_UNKNOWN -> Triple(
+                                            AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                                            null,
+                                            finalResult.message
+                                        )
+                                        AssistantToolDispatchStatus.EXECUTION_FAILED -> Triple(
+                                            AgentExecutionStepStatus.FAILED,
+                                            null,
+                                            finalResult.message
+                                        )
+                                        else -> Triple(
+                                            AgentExecutionStepStatus.FAILED,
+                                            null,
+                                            finalResult.message
+                                        )
+                                    }
+                                    executionJournal?.updateStepOwned(
+                                        advanceStep(latestStep, status, resultJson, failureReason),
+                                        executionLease!!,
+                                        clock.millis().coerceAtLeast(0)
+                                    )
+                                }
+                                else -> {
+                                    executionJournal?.updateStepOwned(
+                                        advanceStep(latestStep, AgentExecutionStepStatus.FAILED,
+                                            failureReason = finalResult.message),
+                                        executionLease!!,
+                                        clock.millis().coerceAtLeast(0)
+                                    )
+                                }
+                            }
                         }
 
                         conversation += AssistantConversationMessage.ToolResult(
@@ -194,6 +415,84 @@ class AssistantAgentOrchestrator(
                 }
             }
         }
+        } catch (failure: Throwable) {
+            heartbeatJob?.cancel()
+            if (executionLease != null) {
+                withContext(NonCancellable) {
+                    ownershipRepository!!.releaseRunOwnership(
+                        executionLease,
+                        clock.millis().coerceAtLeast(executionLease.heartbeatAtEpochMillis)
+                    )
+                }
+            }
+            throw failure
+        } finally {
+            heartbeatJob?.cancel()
+            if (executionLease != null && !currentCoroutineContext().isActive) {
+                withContext(NonCancellable) {
+                    ownershipRepository!!.releaseRunOwnership(
+                        executionLease,
+                        clock.millis().coerceAtLeast(executionLease.heartbeatAtEpochMillis)
+                    )
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val EXECUTION_LEASE_DURATION_MILLIS = 60_000L
+        private const val EXECUTION_LEASE_HEARTBEAT_INTERVAL_MILLIS = 20_000L
+    }
+
+    private fun advanceStep(
+        step: AgentExecutionStep,
+        status: AgentExecutionStepStatus,
+        resultJson: String? = null,
+        failureReason: String? = null
+    ) = step.copy(
+        status = status,
+        resultJson = resultJson,
+        failureReason = failureReason?.take(AgentExecutionStep.MAX_FAILURE_CHARS),
+        updatedAtEpochMillis = maxOf(clock.millis(), step.updatedAtEpochMillis + 1)
+    )
+
+    private fun encodeArguments(value: StructuredData.ObjectValue): String = encodeStructuredData(value)
+
+    private fun encodeDispatchResult(result: AssistantToolDispatchResult): String =
+        """{"status":"${result.status.name}","message":${quoteJson(result.message)},"output":${result.output?.let(::encodeStructuredData) ?: "null"}}"""
+
+    private fun encodeStructuredData(value: StructuredData): String = when (value) {
+        is StructuredData.ObjectValue -> value.fields.toSortedMap().entries.joinToString(
+            prefix = "{", postfix = "}", separator = ","
+        ) { (key, item) -> "${quoteJson(key)}:${encodeStructuredData(item)}" }
+        is StructuredData.ArrayValue -> value.items.joinToString(
+            prefix = "[", postfix = "]", separator = ","
+        ) { encodeStructuredData(it) }
+        is StructuredData.StringValue -> quoteJson(value.value)
+        is StructuredData.NumberValue -> value.value.toBigDecimalOrNull()?.toPlainString()
+            ?: throw IllegalArgumentException("Tool arguments contain an invalid number.")
+        is StructuredData.BooleanValue -> value.value.toString()
+        StructuredData.NullValue -> "null"
+    }
+
+    private fun quoteJson(value: String): String = buildString {
+        append('"')
+        value.forEach { character ->
+            when (character) {
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '\b' -> append("\\b")
+                '\u000C' -> append("\\f")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> if (character.code < 0x20) {
+                    append("\\u")
+                    append(character.code.toString(16).padStart(4, '0'))
+                } else append(character)
+            }
+        }
+        append('"')
     }
 
     private fun protocolFailure(

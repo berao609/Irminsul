@@ -30,6 +30,23 @@ class AssistantScreenTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun mcpServerManagementHasDedicatedSettingsScreen() {
+        val viewModel = AssistantChatViewModel(FakeConversationService())
+
+        composeRule.setContent {
+            MaterialTheme {
+                AssistantMcpServersSettingsScreen(viewModel)
+            }
+        }
+
+        composeRule.onNodeWithText("MCP servers").fetchSemanticsNode()
+        composeRule.onNodeWithText("Manage remote MCP endpoints, network grants, and protected credentials. New servers remain disabled until you explicitly grant access. Each external tool call still requires its own confirmation.").fetchSemanticsNode()
+        composeRule.onNodeWithText("Server ID").fetchSemanticsNode()
+        composeRule.onNodeWithText("HTTPS endpoint").fetchSemanticsNode()
+        composeRule.onNodeWithText("Add disabled server").fetchSemanticsNode()
+    }
+
+    @Test
     fun userCanSendTextAndOptIntoLocalMemoryForOneTurn() {
         val service = FakeConversationService()
         val viewModel = AssistantChatViewModel(service)

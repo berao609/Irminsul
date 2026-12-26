@@ -30,7 +30,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.agent.AgentProfile
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.presentation.viewmodel.AgentViewModel
+import com.irminsul.codex.presentation.viewmodel.AgentExecutionStepSummary
 import com.irminsul.codex.presentation.viewmodel.AutomationViewModel
 
 @Composable
@@ -42,6 +44,7 @@ fun AgentScreen(viewModel: AgentViewModel, automationViewModel: AutomationViewMo
     var editingAgent by remember { mutableStateOf<AgentProfile?>(null) }
     var deletingAgent by remember { mutableStateOf<AgentProfile?>(null) }
     var runningAgent by remember { mutableStateOf<AgentProfile?>(null) }
+    var expandedRunId by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.md)) {
         Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
@@ -87,7 +90,24 @@ fun AgentScreen(viewModel: AgentViewModel, automationViewModel: AutomationViewMo
         if (state.runs.isEmpty()) {
             Text("Agent run history will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            state.runs.forEach { run -> AgentRunCard(run, state.agents.firstOrNull { it.id == run.agentId }?.name ?: "Agent") }
+            state.runs.forEach { run ->
+                val expanded = expandedRunId == run.id
+                AgentRunCard(
+                    run = run,
+                    agentName = state.agents.firstOrNull { it.id == run.agentId }?.name ?: "Agent",
+                    expanded = expanded,
+                    steps = state.stepsByRun[run.id].orEmpty(),
+                    loadingSteps = state.loadingStepsForRun == run.id,
+                    stepError = state.stepHistoryErrors[run.id],
+                    resumeEnabled = !state.isSaving,
+                    onResumeStep = viewModel::resumeRecoveredStep,
+                    onReconcileStep = viewModel::reconcileUnknownEffect,
+                    onToggleDetails = {
+                        expandedRunId = if (expanded) null else run.id
+                        if (!expanded) viewModel.loadRunSteps(run.id)
+                    }
+                )
+            }
         }
         AutomationWorkspaceSection(viewModel = automationViewModel, agents = state.agents)
     }
@@ -167,17 +187,76 @@ private fun AgentCard(
 }
 
 @Composable
-private fun AgentRunCard(run: AgentRun, agentName: String) {
+private fun AgentRunCard(
+    run: AgentRun,
+    agentName: String,
+    expanded: Boolean,
+    steps: List<AgentExecutionStepSummary>,
+    loadingSteps: Boolean,
+    stepError: String?,
+    resumeEnabled: Boolean,
+    onResumeStep: (String) -> Unit,
+    onReconcileStep: (String) -> Unit,
+    onToggleDetails: () -> Unit
+) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
             Text(agentName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Text(run.prompt, style = MaterialTheme.typography.titleSmall, maxLines = 2)
             Text(run.status.name.lowercase().replace('_', ' '), style = MaterialTheme.typography.labelMedium, color = when (run.status) {
                 AgentRunStatus.COMPLETED -> MaterialTheme.colorScheme.primary
-                AgentRunStatus.FAILED -> MaterialTheme.colorScheme.error
+                AgentRunStatus.FAILED, AgentRunStatus.REJECTED, AgentRunStatus.LEASE_EXPIRED -> MaterialTheme.colorScheme.error
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
             })
             run.result?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            TextButton(onClick = onToggleDetails) {
+                Text(if (expanded) "Hide execution details" else "Execution details")
+            }
+            if (expanded) {
+                when {
+                    loadingSteps -> Text("Loading execution details…", style = MaterialTheme.typography.bodySmall)
+                    stepError != null -> Text(stepError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    steps.isEmpty() -> Text("No tool-call checkpoints were recorded for this run.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else -> Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                        steps.forEach { step ->
+                            Column(
+                                Modifier.fillMaxWidth().padding(start = IrminsulSpacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text("Step ${step.sequence + 1} · ${step.toolName}", style = MaterialTheme.typography.labelLarge)
+                                Text(step.status.name.lowercase().replace('_', ' '), style = MaterialTheme.typography.bodySmall, color = when (step.status) {
+                                    AgentExecutionStepStatus.SUCCEEDED, AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS -> MaterialTheme.colorScheme.primary
+                                    AgentExecutionStepStatus.FAILED, AgentExecutionStepStatus.REJECTED,
+                                    AgentExecutionStepStatus.LEASE_EXPIRED, AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                                    AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE -> MaterialTheme.colorScheme.error
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                })
+                                if (step.hasMutationBeforeImage) {
+                                    Text("Encrypted mutation snapshot recorded", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (step.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN) {
+                                    Text("Effect outcome requires reconciliation; it was not assumed successful.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                }
+                                    TextButton(onClick = { onReconcileStep(step.id) }, enabled = resumeEnabled) {
+                                        Text("Check external outcome")
+                                    }
+                                if (step.status == AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS) {
+                                    Text("External effect independently confirmed by its adapter.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                                if (step.status == AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE) {
+                                    Text("External effect independently confirmed as failed by its adapter.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                }
+                                if (step.status == AgentExecutionStepStatus.RECOVERY_PENDING) {
+                                    Text("Local idempotent operation requires fresh authorization, current-state validation, and renewed approval before replay.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    TextButton(onClick = { onResumeStep(step.id) }, enabled = resumeEnabled) {
+                                        Text("Review and resume")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

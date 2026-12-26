@@ -19,7 +19,23 @@ class ProjectPersistenceMigrationTest {
         createVersionThreeDatabase(file)
 
         val database = Room.databaseBuilder(context, IrminsulDatabase::class.java, name)
-            .addMigrations(IrminsulDatabase.MIGRATION_3_4, IrminsulDatabase.MIGRATION_4_5, IrminsulDatabase.MIGRATION_5_6)
+            .addMigrations(
+                IrminsulDatabase.MIGRATION_3_4,
+                IrminsulDatabase.MIGRATION_4_5,
+                IrminsulDatabase.MIGRATION_5_6,
+                IrminsulDatabase.MIGRATION_6_7,
+                IrminsulDatabase.MIGRATION_7_8,
+                IrminsulDatabase.MIGRATION_8_9,
+                IrminsulDatabase.MIGRATION_9_10,
+                IrminsulDatabase.MIGRATION_10_11,
+                IrminsulDatabase.MIGRATION_11_12,
+                IrminsulDatabase.MIGRATION_12_13,
+                IrminsulDatabase.MIGRATION_13_14,
+                IrminsulDatabase.MIGRATION_14_15,
+                IrminsulDatabase.MIGRATION_15_16,
+                IrminsulDatabase.MIGRATION_16_17,
+                IrminsulDatabase.MIGRATION_17_18
+            )
             .build()
         try {
             val migrated = database.openHelper.writableDatabase
@@ -32,6 +48,7 @@ class ProjectPersistenceMigrationTest {
             assertEquals("v1:knowledge", migrated.query(
                 "SELECT encryptedPayload FROM knowledge_entities WHERE id='knowledge'"
             ).use { it.moveToFirst(); it.getString(0) })
+            assertEquals(0, migrated.query("SELECT COUNT(*) FROM task_status_undo_receipts").use { it.moveToFirst(); it.getInt(0) })
             assertEquals(0, migrated.query("SELECT COUNT(*) FROM projects").use {
                 it.moveToFirst(); it.getInt(0)
             })

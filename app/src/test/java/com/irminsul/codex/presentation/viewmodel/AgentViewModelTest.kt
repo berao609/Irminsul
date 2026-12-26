@@ -1,9 +1,15 @@
 package com.irminsul.codex.presentation.viewmodel
 
 import com.irminsul.codex.domain.agent.AgentProfile
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.agent.AgentRepository
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
+import com.irminsul.codex.domain.agent.AgentRunLease
+import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
+import com.irminsul.codex.domain.agent.ExpiredAgentRunOwnership
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.AssistantConversationService
@@ -99,6 +105,39 @@ class AgentViewModelTest {
     }
 
     @Test
+    fun loadsBoundedRunStepDiagnosticsWithoutExposingToolPayloads() = runTest {
+        val repository = FakeAgentRepository()
+        val viewModel = AgentViewModel(repository, successfulService())
+        advanceUntilIdle()
+        repository.createStep(
+            AgentExecutionStep(
+                id = "step-1",
+                runId = "run-diagnostics",
+                sequence = 0,
+                toolCallId = "call-1",
+                idempotencyKey = "key-1",
+                toolName = "project.task.update_status",
+                argumentsJson = """{"task_id":"private-task"}""",
+                status = AgentExecutionStepStatus.SUCCEEDED,
+                resultJson = """{"status":"SUCCESS"}""",
+                createdAtEpochMillis = 10,
+                updatedAtEpochMillis = 20,
+                mutationBeforeImageJson = """{"encrypted-at-rest":"payload"}"""
+            )
+        )
+
+        viewModel.loadRunSteps("run-diagnostics")
+        advanceUntilIdle()
+
+        val step = viewModel.uiState.value.stepsByRun.getValue("run-diagnostics").single()
+        assertEquals("project.task.update_status", step.toolName)
+        assertEquals(AgentExecutionStepStatus.SUCCEEDED, step.status)
+        assertTrue(step.hasMutationBeforeImage)
+        assertEquals(null, viewModel.uiState.value.loadingStepsForRun)
+        assertTrue(viewModel.uiState.value.stepHistoryErrors.isEmpty())
+    }
+
+    @Test
     fun disabledAgentCannotStartRun() = runTest {
         val repository = FakeAgentRepository()
         val viewModel = AgentViewModel(repository, successfulService())
@@ -151,7 +190,7 @@ class AgentViewModelTest {
 
 
     @Test
-    fun interruptedRunIsMarkedFailedWhenWorkspaceReopens() = runTest {
+    fun interruptedRunIsMarkedInterruptedWhenWorkspaceReopens() = runTest {
         val repository = FakeAgentRepository()
         val agent = AgentProfile("agent-recovery", "Recovery", "Operator", "Recover work.",
             createdAtEpochMillis = 100, updatedAtEpochMillis = 100)
@@ -163,7 +202,7 @@ class AgentViewModelTest {
         advanceUntilIdle()
 
         val recovered = viewModel.uiState.value.runs.single()
-        assertEquals(AgentRunStatus.FAILED, recovered.status)
+        assertEquals(AgentRunStatus.INTERRUPTED, recovered.status)
         assertTrue(recovered.result!!.contains("interrupted"))
     }
 
@@ -171,9 +210,12 @@ class AgentViewModelTest {
         AssistantConversationResult.Success(listOf(AssistantConversationMessage.Assistant("Done.")))
     }
 
-    private class FakeAgentRepository : AgentRepository {
+    private class FakeAgentRepository : AgentRepository, AgentExecutionJournal, AgentRunOwnershipRepository {
         private val agents = linkedMapOf<String, AgentProfile>()
         private val runs = linkedMapOf<String, AgentRun>()
+        private val steps = linkedMapOf<String, AgentExecutionStep>()
+        private val leases = linkedMapOf<String, AgentRunLease>()
+        private val generations = linkedMapOf<String, Long>()
         override suspend fun createAgent(agent: AgentProfile) { agents[agent.id] = agent }
         override suspend fun updateAgent(agent: AgentProfile) { agents[agent.id] = agent }
         override suspend fun getAgent(id: String) = agents[id]
@@ -186,6 +228,69 @@ class AgentViewModelTest {
         override suspend fun updateRun(run: AgentRun) { runs[run.id] = run }
         override suspend fun listRuns(agentId: String?, limit: Int) =
             runs.values.filter { agentId == null || it.agentId == agentId }.sortedByDescending { it.createdAtEpochMillis }.take(limit)
+        override suspend fun createStep(step: AgentExecutionStep) { steps[step.id] = step }
+        override suspend fun updateStep(step: AgentExecutionStep) { steps[step.id] = step }
+        override suspend fun getStep(id: String) = steps[id]
+        override suspend fun listSteps(runId: String, limit: Int) =
+            steps.values.filter { it.runId == runId }.sortedBy { it.sequence }.take(limit)
+        override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long) = Unit
+        override suspend fun createStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) {
+            check(isCurrentRunOwner(lease, nowEpochMillis))
+            createStep(step)
+        }
+        override suspend fun updateStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) {
+            check(isCurrentRunOwner(lease, nowEpochMillis))
+            updateStep(step)
+        }
+        override suspend fun recoverInterruptedStepsOwned(runId: String, lease: AgentRunLease, recoveredAtEpochMillis: Long): AgentRunLease {
+            check(isCurrentRunOwner(lease, recoveredAtEpochMillis))
+            recoverInterruptedSteps(runId, recoveredAtEpochMillis)
+            return lease
+        }
+        override suspend fun claimRunOwnership(
+            runId: String, ownerToken: String, nowEpochMillis: Long, leaseDurationMillis: Long
+        ): AgentRunLease? {
+            if (runs[runId]?.status != AgentRunStatus.RUNNING) return null
+            if (leases[runId]?.expiresAtEpochMillis?.let { it > nowEpochMillis } == true) return null
+            val generation = (generations[runId] ?: 0L) + 1
+            generations[runId] = generation
+            return AgentRunLease(runId, ownerToken, generation, nowEpochMillis, nowEpochMillis,
+                nowEpochMillis + leaseDurationMillis).also { leases[runId] = it }
+        }
+        override suspend fun renewRunOwnership(
+            lease: AgentRunLease, nowEpochMillis: Long, leaseDurationMillis: Long
+        ): AgentRunLease? {
+            val current = leases[lease.runId] ?: return null
+            if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.expiresAtEpochMillis <= nowEpochMillis) return null
+            return current.copy(heartbeatAtEpochMillis = nowEpochMillis,
+                expiresAtEpochMillis = nowEpochMillis + leaseDurationMillis).also { leases[lease.runId] = it }
+        }
+        override suspend fun releaseRunOwnership(lease: AgentRunLease, releasedAtEpochMillis: Long): Boolean {
+            val current = leases[lease.runId] ?: return false
+            if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.expiresAtEpochMillis <= releasedAtEpochMillis) return false
+            leases.remove(lease.runId)
+            return true
+        }
+        override suspend fun updateRunOwned(run: AgentRun, lease: AgentRunLease, nowEpochMillis: Long): Boolean {
+            if (!isCurrentRunOwner(lease, nowEpochMillis)) return false
+            updateRun(run)
+            releaseTerminalRunOwnership(run.id, nowEpochMillis)
+            return true
+        }
+        override suspend fun releaseTerminalRunOwnership(runId: String, releasedAtEpochMillis: Long): Boolean {
+            leases.remove(runId)
+            return true
+        }
+        override suspend fun isCurrentRunOwner(lease: AgentRunLease, nowEpochMillis: Long): Boolean =
+            leases[lease.runId]?.let { it.ownerToken == lease.ownerToken &&
+                it.fencingGeneration == lease.fencingGeneration && it.expiresAtEpochMillis > nowEpochMillis } == true
+        override suspend fun listExpiredRunOwnership(nowEpochMillis: Long, limit: Int): List<ExpiredAgentRunOwnership> =
+            leases.values.filter { it.expiresAtEpochMillis <= nowEpochMillis }.take(limit).map {
+                ExpiredAgentRunOwnership(it.runId, it.fencingGeneration, it.heartbeatAtEpochMillis, it.expiresAtEpochMillis)
+            }
+
     }
 }
 

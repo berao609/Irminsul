@@ -1,5 +1,7 @@
 package com.irminsul.codex.domain.assistant
 
+import java.security.MessageDigest
+
 /** Provider-neutral configuration for the first OpenAI-compatible adapter. */
 data class AssistantProviderConfiguration(
     val providerId: String = PROVIDER_ID,
@@ -20,6 +22,15 @@ data class AssistantProviderConfiguration(
 
     fun consentFingerprint(): String =
         listOf(providerId, endpoint.trim().trimEnd('/'), model.trim()).joinToString("|")
+
+    /** Stable non-secret identity for binding durable executions to the exact provider setup. */
+    fun configurationFingerprintSha256(): String {
+        val canonical = listOf(providerId.trim(), endpoint.trim().trimEnd('/'), model.trim())
+            .joinToString("\\u0000")
+        return MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
 
     companion object {
         const val PROVIDER_ID = "openai-compatible"

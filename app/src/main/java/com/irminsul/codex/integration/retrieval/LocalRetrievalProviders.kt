@@ -163,7 +163,7 @@ class KnowledgeGraphRetrievalProvider(
         }
 
         val directEvidence = matchedEntities.map { (entity, score) ->
-            entity.toEvidence(terms, score, allowedSources = query.allowedSources)
+            entity.toEvidence(terms, score, allowedSources = query.allowedSources, selectedRecordIdsBySource = query.selectedRecordIdsBySource)
         }
         val relationshipEvidence = relationships.map { (triple, score) ->
             val (edge, from, to) = triple
@@ -173,7 +173,7 @@ class KnowledgeGraphRetrievalProvider(
             entitiesById[entityId]?.let { entity -> entity to score }
         }
         val neighborEvidence = expandedEntities.map { (entity, score) ->
-            entity.toEvidence(terms, score, expanded = true, allowedSources = query.allowedSources)
+            entity.toEvidence(terms, score, expanded = true, allowedSources = query.allowedSources, selectedRecordIdsBySource = query.selectedRecordIdsBySource)
         }
         // A graph node may point to records in other canonical stores. Only
         // references whose source family is enabled for this turn are exposed.
@@ -187,7 +187,12 @@ class KnowledgeGraphRetrievalProvider(
                 // A target record cannot inherit stronger trust than the graph
                 // assertion and relationship path that introduced its link.
                 .filter { query.includeUnverified || linkState in TRUSTED_GRAPH_LINK_STATES }
-                .filter { it.source.toRetrievalSource() in query.allowedSources }
+                .filter { reference ->
+                    val targetSource = reference.source.toRetrievalSource()
+                    val selectedIds = query.selectedRecordIdsBySource[targetSource]
+                    targetSource in query.allowedSources &&
+                        (selectedIds == null || reference.publicRecordId() in selectedIds)
+                }
                 .take(MAX_SOURCE_REFERENCES_PER_ENTITY)
                 .map { reference -> EligibleGraphReference(reference, entity, entityScore, linkState) }
         }.take(MAX_GRAPH_SOURCE_REFERENCES)
@@ -247,7 +252,8 @@ class KnowledgeGraphRetrievalProvider(
         terms: List<String>,
         score: Float = relevance("$name ${description.orEmpty()}", terms),
         expanded: Boolean = false,
-        allowedSources: Set<RetrievalSource> = setOf(RetrievalSource.KNOWLEDGE_GRAPH)
+        allowedSources: Set<RetrievalSource> = setOf(RetrievalSource.KNOWLEDGE_GRAPH),
+        selectedRecordIdsBySource: Map<RetrievalSource, Set<String>> = emptyMap()
     ) = RetrievalEvidence(
         id = "knowledge:entity:$id",
         source = source,
@@ -275,7 +281,12 @@ class KnowledgeGraphRetrievalProvider(
                 ),
                 "source_references" to StructuredData.ArrayValue(
                     sourceReferences
-                        .filter { it.source.toRetrievalSource() in allowedSources }
+                        .filter { reference ->
+                            val targetSource = reference.source.toRetrievalSource()
+                            val selectedIds = selectedRecordIdsBySource[targetSource]
+                            targetSource in allowedSources &&
+                                (selectedIds == null || reference.publicRecordId() in selectedIds)
+                        }
                         .take(MAX_SOURCE_REFERENCES_PER_ENTITY)
                         .map { it.toStructuredReference() }
                 )
@@ -461,7 +472,15 @@ class DocumentRetrievalProvider(
     override val source = RetrievalSource.DOCUMENTS
 
     override suspend fun retrieve(query: RetrievalQuery): List<RetrievalEvidence> =
-        repository.search(query.text, query.limit).map { result ->
+        repository.search(
+            query.text,
+            maxOf(query.limit, query.selectedRecordIdsBySource[RetrievalSource.DOCUMENTS]?.size ?: query.limit)
+                .coerceAtMost(com.irminsul.codex.domain.document.DocumentRepository.MAX_RESULT_LIMIT)
+        ).filter { result ->
+                query.selectedRecordIdsBySource[RetrievalSource.DOCUMENTS]
+                    ?.let { selected -> result.document.id in selected } ?: true
+            }
+            .map { result ->
             RetrievalEvidence(
                 id = "document:${result.document.id}:passage:${result.passage.ordinal}",
                 source = source,
@@ -473,14 +492,38 @@ class DocumentRetrievalProvider(
                 state = RetrievalEvidenceState.IMPORTED,
                 capturedAt = result.document.importedAtEpochMillis.toInstantOrNull(),
                 updatedAt = result.document.importedAtEpochMillis.toInstantOrNull(),
-                provenance = "Encrypted on-device document import; ${result.document.mediaType}",
+                provenance = buildString {
+                    append("Encrypted on-device document import; ")
+                    append(result.document.mediaType)
+                    result.document.extractionState?.let { append("; extraction ").append(it.lowercase()) }
+                    result.document.extractionHandler?.let { append("; handler ").append(it) }
+                    result.document.extractionVersion?.let { append(" v").append(it) }
+                    result.passage.page?.let { append("; page ").append(it) }
+                    result.passage.semanticRole?.let { append("; block ").append(it) }
+                    if (result.document.extractionWarnings.isNotEmpty()) {
+                        append("; extraction warnings: ")
+                        append(result.document.extractionWarnings.take(5).joinToString(" ").take(600))
+                    }
+                },
                 payload = StructuredData.ObjectValue(
-                    mapOf(
-                        "document_id" to StructuredData.StringValue(result.document.id),
-                        "passage_ordinal" to StructuredData.NumberValue(result.passage.ordinal.toString()),
-                        "media_type" to StructuredData.StringValue(result.document.mediaType),
-                        "source_reference" to StructuredData.StringValue(result.document.title)
-                    )
+                    buildMap {
+                        put("document_id", StructuredData.StringValue(result.document.id))
+                        put("passage_ordinal", StructuredData.NumberValue(result.passage.ordinal.toString()))
+                        put("media_type", StructuredData.StringValue(result.document.mediaType))
+                        put("source_reference", StructuredData.StringValue(result.document.title))
+                        result.passage.page?.let { put("source_page", StructuredData.NumberValue(it.toString())) }
+                        result.passage.semanticRole?.let { put("semantic_role", StructuredData.StringValue(it)) }
+                        result.passage.latex?.let { put("latex", StructuredData.StringValue(it)) }
+                        result.document.extractionState?.let { put("extraction_state", StructuredData.StringValue(it)) }
+                        result.document.extractionHandler?.let { put("extraction_handler", StructuredData.StringValue(it)) }
+                        result.document.extractionVersion?.let { put("extraction_version", StructuredData.StringValue(it)) }
+                        result.document.sourceRevision?.let { put("source_revision", StructuredData.StringValue(it)) }
+                        if (result.document.extractionWarnings.isNotEmpty()) {
+                            put("extraction_warnings", StructuredData.ArrayValue(
+                                result.document.extractionWarnings.take(10).map { StructuredData.StringValue(it) }
+                            ))
+                        }
+                    }
                 )
             )
         }

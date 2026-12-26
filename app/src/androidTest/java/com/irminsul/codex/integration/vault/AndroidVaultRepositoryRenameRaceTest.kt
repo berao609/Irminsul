@@ -1,0 +1,166 @@
+package com.irminsul.codex.integration.vault
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
+import android.content.pm.ProviderInfo
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
+import android.test.mock.MockContentResolver
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.irminsul.codex.domain.vault.VaultContentRevision
+import com.irminsul.codex.domain.vault.VaultFile
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.FileNotFoundException
+
+@RunWith(AndroidJUnit4::class)
+class AndroidVaultRepositoryRenameRaceTest {
+    @Test
+    fun renameRaceRollsBackAndVerifiesTheOriginalFilename() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val provider = RenameDuplicateAppearingProvider(tree)
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        val repository = AndroidVaultRepository(
+            context = context,
+            resolver = resolver,
+            permissionChecker = { _, _ -> true }
+        )
+        val file = VaultFile(
+            documentId = TARGET_ID,
+            displayName = ORIGINAL_NAME,
+            relativePath = ORIGINAL_NAME,
+            sizeBytes = ORIGINAL_CONTENT.size.toLong(),
+            lastModifiedMillis = 1L,
+            isWritable = true
+        )
+
+        val error = assertThrows(VaultStorageException::class.java) {
+            runBlocking {
+                repository.renameMarkdown(
+                    file,
+                    VaultContentRevision.from(ORIGINAL_CONTENT),
+                    REQUESTED_NAME
+                )
+            }
+        }
+
+        assertTrue(error.message.orEmpty().contains("restored and verified"))
+        assertEquals(2, provider.renameCount)
+        assertEquals(ORIGINAL_NAME, provider.children[TARGET_ID])
+        assertEquals(REQUESTED_NAME.uppercase(), provider.children[COMPETING_ID])
+    }
+
+    private class RenameDuplicateAppearingProvider(
+        private val treeUri: Uri
+    ) : ContentProvider() {
+        val children = linkedMapOf(TARGET_ID to ORIGINAL_NAME)
+        var renameCount = 0
+            private set
+
+        override fun onCreate() = true
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?
+        ): Cursor {
+            val cursor = MatrixCursor(DOCUMENT_COLUMNS)
+            if (uri.pathSegments.lastOrNull() == "children") {
+                children.forEach { (id, name) -> cursor.addRow(row(id, name)) }
+                return cursor
+            }
+            val id = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
+            when (id) {
+                "root" -> cursor.addRow(row("root", "Vault", DocumentsContract.Document.MIME_TYPE_DIR,
+                    DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
+                else -> id?.let(children::get)?.let { cursor.addRow(row(id, it)) }
+            }
+            return cursor
+        }
+
+        override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+            if (method != METHOD_RENAME_DOCUMENT) return super.call(method, arg, extras)
+            val source = extras?.getParcelable<Uri>(EXTRA_URI)
+                ?: throw IllegalArgumentException("Missing source document URI.")
+            val id = DocumentsContract.getDocumentId(source)
+            val requested = extras.getString(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                ?: throw IllegalArgumentException("Missing requested display name.")
+            renameCount++
+            children[id] = requested
+            if (renameCount == 1) {
+                // Simulate a competing provider client creating a duplicate after
+                // the repository's preflight query but before post-rename verification.
+                children[COMPETING_ID] = requested.uppercase()
+            }
+            return Bundle().apply {
+                putParcelable(
+                    EXTRA_URI,
+                    DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
+                )
+            }
+        }
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            if (mode != "r") throw FileNotFoundException("The rename race test is read-only.")
+            val pipe = ParcelFileDescriptor.createReliablePipe()
+            Thread {
+                ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { it.write(ORIGINAL_CONTENT) }
+            }.start()
+            return pipe[0]
+        }
+
+        private fun row(
+            id: String,
+            name: String,
+            mimeType: String = "text/markdown",
+            flags: Int = DocumentsContract.Document.FLAG_SUPPORTS_WRITE
+        ) = arrayOf<Any?>(
+            id,
+            name,
+            mimeType,
+            ORIGINAL_CONTENT.size.toLong(),
+            1L,
+            flags
+        )
+
+        override fun getType(uri: Uri) = "text/markdown"
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String?>?): Int = 0
+    }
+
+    private companion object {
+        const val METHOD_RENAME_DOCUMENT = "android:renameDocument"
+        const val EXTRA_URI = "uri"
+        const val AUTHORITY = "com.irminsul.test.vault-rename-race"
+        const val TARGET_ID = "rename-target"
+        const val COMPETING_ID = "race-existing"
+        const val ORIGINAL_NAME = "original.md"
+        const val REQUESTED_NAME = "renamed.md"
+        val ORIGINAL_CONTENT = "# Preserve original bytes\n".toByteArray(Charsets.UTF_8)
+        val DOCUMENT_COLUMNS = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            DocumentsContract.Document.COLUMN_FLAGS
+        )
+    }
+}

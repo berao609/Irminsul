@@ -83,7 +83,11 @@ data class AssistantTransportRequest(
 /** One provider response round. Tool calls are proposals and must go through the app dispatcher. */
 data class AssistantTransportResponse(
     val assistantMessage: AssistantConversationMessage.Assistant,
-    val finishReason: AssistantTransportFinishReason
+    val finishReason: AssistantTransportFinishReason,
+    /** Exact non-secret provider configuration identity used for this response. */
+    val providerConfigurationFingerprintSha256: String? = null,
+    /** Opaque generation reference for the credential used by this request. */
+    val credentialGenerationReference: String? = null
 ) {
     init {
         require(finishReason != AssistantTransportFinishReason.ERROR) {

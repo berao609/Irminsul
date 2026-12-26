@@ -81,6 +81,15 @@ class RoomKnowledgeGraphRepository(
             knowledgeDao.getRecentRelationships(limit).map { it.toDomain(knowledgeCipher) }
         }
 
+    override suspend fun allForSemanticIndex(
+        pageSize: Int
+    ): Pair<List<KnowledgeEntity>, List<KnowledgeRelationship>> = withContext(ioDispatcher) {
+        require(pageSize in 1..KnowledgeGraphRepository.MAX_PAGE_SIZE)
+        val (entities, relationships) = knowledgeDao.getGraphSnapshotPaged(pageSize)
+        entities.map { it.toDomain(knowledgeCipher) } to
+            relationships.map { it.toDomain(knowledgeCipher) }
+    }
+
     override suspend fun deleteRelationship(id: String): Unit = withContext(ioDispatcher) {
         knowledgeDao.deleteRelationship(id)
         Unit

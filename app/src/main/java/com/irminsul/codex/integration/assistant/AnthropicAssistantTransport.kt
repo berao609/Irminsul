@@ -3,6 +3,9 @@ package com.irminsul.codex.integration.assistant
 import com.irminsul.codex.domain.assistant.*
 import com.irminsul.codex.domain.model.StructuredData
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -63,10 +66,11 @@ class AnthropicAssistantTransport(
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { false }
         if (!consent) return failure(AssistantTransportFailureKind.AUTHENTICATION, "AI data-use consent is no longer valid.")
-        val key = try { credentialRepository.getApiKey(config.providerId) }
+        val credential = try { credentialRepository.getCredentialSnapshot(config.providerId) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { null }
             ?: return failure(AssistantTransportFailureKind.AUTHENTICATION, "The saved AI provider credential is unavailable.")
+        val key = credential.apiKey
         if (key.isBlank()) return failure(AssistantTransportFailureKind.AUTHENTICATION, "The saved AI provider credential is unavailable.")
 
         val endpoint = resolveEndpoint(config) ?: return failure(AssistantTransportFailureKind.PROVIDER_ERROR, "The configured Anthropic endpoint is invalid.")
@@ -81,8 +85,21 @@ class AnthropicAssistantTransport(
             .header("content-type", "application/json")
             .header("accept", if (onTextDelta == null) "application/json" else "text/event-stream")
             .post(payload.toString().toByteArray(StandardCharsets.UTF_8).toRequestBody(JSON_MEDIA_TYPE)).build()
-        val response = try { if (onTextDelta == null) execute(httpRequest) else executeStreaming(httpRequest, request.tools, onTextDelta) }
+
+        // Authorization and mutation share one process-wide gate through OkHttp enqueue.
+        // The gate is released immediately after enqueue, not after the network response.
+        val dispatchAuthorization: suspend () -> Boolean = {
+            authorizer.authorize() is AssistantExecutionAuthorization.Allowed &&
+                providerIdentityIsCurrent(config, credential.generationReference)
+        }
+        val response = try {
+            if (onTextDelta == null) execute(httpRequest, dispatchAuthorization)
+            else executeStreaming(httpRequest, request.tools, onTextDelta, dispatchAuthorization)
+        }
         catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: AssistantProviderDispatchDeniedException) {
+            return failure(AssistantTransportFailureKind.AUTHENTICATION, "AI provider configuration, consent, or credentials changed before dispatch.")
+        }
         catch (_: AssistantMalformedStreamException) { return failure(AssistantTransportFailureKind.MALFORMED_RESPONSE, "The AI provider returned an invalid stream.") }
         catch (_: SocketTimeoutException) { return failure(AssistantTransportFailureKind.TIMEOUT, "The AI provider request timed out.") }
         catch (_: IOException) { return failure(AssistantTransportFailureKind.NETWORK, "The AI provider could not be reached.") }
@@ -107,20 +124,33 @@ class AnthropicAssistantTransport(
             }
             return failure(kind, safeMessage)
         }
-        return try { response.streamedResult ?: parseResponse(response.body, request.tools) }
+        val parsed = try { response.streamedResult ?: parseResponse(response.body, request.tools) }
         catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { failure(AssistantTransportFailureKind.MALFORMED_RESPONSE, "The AI provider returned an invalid response.") }
+        catch (_: Exception) { return failure(AssistantTransportFailureKind.MALFORMED_RESPONSE, "The AI provider returned an invalid response.") }
+        return when (parsed) {
+            is AssistantTransportResult.Success -> AssistantTransportResult.Success(
+                parsed.response.copy(
+                    providerConfigurationFingerprintSha256 = config.configurationFingerprintSha256(),
+                    credentialGenerationReference = credential.generationReference
+                )
+            )
+            is AssistantTransportResult.Failure -> parsed
+        }
     }
 
 
     private suspend fun executeStreaming(
         request: Request,
         registeredTools: List<AssistantToolDefinition>,
-        onTextDelta: (String) -> Unit
+        onTextDelta: (String) -> Unit,
+        authorizeDispatch: suspend () -> Boolean
     ): HttpResult = suspendCancellableCoroutine { continuation ->
         val call = httpClient.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
+        CoroutineScope(Dispatchers.IO).launch {
+            val admitted = try {
+                AssistantProviderDispatchGate.dispatchIfAuthorized({ continuation.isActive && authorizeDispatch() }) {
+                if (continuation.isActive) call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 if (continuation.isActive) continuation.resume(Result.failure(e))
             }
@@ -186,21 +216,52 @@ class AnthropicAssistantTransport(
                 if (continuation.isActive) continuation.resume(result)
             }
         })
-    }.getOrThrow()
+                }
+            } catch (_: Exception) {
+                false
+            }
+                if (!admitted && continuation.isActive) {
+                    continuation.resume(Result.failure(AssistantProviderDispatchDeniedException()))
+                }
+            }
+        }.getOrThrow()
 
-    private suspend fun execute(request: Request): HttpResult = suspendCancellableCoroutine { continuation ->
+    private suspend fun execute(
+        request: Request,
+        authorizeDispatch: suspend () -> Boolean
+    ): HttpResult = suspendCancellableCoroutine { continuation ->
         val call = httpClient.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (continuation.isActive) continuation.resume(Result.failure(e))
+        CoroutineScope(Dispatchers.IO).launch {
+            val admitted = try {
+                AssistantProviderDispatchGate.dispatchIfAuthorized(
+                    authorize = { continuation.isActive && authorizeDispatch() },
+                    enqueue = {
+                        if (continuation.isActive) {
+                            call.enqueue(object : Callback {
+                                override fun onFailure(call: Call, e: IOException) {
+                                    if (continuation.isActive) continuation.resume(Result.failure(e))
+                                }
+
+                                override fun onResponse(call: Call, response: Response) {
+                                    val result = try {
+                                        response.use { Result.success(HttpResult(it.code, readBounded(it))) }
+                                    } catch (error: Exception) {
+                                        Result.failure(error)
+                                    }
+                                    if (continuation.isActive) continuation.resume(result)
+                                }
+                            })
+                        }
+                    }
+                )
+            } catch (_: Exception) {
+                false
             }
-            override fun onResponse(call: Call, response: Response) {
-                val result = try { response.use { Result.success(HttpResult(it.code, readBounded(it))) } }
-                catch (error: Exception) { Result.failure(error) }
-                if (continuation.isActive) continuation.resume(result)
+            if (!admitted && continuation.isActive) {
+                continuation.resume(Result.failure(AssistantProviderDispatchDeniedException()))
             }
-        })
+        }
     }.getOrThrow()
 
     private fun readBounded(response: Response): String {
@@ -216,6 +277,19 @@ class AnthropicAssistantTransport(
             if (total > MAX_RESPONSE_BYTES) throw IOException("Response too large")
         }
         return buffer.readUtf8()
+    }
+
+    private suspend fun providerIdentityIsCurrent(
+        originalConfiguration: AssistantProviderConfiguration,
+        originalCredentialGeneration: String
+    ): Boolean {
+        val currentConfiguration = settingsRepository.loadConfiguration() ?: return false
+        if (currentConfiguration.validationError() != null ||
+            currentConfiguration.configurationFingerprintSha256() != originalConfiguration.configurationFingerprintSha256()
+        ) return false
+        if (!settingsRepository.hasCurrentConsent(currentConfiguration)) return false
+        val currentCredential = credentialRepository.getCredentialSnapshot(currentConfiguration.providerId) ?: return false
+        return currentCredential.generationReference == originalCredentialGeneration
     }
 
     private fun resolveEndpoint(config: AssistantProviderConfiguration): HttpUrl? {

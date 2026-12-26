@@ -44,3 +44,27 @@ data class ProjectTaskRecord(
     val dueAtEpochMillis: Long?,
     val encryptedPayload: String
 )
+
+ 
+/** Durable receipt for one idempotent task-status mutation. */
+@Entity(tableName = "task_status_operation_receipts")
+data class TaskStatusOperationReceipt(
+    @PrimaryKey val idempotencyKey: String,
+    val taskId: String,
+    val expectedUpdatedAtEpochMillis: Long,
+    val requestedStatus: String,
+    val resultingUpdatedAtEpochMillis: Long
+)
+
+
+/** Durable idempotency receipt for a guarded task-status undo. */
+@Entity(tableName = "task_status_undo_receipts")
+data class TaskStatusUndoReceipt(
+    @PrimaryKey val idempotencyKey: String,
+    val originalOperationKey: String,
+    val taskId: String,
+    val originalBeforeRevisionEpochMillis: Long,
+    val expectedPostRevision: Long,
+    val encryptedRequestFingerprint: String,
+    val resultingUpdatedAtEpochMillis: Long
+)

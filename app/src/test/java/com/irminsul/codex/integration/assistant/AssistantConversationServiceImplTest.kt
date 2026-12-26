@@ -1,5 +1,18 @@
 package com.irminsul.codex.integration.assistant
 
+import com.irminsul.codex.domain.agent.AgentProfile
+import com.irminsul.codex.domain.agent.AgentRepository
+import com.irminsul.codex.domain.agent.AgentRun
+import com.irminsul.codex.domain.agent.AgentRunStatus
+import com.irminsul.codex.domain.agent.AgentRunTransition
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentRunLease
+import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
+import com.irminsul.codex.domain.agent.ExpiredAgentRunOwnership
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepTransition
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.assistant.AssistantCapabilityGrant
 import com.irminsul.codex.domain.assistant.AssistantCapabilityGrantRepository
 import com.irminsul.codex.domain.assistant.AssistantCapabilityPermission
@@ -72,6 +85,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AssistantConversationServiceImplTest {
+
+    @Test
+    fun providerCannotMakeFabricatedCitationLookVerified() = runTest {
+        val service = createService { _ ->
+            AssistantTransportResult.Success(
+                AssistantTransportResponse(
+                    AssistantConversationMessage.Assistant("Unsupported claim [source:fabricated-id]."),
+                    AssistantTransportFinishReason.COMPLETED
+                )
+            )
+        }
+
+        val result = service.send(
+            listOf(AssistantConversationMessage.User("Answer without local sources")),
+            includeRelevantLocalMemory = false
+        )
+
+        val answer = (result as AssistantConversationResult.Success).messages
+            .filterIsInstance<AssistantConversationMessage.Assistant>()
+            .single().text
+        assertEquals("Unsupported claim [unverified citation].", answer)
+    }
 
     @Test
     fun capabilityGrantIsReloadedForEveryAssistantTurnAndRevocationTakesEffect() = runTest {
@@ -150,6 +185,71 @@ class AssistantConversationServiceImplTest {
         }
 
         assertTrue(result is AssistantConversationResult.Success)
+        assertTrue(projects.projects.isEmpty())
+    }
+
+    @Test
+    fun assistantRunCannotBeMarkedCompletedWhileToolOutcomeRemainsUnknown() = runTest {
+        lateinit var agentRepository: FakeAgentRepository
+        lateinit var journal: FakeAgentExecutionJournal
+        val service = createService(
+            onPersistenceCreated = { repository, executionJournal ->
+                agentRepository = repository
+                journal = executionJournal
+                repository.onRunStarted = { run ->
+                    executionJournal.createStep(
+                        AgentExecutionStep(
+                            id = "unknown-effect-step",
+                            runId = run.id,
+                            sequence = 0,
+                            toolCallId = "unknown-effect-call",
+                            idempotencyKey = "${run.id}:0:unknown-effect-call",
+                            toolName = "mcp.external.write",
+                            argumentsJson = "{}",
+                            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                            failureReason = "Provider response was lost.",
+                            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+                            createdAtEpochMillis = 10,
+                            updatedAtEpochMillis = 10
+                        )
+                    )
+                }
+            }
+        ) { _ -> success() }
+
+        val result = service.send(
+            listOf(AssistantConversationMessage.User("Check the result")),
+            includeRelevantLocalMemory = false
+        )
+
+        assertTrue(result is AssistantConversationResult.Success)
+        val run = agentRepository.listRuns(AgentProfile.ASSISTANT_CHAT_AGENT_ID).single()
+        assertEquals(AgentRunStatus.FAILED, run.status)
+        assertTrue(run.result.orEmpty().contains("remains unresolved"))
+        assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.listSteps(run.id).single().status)
+    }
+
+    @Test
+    fun sideEffectingCapabilitiesAreNotExposedWithoutDurableExecutionPersistence() = runTest {
+        val projects = RecordingProjectRepository()
+        var offeredProjectCreate = true
+        val service = createService(
+            projectRepository = projects,
+            enableSharedCapabilityTools = true,
+            capabilityGrantRepository = FakeCapabilityGrantRepository(coreGrant()),
+            provideDurableExecution = false
+        ) { request ->
+            offeredProjectCreate = request.tools.any { it.id == "project.create" }
+            success()
+        }
+
+        val result = service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Create a project")),
+            includeRelevantLocalMemory = false
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertTrue(result is AssistantConversationResult.Success)
+        assertTrue(!offeredProjectCreate)
         assertTrue(projects.projects.isEmpty())
     }
 
@@ -359,7 +459,7 @@ class AssistantConversationServiceImplTest {
         var captured: AssistantTransportRequest? = null
         val documents = FakeDocumentRepository()
         val retrieval = DefaultRetrievalService(listOf(DocumentRetrievalProvider(documents)))
-        val service = createService(retrievalService = retrieval) { request ->
+        val service = createService(retrievalService = retrieval, selectedDocumentIds = { setOf("document-architecture") }) { request ->
             captured = request
             success()
         }
@@ -377,11 +477,71 @@ class AssistantConversationServiceImplTest {
     }
 
     @Test
+    fun oversizedDocumentSelectionFailsClosedInsteadOfSilentlyUsingFirstFifty() = runTest {
+        var captured: AssistantTransportRequest? = null
+        val documents = FakeDocumentRepository()
+        val retrieval = DefaultRetrievalService(listOf(DocumentRetrievalProvider(documents)))
+        val selectedIds = (1..51).mapTo(linkedSetOf()) { "document-$it" }
+        val service = createService(
+            retrievalService = retrieval,
+            selectedDocumentIds = { selectedIds }
+        ) { request ->
+            captured = request
+            success()
+        }
+
+        val result = service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Find the selected notes")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = false,
+            includeRelevantDocuments = true
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertTrue(result is AssistantConversationResult.Success)
+        assertEquals(0, documents.searchReads)
+        val section = requireNotNull(captured).context!!.sections.single { it.section.name == "DOCUMENTS" }
+        assertEquals("FAILED", section.state.name)
+        assertTrue(section.message.orEmpty().contains("maximum is 50"))
+    }
+
+    @Test
+    fun optedInDocumentsWithNoExplicitSelectionExplainThatNoLibrarySourceWasShared() = runTest {
+        var captured: AssistantTransportRequest? = null
+        val documents = FakeDocumentRepository()
+        val retrieval = DefaultRetrievalService(listOf(DocumentRetrievalProvider(documents)))
+        val service = createService(
+            retrievalService = retrieval,
+            selectedDocumentIds = { emptySet() }
+        ) { request ->
+            captured = request
+            success()
+        }
+
+        val result = service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Find the selected notes")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = false,
+            includeRelevantDocuments = true
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertTrue(result is AssistantConversationResult.Success)
+        assertEquals(0, documents.searchReads)
+        val section = requireNotNull(captured).context!!.sections.single { it.section.name == "DOCUMENTS" }
+        assertEquals("MISSING", section.state.name)
+        assertTrue(section.message.orEmpty().contains("No Library documents are selected"))
+    }
+
+    @Test
     fun optedInDocumentsUseSharedRetrievalAndPreserveSourceMetadata() = runTest {
         var captured: AssistantTransportRequest? = null
         val documents = FakeDocumentRepository()
         val retrieval = DefaultRetrievalService(listOf(DocumentRetrievalProvider(documents)))
-        val service = createService(retrievalService = retrieval) { request ->
+        val service = createService(
+            retrievalService = retrieval,
+            selectedDocumentIds = { setOf("document-architecture") }
+        ) { request ->
             captured = request
             success()
         }
@@ -835,7 +995,7 @@ class AssistantConversationServiceImplTest {
             }
         }
         var capturedTransport: AssistantTransportRequest? = null
-        val service = createService(retrievalService = retrieval) { request ->
+        val service = createService(retrievalService = retrieval, selectedDocumentIds = { setOf("test-selected-document") }) { request ->
             capturedTransport = request
             success()
         }
@@ -909,6 +1069,9 @@ class AssistantConversationServiceImplTest {
         projectRepository: ProjectRepository? = null,
         enableSharedCapabilityTools: Boolean = false,
         capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
+        provideDurableExecution: Boolean = true,
+        selectedDocumentIds: () -> Set<String> = { emptySet() },
+        onPersistenceCreated: (FakeAgentRepository, FakeAgentExecutionJournal) -> Unit = { _, _ -> },
         transport: (AssistantTransportRequest) -> AssistantTransportResult
     ): AssistantConversationServiceImpl {
         val settings = FakeProviderSettings()
@@ -919,6 +1082,9 @@ class AssistantConversationServiceImplTest {
                 transport(it)
             }
         }
+        val agentRepository = FakeAgentRepository()
+        val executionJournal = FakeAgentExecutionJournal(agentRepository)
+        onPersistenceCreated(agentRepository, executionJournal)
         return AssistantConversationServiceImpl(
             settings,
             credentials,
@@ -928,8 +1094,113 @@ class AssistantConversationServiceImplTest {
             retrievalService = retrievalService,
             projectRepository = projectRepository,
             enableSharedCapabilityTools = enableSharedCapabilityTools,
-            capabilityGrantRepository = capabilityGrantRepository
+            capabilityGrantRepository = capabilityGrantRepository,
+            executionJournal = executionJournal.takeIf { provideDurableExecution },
+            agentRepository = agentRepository.takeIf { provideDurableExecution },
+            selectedDocumentIds = selectedDocumentIds
         )
+    }
+
+    private class FakeAgentRepository : AgentRepository {
+        private val agents = linkedMapOf<String, AgentProfile>()
+        private val runs = linkedMapOf<String, AgentRun>()
+        var onRunStarted: suspend (AgentRun) -> Unit = {}
+        override suspend fun createAgent(agent: AgentProfile) { check(agents.putIfAbsent(agent.id, agent) == null) }
+        override suspend fun updateAgent(agent: AgentProfile) { check(agent.id in agents); agents[agent.id] = agent }
+        override suspend fun getAgent(id: String) = agents[id]
+        override suspend fun listAgents(limit: Int) = agents.values.take(limit)
+        override suspend fun deleteAgent(id: String) { agents.remove(id) }
+        override suspend fun createRun(run: AgentRun) { check(runs.putIfAbsent(run.id, run) == null) }
+        override suspend fun updateRun(run: AgentRun) {
+            val previous = runs[run.id] ?: error("Missing run.")
+            AgentRunTransition.validate(previous, run)
+            runs[run.id] = run
+            if (run.status == AgentRunStatus.RUNNING && previous.status != AgentRunStatus.RUNNING) {
+                onRunStarted(run)
+            }
+        }
+        override suspend fun listRuns(agentId: String?, limit: Int) =
+            runs.values.filter { agentId == null || it.agentId == agentId }.take(limit)
+    }
+
+    private class FakeAgentExecutionJournal(
+        private val runs: AgentRepository
+    ) : AgentExecutionJournal, AgentRunOwnershipRepository {
+        private val steps = linkedMapOf<String, AgentExecutionStep>()
+        private val leases = linkedMapOf<String, AgentRunLease>()
+        private val generations = linkedMapOf<String, Long>()
+        override suspend fun createStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) {
+            check(isCurrentRunOwner(lease, nowEpochMillis))
+            createStep(step)
+        }
+        override suspend fun updateStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) {
+            check(isCurrentRunOwner(lease, nowEpochMillis))
+            updateStep(step)
+        }
+        override suspend fun claimRunOwnership(
+            runId: String, ownerToken: String, nowEpochMillis: Long, leaseDurationMillis: Long
+        ): AgentRunLease? {
+            val run = getRun(runId) ?: return null
+            if (run.status != AgentRunStatus.RUNNING) return null
+            if (leases[runId]?.expiresAtEpochMillis?.let { it > nowEpochMillis } == true) return null
+            val generation = (generations[runId] ?: 0L) + 1
+            generations[runId] = generation
+            return AgentRunLease(runId, ownerToken, generation, nowEpochMillis, nowEpochMillis,
+                Math.addExact(nowEpochMillis, leaseDurationMillis)).also { leases[runId] = it }
+        }
+        override suspend fun renewRunOwnership(
+            lease: AgentRunLease, nowEpochMillis: Long, leaseDurationMillis: Long
+        ): AgentRunLease? {
+            val current = leases[lease.runId] ?: return null
+            if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.expiresAtEpochMillis <= nowEpochMillis) return null
+            return current.copy(heartbeatAtEpochMillis = nowEpochMillis,
+                expiresAtEpochMillis = Math.addExact(nowEpochMillis, leaseDurationMillis)).also { leases[lease.runId] = it }
+        }
+        override suspend fun releaseRunOwnership(lease: AgentRunLease, releasedAtEpochMillis: Long): Boolean {
+            val current = leases[lease.runId] ?: return false
+            if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.expiresAtEpochMillis <= releasedAtEpochMillis) return false
+            leases.remove(lease.runId)
+            return true
+        }
+        override suspend fun updateRunOwned(run: AgentRun, lease: AgentRunLease, nowEpochMillis: Long): Boolean {
+            if (!isCurrentRunOwner(lease, nowEpochMillis)) return false
+            runs.updateRun(run)
+            releaseTerminalRunOwnership(run.id, nowEpochMillis)
+            return true
+        }
+        override suspend fun releaseTerminalRunOwnership(runId: String, releasedAtEpochMillis: Long): Boolean {
+            leases.remove(runId)
+            return true
+        }
+
+        override suspend fun isCurrentRunOwner(lease: AgentRunLease, nowEpochMillis: Long): Boolean =
+            leases[lease.runId]?.let { it.ownerToken == lease.ownerToken &&
+                it.fencingGeneration == lease.fencingGeneration && it.expiresAtEpochMillis > nowEpochMillis } == true
+        override suspend fun listExpiredRunOwnership(nowEpochMillis: Long, limit: Int): List<ExpiredAgentRunOwnership> =
+            leases.values.filter { it.expiresAtEpochMillis <= nowEpochMillis }.take(limit).map {
+                ExpiredAgentRunOwnership(it.runId, it.fencingGeneration, it.heartbeatAtEpochMillis, it.expiresAtEpochMillis)
+            }
+        override suspend fun createStep(step: AgentExecutionStep) {
+            check(runs.listRuns(limit = AgentRepository.MAX_PAGE_SIZE).any {
+                it.id == step.runId && it.status == AgentRunStatus.RUNNING
+            })
+            check(steps.values.none { it.runId == step.runId && it.sequence == step.sequence })
+            check(steps.values.none { it.runId == step.runId && it.toolCallId == step.toolCallId })
+            check(steps.values.none { it.idempotencyKey == step.idempotencyKey })
+            steps[step.id] = step
+        }
+        override suspend fun updateStep(step: AgentExecutionStep) {
+            val previous = steps[step.id] ?: error("Missing step.")
+            AgentExecutionStepTransition.validate(previous, step)
+            steps[step.id] = step
+        }
+        override suspend fun getStep(id: String) = steps[id]
+        override suspend fun listSteps(runId: String, limit: Int) =
+            steps.values.filter { it.runId == runId }.sortedBy { it.sequence }.take(limit)
+        override suspend fun getRun(runId: String) = runs.listRuns(limit = AgentRepository.MAX_PAGE_SIZE).firstOrNull { it.id == runId }
+        override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long) = Unit
     }
 
     private fun coreGrant() = AssistantCapabilityGrant(

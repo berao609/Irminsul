@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [ "main", "engineering/**", "feature/**", "fix/**" ]
+    branches: [ "main", "integration/**", "engineering/**", "feature/**", "fix/**" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
@@ -166,7 +166,7 @@ jobs:
         run: ./gradlew lintDebug --no-daemon
 
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --no-daemon
+        run: ./gradlew testDebugUnitTest --no-daemon --info
 
       - name: Enable KVM for Android emulator when available
         if: steps.instrumentation_tests.outputs.run == 'true'
@@ -248,7 +248,7 @@ jobs:
           DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
           DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
           DEBUG_KEY_PASSWORD: ${{ secrets.DEBUG_KEY_PASSWORD }}
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew verifyDebugLatexNativePackaging --no-daemon
 
       - name: Verify Debug APK signature
         shell: bash

@@ -1,6 +1,17 @@
 package com.irminsul.codex.domain.assistant
 
 import com.irminsul.codex.domain.model.StructuredData
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentRunLease
+import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
+import com.irminsul.codex.domain.agent.ExpiredAgentRunOwnership
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepTransition
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -376,8 +387,274 @@ class AssistantAgentOrchestratorTest {
     @Test
     fun requestRejectsInvalidToolCallLimit() {
         expectIllegalArgument {
-            AssistantAgentRequest("Hello", maxToolCalls = 0)
+            AssistantAgentRequest("Hello", maxToolCalls = -1)
         }
+    }
+
+
+    @Test
+    fun journalsExactToolArgumentsBeforeDispatchAndRecordsSuccessfulOutcome() = runTest {
+        val call = AssistantToolCall(
+            "provider-call-1",
+            "test.select",
+            StructuredData.ObjectValue(
+                mapOf(
+                    "z" to StructuredData.StringValue("private value"),
+                    "a" to StructuredData.NumberValue("2")
+                )
+            )
+        )
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                AssistantTransportFinishReason.TOOL_CALLS
+            ),
+            success(
+                AssistantConversationMessage.Assistant(text = "Done."),
+                AssistantTransportFinishReason.COMPLETED
+            )
+        )
+        val journal = FakeExecutionJournal()
+        // Keep the test payload schema-valid: dispatcher validation rejects undeclared fields.
+        val definition = AssistantToolDefinition(
+            id = "test.select",
+            description = "Select a supported item.",
+            parameters = listOf(
+                AssistantToolParameter("a", AssistantToolValueType.NUMBER),
+                AssistantToolParameter("z", AssistantToolValueType.STRING)
+            ),
+            risk = AssistantToolRisk.REVERSIBLE
+        )
+        val dispatcher = AssistantToolDispatcher(
+            AssistantToolRegistry(
+                listOf(
+                    AssistantToolRegistration(
+                        definition,
+                        object : AssistantDurableAsyncToolHandler {
+                            override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                                AssistantToolStateValidation.Valid
+                            private fun selected() = AssistantToolExecutionOutcome.Success(
+                                "Selected.",
+                                StructuredData.ObjectValue(mapOf("selected" to StructuredData.BooleanValue(true)))
+                            )
+                            override suspend fun executeAsync(arguments: StructuredData.ObjectValue) = selected()
+                            override suspend fun executeAsync(
+                                arguments: StructuredData.ObjectValue,
+                                identity: AssistantToolExecutionIdentity
+                            ) = selected()
+                        }
+                    )
+                )
+            )
+        )
+        val orchestrator = AssistantAgentOrchestrator(
+            transport = transport,
+            dispatcher = dispatcher,
+            authorizer = allowedAuthorizer(),
+            executionJournal = journal,
+            clock = Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC),
+            newStepId = { "journal-step-1" }
+        )
+
+        val result = orchestrator.run(
+            AssistantAgentRequest(
+                userMessage = "Select.",
+                actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
+                executionRunId = "agent-run-1"
+            )
+        )
+
+        assertTrue(result is AssistantAgentOutcome.Completed)
+        val step = journal.listSteps("agent-run-1").single()
+        assertEquals(AgentExecutionStepStatus.SUCCEEDED, step.status)
+        assertEquals(AgentExecutionRetrySafety.NEVER, step.retrySafety)
+        assertEquals("journaled tool-call id", "provider-call-1", step.toolCallId)
+        assertEquals("journaled idempotency key", "agent-run-1:0:provider-call-1", step.idempotencyKey)
+        assertEquals(
+            "journaled canonical arguments",
+            """{"a":2,"z":"private value"}""",
+            step.argumentsJson
+        )
+        assertTrue(step.resultJson!!.contains("selected"))
+        assertEquals(500L, step.createdAtEpochMillis)
+    }
+
+
+    @Test
+    fun persistsApprovalCheckpointBeforeExecutingPersistentTool() = runTest {
+        val call = toolCall("approved-call")
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                AssistantTransportFinishReason.TOOL_CALLS
+            ),
+            success(
+                AssistantConversationMessage.Assistant(text = "Saved."),
+                AssistantTransportFinishReason.COMPLETED
+            )
+        )
+        val journal = FakeExecutionJournal()
+        val dispatcher = AssistantToolDispatcher(
+            AssistantToolRegistry(
+                listOf(
+                    AssistantToolRegistration(
+                        toolDefinition(AssistantToolRisk.PERSISTENT),
+                        object : AssistantDurableAsyncToolHandler {
+                            override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                                AssistantToolStateValidation.Valid
+                            override fun confirmationSummary(arguments: StructuredData.ObjectValue) = "Save the exact change."
+                            override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
+                                AssistantToolExecutionOutcome.Success("Saved.")
+                            override suspend fun executeAsync(
+                                arguments: StructuredData.ObjectValue,
+                                identity: AssistantToolExecutionIdentity
+                            ) = AssistantToolExecutionOutcome.Success("Saved.")
+                        }
+                    )
+                )
+            )
+        )
+        val orchestrator = AssistantAgentOrchestrator(
+            transport, dispatcher, allowedAuthorizer(),
+            executionJournal = journal,
+            clock = Clock.fixed(Instant.ofEpochMilli(700), ZoneOffset.UTC),
+            newStepId = { "approved-step" }
+        )
+        val result = orchestrator.run(
+            AssistantAgentRequest(
+                userMessage = "Save this.",
+                actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
+                executionRunId = "agent-run-approved"
+            )
+        ) { proposed, preview ->
+            assertEquals(AssistantToolDispatchStatus.CONFIRMATION_REQUIRED, preview.status)
+            AssistantToolConfirmation.Approved(proposed.callId, proposed.arguments)
+        }
+
+        assertTrue(result is AssistantAgentOutcome.Completed)
+        assertEquals(
+            AgentExecutionStepStatus.SUCCEEDED,
+            journal.listSteps("agent-run-approved").single().status
+        )
+    }
+
+    @Test
+    fun duplicateProviderToolCallIdentityIsJournaledOnceAndNeverRedispatched() = runTest {
+        val duplicate = toolCall("provider-duplicate")
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(duplicate)),
+                AssistantTransportFinishReason.TOOL_CALLS
+            ),
+            // Provider redelivery is a second response, not duplicate IDs in one
+            // assistant message (the transport contract rejects that malformed payload).
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(duplicate)),
+                AssistantTransportFinishReason.TOOL_CALLS
+            )
+        )
+        val journal = FakeExecutionJournal()
+        var executions = 0
+        val definition = toolDefinition()
+        val dispatcher = AssistantToolDispatcher(
+            AssistantToolRegistry(listOf(AssistantToolRegistration(
+                definition,
+                object : AssistantDurableAsyncToolHandler {
+                    override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                        AssistantToolStateValidation.Valid
+                    override fun execute(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
+                        executions++
+                        return AssistantToolExecutionOutcome.Success("done")
+                    }
+                    override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
+                        AssistantToolExecutionOutcome.Success("done")
+                    override suspend fun executeAsync(
+                        arguments: StructuredData.ObjectValue,
+                        identity: AssistantToolExecutionIdentity
+                    ): AssistantToolExecutionOutcome {
+                        executions++
+                        return AssistantToolExecutionOutcome.Success("done")
+                    }
+                }
+            )))
+        )
+        val result = AssistantAgentOrchestrator(
+            transport, dispatcher, allowedAuthorizer(), journal
+        ).run(
+            AssistantAgentRequest(
+                userMessage = "Run the action once.",
+                actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
+                executionRunId = "duplicate-run"
+            ),
+            confirmationProvider = { proposed, _ ->
+                AssistantToolConfirmation.Approved(proposed.callId, proposed.arguments)
+            }
+        )
+
+        assertTrue(result is AssistantAgentOutcome.ProtocolFailed)
+        assertEquals(1, executions)
+        assertEquals(1, journal.listSteps("duplicate-run").size)
+        assertEquals(AgentExecutionStepStatus.SUCCEEDED, journal.listSteps("duplicate-run").single().status)
+    }
+
+    private class FakeExecutionJournal : AgentExecutionJournal, AgentRunOwnershipRepository {
+        private val steps = linkedMapOf<String, AgentExecutionStep>()
+        private val leases = linkedMapOf<String, AgentRunLease>()
+        private val generations = linkedMapOf<String, Long>()
+        override suspend fun createStep(step: AgentExecutionStep) {
+            check(step.id !in steps)
+            steps[step.id] = step
+        }
+        override suspend fun updateStep(step: AgentExecutionStep) {
+            val previous = steps[step.id] ?: error("Missing step.")
+            AgentExecutionStepTransition.validate(previous, step)
+            steps[step.id] = step
+        }
+        override suspend fun createStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) {
+            check(isCurrentRunOwner(lease, nowEpochMillis))
+            createStep(step)
+        }
+        override suspend fun updateStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) {
+            check(isCurrentRunOwner(lease, nowEpochMillis))
+            updateStep(step)
+        }
+        override suspend fun getStep(id: String) = steps[id]
+        override suspend fun listSteps(runId: String, limit: Int) =
+            steps.values.filter { it.runId == runId }.sortedBy { it.sequence }.take(limit)
+        override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long) = Unit
+        override suspend fun claimRunOwnership(runId: String, ownerToken: String, nowEpochMillis: Long, leaseDurationMillis: Long): AgentRunLease? {
+            if (leases[runId]?.expiresAtEpochMillis?.let { it > nowEpochMillis } == true) return null
+            val generation = (generations[runId] ?: 0L) + 1
+            generations[runId] = generation
+            return AgentRunLease(runId, ownerToken, generation, nowEpochMillis, nowEpochMillis,
+                Math.addExact(nowEpochMillis, leaseDurationMillis)).also { leases[runId] = it }
+        }
+        override suspend fun renewRunOwnership(lease: AgentRunLease, nowEpochMillis: Long, leaseDurationMillis: Long): AgentRunLease? {
+            val current = leases[lease.runId] ?: return null
+            if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.expiresAtEpochMillis <= nowEpochMillis) return null
+            return current.copy(heartbeatAtEpochMillis = nowEpochMillis,
+                expiresAtEpochMillis = Math.addExact(nowEpochMillis, leaseDurationMillis)).also { leases[lease.runId] = it }
+        }
+        override suspend fun releaseRunOwnership(lease: AgentRunLease, releasedAtEpochMillis: Long): Boolean {
+            val current = leases[lease.runId] ?: return false
+            if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.expiresAtEpochMillis <= releasedAtEpochMillis) return false
+            leases.remove(lease.runId)
+            return true
+        }
+        override suspend fun releaseTerminalRunOwnership(runId: String, releasedAtEpochMillis: Long): Boolean {
+            leases.remove(runId)
+            return true
+        }
+
+        override suspend fun isCurrentRunOwner(lease: AgentRunLease, nowEpochMillis: Long): Boolean =
+            leases[lease.runId]?.let { it.ownerToken == lease.ownerToken &&
+                it.fencingGeneration == lease.fencingGeneration && it.expiresAtEpochMillis > nowEpochMillis } == true
+        override suspend fun listExpiredRunOwnership(nowEpochMillis: Long, limit: Int): List<ExpiredAgentRunOwnership> =
+            leases.values.filter { it.expiresAtEpochMillis <= nowEpochMillis }.take(limit).map {
+                ExpiredAgentRunOwnership(it.runId, it.fencingGeneration, it.heartbeatAtEpochMillis, it.expiresAtEpochMillis)
+            }
     }
 
     private class FakeTransport(
@@ -480,5 +757,56 @@ class AssistantAgentOrchestratorTest {
         } catch (_: IllegalArgumentException) {
             // Expected.
         }
+    }
+    @Test
+    fun persistsLocalMutationBeforeImageBeforeDurableHandlerRuns() = runTest {
+        val call = toolCall("mutation-call")
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                AssistantTransportFinishReason.TOOL_CALLS
+            ),
+            success(
+                AssistantConversationMessage.Assistant(text = "Task status updated."),
+                AssistantTransportFinishReason.COMPLETED
+            )
+        )
+        val journal = FakeExecutionJournal()
+        val beforeImage = """{"resource_type":"project_task","resource_id":"task-1","status":"OPEN"}"""
+        var observedBeforeDispatch = false
+        val handler = object : AssistantDurableAsyncToolHandler {
+            override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                AssistantToolStateValidation.Valid
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
+                AssistantToolExecutionOutcome.Failure("A durable identity is required.")
+            override suspend fun executeAsync(
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ): AssistantToolExecutionOutcome {
+                identity.recordMutationBeforeImage(beforeImage)
+                observedBeforeDispatch = journal.listSteps("mutation-run").single().mutationBeforeImageJson == beforeImage
+                return AssistantToolExecutionOutcome.Success("Updated.")
+            }
+        }
+        val dispatcher = AssistantToolDispatcher(
+            AssistantToolRegistry(listOf(AssistantToolRegistration(toolDefinition(), handler)))
+        )
+        val orchestrator = AssistantAgentOrchestrator(
+            transport, dispatcher, allowedAuthorizer(), journal,
+            Clock.fixed(Instant.ofEpochMilli(900), ZoneOffset.UTC),
+            newStepId = { "mutation-step" }
+        )
+        val result = orchestrator.run(
+            AssistantAgentRequest(
+                userMessage = "Update task status.",
+                actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
+                executionRunId = "mutation-run"
+            )
+        )
+        assertTrue(result is AssistantAgentOutcome.Completed)
+        assertTrue(observedBeforeDispatch)
+        val step = journal.listSteps("mutation-run").single()
+        assertEquals(AgentExecutionStepStatus.SUCCEEDED, step.status)
+        assertEquals(beforeImage, step.mutationBeforeImageJson)
     }
 }

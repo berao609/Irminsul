@@ -9,6 +9,8 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -43,6 +45,29 @@ class AssistantProviderCredentialStoreTest {
         assertFalse(preferences.all.values.contains(apiKey))
         assertTrue(preferences.getString(preferenceKey(OPENAI), null)!!.startsWith("v1:"))
         assertEquals(apiKey, AssistantProviderCredentialStore(context).getApiKey(OPENAI))
+    }
+
+    @Test
+    fun credentialGenerationIsStableUntilCredentialChangesAndIsRemovedOnClear() {
+        store.saveApiKey(OPENAI, "first-secret")
+        val first = store.getCredentialGenerationReference(OPENAI)
+        assertTrue(first!!.matches(Regex("[0-9a-f-]{36}")))
+        assertEquals(first, store.getCredentialGenerationReference(OPENAI))
+        store.saveApiKey(OPENAI, "second-secret")
+        val second = store.getCredentialGenerationReference(OPENAI)
+        assertNotEquals(first, second)
+        store.clearApiKey(OPENAI)
+        assertNull(store.getCredentialGenerationReference(OPENAI))
+    }
+
+    @Test
+    fun legacyCredentialGetsOneStableGenerationReferenceOnFirstRead() {
+        store.saveApiKey(OPENAI, "legacy-secret")
+        preferences.edit().remove(generationPreferenceKey(OPENAI)).commit()
+        val migrated = store.getCredentialGenerationReference(OPENAI)
+        assertNotNull(migrated)
+        assertEquals(migrated, store.getCredentialGenerationReference(OPENAI))
+        assertEquals("legacy-secret", store.getApiKey(OPENAI))
     }
 
     @Test
@@ -120,6 +145,7 @@ class AssistantProviderCredentialStoreTest {
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
     private fun preferenceKey(providerId: String) = "provider_api_key:$providerId"
+    private fun generationPreferenceKey(providerId: String) = "provider_credential_generation:$providerId"
     private fun keyAlias(providerId: String) = "irminsul_assistant_api_key_aes_gcm_v1_$providerId"
 
     private companion object {

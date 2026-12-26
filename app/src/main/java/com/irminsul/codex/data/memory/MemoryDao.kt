@@ -39,6 +39,32 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_records ORDER BY updatedAtEpochMillis DESC, id ASC")
     suspend fun getAllRecordsWithRevisions(): List<MemoryRecordWithRevisions>
 
+    @Query(
+        """
+        SELECT * FROM memory_records
+        ORDER BY updatedAtEpochMillis DESC, id ASC
+        LIMIT :limit OFFSET :offset
+        """
+    )
+    suspend fun getRecordsPageWithRevisions(limit: Int, offset: Int): List<MemoryRecordWithRevisions>
+
+    /**
+     * Room holds one read transaction across every bounded page. This prevents
+     * inserts/updates from shifting OFFSET boundaries during a semantic scan.
+     */
+    @Transaction
+    suspend fun getAllRecordsInPages(pageSize: Int): List<MemoryRecordWithRevisions> {
+        require(pageSize in 1..100)
+        val records = mutableListOf<MemoryRecordWithRevisions>()
+        var offset = 0
+        while (true) {
+            val page = getRecordsPageWithRevisions(pageSize, offset)
+            records.addAll(page)
+            if (page.size < pageSize) return records
+            offset += page.size
+        }
+    }
+
     @Query("SELECT id FROM memory_records WHERE id IN (:ids)")
     suspend fun getExistingRecordIds(ids: List<String>): List<String>
 

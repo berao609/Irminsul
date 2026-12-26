@@ -40,15 +40,18 @@ class DefaultRetrievalService(
             try {
                 // Enforce the per-source budget at the service boundary. A provider
                 // cannot consume the full global budget before other sources run.
+                val providerAllowedSources = if (source == RetrievalSource.KNOWLEDGE_GRAPH) {
+                    query.allowedSources
+                } else {
+                    setOf(source)
+                }
                 val providerQuery = query.copy(
                     // The graph adapter may inspect links only to source families
                     // already authorized for this turn. All other adapters remain
                     // restricted to their own source family.
-                    allowedSources = if (source == RetrievalSource.KNOWLEDGE_GRAPH) {
-                        query.allowedSources
-                    } else {
-                        setOf(source)
-                    },
+                    allowedSources = providerAllowedSources,
+                    selectedRecordIdsBySource = query.selectedRecordIdsBySource
+                        .filterKeys { it in providerAllowedSources },
                     limit = query.perSourceLimit,
                     perSourceLimit = query.perSourceLimit
                 )
@@ -61,7 +64,9 @@ class DefaultRetrievalService(
                     "Retrieval provider returned evidence outside its authorized source scope."
                 }
                 val eligible = results.filter { item ->
+                    val selectedIds = query.selectedRecordIdsBySource[item.source]
                     item.source in query.allowedSources &&
+                        (selectedIds == null || item.sourceRecordId in selectedIds) &&
                         (if (item.hasValidityInterval) {
                             query.timeRange.overlaps(item.effectiveAt ?: item.capturedAt, item.validUntil)
                         } else {
@@ -97,12 +102,15 @@ class DefaultRetrievalService(
             // Reserve one slot for graph evidence when a source has a linked
             // record. This keeps graph context visible without displacing the
             // target source's strongest native match.
-            val merged = if (linked.isNotEmpty() && query.perSourceLimit > 1) {
-                (native.take(query.perSourceLimit - 1) + linked.take(1))
+            val rankedNative = HybridRetrievalRanker.rank(native)
+            val rankedLinked = HybridRetrievalRanker.rank(linked)
+            val merged = if (rankedLinked.isNotEmpty() && query.perSourceLimit > 1) {
+                (rankedNative.take(query.perSourceLimit - 1) + rankedLinked.take(1))
                     .distinctBy { it.id }
                     .take(query.perSourceLimit)
             } else {
-                (native + linked).take(query.perSourceLimit)
+                HybridRetrievalRanker.rank(rankedNative + rankedLinked)
+                    .take(query.perSourceLimit)
             }
             merged.mapIndexed { index, evidence ->
                 RankedCandidate(

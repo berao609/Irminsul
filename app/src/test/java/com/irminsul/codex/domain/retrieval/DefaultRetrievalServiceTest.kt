@@ -444,4 +444,75 @@ class DefaultRetrievalServiceTest {
             // Expected.
         }
     }
+    @Test
+    fun exactRecordAllowlistFiltersGraphLinkedEvidenceAtCoordinatorBoundary() = runBlocking {
+        val graphProvider = object : RetrievalProvider {
+            override val source = RetrievalSource.KNOWLEDGE_GRAPH
+            override suspend fun retrieve(query: RetrievalQuery): List<RetrievalEvidence> = listOf(
+                evidence("selected-doc", RetrievalSource.DOCUMENTS).copy(
+                    sourceRecordId = "doc-1", graphLinked = true
+                ),
+                evidence("other-doc", RetrievalSource.DOCUMENTS).copy(
+                    sourceRecordId = "doc-2", graphLinked = true
+                )
+            )
+        }
+        val service = DefaultRetrievalService(listOf(graphProvider), clock)
+        val response = service.retrieve(
+            RetrievalQuery(
+                text = "selected material",
+                allowedSources = setOf(RetrievalSource.KNOWLEDGE_GRAPH, RetrievalSource.DOCUMENTS),
+                selectedRecordIdsBySource = mapOf(RetrievalSource.DOCUMENTS to setOf("doc-1"))
+            )
+        )
+        assertEquals(listOf("selected-doc"), response.evidence.map { it.id })
+    }
+
+    @Test
+    fun queryRejectsExactSelectionsOutsideAllowedSourcesAndOversizedSets() {
+        assertIllegalArgument {
+            RetrievalQuery(
+                text = "study",
+                allowedSources = setOf(RetrievalSource.DOCUMENTS),
+                selectedRecordIdsBySource = mapOf(RetrievalSource.VAULT to setOf("vault-note"))
+            )
+        }
+        assertIllegalArgument {
+            RetrievalQuery(
+                text = "study",
+                allowedSources = setOf(RetrievalSource.DOCUMENTS),
+                selectedRecordIdsBySource = mapOf(
+                    RetrievalSource.DOCUMENTS to (1..101).map { "doc-$it" }.toSet()
+                )
+            )
+        }
+        assertIllegalArgument {
+            RetrievalQuery(
+                text = "study",
+                allowedSources = setOf(RetrievalSource.DOCUMENTS),
+                selectedRecordIdsBySource = mapOf(RetrievalSource.DOCUMENTS to setOf(" "))
+            )
+        }
+    }
+
+    @Test
+    fun exactDocumentAllowlistFiltersNativeLibraryEvidenceAtCoordinatorBoundary() = runBlocking {
+        val documents = provider(RetrievalSource.DOCUMENTS) {
+            listOf(
+                evidence("library-selected", RetrievalSource.DOCUMENTS).copy(sourceRecordId = "document-1"),
+                evidence("library-unselected", RetrievalSource.DOCUMENTS).copy(sourceRecordId = "document-2")
+            )
+        }
+        val service = DefaultRetrievalService(listOf(documents), clock)
+        val response = service.retrieve(
+            RetrievalQuery(
+                text = "selected Library record",
+                allowedSources = setOf(RetrievalSource.DOCUMENTS),
+                selectedRecordIdsBySource = mapOf(RetrievalSource.DOCUMENTS to setOf("document-1"))
+            )
+        )
+        assertEquals(listOf("library-selected"), response.evidence.map { it.id })
+    }
+
+
 }

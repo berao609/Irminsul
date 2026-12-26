@@ -72,6 +72,21 @@ class KnowledgeGraphRepositoryTest {
     }
 
     @Test
+    fun semanticSnapshotPagesAllEntitiesAndRelationshipsInOneConsistentRead() = runBlocking {
+        val entities = (0..205).map { entity("page-entity-$it", "Entity $it") }
+        entities.forEach { repository.createEntity(it) }
+        val edges = (0 until 205).map { relationship("page-edge-$it", entities[it].id, entities[it + 1].id) }
+        edges.forEach { repository.createRelationship(it) }
+
+        val (pagedEntities, pagedEdges) = repository.allForSemanticIndex(pageSize = 31)
+
+        assertEquals(206, pagedEntities.size)
+        assertEquals(205, pagedEdges.size)
+        assertEquals(entities.map { it.id }.toSet(), pagedEntities.map { it.id }.toSet())
+        assertEquals(edges.map { it.id }.toSet(), pagedEdges.map { it.id }.toSet())
+    }
+
+    @Test
     fun crossSourceReferencesRoundTripInsideAuthenticatedEncryptedPayload() = runBlocking {
         val linked = entity("linked-entity", "Private decision").copy(
             sourceReferences = listOf(

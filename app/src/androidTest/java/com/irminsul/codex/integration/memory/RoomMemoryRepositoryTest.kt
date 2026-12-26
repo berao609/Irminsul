@@ -144,6 +144,27 @@ class RoomMemoryRepositoryTest {
 
 
     @Test
+    fun pagedExportReadsEveryMemoryRecordBeyondOnePageInStableOrder() = runBlocking {
+        val records = (0 until 235).map { index ->
+            sampleRecord(
+                id = "paged-$index",
+                createdAt = index.toLong(),
+                content = "Memory record $index"
+            )
+        }
+        repository.importAll(records)
+
+        val paged = repository.exportAllPaged(pageSize = 37)
+
+        assertEquals(235, paged.size)
+        assertEquals(
+            records.sortedWith(compareByDescending<MemoryRecord> { it.updatedAtEpochMillis }.thenBy { it.id })
+                .map { it.id },
+            paged.map { it.id }
+        )
+    }
+
+    @Test
     fun searchIsCaseInsensitiveMatchesAllTermsAndReturnsNoResultsForBlankQuery() = runBlocking {
         repository.create(sampleRecord())
         assertEquals(listOf("memory-1"), repository.search("ORIGINAL preference").map { it.id })

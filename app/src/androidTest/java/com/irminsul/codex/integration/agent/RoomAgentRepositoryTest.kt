@@ -7,26 +7,40 @@ import com.irminsul.codex.data.memory.IrminsulDatabase
 import com.irminsul.codex.domain.agent.AgentProfile
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
+import com.irminsul.codex.domain.agent.AgentEffectReconciliationReceipt
+import com.irminsul.codex.domain.agent.AgentEffectReconciliationOutcome
 import com.irminsul.codex.integration.security.AgentCipher
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.security.GeneralSecurityException
+import java.security.MessageDigest
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 class RoomAgentRepositoryTest {
     private lateinit var database: IrminsulDatabase
     private lateinit var repository: RoomAgentRepository
+    private lateinit var cipher: AgentCipher
 
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         database = Room.inMemoryDatabaseBuilder(context, IrminsulDatabase::class.java).build()
-        repository = RoomAgentRepository(database.agentDao(), AgentCipher(context))
+        cipher = AgentCipher(context)
+        repository = RoomAgentRepository(database.agentDao(), cipher)
     }
 
     @After
@@ -56,11 +70,17 @@ class RoomAgentRepositoryTest {
         val agent = agent()
         repository.createAgent(agent)
         repository.createRun(completedRun())
+        repository.createRun(AgentRun(
+            id = "run-delete", agentId = agent.id, prompt = "Delete history too.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 300, startedAtEpochMillis = 301
+        ))
+        repository.createStep(executionStep().copy(id = "step-delete", runId = "run-delete"))
 
         repository.deleteAgent(agent.id)
 
         assertNull(repository.getAgent(agent.id))
         assertEquals(emptyList<AgentRun>(), repository.listRuns())
+        assertEquals(emptyList<AgentExecutionStep>(), repository.listSteps("run-delete"))
     }
 
     @Test
@@ -70,13 +90,264 @@ class RoomAgentRepositoryTest {
         val run = completedRun()
         repository.createRun(run)
         val row = database.agentDao().getRun(run.id)!!
-        database.agentDao().updateRun(row.copy(status = AgentRunStatus.FAILED.name))
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_runs SET status = ? WHERE id = ?",
+            arrayOf(AgentRunStatus.FAILED.name, run.id)
+        )
 
         assertThrows(GeneralSecurityException::class.java) {
             runBlocking { repository.listRuns(agent.id) }
         }
         Unit
     }
+
+
+    @Test
+    fun executionStepsAreEncryptedAndPersistedInSequence() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-steps", agentId = agent.id, prompt = "Run approved tools.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val prepared = executionStep()
+        repository.createStep(prepared)
+
+        val stored = database.agentDao().getExecutionStep(prepared.id)!!
+        assertFalse(stored.encryptedPayload.contains(prepared.argumentsJson))
+        assertFalse(stored.encryptedPayload.contains(prepared.toolName))
+        assertEquals(prepared, repository.getStep(prepared.id))
+
+        val waiting = prepared.copy(
+            status = AgentExecutionStepStatus.AWAITING_APPROVAL,
+            updatedAtEpochMillis = 301
+        )
+        repository.updateStep(waiting)
+        val approved = waiting.copy(
+            status = AgentExecutionStepStatus.APPROVED,
+            updatedAtEpochMillis = 302
+        )
+        repository.updateStep(approved)
+        val executing = approved.copy(
+            status = AgentExecutionStepStatus.EXECUTING,
+            updatedAtEpochMillis = 303
+        )
+        repository.updateStep(executing)
+        val unknown = executing.copy(
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            updatedAtEpochMillis = 304
+        )
+        repository.updateStep(unknown)
+
+        assertEquals(listOf(unknown), repository.listSteps("run-steps"))
+    }
+
+    @Test
+    fun executionStepCannotBeReplayedAfterUncertainOutcome() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-uncertain", agentId = agent.id, prompt = "Write once.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val prepared = executionStep().copy(id = "step-uncertain", runId = "run-uncertain")
+        repository.createStep(prepared)
+        val approved = prepared.copy(
+            status = AgentExecutionStepStatus.APPROVED,
+            updatedAtEpochMillis = 301
+        )
+        repository.updateStep(approved)
+        val executing = approved.copy(
+            status = AgentExecutionStepStatus.EXECUTING,
+            updatedAtEpochMillis = 302
+        )
+        repository.updateStep(executing)
+        val uncertain = executing.copy(
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            updatedAtEpochMillis = 303
+        )
+        repository.updateStep(uncertain)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                repository.updateStep(uncertain.copy(
+                    status = AgentExecutionStepStatus.EXECUTING,
+                    updatedAtEpochMillis = 304
+                ))
+            }
+        }
+        Unit
+    }
+
+
+    @Test
+    fun interruptedExecutionIsClassifiedWithoutReplayingSideEffects() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-recovery", agentId = agent.id, prompt = "Recover interrupted tools.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val prepared = executionStep().copy(id = "step-prepared", runId = "run-recovery")
+        repository.createStep(prepared)
+        val approved = prepared.copy(
+            id = "step-approved",
+            sequence = 1,
+            toolCallId = "call-approved",
+            idempotencyKey = "run-recovery:1:call-approved"
+        )
+        repository.createStep(approved)
+        val executing = approved.copy(
+            id = "step-executing",
+            sequence = 2,
+            toolCallId = "call-executing",
+            idempotencyKey = "run-recovery:2:call-executing",
+            status = AgentExecutionStepStatus.APPROVED,
+            updatedAtEpochMillis = 301
+        )
+        repository.createStep(executing.copy(status = AgentExecutionStepStatus.PREPARED, updatedAtEpochMillis = 300))
+        repository.updateStep(executing)
+        val inFlight = executing.copy(
+            status = AgentExecutionStepStatus.EXECUTING,
+            updatedAtEpochMillis = 302
+        )
+        repository.updateStep(inFlight)
+
+        repository = RoomAgentRepository(
+            database.agentDao(),
+            cipher,
+            clock = Clock.fixed(Instant.ofEpochMilli(400), ZoneOffset.UTC)
+        )
+        val recoveryLease = repository.claimRunOwnership(
+            "run-recovery", "worker-token-000000000000000000000013", 400, 5_000
+        )!!
+        repository.recoverInterruptedStepsOwned("run-recovery", recoveryLease, 400)
+
+        val recovered = repository.listSteps("run-recovery")
+        assertEquals(AgentExecutionStepStatus.INTERRUPTED, recovered[0].status)
+        assertEquals(AgentExecutionStepStatus.INTERRUPTED, recovered[1].status)
+        assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, recovered[2].status)
+        assertFalse(recovered[2].failureReason.isNullOrBlank())
+    }
+
+    @Test
+    fun staleLeaseHeartbeatCannotCreateCheckpointAfterRenewal() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-stale-heartbeat", agentId = agent.id, prompt = "Reject stale lease timestamps.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val originalLease = repository.claimRunOwnership(
+            "run-stale-heartbeat", "worker-token-000000000000000000000013", 1_000, 1_000
+        )!!
+        val renewedLease = repository.renewRunOwnership(originalLease, 1_500, 1_000)!!
+        val staleStep = executionStep().copy(id = "step-stale-heartbeat", runId = "run-stale-heartbeat")
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.createStepOwned(staleStep, originalLease, 1_200) }
+        }
+        assertNull(repository.getStep(staleStep.id))
+        assertTrue(repository.isCurrentRunOwner(renewedLease, 1_500))
+    }
+
+    @Test
+    fun staleCheckpointCompareAndSetCannotOverwriteConcurrentSameStatusMutation() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-cas", agentId = agent.id, prompt = "Concurrent checkpoint updates.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val prepared = executionStep().copy(id = "step-cas", runId = "run-cas")
+        repository.createStep(prepared)
+        val approved = prepared.copy(
+            status = AgentExecutionStepStatus.APPROVED,
+            updatedAtEpochMillis = 301
+        )
+        repository.updateStep(approved)
+        val executing = approved.copy(
+            status = AgentExecutionStepStatus.EXECUTING,
+            updatedAtEpochMillis = 302
+        )
+        repository.updateStep(executing)
+
+        val expectedEncryptedPayload = database.agentDao().getExecutionStep(executing.id)!!.encryptedPayload
+        val winning = executing.copy(
+            mutationBeforeImageJson = """{"resource":"task-1","status":"OPEN"}""",
+            updatedAtEpochMillis = 303
+        )
+        val stale = executing.copy(
+            mutationBeforeImageJson = """{"resource":"task-1","status":"DONE"}""",
+            updatedAtEpochMillis = 304
+        )
+
+        val firstUpdate = database.agentDao().updateExecutionStepIfStatus(
+            id = executing.id,
+            runId = executing.runId,
+            idempotencyKey = executing.idempotencyKey,
+            expectedStatus = AgentExecutionStepStatus.EXECUTING.name,
+            expectedEncryptedPayload = expectedEncryptedPayload,
+            newStatus = winning.status.name,
+            updatedAtEpochMillis = winning.updatedAtEpochMillis,
+            encryptedPayload = cipher.encryptExecutionStep(winning),
+            resourceIdentitySha256 = executing.resourceIdentitySha256,
+            providerConfigurationFingerprintSha256 = executing.providerConfigurationFingerprintSha256,
+            credentialGenerationReference = executing.credentialGenerationReference
+        )
+        val staleUpdate = database.agentDao().updateExecutionStepIfStatus(
+            id = executing.id,
+            runId = executing.runId,
+            idempotencyKey = executing.idempotencyKey,
+            expectedStatus = AgentExecutionStepStatus.EXECUTING.name,
+            expectedEncryptedPayload = expectedEncryptedPayload,
+            newStatus = stale.status.name,
+            updatedAtEpochMillis = stale.updatedAtEpochMillis,
+            encryptedPayload = cipher.encryptExecutionStep(stale),
+            resourceIdentitySha256 = executing.resourceIdentitySha256,
+            providerConfigurationFingerprintSha256 = executing.providerConfigurationFingerprintSha256,
+            credentialGenerationReference = executing.credentialGenerationReference
+        )
+
+        assertEquals(1, firstUpdate)
+        assertEquals(0, staleUpdate)
+        assertEquals(winning, repository.getStep(executing.id))
+    }
+
+    @Test
+    fun idempotencyKeyIsUniqueAcrossExecutionSteps() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-idempotency", agentId = agent.id, prompt = "Two tool calls.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        repository.createStep(executionStep().copy(runId = "run-idempotency"))
+        assertThrows(android.database.sqlite.SQLiteConstraintException::class.java) {
+            runBlocking {
+                repository.createStep(executionStep().copy(
+                    id = "step-duplicate", runId = "run-idempotency", sequence = 1, toolCallId = "call-2"
+                ))
+            }
+        }
+        Unit
+    }
+
+    private fun executionStep() = AgentExecutionStep(
+        id = "step-1",
+        runId = "run-steps",
+        sequence = 0,
+        toolCallId = "call-1",
+        idempotencyKey = "run-steps:0:call-1",
+        toolName = "vault.note.update",
+        argumentsJson = """{"relative_path":"private.md","content":"secret body"}""",
+        status = AgentExecutionStepStatus.PREPARED,
+        createdAtEpochMillis = 300,
+        updatedAtEpochMillis = 300,
+        resourceIdentitySha256 = "a".repeat(64),
+        providerConfigurationFingerprintSha256 = "c".repeat(64),
+        credentialGenerationReference = "11111111-1111-4111-8111-111111111111"
+    )
 
     private fun agent() = AgentProfile(
         id = "agent-1",
@@ -97,4 +368,328 @@ class RoomAgentRepositoryTest {
         startedAtEpochMillis = 201,
         finishedAtEpochMillis = 202
     )
+    @Test
+    fun mutationBeforeImageIsEncryptedAndSurvivesCheckpointTransitions() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-before-image", agentId = agent.id, prompt = "Update task status.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val prepared = executionStep().copy(id = "step-before-image", runId = "run-before-image")
+        repository.createStep(prepared)
+        val approved = prepared.copy(status = AgentExecutionStepStatus.APPROVED, updatedAtEpochMillis = 301)
+        repository.updateStep(approved)
+        val executing = approved.copy(status = AgentExecutionStepStatus.EXECUTING, updatedAtEpochMillis = 302)
+        repository.updateStep(executing)
+        val beforeImage = """{"resource_type":"project_task","resource_id":"task-1","status":"OPEN"}"""
+        repository.recordMutationBeforeImage(prepared.id, beforeImage, 303)
+
+        val stored = database.agentDao().getExecutionStep(prepared.id)!!
+        assertFalse(stored.encryptedPayload.contains(beforeImage))
+        val recorded = repository.getStep(prepared.id)!!
+        assertEquals(beforeImage, recorded.mutationBeforeImageJson)
+
+        val succeeded = recorded.copy(
+            status = AgentExecutionStepStatus.SUCCEEDED,
+            resultJson = """{"status":"SUCCESS"}""",
+            updatedAtEpochMillis = 304
+        )
+        repository.updateStep(succeeded)
+        assertEquals(succeeded, repository.getStep(prepared.id))
+    }
+
+    @Test
+    fun competingWorkersCannotClaimTheSameRun() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-claim-race", agentId = agent.id, prompt = "Competing workers.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val first = async(Dispatchers.IO) {
+            repository.claimRunOwnership("run-claim-race", "worker-token-000000000000000000000001", 1_000, 10_000)
+        }
+        val second = async(Dispatchers.IO) {
+            repository.claimRunOwnership("run-claim-race", "worker-token-000000000000000000000002", 1_000, 10_000)
+        }
+        val results = listOf(first.await(), second.await())
+        assertEquals(1, results.count { it != null })
+        assertEquals(1L, database.agentDao().getRunOwnership("run-claim-race")!!.fencingGeneration)
+    }
+
+    @Test
+    fun expiredLeaseCanBeTakenOverAndOldFencingGenerationCannotWrite() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-takeover", agentId = agent.id, prompt = "Take over after expiry.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val oldOwner = repository.claimRunOwnership(
+            "run-takeover", "worker-token-000000000000000000000003", 1_000, 1_000
+        )!!
+        val step = executionStep().copy(id = "step-fenced", runId = "run-takeover")
+        repository.createStepOwned(step, oldOwner, 1_100)
+
+        val newOwner = repository.claimRunOwnership(
+            "run-takeover", "worker-token-000000000000000000000004", 2_000, 5_000
+        )!!
+        assertEquals(oldOwner.fencingGeneration + 1, newOwner.fencingGeneration)
+        assertFalse(repository.isCurrentRunOwner(oldOwner, 2_000))
+        assertEquals(true, repository.isCurrentRunOwner(newOwner, 2_000))
+
+        val approved = step.copy(status = AgentExecutionStepStatus.APPROVED, updatedAtEpochMillis = 1_101)
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.updateStepOwned(approved, oldOwner, 2_001) }
+        }
+        repository.updateStepOwned(approved, newOwner, 2_001)
+        assertEquals(approved, repository.getStep(step.id))
+    }
+
+    @Test
+    fun expiredLeaseCannotBeRenewedAndReleasedGenerationIsNeverReused() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-renew", agentId = agent.id, prompt = "Lease lifecycle.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val first = repository.claimRunOwnership(
+            "run-renew", "worker-token-000000000000000000000005", 1_000, 2_000
+        )!!
+        val renewed = repository.renewRunOwnership(first, 2_000, 2_000)!!
+        assertEquals(4_000L, renewed.expiresAtEpochMillis)
+        assertEquals(false, repository.renewRunOwnership(first, 2_001, 2_000) != null)
+        assertEquals(true, repository.releaseRunOwnership(renewed, 2_100))
+        val next = repository.claimRunOwnership(
+            "run-renew", "worker-token-000000000000000000000006", 2_101, 2_000
+        )!!
+        assertEquals(first.fencingGeneration + 1, next.fencingGeneration)
+    }
+
+    @Test
+    fun expiredOwnershipListingIsBoundedAndDoesNotExposeBearerTokens() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-expired-list", agentId = agent.id, prompt = "Find abandoned ownership.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val token = "worker-token-000000000000000000000007"
+        repository.claimRunOwnership("run-expired-list", token, 1_000, 1_000)
+        val expired = repository.listExpiredRunOwnership(2_000, 10)
+        assertEquals("run-expired-list", expired.single().runId)
+        assertFalse(database.agentDao().getRunOwnership("run-expired-list")!!.ownerTokenHash == token)
+        assertEquals(64, database.agentDao().getRunOwnership("run-expired-list")!!.ownerTokenHash!!.length)
+    }
+
+
+    @Test
+    fun confirmedExternalOutcomeRequiresEncryptedIdentityBoundReceipt() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-reconcile", agentId = agent.id, prompt = "Verify external effect.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val prepared = executionStep().copy(
+            id = "step-reconcile",
+            runId = "run-reconcile",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.provider.adapter",
+            effectAdapterVersion = "test-adapter-v1"
+        )
+        repository.createStep(prepared)
+        val approved = prepared.copy(status = AgentExecutionStepStatus.APPROVED, updatedAtEpochMillis = 301)
+        repository.updateStep(approved)
+        val executing = approved.copy(status = AgentExecutionStepStatus.EXECUTING, updatedAtEpochMillis = 302)
+        repository.updateStep(executing)
+        val unknown = executing.copy(
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "Provider response was lost.",
+            updatedAtEpochMillis = 303
+        )
+        repository.updateStep(unknown)
+        val lease = repository.claimRunOwnership(
+            "run-reconcile", "worker-token-000000000000000000000008", 400, 5_000
+        )!!
+
+        val confirmed = unknown.copy(
+            status = AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS,
+            resultJson = """{"reconciliation":"confirmed"}""",
+            failureReason = null,
+            updatedAtEpochMillis = 404
+        )
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.updateStepOwned(confirmed, lease, 401) }
+        }
+
+        val receiptJson = """{"provider_receipt":"opaque-transaction-123"}"""
+        val receipt = AgentEffectReconciliationReceipt(
+            runId = "run-reconcile",
+            stepId = "step-reconcile",
+            callId = prepared.toolCallId,
+            idempotencyKey = prepared.idempotencyKey,
+            adapterId = "test.provider.adapter",
+            adapterVersion = "test-adapter-v1",
+            outcome = AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
+            observedAtEpochMillis = 402,
+            receiptPayloadJson = receiptJson,
+            requestFingerprintSha256 = MessageDigest.getInstance("SHA-256")
+                .digest(prepared.argumentsJson.toByteArray())
+                .joinToString("") { "%02x".format(it) },
+            resourceIdentitySha256 = prepared.resourceIdentitySha256,
+            providerConfigurationFingerprintSha256 = prepared.providerConfigurationFingerprintSha256,
+            credentialGenerationReference = prepared.credentialGenerationReference
+        )
+        repository.persistReconciliationReceipt(receipt, lease, 402)
+        repository.persistReconciliationReceipt(receipt, lease, 403)
+
+        val stored = database.agentDao().getEffectReconciliationReceipt(prepared.idempotencyKey)!!
+        assertFalse(stored.encryptedPayload.contains(receiptJson))
+        assertEquals(receipt, repository.getReconciliationReceipt(prepared.idempotencyKey))
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET adapterVersion = 'tampered' WHERE observationId = ?",
+            arrayOf(receipt.observationId)
+        )
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.updateStepOwned(confirmed, lease, 404) }
+        }
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET adapterVersion = ? WHERE observationId = ?",
+            arrayOf(receipt.adapterVersion, receipt.observationId)
+        )
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET resourceIdentitySha256 = ? WHERE observationId = ?",
+            arrayOf("f".repeat(64), receipt.observationId)
+        )
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.updateStepOwned(confirmed, lease, 404) }
+        }
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET resourceIdentitySha256 = ? WHERE observationId = ?",
+            arrayOf(receipt.resourceIdentitySha256, receipt.observationId)
+        )
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET providerConfigurationFingerprintSha256 = ? WHERE observationId = ?",
+            arrayOf("d".repeat(64), receipt.observationId)
+        )
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.updateStepOwned(confirmed, lease, 404) }
+        }
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET providerConfigurationFingerprintSha256 = ? WHERE observationId = ?",
+            arrayOf(receipt.providerConfigurationFingerprintSha256, receipt.observationId)
+        )
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET credentialGenerationReference = ? WHERE observationId = ?",
+            arrayOf("22222222-2222-4222-8222-222222222222", receipt.observationId)
+        )
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.updateStepOwned(confirmed, lease, 404) }
+        }
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET credentialGenerationReference = ? WHERE observationId = ?",
+            arrayOf(receipt.credentialGenerationReference, receipt.observationId)
+        )
+        repository.updateStepOwned(confirmed, lease, 404)
+        assertEquals(AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS, repository.getStep(prepared.id)!!.status)
+        assertEquals("test.provider.adapter", repository.getStep(prepared.id)!!.effectAdapterId)
+    }
+
+    @Test
+    fun reconciliationReceiptRejectsCallIdentityMismatchAndMetadataTampering() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-reconcile-tamper", agentId = agent.id, prompt = "Verify receipt identity.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val prepared = executionStep().copy(
+            id = "step-reconcile-tamper",
+            runId = "run-reconcile-tamper",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.provider.adapter",
+            effectAdapterVersion = "test-adapter-v1"
+        )
+        repository.createStep(prepared)
+        val approved = prepared.copy(status = AgentExecutionStepStatus.APPROVED, updatedAtEpochMillis = 301)
+        repository.updateStep(approved)
+        val executing = approved.copy(status = AgentExecutionStepStatus.EXECUTING, updatedAtEpochMillis = 302)
+        repository.updateStep(executing)
+        val unknown = executing.copy(status = AgentExecutionStepStatus.OUTCOME_UNKNOWN, failureReason = "Unknown.", updatedAtEpochMillis = 303)
+        repository.updateStep(unknown)
+        val lease = repository.claimRunOwnership(
+            "run-reconcile-tamper", "worker-token-000000000000000000000009", 400, 5_000
+        )!!
+        val wrongIdentity = AgentEffectReconciliationReceipt(
+            runId = "run-reconcile-tamper",
+            stepId = "step-reconcile-tamper",
+            callId = "different-call",
+            idempotencyKey = prepared.idempotencyKey,
+            adapterId = "test.provider.adapter",
+            adapterVersion = "test-adapter-v1",
+            outcome = AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
+            observedAtEpochMillis = 402,
+            receiptPayloadJson = """{"receipt":"private"}""",
+            requestFingerprintSha256 = MessageDigest.getInstance("SHA-256")
+                .digest(prepared.argumentsJson.toByteArray())
+                .joinToString("") { "%02x".format(it) },
+            resourceIdentitySha256 = prepared.resourceIdentitySha256,
+            providerConfigurationFingerprintSha256 = prepared.providerConfigurationFingerprintSha256,
+            credentialGenerationReference = prepared.credentialGenerationReference
+        )
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.persistReconciliationReceipt(wrongIdentity, lease, 402) }
+        }
+        val receipt = wrongIdentity.copy(callId = prepared.toolCallId)
+        repository.persistReconciliationReceipt(receipt, lease, 402)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET outcome = ? WHERE idempotencyKey = ?",
+            arrayOf(AgentEffectReconciliationOutcome.CONFIRMED_FAILURE.name, prepared.idempotencyKey)
+        )
+        assertThrows(GeneralSecurityException::class.java) {
+            runBlocking { repository.getReconciliationReceipt(prepared.idempotencyKey) }
+        }
+
+        // A later observation is independently encrypted and may coexist with the
+        // first observation for the same idempotency key.
+        val laterObservation = receipt.copy(
+            observationId = java.util.UUID.randomUUID().toString(),
+            outcome = AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN,
+            observedAtEpochMillis = 403,
+            receiptPayloadJson = null,
+            reason = "Provider has not converged."
+        )
+        repository.persistReconciliationReceipt(laterObservation, lease, 403)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_effect_reconciliation_receipts SET observationId = 'tampered-observation' WHERE idempotencyKey = ? AND observedAtEpochMillis = 403",
+            arrayOf(prepared.idempotencyKey)
+        )
+        assertThrows(GeneralSecurityException::class.java) {
+            runBlocking { repository.getReconciliationReceipt(prepared.idempotencyKey) }
+        }
+        Unit
+    }
+
+
+    @Test
+    fun leaseHeartbeatRejectsClockRollbackAndDoesNotExtendFromEarlierTime() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        repository.createRun(AgentRun(
+            id = "run-clock", agentId = agent.id, prompt = "Clock monotonicity.",
+            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 200, startedAtEpochMillis = 201
+        ))
+        val lease = repository.claimRunOwnership(
+            "run-clock", "worker-token-000000000000000000000012", 5_000, 2_000
+        )!!
+        assertEquals(null, repository.renewRunOwnership(lease, 4_999, 2_000))
+        assertFalse(repository.isCurrentRunOwner(lease, 4_999))
+        assertTrue(repository.isCurrentRunOwner(lease, 5_000))
+        val renewed = repository.renewRunOwnership(lease, 5_001, 2_000)
+        assertEquals(7_001L, renewed!!.expiresAtEpochMillis)
+    }
+
 }

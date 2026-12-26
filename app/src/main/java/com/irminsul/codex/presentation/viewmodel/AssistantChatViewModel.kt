@@ -14,6 +14,7 @@ import com.irminsul.codex.domain.assistant.AssistantMcpConnectionResult
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.assistant.AssistantConversationService
+import com.irminsul.codex.domain.assistant.AssistantDocumentCitation
 import com.irminsul.codex.domain.assistant.AssistantToolCall
 import com.irminsul.codex.domain.assistant.AssistantToolConfirmation
 import com.irminsul.codex.domain.assistant.AssistantToolDispatchResult
@@ -23,6 +24,8 @@ import com.irminsul.codex.domain.assistant.StoredAssistantConversation
 import com.irminsul.codex.domain.assistant.StoredAssistantMessage
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageRole
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
+import com.irminsul.codex.domain.vault.VaultRepository
+import com.irminsul.codex.domain.vault.VaultCreateResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -58,7 +61,9 @@ data class AssistantChatUiState(
     val mcpServers: List<AssistantMcpServerConfiguration> = emptyList(),
     val mcpEnabledServerIds: Set<String> = emptySet(),
     val isUpdatingMcpServers: Boolean = false,
-    val mcpConnectionStates: Map<String, String> = emptyMap()
+    val mcpConnectionStates: Map<String, String> = emptyMap(),
+    val isSavingAnswer: Boolean = false,
+    val librarySaveMessage: String? = null
 )
 
 data class AssistantToolConfirmationPrompt(
@@ -73,7 +78,9 @@ class AssistantChatViewModel(
     private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
     private val mcpServerRepository: AssistantMcpServerRepository? = null,
     private val mcpCredentialStore: AssistantMcpCredentialStore? = null,
-    private val mcpServerTransport: AssistantMcpServerTransport? = null
+    private val mcpServerTransport: AssistantMcpServerTransport? = null,
+    private val vaultRepository: VaultRepository? = null,
+    private val onLibraryNoteSaved: () -> Unit = {}
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         AssistantChatUiState(isHistoryEnabled = conversationRepository != null)
@@ -475,6 +482,90 @@ class AssistantChatViewModel(
         activeRequestJob?.cancel(CancellationException("Assistant request cancelled by the user."))
     }
 
+    /** Save an explicit AI-generated answer without rewriting its source records. */
+    fun saveAssistantAnswer(answer: String) {
+        val content = answer.trim()
+        val vault = vaultRepository
+        if (vault == null) {
+            _uiState.update { it.copy(librarySaveMessage = "Select a writable Markdown vault before saving answers.") }
+            return
+        }
+        if (content.isBlank() || content.length > MAX_SAVE_ANSWER_CHARS || _uiState.value.isSavingAnswer) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSavingAnswer = true, librarySaveMessage = null) }
+            try {
+                val location = vault.currentVault()
+                if (location == null || !location.isAvailable || !location.isWritable) {
+                    _uiState.update { it.copy(librarySaveMessage = "The selected Markdown vault is unavailable or read-only.") }
+                    return@launch
+                }
+                val conversationIdentity = _uiState.value.conversationId ?: "unsaved-conversation"
+                val answerHash = sha256(content)
+                val operationKey = sha256("assistant-answer:$conversationIdentity:$answerHash")
+                val title = content.lineSequence().firstOrNull()?.trim()?.take(48)
+                    ?.replace(Regex("[^A-Za-z0-9 -]"), "")?.trim().orEmpty()
+                    .ifBlank { "Assistant answer" }
+                val fileName = "Assistant - $title - ${operationKey.take(12)}.md"
+                val sourceCitations = AssistantDocumentCitation.targets(content)
+                val note = buildString {
+                    appendLine("---")
+                    appendLine("type: assistant-generated-answer")
+                    appendLine("conversation_id: ${yamlQuoted(conversationIdentity)}")
+                    appendLine("source_verification: unverified-synthesis")
+                    appendLine("source_citation_status: markers-preserved-not-revalidated-at-save")
+                    appendLine("source_revision_status: not-captured-at-answer-generation")
+                    if (sourceCitations.isNotEmpty()) {
+                        appendLine("source_citations:")
+                        sourceCitations.forEach { citation ->
+                            appendLine("  - document_id: ${yamlQuoted(citation.documentId)}")
+                            appendLine("    passage_ordinal: ${citation.passageOrdinal}")
+                        }
+                    }
+                    appendLine("---")
+                    appendLine()
+                    appendLine("# $title")
+                    appendLine()
+                    appendLine("> AI-generated synthesis, not a verified source record. Verify citation markers against the original Library documents.")
+                    appendLine()
+                    append(content)
+                    appendLine()
+                }
+                when (vault.createMarkdownIdempotently(fileName, note, "", operationKey)) {
+                    is VaultCreateResult.Created,
+                    is VaultCreateResult.AlreadyCreated -> {
+                        _uiState.update { it.copy(librarySaveMessage = "Saved AI-generated answer to the selected Library vault.") }
+                        runCatching { onLibraryNoteSaved() }
+                    }
+                    VaultCreateResult.OutcomeUnknown -> _uiState.update {
+                        it.copy(librarySaveMessage = "Save outcome is unknown. Do not retry automatically; check the vault for the note.")
+                    }
+                    VaultCreateResult.Conflict -> _uiState.update {
+                        it.copy(librarySaveMessage = "The vault reported a save conflict. No retry was attempted.")
+                    }
+                    VaultCreateResult.Unsupported -> _uiState.update {
+                        it.copy(librarySaveMessage = "This vault provider does not support safe idempotent note creation.")
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(librarySaveMessage = "The answer could not be saved. No source document was modified.") }
+            } finally {
+                _uiState.update { it.copy(isSavingAnswer = false) }
+            }
+        }
+    }
+
+    private fun yamlQuoted(value: String): String = "\"" + value
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\n")
+        .replace("\r", "\\r") + "\""
+
+    private fun sha256(value: String): String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
     fun send() {
         val current = _uiState.value
         val text = current.draft.trim()
@@ -766,18 +857,21 @@ class AssistantChatViewModel(
         private val capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
         private val mcpServerRepository: AssistantMcpServerRepository? = null,
         private val mcpCredentialStore: AssistantMcpCredentialStore? = null,
-        private val mcpServerTransport: AssistantMcpServerTransport? = null
+        private val mcpServerTransport: AssistantMcpServerTransport? = null,
+        private val vaultRepository: VaultRepository? = null,
+        private val onLibraryNoteSaved: () -> Unit = {}
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(AssistantChatViewModel::class.java)) {
                 "Unknown ViewModel class: ${modelClass.name}"
             }
-            return AssistantChatViewModel(conversationService, conversationRepository, capabilityGrantRepository, mcpServerRepository, mcpCredentialStore, mcpServerTransport) as T
+            return AssistantChatViewModel(conversationService, conversationRepository, capabilityGrantRepository, mcpServerRepository, mcpCredentialStore, mcpServerTransport, vaultRepository, onLibraryNoteSaved) as T
         }
     }
 
     companion object {
+        private const val MAX_SAVE_ANSWER_CHARS = 40_000
         private const val MCP_CAPABILITY_VERSION = "1"
         private val MCP_CAPABILITY_PERMISSIONS = setOf(
             AssistantCapabilityPermission.NETWORK_ACCESS,

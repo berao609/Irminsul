@@ -13,6 +13,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import com.irminsul.codex.integration.assistant.AssistantConversationServiceImpl
+import com.irminsul.codex.integration.document.LibrarySelectionStore
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
 import com.irminsul.codex.integration.assistant.AssistantProviderSettingsRepositoryImpl
 import com.irminsul.codex.integration.assistant.DefaultAssistantTransportFactory
 import com.irminsul.codex.integration.assistant.AssistantProviderModelCatalogImpl
@@ -21,6 +23,7 @@ import com.irminsul.codex.integration.migration.LegacyAccountDataCleanup
 import com.irminsul.codex.integration.security.AssistantProviderCredentialStore
 import com.irminsul.codex.presentation.IrminsulTheme
 import com.irminsul.codex.presentation.IrminsulScreen
+import com.irminsul.codex.presentation.DEFAULT_IRMINSUL_WALLPAPER_NAME
 import com.irminsul.codex.presentation.IrminsulStartupScreen
 import com.irminsul.codex.presentation.viewmodel.AgentViewModel
 import com.irminsul.codex.presentation.viewmodel.AssistantChatViewModel
@@ -80,7 +83,8 @@ class MainActivity : ComponentActivity() {
                 if (container == null || settingsRepository == null) {
                     IrminsulStartupScreen(error = startupError)
                 } else {
-                    val conversationService = remember(container, settingsRepository) {
+                    val librarySelectionStore = remember(applicationContext) { LibrarySelectionStore(applicationContext) }
+                    val conversationService = remember(container, settingsRepository, librarySelectionStore) {
                         lazy {
                             AssistantConversationServiceImpl(
                                 settingsRepository,
@@ -93,7 +97,10 @@ class MainActivity : ComponentActivity() {
                                 enableSharedCapabilityTools = true,
                                 capabilityGrantRepository = container.assistantCapabilityGrantRepository,
                                 mcpServerRepository = container.assistantMcpServerRepository,
-                                mcpServerTransport = container.assistantMcpServerTransport
+                                mcpServerTransport = container.assistantMcpServerTransport,
+                                executionJournal = container.agentRepository as? AgentExecutionJournal,
+                                agentRepository = container.agentRepository,
+                                selectedDocumentIds = librarySelectionStore::selectedIds
                             )
                         }
                     }
@@ -101,7 +108,8 @@ class MainActivity : ComponentActivity() {
                         applicationContext.getSharedPreferences("irminsul_appearance", MODE_PRIVATE)
                     }
                     IrminsulScreen(
-                        initialWallpaper = appearancePreferences.getString("wallpaper", "AURORA") ?: "AURORA",
+                        embeddingSettingsStore = container.embeddingSettingsStore,
+                        initialWallpaper = appearancePreferences.getString("wallpaper", DEFAULT_IRMINSUL_WALLPAPER_NAME) ?: DEFAULT_IRMINSUL_WALLPAPER_NAME,
                         saveWallpaper = { value ->
                             appearancePreferences.edit().putString("wallpaper", value).apply()
                         },
@@ -130,7 +138,14 @@ class MainActivity : ComponentActivity() {
                                     container.assistantCapabilityGrantRepository,
                                     container.assistantMcpServerRepository,
                                     container.assistantMcpCredentialStore,
-                                    container.assistantMcpServerTransport
+                                    container.assistantMcpServerTransport,
+                                    container.vaultRepository,
+                                    onLibraryNoteSaved = {
+                                        ViewModelProvider(
+                                            this@MainActivity,
+                                            VaultViewModel.Factory(container.vaultRepository, container.vaultAttachmentExtractor, container.vaultVisualAnalysisCoordinator, container.vaultVisualAnalysisJobRepository, container.documentRepository)
+                                        )[VaultViewModel::class.java].refresh()
+                                    }
                                 )
                             )[AssistantChatViewModel::class.java]
                         },
@@ -146,14 +161,16 @@ class MainActivity : ComponentActivity() {
                                 DocumentViewModel.Factory(
                                     container.documentRepository,
                                     container.documentImportService,
-                                    container.documentFileStore
+                                    container.documentFileStore,
+                                    container.vaultAttachmentExtractor,
+                                    librarySelectionStore
                                 )
                             )[DocumentViewModel::class.java]
                         },
                         getVaultViewModel = {
                             ViewModelProvider(
                                 this@MainActivity,
-                                VaultViewModel.Factory(container.vaultRepository)
+                                VaultViewModel.Factory(container.vaultRepository, container.vaultAttachmentExtractor, container.vaultVisualAnalysisCoordinator, container.vaultVisualAnalysisJobRepository, container.documentRepository)
                             )[VaultViewModel::class.java]
                         },
                         getProjectViewModel = {

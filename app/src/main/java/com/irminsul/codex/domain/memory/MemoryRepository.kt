@@ -12,6 +12,12 @@ interface MemoryRepository {
     /** Returns the complete local dataset for an explicit user-requested export. */
     suspend fun exportAll(): List<MemoryRecord>
 
+    /** Reads the complete dataset; Room implementations use bounded pages in one read transaction. */
+    suspend fun exportAllPaged(pageSize: Int = MAX_PAGE_SIZE): List<MemoryRecord> {
+        require(pageSize in 1..MAX_PAGE_SIZE)
+        return exportAll()
+    }
+
     /** Atomically adds records without replacing any existing user-owned record. */
     suspend fun importAll(records: List<MemoryRecord>)
 

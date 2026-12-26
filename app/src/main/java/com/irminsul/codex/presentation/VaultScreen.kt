@@ -25,11 +25,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -37,17 +40,36 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolderTree
 import com.irminsul.codex.domain.vault.VaultLinkIndex
+import com.irminsul.codex.domain.vault.VaultVisualAnalysisState
+import com.irminsul.codex.domain.vault.DEFAULT_VAULT_VISUAL_ANALYSIS_TASK
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 import com.irminsul.codex.presentation.viewmodel.VaultProviderStatus
 import com.irminsul.codex.presentation.viewmodel.VaultIndexFreshness
+import com.irminsul.codex.domain.assistant.SavedAnswerCitationStatus
 
 @Composable
-fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
+fun VaultScreen(
+    viewModel: VaultViewModel,
+    modifier: Modifier = Modifier,
+    onOpenLibrarySource: (String, Int) -> Unit = { _, _ -> }
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showCreate by remember { mutableStateOf(false) }
+    var showCreateFolder by remember { mutableStateOf(false) }
+    var folderName by remember { mutableStateOf("") }
     var noteName by remember { mutableStateOf("") }
     var noteContent by remember { mutableStateOf("") }
+    var confirmClearOfflineCopies by remember { mutableStateOf(false) }
+    var offlineBudgetMb by remember { mutableStateOf("20") }
+    var derivedBudgetMb by remember { mutableStateOf("16") }
+    LaunchedEffect(state.vault?.treeUri) { if (state.vault != null) viewModel.loadCacheUsage() }
+    LaunchedEffect(state.cacheUsage.offlineCacheBudgetBytes) {
+        offlineBudgetMb = (state.cacheUsage.offlineCacheBudgetBytes / (1024 * 1024)).toString()
+    }
+    LaunchedEffect(state.cacheUsage.derivedMetadataBudgetBytes) {
+        derivedBudgetMb = (state.cacheUsage.derivedMetadataBudgetBytes / (1024 * 1024)).toString()
+    }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -76,6 +98,69 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
     val visibleAttachments = state.attachments.filter {
         it.relativePath.substringBeforeLast('/', "") == state.currentFolderPath
     }
+    val streamedNote = state.streamedNote
+    if (streamedNote != null) {
+        BackHandler { viewModel.closeNote() }
+        LazyColumn(
+            modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(IrminsulSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
+        ) {
+            item {
+                TextButton(onClick = viewModel::closeNote) { Text("Back to vault") }
+                Text(streamedNote.file.relativePath, style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold)
+                Text("Large note · streamed read-only preview",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("This note is read incrementally and displayed in a lazy list. Editing is disabled to avoid loading the full file into memory.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            items(streamedNote.linePages) { page ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    page.forEach { line ->
+                        when {
+                            line.matches(Regex("^#{1,6}\\s+.*")) -> {
+                                val level = line.takeWhile { it == '#' }.length
+                                Text(line.drop(level).trimStart(), style = when (level) {
+                                    1 -> MaterialTheme.typography.headlineSmall
+                                    2 -> MaterialTheme.typography.titleLarge
+                                    3 -> MaterialTheme.typography.titleMedium
+                                    else -> MaterialTheme.typography.titleSmall
+                                }, fontWeight = FontWeight.SemiBold)
+                            }
+                            line.startsWith("- ") || line.startsWith("* ") || line.startsWith("+ ") ->
+                                Text("• " + line.drop(2), style = MaterialTheme.typography.bodyMedium)
+                            line.startsWith(">") ->
+                                Text("│ " + line.removePrefix(">").trim(), style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            line.trim() == "---" || line.trim() == "***" ->
+                                Text("────────────────", color = MaterialTheme.colorScheme.outline)
+                            else -> Text(line, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+            if (streamedNote.isLoading) item {
+                Text("Reading note…", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            streamedNote.error?.let { message ->
+                item {
+                    Text(message, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { viewModel.openNote(streamedNote.file) }) { Text("Retry") }
+                }
+            }
+            if (!streamedNote.isLoading && streamedNote.error == null) item {
+                Text("Verified source revision: " + (streamedNote.revision ?: "Unavailable"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
+        }
+        return
+    }
     if (note != null) {
         var isEditing by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
         var draft by remember(note.file.documentId, note.revision) { mutableStateOf(note.content) }
@@ -83,6 +168,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
         var showDiscardDialog by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
         var closeAfterDiscard by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
         var showRenameDialog by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
+        var showMoveDialog by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
         var showDeleteDialog by remember(note.file.documentId, note.revision) { mutableStateOf(false) }
         var renameValue by remember(note.file.documentId, note.revision) {
             mutableStateOf(note.file.displayName)
@@ -111,6 +197,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
                     if (!state.selectedNoteIsOfflineCopy && !isEditing && state.providerStatus == VaultProviderStatus.AVAILABLE && note.file.isWritable && state.vault?.isWritable == true) {
                         TextButton(enabled = !state.isMutating, onClick = { renameValue = note.file.displayName; showRenameDialog = true }) { Text("Rename") }
+                        TextButton(enabled = !state.isMutating && !isEditing, onClick = { showMoveDialog = true }) { Text("Move") }
                         TextButton(enabled = !state.isMutating, onClick = { showDeleteDialog = true }) { Text("Delete") }
                     }
                     if (!state.selectedNoteIsOfflineCopy && state.providerStatus == VaultProviderStatus.AVAILABLE && note.file.isWritable && state.vault?.isWritable == true) {
@@ -127,6 +214,52 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             }
             Text(note.file.relativePath, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             NoteMetadata(state.selectedDocument, state.linkIndex, if (isEditing || state.isMutating) null else viewModel::openNote)
+            if (note.content.lineSequence().take(8).any { it.trim() == "type: assistant-generated-answer" }) {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
+                ) {
+                    Text("Saved Assistant answer", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "AI-generated synthesis, not a verified source record. Citation locations are rechecked when this note is reopened.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (state.savedAnswerCitations.isEmpty()) {
+                        Text(
+                            "No recognized verified-document citations are available in this note.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        state.savedAnswerCitations.forEach { citation ->
+                            val title = citation.documentTitle ?: citation.documentId
+                            val statusText = when (citation.status) {
+                                SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED ->
+                                    "Passage exists now. The source revision at answer-generation time was not captured; verify the original before relying on it."
+                                SavedAnswerCitationStatus.DOCUMENT_MISSING ->
+                                    "Original Library document is missing. This reference is stale."
+                                SavedAnswerCitationStatus.PASSAGE_MISSING ->
+                                    "The referenced passage no longer exists in this document. This reference is stale."
+                                SavedAnswerCitationStatus.LOOKUP_UNAVAILABLE ->
+                                    "Could not check this reference. It is not being treated as valid."
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("${title} · passage ${citation.passageOrdinal + 1}", style = MaterialTheme.typography.labelLarge)
+                                Text(statusText, style = MaterialTheme.typography.bodySmall,
+                                    color = if (citation.status == SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED)
+                                        MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+                                if (citation.status == SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED) {
+                                    TextButton(
+                                        enabled = !isEditing && !state.isMutating,
+                                        onClick = { onOpenLibrarySource(citation.documentId, citation.passageOrdinal) }
+                                    ) { Text("Open current source passage") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Text(
                 when {
                     state.selectedNoteIsOfflineCopy -> "Encrypted offline copy · read-only · may be out of date. Reconnect the original vault before editing."
@@ -210,6 +343,29 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             }) { Text("Rename") } },
             dismissButton = { TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") } }
         )
+        if (showMoveDialog) AlertDialog(
+            onDismissRequest = { showMoveDialog = false },
+            title = { Text("Move note") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                    Text("Choose a destination folder. The original note is moved only if the storage provider explicitly supports it.")
+                    TextButton(enabled = !state.isMutating, onClick = {
+                        showMoveDialog = false
+                        viewModel.moveSelectedNote("")
+                    }) { Text("Vault root") }
+                    state.folders
+                        .filter { it.relativePath != note.file.relativePath.substringBeforeLast('/', "") }
+                        .sortedBy { it.relativePath }
+                        .forEach { folder ->
+                            TextButton(enabled = !state.isMutating, onClick = {
+                                showMoveDialog = false
+                                viewModel.moveSelectedNote(folder.relativePath)
+                            }) { Text(folder.relativePath) }
+                        }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showMoveDialog = false }) { Text("Close") } }
+        )
         if (showDeleteDialog) AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             title = { Text("Delete this note?") },
@@ -249,6 +405,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                         Button(onClick = { folderPicker.launch(null) }) { Text(if (state.vault == null || state.providerStatus == VaultProviderStatus.ACCESS_REQUIRED) "Reconnect folder" else "Change folder") }
                         if (state.vault != null) TextButton(onClick = viewModel::rebuildIndex) { Text("Refresh") }
                         if (state.providerStatus == VaultProviderStatus.AVAILABLE && state.vault?.isWritable == true) {
+                            TextButton(onClick = { showCreateFolder = true; folderName = "" }) { Text("New folder") }
                             TextButton(onClick = { noteName = ""; noteContent = ""; showCreate = true }) { Text("Quick note") }
                         }
                     }
@@ -257,6 +414,60 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
         }
         state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
+
+        if (state.vault != null) item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                    Text("Cache & offline storage", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Encrypted, disposable data for this vault only. The selected folder and its original files are never changed by these controls.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Derived metadata: ${formatCacheBytes(state.cacheUsage.derivedMetadataBytes)}")
+                    Text(
+                        "Last successful metadata snapshot: " + (state.cacheUsage.derivedMetadataCachedAtMillis
+                            ?.let(::formatCacheTimestamp) ?: "Not cached"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text("Derived metadata budget: ${formatCacheBytes(state.cacheUsage.derivedMetadataBudgetBytes)}",
+                        style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = derivedBudgetMb,
+                        onValueChange = { derivedBudgetMb = it.filter(Char::isDigit).take(3) },
+                        label = { Text("Derived metadata budget (MiB)") },
+                        supportingText = { Text("1–64 MiB. Oversized snapshots are skipped, never used to limit source reads.") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        enabled = !state.isManagingCache
+                    )
+                    TextButton(
+                        enabled = !state.isManagingCache && (derivedBudgetMb.toIntOrNull()?.let { it in 1..64 } == true),
+                        onClick = { viewModel.setDerivedCacheBudget(derivedBudgetMb.toInt()) }
+                    ) { Text("Apply metadata budget") }
+                    Text("Offline copies: ${state.cacheUsage.offlineContentItems} notes · ${formatCacheBytes(state.cacheUsage.offlineContentBytes)}")
+                    Text("Offline cache budget: ${formatCacheBytes(state.cacheUsage.offlineCacheBudgetBytes)}",
+                        style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = offlineBudgetMb,
+                        onValueChange = { offlineBudgetMb = it.filter(Char::isDigit).take(3) },
+                        label = { Text("Offline cache budget (MiB)") },
+                        supportingText = { Text("1–64 MiB. Oldest saved copies are removed only when needed.") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        enabled = !state.isManagingCache
+                    )
+                    TextButton(
+                        enabled = !state.isManagingCache && (offlineBudgetMb.toIntOrNull()?.let { it in 1..64 } == true),
+                        onClick = { viewModel.setOfflineCacheBudget(offlineBudgetMb.toInt()) }
+                    ) { Text("Apply offline budget") }
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                        TextButton(enabled = !state.isManagingCache, onClick = viewModel::clearDerivedCache) { Text("Clear & rebuild metadata") }
+                        TextButton(enabled = !state.isManagingCache && state.cacheUsage.offlineContentItems > 0,
+                            onClick = { confirmClearOfflineCopies = true }) { Text("Clear offline copies") }
+                    }
+                    if (state.isManagingCache) Text("Updating cache…", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
 
         if (state.isLoading) item { Text("Reading vault…") }
         else if (state.isRefreshing) item {
@@ -346,10 +557,283 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
                             enabled = attachment.sizeBytes != null && attachment.sizeBytes in 0..MAX_ATTACHMENT_OPEN_BYTES,
                             onClick = { openAttachment(attachment) }
                         ) { Text("Open with installed app") }
+                        if (viewModel.canExtract(attachment)) {
+                            TextButton(
+                                enabled = state.providerStatus == VaultProviderStatus.AVAILABLE &&
+                                    !state.isExtracting &&
+                                    (attachment.sizeBytes == null || attachment.sizeBytes <= 32L * 1024 * 1024),
+                                onClick = { viewModel.extractAttachment(attachment) }
+                            ) { Text(if (state.extractionAttachmentId == attachment.documentId) "Extracting…" else "Analyze locally") }
+                            Text("Local extraction only. The original file stays in the selected provider; no AI provider receives it.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (viewModel.canAnalyzeVisually(attachment)) {
+                            val isPdf = attachment.mimeType.equals("application/pdf", true) || attachment.displayName.endsWith(".pdf", true)
+                            var visualPageSelection by remember(attachment.documentId) { mutableStateOf("1") }
+                            if (isPdf) {
+                                OutlinedTextField(
+                                    value = visualPageSelection,
+                                    onValueChange = { visualPageSelection = it.filter { char -> char.isDigit() || char == ',' || char == '-' }.take(12) },
+                                    label = { Text("PDF pages or ranges (max 3)") },
+                                    supportingText = { Text("Examples: 1-3 or 1,3,5. Only these rendered pages are sent.") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            TextButton(
+                                enabled = state.providerStatus == VaultProviderStatus.AVAILABLE &&
+                                    !state.isPreparingVisualAnalysis && !state.isRunningVisualAnalysis,
+                                onClick = { viewModel.prepareVisualAnalysis(attachment, if (isPdf) visualPageSelection else "1") }
+                            ) {
+                                Text(
+                                    if (state.visualAnalysisAttachmentId == attachment.documentId &&
+                                        (state.isPreparingVisualAnalysis || state.isRunningVisualAnalysis)
+                                    ) "Preparing visual analysis…" else "Analyze visually with selected model"
+                                )
+                            }
+                            Text(
+                                if (isPdf) "Prepares the selected pages locally (maximum 3). Rendered images are sent through OpenRouter only after you review and confirm." else "Prepares this image locally. It is sent through OpenRouter only after you review and confirm.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         if (attachment.sizeBytes == null || attachment.sizeBytes > MAX_ATTACHMENT_OPEN_BYTES) {
                             Text("Opening is disabled because the size is unknown or exceeds 25 MiB.",
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                    }
+                }
+            }
+        }
+
+        if (state.isExtracting) item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                    Text("Analyzing attachment locally…", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("The operation is bounded and cancellable. No source file is changed or uploaded.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = viewModel::cancelExtraction) { Text("Cancel extraction") }
+                }
+            }
+        }
+        state.extractionResult?.let { result ->
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                        androidx.compose.foundation.layout.Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Local extraction · " + result.source.displayName,
+                                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            TextButton(onClick = viewModel::clearExtraction) { Text("Dismiss") }
+                        }
+                        Text(result.state.name.replace('_', ' ') + " · " + result.blocks.size + " blocks · " +
+                            result.inputBytesRead + " bytes read",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (result.state == com.irminsul.codex.domain.vault.VaultExtractionState.COMPLETE)
+                                MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            if (result.source.revision.isNotBlank())
+                                "Verified source revision: " + result.source.revision
+                            else "Source revision not verified. Do not treat this output as a complete current snapshot.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        result.warnings.forEach { warning ->
+                            Text(warning, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (result.format in setOf(
+                                com.irminsul.codex.domain.vault.VaultExtractionFormat.PDF,
+                                com.irminsul.codex.domain.vault.VaultExtractionFormat.DOCX,
+                                com.irminsul.codex.domain.vault.VaultExtractionFormat.IMAGE
+                            ) && result.state in setOf(
+                                com.irminsul.codex.domain.vault.VaultExtractionState.COMPLETE,
+                                com.irminsul.codex.domain.vault.VaultExtractionState.PARTIAL
+                            )
+                        ) {
+                            TextButton(
+                                enabled = !state.isSavingExtractionToLibrary,
+                                onClick = viewModel::saveExtractionToLibrary
+                            ) {
+                                Text(if (state.isSavingExtractionToLibrary) "Saving to Library…" else "Save extracted content to Library")
+                            }
+                            Text(
+                                "Saved passages are encrypted locally, retain page or image-region provenance and extraction status, and become searchable by Assistant.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        result.blocks.take(60).forEach { block ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                val sourceLocation = block.location
+                                val location = listOfNotNull(
+                                    sourceLocation?.page?.let { "page $it" },
+                                    sourceLocation?.lineStart?.let { line ->
+                                        if (sourceLocation.lineEnd != null && sourceLocation.lineEnd != line)
+                                            "lines $line–${sourceLocation.lineEnd}" else "line $line"
+                                    },
+                                    sourceLocation?.selector
+                                ).joinToString(" · ")
+                                Text(
+                                    block.type + if (location.isNotBlank()) " · $location" else "",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val blockMetadata = listOfNotNull(
+                                    block.semanticRole,
+                                    block.recognitionMethod,
+                                    block.readingOrder?.let { "reading order $it" },
+                                    block.confidence?.let { "confidence ${(it * 100).toInt()}%" }
+                                ).joinToString(" · ")
+                                if (blockMetadata.isNotBlank()) {
+                                    Text(blockMetadata, style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(block.text, style = MaterialTheme.typography.bodySmall)
+                                block.alternateRepresentations.forEach { (kind, value) ->
+                                    Text("$kind: $value", style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                block.warnings.forEach { warning ->
+                                    Text(warning, style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        if (result.blocks.size > 60) {
+                            Text("Showing the first 60 of ${result.blocks.size} extracted blocks. Save to Library stores all eligible passages, not only this preview.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("Derived output only. Original attachment remains unchanged.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+
+        if (state.visualAnalysisJobs.isNotEmpty()) item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(IrminsulSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
+                ) {
+                    Text("Visual analysis jobs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    state.visualAnalysisJobs.take(5).forEach { job ->
+                        Text(job.sourceDisplayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text(
+                            job.status.name.replace('_', ' ') + " · " + job.providerId + " / " + job.modelId,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = when (job.status) {
+                                com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.FAILED,
+                                com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.OUTCOME_UNKNOWN ->
+                                    MaterialTheme.colorScheme.error
+                                com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.SUCCEEDED ->
+                                    MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                        Text(
+                            "Pages " + job.selectedPages.joinToString() + " · source revision " + job.sourceRevision.take(24),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        when (job.status) {
+                            com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.OUTCOME_UNKNOWN -> Text(
+                                "The provider may have processed this request, but the backend cannot confirm the result. Review the original source before you submit a new request. Irminsul will not retry it automatically.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.PENDING,
+                            com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.RUNNING,
+                            com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.CANCEL_REQUESTED -> Column(
+                                verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
+                            ) {
+                                Text(
+                                    "Last known server status. Irminsul checks this saved job after app restart. It does not submit a duplicate request.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                TextButton(onClick = { viewModel.checkVisualAnalysisJob(job) }) {
+                                    Text("Check server status")
+                                }
+                            }
+                            com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.FAILED -> Text(
+                                "The backend reported a failure" + (job.errorCode?.let { " (" + it + ")." } ?: "."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            com.irminsul.codex.domain.vault.VaultVisualAnalysisJobStatus.SUCCEEDED -> TextButton(
+                                onClick = { viewModel.checkVisualAnalysisJob(job) }
+                            ) { Text("Restore result") }
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.isPreparingVisualAnalysis || state.isRunningVisualAnalysis) item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                    Text(
+                        if (state.isPreparingVisualAnalysis) "Preparing selected pages locally…" else "Analyzing the confirmed pages with the selected model…",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        if (state.isPreparingVisualAnalysis)
+                            "The source is being staged and rendered on this device. No provider receives data during preparation."
+                        else
+                            "Only the confirmed rendered page images are being sent. The original attachment is not uploaded or changed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(onClick = viewModel::cancelVisualAnalysis) { Text("Cancel") }
+                }
+            }
+        }
+        state.visualAnalysisResult?.let { result ->
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                        androidx.compose.foundation.layout.Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Visual analysis · " + result.source.displayName,
+                                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            TextButton(onClick = viewModel::clearVisualAnalysisResult) { Text("Dismiss") }
+                        }
+                        Text(
+                            result.state.name.replace('_', ' ') + " · " + result.providerId + " / " +
+                                result.modelId + (result.modelVersion?.let { " · $it" } ?: ""),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (result.state == VaultVisualAnalysisState.COMPLETE)
+                                MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        result.warnings.forEach { warning ->
+                            Text(warning, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        result.blocks.forEach { block ->
+                            Text(
+                                block.location?.page?.let { "Page $it" } ?: "Visual interpretation",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(block.text, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(
+                            "Provider-generated interpretation. Verify important details against the original source; uncertain content may be incomplete.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -365,6 +849,87 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             }
         }
     }
+
+
+    state.visualAnalysisPreparation?.let { preparation ->
+        AlertDialog(
+            onDismissRequest = viewModel::cancelVisualAnalysis,
+            title = { Text("Confirm visual analysis") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
+                    Text("Source: ${preparation.displayName}")
+                    Text("Path: ${preparation.sourceRelativePath}")
+                    Text("Source revision (SHA-256): ${preparation.sourceRevision.removePrefix("sha256:")}")
+                    Text("Pages: ${preparation.pages.joinToString { it.page.toString() }.ifBlank { preparation.page.toString() }}")
+                    Text("Destination: ${preparation.providerId} · ${preparation.modelId}")
+                    Text("Endpoint: ${preparation.destinationEndpoint}")
+                    Text("Payload: ${preparation.pages.size.coerceAtLeast(1)} rendered image(s) · ${preparation.pages.sumOf { it.encodedImageBytes }.takeIf { it > 0 } ?: preparation.encodedImageBytes} bytes total")
+                    Text("Task: ${DEFAULT_VAULT_VISUAL_ANALYSIS_TASK}")
+                    Text(
+                        "Only locally rendered images of the selected pages will be sent; the original PDF or image is not uploaded. If needed, the OpenRouter credential is provisioned over HTTPS to this paired Irminsul backend and stored encrypted there; it is not included in the page-analysis request. Backend operators with access to the service encryption key can access stored credentials. Review the original attachment before confirming if needed. This is a separate, one-time visual-analysis approval; Assistant chat consent does not authorize this upload.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (preparation.warnings.isNotEmpty()) {
+                        preparation.warnings.forEach { warning ->
+                            Text(warning, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !state.isRunningVisualAnalysis,
+                    onClick = viewModel::confirmVisualAnalysis
+                ) { Text("Send selected pages to model") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::cancelVisualAnalysis) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (confirmClearOfflineCopies) AlertDialog(
+        onDismissRequest = { confirmClearOfflineCopies = false },
+        title = { Text("Remove offline copies?") },
+        text = { Text("This removes the encrypted read-only copies saved on this device for the selected vault. It does not delete or modify any original files.") },
+        confirmButton = { TextButton(onClick = { confirmClearOfflineCopies = false; viewModel.clearOfflineCopies() }) { Text("Remove copies") } },
+        dismissButton = { TextButton(onClick = { confirmClearOfflineCopies = false }) { Text("Cancel") } }
+    )
+
+    if (showCreateFolder) AlertDialog(
+        onDismissRequest = { if (!state.isCreatingFolder) showCreateFolder = false },
+        title = { Text("Create folder") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
+                Text(
+                    if (state.currentFolderPath.isEmpty()) "Create a folder in the vault root."
+                    else "Create a folder inside ${state.currentFolderPath}.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = folderName,
+                    onValueChange = { folderName = it },
+                    label = { Text("Folder name") },
+                    singleLine = true,
+                    enabled = !state.isCreatingFolder
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = folderName.isNotBlank() && !state.isCreatingFolder, onClick = {
+                val name = folderName
+                showCreateFolder = false
+                viewModel.createFolder(name)
+                folderName = ""
+            }) { Text(if (state.isCreatingFolder) "Creating…" else "Create folder") }
+        },
+        dismissButton = {
+            TextButton(enabled = !state.isCreatingFolder, onClick = { showCreateFolder = false }) { Text("Cancel") }
+        }
+    )
 
     if (showCreate) AlertDialog(
         onDismissRequest = { showCreate = false; noteName = ""; noteContent = "" }, title = { Text("Quick note") },
@@ -396,53 +961,7 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
 
 @Composable
 private fun MarkdownPreview(source: String) {
-    val codeLines = mutableListOf<String>()
-    var inCodeBlock = false
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        source.lineSequence().forEach { line ->
-            if (line.trimStart().startsWith("```")) {
-                if (inCodeBlock) {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                        Text(codeLines.joinToString("\n"), modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.md),
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                    codeLines.clear()
-                }
-                inCodeBlock = !inCodeBlock
-            } else if (inCodeBlock) {
-                codeLines += line
-            } else {
-                val heading = Regex("^(#{1,6})\\s+(.+)$").matchEntire(line)
-                when {
-                    line.isBlank() -> androidx.compose.foundation.layout.Spacer(Modifier.height(2.dp))
-                    heading != null -> {
-                        val style = when (heading.groupValues[1].length) {
-                            1 -> MaterialTheme.typography.headlineSmall
-                            2 -> MaterialTheme.typography.titleLarge
-                            3 -> MaterialTheme.typography.titleMedium
-                            else -> MaterialTheme.typography.titleSmall
-                        }
-                        Text(heading.groupValues[2], style = style, fontWeight = FontWeight.SemiBold)
-                    }
-                    line.startsWith(">") -> Text("│ " + line.removePrefix(">").trim(),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    line.startsWith("- ") || line.startsWith("* ") || line.startsWith("+ ") ->
-                        Text("• " + line.drop(2), style = MaterialTheme.typography.bodyMedium)
-                    Regex("^\\d+[.)]\\s+").containsMatchIn(line) ->
-                        Text(line, style = MaterialTheme.typography.bodyMedium)
-                    line.trim() == "---" || line.trim() == "***" ->
-                        Text("────────────────", color = MaterialTheme.colorScheme.outline)
-                    else -> Text(line, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
-        if (inCodeBlock) {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Text(codeLines.joinToString("\n"), modifier = Modifier.fillMaxWidth().padding(IrminsulSpacing.md),
-                    style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
+    RichMarkdownContent(source, Modifier.fillMaxWidth())
 }
 
 
@@ -496,3 +1015,16 @@ private fun NoteMetadata(document: com.irminsul.codex.domain.vault.VaultMarkdown
         }
     }
 }
+
+
+private fun formatCacheBytes(bytes: Long): String {
+    if (bytes < 1024) return "$bytes B"
+    val kib = bytes / 1024.0
+    if (kib < 1024) return String.format(java.util.Locale.ROOT, "%.1f KiB", kib)
+    return String.format(java.util.Locale.ROOT, "%.1f MiB", kib / 1024.0)
+}
+
+
+private fun formatCacheTimestamp(timestampMillis: Long): String =
+    java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+        .format(java.util.Date(timestampMillis))

@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import com.irminsul.codex.domain.document.DocumentFileStore
 import com.irminsul.codex.domain.document.DocumentRecord
 import com.irminsul.codex.domain.document.ImportedDocumentFile
+import com.irminsul.codex.domain.document.ImportedDocumentMetadata
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,7 +17,7 @@ class AndroidDocumentFileStore(
     private val contentResolver: ContentResolver,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : DocumentFileStore {
-    override suspend fun read(uri: String): ImportedDocumentFile = withContext(ioDispatcher) {
+    override suspend fun metadata(uri: String): ImportedDocumentMetadata = withContext(ioDispatcher) {
         val parsed = requireContentUri(uri)
         val metadata = contentResolver.query(
             parsed,
@@ -36,19 +37,30 @@ class AndroidDocumentFileStore(
         val title = metadata?.first?.takeIf { it.isNotBlank() }
             ?.take(DocumentRecord.MAX_TITLE_CHARACTERS)
             ?: "Imported document"
-        val mediaType = normalizeMediaType(contentResolver.getType(parsed), title)
-        if (mediaType !in DocumentRecord.SUPPORTED_MEDIA_TYPES) {
-            throw DocumentImportException("Only plain-text and Markdown files are supported in this import batch.")
+        ImportedDocumentMetadata(
+            title = title,
+            mediaType = normalizeMediaType(contentResolver.getType(parsed), title),
+            sourceUri = uri,
+            sizeBytes = metadata?.second
+        )
+    }
+
+    override suspend fun read(uri: String): ImportedDocumentFile = withContext(ioDispatcher) {
+        val selected = metadata(uri)
+        if (selected.mediaType !in DocumentRecord.SUPPORTED_MEDIA_TYPES) {
+            throw DocumentImportException("Only plain-text and Markdown files are supported by the text importer.")
         }
-        val declaredSize = metadata?.second
-        if (declaredSize != null && (declaredSize == 0L || declaredSize > DocumentRecord.MAX_FILE_BYTES.toLong())) {
+        if (selected.sizeBytes != null &&
+            (selected.sizeBytes == 0L || selected.sizeBytes > DocumentRecord.MAX_FILE_BYTES.toLong())
+        ) {
             throw DocumentImportException("The selected document is empty or exceeds the 5 MiB import limit.")
         }
+        val parsed = requireContentUri(uri)
         val input = contentResolver.openInputStream(parsed)
             ?: throw DocumentImportException("The selected document cannot be opened.")
         val bytes = input.use { it.readBounded(DocumentRecord.MAX_FILE_BYTES) }
         if (bytes.isEmpty()) throw DocumentImportException("The selected document is empty.")
-        ImportedDocumentFile(title, mediaType, uri, bytes)
+        ImportedDocumentFile(selected.title, selected.mediaType, selected.sourceUri, bytes)
     }
 
     override suspend fun release(uri: String) = withContext(ioDispatcher) {
@@ -69,6 +81,8 @@ class AndroidDocumentFileStore(
         return when (title.substringAfterLast('.', "").lowercase()) {
             "md", "markdown" -> "text/markdown"
             "txt" -> "text/plain"
+            "pdf" -> "application/pdf"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             else -> type.orEmpty()
         }
     }

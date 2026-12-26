@@ -1,5 +1,12 @@
 # Irminsul Automation Service
 
+## Current Rust migration status
+
+- The Python FastAPI service and worker remain the only operational backend implementation.
+- The Rust workspace in `backend/rust/` is an in-progress migration target. It currently contains a pure execution-state crate only.
+- Rust does not yet provide the HTTP API, SQLite persistence, encryption adapter, scheduler, or worker process.
+- Do not route service traffic to Rust or allow Rust and Python to write to the same database until parity, migration, recovery, and rollback gates pass.
+
 This is the first hybrid-operations service: a self-hostable control plane for interval schedules, durable run queueing, worker leases, retries, run cancellation, and approval gates.
 
 ## Scope and boundaries
@@ -68,3 +75,12 @@ The included worker process authenticates with X-Worker-Token, claims a run at /
 A future tool-capable worker can opt in to approved-action queue entries by claiming with supports_approved_actions=true. It must pause a consequential action at /internal/worker/approval/{run_id}, providing a human-readable summary and SHA-256 digest of the exact canonical action payload. The device client obtains the pending summary and digest from run history, then submits the decision at /v1/runs/{run_id}/approval. Completion is rejected unless the worker supplies the same executed_action_digest. The included read-only worker does not opt in and cannot claim approved-action runs.
 
 The service includes a bounded single-turn provider worker, but it is not a multi-step autonomous agent runtime. The worker executes the automation's complete prompt; it does not retrieve local Android agent instructions or memories. The worker cannot call tools or integrations. Additional provider adapters, integration adapters, Android event-trigger management/event-source integrations, multi-instance database support, and a bounded event-receipt retention policy remain future work.
+
+
+## Authenticated visual-analysis dispatch (synchronous, single-page contract)
+
+POST /v1/visual-analysis accepts one locally rendered page from an authenticated paired device and routes it through the shared OpenRouter chat-completions gateway. The client supplies an explicit allowlisted model ID; the server does not accept arbitrary provider URLs, redirects, or tools. The request binds recent one-shot consent to the disclosure version, source document/revision, page, task, provider, and exact model. This is synchronous single-page dispatch, not a durable background job.
+
+OpenRouter credentials are provisioned separately through the authenticated per-device credential endpoints. The backend encrypts each credential at rest with AES-GCM and device/provider-bound associated data; status exposes only a domain-separated HMAC-SHA-256 fingerprint keyed by the high-entropy provider credential. Android and the backend compute the same opaque rotation value without sharing the backend encryption key. The visual-analysis request body contains no provider key. Credential lookup is scoped to the authenticated device, and device revocation deletes that device's stored credentials. The encryption key remains a deployment secret; operators with access to the running service and key can decrypt credentials.
+
+Request limits include a 4 MiB image, 12 MP rendered page, 2,000-character task, 4,000-character result, 64 KiB provider response, and five-minute consent freshness window. Deploy behind TLS; the endpoint must not be exposed over plaintext HTTP. Reverse proxies and APM must not record credential-provisioning request bodies. Multi-page context and durable asynchronous job execution remain unimplemented. Consent is authenticated as coming from a paired device; it is not cryptographic proof of UI state against a compromised client.

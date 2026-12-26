@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.android.application)
@@ -48,6 +49,10 @@ val debugKeyPassword = providers.environmentVariable("DEBUG_KEY_PASSWORD").orNul
 
 android {
     namespace = "com.irminsul.codex"
+
+    // Android instrumentation tests use the platform MockContentResolver to
+    // exercise provider failure and conflict behavior without a real vault.
+    useLibrary("android.test.mock")
     compileSdk {
         version = release(37) {
             minorApiLevel = 1
@@ -145,6 +150,15 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.kxml2)
+    implementation(libs.pdfbox.android)
+    implementation(libs.markwon.core)
+    implementation(libs.ratex.android)
+    // Override PDFBox-Android's older transitive cryptography modules with the current patched line.
+    implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.87")
+    implementation("org.bouncycastle:bcutil-jdk15to18:1.87")
 
     testImplementation(libs.junit)
     testImplementation(libs.json)
@@ -159,4 +173,27 @@ dependencies {
     androidTestImplementation(libs.androidx.test.espresso.core)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+}
+
+
+// Verify the native RaTeX runtime is packaged for every supported release ABI.
+// This catches successful Kotlin compilation with a missing JNI payload.
+tasks.register("verifyDebugLatexNativePackaging") {
+    dependsOn("assembleDebug")
+    doLast {
+        val apkFile = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile
+        check(apkFile.isFile) { "Debug APK was not produced: ${apkFile.absolutePath}" }
+        ZipFile(apkFile).use { apk ->
+            val supportedAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            val nativeEntries = supportedAbis.map { abi ->
+                val entryName = "lib/$abi/libratex_ffi.so"
+                val entry = apk.getEntry(entryName)
+                    ?: error("RaTeX native runtime is missing for supported ABI $abi")
+                entryName to entry.size
+            }
+            val totalNativeBytes = nativeEntries.sumOf { it.second }
+            println("RaTeX native packaging verified: $nativeEntries")
+            println("RaTeX native payload across supported ABIs: $totalNativeBytes bytes")
+        }
+    }
 }

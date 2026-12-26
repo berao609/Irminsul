@@ -1,0 +1,663 @@
+package com.irminsul.codex.domain.assistant
+
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentRunLease
+import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
+import com.irminsul.codex.domain.agent.ExpiredAgentRunOwnership
+import com.irminsul.codex.domain.agent.AgentEffectReconciliationRepository
+import com.irminsul.codex.domain.agent.AgentEffectReconciliationReceipt
+import com.irminsul.codex.domain.agent.AgentEffectReconciliationOutcome
+import com.irminsul.codex.domain.agent.AgentExternalEffectIdentity
+import com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepTransition
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
+import com.irminsul.codex.domain.agent.AgentRun
+import com.irminsul.codex.domain.agent.AgentRunStatus
+import com.irminsul.codex.domain.model.StructuredData
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import org.junit.Test
+
+class AssistantRecoveredExecutionCoordinatorTest {
+    @Test
+    fun resumeRequiresFreshApprovalAndReusesOriginalExecutionIdentity() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var executions = 0
+        val keys = mutableListOf<String>()
+        var authorizations = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler { identity ->
+                executions++
+                keys += identity.idempotencyKey
+                AssistantToolExecutionOutcome.Success("recovered")
+            }),
+            AssistantExecutionAuthorizer {
+                authorizations++
+                AssistantExecutionAuthorization.Allowed
+            }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, preview ->
+            assertEquals(AssistantToolDispatchStatus.CONFIRMATION_REQUIRED, preview.status)
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.RESUMED, result.status)
+        assertEquals(1, executions)
+        assertEquals(listOf(step.idempotencyKey), keys)
+        assertEquals(4, authorizations)
+        assertEquals(AgentExecutionStepStatus.SUCCEEDED, journal.steps.getValue(step.id).status)
+
+        val duplicate = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, duplicate.status)
+        assertEquals(1, executions)
+    }
+
+    @Test
+    fun concurrentResumeAfterCoordinatorRestartCannotClaimTheSameCheckpoint() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var executions = 0
+        val handler = durableHandler {
+            executions++
+            AssistantToolExecutionOutcome.Success("recovered")
+        }
+        val firstCoordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(handler),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }
+        )
+        val secondCoordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(handler),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }
+        )
+        val approvalRequested = CompletableDeferred<Unit>()
+        val approvalDecision = CompletableDeferred<AssistantToolConfirmation>()
+
+        val first = async {
+            firstCoordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { _, _ ->
+                approvalRequested.complete(Unit)
+                approvalDecision.await()
+            }
+        }
+        approvalRequested.await()
+        assertEquals(
+            AgentExecutionStepStatus.AWAITING_APPROVAL,
+            journal.steps.getValue(step.id).status
+        )
+
+        // A fresh coordinator instance models process recreation while the first request
+        // is suspended in the user's approval UI. The durable CAS claim must still win.
+        val duplicate = secondCoordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, duplicate.status)
+        assertEquals(0, executions)
+
+        approvalDecision.complete(
+            AssistantToolConfirmation.Approved(step.toolCallId, StructuredData.ObjectValue(
+                mapOf("title" to StructuredData.StringValue("Recovered task"))
+            ))
+        )
+        assertEquals(AssistantRecoveryResumeStatus.RESUMED, first.await().status)
+        assertEquals(1, executions)
+        assertEquals(AgentExecutionStepStatus.SUCCEEDED, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
+    fun deniedFreshApprovalCancelsWithoutExecuting() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var executions = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler {
+                executions++
+                AssistantToolExecutionOutcome.Success("unexpected")
+            }),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Denied(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.DENIED, result.status)
+        assertEquals(0, executions)
+        assertEquals(AgentExecutionStepStatus.CANCELLED, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
+    fun approvalForDifferentCallArgumentsCannotAuthorizeRecoveredAction() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var executions = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler {
+                executions++
+                AssistantToolExecutionOutcome.Success("unexpected")
+            }),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(
+                callId = "different-provider-call",
+                arguments = call.arguments
+            )
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.DENIED, result.status)
+        assertEquals(0, executions)
+        assertEquals(AgentExecutionStepStatus.CANCELLED, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
+    fun changedAuthorizationAfterApprovalPreventsDispatch() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var executions = 0
+        var authorizationCount = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler {
+                executions++
+                AssistantToolExecutionOutcome.Success("unexpected")
+            }),
+            AssistantExecutionAuthorizer {
+                authorizationCount++
+                if (authorizationCount == 2) {
+                    AssistantExecutionAuthorization.Blocked(AssistantExecutionBlockReason.CONSENT_REQUIRED)
+                } else AssistantExecutionAuthorization.Allowed
+            }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, result.status)
+        assertEquals(0, executions)
+        assertEquals(AgentExecutionStepStatus.CANCELLED, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
+    fun changedTargetStateAfterApprovalPreventsReplay() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var validations = 0
+        var executions = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler(
+                onExecute = {
+                    executions++
+                    AssistantToolExecutionOutcome.Success("unexpected")
+                },
+                validate = {
+                    validations++
+                    if (validations == 1) AssistantToolStateValidation.Valid
+                    else AssistantToolStateValidation.Stale("The target revision changed.")
+                }
+            )),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.FAILED, result.status)
+        assertEquals(0, executions)
+        assertEquals(AgentExecutionStepStatus.FAILED, journal.steps.getValue(step.id).status)
+        assertTrue(result.dispatchResult?.status == AssistantToolDispatchStatus.STALE_CURRENT_STATE)
+    }
+
+    @Test
+    fun authorizationRevokedAtFinalDispatchBoundaryPreventsEffect() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var executions = 0
+        var authorizations = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler {
+                executions++
+                AssistantToolExecutionOutcome.Success("unexpected")
+            }),
+            AssistantExecutionAuthorizer {
+                authorizations++
+                if (authorizations == 4) {
+                    AssistantExecutionAuthorization.Blocked(AssistantExecutionBlockReason.CONSENT_REQUIRED)
+                } else AssistantExecutionAuthorization.Allowed
+            }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, result.status)
+        assertEquals(4, authorizations)
+        assertEquals(0, executions)
+        assertEquals(AgentExecutionStepStatus.FAILED, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
+    fun uncertainExternalEffectIsNeverResumed() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep().copy(
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "External result is uncertain.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
+        )
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var executions = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler {
+                executions++
+                AssistantToolExecutionOutcome.Success("unexpected")
+            }),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, result.status)
+        assertEquals(0, executions)
+        assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.steps.getValue(step.id).status)
+    }
+
+
+
+    @Test
+    fun changedAdapterVersionCannotReconcileAnOlderExternalCall() = runTest {
+        val step = recoveryStep().copy(
+            toolName = "test.external",
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "Original adapter outcome is uncertain.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
+        )
+        val journal = FakeJournal().apply {
+            run = failedRun()
+            steps[step.id] = step
+        }
+        var reconciliationCalls = 0
+        val handler = object : AssistantDurableAsyncToolHandler, AssistantExternalEffectReconciler {
+            override val retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+            override val effectAdapterId = "test.external.adapter"
+            override val effectAdapterVersion = "test-adapter-v2"
+            override val reconciliationAdapterId = "test.external.adapter"
+            override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
+            override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity) =
+                AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
+            override suspend fun reconcileExternalEffect(identity: AgentExternalEffectIdentity): AgentExternalEffectReconciliationResult {
+                reconciliationCalls++
+                return AgentExternalEffectReconciliationResult.ConfirmedSuccess("{}", 500)
+            }
+        }
+        val dispatcher = AssistantToolDispatcher(AssistantToolRegistry(listOf(
+            AssistantToolRegistration(
+                AssistantToolDefinition("test.external", "External action.", emptyList(), AssistantToolRisk.CONSEQUENTIAL),
+                handler
+            )
+        )))
+        val result = AssistantRecoveredExecutionCoordinator(
+            journal, dispatcher, AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
+        ) { true }.reconcileUnknownEffect(step.id)
+
+        assertEquals(AssistantRecoveryResumeStatus.UNSUPPORTED, result.status)
+        assertEquals(0, reconciliationCalls)
+        assertEquals(null, journal.getReconciliationReceipt(step.idempotencyKey))
+        assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
+    fun externalOutcomeIsConfirmedOnlyAfterAdapterReceiptIsPersisted() = runTest {
+        val step = recoveryStep().copy(
+            toolName = "test.external",
+            argumentsJson = """{"resource":"external-1"}""",
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "The provider response was lost.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
+        )
+        val journal = FakeJournal().apply {
+            run = failedRun()
+            steps[step.id] = step
+        }
+        val handler = object : AssistantDurableAsyncToolHandler, AssistantExternalEffectReconciler {
+            override val retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+            override val reconciliationAdapterId = "test.external.adapter"
+            override val effectAdapterId = "test.external.adapter"
+            override val effectAdapterVersion = "test-adapter-v1"
+            override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
+            override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
+                AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
+            override suspend fun executeAsync(
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
+            override suspend fun reconcileExternalEffect(identity: AgentExternalEffectIdentity) =
+                AgentExternalEffectReconciliationResult.ConfirmedSuccess(
+                    """{"provider_receipt":"confirmed-123"}""",
+                    observedAtEpochMillis = 500,
+                    resourceRevision = "rev-7"
+                )
+        }
+        val dispatcher = AssistantToolDispatcher(AssistantToolRegistry(listOf(
+            AssistantToolRegistration(
+                AssistantToolDefinition("test.external", "External action.", emptyList(), AssistantToolRisk.CONSEQUENTIAL),
+                handler
+            )
+        )))
+        val result = AssistantRecoveredExecutionCoordinator(
+            journal, dispatcher, AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
+        ) { true }.reconcileUnknownEffect(step.id)
+
+        assertEquals(AssistantRecoveryResumeStatus.RECONCILED_SUCCESS, result.status)
+        assertEquals(AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS, journal.steps.getValue(step.id).status)
+        assertEquals(
+            AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
+            journal.getReconciliationReceipt(step.idempotencyKey)!!.outcome
+        )
+    }
+
+
+    @Test
+    fun conflictObservationIsPersistedWithoutConfirmingOrReplayingTheMutation() = runTest {
+        val step = recoveryStep().copy(
+            toolName = "test.external",
+            argumentsJson = """{"resource":"external-1"}""",
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "The provider response was lost.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
+        )
+        val journal = FakeJournal().apply {
+            run = failedRun()
+            steps[step.id] = step
+        }
+        var calls = 0
+        val handler = object : AssistantDurableAsyncToolHandler, AssistantExternalEffectReconciler {
+            override val retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+            override val reconciliationAdapterId = "test.external.adapter"
+            override val effectAdapterId = "test.external.adapter"
+            override val effectAdapterVersion = "test-adapter-v1"
+            override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
+            override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity) =
+                AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
+            override suspend fun reconcileExternalEffect(identity: AgentExternalEffectIdentity): AgentExternalEffectReconciliationResult {
+                calls++
+                return AgentExternalEffectReconciliationResult.Conflict(500, "Resource revision changed.", "rev-9")
+            }
+        }
+        val result = AssistantRecoveredExecutionCoordinator(
+            journal,
+            AssistantToolDispatcher(AssistantToolRegistry(listOf(
+                AssistantToolRegistration(
+                    AssistantToolDefinition("test.external", "External action.", emptyList(), AssistantToolRisk.CONSEQUENTIAL),
+                    handler
+                )
+            ))),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
+        ) { true }.reconcileUnknownEffect(step.id)
+
+        assertEquals(AssistantRecoveryResumeStatus.CONFLICT, result.status)
+        assertEquals(1, calls)
+        val receipt = journal.getReconciliationReceipt(step.idempotencyKey)!!
+        assertEquals(AgentEffectReconciliationOutcome.CONFLICT, receipt.outcome)
+        assertEquals("rev-9", receipt.resourceRevision)
+        assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
+    fun stillUnknownObservationDoesNotBecomeStickyAndCanBeRechecked() = runTest {
+        val step = recoveryStep().copy(
+            toolName = "test.external",
+            argumentsJson = """{"resource":"external-1"}""",
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "The provider response was lost.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
+        )
+        val journal = FakeJournal().apply {
+            run = failedRun()
+            steps[step.id] = step
+        }
+        var calls = 0
+        var adapterResult: AgentExternalEffectReconciliationResult =
+            AgentExternalEffectReconciliationResult.StillUnknown(500, "Provider has not converged.")
+        val handler = object : AssistantDurableAsyncToolHandler, AssistantExternalEffectReconciler {
+            override val retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+            override val reconciliationAdapterId = "test.external.adapter"
+            override val effectAdapterId = "test.external.adapter"
+            override val effectAdapterVersion = "test-adapter-v1"
+            override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
+            override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity) =
+                AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
+            override suspend fun reconcileExternalEffect(identity: AgentExternalEffectIdentity): AgentExternalEffectReconciliationResult {
+                calls++
+                return adapterResult
+            }
+        }
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            AssistantToolDispatcher(AssistantToolRegistry(listOf(
+                AssistantToolRegistration(
+                    AssistantToolDefinition("test.external", "External action.", emptyList(), AssistantToolRisk.CONSEQUENTIAL),
+                    handler
+                )
+            ))),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
+        ) { true }
+        val first = coordinator.reconcileUnknownEffect(step.id)
+        assertEquals(AssistantRecoveryResumeStatus.OUTCOME_UNKNOWN, first.status)
+        assertEquals(AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN,
+            journal.getReconciliationReceipt(step.idempotencyKey)!!.outcome)
+        assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.steps.getValue(step.id).status)
+
+        adapterResult = AgentExternalEffectReconciliationResult.ConfirmedSuccess(
+            """{"provider_receipt":"confirmed-after-convergence"}""", 600
+        )
+        val second = coordinator.reconcileUnknownEffect(step.id)
+        assertEquals(AssistantRecoveryResumeStatus.RECONCILED_SUCCESS, second.status)
+        assertEquals(2, calls)
+        val observations = journal.listReconciliationObservations(step.idempotencyKey)
+        assertEquals(2, observations.size)
+        assertEquals(AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN, observations.first().outcome)
+        assertEquals(AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS, observations.last().outcome)
+    }
+
+    private fun recoveryStep() = AgentExecutionStep(
+        id = "recovered-step",
+        runId = "failed-run",
+        sequence = 0,
+        toolCallId = "provider-call-1",
+        idempotencyKey = "failed-run:0:provider-call-1",
+        toolName = "project.task.create",
+        argumentsJson = """{"title":"Recovered task"}""",
+        status = AgentExecutionStepStatus.RECOVERY_PENDING,
+        failureReason = "Interrupted before completion.",
+        retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT,
+        resourceIdentitySha256 = "a".repeat(64),
+        providerConfigurationFingerprintSha256 = "c".repeat(64),
+        credentialGenerationReference = "11111111-1111-4111-8111-111111111111",
+        createdAtEpochMillis = 1,
+        updatedAtEpochMillis = 2
+    )
+
+    private fun failedRun() = AgentRun(
+        id = "failed-run",
+        agentId = "agent-1",
+        prompt = "Create a task.",
+        status = AgentRunStatus.FAILED,
+        result = "Interrupted.",
+        createdAtEpochMillis = 1,
+        startedAtEpochMillis = 2,
+        finishedAtEpochMillis = 3
+    )
+
+    private fun dispatcher(handler: AssistantDurableAsyncToolHandler) = AssistantToolDispatcher(
+        AssistantToolRegistry(
+            listOf(
+                AssistantToolRegistration(
+                    AssistantToolDefinition(
+                        id = "project.task.create",
+                        description = "Create a task.",
+                        parameters = listOf(AssistantToolParameter("title", AssistantToolValueType.STRING)),
+                        risk = AssistantToolRisk.REVERSIBLE
+                    ),
+                    handler
+                )
+            )
+        )
+    )
+
+    private fun durableHandler(
+        validate: () -> AssistantToolStateValidation = { AssistantToolStateValidation.Valid },
+        onExecute: suspend (AssistantToolExecutionIdentity) -> AssistantToolExecutionOutcome
+    ) = object : AssistantDurableAsyncToolHandler {
+        override val retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+        override fun validateCurrentState(arguments: StructuredData.ObjectValue) = validate()
+        override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
+            "Create task: ${(arguments.fields["title"] as StructuredData.StringValue).value}"
+        override fun execute(arguments: StructuredData.ObjectValue) =
+            AssistantToolExecutionOutcome.DurableExecutionUnsupported
+        override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
+            AssistantToolExecutionOutcome.DurableExecutionUnsupported
+        override suspend fun executeAsync(
+            arguments: StructuredData.ObjectValue,
+            identity: AssistantToolExecutionIdentity
+        ) = onExecute(identity)
+    }
+
+    private class FakeJournal : AgentExecutionJournal, AgentRunOwnershipRepository, AgentEffectReconciliationRepository {
+        val steps = linkedMapOf<String, AgentExecutionStep>()
+        var run: AgentRun? = null
+        private var lease: AgentRunLease? = null
+        private var generation = 0L
+        private val receipts = linkedMapOf<String, MutableList<AgentEffectReconciliationReceipt>>()
+        override suspend fun createStep(step: AgentExecutionStep) {
+            check(steps.putIfAbsent(step.id, step) == null)
+        }
+        override suspend fun updateStep(step: AgentExecutionStep) {
+            val previous = steps[step.id] ?: error("Missing step.")
+            AgentExecutionStepTransition.validate(previous, step)
+            steps[step.id] = step
+        }
+        override suspend fun createStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) {
+            check(isCurrentRunOwner(lease, nowEpochMillis))
+            createStep(step)
+        }
+        override suspend fun updateStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) {
+            check(isCurrentRunOwner(lease, nowEpochMillis))
+            updateStep(step)
+        }
+        override suspend fun getStep(id: String) = steps[id]
+        override suspend fun listSteps(runId: String, limit: Int) =
+            steps.values.filter { it.runId == runId }.sortedBy { it.sequence }.take(limit)
+        override suspend fun getRun(runId: String) = run?.takeIf { it.id == runId }
+        override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long) = Unit
+        override suspend fun claimRunOwnership(runId: String, ownerToken: String, nowEpochMillis: Long, leaseDurationMillis: Long): AgentRunLease? {
+            if (run?.id != runId || run?.status != AgentRunStatus.FAILED) return null
+            if (lease?.expiresAtEpochMillis?.let { it > nowEpochMillis } == true) return null
+            generation++
+            return AgentRunLease(runId, ownerToken, generation, nowEpochMillis, nowEpochMillis,
+                nowEpochMillis + leaseDurationMillis).also { lease = it }
+        }
+        override suspend fun renewRunOwnership(lease: AgentRunLease, nowEpochMillis: Long, leaseDurationMillis: Long): AgentRunLease? {
+            val current = this.lease ?: return null
+            if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.expiresAtEpochMillis <= nowEpochMillis) return null
+            return current.copy(heartbeatAtEpochMillis = nowEpochMillis,
+                expiresAtEpochMillis = nowEpochMillis + leaseDurationMillis).also { this.lease = it }
+        }
+        override suspend fun releaseRunOwnership(lease: AgentRunLease, releasedAtEpochMillis: Long): Boolean {
+            val current = this.lease ?: return false
+            if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.expiresAtEpochMillis <= releasedAtEpochMillis) return false
+            this.lease = null
+            return true
+        }
+        override suspend fun releaseTerminalRunOwnership(runId: String, releasedAtEpochMillis: Long): Boolean {
+            lease = null
+            return true
+        }
+        override suspend fun isCurrentRunOwner(lease: AgentRunLease, nowEpochMillis: Long): Boolean =
+            this.lease?.let { it.ownerToken == lease.ownerToken &&
+                it.fencingGeneration == lease.fencingGeneration && it.expiresAtEpochMillis > nowEpochMillis } == true
+        override suspend fun listExpiredRunOwnership(nowEpochMillis: Long, limit: Int): List<ExpiredAgentRunOwnership> =
+            listOfNotNull(lease?.takeIf { it.expiresAtEpochMillis <= nowEpochMillis }?.let {
+                ExpiredAgentRunOwnership(it.runId, it.fencingGeneration, it.heartbeatAtEpochMillis, it.expiresAtEpochMillis)
+            }).take(limit)
+        override suspend fun persistReconciliationReceipt(
+            receipt: AgentEffectReconciliationReceipt,
+            lease: AgentRunLease,
+            nowEpochMillis: Long
+        ) {
+            check(isCurrentRunOwner(lease, nowEpochMillis))
+            val step = steps[receipt.stepId] ?: error("Missing step.")
+            check(step.runId == receipt.runId && step.toolCallId == receipt.callId &&
+                step.idempotencyKey == receipt.idempotencyKey &&
+                step.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN)
+            val observations = receipts.getOrPut(receipt.idempotencyKey) { mutableListOf() }
+            check(observations.none { it.observationId == receipt.observationId } || observations.any { it == receipt })
+            if (observations.none { it.observationId == receipt.observationId }) observations += receipt
+        }
+        override suspend fun getReconciliationReceipt(idempotencyKey: String) =
+            receipts[idempotencyKey]?.sortedBy { it.observedAtEpochMillis }?.lastOrNull()
+        fun listReconciliationObservations(idempotencyKey: String) = receipts[idempotencyKey].orEmpty().sortedBy { it.observedAtEpochMillis }
+
+    }
+}

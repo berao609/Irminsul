@@ -147,8 +147,7 @@ Use real workspace data to build a useful overview. Candidate sections:
 - Every metric must have a defined source, meaning, and empty/loading/error behavior.
 - Do not add a chart merely to imitate a finance app. Use a chart only when the underlying data supports a meaningful interpretation.
 - Preserve vault browsing, Markdown reading and editing, note creation, and all existing destinations.
-- Keep navigation compact and avoid adding a second persistent navigation layer.
-- Implement with native Kotlin and Jetpack Compose. Do not embed a web dashboard.
+- Keep navigation compact and avoid adding a second persistent navigation layer.- Implement with native Kotlin and Jetpack Compose. Do not embed a web dashboard.
 - Do not let visual effects or analytics increase startup time or delay core vault workflows.
 - Inspect the rendered result on a phone-sized screen and test accessibility, scrolling, touch targets, and font scaling before visual acceptance.
 
@@ -297,7 +296,6 @@ Use these references to clarify the volumetric network and data-transfer metapho
 ## 14. shadcn/ui component and interaction reference
 
 **Status:** User-approved additional reference (2026-12-11).
-
 Use [shadcn/ui](https://ui.shadcn.com/) as an additional design and component-pattern reference for Irminsul. It complements UI/UX Pro Max; it does not replace the native Android implementation authority.
 
 ### Reference responsibilities
@@ -447,8 +445,7 @@ The palette is retained rather than changed for novelty. Dynamic/dark theme work
 - Destination and Library section selection use `rememberSaveable` and saveable state holders.
 - Assistant and Memory use lazy containers for their potentially growing content. Memory records and saved conversations use stable domain IDs. Assistant messages are append-only within a conversation. The current domain contract does not assign persisted message IDs to them.
 - The navigation bar keeps labels visible and uses the destination label as the accessible name for its icon.
-- System bars remain transparent and edge-to-edge. The compact bottom destination row applies navigation-bar padding instead of drawing interactive items underneath the gesture area.
-- Provider credentials, consent state, action confirmation, encrypted history, and memory persistence behavior are not changed by this visual work.
+- System bars remain transparent and edge-to-edge. The compact bottom destination row applies navigation-bar padding instead of drawing interactive items underneath the gesture area.- Provider credentials, consent state, action confirmation, encrypted history, and memory persistence behavior are not changed by this visual work.
 
 ### Remaining verification
 
@@ -468,6 +465,34 @@ The palette is retained rather than changed for novelty. Dynamic/dark theme work
 Make Irminsul feel responsive, precise, and professionally finished through consistent feedback. Motion must clarify state, acknowledge input, reveal hierarchy, or explain a transition. It must not become decoration that competes with the workspace, slow down core tasks, or make an operation appear successful before it has actually succeeded.
 
 This interaction language applies across Home, Assistant, Library/Vault, Memory, Knowledge, Documents, Projects, Agents, settings, dialogs, contextual panels, and reusable controls. It complements the AMOLED visual system and Graphify-inspired workspace composition; it does not replace either.
+
+### Motion quality principles
+
+The user-supplied five-part motion analysis adds a quality and evaluation layer to this interaction catalogue. It does not replace the earlier transition references or require every effect to be used.
+
+The central lesson is that motion can change perceived quality even when layout, color, typography, and components stay constant. Use controlled comparisons during design review: hold the screen, content, and state constant, then change one motion property at a time. This helps reviewers identify whether easing, timing, sequencing, feedback, or spatial origin improves the experience.
+
+Apply these principles:
+
+1. **Natural easing:** Avoid linear interpolation for ordinary interface movement when it makes an element start and stop mechanically. Use ease-out for entrances and settling, ease-in for exits, and ease-in-out for movement between established positions. Use a spring for direct press-and-release feedback when it feels controlled. Linear motion remains appropriate for genuinely linear indicators or time-based progress.
+2. **Meaningful sequence:** Stagger a small, related group only when order or hierarchy benefits from a progressive reveal. A starting offset of about 30–50 ms can work for adjacent items. Do not animate large result sets one item at a time, delay access to content, or replay entrance sequences when restoring an existing screen.
+3. **Immediate press acknowledgement:** Give touch controls an immediate pressed state. A scale near 0.96 is a useful experiment for suitable buttons and cards, not a mandatory value for every control. Keep the target's hit area stable, avoid clipping or layout shifts, and use a restrained spring or direct state return on release.
+4. **Purposeful duration:** Use short durations for direct feedback. A common transition near 200–250 ms is a useful starting point; use longer movement only when it explains a meaningful spatial or content change. A 700 ms transition is not a general-purpose premium setting. Tune by distance, complexity, interruption cost, and device performance.
+5. **Causal transform origin:** Make contextual UI appear connected to the control or object that opened it. Menus can expand from the triggering control; panels can enter from their owning screen edge; expanded cards should preserve their relationship to the source card. Use a stable fallback origin when the trigger is no longer visible.
+
+These values are starting points for visual testing, not global constants. Define semantic tokens centrally and tune them with rendered-device evidence. Do not make a transition slower merely to make it noticeable.
+
+### Starting motion ranges
+
+| Category | Initial range | Typical use |
+|---|---:|---|
+| Micro feedback | 100–160 ms | Press, icon state, checkbox, small selection acknowledgement |
+| Standard transition | 180–250 ms | Menus, popovers, concise state changes, small panels |
+| Spatial transition | 250–350 ms | Expanding cards, contextual panels, meaningful navigation |
+| Stagger offset | 30–50 ms | Small, ordered groups only |
+| Press scale | Around 0.96 | Suitable touch controls; validate by component |
+
+Choose easing by motion purpose rather than applying one curve everywhere. Respect system animation settings and reduced-motion preferences. When motion is reduced or disabled, preserve immediate feedback and clear state changes without requiring spatial movement.
 
 ### Interaction pattern catalogue
 
@@ -556,13 +581,16 @@ The video is a reference for interaction ideas only. Irminsul should adapt these
 | [Arcotype](https://www.arcoty.pe/) | Typeface discovery and typography exploration. | Compare type families, weights, and pairing ideas for hierarchy, readability, dense workspace content, and the Irminsul identity. Evaluate font coverage and legibility at real Android sizes. | Do not introduce a typeface until its license, language coverage, rendering quality, file size, and Android integration are checked. Typography must remain accessible at larger font scales. |
 | [Iconly](https://iconly.design/) | App-icon and icon-identity inspiration. | Study visual consistency, silhouette, color, and recognizability when refining Irminsul's app identity or evaluating icon directions. | Reference imagery is not an asset license. Verify ownership and licensing before using any icon artwork; prefer a coherent, legally usable icon set for in-app controls. |
 | [Inspora](https://www.inspora.design/) | Broad visual inspiration across product, web, branding, motion, illustration, and 3D work. | Use for visual exploration and mood-board research when a screen or feature needs a fresh direction. Extract principles such as hierarchy, composition, contrast, and restraint rather than reproducing a reference. | Broad inspiration can be visually attractive but functionally untested. Check every proposed pattern against real workspace tasks and the established design system. |
+| [Uilora](https://www.uilora.com/) | Polished component examples and fine-grained interaction/motion details, including React Native examples. | Study button, card, feedback, and transition behavior; extract useful motion and component principles, then implement them with shared native Compose components and Section 14 motion tokens. | React/React Native source is not a drop-in Android dependency. Treat premium/free availability as changeable, inspect the exact component and license, and avoid importing a web/mobile runtime solely for visual effects. |
+| [ForgeUI](https://www.forgeui.com/) | shadcn/ui-based page blocks and composed interface sections, such as onboarding, account, and workspace layouts. | Study how multiple controls form coherent flows and how spacing, hierarchy, and reusable blocks work together. Adapt only the useful structure to Irminsul's phone-first workspace, navigation drawer, and contextual panels. | Web/Tailwind blocks are not native Compose components. Do not reproduce entire web pages, add React/Tailwind, or introduce persistent chrome that conflicts with the approved information architecture. Verify code and asset licenses before reuse. |
+| [UIverse](https://uiverse.io/) | Community gallery of individual UI elements, including buttons, switches, inputs, loaders, and cards. | Explore alternative treatments for individual controls and their interaction states. Use examples to broaden design options, then implement the selected behavior with accessible Compose semantics, touch feedback, and shared design tokens. | Community submissions vary in quality and provenance. Treat them as inspiration, not production-ready code; verify each item's license, accessibility, responsiveness, performance, and state behavior before adapting it. HTML/CSS/React snippets are not directly reusable in native Compose. |
 
 ### Research workflow
 
 1. **Start from a user problem.** Identify the screen, task, friction, and relevant state before browsing. Do not collect references without a design question.
-2. **Choose the right source.** Use ScreensDesign for real mobile flows; Collect UI for component alternatives; Bencho and MotionSites for interaction and motion; Arcotype for typography; Iconly for icon identity; and Inspora for broad visual exploration.
+2. **Choose the right source.** Use ScreensDesign for real mobile flows; Collect UI, UIverse, and Uilora for individual component alternatives; ForgeUI for composed page/flow patterns; Bencho and MotionSites for interaction and motion; Arcotype for typography; Iconly for icon identity; and Inspora for broad visual exploration.
 3. **Capture the useful principle.** Record the problem solved, interaction model, hierarchy, state behavior, and what makes the reference effective. Avoid treating a screenshot as a complete specification.
-4. **Adapt to Irminsul.** Preserve the native Android/Kotlin/Jetpack Compose baseline, the current product visual direction, the information architecture, the shared motion rules in Section 14, and the accessibility, privacy, data-integrity, and performance requirements in this guide.
+4. **Adapt to Irminsul.** Preserve the native Android/Kotlin/Jetpack Compose baseline, the current product visual direction, the information architecture, the shared motion rules in Section 14, and the accessibility, privacy, data-integrity, and performance requirements in this guide. Use Uilora for motion/component behavior, ForgeUI for page composition, and UIverse for individual control ideas; translate each selected pattern into native Compose rather than importing its web framework.
 5. **Validate before adoption.** Check the pattern in its real task context, including loading, empty, stale, offline, error, success, focus, disabled, and destructive states where relevant. Review phone-sized layouts, large font scales, touch targets, TalkBack, and reduced motion.
 6. **Record decisions centrally.** Add durable design decisions and accepted patterns to this guide. Keep this document as the single UI/UX authority; do not create separate reference catalogues for individual websites or design categories.
 
@@ -574,4 +602,3 @@ The video is a reference for interaction ideas only. Irminsul should adapt these
 - Do not translate a web effect literally when a native interaction is clearer, faster, more accessible, or more familiar.
 - Do not add a dependency, font, icon pack, asset, or external service merely because a reference uses it. Follow the dependency and licensing checks already defined in this guide.
 - Keep the interface cohesive. A reference is useful only when its contribution fits Irminsul's visual identity and improves a real user task.
-

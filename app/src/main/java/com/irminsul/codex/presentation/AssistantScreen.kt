@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
+import com.irminsul.codex.domain.assistant.AssistantDocumentCitation
 import com.irminsul.codex.domain.assistant.AssistantProviderRegistry
 import com.irminsul.codex.domain.assistant.StoredAssistantConversation
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
@@ -55,7 +56,8 @@ fun AssistantScreen(
     viewModel: AssistantChatViewModel,
     modifier: Modifier = Modifier,
     providerViewModel: AssistantProviderSettingsViewModel? = null,
-    onOpenProviderSettings: () -> Unit = {}
+    onOpenProviderSettings: () -> Unit = {},
+    onOpenLibrarySource: (String, Int) -> Unit = { _, _ -> }
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val providerStateFlow = providerViewModel?.uiState
@@ -66,9 +68,6 @@ fun AssistantScreen(
     val listState = rememberLazyListState()
     var conversationPendingDeletion by remember { mutableStateOf<StoredAssistantConversation?>(null) }
     var showContextSettings by remember { mutableStateOf(false) }
-    var mcpDraftId by remember { mutableStateOf("") }
-    var mcpDraftName by remember { mutableStateOf("") }
-    var mcpDraftEndpoint by remember { mutableStateOf("") }
 
     LaunchedEffect(state.messages.size, state.streamingText) {
         if (state.messages.isNotEmpty()) {
@@ -191,119 +190,6 @@ fun AssistantScreen(
                         if (state.isUpdatingCapabilities) {
                             Text("Updating capability permissions…", style = MaterialTheme.typography.bodySmall)
                         }
-        Text("MCP servers", style = MaterialTheme.typography.titleSmall)
-        Text(
-            "Add a remote MCP endpoint. Servers stay disabled until you explicitly grant network access and external actions. Every tool call still requires its own confirmation.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        OutlinedTextField(
-            value = mcpDraftId,
-            onValueChange = { mcpDraftId = it.lowercase().take(48) },
-            label = { Text("Server ID") },
-            singleLine = true,
-            enabled = !state.isUpdatingMcpServers,
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = mcpDraftName,
-            onValueChange = { mcpDraftName = it.take(120) },
-            label = { Text("Display name") },
-            singleLine = true,
-            enabled = !state.isUpdatingMcpServers,
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = mcpDraftEndpoint,
-            onValueChange = { mcpDraftEndpoint = it.take(2048) },
-            label = { Text("HTTPS endpoint") },
-            singleLine = true,
-            enabled = !state.isUpdatingMcpServers,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Button(
-            onClick = {
-                viewModel.addMcpServer(mcpDraftId.trim(), mcpDraftName.trim(), mcpDraftEndpoint.trim())
-                mcpDraftId = ""
-                mcpDraftName = ""
-                mcpDraftEndpoint = ""
-            },
-            enabled = !state.isUpdatingMcpServers &&
-                mcpDraftId.isNotBlank() && mcpDraftName.isNotBlank() && mcpDraftEndpoint.isNotBlank(),
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Add disabled server") }
-        state.mcpServers.forEach { server ->
-            var bearerTokenDraft by remember(server.serverId) { mutableStateOf("") }
-            Column(modifier = Modifier.fillMaxWidth()) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = server.serverId in state.mcpEnabledServerIds,
-                    onCheckedChange = { viewModel.setMcpServerEnabled(server.serverId, it) },
-                    enabled = !state.isUpdatingMcpServers
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(server.displayName, style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        state.mcpConnectionStates[server.serverId] ?: if (server.serverId in state.mcpEnabledServerIds) "Enabled · not connected" else "Disabled",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        server.endpoint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                TextButton(
-                    onClick = { viewModel.removeMcpServer(server.serverId) },
-                    enabled = !state.isUpdatingMcpServers
-                ) { Text("Remove", color = MaterialTheme.colorScheme.error) }
-            }
-            if (server.serverId in state.mcpEnabledServerIds) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        onClick = { viewModel.testMcpConnection(server.serverId) },
-                        enabled = !state.isUpdatingMcpServers
-                    ) { Text("Test / reconnect") }
-                    TextButton(
-                        onClick = { viewModel.disconnectMcpServer(server.serverId) },
-                        enabled = !state.isUpdatingMcpServers
-                    ) { Text("Disconnect") }
-                }
-            }
-            OutlinedTextField(
-                value = bearerTokenDraft,
-                onValueChange = { bearerTokenDraft = it.take(8192) },
-                label = { Text(if (server.credentialReference == null) "Bearer token (optional)" else "Replace bearer token") },
-                singleLine = true,
-                enabled = !state.isUpdatingMcpServers,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(
-                    onClick = {
-                        viewModel.saveMcpCredential(server.serverId, bearerTokenDraft)
-                        bearerTokenDraft = ""
-                    },
-                    enabled = !state.isUpdatingMcpServers && bearerTokenDraft.isNotBlank()
-                ) { Text("Save credential securely") }
-                if (server.credentialReference != null) {
-                    TextButton(
-                        onClick = { viewModel.clearMcpCredential(server.serverId) },
-                        enabled = !state.isUpdatingMcpServers
-                    ) { Text("Clear credential") }
-                }
-            }
-            Text(
-                if (server.credentialReference != null) "A protected credential is configured on this device."
-                else "No credential is stored. The token is never shown again after saving.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            }
-        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -405,7 +291,7 @@ fun AssistantScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text("Allow imported document access for this turn", style = MaterialTheme.typography.labelLarge)
                 Text(
-                    "Shares up to five relevant passages from your encrypted Library documents with your selected provider for this turn only. This is separate from memory, knowledge, project, and conversation-history access.",
+                    "Select exact documents in Library first. Only those selected records can be searched and shared for this turn; an empty selection shares none. This is separate from memory, knowledge, project, and conversation-history access.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -499,18 +385,35 @@ fun AssistantScreen(
                             isUser = true,
                             statusLabel = status
                         )
-                        is AssistantConversationMessage.Assistant -> MessageCard(
-                            label = if (message.toolCalls.isNotEmpty()) "Tool activity" else "Irminsul",
-                            content = message.text.ifBlank {
-                                if (message.toolCalls.isNotEmpty()) {
-                                    "Requested tool: ${message.toolCalls.joinToString { it.toolId }}"
-                                } else {
-                                    "The provider returned an unsupported action proposal."
+                        is AssistantConversationMessage.Assistant -> {
+                            MessageCard(
+                                label = if (message.toolCalls.isNotEmpty()) "Tool activity" else "Irminsul",
+                                content = message.text.ifBlank {
+                                    if (message.toolCalls.isNotEmpty()) {
+                                        "Requested tool: " + message.toolCalls.joinToString { it.toolId }
+                                    } else {
+                                        "The provider returned an unsupported action proposal."
+                                    }
+                                },
+                                isUser = false,
+                                statusLabel = status
+                            )
+                            val citedSources = remember(message.text) { AssistantDocumentCitation.targets(message.text) }
+                            if (citedSources.isNotEmpty()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    citedSources.forEachIndexed { sourceIndex, source ->
+                                        TextButton(onClick = { onOpenLibrarySource(source.documentId, source.passageOrdinal) }) {
+                                            Text("Open source " + (sourceIndex + 1))
+                                        }
+                                    }
                                 }
-                            },
-                            isUser = false,
-                            statusLabel = status
-                        )
+                            }
+                            if (message.toolCalls.isEmpty() && message.text.isNotBlank()) {
+                                TextButton(onClick = { viewModel.saveAssistantAnswer(message.text) }, enabled = !state.isSavingAnswer) {
+                                    Text(if (state.isSavingAnswer) "Saving…" else "Save answer to Library")
+                                }
+                            }
+                        }
                         is AssistantConversationMessage.ToolResult -> MessageCard(
                             label = "Tool result",
                             content = message.outcome.message,
@@ -549,6 +452,9 @@ fun AssistantScreen(
 
         state.error?.let { error ->
             Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        state.librarySaveMessage?.let { message ->
+            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         OutlinedTextField(
             value = state.draft,
@@ -656,7 +562,7 @@ private fun MessageCard(
             verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
         ) {
             Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-            Text(content, style = MaterialTheme.typography.bodyMedium)
+            RichMarkdownContent(content, Modifier.fillMaxWidth())
             statusLabel?.let {
                 Text(
                     it,

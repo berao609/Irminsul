@@ -141,6 +141,105 @@ class AssistantMcpCapabilityFactoryTest {
     }
 
     @Test
+    fun journaledMcpCallFailsClosedWithoutVerifiedServerIdempotencyContract() = runBlocking {
+        val manifest = AssistantMcpCapabilityFactory.create(
+            "example-server", "Example server", "1", listOf(remoteTool()), invoker
+        )
+        val grant = AssistantCapabilityGrant(
+            manifest.id, manifest.version,
+            setOf(AssistantCapabilityPermission.NETWORK_ACCESS, AssistantCapabilityPermission.EXTERNAL_SIDE_EFFECT)
+        )
+        val arguments = objectValue("query" to StructuredData.StringValue("hello"))
+        val call = AssistantToolCall("call-durable-unsupported", "mcp.example-server.lookup", arguments)
+        val result = AssistantToolDispatcher(AssistantCapabilityRegistry(listOf(manifest), listOf(grant)))
+            .dispatchAsync(
+                call,
+                AssistantToolExecutionPolicy(canExecuteActions = true),
+                AssistantToolConfirmation.Approved(call.callId, call.arguments),
+                AssistantToolExecutionIdentity("run-1", "step-1", call.callId, "key-1")
+            )
+        assertEquals(AssistantToolDispatchStatus.DURABLE_EXECUTION_UNSUPPORTED, result.status)
+    }
+
+    @Test
+    fun queryableMcpReceiptCanResolveAnUncertainCallWithoutReplayingIt() = runBlocking {
+        val durableInvoker = object : AssistantMcpDurableToolInvoker {
+            override val effectGuarantee = AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT
+            override suspend fun callTool(serverId: String, toolName: String, arguments: StructuredData.ObjectValue) =
+                AssistantMcpToolResult(listOf("legacy path"))
+            override suspend fun callToolDurably(
+                serverId: String,
+                toolName: String,
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ): AssistantMcpToolResult = throw java.io.IOException("response lost after dispatch")
+            override suspend fun reconcileToolCall(
+                serverId: String,
+                toolName: String,
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ) = AssistantMcpEffectReconciliation.Completed(AssistantMcpToolResult(listOf("verified completion")))
+        }
+        val manifest = AssistantMcpCapabilityFactory.create(
+            "example-server", "Example server", "1", listOf(remoteTool()), durableInvoker
+        )
+        val grant = AssistantCapabilityGrant(
+            manifest.id, manifest.version,
+            setOf(AssistantCapabilityPermission.NETWORK_ACCESS, AssistantCapabilityPermission.EXTERNAL_SIDE_EFFECT)
+        )
+        val arguments = objectValue("query" to StructuredData.StringValue("hello"))
+        val call = AssistantToolCall("call-reconciled", "mcp.example-server.lookup", arguments)
+        val result = AssistantToolDispatcher(AssistantCapabilityRegistry(listOf(manifest), listOf(grant)))
+            .dispatchAsync(
+                call,
+                AssistantToolExecutionPolicy(canExecuteActions = true),
+                AssistantToolConfirmation.Approved(call.callId, call.arguments),
+                AssistantToolExecutionIdentity("run-2", "step-2", call.callId, "key-2")
+            )
+        assertEquals(AssistantToolDispatchStatus.SUCCESS, result.status)
+        assertEquals("verified completion",
+            (((result.output?.fields?.get("content") as StructuredData.ArrayValue).items.single()) as StructuredData.StringValue).value)
+    }
+
+    @Test
+    fun queryableMcpReceiptThatCannotResolveTheEffectRemainsOutcomeUnknown() = runBlocking {
+        val durableInvoker = object : AssistantMcpDurableToolInvoker {
+            override val effectGuarantee = AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT
+            override suspend fun callTool(serverId: String, toolName: String, arguments: StructuredData.ObjectValue) =
+                AssistantMcpToolResult(emptyList())
+            override suspend fun callToolDurably(
+                serverId: String,
+                toolName: String,
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ): AssistantMcpToolResult = throw java.io.IOException("connection lost")
+            override suspend fun reconcileToolCall(
+                serverId: String,
+                toolName: String,
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ) = AssistantMcpEffectReconciliation.Unknown
+        }
+        val manifest = AssistantMcpCapabilityFactory.create(
+            "example-server", "Example server", "1", listOf(remoteTool()), durableInvoker
+        )
+        val grant = AssistantCapabilityGrant(
+            manifest.id, manifest.version,
+            setOf(AssistantCapabilityPermission.NETWORK_ACCESS, AssistantCapabilityPermission.EXTERNAL_SIDE_EFFECT)
+        )
+        val arguments = objectValue("query" to StructuredData.StringValue("hello"))
+        val call = AssistantToolCall("call-unknown", "mcp.example-server.lookup", arguments)
+        val result = AssistantToolDispatcher(AssistantCapabilityRegistry(listOf(manifest), listOf(grant)))
+            .dispatchAsync(
+                call,
+                AssistantToolExecutionPolicy(canExecuteActions = true),
+                AssistantToolConfirmation.Approved(call.callId, call.arguments),
+                AssistantToolExecutionIdentity("run-3", "step-3", call.callId, "key-3")
+            )
+        assertEquals(AssistantToolDispatchStatus.OUTCOME_UNKNOWN, result.status)
+    }
+
+    @Test
     fun oversizedMcpResultsAreRejected() = runBlocking {
         val manifest = AssistantMcpCapabilityFactory.create(
             "example-server", "Example server", "1", listOf(remoteTool()),

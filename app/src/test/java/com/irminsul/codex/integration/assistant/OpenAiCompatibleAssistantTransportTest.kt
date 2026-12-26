@@ -1,5 +1,12 @@
 package com.irminsul.codex.integration.assistant
 
+import kotlinx.coroutines.withTimeout
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
+
 import com.irminsul.codex.domain.assistant.*
 import com.irminsul.codex.domain.model.StructuredData
 import kotlinx.coroutines.Dispatchers
@@ -85,6 +92,34 @@ class OpenAiCompatibleAssistantTransportTest {
         assertTrue(body.getJSONArray("messages").getJSONObject(0).getString("content").contains("profile_record_count"))
         assertEquals("function", body.getJSONArray("tools").getJSONObject(0).getString("type"))
         assertEquals("tool_0", body.getJSONArray("tools").getJSONObject(0).getJSONObject("function").getString("name"))
+    }
+
+    @Test
+    fun configurationChangeAfterConsentCheckPreventsStaleProviderDispatch() = runBlocking {
+        settings.afterFirstConsentCheck = {
+            settings.configuration = settings.configuration.copy(model = "changed-model")
+        }
+        server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"must not be sent"}}]}"""))
+
+        val result = transport.send(request())
+
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.AUTHENTICATION, (result as AssistantTransportResult.Failure).failure.kind)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun credentialRotationAfterSnapshotPreventsStaleProviderDispatch() = runBlocking {
+        credentials.afterSnapshotRead = {
+            credentials.generationReference = "22222222-2222-4222-8222-222222222222"
+        }
+        server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"must not be sent"}}]}"""))
+
+        val result = transport.send(request())
+
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.AUTHENTICATION, (result as AssistantTransportResult.Failure).failure.kind)
+        assertEquals(0, server.requestCount)
     }
 
     @Test
@@ -235,6 +270,83 @@ data: [DONE]
         assertTrue(pending.isCancelled)
     }
 
+    @Test
+    fun consentRevocationThatWinsDispatchGatePreventsProviderRequest() = runBlocking {
+        val mutationEntered = CompletableDeferred<Unit>()
+        val releaseMutation = CompletableDeferred<Unit>()
+        val mutation = launch(Dispatchers.IO) {
+            AssistantProviderDispatchGate.withMutationLock {
+                mutationEntered.complete(Unit)
+                releaseMutation.await()
+                settings.consent = false
+            }
+        }
+        mutationEntered.await()
+
+        val pending = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) { transport.send(request()) }
+        releaseMutation.complete(Unit)
+        mutation.join()
+
+        val result = pending.await()
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(
+            AssistantTransportFailureKind.AUTHENTICATION,
+            (result as AssistantTransportResult.Failure).failure.kind
+        )
+        assertEquals("revoked before enqueue must not reach the provider", 0, server.requestCount)
+    }
+
+    @Test
+    fun providerConfigurationAndCredentialRotationThatWinGatePreventStaleRequest() = runBlocking {
+        val mutationEntered = CompletableDeferred<Unit>()
+        val releaseMutation = CompletableDeferred<Unit>()
+        val mutation = launch(Dispatchers.IO) {
+            AssistantProviderDispatchGate.withMutationLock {
+                mutationEntered.complete(Unit)
+                releaseMutation.await()
+                settings.configuration = settings.configuration.copy(model = "rotated-model")
+                credentials.generationReference = "22222222-2222-4222-8222-222222222222"
+            }
+        }
+        mutationEntered.await()
+
+        val pending = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) { transport.send(request()) }
+        releaseMutation.complete(Unit)
+        mutation.join()
+
+        val result = pending.await()
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.AUTHENTICATION, (result as AssistantTransportResult.Failure).failure.kind)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun revocationCanProceedAfterCallIsEnqueuedWithoutWaitingForResponse() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val pending = async(Dispatchers.IO) { transport.send(request()) }
+        assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+
+        withTimeout(2_000) {
+            AssistantProviderDispatchGate.withMutationLock { settings.consent = false }
+        }
+        pending.cancelAndJoin()
+    }
+
+    @Test
+    fun revocationBlocksSecondDispatchWhileFirstAdmittedRequestRemainsInFlight() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val first = async(Dispatchers.IO) { transport.send(request()) }
+        assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+
+        AssistantProviderDispatchGate.withMutationLock { settings.consent = false }
+        val second = transport.send(request())
+
+        assertTrue(second is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.AUTHENTICATION, (second as AssistantTransportResult.Failure).failure.kind)
+        assertEquals("only the request admitted before revocation may reach the provider", 1, server.requestCount)
+        first.cancelAndJoin()
+    }
+
     private fun request() = AssistantTransportRequest(
         messages = listOf(AssistantConversationMessage.User("Hello")),
         context = AssistantContextEnvelope(
@@ -279,8 +391,14 @@ data: [DONE]
         var configuration: AssistantProviderConfiguration
     ) : AssistantProviderSettingsRepository {
         var consent = true
+        var afterFirstConsentCheck: (() -> Unit)? = null
+        private var consentChecks = 0
         override suspend fun loadConfiguration() = configuration
-        override suspend fun hasCurrentConsent(configuration: AssistantProviderConfiguration) = consent
+        override suspend fun hasCurrentConsent(configuration: AssistantProviderConfiguration): Boolean {
+            consentChecks++
+            if (consentChecks == 1) afterFirstConsentCheck?.invoke()
+            return consent
+        }
         override suspend fun saveConfiguration(configuration: AssistantProviderConfiguration) = Unit
         override suspend fun grantConsent(configuration: AssistantProviderConfiguration) { consent = true }
         override suspend fun revokeConsent() { consent = false }
@@ -289,7 +407,16 @@ data: [DONE]
     private class FakeCredentialRepository(
         private val key: String?
     ) : AssistantProviderCredentialRepository {
+        var generationReference = "11111111-1111-4111-8111-111111111111"
+        var afterSnapshotRead: (() -> Unit)? = null
         override suspend fun getApiKey(providerId: String) = key
+        override suspend fun getCredentialGenerationReference(providerId: String) = generationReference
+        override suspend fun getCredentialSnapshot(providerId: String): AssistantProviderCredentialSnapshot? {
+            val currentKey = key ?: return null
+            val snapshot = AssistantProviderCredentialSnapshot(currentKey, generationReference)
+            afterSnapshotRead?.invoke()
+            return snapshot
+        }
         override suspend fun hasApiKey(providerId: String) = !key.isNullOrBlank()
         override suspend fun saveApiKey(providerId: String, apiKey: String) = Unit
         override suspend fun clearApiKey(providerId: String) = Unit

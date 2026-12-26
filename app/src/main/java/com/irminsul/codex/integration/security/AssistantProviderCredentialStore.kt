@@ -7,6 +7,7 @@ import android.util.Base64
 import java.nio.charset.StandardCharsets
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -29,6 +30,37 @@ class AssistantProviderCredentialStore(context: Context) {
         Context.MODE_PRIVATE
     )
 
+    fun getCredentialGenerationReference(providerId: String): String? = synchronized(KEYSTORE_LOCK) {
+        generationReferenceLocked(providerId)
+    }
+
+    /** Resolves the key and its generation atomically, preventing rotation races. */
+    fun getCredentialSnapshot(providerId: String): Pair<String, String>? = synchronized(KEYSTORE_LOCK) {
+        val storedValue = preferences.getString(preferenceKey(providerId), null) ?: return@synchronized null
+        val generation = generationReferenceLocked(providerId) ?: return@synchronized null
+        decrypt(providerId, storedValue) to generation
+    }
+
+    private fun generationReferenceLocked(providerId: String): String? {
+        val preferenceKey = preferenceKey(providerId)
+        if (!preferences.contains(preferenceKey)) return null
+        val generationKey = generationPreferenceKey(providerId)
+        val existing = preferences.getString(generationKey, null)
+        if (existing != null) {
+            if (!GENERATION_PATTERN.matches(existing)) {
+                throw GeneralSecurityException("Assistant credential generation metadata is malformed.")
+            }
+            return existing
+        }
+        // Existing encrypted credentials predate generation metadata. Bind them once;
+        // subsequent rotations always replace this opaque reference.
+        val generated = UUID.randomUUID().toString()
+        check(preferences.edit().putString(generationKey, generated).commit()) {
+            "Could not persist assistant credential generation metadata."
+        }
+        return generated
+    }
+
     fun getApiKey(providerId: String): String? = synchronized(KEYSTORE_LOCK) {
         val preferenceKey = preferenceKey(providerId)
         val storedValue = preferences.getString(preferenceKey, null) ?: return@synchronized null
@@ -39,14 +71,21 @@ class AssistantProviderCredentialStore(context: Context) {
         val preferenceKey = preferenceKey(providerId)
         require(apiKey.isNotBlank()) { "API key must not be blank." }
         val encrypted = encrypt(providerId, apiKey)
-        check(preferences.edit().putString(preferenceKey, encrypted).commit()) {
+        val generation = UUID.randomUUID().toString()
+        check(preferences.edit()
+            .putString(preferenceKey, encrypted)
+            .putString(generationPreferenceKey(providerId), generation)
+            .commit()) {
             "Could not durably save assistant provider credentials."
         }
     }
 
     fun clearApiKey(providerId: String) = synchronized(KEYSTORE_LOCK) {
         val preferenceKey = preferenceKey(providerId)
-        check(preferences.edit().remove(preferenceKey).commit()) {
+        check(preferences.edit()
+            .remove(preferenceKey)
+            .remove(generationPreferenceKey(providerId))
+            .commit()) {
             "Could not clear assistant provider credentials."
         }
 
@@ -136,6 +175,9 @@ class AssistantProviderCredentialStore(context: Context) {
     private fun keyAlias(providerId: String): String =
         KEY_ALIAS_PREFIX + providerId
 
+    private fun generationPreferenceKey(providerId: String): String =
+        GENERATION_KEY_PREFIX + providerId
+
     private fun validateProviderId(providerId: String) {
         require(PROVIDER_ID_PATTERN.matches(providerId)) {
             "Provider ID must be a canonical lowercase identifier."
@@ -149,6 +191,7 @@ class AssistantProviderCredentialStore(context: Context) {
         val KEYSTORE_LOCK = Any()
         const val PREFERENCES_NAME = "irminsul_assistant_provider_credentials"
         const val CREDENTIAL_KEY_PREFIX = "provider_api_key:"
+        const val GENERATION_KEY_PREFIX = "provider_credential_generation:"
         const val KEY_ALIAS_PREFIX = "irminsul_assistant_api_key_aes_gcm_v1_"
         const val ANDROID_KEY_STORE = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
@@ -159,5 +202,6 @@ class AssistantProviderCredentialStore(context: Context) {
         const val KEY_SIZE_BITS = 256
         const val ASSOCIATED_DATA_SEPARATOR = "\u0000"
         val PROVIDER_ID_PATTERN = Regex("[a-z][a-z0-9_-]{0,47}")
+        private val GENERATION_PATTERN = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     }
 }

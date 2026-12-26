@@ -9,6 +9,9 @@
         android:label="Irminsul"
         android:supportsRtl="true"
         android:theme="@style/Theme.Irminsul">
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="ocr" />
         <activity
             android:name=".MainActivity"
             android:exported="true">
