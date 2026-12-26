@@ -14,6 +14,7 @@ import com.irminsul.codex.domain.assistant.AssistantMcpConnectionResult
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationRepository
 import com.irminsul.codex.domain.assistant.AssistantConversationService
+import com.irminsul.codex.domain.assistant.AssistantDocumentCitation
 import com.irminsul.codex.domain.assistant.AssistantToolCall
 import com.irminsul.codex.domain.assistant.AssistantToolConfirmation
 import com.irminsul.codex.domain.assistant.AssistantToolDispatchResult
@@ -505,11 +506,20 @@ class AssistantChatViewModel(
                     ?.replace(Regex("[^A-Za-z0-9 -]"), "")?.trim().orEmpty()
                     .ifBlank { "Assistant answer" }
                 val fileName = "Assistant - $title - ${operationKey.take(12)}.md"
+                val sourceCitations = AssistantDocumentCitation.targets(content)
                 val note = buildString {
                     appendLine("---")
                     appendLine("type: assistant-generated-answer")
-                    appendLine("conversation_id: \"$conversationIdentity\"")
+                    appendLine("conversation_id: \${yamlQuoted(conversationIdentity)}")
                     appendLine("source_verification: unverified-synthesis")
+                    appendLine("source_citation_status: markers-preserved-not-revalidated-at-save")
+                    if (sourceCitations.isNotEmpty()) {
+                        appendLine("source_citations:")
+                        sourceCitations.forEach { citation ->
+                            appendLine("  - document_id: \${yamlQuoted(citation.documentId)}")
+                            appendLine("    passage_ordinal: \${citation.passageOrdinal}")
+                        }
+                    }
                     appendLine("---")
                     appendLine()
                     appendLine("# $title")
@@ -544,6 +554,12 @@ class AssistantChatViewModel(
             }
         }
     }
+
+    private fun yamlQuoted(value: String): String = "\"" + value
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\n")
+        .replace("\r", "\\r") + "\""
 
     private fun sha256(value: String): String = java.security.MessageDigest.getInstance("SHA-256")
         .digest(value.toByteArray(Charsets.UTF_8))
