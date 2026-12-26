@@ -104,9 +104,9 @@ class AssistantSavedAnswerCitationsTest {
         val revision = "a".repeat(64)
         val note = savedNote(revision).replace(
             "    source_selector_at_save: \"page[3]/block[2]\"",
-            "    source_selector_at_save: \"page[3]/block[2]\"\\n" +
-                "  - document_id: \"doc-1\"\\n" +
-                "    passage_ordinal: 0\\n" +
+            "    source_selector_at_save: \"page[3]/block[2]\"\n" +
+                "  - document_id: \"doc-1\"\n" +
+                "    passage_ordinal: 0\n" +
                 "    source_revision_at_save: \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\""
         )
         val resolved = AssistantSavedAnswerCitations.resolveSavedNote(
@@ -168,7 +168,7 @@ class AssistantSavedAnswerCitationsTest {
 
     @Test
     fun incompleteFrontMatterDoesNotDiscardCitationBodyOrTrustItsSnapshot() = runBlocking {
-        val note = savedNote("a".repeat(64)).replace("\\n---\\n\\n# Answer", "\\n# Answer")
+        val note = savedNote("a".repeat(64)).replace("\n---\n\n# Answer", "\n# Answer")
         val resolved = AssistantSavedAnswerCitations.resolveSavedNote(
             note,
             FakeDocumentRepository(mapOf("doc-1" to document("doc-1", "a".repeat(64))))
