@@ -504,7 +504,7 @@ class VaultViewModel(
         _uiState.update { it.copy(isExtracting = false, extractionAttachmentId = null) }
     }
 
-    /** Saves a successful local PDF/DOCX extraction as an encrypted Library source. */
+    /** Saves a successful local PDF/DOCX/image OCR extraction as an encrypted Library source. */
     fun saveExtractionToLibrary() {
         val result = _uiState.value.extractionResult ?: return
         val documents = documentRepository ?: run {
