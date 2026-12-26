@@ -57,18 +57,32 @@ class DocumentViewModel(
     fun setSelected(documentId: String, selected: Boolean) {
         val current = _uiState.value
         if (current.documents.none { it.id == documentId }) return
-        if (selected && documentId !in current.selectedDocumentIds &&
-            current.selectedDocumentIds.size >= MAX_LIBRARY_ASSISTANT_SELECTIONS
+        // Read the store's latest value rather than waiting for its Flow collector.
+        // Rapid consecutive taps can otherwise all observe the same stale UI snapshot
+        // and exceed the hard selection cap before collection is dispatched.
+        val selectedIds = selectionStore?.selectedIds() ?: current.selectedDocumentIds
+        if (selected && documentId !in selectedIds &&
+            selectedIds.size >= MAX_LIBRARY_ASSISTANT_SELECTIONS
         ) {
             _uiState.update {
-                it.copy(error = "Assistant source selection is limited to $MAX_LIBRARY_ASSISTANT_SELECTIONS documents. Deselect one before adding another.")
+                it.copy(
+                    selectedDocumentIds = selectedIds,
+                    error = "Assistant source selection is limited to $MAX_LIBRARY_ASSISTANT_SELECTIONS documents. Deselect one before adding another."
+                )
             }
             return
         }
         try {
             selectionStore?.setSelected(documentId, selected)
+            val updatedIds = if (selected) selectedIds + documentId else selectedIds - documentId
+            _uiState.update { it.copy(selectedDocumentIds = updatedIds, error = null) }
         } catch (error: Exception) {
-            _uiState.update { it.copy(error = error.message?.take(160) ?: "Library selection could not be saved.") }
+            _uiState.update {
+                it.copy(
+                    selectedDocumentIds = selectionStore?.selectedIds() ?: selectedIds,
+                    error = error.message?.take(160) ?: "Library selection could not be saved."
+                )
+            }
         }
     }
 
