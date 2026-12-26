@@ -7,7 +7,6 @@ import com.irminsul.codex.data.memory.IrminsulDatabase
 import com.irminsul.codex.domain.assistant.AssistantSavedAnswerCitations
 import com.irminsul.codex.domain.assistant.SavedAnswerCitationStatus
 import com.irminsul.codex.domain.document.DocumentExtractionImportService
-import com.irminsul.codex.domain.document.DocumentRepository
 import com.irminsul.codex.domain.retrieval.RetrievalQuery
 import com.irminsul.codex.domain.retrieval.RetrievalSource
 import com.irminsul.codex.domain.vault.VaultExtractedBlock
@@ -66,7 +65,7 @@ class LibraryAssistantJourneyTest {
                 handler = "android.pdf-text",
                 page = 7,
                 text = "Shared concept: the derivative of x squared is two x.",
-                latex = "\\\\frac{d}{dx}x^2=2x"
+                latex = "\\frac{d}{dx}x^2=2x"
             )
         )
         val docx = importer.save(
@@ -84,7 +83,7 @@ class LibraryAssistantJourneyTest {
 
         assertEquals("PARTIAL", pdf.extractionState)
         assertEquals(7, pdf.passages.single().page)
-        assertEquals("\\\\frac{d}{dx}x^2=2x", pdf.passages.single().latex)
+        assertEquals("\\frac{d}{dx}x^2=2x", pdf.passages.single().latex)
         assertEquals("word/document.xml:p[4]", docx.passages.single().sourceSelector)
         assertEquals(2, repository.allForSemanticIndex().size)
 
