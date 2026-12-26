@@ -162,6 +162,13 @@ fun DocumentScreen(
         } else if (state.isLoading) {
             item { Text("Refreshing imported documents…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
+        if (state.documents.isNotEmpty()) {
+            Text(
+                "Assistant sources · ${state.selectedDocumentIds.size}/$MAX_LIBRARY_ASSISTANT_SELECTIONS selected",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         if (state.documents.isEmpty() && !state.isLoading) {
             item {
                 Text(
