@@ -41,22 +41,8 @@ class RichMarkdownContentTest {
             }
         }
 
-        // Match the literal code token within Markwon plain text; code blocks may
-        // include surrounding whitespace in their accessible text representation.
-        composeRule.onNodeWithText("${'.fetchSemanticsNode()
-        // It must not be exposed as a separate LaTeX-rendered formula node.
-        composeRule.onNodeWithText("x^2").assertDoesNotExist()
-        composeRule.onNodeWithText(source, substring = true).assertDoesNotExist()
-    }
-}
-}x^2${'.fetchSemanticsNode()
-        // It must not be exposed as a separate LaTeX-rendered formula node.
-        composeRule.onNodeWithText("x^2").assertDoesNotExist()
-        composeRule.onNodeWithText(source, substring = true).assertDoesNotExist()
-    }
-}
-}", substring = true).fetchSemanticsNode()
-        // It must not be exposed as a separate LaTeX-rendered formula node.
+        // The code token must remain readable as literal code, not become a formula.
+        composeRule.onNodeWithText("${'$'}x^2${'$'}", substring = true).fetchSemanticsNode()
         composeRule.onNodeWithText("x^2").assertDoesNotExist()
         composeRule.onNodeWithText(source, substring = true).assertDoesNotExist()
     }
