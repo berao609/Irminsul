@@ -5,6 +5,7 @@ import com.irminsul.codex.domain.document.DocumentImportService
 import com.irminsul.codex.domain.document.DocumentPassage
 import com.irminsul.codex.domain.document.DocumentRecord
 import com.irminsul.codex.domain.document.DocumentRepository
+import com.irminsul.codex.domain.document.LibrarySelection
 import com.irminsul.codex.domain.document.DocumentSearchResult
 import com.irminsul.codex.domain.document.ImportedDocumentFile
 import com.irminsul.codex.domain.document.ImportedDocumentMetadata
@@ -18,6 +19,7 @@ import com.irminsul.codex.domain.vault.VaultExtractionState
 import com.irminsul.codex.domain.vault.VaultExtractedBlock
 import com.irminsul.codex.domain.vault.VaultSourceLocation
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -73,6 +75,39 @@ class DocumentViewModelTest {
     }
 
     @Test
+    fun assistantSourceSelectionRejectsTheFiftyFirstDocumentWithoutTruncating() = runTest(dispatcher) {
+        val repository = DelayedInitialReadDocumentRepository()
+        repository.records += (1..51).map { index ->
+            DocumentRecord(
+                id = "document-$index",
+                title = "document-$index.txt",
+                mediaType = "text/plain",
+                sourceUri = "content://provider/$index",
+                importedAtEpochMillis = index.toLong(),
+                originalByteCount = 10,
+                passages = listOf(DocumentPassage(0, "Document $index"))
+            )
+        }
+        val selection = TestLibrarySelection()
+        val fileStore = TestDocumentFileStore()
+        val viewModel = DocumentViewModel(
+            repository,
+            DocumentImportService(fileStore, repository),
+            fileStore,
+            selectionStore = selection
+        )
+        repository.releaseInitialRead.complete(Unit)
+        advanceUntilIdle()
+
+        (1..50).forEach { viewModel.setSelected("document-$it", true) }
+        viewModel.setSelected("document-51", true)
+
+        assertEquals(50, selection.selectedIds().size)
+        assertFalse("document-51" in selection.selectedIds())
+        assertTrue(viewModel.uiState.value.error.orEmpty().contains("limited to 50"))
+    }
+
+    @Test
     fun directPdfImportUsesLocalExtractorAndPersistsPageProvenance() = runTest(dispatcher) {
         val repository = DelayedInitialReadDocumentRepository()
         val metadata = ImportedDocumentMetadata(
@@ -99,6 +134,18 @@ class DocumentViewModelTest {
         assertEquals(metadata.sourceUri, extractor.extractedAttachment?.contentUri)
         assertFalse(viewModel.uiState.value.isImporting)
         assertTrue(viewModel.uiState.value.message!!.contains("Assistant can retrieve"))
+    }
+
+    private class TestLibrarySelection : LibrarySelection {
+        private val state = MutableStateFlow<Set<String>>(emptySet())
+        override val selections = state
+        override fun selectedIds(): Set<String> = state.value
+        override fun setSelected(documentId: String, selected: Boolean) {
+            state.value = if (selected) state.value + documentId else state.value - documentId
+        }
+        override fun retainExisting(existingIds: Set<String>) {
+            state.value = state.value.intersect(existingIds)
+        }
     }
 
     private class TestDocumentFileStore(
