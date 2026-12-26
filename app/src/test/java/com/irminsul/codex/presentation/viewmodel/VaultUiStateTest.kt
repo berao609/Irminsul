@@ -58,6 +58,7 @@ class VaultUiStateTest {
         assertFalse(cleared.selectedNoteIsOfflineCopy)
         assertFalse(cleared.selectedNoteHasOfflineCopy)
         assertFalse(cleared.isMutating)
+        assertFalse(cleared.isShowing(originalNote, "content://vault-a", offlineCopy = true))
         assertEquals("Keep unrelated screen feedback.", cleared.message)
     }
 }
