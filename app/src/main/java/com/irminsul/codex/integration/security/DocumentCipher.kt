@@ -165,7 +165,7 @@ class DocumentCipher(context: Context) {
         private const val ANDROID_KEY_STORE = "AndroidKeyStore"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val FORMAT_PREFIX = "v1:"
-        private const val PAYLOAD_VERSION = 3
+        private const val PAYLOAD_VERSION = 4
         private const val PAYLOAD_TYPE = "document"
         private const val IV_LENGTH_BYTES = 12
         private const val GCM_TAG_LENGTH_BITS = 128
