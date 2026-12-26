@@ -66,12 +66,12 @@ internal object MarkdownMathBlockParser {
                     }
                 } else {
                     val candidates = mutableListOf<Pair<Int, String>>()
-                    val display = line.indexOf("\\$\\$", cursor)
+                    val display = line.indexOf("\$\$", cursor)
                     val bracket = line.indexOf("\\[", cursor)
                     val inline = line.indexOf('$', cursor).takeIf { it >= 0 && (it == 0 || line[it - 1] != '\\') }
-                    if (display >= 0) candidates += display to "\\$\\$"
+                    if (display >= 0) candidates += display to "\$\$"
                     if (bracket >= 0) candidates += bracket to "\\["
-                    if (inline != null) candidates += inline to "\\$"
+                    if (inline != null) candidates += inline to "\$"
                     val next = candidates.minByOrNull { it.first }
                     if (next == null) {
                         markdown.append(line.substring(cursor))
@@ -80,7 +80,7 @@ internal object MarkdownMathBlockParser {
                         val (start, open) = next
                         val close = if (open == "\\[") "\\]" else open
                         val end = line.indexOf(close, start + open.length)
-                        if (end < 0 && open == "\\$") {
+                        if (end < 0 && open == "\$") {
                             markdown.append(line.substring(cursor))
                             cursor = line.length
                         } else {
