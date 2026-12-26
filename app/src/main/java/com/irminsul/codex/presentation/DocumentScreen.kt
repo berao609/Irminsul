@@ -323,6 +323,11 @@ fun DocumentScreen(
                                                 )
                                             }
                                             Text(passage.text, style = MaterialTheme.typography.bodyMedium)
+                                            if (document.mediaType.startsWith("image/") && passage.sourceSelector != null) {
+                                                TextButton(onClick = { highlightedPassageOrdinal = passage.ordinal }) {
+                                                    Text(if (highlightedPassageOrdinal == passage.ordinal) "Showing source region" else "Show source region")
+                                                }
+                                            }
                                             passage.latex?.let { latex ->
                                                 Text("LaTeX: " + latex, style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
