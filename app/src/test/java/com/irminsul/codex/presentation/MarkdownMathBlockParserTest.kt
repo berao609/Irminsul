@@ -33,9 +33,9 @@ class MarkdownMathBlockParserTest {
 
     @Test
     fun leavesUnclosedDisplayMathAsLiteralMarkdown() {
-        val blocks = MarkdownMathBlockParser.parse("Before\\n$x^2")
+        val blocks = MarkdownMathBlockParser.parse("Before\n\$\$x^2")
         assertEquals(1, blocks.size)
-        assertTrue((blocks.single() as MarkdownMathBlock.Markdown).source.contains("$x^2"))
+        assertTrue((blocks.single() as MarkdownMathBlock.Markdown).source.contains("\$\$x^2"))
     }
 
     @Test
