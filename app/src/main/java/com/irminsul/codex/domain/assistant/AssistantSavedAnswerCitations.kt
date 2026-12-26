@@ -49,11 +49,30 @@ object AssistantSavedAnswerCitations {
         note: String,
         documents: DocumentRepository?
     ): List<SavedAnswerCitationReference> {
-        val snapshots = parseSaveSnapshots(note)
-        val answer = note.substringAfter("---", "")
-            .substringAfter("---", "")
-            .trim()
+        val frontMatter = savedAnswerFrontMatter(note)
+        val snapshots = parseSaveSnapshots(frontMatter?.content)
+        val answer = frontMatter?.let { note.substring(it.bodyStart) } ?: note
         return resolve(answer, documents, snapshots)
+    }
+
+    private data class SavedAnswerFrontMatter(
+        val content: String,
+        val bodyStart: Int
+    )
+
+    /**
+     * Only strip a syntactically delimited leading front matter block.
+     * A Markdown horizontal rule in ordinary note content is not metadata.
+     */
+    private fun savedAnswerFrontMatter(note: String): SavedAnswerFrontMatter? {
+        if (!note.startsWith("---\\n")) return null
+        val closingDelimiter = note.indexOf("\\n---\\n", startIndex = 4)
+        if (closingDelimiter < 0) return null
+        val bodyStart = closingDelimiter + "\\n---\\n".length
+        return SavedAnswerFrontMatter(
+            content = note.substring(4, closingDelimiter),
+            bodyStart = bodyStart
+        )
     }
 
     private suspend fun resolve(
@@ -107,10 +126,12 @@ object AssistantSavedAnswerCitations {
     }
 
     /** Parses only the bounded, known YAML fields emitted by AssistantChatViewModel. */
-    private fun parseSaveSnapshots(note: String): Map<Pair<String, Int>, SaveSnapshot> {
-        val frontMatter = note.trimStart().takeIf { it.startsWith("---\n") }
-            ?.substringAfter("---\n")?.substringBefore("\n---") ?: return emptyMap()
+    private fun parseSaveSnapshots(frontMatter: String?): Map<Pair<String, Int>, SaveSnapshot> {
+        if (frontMatter == null || frontMatter.length > MAX_SNAPSHOT_FRONT_MATTER_CHARACTERS) {
+            return emptyMap()
+        }
         val snapshots = linkedMapOf<Pair<String, Int>, SaveSnapshot>()
+        val ambiguous = mutableSetOf<Pair<String, Int>>()
         var documentId: String? = null
         var ordinal: Int? = null
         var revision: String? = null
@@ -120,8 +141,30 @@ object AssistantSavedAnswerCitations {
         fun commit() {
             val id = documentId
             val index = ordinal
-            if (id != null && index != null) {
-                snapshots[id to index] = SaveSnapshot(revision, page, selector)
+            if (id != null && id.isNotBlank() && id.length <= MAX_DOCUMENT_ID_CHARACTERS &&
+                id.none(Char::isISOControl) && index != null && index >= 0
+            ) {
+                val key = id to index
+                if (key in ambiguous) {
+                    // A duplicate identity is ambiguous; never let last-write-wins
+                    // metadata silently choose a historical source revision.
+                } else if (key in snapshots) {
+                    snapshots.remove(key)
+                    ambiguous += key
+                } else {
+                    val validRevision = revision?.takeIf {
+                        it == "unavailable" || it.matches(Regex("[a-f0-9]{64}"))
+                    }
+                    val validSelector = selector?.takeIf {
+                        it.length <= MAX_SOURCE_SELECTOR_CHARACTERS &&
+                            it.none(Char::isISOControl)
+                    }
+                    snapshots[key] = SaveSnapshot(
+                        revision = validRevision,
+                        page = page?.takeIf { it > 0 },
+                        selector = validSelector
+                    )
+                }
             }
             documentId = null
             ordinal = null
@@ -130,11 +173,14 @@ object AssistantSavedAnswerCitations {
             selector = null
         }
 
+        var entryCount = 0
         frontMatter.lineSequence().forEach { line ->
             val trimmed = line.trim()
             when {
                 trimmed.startsWith("- document_id:") -> {
                     commit()
+                    entryCount += 1
+                    if (entryCount > MAX_SAVED_CITATION_SNAPSHOTS) return emptyMap()
                     documentId = unquote(trimmed.substringAfter(":").trim())
                 }
                 documentId != null && trimmed.startsWith("passage_ordinal:") ->
@@ -159,4 +205,11 @@ object AssistantSavedAnswerCitations {
             .replace("\\\"", "\"")
             .replace("\\\\", "\\")
     }
+    private companion object {
+        const val MAX_SNAPSHOT_FRONT_MATTER_CHARACTERS = 64 * 1024
+        const val MAX_SAVED_CITATION_SNAPSHOTS = 50
+        const val MAX_DOCUMENT_ID_CHARACTERS = 256
+        const val MAX_SOURCE_SELECTOR_CHARACTERS = 512
+    }
+
 }
