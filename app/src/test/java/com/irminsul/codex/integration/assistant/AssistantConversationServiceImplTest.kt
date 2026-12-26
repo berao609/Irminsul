@@ -502,7 +502,7 @@ class AssistantConversationServiceImplTest {
         assertEquals(0, documents.searchReads)
         val section = requireNotNull(captured).context!!.sections.single { it.section.name == "DOCUMENTS" }
         assertEquals("FAILED", section.state.name)
-        assertTrue(section.message.orEmpty().contains("record IDs"))
+        assertTrue(section.message.orEmpty().contains("maximum is 50"))
     }
 
     @Test
