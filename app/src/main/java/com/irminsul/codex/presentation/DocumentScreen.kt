@@ -524,6 +524,7 @@ private fun OriginalImageRegionPreview(sourceUri: String, sourceSelector: String
         }
     }
     val bitmap = rendered.bitmap
+    val renderError = rendered.error
     DisposableEffect(bitmap) {
         onDispose { bitmap?.recycle() }
     }
@@ -561,8 +562,8 @@ private fun OriginalImageRegionPreview(sourceUri: String, sourceSelector: String
                     }
                 }
             }
-        } else if (rendered.error != null) {
-            Text(rendered.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        } else if (renderError != null) {
+            Text(renderError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             Text("The encrypted extracted Library passages remain available below.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
         } else {
