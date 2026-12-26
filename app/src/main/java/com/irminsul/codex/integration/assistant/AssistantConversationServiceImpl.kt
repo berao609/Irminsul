@@ -1546,7 +1546,7 @@ class AssistantConversationServiceImpl(
                     selected[AssistantContextSection.PROJECTS]?.let { add(it) }
                 }
                 if (AssistantContextSection.DOCUMENTS in request.requestedSections) {
-                    selected[AssistantContextSection.DOCUMENTS]?.let { add(it) }
+                    selectedWithDocumentStatus[AssistantContextSection.DOCUMENTS]?.let { add(it) }
                 }
                 if (AssistantContextSection.CONVERSATIONS in request.requestedSections) {
                     selected[AssistantContextSection.CONVERSATIONS]?.let { add(it) }
