@@ -148,6 +148,34 @@ class DocumentViewModelTest {
         }
     }
 
+    @Test
+    fun directImageImportUsesLocalOcrAndPersistsRegionProvenance() = runTest(dispatcher) {
+        val repository = DelayedInitialReadDocumentRepository()
+        val metadata = ImportedDocumentMetadata(
+            title = "lecture-slide.png",
+            mediaType = "image/png",
+            sourceUri = "content://provider/slide",
+            sizeBytes = 2048L
+        )
+        val fileStore = TestDocumentFileStore(metadata)
+        val importService = DocumentImportService(fileStore, repository)
+        val extractor = TestImageExtractor()
+        val viewModel = DocumentViewModel(repository, importService, fileStore, extractor)
+
+        repository.releaseInitialRead.complete(Unit)
+        advanceUntilIdle()
+        viewModel.importDocument(metadata.sourceUri)
+        advanceUntilIdle()
+
+        val saved = repository.records.single()
+        assertEquals("image/png", saved.mediaType)
+        assertEquals("COMPLETE", saved.extractionState)
+        assertEquals("android.mlkit.image-ocr", saved.extractionHandler)
+        assertEquals("region:rendered-pixel:1,2,101,52@512x256", saved.passages.single().sourceSelector)
+        assertTrue(viewModel.uiState.value.message!!.contains("Assistant can retrieve"))
+        assertFalse(viewModel.uiState.value.isImporting)
+    }
+
     private class TestDocumentFileStore(
         private val selectedMetadata: ImportedDocumentMetadata = ImportedDocumentMetadata(
             title = "notes.txt",
@@ -167,6 +195,42 @@ class DocumentViewModelTest {
         )
 
         override suspend fun release(uri: String) = Unit
+    }
+
+    private class TestImageExtractor : VaultAttachmentExtractor {
+        override fun supports(attachment: VaultAttachment): Boolean =
+            attachment.mimeType == "image/png"
+
+        override suspend fun extract(
+            attachment: VaultAttachment,
+            budget: VaultExtractionBudget
+        ): VaultExtractionResult = VaultExtractionResult(
+            source = VaultExtractionSource(
+                documentId = attachment.documentId,
+                displayName = attachment.displayName,
+                mimeType = attachment.mimeType,
+                revision = "e".repeat(64),
+                sizeBytes = attachment.sizeBytes,
+                sourceUri = attachment.contentUri
+            ),
+            format = VaultExtractionFormat.IMAGE,
+            handlerId = "android.mlkit.image-ocr",
+            handlerVersion = "2",
+            state = VaultExtractionState.COMPLETE,
+            blocks = listOf(
+                VaultExtractedBlock(
+                    type = "ocr-text",
+                    text = "Printed study text.",
+                    location = VaultSourceLocation(
+                        regionLeft = 1, regionTop = 2, regionRight = 101, regionBottom = 52,
+                        coordinateSpace = "rendered-pixel", coordinateWidth = 512, coordinateHeight = 256
+                    ),
+                    semanticRole = "text",
+                    recognitionMethod = "mlkit-latin-text-v2"
+                )
+            ),
+            inputBytesRead = 2048
+        )
     }
 
     private class TestPdfExtractor : VaultAttachmentExtractor {
