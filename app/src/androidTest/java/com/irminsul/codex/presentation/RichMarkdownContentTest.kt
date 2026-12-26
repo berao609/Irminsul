@@ -18,7 +18,343 @@ class RichMarkdownContentTest {
                     """
                     A **grounded** statement.
 
-                    $$x^2 + y^2 = z^2$$
+                    ${'
+                    """.trimIndent()
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("A **grounded** statement.").fetchSemanticsNode()
+        composeRule.onNodeWithText("x^2 + y^2 = z^2").fetchSemanticsNode()
+    }
+
+    @Test
+    fun fencedCodeRemainsLiteralAndAccessible() {
+        val source = """
+            ```text
+            ${'
+            ```
+        """.trimIndent()
+        composeRule.setContent {
+            MaterialTheme {
+                RichMarkdownContent(source)
+            }
+        }
+
+        composeRule.onNodeWithText(source).fetchSemanticsNode()
+    }
+}
+}${'
+                    """.trimIndent()
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("A **grounded** statement.").fetchSemanticsNode()
+        composeRule.onNodeWithText("x^2 + y^2 = z^2").fetchSemanticsNode()
+    }
+
+    @Test
+    fun fencedCodeRemainsLiteralAndAccessible() {
+        val source = """
+            ```text
+            $x^2$
+            ```
+        """.trimIndent()
+        composeRule.setContent {
+            MaterialTheme {
+                RichMarkdownContent(source)
+            }
+        }
+
+        composeRule.onNodeWithText(source).fetchSemanticsNode()
+    }
+}
+}x^2 + y^2 = z^2${'
+                    """.trimIndent()
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("A **grounded** statement.").fetchSemanticsNode()
+        composeRule.onNodeWithText("x^2 + y^2 = z^2").fetchSemanticsNode()
+    }
+
+    @Test
+    fun fencedCodeRemainsLiteralAndAccessible() {
+        val source = """
+            ```text
+            $x^2$
+            ```
+        """.trimIndent()
+        composeRule.setContent {
+            MaterialTheme {
+                RichMarkdownContent(source)
+            }
+        }
+
+        composeRule.onNodeWithText(source).fetchSemanticsNode()
+    }
+}
+}${'
+                    """.trimIndent()
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("A **grounded** statement.").fetchSemanticsNode()
+        composeRule.onNodeWithText("x^2 + y^2 = z^2").fetchSemanticsNode()
+    }
+
+    @Test
+    fun fencedCodeRemainsLiteralAndAccessible() {
+        val source = """
+            ```text
+            $x^2$
+            ```
+        """.trimIndent()
+        composeRule.setContent {
+            MaterialTheme {
+                RichMarkdownContent(source)
+            }
+        }
+
+        composeRule.onNodeWithText(source).fetchSemanticsNode()
+    }
+}
+}
+                    """.trimIndent()
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("A **grounded** statement.").fetchSemanticsNode()
+        composeRule.onNodeWithText("x^2 + y^2 = z^2").fetchSemanticsNode()
+    }
+
+    @Test
+    fun fencedCodeRemainsLiteralAndAccessible() {
+        val source = """
+            ```text
+            $x^2$
+            ```
+        """.trimIndent()
+        composeRule.setContent {
+            MaterialTheme {
+                RichMarkdownContent(source)
+            }
+        }
+
+        composeRule.onNodeWithText(source).fetchSemanticsNode()
+    }
+}
+}x^2${'
+            ```
+        """.trimIndent()
+        composeRule.setContent {
+            MaterialTheme {
+                RichMarkdownContent(source)
+            }
+        }
+
+        composeRule.onNodeWithText(source).fetchSemanticsNode()
+    }
+}
+}${'
+                    """.trimIndent()
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("A **grounded** statement.").fetchSemanticsNode()
+        composeRule.onNodeWithText("x^2 + y^2 = z^2").fetchSemanticsNode()
+    }
+
+    @Test
+    fun fencedCodeRemainsLiteralAndAccessible() {
+        val source = """
+            ```text
+            $x^2$
+            ```
+        """.trimIndent()
+        composeRule.setContent {
+            MaterialTheme {
+                RichMarkdownContent(source)
+            }
+        }
+
+        composeRule.onNodeWithText(source).fetchSemanticsNode()
+    }
+}
+}x^2 + y^2 = z^2${'
+                    """.trimIndent()
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("A **grounded** statement.").fetchSemanticsNode()
+        composeRule.onNodeWithText("x^2 + y^2 = z^2").fetchSemanticsNode()
+    }
+
+    @Test
+    fun fencedCodeRemainsLiteralAndAccessible() {
+        val source = """
+            ```text
+            $x^2$
+            ```
+        """.trimIndent()
+        composeRule.setContent {
+            MaterialTheme {
+                RichMarkdownContent(source)
+            }
+        }
+
+        composeRule.onNodeWithText(source).fetchSemanticsNode()
+    }
+}
+}${'
+                    """.trimIndent()
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("A **grounded** statement.").fetchSemanticsNode()
+        composeRule.onNodeWithText("x^2 + y^2 = z^2").fetchSemanticsNode()
+    }
+
+    @Test
+    fun fencedCodeRemainsLiteralAndAccessible() {
+        val source = """
+            ```text
+            $x^2$
+            ```
+        """.trimIndent()
+        composeRule.setContent {
+            MaterialTheme {
+                RichMarkdownContent(source)
+            }
+        }
+
+        composeRule.onNodeWithText(source).fetchSemanticsNode()
+    }
+}
+}
+                    """.trimIndent()
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("A **grounded** statement.").fetchSemanticsNode()
+        composeRule.onNodeWithText("x^2 + y^2 = z^2").fetchSemanticsNode()
+    }
+
+    @Test
+    fun fencedCodeRemainsLiteralAndAccessible() {
+        val source = """
+            ```text
+            $x^2$
+            ```
+        """.trimIndent()
+        composeRule.setContent {
+            MaterialTheme {
+                RichMarkdownContent(source)
+            }
+        }
+
+        composeRule.onNodeWithText(source).fetchSemanticsNode()
+    }
+}
+}
+            ```
+        """.trimIndent()
+        composeRule.setContent {
+            MaterialTheme {
+                RichMarkdownContent(source)
+            }
+        }
+
+        composeRule.onNodeWithText(source).fetchSemanticsNode()
+    }
+}
+}${'
+                    """.trimIndent()
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("A **grounded** statement.").fetchSemanticsNode()
+        composeRule.onNodeWithText("x^2 + y^2 = z^2").fetchSemanticsNode()
+    }
+
+    @Test
+    fun fencedCodeRemainsLiteralAndAccessible() {
+        val source = """
+            ```text
+            $x^2$
+            ```
+        """.trimIndent()
+        composeRule.setContent {
+            MaterialTheme {
+                RichMarkdownContent(source)
+            }
+        }
+
+        composeRule.onNodeWithText(source).fetchSemanticsNode()
+    }
+}
+}x^2 + y^2 = z^2${'
+                    """.trimIndent()
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("A **grounded** statement.").fetchSemanticsNode()
+        composeRule.onNodeWithText("x^2 + y^2 = z^2").fetchSemanticsNode()
+    }
+
+    @Test
+    fun fencedCodeRemainsLiteralAndAccessible() {
+        val source = """
+            ```text
+            $x^2$
+            ```
+        """.trimIndent()
+        composeRule.setContent {
+            MaterialTheme {
+                RichMarkdownContent(source)
+            }
+        }
+
+        composeRule.onNodeWithText(source).fetchSemanticsNode()
+    }
+}
+}${'
+                    """.trimIndent()
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("A **grounded** statement.").fetchSemanticsNode()
+        composeRule.onNodeWithText("x^2 + y^2 = z^2").fetchSemanticsNode()
+    }
+
+    @Test
+    fun fencedCodeRemainsLiteralAndAccessible() {
+        val source = """
+            ```text
+            $x^2$
+            ```
+        """.trimIndent()
+        composeRule.setContent {
+            MaterialTheme {
+                RichMarkdownContent(source)
+            }
+        }
+
+        composeRule.onNodeWithText(source).fetchSemanticsNode()
+    }
+}
+}
                     """.trimIndent()
                 )
             }
