@@ -115,6 +115,11 @@ data class VaultStreamedNote(
     val error: String? = null
 )
 
+internal fun VaultUiState.isShowing(note: VaultNote, offlineCopy: Boolean): Boolean =
+    selectedNote?.file?.documentId == note.file.documentId &&
+        selectedNote.revision == note.revision &&
+        selectedNoteIsOfflineCopy == offlineCopy
+
 internal fun VaultUiState.withoutSelectedNote(): VaultUiState = copy(
     selectedNote = null,
     streamedNote = null,
@@ -1411,7 +1416,10 @@ class VaultViewModel(
         val state = _uiState.value
         val note = state.selectedNote ?: return
         val treeUri = state.vault?.treeUri ?: return
-        if (state.selectedNoteIsOfflineCopy || state.providerStatus != VaultProviderStatus.AVAILABLE) return
+        if (state.selectedNoteIsOfflineCopy || state.providerStatus != VaultProviderStatus.AVAILABLE ||
+            state.isManagingCache
+        ) return
+        _uiState.update { it.copy(isManagingCache = true, error = null) }
         viewModelScope.launch {
             try {
                 val latest = repository.readMarkdown(note.file)
@@ -1422,11 +1430,24 @@ class VaultViewModel(
                 }
                 repository.cacheOfflineMarkdown(treeUri, latest)
                 val usage = repository.cacheUsage(treeUri)
-                _uiState.update { it.copy(selectedNoteHasOfflineCopy = true, cacheUsage = usage,
-                    message = "Encrypted offline copy saved on this device. It is read-only when used offline.") }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) {
-                _uiState.update { it.copy(error = error.message ?: "Could not save an offline copy.") }
+                _uiState.update { current ->
+                    val stillSelected = current.isShowing(note, offlineCopy = false)
+                    current.copy(
+                        cacheUsage = usage,
+                        isManagingCache = false,
+                        selectedNoteHasOfflineCopy = if (stillSelected) true else current.selectedNoteHasOfflineCopy,
+                        message = if (stillSelected)
+                            "Encrypted offline copy saved on this device. It is read-only when used offline."
+                        else current.message
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                _uiState.update { it.copy(isManagingCache = false) }
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(isManagingCache = false, error = error.message ?: "Could not save an offline copy.")
+                }
             }
         }
     }
@@ -1435,24 +1456,38 @@ class VaultViewModel(
         val state = _uiState.value
         val note = state.selectedNote ?: return
         val treeUri = state.vault?.treeUri ?: return
+        if (state.isManagingCache) return
+        val wasOfflineCopy = state.selectedNoteIsOfflineCopy
+        _uiState.update { it.copy(isManagingCache = true, error = null) }
         viewModelScope.launch {
             try {
                 repository.removeOfflineMarkdown(treeUri, note.file)
                 val usage = repository.cacheUsage(treeUri)
-                if (state.selectedNoteIsOfflineCopy) {
-                    _uiState.update {
-                        it.withoutSelectedNote().copy(
+                _uiState.update { current ->
+                    if (!current.isShowing(note, offlineCopy = wasOfflineCopy)) {
+                        current.copy(cacheUsage = usage, isManagingCache = false)
+                    } else if (wasOfflineCopy) {
+                        current.withoutSelectedNote().copy(
                             cacheUsage = usage,
+                            isManagingCache = false,
+                            message = "Encrypted offline copy removed. The original vault note was not changed."
+                        )
+                    } else {
+                        current.copy(
+                            selectedNoteHasOfflineCopy = false,
+                            cacheUsage = usage,
+                            isManagingCache = false,
                             message = "Encrypted offline copy removed. The original vault note was not changed."
                         )
                     }
-                } else {
-                    _uiState.update { it.copy(selectedNoteHasOfflineCopy = false, cacheUsage = usage,
-                        message = "Encrypted offline copy removed. The original vault note was not changed.") }
                 }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) {
-                _uiState.update { it.copy(error = error.message ?: "Could not remove the offline copy.") }
+            } catch (cancelled: CancellationException) {
+                _uiState.update { it.copy(isManagingCache = false) }
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(isManagingCache = false, error = error.message ?: "Could not remove the offline copy.")
+                }
             }
         }
     }
