@@ -156,6 +156,7 @@ class DocumentExtractionImportServiceTest {
                         coordinateHeight = 768
                     ),
                     semanticRole = "text",
+                    confidence = 0.91,
                     recognitionMethod = "mlkit-latin-text-v2",
                     warnings = listOf("OCR transcription is unverified.")
                 )
@@ -170,6 +171,7 @@ class DocumentExtractionImportServiceTest {
         assertEquals("android.mlkit.image-ocr", saved.extractionHandler)
         assertEquals("region:rendered-pixel:10,20,110,80@1024x768", saved.passages.single().sourceSelector)
         assertEquals("text", saved.passages.single().semanticRole)
+        assertEquals(0.91, saved.passages.single().recognitionConfidence!!, 0.0001)
         assertEquals("The derivative of x squared is two x.", saved.passages.single().text)
         assertTrue(saved.extractionWarnings.contains("OCR transcription is unverified."))
         assertEquals(saved, repository.saved.single())
