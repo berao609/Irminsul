@@ -34,7 +34,7 @@ internal fun RichMarkdownContent(source: String, modifier: Modifier = Modifier) 
                             // AndroidView's TextView content is otherwise absent from Compose's
                             // semantics tree, making rendered answers invisible to accessibility
                             // services and UI tests. Expose the same source text as its semantic label.
-                            text = listOf(AnnotatedString(block.source))
+                            text = AnnotatedString(block.source)
                         },
                         factory = { viewContext ->
                             TextView(viewContext).apply {
