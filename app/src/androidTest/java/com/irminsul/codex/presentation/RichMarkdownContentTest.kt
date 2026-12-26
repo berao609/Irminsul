@@ -25,8 +25,12 @@ class RichMarkdownContentTest {
         }
 
         composeRule.onNodeWithText("A grounded statement.").fetchSemanticsNode()
-        composeRule.onNodeWithText("x^2 + y^2 = z^2").fetchSemanticsNode()
-    }
+        // Match the literal code token within Markwon plain text; code blocks may
+        // include surrounding whitespace in their accessible text representation.
+        composeRule.onNodeWithText("\\$x^2\\$", substring = true).fetchSemanticsNode()
+        // It must not be exposed as a separate LaTeX-rendered formula node.
+        composeRule.onNodeWithText("x^2").assertDoesNotExist()
+        composeRule.onNodeWithText(source, substring = true).assertDoesNotExist()
 
     @Test
     fun fencedCodeRemainsLiteralAndAccessible() {
