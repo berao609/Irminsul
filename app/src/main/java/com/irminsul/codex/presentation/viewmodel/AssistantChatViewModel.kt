@@ -510,14 +510,14 @@ class AssistantChatViewModel(
                 val note = buildString {
                     appendLine("---")
                     appendLine("type: assistant-generated-answer")
-                    appendLine("conversation_id: \${yamlQuoted(conversationIdentity)}")
+                    appendLine("conversation_id: ${yamlQuoted(conversationIdentity)}")
                     appendLine("source_verification: unverified-synthesis")
                     appendLine("source_citation_status: markers-preserved-not-revalidated-at-save")
                     if (sourceCitations.isNotEmpty()) {
                         appendLine("source_citations:")
                         sourceCitations.forEach { citation ->
-                            appendLine("  - document_id: \${yamlQuoted(citation.documentId)}")
-                            appendLine("    passage_ordinal: \${citation.passageOrdinal}")
+                            appendLine("  - document_id: ${yamlQuoted(citation.documentId)}")
+                            appendLine("    passage_ordinal: ${citation.passageOrdinal}")
                         }
                     }
                     appendLine("---")
