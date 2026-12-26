@@ -18,7 +18,7 @@ class RichMarkdownContentTest {
                     """
                     A **grounded** statement.
 
-                    $$x^2 + y^2 = z^2$$
+                    ${'$'}${'$'}x^2 + y^2 = z^2${'$'}${'$'}
                     """.trimIndent()
                 )
             }
@@ -31,9 +31,9 @@ class RichMarkdownContentTest {
     @Test
     fun fencedCodeRemainsLiteralAndAccessible() {
         val source = """
-            \`\`\`text
-            $x^2$
-            \`\`\`
+            ```text
+            ${'$'}x^2${'$'}
+            ```
         """.trimIndent()
         composeRule.setContent {
             MaterialTheme {
@@ -43,7 +43,7 @@ class RichMarkdownContentTest {
 
         // Match the literal code token within Markwon plain text; code blocks may
         // include surrounding whitespace in their accessible text representation.
-        composeRule.onNodeWithText("\$x^2\$", substring = true).fetchSemanticsNode()
+        composeRule.onNodeWithText("\\$x^2\\$", substring = true).fetchSemanticsNode()
         // It must not be exposed as a separate LaTeX-rendered formula node.
         composeRule.onNodeWithText("x^2").assertDoesNotExist()
         composeRule.onNodeWithText(source, substring = true).assertDoesNotExist()
