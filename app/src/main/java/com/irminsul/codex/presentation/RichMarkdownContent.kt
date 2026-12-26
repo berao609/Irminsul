@@ -46,7 +46,7 @@ internal fun RichMarkdownContent(source: String, modifier: Modifier = Modifier) 
                     update = { mathView ->
                         mathView.latex = block.latex
                         mathView.fontSize = 20f
-                        mathView.displayMode = true
+                        mathView.displayMode = block.displayMode
                         mathView.color = contentColor
                     }
                 )
