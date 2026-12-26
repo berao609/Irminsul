@@ -366,7 +366,8 @@ private fun DestinationContent(
             Modifier.fillMaxSize().padding(padding), DEFAULT_LIBRARY_SECTION,
             openDocumentId = pendingLibraryDocumentId,
             openPassageOrdinal = pendingLibraryPassageOrdinal,
-            onSourceOpened = onLibrarySourceOpened
+            onSourceOpened = onLibrarySourceOpened,
+            onOpenLibrarySource = onOpenLibrarySource
         )
         IrminsulDestination.PROJECTS -> ProjectScreen(remember { getProjectViewModel() }, Modifier.fillMaxSize().padding(padding))
         else -> Column(
@@ -410,7 +411,8 @@ private fun LibraryScreen(
     initialSection: LibrarySection = DEFAULT_LIBRARY_SECTION,
     openDocumentId: String? = null,
     openPassageOrdinal: Int? = null,
-    onSourceOpened: (String) -> Unit = {}
+    onSourceOpened: (String) -> Unit = {},
+    onOpenLibrarySource: (String, Int) -> Unit = {}
 ) {
     var sectionName by rememberSaveable { mutableStateOf(initialSection.name) }
     LaunchedEffect(openDocumentId, openPassageOrdinal) {
@@ -434,7 +436,11 @@ private fun LibraryScreen(
                     initialPassageOrdinal = openPassageOrdinal,
                     onInitialDocumentOpened = onSourceOpened
                 )
-                LibrarySection.VAULT -> VaultScreen(remember { getVaultViewModel() }, Modifier.fillMaxSize())
+                LibrarySection.VAULT -> VaultScreen(
+                    remember { getVaultViewModel() },
+                    Modifier.fillMaxSize(),
+                    onOpenLibrarySource = onOpenLibrarySource
+                )
             }
         }
     }
