@@ -191,6 +191,18 @@ class DocumentExtractionImportServiceTest {
     }
 
     @Test
+    fun rejectsImageExtractionWithNonImageMimeType(): Unit = runBlocking {
+        val repository = FakeRepository()
+        val invalid = sampleResult(format = VaultExtractionFormat.IMAGE).copy(
+            source = sampleResult(format = VaultExtractionFormat.IMAGE).source.copy(mimeType = "application/pdf")
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { DocumentExtractionImportService(repository).save(invalid) }
+        }
+        assertTrue(repository.saved.isEmpty())
+    }
+
+    @Test
     fun refusesToClaimUnverifiedSourceRevision(): Unit = runBlocking {
         val repository = FakeRepository()
         val saved = DocumentExtractionImportService(repository).save(
