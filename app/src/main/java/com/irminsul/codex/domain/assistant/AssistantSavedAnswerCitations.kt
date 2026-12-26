@@ -221,11 +221,9 @@ object AssistantSavedAnswerCitations {
             .replace("\\\"", "\"")
             .replace("\\\\", "\\")
     }
-    private companion object {
-        const val MAX_SNAPSHOT_FRONT_MATTER_CHARACTERS = 64 * 1024
-        const val MAX_SAVED_CITATION_SNAPSHOTS = 50
-        const val MAX_DOCUMENT_ID_CHARACTERS = 256
-        const val MAX_SOURCE_SELECTOR_CHARACTERS = 512
-    }
+    private const val MAX_SNAPSHOT_FRONT_MATTER_CHARACTERS = 64 * 1024
+    private const val MAX_SAVED_CITATION_SNAPSHOTS = 50
+    private const val MAX_DOCUMENT_ID_CHARACTERS = 256
+    private const val MAX_SOURCE_SELECTOR_CHARACTERS = 512
 
 }
