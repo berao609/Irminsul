@@ -77,14 +77,12 @@ data class DocumentRecord(
         const val MAX_EXTRACTED_CHARACTERS = 250_000
         const val MAX_PASSAGES = 250
         val SUPPORTED_MEDIA_TYPES = setOf("text/plain", "text/markdown")
+        val SUPPORTED_IMAGE_MEDIA_TYPES = setOf(
+            "image/png", "image/jpeg", "image/webp", "image/bmp", "image/gif"
+        )
         val SUPPORTED_EXTRACTED_MEDIA_TYPES = setOf(
             "application/pdf",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "image/png",
-            "image/jpeg",
-            "image/webp",
-            "image/bmp",
-            "image/gif"
-        )
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        ) + SUPPORTED_IMAGE_MEDIA_TYPES
     }
 }
