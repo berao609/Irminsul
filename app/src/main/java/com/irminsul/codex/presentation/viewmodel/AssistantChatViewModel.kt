@@ -513,6 +513,7 @@ class AssistantChatViewModel(
                     appendLine("conversation_id: ${yamlQuoted(conversationIdentity)}")
                     appendLine("source_verification: unverified-synthesis")
                     appendLine("source_citation_status: markers-preserved-not-revalidated-at-save")
+                    appendLine("source_revision_status: not-captured-at-answer-generation")
                     if (sourceCitations.isNotEmpty()) {
                         appendLine("source_citations:")
                         sourceCitations.forEach { citation ->
