@@ -109,6 +109,17 @@ internal object MarkdownMathBlockParser {
             openMarker = null
         }
         flushMarkdown()
-        return result
+        // An unterminated display delimiter is restored as literal Markdown. Merge
+        // adjacent Markdown fragments so this fallback preserves one source block.
+        val merged = mutableListOf<MarkdownMathBlock>()
+        result.forEach { block ->
+            val previous = merged.lastOrNull()
+            if (block is MarkdownMathBlock.Markdown && previous is MarkdownMathBlock.Markdown) {
+                merged[merged.lastIndex] = MarkdownMathBlock.Markdown(previous.source + block.source)
+            } else {
+                merged += block
+            }
+        }
+        return merged
     }
 }
