@@ -115,9 +115,14 @@ data class VaultStreamedNote(
     val error: String? = null
 )
 
-internal fun VaultUiState.isShowing(note: VaultNote, offlineCopy: Boolean): Boolean {
+internal fun VaultUiState.isShowing(
+    note: VaultNote,
+    vaultTreeUri: String,
+    offlineCopy: Boolean
+): Boolean {
     val selected = selectedNote ?: return false
-    return selected.file.documentId == note.file.documentId &&
+    return vault?.treeUri == vaultTreeUri &&
+        selected.file.documentId == note.file.documentId &&
         selected.revision == note.revision &&
         selectedNoteIsOfflineCopy == offlineCopy
 }
@@ -1434,7 +1439,7 @@ class VaultViewModel(
                 val usage = repository.cacheUsage(treeUri)
                 _uiState.update { current ->
                     val sameVault = current.vault?.treeUri == treeUri
-                    val stillSelected = sameVault && current.isShowing(note, offlineCopy = false)
+                    val stillSelected = sameVault && current.isShowing(note, treeUri, offlineCopy = false)
                     current.copy(
                         cacheUsage = if (sameVault) usage else current.cacheUsage,
                         isManagingCache = false,
@@ -1473,7 +1478,7 @@ class VaultViewModel(
                 val usage = repository.cacheUsage(treeUri)
                 _uiState.update { current ->
                     val sameVault = current.vault?.treeUri == treeUri
-                    if (!sameVault || !current.isShowing(note, offlineCopy = wasOfflineCopy)) {
+                    if (!sameVault || !current.isShowing(note, treeUri, offlineCopy = wasOfflineCopy)) {
                         current.copy(
                             cacheUsage = if (sameVault) usage else current.cacheUsage,
                             isManagingCache = false
