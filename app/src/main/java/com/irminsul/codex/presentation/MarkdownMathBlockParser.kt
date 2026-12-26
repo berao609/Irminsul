@@ -2,7 +2,7 @@ package com.irminsul.codex.presentation
 
 internal sealed interface MarkdownMathBlock {
     data class Markdown(val source: String) : MarkdownMathBlock
-    data class Math(val latex: String) : MarkdownMathBlock
+    data class Math(val latex: String, val displayMode: Boolean = true) : MarkdownMathBlock
 }
 
 /** Splits math delimiters outside fenced code; unclosed inline dollars remain literal text. */
@@ -25,7 +25,7 @@ internal object MarkdownMathBlockParser {
         }
         fun flushMath() {
             val value = math?.toString()?.trim().orEmpty()
-            if (value.isNotEmpty()) result += MarkdownMathBlock.Math(value)
+            if (value.isNotEmpty()) result += MarkdownMathBlock.Math(value, displayMode = openMarker != "\\$")
             math = null
             closeMarker = null
             openMarker = null
@@ -87,7 +87,7 @@ internal object MarkdownMathBlockParser {
                             markdown.append(line.substring(cursor, start))
                             flushMarkdown()
                             if (end >= 0) {
-                                result += MarkdownMathBlock.Math(line.substring(start + open.length, end).trim())
+                                result += MarkdownMathBlock.Math(line.substring(start + open.length, end).trim(), displayMode = open != "\\$")
                                 cursor = end + close.length
                             } else {
                                 math = StringBuilder()
