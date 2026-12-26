@@ -41,6 +41,7 @@ class DocumentCipher(context: Context) {
                         passage.semanticRole?.let { put("semanticRole", it) }
                         passage.latex?.let { put("latex", it) }
                         passage.sourceSelector?.let { put("sourceSelector", it) }
+                        passage.recognitionConfidence?.let { put("recognitionConfidence", it) }
                     })
                 }
             })
@@ -76,6 +77,7 @@ class DocumentCipher(context: Context) {
                         page = if (item.has("page")) item.optInt("page").takeIf { it > 0 } else null,
                         semanticRole = item.optString("semanticRole").takeIf { it.isNotBlank() },
                         latex = item.optString("latex").takeIf { it.isNotBlank() },
+                        recognitionConfidence = if (item.has("recognitionConfidence")) item.optDouble("recognitionConfidence", Double.NaN).takeIf { it.isFinite() && it in 0.0..1.0 } else null,
                         sourceSelector = item.optString("sourceSelector")
                             .takeIf { it.isNotBlank() && it.length <= DocumentPassage.MAX_SOURCE_SELECTOR_CHARACTERS &&
                                 it.none(Char::isISOControl) }
