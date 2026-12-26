@@ -50,7 +50,11 @@ internal fun RichMarkdownContent(source: String, modifier: Modifier = Modifier) 
                     )
                 }
                 is MarkdownMathBlock.Math -> AndroidView(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().semantics {
+                        // Keep the source formula available to TalkBack and UI automation even
+                        // though RaTeXView draws the glyphs through an AndroidView.
+                        text = AnnotatedString(block.latex)
+                    },
                     factory = { viewContext -> RaTeXView(viewContext) },
                     update = { mathView ->
                         mathView.latex = block.latex
