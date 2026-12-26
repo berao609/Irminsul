@@ -18,26 +18,22 @@ class RichMarkdownContentTest {
                     """
                     A **grounded** statement.
 
-                    ${'$'}${'$'}x^2 + y^2 = z^2${'$'}${'$'}
+                    $$x^2 + y^2 = z^2$$
                     """.trimIndent()
                 )
             }
         }
 
         composeRule.onNodeWithText("A grounded statement.").fetchSemanticsNode()
-        // Match the literal code token within Markwon plain text; code blocks may
-        // include surrounding whitespace in their accessible text representation.
-        composeRule.onNodeWithText("\\$x^2\\$", substring = true).fetchSemanticsNode()
-        // It must not be exposed as a separate LaTeX-rendered formula node.
-        composeRule.onNodeWithText("x^2").assertDoesNotExist()
-        composeRule.onNodeWithText(source, substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("x^2 + y^2 = z^2").fetchSemanticsNode()
+    }
 
     @Test
     fun fencedCodeRemainsLiteralAndAccessible() {
         val source = """
-            ```text
-            ${'$'}x^2${'$'}
-            ```
+            \`\`\`text
+            $x^2$
+            \`\`\`
         """.trimIndent()
         composeRule.setContent {
             MaterialTheme {
@@ -45,9 +41,11 @@ class RichMarkdownContentTest {
             }
         }
 
-        // Fences are Markdown syntax, not rendered text. The code payload must remain
-        // visible to accessibility as literal text and must not be routed through RaTeX.
-        composeRule.onNodeWithText("\$x^2\$").fetchSemanticsNode()
+        // Match the literal code token within Markwon plain text; code blocks may
+        // include surrounding whitespace in their accessible text representation.
+        composeRule.onNodeWithText("\$x^2\$", substring = true).fetchSemanticsNode()
+        // It must not be exposed as a separate LaTeX-rendered formula node.
+        composeRule.onNodeWithText("x^2").assertDoesNotExist()
         composeRule.onNodeWithText(source, substring = true).assertDoesNotExist()
     }
 }
