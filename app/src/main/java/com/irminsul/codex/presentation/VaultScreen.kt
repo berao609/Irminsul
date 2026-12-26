@@ -51,7 +51,7 @@ import com.irminsul.codex.domain.assistant.SavedAnswerCitationStatus
 fun VaultScreen(
     viewModel: VaultViewModel,
     modifier: Modifier = Modifier,
-    onOpenLibrarySource: (String, Int) -> Unit = {}
+    onOpenLibrarySource: (String, Int) -> Unit = { _, _ -> }
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
