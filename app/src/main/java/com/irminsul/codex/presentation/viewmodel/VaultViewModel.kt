@@ -115,10 +115,12 @@ data class VaultStreamedNote(
     val error: String? = null
 )
 
-internal fun VaultUiState.isShowing(note: VaultNote, offlineCopy: Boolean): Boolean =
-    selectedNote?.file?.documentId == note.file.documentId &&
-        selectedNote.revision == note.revision &&
+internal fun VaultUiState.isShowing(note: VaultNote, offlineCopy: Boolean): Boolean {
+    val selected = selectedNote ?: return false
+    return selected.file.documentId == note.file.documentId &&
+        selected.revision == note.revision &&
         selectedNoteIsOfflineCopy == offlineCopy
+}
 
 internal fun VaultUiState.withoutSelectedNote(): VaultUiState = copy(
     selectedNote = null,
