@@ -302,6 +302,13 @@ fun DocumentScreen(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
+                                            passage.recognitionConfidence?.let { confidence ->
+                                                Text(
+                                                    "OCR engine confidence estimate: ${(confidence * 100).toInt()}% · not a correctness guarantee",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                             Text(passage.text, style = MaterialTheme.typography.bodyMedium)
                                             passage.latex?.let { latex ->
                                                 Text("LaTeX: " + latex, style = MaterialTheme.typography.bodySmall,
