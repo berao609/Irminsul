@@ -45,6 +45,8 @@ class VaultUiStateTest {
         assertTrue(original.isShowing(originalNote, "content://vault-a", offlineCopy = true))
         assertFalse(original.isShowing(originalNote, "content://vault-a", offlineCopy = false))
         assertFalse(original.isShowing(originalNote, "content://vault-b", offlineCopy = true))
+        val changedRevision = VaultNote(file, "# Updated answer", "revision-2")
+        assertFalse(original.isShowing(changedRevision, "content://vault-a", offlineCopy = true))
         val otherFile = file.copy(documentId = "note-2")
         assertFalse(original.isShowing(VaultNote(otherFile, "# Other", "revision-1"), "content://vault-a", offlineCopy = true))
 
