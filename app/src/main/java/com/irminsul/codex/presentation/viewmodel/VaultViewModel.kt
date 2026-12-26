@@ -1448,8 +1448,13 @@ class VaultViewModel(
                 _uiState.update { it.copy(isManagingCache = false) }
                 throw cancelled
             } catch (error: Exception) {
-                _uiState.update {
-                    it.copy(isManagingCache = false, error = error.message ?: "Could not save an offline copy.")
+                _uiState.update { current ->
+                    current.copy(
+                        isManagingCache = false,
+                        error = if (current.vault?.treeUri == treeUri)
+                            error.message ?: "Could not save an offline copy."
+                        else current.error
+                    )
                 }
             }
         }
@@ -1492,8 +1497,13 @@ class VaultViewModel(
                 _uiState.update { it.copy(isManagingCache = false) }
                 throw cancelled
             } catch (error: Exception) {
-                _uiState.update {
-                    it.copy(isManagingCache = false, error = error.message ?: "Could not remove the offline copy.")
+                _uiState.update { current ->
+                    current.copy(
+                        isManagingCache = false,
+                        error = if (current.vault?.treeUri == treeUri)
+                            error.message ?: "Could not remove the offline copy."
+                        else current.error
+                    )
                 }
             }
         }
