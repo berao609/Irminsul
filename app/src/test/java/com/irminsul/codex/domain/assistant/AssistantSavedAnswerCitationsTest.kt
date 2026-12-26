@@ -237,6 +237,25 @@ class AssistantSavedAnswerCitationsTest {
         assertEquals(null, resolved.single().sourceRevisionAtSave)
     }
 
+    @Test
+    fun invalidSavedPageAndSelectorAreNotExposedAsSourceCoordinates() = runBlocking {
+        val revision = "a".repeat(64)
+        val note = savedNote(revision)
+            .replace("source_page_at_save: 3", "source_page_at_save: -3")
+            .replace(
+                "source_selector_at_save: \"page[3]/block[2]\"",
+                "source_selector_at_save: \"page[3]/block[2]\\\\nforged\""
+            )
+        val resolved = AssistantSavedAnswerCitations.resolveSavedNote(
+            note,
+            FakeDocumentRepository(mapOf("doc-1" to document("doc-1", revision)))
+        )
+
+        assertEquals(SavedAnswerCitationStatus.SOURCE_REVISION_MATCHES_SAVE_SNAPSHOT, resolved.single().status)
+        assertEquals(null, resolved.single().pageAtSave)
+        assertEquals(null, resolved.single().selectorAtSave)
+    }
+
     private fun savedNote(revision: String) = """---
 type: assistant-generated-answer
 source_revision_status: captured-at-save-only-not-answer-generation
