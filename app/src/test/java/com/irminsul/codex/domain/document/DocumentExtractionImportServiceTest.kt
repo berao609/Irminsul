@@ -127,6 +127,53 @@ class DocumentExtractionImportServiceTest {
     }
 
     @Test
+    fun promotesPrintedImageOcrWithBoundedSourceRegionProvenance(): Unit = runBlocking {
+        val repository = FakeRepository()
+        val result = VaultExtractionResult(
+            source = VaultExtractionSource(
+                documentId = "opaque-image-id",
+                displayName = "lecture-slide.png",
+                mimeType = "image/png",
+                revision = "c".repeat(64),
+                sizeBytes = 2048,
+                sourceUri = "content://provider/image/1"
+            ),
+            format = VaultExtractionFormat.IMAGE,
+            handlerId = "android.mlkit.image-ocr",
+            handlerVersion = "2",
+            state = VaultExtractionState.COMPLETE,
+            blocks = listOf(
+                VaultExtractedBlock(
+                    type = "ocr-text",
+                    text = "The derivative of x squared is two x.",
+                    location = VaultSourceLocation(
+                        regionLeft = 10,
+                        regionTop = 20,
+                        regionRight = 110,
+                        regionBottom = 80,
+                        coordinateSpace = "rendered-pixel",
+                        coordinateWidth = 1024,
+                        coordinateHeight = 768
+                    ),
+                    semanticRole = "text",
+                    recognitionMethod = "mlkit-latin-text-v2"
+                )
+            ),
+            inputBytesRead = 2048
+        )
+
+        val saved = DocumentExtractionImportService(repository, clock = { 321L }, idFactory = { "image-1" }).save(result)
+
+        assertEquals("image/png", saved.mediaType)
+        assertEquals("COMPLETE", saved.extractionState)
+        assertEquals("android.mlkit.image-ocr", saved.extractionHandler)
+        assertEquals("region:rendered-pixel:10,20,110,80@1024x768", saved.passages.single().sourceSelector)
+        assertEquals("text", saved.passages.single().semanticRole)
+        assertEquals("The derivative of x squared is two x.", saved.passages.single().text)
+        assertEquals(saved, repository.saved.single())
+    }
+
+    @Test
     fun doesNotPersistFailedOrUnsupportedExtraction(): Unit = runBlocking {
         val repository = FakeRepository()
         val service = DocumentExtractionImportService(repository)
