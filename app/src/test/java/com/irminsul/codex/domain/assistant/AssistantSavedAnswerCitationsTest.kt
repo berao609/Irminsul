@@ -218,6 +218,25 @@ class AssistantSavedAnswerCitationsTest {
         assertEquals(null, resolved.single().sourceRevisionAtSave)
     }
 
+    @Test
+    fun snapshotCountAboveThePersistedLimitCannotAuthorizeAnyCitation() = runBlocking {
+        val snapshots = (1..51).joinToString("\\n") { index ->
+            "  - document_id: \"doc-$index\"\\n" +
+                "    passage_ordinal: 0\\n" +
+                "    source_revision_at_save: \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""
+        }
+        val note = "---\\ntype: assistant-generated-answer\\nsource_citations:\\n" +
+            snapshots + "\\n---\\n\\nEvidence [source:verified:document:doc-1:passage:0]."
+        val resolved = AssistantSavedAnswerCitations.resolveSavedNote(
+            note,
+            FakeDocumentRepository(mapOf("doc-1" to document("doc-1", "a".repeat(64))))
+        )
+
+        assertEquals(1, resolved.size)
+        assertEquals(SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED, resolved.single().status)
+        assertEquals(null, resolved.single().sourceRevisionAtSave)
+    }
+
     private fun savedNote(revision: String) = """---
 type: assistant-generated-answer
 source_revision_status: captured-at-save-only-not-answer-generation
