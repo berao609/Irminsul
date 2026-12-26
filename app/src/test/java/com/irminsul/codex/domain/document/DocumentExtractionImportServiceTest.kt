@@ -156,7 +156,8 @@ class DocumentExtractionImportServiceTest {
                         coordinateHeight = 768
                     ),
                     semanticRole = "text",
-                    recognitionMethod = "mlkit-latin-text-v2"
+                    recognitionMethod = "mlkit-latin-text-v2",
+                    warnings = listOf("OCR transcription is unverified.")
                 )
             ),
             inputBytesRead = 2048
@@ -170,6 +171,7 @@ class DocumentExtractionImportServiceTest {
         assertEquals("region:rendered-pixel:10,20,110,80@1024x768", saved.passages.single().sourceSelector)
         assertEquals("text", saved.passages.single().semanticRole)
         assertEquals("The derivative of x squared is two x.", saved.passages.single().text)
+        assertTrue(saved.extractionWarnings.contains("OCR transcription is unverified."))
         assertEquals(saved, repository.saved.single())
     }
 
