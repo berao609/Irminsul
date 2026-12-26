@@ -464,7 +464,12 @@ internal data class OcrImageRegion(
         fun parse(selector: String?): OcrImageRegion? {
             val match = selector?.let(pattern::matchEntire) ?: return null
             val values = match.groupValues.drop(1).map { it.toIntOrNull() ?: return null }
-            val (left, top, right, bottom, width, height) = values
+            val left = values[0]
+            val top = values[1]
+            val right = values[2]
+            val bottom = values[3]
+            val width = values[4]
+            val height = values[5]
             if (width <= 0 || height <= 0 || left < 0 || top < 0 ||
                 right <= left || bottom <= top || right > width || bottom > height
             ) return null
