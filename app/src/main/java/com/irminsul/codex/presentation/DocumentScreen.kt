@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irminsul.codex.domain.document.DocumentRecord
 import com.irminsul.codex.presentation.viewmodel.DocumentViewModel
+import com.irminsul.codex.presentation.viewmodel.MAX_LIBRARY_ASSISTANT_SELECTIONS
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -168,11 +169,13 @@ fun DocumentScreen(
             item { Text("Refreshing imported documents…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (state.documents.isNotEmpty()) {
-            Text(
-                "Assistant sources · ${state.selectedDocumentIds.size}/$MAX_LIBRARY_ASSISTANT_SELECTIONS selected",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            item {
+                Text(
+                    "Assistant sources · ${state.selectedDocumentIds.size}/$MAX_LIBRARY_ASSISTANT_SELECTIONS selected",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         if (state.documents.isEmpty() && !state.isLoading) {
             item {
