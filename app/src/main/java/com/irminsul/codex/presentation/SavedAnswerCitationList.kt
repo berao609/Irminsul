@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 import com.irminsul.codex.domain.assistant.SavedAnswerCitationReference
 import com.irminsul.codex.domain.assistant.SavedAnswerCitationStatus
 
