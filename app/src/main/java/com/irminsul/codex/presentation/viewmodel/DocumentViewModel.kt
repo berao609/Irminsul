@@ -111,7 +111,7 @@ class DocumentViewModel(
                 val metadata = fileStore.metadata(uri)
                 val imported = if (metadata.mediaType in EXTRACTABLE_MEDIA_TYPES) {
                     val extractor = attachmentExtractor
-                        ?: throw IllegalStateException("Local PDF/DOCX extraction is unavailable.")
+                        ?: throw IllegalStateException("Local PDF/DOCX/image extraction is unavailable.")
                     if (metadata.sizeBytes != null && metadata.sizeBytes > MAX_EXTRACTION_INPUT_BYTES) {
                         throw IllegalArgumentException("The selected document exceeds the 32 MiB extraction limit.")
                     }
@@ -210,7 +210,12 @@ class DocumentViewModel(
         const val MAX_EXTRACTION_INPUT_BYTES = 32L * 1024 * 1024
         val EXTRACTABLE_MEDIA_TYPES = setOf(
             "application/pdf",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "image/bmp",
+            "image/gif"
         )
     }
 
