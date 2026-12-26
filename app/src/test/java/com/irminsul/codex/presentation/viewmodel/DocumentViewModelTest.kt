@@ -290,7 +290,7 @@ class DocumentViewModelTest {
                 releaseInitialRead.await()
                 return emptyList()
             }
-            return records.take(limit)
+            return records
         }
 
         override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> = emptyList()
