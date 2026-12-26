@@ -80,6 +80,10 @@ class AssistantSavedAnswerCitationsTest {
         val unavailable = AssistantSavedAnswerCitations.resolveSavedNote(savedNote("unavailable"),
             FakeDocumentRepository(mapOf("doc-1" to document("doc-1", currentRevision))))
         assertEquals(SavedAnswerCitationStatus.SAVE_TIME_REVISION_UNAVAILABLE, unavailable.single().status)
+
+        val currentUnavailable = AssistantSavedAnswerCitations.resolveSavedNote(savedNote(savedRevision),
+            FakeDocumentRepository(mapOf("doc-1" to document("doc-1"))))
+        assertEquals(SavedAnswerCitationStatus.CURRENT_REVISION_UNAVAILABLE, currentUnavailable.single().status)
     }
 
     @Test
