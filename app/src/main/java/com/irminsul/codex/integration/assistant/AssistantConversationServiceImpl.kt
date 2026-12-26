@@ -1627,7 +1627,7 @@ class AssistantConversationServiceImpl(
                     limit = MAX_CONTEXT_EVIDENCE,
                     perSourceLimit = MAX_EVIDENCE_PER_SOURCE,
                     selectedRecordIdsBySource = if (includeDocuments && selectedDocumentIds.isNotEmpty()) {
-                        mapOf(RetrievalSource.DOCUMENTS to selectedDocumentIds.take(RetrievalQuery.MAX_SELECTED_RECORDS_PER_SOURCE).toSet())
+                        mapOf(RetrievalSource.DOCUMENTS to selectedDocumentIds)
                     } else emptyMap()
                 )
             )
