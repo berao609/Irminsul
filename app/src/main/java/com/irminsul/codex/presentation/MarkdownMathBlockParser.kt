@@ -13,6 +13,7 @@ internal object MarkdownMathBlockParser {
         val markdown = StringBuilder()
         var math: StringBuilder? = null
         var closeMarker: String? = null
+        var openMarker: String? = null
         var fenceMarker: Char? = null
         var fenceLength = 0
         val lines = source.split('\n')
@@ -27,6 +28,7 @@ internal object MarkdownMathBlockParser {
             if (value.isNotEmpty()) result += MarkdownMathBlock.Math(value)
             math = null
             closeMarker = null
+            openMarker = null
         }
         lines.forEachIndexed { lineIndex, line ->
             val trimmed = line.trimStart()
@@ -90,6 +92,7 @@ internal object MarkdownMathBlockParser {
                             } else {
                                 math = StringBuilder()
                                 closeMarker = close
+                                openMarker = open
                                 cursor = start + open.length
                             }
                         }
@@ -99,7 +102,12 @@ internal object MarkdownMathBlockParser {
             if (math == null && lineIndex < lines.lastIndex) markdown.append('\n')
             else if (math != null && lineIndex < lines.lastIndex) math?.append('\n')
         }
-        flushMath()
+        if (math != null) {
+            markdown.append(requireNotNull(openMarker)).append(math.toString())
+            math = null
+            closeMarker = null
+            openMarker = null
+        }
         flushMarkdown()
         return result
     }
