@@ -58,6 +58,7 @@ class DocumentExtractionImportService(
                         semanticRole = block.semanticRole ?: block.type,
                         latex = block.alternateRepresentations["latex"]
                             ?.takeIf { it.length <= DocumentPassage.MAX_PASSAGE_CHARACTERS },
+                        recognitionConfidence = block.confidence,
                         sourceSelector = (block.location?.selector ?: block.location?.let { location ->
                             val coordinates = listOf(
                                 location.regionLeft, location.regionTop,
