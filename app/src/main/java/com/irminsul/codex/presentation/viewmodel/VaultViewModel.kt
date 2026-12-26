@@ -1433,9 +1433,10 @@ class VaultViewModel(
                 repository.cacheOfflineMarkdown(treeUri, latest)
                 val usage = repository.cacheUsage(treeUri)
                 _uiState.update { current ->
-                    val stillSelected = current.isShowing(note, offlineCopy = false)
+                    val sameVault = current.vault?.treeUri == treeUri
+                    val stillSelected = sameVault && current.isShowing(note, offlineCopy = false)
                     current.copy(
-                        cacheUsage = usage,
+                        cacheUsage = if (sameVault) usage else current.cacheUsage,
                         isManagingCache = false,
                         selectedNoteHasOfflineCopy = if (stillSelected) true else current.selectedNoteHasOfflineCopy,
                         message = if (stillSelected)
@@ -1466,8 +1467,12 @@ class VaultViewModel(
                 repository.removeOfflineMarkdown(treeUri, note.file)
                 val usage = repository.cacheUsage(treeUri)
                 _uiState.update { current ->
-                    if (!current.isShowing(note, offlineCopy = wasOfflineCopy)) {
-                        current.copy(cacheUsage = usage, isManagingCache = false)
+                    val sameVault = current.vault?.treeUri == treeUri
+                    if (!sameVault || !current.isShowing(note, offlineCopy = wasOfflineCopy)) {
+                        current.copy(
+                            cacheUsage = if (sameVault) usage else current.cacheUsage,
+                            isManagingCache = false
+                        )
                     } else if (wasOfflineCopy) {
                         current.withoutSelectedNote().copy(
                             cacheUsage = usage,
