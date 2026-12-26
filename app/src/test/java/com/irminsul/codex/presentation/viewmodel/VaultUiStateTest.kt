@@ -5,6 +5,7 @@ import com.irminsul.codex.domain.assistant.SavedAnswerCitationStatus
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultMarkdownParser
 import com.irminsul.codex.domain.vault.VaultNote
+import com.irminsul.codex.domain.vault.VaultLocation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -22,8 +23,10 @@ class VaultUiStateTest {
             lastModifiedMillis = 10L,
             isWritable = true
         )
+        val originalNote = VaultNote(file, "# Saved answer", "revision-1")
         val original = VaultUiState(
-            selectedNote = VaultNote(file, "# Saved answer", "revision-1"),
+            vault = VaultLocation("content://vault-a", "Vault A", true, true),
+            selectedNote = originalNote,
             selectedDocument = VaultMarkdownParser.parse("# Saved answer", file.displayName),
             savedAnswerCitations = listOf(
                 SavedAnswerCitationReference(
@@ -39,10 +42,11 @@ class VaultUiStateTest {
             message = "Keep unrelated screen feedback."
         )
 
-        assertTrue(original.isShowing(original.selectedNote!!, offlineCopy = true))
-        assertFalse(original.isShowing(original.selectedNote!!, offlineCopy = false))
+        assertTrue(original.isShowing(originalNote, "content://vault-a", offlineCopy = true))
+        assertFalse(original.isShowing(originalNote, "content://vault-a", offlineCopy = false))
+        assertFalse(original.isShowing(originalNote, "content://vault-b", offlineCopy = true))
         val otherFile = file.copy(documentId = "note-2")
-        assertFalse(original.isShowing(VaultNote(otherFile, "# Other", "revision-1"), offlineCopy = true))
+        assertFalse(original.isShowing(VaultNote(otherFile, "# Other", "revision-1"), "content://vault-a", offlineCopy = true))
 
         val cleared = original.withoutSelectedNote()
 
