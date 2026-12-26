@@ -205,6 +205,15 @@ class HybridGraphRetrievalServiceTest {
 
         assertEquals(setOf("doc-selected"), response.evidence.map { it.sourceRecordId }.toSet())
         assertTrue(response.evidence.none { it.sourceRecordId == "doc-unselected" })
+        assertEquals(
+            listOf("document:the selected source contains the answer"),
+            embedder.embeddedDocumentTexts
+        )
+        assertEquals(
+            setOf("doc-selected"),
+            index.readSourceSnapshot(RetrievalSource.DOCUMENTS, config.indexModelId)
+                .map { it.evidence.sourceRecordId }.toSet()
+        )
     }
 
     @Test
@@ -472,9 +481,13 @@ class HybridGraphRetrievalServiceTest {
     private class RecordingEmbedder : EmbeddingGenerator {
         var documentBatchCount = 0
         var callCount = 0
+        val embeddedDocumentTexts = mutableListOf<String>()
         override suspend fun embed(texts: List<String>, modelId: String): List<EmbeddingVector> {
             callCount++
-            if (texts.all { it.startsWith("document:") }) documentBatchCount++
+            if (texts.all { it.startsWith("document:") }) {
+                documentBatchCount++
+                embeddedDocumentTexts += texts
+            }
             return texts.map { EmbeddingVector(modelId, listOf(1f, 0f)) }
         }
     }
