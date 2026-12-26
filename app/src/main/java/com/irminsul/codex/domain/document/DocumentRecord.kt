@@ -11,11 +11,14 @@ data class DocumentPassage(
     val semanticRole: String? = null,
     val latex: String? = null,
     /** Exact package-part/paragraph selector when the extractor can establish one. */
-    val sourceSelector: String? = null
+    val sourceSelector: String? = null,
+    /** OCR engine confidence estimate; not a calibrated probability of correctness. */
+    val recognitionConfidence: Double? = null
 ) {
     init {
         require(ordinal >= 0) { "Passage ordinal must not be negative." }
         require(page == null || page > 0) { "Passage page must be positive." }
+        require(recognitionConfidence == null || (recognitionConfidence.isFinite() && recognitionConfidence in 0.0..1.0)) { "Passage recognition confidence is invalid." }
         require(sourceSelector == null || (sourceSelector.length <= MAX_SOURCE_SELECTOR_CHARACTERS &&
             sourceSelector.none { it.isISOControl() })) { "Passage source selector is invalid or too long." }
         require(text.isNotBlank() && text.length <= MAX_PASSAGE_CHARACTERS) {
