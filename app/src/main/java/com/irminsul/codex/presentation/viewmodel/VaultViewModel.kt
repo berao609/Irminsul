@@ -1000,7 +1000,7 @@ class VaultViewModel(
                 files = emptyList(),
                 folders = emptyList(),
                 attachments = emptyList()
-            )
+            ).withoutSelectedNote()
         }
         viewModelScope.launch {
             try {
@@ -1528,8 +1528,11 @@ class VaultViewModel(
                 val files = listing.files
                 val folders = listing.folders
                 val attachments = listing.attachments
-                _uiState.update { it.copy(files = files, folders = folders, attachments = attachments, isCreating = false, selectedNote = null,
-                    selectedDocument = null, linkIndex = null, message = "Created " + file.displayName + " in the selected vault.") }
+                _uiState.update {
+                    it.copy(files = files, folders = folders, attachments = attachments, isCreating = false)
+                        .withoutSelectedNote()
+                        .copy(message = "Created " + file.displayName + " in the selected vault.")
+                }
                 openNote(file)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
