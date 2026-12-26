@@ -11,6 +11,10 @@ import com.irminsul.codex.domain.assistant.AssistantToolExecutionTrace
 import com.irminsul.codex.domain.assistant.AssistantTransportRequest
 import com.irminsul.codex.domain.model.StructuredData
 import com.irminsul.codex.domain.vault.VaultAttachment
+import com.irminsul.codex.domain.document.DocumentPassage
+import com.irminsul.codex.domain.document.DocumentRecord
+import com.irminsul.codex.domain.document.DocumentRepository
+import com.irminsul.codex.domain.document.DocumentSearchResult
 import com.irminsul.codex.domain.vault.VaultCreateResult
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolder
@@ -318,7 +322,7 @@ class AssistantChatViewModelTest {
     fun savingAssistantAnswerStoresClearlyUnverifiedNoteAndRefreshesLibrary() = runTest(dispatcher) {
         val vault = FakeAnswerVault(VaultCreateResult.Created(fakeVaultFile(), "revision-1"))
         var refreshCount = 0
-        val saver = AssistantChatViewModel(service, vaultRepository = vault, onLibraryNoteSaved = { refreshCount++ })
+        val saver = AssistantChatViewModel(service, vaultRepository = vault, documentRepository = fakeSourceRepository(), onLibraryNoteSaved = { refreshCount++ })
 
         saver.saveAssistantAnswer("A grounded answer [source:verified:document:doc-1:passage:2].")
         advanceUntilIdle()
@@ -328,7 +332,10 @@ class AssistantChatViewModelTest {
         assertTrue(vault.savedContent.contains("type: assistant-generated-answer"))
         assertTrue(vault.savedContent.contains("source_verification: unverified-synthesis"))
         assertTrue(vault.savedContent.contains("source_citation_status: markers-preserved-not-revalidated-at-save"))
-        assertTrue(vault.savedContent.contains("source_revision_status: not-captured-at-answer-generation"))
+        assertTrue(vault.savedContent.contains("source_revision_status: captured-at-save-only-not-answer-generation"))
+        assertTrue(vault.savedContent.contains("source_revision_at_save: \"revision-hash\""))
+        assertTrue(vault.savedContent.contains("source_page_at_save: 3"))
+        assertTrue(vault.savedContent.contains("lookup_status_at_save: available_at_save_unverified"))
         assertTrue(vault.savedContent.contains("source_citations:"))
         assertTrue(vault.savedContent.contains("document_id: \"doc-1\""))
         assertTrue(vault.savedContent.contains("passage_ordinal: 2"))
@@ -355,6 +362,25 @@ class AssistantChatViewModelTest {
 
         assertEquals(1, vault.createCount)
         assertTrue(saver.uiState.value.librarySaveMessage.orEmpty().contains("outcome is unknown"))
+    }
+
+
+    private fun fakeSourceRepository() = object : DocumentRepository {
+        private val source = DocumentRecord(
+            id = "doc-1",
+            title = "Original source",
+            mediaType = "application/pdf",
+            sourceUri = "content://source/doc-1",
+            importedAtEpochMillis = 1L,
+            originalByteCount = 1024,
+            passages = listOf(DocumentPassage(ordinal = 2, text = "Evidence passage", page = 3, sourceSelector = "page[3]/block[2]")),
+            sourceRevision = "revision-hash"
+        )
+        override suspend fun save(document: DocumentRecord) = Unit
+        override suspend fun get(id: String): DocumentRecord? = source.takeIf { id == it.id }
+        override suspend fun recent(limit: Int): List<DocumentRecord> = listOf(source).take(limit)
+        override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> = emptyList()
+        override suspend fun delete(id: String) = Unit
     }
 
     private fun fakeVaultFile() = VaultFile(

@@ -25,6 +25,7 @@ import com.irminsul.codex.domain.assistant.StoredAssistantMessage
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageRole
 import com.irminsul.codex.domain.assistant.StoredAssistantMessageState
 import com.irminsul.codex.domain.vault.VaultRepository
+import com.irminsul.codex.domain.document.DocumentRepository
 import com.irminsul.codex.domain.vault.VaultCreateResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -80,6 +81,7 @@ class AssistantChatViewModel(
     private val mcpCredentialStore: AssistantMcpCredentialStore? = null,
     private val mcpServerTransport: AssistantMcpServerTransport? = null,
     private val vaultRepository: VaultRepository? = null,
+    private val documentRepository: DocumentRepository? = null,
     private val onLibraryNoteSaved: () -> Unit = {}
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
@@ -506,19 +508,43 @@ class AssistantChatViewModel(
                     ?.replace(Regex("[^A-Za-z0-9 -]"), "")?.trim().orEmpty()
                     .ifBlank { "Assistant answer" }
                 val fileName = "Assistant - $title - ${operationKey.take(12)}.md"
-                val sourceCitations = AssistantDocumentCitation.targets(content)
+                val sourceCitations = AssistantDocumentCitation.targets(content).take(MAX_SAVED_SOURCE_CITATIONS)
+                val sourceSnapshots = sourceCitations.map { citation ->
+                    val record = try {
+                        documentRepository?.get(citation.documentId)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                    citation to record
+                }
                 val note = buildString {
                     appendLine("---")
                     appendLine("type: assistant-generated-answer")
                     appendLine("conversation_id: ${yamlQuoted(conversationIdentity)}")
                     appendLine("source_verification: unverified-synthesis")
                     appendLine("source_citation_status: markers-preserved-not-revalidated-at-save")
-                    appendLine("source_revision_status: not-captured-at-answer-generation")
-                    if (sourceCitations.isNotEmpty()) {
+                    appendLine("source_revision_status: captured-at-save-only-not-answer-generation")
+                    if (sourceSnapshots.isNotEmpty()) {
                         appendLine("source_citations:")
-                        sourceCitations.forEach { citation ->
+                        sourceSnapshots.forEach { (citation, document) ->
+                            val passage = document?.passages?.firstOrNull { it.ordinal == citation.passageOrdinal }
+                            val lookupStatus = when {
+                                documentRepository == null -> "lookup_unavailable"
+                                document == null -> "document_missing_or_lookup_failed"
+                                passage == null -> "passage_missing_at_save"
+                                else -> "available_at_save_unverified"
+                            }
                             appendLine("  - document_id: ${yamlQuoted(citation.documentId)}")
                             appendLine("    passage_ordinal: ${citation.passageOrdinal}")
+                            appendLine("    lookup_status_at_save: ${lookupStatus}")
+                            appendLine("    source_revision_at_save: ${yamlQuoted(document?.sourceRevision ?: "unavailable")}")
+                            passage?.page?.let { appendLine("    source_page_at_save: ${it}") }
+                            passage?.sourceSelector?.let { appendLine("    source_selector_at_save: ${yamlQuoted(it)}") }
+                            document?.extractionState?.let { appendLine("    extraction_state_at_save: ${yamlQuoted(it)}") }
+                            document?.extractionHandler?.let { appendLine("    extraction_handler_at_save: ${yamlQuoted(it)}") }
+                            document?.extractionVersion?.let { appendLine("    extraction_version_at_save: ${yamlQuoted(it)}") }
                         }
                     }
                     appendLine("---")
@@ -859,6 +885,7 @@ class AssistantChatViewModel(
         private val mcpCredentialStore: AssistantMcpCredentialStore? = null,
         private val mcpServerTransport: AssistantMcpServerTransport? = null,
         private val vaultRepository: VaultRepository? = null,
+        private val documentRepository: DocumentRepository? = null,
         private val onLibraryNoteSaved: () -> Unit = {}
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
@@ -866,12 +893,13 @@ class AssistantChatViewModel(
             require(modelClass.isAssignableFrom(AssistantChatViewModel::class.java)) {
                 "Unknown ViewModel class: ${modelClass.name}"
             }
-            return AssistantChatViewModel(conversationService, conversationRepository, capabilityGrantRepository, mcpServerRepository, mcpCredentialStore, mcpServerTransport, vaultRepository, onLibraryNoteSaved) as T
+            return AssistantChatViewModel(conversationService, conversationRepository, capabilityGrantRepository, mcpServerRepository, mcpCredentialStore, mcpServerTransport, vaultRepository, documentRepository, onLibraryNoteSaved) as T
         }
     }
 
     companion object {
         private const val MAX_SAVE_ANSWER_CHARS = 40_000
+        private const val MAX_SAVED_SOURCE_CITATIONS = 50
         private const val MCP_CAPABILITY_VERSION = "1"
         private val MCP_CAPABILITY_PERMISSIONS = setOf(
             AssistantCapabilityPermission.NETWORK_ACCESS,

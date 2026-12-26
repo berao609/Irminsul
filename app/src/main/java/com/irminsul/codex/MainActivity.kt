@@ -140,6 +140,7 @@ class MainActivity : ComponentActivity() {
                                     container.assistantMcpCredentialStore,
                                     container.assistantMcpServerTransport,
                                     container.vaultRepository,
+                                    container.documentRepository,
                                     onLibraryNoteSaved = {
                                         ViewModelProvider(
                                             this@MainActivity,
