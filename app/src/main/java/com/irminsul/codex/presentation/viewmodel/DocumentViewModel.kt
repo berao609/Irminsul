@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+const val MAX_LIBRARY_ASSISTANT_SELECTIONS = 50
+
 data class DocumentUiState(
     val documents: List<DocumentRecord> = emptyList(),
     val isLoading: Boolean = false,
@@ -53,7 +55,16 @@ class DocumentViewModel(
     }
 
     fun setSelected(documentId: String, selected: Boolean) {
-        if (_uiState.value.documents.none { it.id == documentId }) return
+        val current = _uiState.value
+        if (current.documents.none { it.id == documentId }) return
+        if (selected && documentId !in current.selectedDocumentIds &&
+            current.selectedDocumentIds.size >= MAX_LIBRARY_ASSISTANT_SELECTIONS
+        ) {
+            _uiState.update {
+                it.copy(error = "Assistant source selection is limited to $MAX_LIBRARY_ASSISTANT_SELECTIONS documents. Deselect one before adding another.")
+            }
+            return
+        }
         try {
             selectionStore?.setSelected(documentId, selected)
         } catch (error: Exception) {
