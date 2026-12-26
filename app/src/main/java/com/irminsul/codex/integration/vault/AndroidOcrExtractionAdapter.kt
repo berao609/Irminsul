@@ -170,6 +170,7 @@ class AndroidOcrExtractionAdapter(
                                                 text = text,
                                                 location = block.boundingBox.toSourceLocation(pageIndex + 1, bitmap.width, bitmap.height),
                                                 semanticRole = "text",
+                                                confidence = weightedOcrConfidence(block.lines.map { it.text.length to it.confidence }),
                                                 recognitionMethod = "mlkit-latin-text-v2",
                                                 warnings = listOf(UNVERIFIED_OCR_WARNING)
                                             )
@@ -226,6 +227,7 @@ class AndroidOcrExtractionAdapter(
                                         text = text,
                                         location = block.boundingBox.toSourceLocation(1, bitmap.width, bitmap.height),
                                         semanticRole = "text",
+                                        confidence = weightedOcrConfidence(block.lines.map { it.text.length to it.confidence }),
                                         recognitionMethod = "mlkit-latin-text-v2",
                                         warnings = listOf(UNVERIFIED_OCR_WARNING)
                                     )
@@ -347,4 +349,19 @@ class AndroidOcrExtractionAdapter(
         const val UNVERIFIED_OCR_WARNING =
             "Printed-text OCR is an unverified transcription; compare with the original image or page before relying on it."
     }
+}
+
+
+/**
+ * ML Kit reports line confidence in [0, 1]. Older unbundled Play services return 0 when
+ * confidence is unavailable, so one unavailable non-empty line makes the aggregate unknown.
+ */
+internal fun weightedOcrConfidence(lines: List<Pair<Int, Float>>): Double? {
+    val nonEmpty = lines.filter { it.first > 0 }
+    if (nonEmpty.isEmpty() || nonEmpty.any { !it.second.isFinite() || it.second <= 0f || it.second > 1f }) {
+        return null
+    }
+    val totalCharacters = nonEmpty.sumOf { it.first.toLong() }
+    if (totalCharacters <= 0L) return null
+    return nonEmpty.sumOf { it.first.toDouble() * it.second.toDouble() } / totalCharacters.toDouble()
 }
