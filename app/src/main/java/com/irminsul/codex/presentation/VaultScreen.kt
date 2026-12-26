@@ -286,11 +286,24 @@ fun VaultScreen(
             )
             if (!isEditing) {
                 if (state.selectedNoteIsOfflineCopy) {
-                    TextButton(onClick = viewModel::removeSelectedOfflineCopy) { Text("Remove encrypted offline copy") }
+                    TextButton(
+                        enabled = !state.isManagingCache,
+                        onClick = viewModel::removeSelectedOfflineCopy
+                    ) {
+                        Text(if (state.isManagingCache) "Removing offline copy…" else "Remove encrypted offline copy")
+                    }
                 } else {
-                    TextButton(enabled = state.selectedNoteHasOfflineCopy || state.providerStatus == VaultProviderStatus.AVAILABLE,
-                        onClick = if (state.selectedNoteHasOfflineCopy) viewModel::removeSelectedOfflineCopy else viewModel::cacheSelectedNoteOffline) {
-                        Text(if (state.selectedNoteHasOfflineCopy) "Remove encrypted offline copy" else "Save encrypted offline copy")
+                    TextButton(
+                        enabled = !state.isManagingCache &&
+                            (state.selectedNoteHasOfflineCopy || state.providerStatus == VaultProviderStatus.AVAILABLE),
+                        onClick = if (state.selectedNoteHasOfflineCopy)
+                            viewModel::removeSelectedOfflineCopy else viewModel::cacheSelectedNoteOffline
+                    ) {
+                        Text(
+                            if (state.isManagingCache) "Updating offline copy…"
+                            else if (state.selectedNoteHasOfflineCopy) "Remove encrypted offline copy"
+                            else "Save encrypted offline copy"
+                        )
                     }
                 }
                 Text("Offline copies stay on this device, are encrypted, and are only used for read-only access when the original provider cannot be reached.",
