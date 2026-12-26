@@ -3,7 +3,6 @@ package com.irminsul.codex.domain.assistant
 data class AssistantDocumentCitationTarget(val documentId: String, val passageOrdinal: Int)
 
 object AssistantDocumentCitation {
-    private const val MAX_DOCUMENT_ID_CHARACTERS = 256
     const val MAX_CITATION_TARGETS = 50
 
     private val marker = Regex(
