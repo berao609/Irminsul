@@ -170,7 +170,8 @@ class AndroidOcrExtractionAdapter(
                                                 text = text,
                                                 location = block.boundingBox.toSourceLocation(pageIndex + 1, bitmap.width, bitmap.height),
                                                 semanticRole = "text",
-                                                recognitionMethod = "mlkit-latin-text-v2"
+                                                recognitionMethod = "mlkit-latin-text-v2",
+                                                warnings = listOf(UNVERIFIED_OCR_WARNING)
                                             )
                                         }
                                         if (elapsedMillis(started) >= budget.maxElapsedMillis) {
@@ -225,7 +226,8 @@ class AndroidOcrExtractionAdapter(
                                         text = text,
                                         location = block.boundingBox.toSourceLocation(1, bitmap.width, bitmap.height),
                                         semanticRole = "text",
-                                        recognitionMethod = "mlkit-latin-text-v2"
+                                        recognitionMethod = "mlkit-latin-text-v2",
+                                        warnings = listOf(UNVERIFIED_OCR_WARNING)
                                     )
                                 }
                                 if (elapsedMillis(started) >= budget.maxElapsedMillis) {
@@ -342,5 +344,7 @@ class AndroidOcrExtractionAdapter(
     private companion object {
         const val TEMP_FILE_RETENTION_MILLIS = 24L * 60 * 60 * 1000
         const val MAX_RENDER_PIXELS = 12_000_000L
+        const val UNVERIFIED_OCR_WARNING =
+            "Printed-text OCR is an unverified transcription; compare with the original image or page before relying on it."
     }
 }
