@@ -43,6 +43,34 @@ class DocumentCipherTest {
     }
 
     @Test
+    fun encryptedLibraryRoundTripPreservesImageOcrRegionProvenance() {
+        val document = DocumentRecord(
+            id = "image-ocr-cipher-test",
+            title = "lecture-slide.png",
+            mediaType = "image/png",
+            sourceUri = "content://private-provider/image/secret",
+            importedAtEpochMillis = 200,
+            originalByteCount = 2048,
+            passages = listOf(
+                DocumentPassage(
+                    ordinal = 0,
+                    text = "The derivative of x squared is two x.",
+                    semanticRole = "text",
+                    sourceSelector = "region:rendered-pixel:10,20,110,80@1024x768"
+                )
+            ),
+            extractionState = "COMPLETE",
+            extractionHandler = "android.mlkit.image-ocr",
+            extractionVersion = "2",
+            sourceRevision = "d".repeat(64)
+        )
+        val encrypted = cipher.encrypt(document)
+
+        assertFalse(encrypted.contains(document.passages.single().sourceSelector!!))
+        assertEquals(document, cipher.decrypt(document.id, document.importedAtEpochMillis, encrypted))
+    }
+
+    @Test
     fun authenticatedPayloadCannotBeMovedToAnotherDocumentId() {
         val document = sampleDocument()
         val encrypted = cipher.encrypt(document)
