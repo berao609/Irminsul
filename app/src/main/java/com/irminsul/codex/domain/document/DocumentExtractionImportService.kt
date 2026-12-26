@@ -28,7 +28,7 @@ class DocumentExtractionImportService(
             "PDF" -> "application/pdf"
             "DOCX" -> DOCX_MEDIA_TYPE
             "IMAGE" -> result.source.mimeType?.lowercase()
-                ?.takeIf { it in DocumentRecord.SUPPORTED_EXTRACTED_MEDIA_TYPES }
+                ?.takeIf { it in DocumentRecord.SUPPORTED_IMAGE_MEDIA_TYPES }
                 ?: throw IllegalArgumentException("The image MIME type is not supported for Library promotion.")
             else -> throw IllegalArgumentException("This extraction format cannot be saved as a Library document.")
         }
