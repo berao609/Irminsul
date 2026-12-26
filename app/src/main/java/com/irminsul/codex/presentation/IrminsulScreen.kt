@@ -412,7 +412,7 @@ private fun LibraryScreen(
     openDocumentId: String? = null,
     openPassageOrdinal: Int? = null,
     onSourceOpened: (String) -> Unit = {},
-    onOpenLibrarySource: (String, Int) -> Unit = {}
+    onOpenLibrarySource: (String, Int) -> Unit = { _, _ -> }
 ) {
     var sectionName by rememberSaveable { mutableStateOf(initialSection.name) }
     LaunchedEffect(openDocumentId, openPassageOrdinal) {
