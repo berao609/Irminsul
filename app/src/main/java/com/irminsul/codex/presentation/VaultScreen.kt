@@ -45,9 +45,14 @@ import com.irminsul.codex.domain.vault.DEFAULT_VAULT_VISUAL_ANALYSIS_TASK
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 import com.irminsul.codex.presentation.viewmodel.VaultProviderStatus
 import com.irminsul.codex.presentation.viewmodel.VaultIndexFreshness
+import com.irminsul.codex.domain.assistant.SavedAnswerCitationStatus
 
 @Composable
-fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
+fun VaultScreen(
+    viewModel: VaultViewModel,
+    modifier: Modifier = Modifier,
+    onOpenLibrarySource: (String, Int) -> Unit = {}
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showCreate by remember { mutableStateOf(false) }
@@ -209,6 +214,52 @@ fun VaultScreen(viewModel: VaultViewModel, modifier: Modifier = Modifier) {
             }
             Text(note.file.relativePath, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             NoteMetadata(state.selectedDocument, state.linkIndex, if (isEditing || state.isMutating) null else viewModel::openNote)
+            if (note.content.lineSequence().take(8).any { it.trim() == "type: assistant-generated-answer" }) {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
+                ) {
+                    Text("Saved Assistant answer", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "AI-generated synthesis, not a verified source record. Citation locations are rechecked when this note is reopened.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (state.savedAnswerCitations.isEmpty()) {
+                        Text(
+                            "No recognized verified-document citations are available in this note.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        state.savedAnswerCitations.forEach { citation ->
+                            val title = citation.documentTitle ?: citation.documentId
+                            val statusText = when (citation.status) {
+                                SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED ->
+                                    "Passage exists now. The source revision at answer-generation time was not captured; verify the original before relying on it."
+                                SavedAnswerCitationStatus.DOCUMENT_MISSING ->
+                                    "Original Library document is missing. This reference is stale."
+                                SavedAnswerCitationStatus.PASSAGE_MISSING ->
+                                    "The referenced passage no longer exists in this document. This reference is stale."
+                                SavedAnswerCitationStatus.LOOKUP_UNAVAILABLE ->
+                                    "Could not check this reference. It is not being treated as valid."
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("$" + "{title} · passage $" + "{citation.passageOrdinal + 1}", style = MaterialTheme.typography.labelLarge)
+                                Text(statusText, style = MaterialTheme.typography.bodySmall,
+                                    color = if (citation.status == SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED)
+                                        MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+                                if (citation.status == SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED) {
+                                    TextButton(
+                                        enabled = !isEditing && !state.isMutating,
+                                        onClick = { onOpenLibrarySource(citation.documentId, citation.passageOrdinal) }
+                                    ) { Text("Open current source passage") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Text(
                 when {
                     state.selectedNoteIsOfflineCopy -> "Encrypted offline copy · read-only · may be out of date. Reconnect the original vault before editing."
