@@ -40,6 +40,53 @@ class VaultUiStateTest {
     }
 
     @Test
+    fun vaultSwitchClearsSelectedNoteAndAllCitationState() {
+        val state = selectedNoteState(offlineCopy = true)
+
+        val switched = state.reconcileSelectedNoteForVault("content://vault-b")
+
+        assertNull(switched.selectedNote)
+        assertNull(switched.selectedDocument)
+        assertNull(switched.streamedNote)
+        assertTrue(switched.savedAnswerCitations.isEmpty())
+        assertFalse(switched.selectedNoteIsOfflineCopy)
+        assertFalse(switched.selectedNoteHasOfflineCopy)
+    }
+
+    @Test
+    fun sameVaultRefreshClearsNoteOnlyWhenExactProviderIdentityDisappears() {
+        val state = selectedNoteState(offlineCopy = false)
+        val file = requireNotNull(state.selectedNote).file
+
+        val stillPresent = state.reconcileSelectedNoteForVault(
+            "content://vault-a",
+            listOf(file.copy(sizeBytes = 999L, lastModifiedMillis = 99L))
+        )
+        val missing = state.reconcileSelectedNoteForVault(
+            "content://vault-a",
+            listOf(file.copy(relativePath = "Moved/answer.md"))
+        )
+
+        assertEquals(state.selectedNote, stillPresent.selectedNote)
+        assertEquals(state.savedAnswerCitations, stillPresent.savedAnswerCitations)
+        assertNull(missing.selectedNote)
+        assertTrue(missing.savedAnswerCitations.isEmpty())
+    }
+
+    @Test
+    fun vaultSwitchClearsLargeStreamedNoteEvenWithoutParsedSelection() {
+        val file = VaultFile("large-note", "large.md", "large.md", 40L * 1024 * 1024, 1L, false)
+        val state = VaultUiState(
+            vault = VaultLocation("content://vault-a", "Vault A", true, false),
+            streamedNote = VaultStreamedNote(file, linePages = listOf(listOf("old vault content")))
+        )
+
+        val switched = state.reconcileSelectedNoteForVault("content://vault-b")
+
+        assertNull(switched.streamedNote)
+    }
+
+    @Test
     fun clearingSelectedNoteRemovesEveryNoteBoundCitationAndOfflineFlag() {
         val file = VaultFile(
             documentId = "note-1",

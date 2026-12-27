@@ -120,6 +120,19 @@ internal fun VaultUiState.isCurrentNoteOpen(
 internal fun VaultUiState.containsCurrentVaultFile(file: VaultFile): Boolean =
     files.any { it.documentId == file.documentId && it.relativePath == file.relativePath }
 
+internal fun VaultUiState.reconcileSelectedNoteForVault(
+    targetTreeUri: String?,
+    currentFiles: List<VaultFile>? = null
+): VaultUiState {
+    val activeFile = selectedNote?.file ?: streamedNote?.file
+    val vaultChanged = vault?.treeUri != targetTreeUri
+    val activeFileMissing = currentFiles != null && activeFile != null &&
+        currentFiles.none {
+            it.documentId == activeFile.documentId && it.relativePath == activeFile.relativePath
+        }
+    return if (vaultChanged || activeFileMissing) withoutSelectedNote() else this
+}
+
 data class VaultStreamedNote(
     val file: VaultFile,
     val linePages: List<List<String>> = emptyList(),
@@ -776,8 +789,8 @@ class VaultViewModel(
                 val hasPriorSnapshot = cached != null || _uiState.value.graph != null || _uiState.value.files.isNotEmpty()
 
                 if (cached != null) {
-                    _uiState.update {
-                        it.copy(
+                    _uiState.update { current ->
+                        current.reconcileSelectedNoteForVault(vault?.treeUri).copy(
                             vault = vault,
                             files = cached.listing.files,
                             folders = cached.listing.folders,
@@ -792,8 +805,8 @@ class VaultViewModel(
                         )
                     }
                 } else {
-                    _uiState.update {
-                        it.copy(
+                    _uiState.update { current ->
+                        current.reconcileSelectedNoteForVault(vault?.treeUri).copy(
                             vault = vault,
                             indexFreshness = if (hasPriorSnapshot) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
                             providerStatus = if (vault == null) VaultProviderStatus.NOT_CONNECTED
@@ -849,8 +862,8 @@ class VaultViewModel(
                     return@launch
                 }
 
-                _uiState.update {
-                    it.copy(
+                _uiState.update { current ->
+                    current.reconcileSelectedNoteForVault(vault.treeUri, liveListing.files).copy(
                         vault = vault,
                         files = liveListing.files,
                         folders = liveListing.folders,
