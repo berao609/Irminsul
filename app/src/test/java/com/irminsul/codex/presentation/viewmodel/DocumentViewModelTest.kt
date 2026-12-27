@@ -312,23 +312,27 @@ class DocumentViewModelTest {
             if (active == 4) fourReadsStarted.complete(Unit)
             try {
                 kotlinx.coroutines.delay(10)
-                return DocumentRecord(
-                    id = id,
-                    title = "$id.txt",
-                    mediaType = "text/plain",
-                    sourceUri = "content://provider/$id",
-                    importedAtEpochMillis = 1,
-                    originalByteCount = 8,
-                    passages = listOf(DocumentPassage(0, "Study content"))
-                )
+                return record(id)
             } finally {
                 activeReads.decrementAndGet()
             }
         }
 
-        override suspend fun recent(limit: Int): List<DocumentRecord> = emptyList()
+        override suspend fun recent(limit: Int): List<DocumentRecord> =
+            (1..12).map { record("document-$it") }.take(limit)
+
         override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> = emptyList()
         override suspend fun delete(id: String) = Unit
+
+        private fun record(id: String) = DocumentRecord(
+            id = id,
+            title = "$id.txt",
+            mediaType = "text/plain",
+            sourceUri = "content://provider/$id",
+            importedAtEpochMillis = 1,
+            originalByteCount = 8,
+            passages = listOf(DocumentPassage(0, "Study content"))
+        )
     }
 
     private class DelayedInitialReadDocumentRepository : DocumentRepository {
