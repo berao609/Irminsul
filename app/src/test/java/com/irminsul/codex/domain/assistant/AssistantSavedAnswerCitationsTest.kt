@@ -257,6 +257,39 @@ class AssistantSavedAnswerCitationsTest {
     }
 
     @Test
+    fun cancellationWhileWaitingForCitationLookupStopsAllWorkersAndReleasesPermits() = runBlocking {
+        val active = java.util.concurrent.atomic.AtomicInteger()
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val repository = object : DocumentRepository {
+            override suspend fun save(document: DocumentRecord) = Unit
+            override suspend fun get(id: String): DocumentRecord? {
+                active.incrementAndGet()
+                if (active.get() == 4) started.complete(Unit)
+                try {
+                    kotlinx.coroutines.awaitCancellation()
+                } finally {
+                    active.decrementAndGet()
+                }
+            }
+            override suspend fun recent(limit: Int): List<DocumentRecord> = emptyList()
+            override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> = emptyList()
+            override suspend fun delete(id: String) = Unit
+        }
+        val answer = (1..12).joinToString(" ") { id ->
+            "[source:verified:document:doc-$id:passage:0]"
+        }
+        val resolution = kotlinx.coroutines.launch {
+            AssistantSavedAnswerCitations.resolve(answer, repository)
+        }
+
+        started.await()
+        resolution.cancelAndJoin()
+
+        assertTrue(resolution.isCancelled)
+        assertEquals(0, active.get())
+    }
+
+    @Test
     fun savedCitationLookupsAreBoundedAndPreserveMarkerOrder() = runBlocking {
         val active = java.util.concurrent.atomic.AtomicInteger()
         val maximum = java.util.concurrent.atomic.AtomicInteger()
