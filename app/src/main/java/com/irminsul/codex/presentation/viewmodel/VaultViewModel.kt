@@ -117,6 +117,9 @@ internal fun VaultUiState.isCurrentNoteOpen(
     activeGeneration: Long
 ): Boolean = identity.generation == activeGeneration && vault?.treeUri == identity.vaultTreeUri
 
+internal fun VaultUiState.containsCurrentVaultFile(file: VaultFile): Boolean =
+    files.any { it.documentId == file.documentId && it.relativePath == file.relativePath }
+
 data class VaultStreamedNote(
     val file: VaultFile,
     val linePages: List<List<String>> = emptyList(),
@@ -999,6 +1002,7 @@ class VaultViewModel(
     }
 
     fun selectVault(treeUri: String) {
+        openNoteGeneration++
         searchJob?.cancel()
         graphJob?.cancel()
         openNoteJob?.cancel()
@@ -1176,6 +1180,14 @@ class VaultViewModel(
     }
 
     fun openNote(file: VaultFile) {
+        if (!_uiState.value.containsCurrentVaultFile(file)) {
+            _uiState.update {
+                it.withoutSelectedNote().copy(
+                    error = "This note is no longer in the current vault listing. Refresh the vault before opening it."
+                )
+            }
+            return
+        }
         if ((file.sizeBytes ?: 0L) > MAX_IN_MEMORY_NOTE_BYTES_FOR_READER) {
             openStreamedNote(file)
             return

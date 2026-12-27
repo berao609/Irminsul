@@ -15,6 +15,17 @@ import org.junit.Test
 class VaultUiStateTest {
 
     @Test
+    fun currentVaultFileCheckRejectsMissingOrMovedProviderIdentity() {
+        val original = VaultFile("provider-id-1", "notes.md", "Notes/notes.md", 40, 1, true)
+        val state = VaultUiState(files = listOf(original))
+
+        assertTrue(state.containsCurrentVaultFile(original))
+        assertFalse(state.containsCurrentVaultFile(original.copy(relativePath = "Archive/notes.md")))
+        assertFalse(state.containsCurrentVaultFile(original.copy(documentId = "provider-id-2")))
+        assertFalse(VaultUiState().containsCurrentVaultFile(original))
+    }
+
+    @Test
     fun noteLoadIdentityRejectsSupersededRequestsAndVaultSwitches() {
         val firstVault = VaultUiState(vault = VaultLocation("content://vault-a", "Vault A", true, true))
         val firstRequest = VaultNoteOpenIdentity(generation = 4, vaultTreeUri = "content://vault-a")
