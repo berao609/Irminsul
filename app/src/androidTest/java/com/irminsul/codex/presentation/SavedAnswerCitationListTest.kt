@@ -24,7 +24,9 @@ class SavedAnswerCitationListTest {
                 documentId = "doc-changed",
                 passageOrdinal = 2,
                 documentTitle = "Changed source",
-                status = SavedAnswerCitationStatus.SOURCE_REVISION_CHANGED_SINCE_SAVE
+                status = SavedAnswerCitationStatus.SOURCE_REVISION_CHANGED_SINCE_SAVE,
+                pageAtSave = 3,
+                selectorAtSave = "page[3]/block[2]"
             ),
             SavedAnswerCitationReference(
                 documentId = "doc-missing",
@@ -51,6 +53,7 @@ class SavedAnswerCitationListTest {
             }
         }
 
+        composeRule.onNodeWithText("Saved source location: page 3 · page[3]/block[2]").assertExists()
         composeRule.onNodeWithText(
             "The source changed after this note was saved. The exact cited passage still exists, but the saved snapshot no longer matches the current source."
         ).assertExists()
