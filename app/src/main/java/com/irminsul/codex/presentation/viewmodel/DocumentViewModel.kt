@@ -25,6 +25,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.Job
 
 const val MAX_LIBRARY_ASSISTANT_SELECTIONS = 50
 
@@ -48,6 +49,7 @@ class DocumentViewModel(
     private val _uiState = MutableStateFlow(DocumentUiState())
     val uiState: StateFlow<DocumentUiState> = _uiState.asStateFlow()
     private var refreshGeneration = 0L
+    private var refreshJob: Job? = null
 
     init {
         selectionStore?.let { store ->
@@ -92,9 +94,10 @@ class DocumentViewModel(
     }
 
     fun refresh() {
+        refreshJob?.cancel()
         val generation = ++refreshGeneration
         _uiState.update { it.copy(isLoading = true, error = null) }
-        viewModelScope.launch {
+        refreshJob = viewModelScope.launch {
             try {
                 val documents = repository.recent()
                 selectionStore?.let { store ->

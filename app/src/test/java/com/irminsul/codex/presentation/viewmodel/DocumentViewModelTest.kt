@@ -136,6 +136,31 @@ class DocumentViewModelTest {
     }
 
     @Test
+    fun repeatedRefreshCancelsPreviousSelectionLookupBatchBeforeStartingAnother() = runTest(dispatcher) {
+        val repository = ConcurrentSelectionDocumentRepository()
+        val selection = TestLibrarySelection()
+        (1..12).forEach { selection.setSelected("document-$it", true) }
+        val fileStore = TestDocumentFileStore()
+        val viewModel = DocumentViewModel(
+            repository,
+            DocumentImportService(fileStore, repository),
+            fileStore,
+            selectionStore = selection
+        )
+
+        runCurrent()
+        repository.fourReadsStarted.await()
+        viewModel.refresh()
+        runCurrent()
+        advanceUntilIdle()
+
+        assertTrue("A refresh must not overlap another refresh's selection batch",
+            repository.maximumConcurrentReads <= 4)
+        assertEquals((1..12).map { "document-$it" }.toSet(), selection.selectedIds())
+        assertFalse(viewModel.uiState.value.isLoading)
+    }
+
+    @Test
     fun successfulDocumentDeleteIsNotReportedAsFailedWhenSelectionCleanupFails() = runTest(dispatcher) {
         val document = DocumentRecord(
             id = "document-delete",
