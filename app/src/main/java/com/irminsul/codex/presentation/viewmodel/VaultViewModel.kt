@@ -873,7 +873,7 @@ class VaultViewModel(
                         providerStatus = VaultProviderStatus.AVAILABLE,
                         isBuildingGraph = true,
                         indexFreshness = if (cached != null) VaultIndexFreshness.STALE else VaultIndexFreshness.NONE,
-                        graph = cached?.graph ?: it.graph,
+                        graph = cached?.graph ?: current.graph,
                         error = null
                     )
                 }
