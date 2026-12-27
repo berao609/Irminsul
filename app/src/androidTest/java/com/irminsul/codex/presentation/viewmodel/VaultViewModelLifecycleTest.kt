@@ -68,7 +68,7 @@ class VaultViewModelLifecycleTest {
             assertEquals("note-b", viewModel.uiState.value.selectedNote?.file?.documentId)
             assertTrue("Previous note citations must not leak into the new reader",
                 viewModel.uiState.value.savedAnswerCitations.isEmpty())
-            assertEquals("answer-b.md", viewModel.uiState.value.selectedDocument?.title)
+            assertEquals("Second answer", viewModel.uiState.value.selectedDocument?.title)
         } finally {
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
                 store.clear()
