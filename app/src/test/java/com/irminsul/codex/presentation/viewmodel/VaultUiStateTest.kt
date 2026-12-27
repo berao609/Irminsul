@@ -151,7 +151,7 @@ class VaultUiStateTest {
     fun clearingOfflineCopiesKeepsOnlineNoteButRemovesOfflineAvailability() {
         val state = selectedNoteState(offlineCopy = false)
 
-        val cleared = state.afterOfflineCopiesCleared()
+        val cleared = state.afterOfflineCopiesCleared("content://vault-a")
 
         assertEquals(state.selectedNote, cleared.selectedNote)
         assertEquals(state.selectedDocument, cleared.selectedDocument)
