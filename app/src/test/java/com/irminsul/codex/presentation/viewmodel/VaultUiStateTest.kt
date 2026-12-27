@@ -132,7 +132,7 @@ class VaultUiStateTest {
     fun clearingOfflineCopiesClosesOfflineNoteAndRemovesItsCitationState() {
         val state = selectedNoteState(offlineCopy = true)
 
-        val cleared = state.afterOfflineCopiesCleared()
+        val cleared = state.afterOfflineCopiesCleared("content://vault-a")
 
         assertNull(cleared.selectedNote)
         assertNull(cleared.selectedDocument)
