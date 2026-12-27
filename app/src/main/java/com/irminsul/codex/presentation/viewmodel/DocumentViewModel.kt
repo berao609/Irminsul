@@ -20,6 +20,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 const val MAX_LIBRARY_ASSISTANT_SELECTIONS = 50
 
@@ -93,9 +98,14 @@ class DocumentViewModel(
             try {
                 val documents = repository.recent()
                 selectionStore?.let { store ->
-                    val stillAvailable = mutableSetOf<String>()
-                    for (id in store.selectedIds()) {
-                        if (repository.get(id) != null) stillAvailable += id
+                    val selectedIds = store.selectedIds()
+                    val lookupLimit = Semaphore(MAX_CONCURRENT_SELECTION_LOOKUPS)
+                    val stillAvailable = coroutineScope {
+                        selectedIds.map { id ->
+                            async {
+                                id to lookupLimit.withPermit { repository.get(id) != null }
+                            }
+                        }.awaitAll().filter { (_, exists) -> exists }.map { (id, _) -> id }.toSet()
                     }
                     store.retainExisting(stillAvailable)
                 }
@@ -222,6 +232,7 @@ class DocumentViewModel(
 
     private companion object {
         const val MAX_EXTRACTION_INPUT_BYTES = 32L * 1024 * 1024
+        const val MAX_CONCURRENT_SELECTION_LOOKUPS = 4
         val EXTRACTABLE_MEDIA_TYPES = setOf(
             "application/pdf",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

@@ -111,6 +111,29 @@ class DocumentViewModelTest {
     }
 
     @Test
+    fun refreshPrunesDeletedSelectionsWithAtMostFourConcurrentLibraryReads() = runTest(dispatcher) {
+        val repository = ConcurrentSelectionDocumentRepository()
+        val selection = TestLibrarySelection()
+        (1..12).forEach { selection.setSelected("document-$it", true) }
+        val fileStore = TestDocumentFileStore()
+        val viewModel = DocumentViewModel(
+            repository,
+            DocumentImportService(fileStore, repository),
+            fileStore,
+            selectionStore = selection
+        )
+
+        repository.fourReadsStarted.await()
+        advanceUntilIdle()
+
+        assertTrue("Selected-document lookups should overlap", repository.maximumConcurrentReads > 1)
+        assertTrue("Selection refresh must cap concurrent reads at four",
+            repository.maximumConcurrentReads <= 4)
+        assertEquals((1..12).map { "document-$it" }.toSet(), selection.selectedIds())
+        assertEquals(selection.selectedIds(), viewModel.uiState.value.selectedDocumentIds)
+    }
+
+    @Test
     fun directPdfImportUsesLocalExtractorAndPersistsPageProvenance() = runTest(dispatcher) {
         val repository = DelayedInitialReadDocumentRepository()
         val metadata = ImportedDocumentMetadata(
@@ -271,6 +294,39 @@ class DocumentViewModelTest {
                 inputBytesRead = 4096
             )
         }
+    }
+
+    private class ConcurrentSelectionDocumentRepository : DocumentRepository {
+        private val activeReads = java.util.concurrent.atomic.AtomicInteger()
+        @Volatile var maximumConcurrentReads = 0
+            private set
+        val fourReadsStarted = CompletableDeferred<Unit>()
+
+        override suspend fun save(document: DocumentRecord) = Unit
+
+        override suspend fun get(id: String): DocumentRecord? {
+            val active = activeReads.incrementAndGet()
+            synchronized(this) { maximumConcurrentReads = maxOf(maximumConcurrentReads, active) }
+            if (active == 4) fourReadsStarted.complete(Unit)
+            try {
+                kotlinx.coroutines.delay(10)
+                return DocumentRecord(
+                    id = id,
+                    title = "$id.txt",
+                    mediaType = "text/plain",
+                    sourceUri = "content://provider/$id",
+                    importedAtEpochMillis = 1,
+                    originalByteCount = 8,
+                    passages = listOf(DocumentPassage(0, "Study content"))
+                )
+            } finally {
+                activeReads.decrementAndGet()
+            }
+        }
+
+        override suspend fun recent(limit: Int): List<DocumentRecord> = emptyList()
+        override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> = emptyList()
+        override suspend fun delete(id: String) = Unit
     }
 
     private class DelayedInitialReadDocumentRepository : DocumentRepository {
