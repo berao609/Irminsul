@@ -179,6 +179,83 @@ class LibraryAssistantJourneyTest {
         assertEquals(SavedAnswerCitationStatus.PASSAGE_MISSING, stale.status)
     }
 
+
+    @Test
+    fun promotedOcrImageRetainsRegionConfidenceAndUncertaintyAcrossRestartAndRetrieval() = runBlocking {
+        val importer = DocumentExtractionImportService(
+            repository = repository,
+            clock = { 1_700_000_100_000L },
+            idFactory = { "journey-ocr-image" }
+        )
+        val selector = "region:rendered-pixel:12,24,612,224@1200x600"
+        val image = importer.save(
+            VaultExtractionResult(
+                source = VaultExtractionSource(
+                    documentId = "opaque-study-slide",
+                    displayName = "study-slide.png",
+                    mimeType = "image/png",
+                    revision = "d".repeat(64),
+                    sizeBytes = 8192,
+                    sourceUri = "content://study-provider/study-slide"
+                ),
+                format = VaultExtractionFormat.IMAGE,
+                handlerId = "android.mlkit.image-ocr",
+                handlerVersion = "2",
+                state = VaultExtractionState.COMPLETE,
+                blocks = listOf(
+                    VaultExtractedBlock(
+                        type = "ocr-text",
+                        text = "Mitochondria produce ATP through cellular respiration.",
+                        location = VaultSourceLocation(
+                            regionLeft = 12,
+                            regionTop = 24,
+                            regionRight = 612,
+                            regionBottom = 224,
+                            coordinateSpace = "rendered-pixel",
+                            coordinateWidth = 1200,
+                            coordinateHeight = 600
+                        ),
+                        semanticRole = "text",
+                        confidence = 0.91,
+                        recognitionMethod = "mlkit-latin-text-v2",
+                        warnings = listOf("OCR transcription is unverified; compare it with the original image.")
+                    )
+                ),
+                inputBytesRead = 8192,
+                warnings = listOf("OCR transcription is unverified; compare it with the original image.")
+            )
+        )
+
+        assertEquals("image/png", image.mediaType)
+        assertEquals(selector, image.passages.single().sourceSelector)
+        assertEquals(0.91, image.passages.single().recognitionConfidence!!, 0.0001)
+        assertTrue(image.extractionWarnings.any { it.contains("unverified") })
+
+        database.close()
+        openDatabase()
+        val restored = requireNotNull(repository.get(image.id))
+        assertEquals(image, restored)
+
+        selectionStore.setSelected(image.id, true)
+        val evidence = DocumentRetrievalProvider(repository).retrieve(
+            RetrievalQuery(
+                text = "mitochondria ATP respiration",
+                allowedSources = setOf(RetrievalSource.DOCUMENTS),
+                selectedRecordIdsBySource = mapOf(
+                    RetrievalSource.DOCUMENTS to selectionStore.selectedIds()
+                )
+            )
+        )
+        assertEquals(1, evidence.size)
+        assertEquals(image.id, evidence.single().sourceRecordId)
+        val citation = AssistantSavedAnswerCitations.resolve(
+            "The image describes ATP production [source:verified:document:" + image.id + ":passage:0].",
+            repository
+        ).single()
+        assertEquals(SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED, citation.status)
+        assertEquals(image.id, citation.documentId)
+    }
+
     private fun openDatabase() {
         database = Room.databaseBuilder(context, IrminsulDatabase::class.java, databaseName).build()
         repository = RoomDocumentRepository(database.documentDao(), DocumentCipher(context))
