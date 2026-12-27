@@ -11,6 +11,7 @@ import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultFolder
 import com.irminsul.codex.domain.vault.VaultLocation
 import com.irminsul.codex.domain.vault.VaultNote
+import com.irminsul.codex.domain.vault.VaultStreamReadResult
 import com.irminsul.codex.domain.vault.VaultRepository
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
@@ -331,6 +332,55 @@ class VaultViewModelLifecycleTest {
         override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = error("Not used")
     }
 
+    @Test
+    fun largeNoteOfflineFallbackNeverMixesPartialProviderBytes() {
+        val file = VaultFile(
+            "large-stream",
+            "large-answer.md",
+            "large-answer.md",
+            40L * 1024 * 1024,
+            1L,
+            false
+        )
+        val store = ViewModelStore()
+        lateinit var viewModel: VaultViewModel
+
+        try {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel = VaultViewModel(StreamingFallbackVaultRepository(file))
+                store.put("vault-stream-source-switch", viewModel)
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first {
+                        !it.isLoading && !it.isRefreshing &&
+                            it.files.any { listed -> listed.documentId == file.documentId }
+                    }
+                }
+            }
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.openNote(file)
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first {
+                        it.streamedNote?.isLoading == false &&
+                            it.streamedNote?.isOfflineCopy == true
+                    }
+                }
+            }
+
+            val rendered = viewModel.uiState.value.streamedNote!!.linePages.flatten().joinToString("\\n")
+            assertTrue(rendered.contains("OFFLINE_CONTENT"))
+            assertTrue("Partial provider text must be discarded before offline fallback",
+                !rendered.contains("PROVIDER_PARTIAL"))
+        } finally {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                store.clear()
+            }
+        }
+    }
+
     private class BlockingVaultCacheRepository : VaultRepository {
         val firstTreeUri = "content://vault/first"
         val secondTreeUri = "content://vault/second"
@@ -368,6 +418,46 @@ class VaultViewModelLifecycleTest {
                     clearFinished.countDown()
                 }
             }
+        }
+        override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote =
+            error("Not used")
+        override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile =
+            error("Not used")
+        override suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String): VaultFile =
+            error("Not used")
+        override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = error("Not used")
+    }
+
+    private class StreamingFallbackVaultRepository(
+        private val file: VaultFile
+    ) : VaultRepository {
+        private val treeUri = "content://vault/stream-fallback"
+        override suspend fun currentVault() = VaultLocation(treeUri, "Stream fallback", true, false)
+        override suspend fun selectVault(treeUri: String) = Unit
+        override suspend fun clearVault() = Unit
+        override suspend fun listMarkdownFiles() = listOf(file)
+        override suspend fun listFolders(): List<VaultFolder> = emptyList()
+        override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
+        override suspend fun readMarkdown(file: VaultFile) =
+            VaultNote(file, "# Large answer", "a".repeat(64))
+        override suspend fun streamMarkdown(
+            file: VaultFile,
+            maxBytes: Long,
+            chunkSizeBytes: Int,
+            onChunk: suspend (ByteArray) -> Unit
+        ): VaultStreamReadResult {
+            onChunk("PROVIDER_PARTIAL\\n".toByteArray())
+            error("Simulated provider stream interruption")
+        }
+        override suspend fun streamOfflineMarkdown(
+            treeUri: String,
+            file: VaultFile,
+            maxBytes: Long,
+            onChunk: (ByteArray) -> Unit
+        ): VaultStreamReadResult {
+            val bytes = "# Offline copy\\nOFFLINE_CONTENT\\n".toByteArray()
+            onChunk(bytes)
+            return VaultStreamReadResult(bytes.size.toLong(), "b".repeat(64))
         }
         override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote =
             error("Not used")
