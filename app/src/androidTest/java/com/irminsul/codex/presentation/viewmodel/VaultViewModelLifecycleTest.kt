@@ -166,6 +166,73 @@ class VaultViewModelLifecycleTest {
         }
     }
 
+    @Test
+    fun previousVaultCacheClearCannotEraseNewVaultReaderAfterSwitch() {
+        val repository = BlockingVaultCacheRepository()
+        val store = ViewModelStore()
+        lateinit var viewModel: VaultViewModel
+
+        try {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel = VaultViewModel(repository)
+                store.put("vault-cache-switch", viewModel)
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first {
+                        it.vault?.treeUri == repository.firstTreeUri &&
+                            !it.isLoading && !it.isRefreshing
+                    }
+                }
+            }
+
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.clearOfflineCopies()
+            }
+            assertTrue("Previous-vault cache clear should be in flight",
+                repository.clearStarted.await(5, TimeUnit.SECONDS))
+
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.selectVault(repository.secondTreeUri)
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first {
+                        it.vault?.treeUri == repository.secondTreeUri &&
+                            !it.isLoading && !it.isRefreshing &&
+                            it.files.any { file -> file.documentId == "note-b" }
+                    }
+                }
+            }
+            val secondFile = repository.secondFile
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.openNote(secondFile)
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first {
+                        it.selectedNote?.file?.documentId == secondFile.documentId &&
+                            it.savedAnswerCitations.isNotEmpty()
+                    }
+                }
+            }
+
+            repository.releaseFirstClear.complete(Unit)
+            assertTrue("Previous cache operation should finish",
+                repository.clearFinished.await(5, TimeUnit.SECONDS))
+            assertEquals("note-b", viewModel.uiState.value.selectedNote?.file?.documentId)
+            assertEquals(
+                SavedAnswerCitationStatus.LOOKUP_UNAVAILABLE,
+                viewModel.uiState.value.savedAnswerCitations.single().status
+            )
+        } finally {
+            repository.releaseFirstClear.complete(Unit)
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                store.clear()
+            }
+        }
+    }
+
     private class LifecycleVaultRepository(
         private val first: VaultFile,
         private val second: VaultFile,
@@ -198,6 +265,49 @@ class VaultViewModelLifecycleTest {
                 VaultNote(first, "# First answer offline\n\nEvidence [source:verified:document:doc-blocked:passage:0].", "offline-revision")
             } else null
 
+        override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote =
+            error("Not used")
+        override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile =
+            error("Not used")
+        override suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String): VaultFile =
+            error("Not used")
+        override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = error("Not used")
+    }
+
+    private class BlockingVaultCacheRepository : VaultRepository {
+        val firstTreeUri = "content://vault/first"
+        val secondTreeUri = "content://vault/second"
+        val secondFile = VaultFile("note-b", "answer-b.md", "answer-b.md", 64L, 2L, false)
+        private val firstFile = VaultFile("note-a", "answer-a.md", "answer-a.md", 96L, 1L, false)
+        private var currentTreeUri = firstTreeUri
+        val clearStarted = CountDownLatch(1)
+        val clearFinished = CountDownLatch(1)
+        val releaseFirstClear = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+        override suspend fun currentVault() = VaultLocation(currentTreeUri, "Test vault", true, false)
+        override suspend fun selectVault(treeUri: String) { currentTreeUri = treeUri }
+        override suspend fun clearVault() { currentTreeUri = "" }
+        override suspend fun listMarkdownFiles() =
+            if (currentTreeUri == firstTreeUri) listOf(firstFile) else listOf(secondFile)
+        override suspend fun listFolders(): List<VaultFolder> = emptyList()
+        override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
+        override suspend fun readMarkdown(file: VaultFile): VaultNote =
+            VaultNote(file, "# Saved answer\\n\\n[source:verified:document:doc-unavailable:passage:0]", "revision-${file.documentId}")
+        override suspend fun readOfflineMarkdown(treeUri: String, file: VaultFile): VaultNote? = null
+        override suspend fun cacheUsage(treeUri: String) = com.irminsul.codex.domain.vault.VaultCacheUsage(
+            offlineContentBytes = if (treeUri == firstTreeUri) 100L else 200L,
+            offlineContentItems = 1
+        )
+        override suspend fun clearOfflineCopies(treeUri: String) {
+            if (treeUri == firstTreeUri) {
+                clearStarted.countDown()
+                try {
+                    releaseFirstClear.await()
+                } finally {
+                    clearFinished.countDown()
+                }
+            }
+        }
         override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote =
             error("Not used")
         override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile =
