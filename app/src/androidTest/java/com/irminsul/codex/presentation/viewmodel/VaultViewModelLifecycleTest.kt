@@ -373,6 +373,7 @@ class VaultViewModelLifecycleTest {
 
             assertEquals(0, repository.offlineReadCount.get())
             assertFalse(viewModel.uiState.value.streamedNote?.isOfflineCopy == true)
+            assertTrue(viewModel.uiState.value.streamedNote?.linePages.orEmpty().isEmpty())
         } finally {
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
                 store.clear()
