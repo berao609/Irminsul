@@ -156,6 +156,7 @@ class DocumentViewModelTest {
 
         assertTrue("A refresh must not overlap another refresh's selection batch",
             repository.maximumConcurrentReads <= 4)
+        assertEquals(0, repository.currentConcurrentReads)
         assertEquals((1..12).map { "document-$it" }.toSet(), selection.selectedIds())
         assertFalse(viewModel.uiState.value.isLoading)
     }
@@ -388,6 +389,7 @@ class DocumentViewModelTest {
         @Volatile var maximumConcurrentReads = 0
             private set
         val fourReadsStarted = CompletableDeferred<Unit>()
+        val currentConcurrentReads: Int get() = activeReads.get()
 
         override suspend fun save(document: DocumentRecord) = Unit
 

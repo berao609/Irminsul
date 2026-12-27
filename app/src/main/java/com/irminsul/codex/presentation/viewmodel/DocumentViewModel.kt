@@ -50,6 +50,7 @@ class DocumentViewModel(
     val uiState: StateFlow<DocumentUiState> = _uiState.asStateFlow()
     private var refreshGeneration = 0L
     private var refreshJob: Job? = null
+    private val selectionLookupSemaphore = Semaphore(MAX_CONCURRENT_SELECTION_LOOKUPS)
 
     init {
         selectionStore?.let { store ->
@@ -102,11 +103,10 @@ class DocumentViewModel(
                 val documents = repository.recent()
                 selectionStore?.let { store ->
                     val selectedIds = store.selectedIds()
-                    val lookupLimit = Semaphore(MAX_CONCURRENT_SELECTION_LOOKUPS)
                     val stillAvailable = coroutineScope {
                         selectedIds.map { id ->
                             async {
-                                id to lookupLimit.withPermit { repository.get(id) != null }
+                                id to selectionLookupSemaphore.withPermit { repository.get(id) != null }
                             }
                         }.awaitAll().filter { (_, exists) -> exists }.map { (id, _) -> id }.toSet()
                     }
