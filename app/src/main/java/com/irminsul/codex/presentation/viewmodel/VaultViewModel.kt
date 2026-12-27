@@ -1061,6 +1061,7 @@ class VaultViewModel(
                 isLoading = true,
                 isRefreshing = false,
                 isManagingCache = false,
+                cacheUsage = VaultCacheUsage(),
                 error = null,
                 message = null,
                 providerStatus = VaultProviderStatus.CHECKING,
