@@ -141,12 +141,14 @@ class AndroidOcrExtractionAdapter(
                     ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
                         PdfRenderer(descriptor).use { renderer ->
                             val pageLimit = minOf(renderer.pageCount, budget.maxPages)
+                            var ocrBudgetExhausted = false
                             for (pageIndex in 0 until pageLimit) {
                                 if (pageIndex + 1 in pdfPagesWithSelectableText) continue
                                 currentCoroutineContext().ensureActive()
                                 if (elapsedMillis(started) >= budget.maxElapsedMillis) {
                                     state = VaultExtractionState.RESOURCE_LIMITED
                                     warnings += "OCR reached the elapsed-time budget."
+                                    ocrBudgetExhausted = true
                                     break
                                 }
                                 renderer.openPage(pageIndex).use { page ->
@@ -162,6 +164,7 @@ class AndroidOcrExtractionAdapter(
                                             ) {
                                                 state = VaultExtractionState.RESOURCE_LIMITED
                                                 warnings += "OCR reached the output-character or record budget."
+                                                ocrBudgetExhausted = true
                                                 break
                                             }
                                             outputCharacters += text.length
@@ -178,12 +181,13 @@ class AndroidOcrExtractionAdapter(
                                         if (elapsedMillis(started) >= budget.maxElapsedMillis) {
                                             state = VaultExtractionState.RESOURCE_LIMITED
                                             warnings += "OCR recognition exceeded the elapsed-time budget; the page result is partial."
+                                            ocrBudgetExhausted = true
                                         }
                                     } finally {
                                         bitmap.recycle()
                                     }
                                 }
-                                if (state != VaultExtractionState.COMPLETE) break
+                                if (ocrBudgetExhausted) break
                             }
                             if (state == VaultExtractionState.COMPLETE && renderer.pageCount > budget.maxPages) {
                                 state = VaultExtractionState.RESOURCE_LIMITED

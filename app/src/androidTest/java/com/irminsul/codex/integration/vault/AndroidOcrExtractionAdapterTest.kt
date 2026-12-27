@@ -224,7 +224,7 @@ class AndroidOcrExtractionAdapterTest {
                 maxInputBytes = 2 * 1024 * 1024,
                 maxOutputCharacters = 4096,
                 maxElapsedMillis = 30_000,
-                maxPages = 2
+                maxPages = 3
             )
         )
 
@@ -237,13 +237,17 @@ class AndroidOcrExtractionAdapterTest {
             it.type == "ocr-text" && it.location?.page == 2 &&
                 it.text.contains("Scanned page text", ignoreCase = true)
         }
+        val secondScannedPageWasRecognized = result.blocks.any {
+            it.type == "ocr-text" && it.location?.page == 3 &&
+                it.text.contains("Second scanned page text", ignoreCase = true)
+        }
         val optionalOcrUnavailable = result.warnings.any {
             it.contains("optional module", ignoreCase = true) ||
                 it.contains("OCR was unavailable or failed", ignoreCase = true)
         }
         assertTrue(
             "Scanned page OCR was neither completed nor reported unavailable: ${result.blocks}; warnings=${result.warnings}",
-            scannedPageWasRecognized || optionalOcrUnavailable
+            (scannedPageWasRecognized && secondScannedPageWasRecognized) || optionalOcrUnavailable
         )
         assertTrue(result.warnings.any { it.contains("page budget") })
     }
@@ -389,6 +393,20 @@ class AndroidOcrExtractionAdapterTest {
                     val image = LosslessFactory.createFromImage(document, bitmap)
                     PDPageContentStream(document, scanned).use { stream ->
                         stream.drawImage(image, 40f, 500f, 520f, 112f)
+                    }
+                    val secondBitmap = Bitmap.createBitmap(1200, 260, Bitmap.Config.ARGB_8888)
+                    try {
+                        val secondCanvas = Canvas(secondBitmap)
+                        secondCanvas.drawColor(Color.WHITE)
+                        secondCanvas.drawText("Second scanned page text", 24f, 170f, paint)
+                        val secondScanned = PDPage()
+                        document.addPage(secondScanned)
+                        val secondImage = LosslessFactory.createFromImage(document, secondBitmap)
+                        PDPageContentStream(document, secondScanned).use { stream ->
+                            stream.drawImage(secondImage, 40f, 500f, 520f, 112f)
+                        }
+                    } finally {
+                        secondBitmap.recycle()
                     }
                     document.addPage(PDPage())
                     document.save(output)
