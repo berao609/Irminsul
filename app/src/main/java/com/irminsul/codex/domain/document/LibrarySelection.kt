@@ -8,4 +8,12 @@ interface LibrarySelection {
     fun selectedIds(): Set<String>
     fun setSelected(documentId: String, selected: Boolean)
     fun retainExisting(existingIds: Set<String>)
+
+    /**
+     * Reconciles only the selected IDs observed by the lookup batch. Implementations
+     * should preserve IDs added after that snapshot and must not resurrect deselected IDs.
+     */
+    fun retainExisting(existingIds: Set<String>, observedSelectedIds: Set<String>) {
+        retainExisting(existingIds)
+    }
 }

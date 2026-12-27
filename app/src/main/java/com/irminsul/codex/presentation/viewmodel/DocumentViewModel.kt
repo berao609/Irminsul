@@ -110,7 +110,7 @@ class DocumentViewModel(
                             }
                         }.awaitAll().filter { (_, exists) -> exists }.map { (id, _) -> id }.toSet()
                     }
-                    store.retainExisting(stillAvailable)
+                    store.retainExisting(stillAvailable, selectedIds)
                 }
                 if (generation == refreshGeneration) {
                     _uiState.update { it.copy(documents = documents, selectedDocumentIds = selectionStore?.selectedIds().orEmpty(), isLoading = false) }

@@ -31,9 +31,16 @@ class LibrarySelectionStore(context: Context) : LibrarySelection {
 
     /** Prunes deleted records only after a successful authoritative Library refresh. */
     override fun retainExisting(existingIds: Set<String>) {
+        retainExisting(existingIds, selectedIds())
+    }
+
+    /** Preserve selections added after a refresh snapshot and never resurrect deselected IDs. */
+    override fun retainExisting(existingIds: Set<String>, observedSelectedIds: Set<String>) {
         synchronized(lock) {
-            val next = mutableSelections.value.intersect(existingIds)
-            if (next != mutableSelections.value) persist(next)
+            val current = mutableSelections.value
+            val selectedAfterSnapshot = current - observedSelectedIds
+            val next = current.filter { it in existingIds || it in selectedAfterSnapshot }.toSet()
+            if (next != current) persist(next)
         }
     }
 

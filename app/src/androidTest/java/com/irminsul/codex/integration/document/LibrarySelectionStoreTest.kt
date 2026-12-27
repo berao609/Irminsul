@@ -42,6 +42,32 @@ class LibrarySelectionStoreTest {
     }
 
     @Test
+    fun refreshPruningPreservesSelectionsAddedAfterItsLookupSnapshot() {
+        val store = LibrarySelectionStore(context)
+        store.setSelected("document-a", true)
+        val observedAtRefreshStart = store.selectedIds()
+        store.setSelected("document-b", true)
+
+        store.retainExisting(setOf("document-a"), observedAtRefreshStart)
+
+        assertEquals(setOf("document-a", "document-b"), store.selectedIds())
+        assertEquals(setOf("document-a", "document-b"), LibrarySelectionStore(context).selectedIds())
+    }
+
+    @Test
+    fun refreshPruningDoesNotResurrectSelectionRemovedAfterItsLookupSnapshot() {
+        val store = LibrarySelectionStore(context)
+        store.setSelected("document-a", true)
+        val observedAtRefreshStart = store.selectedIds()
+        store.setSelected("document-a", false)
+
+        store.retainExisting(setOf("document-a"), observedAtRefreshStart)
+
+        assertTrue(store.selectedIds().isEmpty())
+        assertTrue(LibrarySelectionStore(context).selectedIds().isEmpty())
+    }
+
+    @Test
     fun selectionLimitIsEnforced() {
         val store = LibrarySelectionStore(context)
         repeat(LibrarySelectionStore.MAX_SELECTIONS) { store.setSelected("document-$it", true) }
