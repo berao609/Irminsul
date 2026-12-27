@@ -292,7 +292,7 @@ class VaultViewModelLifecycleTest {
         override suspend fun listFolders(): List<VaultFolder> = emptyList()
         override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
         override suspend fun readMarkdown(file: VaultFile): VaultNote =
-            VaultNote(file, "# Saved answer\\n\\n[source:verified:document:doc-unavailable:passage:0]", "revision-${file.documentId}")
+            VaultNote(file, "# Saved answer\n\n[source:verified:document:doc-unavailable:passage:0]", "revision-${file.documentId}")
         override suspend fun readOfflineMarkdown(treeUri: String, file: VaultFile): VaultNote? = null
         override suspend fun cacheUsage(treeUri: String) = com.irminsul.codex.domain.vault.VaultCacheUsage(
             offlineContentBytes = if (treeUri == firstTreeUri) 100L else 200L,
