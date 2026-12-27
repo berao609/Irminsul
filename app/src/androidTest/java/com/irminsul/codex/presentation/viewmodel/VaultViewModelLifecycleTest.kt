@@ -2,6 +2,7 @@ package com.irminsul.codex.presentation.viewmodel
 
 import androidx.lifecycle.ViewModelStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.irminsul.codex.domain.assistant.SavedAnswerCitationStatus
 import com.irminsul.codex.domain.document.DocumentPassage
 import com.irminsul.codex.domain.document.DocumentRecord
 import com.irminsul.codex.domain.document.DocumentRepository
@@ -69,6 +70,49 @@ class VaultViewModelLifecycleTest {
             assertTrue("Previous note citations must not leak into the new reader",
                 viewModel.uiState.value.savedAnswerCitations.isEmpty())
             assertEquals("Second answer", viewModel.uiState.value.selectedDocument?.title)
+        } finally {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                store.clear()
+            }
+        }
+    }
+
+    @Test
+    fun savedAnswerOpensWithExplicitUnavailableStatusWhenLibraryRepositoryIsMissing() {
+        val first = VaultFile("note-a", "answer-a.md", "answer-a.md", 96L, 1L, false)
+        val second = VaultFile("note-b", "answer-b.md", "answer-b.md", 64L, 2L, false)
+        val store = ViewModelStore()
+        lateinit var viewModel: VaultViewModel
+
+        try {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel = VaultViewModel(LifecycleVaultRepository(first, second))
+                store.put("vault-unavailable-library", viewModel)
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first {
+                        !it.isLoading && !it.isRefreshing &&
+                            it.providerStatus == VaultProviderStatus.AVAILABLE
+                    }
+                }
+            }
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.openNote(first)
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first {
+                        it.selectedNote?.file?.documentId == first.documentId &&
+                            it.savedAnswerCitations.isNotEmpty()
+                    }
+                }
+            }
+
+            assertEquals(
+                SavedAnswerCitationStatus.LOOKUP_UNAVAILABLE,
+                viewModel.uiState.value.savedAnswerCitations.single().status
+            )
         } finally {
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
                 store.clear()
