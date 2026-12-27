@@ -35,6 +35,35 @@ class MarkdownMathBlockParserTest {
     }
 
     @Test
+    fun supportsInlineParenthesisLatexWithoutDisplaySizing() {
+        val blocks = MarkdownMathBlockParser.parse("The result is \\(x^2 + y^2\\) for every point.")
+        assertEquals(3, blocks.size)
+        assertEquals("The result is ", (blocks[0] as MarkdownMathBlock.Markdown).source)
+        assertEquals("x^2 + y^2", (blocks[1] as MarkdownMathBlock.Math).latex)
+        assertFalse((blocks[1] as MarkdownMathBlock.Math).displayMode)
+        assertEquals(" for every point.", (blocks[2] as MarkdownMathBlock.Markdown).source)
+    }
+
+    @Test
+    fun preservesEscapedLatexDelimitersAndCurrency() {
+        val slash = '\\'
+        val source = "Literal " + slash + slash + "(x" + slash + ") and " + slash + '$' + "5 today"
+        val blocks = MarkdownMathBlockParser.parse(source)
+        assertEquals(1, blocks.size)
+        assertEquals(source, (blocks.single() as MarkdownMathBlock.Markdown).source)
+    }
+
+    @Test
+    fun supportsInlineAndDisplayDelimitersTogether() {
+        val blocks = MarkdownMathBlockParser.parse("Inline \\(a+b\\), then \\[c+d\\].")
+        assertEquals(5, blocks.size)
+        assertEquals("a+b", (blocks[1] as MarkdownMathBlock.Math).latex)
+        assertFalse((blocks[1] as MarkdownMathBlock.Math).displayMode)
+        assertEquals("c+d", (blocks[3] as MarkdownMathBlock.Math).latex)
+        assertTrue((blocks[3] as MarkdownMathBlock.Math).displayMode)
+    }
+
+    @Test
     fun leavesUnclosedDisplayMathAsLiteralMarkdown() {
         val blocks = MarkdownMathBlockParser.parse("Before\n\$\$x^2")
         assertEquals(1, blocks.size)
@@ -46,5 +75,13 @@ class MarkdownMathBlockParserTest {
         val blocks = MarkdownMathBlockParser.parse("Price is \$5 today")
         assertEquals(1, blocks.size)
         assertTrue((blocks.single() as MarkdownMathBlock.Markdown).source.contains("\$5"))
+    }
+
+    @Test
+    fun leavesUnclosedInlineParenthesisAsLiteralMarkdown() {
+        val source = "Unclosed formula \\(x + y"
+        val blocks = MarkdownMathBlockParser.parse(source)
+        assertEquals(1, blocks.size)
+        assertEquals(source, (blocks.single() as MarkdownMathBlock.Markdown).source)
     }
 }
