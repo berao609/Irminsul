@@ -167,6 +167,60 @@ class VaultViewModelLifecycleTest {
     }
 
     @Test
+    fun refreshClosesSelectedNoteWhenExactProviderFileDisappears() {
+        val repository = BlockingVaultCacheRepository()
+        val store = ViewModelStore()
+        lateinit var viewModel: VaultViewModel
+
+        try {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel = VaultViewModel(repository)
+                store.put("vault-removed-note", viewModel)
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first {
+                        it.vault?.treeUri == repository.firstTreeUri &&
+                            !it.isLoading && !it.isRefreshing &&
+                            it.files.any { file -> file.documentId == repository.firstFile.documentId }
+                    }
+                }
+            }
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.openNote(repository.firstFile)
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first {
+                        it.selectedNote?.file?.documentId == repository.firstFile.documentId &&
+                            it.savedAnswerCitations.isNotEmpty()
+                    }
+                }
+            }
+
+            repository.removeFirstFile()
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.refresh()
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first {
+                        !it.isLoading && !it.isRefreshing &&
+                            it.files.none { file -> file.documentId == repository.firstFile.documentId } &&
+                            it.selectedNote == null && it.savedAnswerCitations.isEmpty()
+                    }
+                }
+            }
+            assertEquals(null, viewModel.uiState.value.selectedNote)
+            assertTrue(viewModel.uiState.value.savedAnswerCitations.isEmpty())
+        } finally {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                store.clear()
+            }
+        }
+    }
+
+    @Test
     fun previousVaultCacheClearCannotEraseNewVaultReaderAfterSwitch() {
         val repository = BlockingVaultCacheRepository()
         val store = ViewModelStore()
@@ -281,8 +335,10 @@ class VaultViewModelLifecycleTest {
         val firstTreeUri = "content://vault/first"
         val secondTreeUri = "content://vault/second"
         val secondFile = VaultFile("note-b", "answer-b.md", "answer-b.md", 64L, 2L, false)
-        private val firstFile = VaultFile("note-a", "answer-a.md", "answer-a.md", 96L, 1L, false)
+        val firstFile = VaultFile("note-a", "answer-a.md", "answer-a.md", 96L, 1L, false)
+        private var firstFileRemoved = false
         private var currentTreeUri = firstTreeUri
+        fun removeFirstFile() { firstFileRemoved = true }
         val clearStarted = CountDownLatch(1)
         val clearFinished = CountDownLatch(1)
         val releaseFirstClear = kotlinx.coroutines.CompletableDeferred<Unit>()
@@ -291,7 +347,9 @@ class VaultViewModelLifecycleTest {
         override suspend fun selectVault(treeUri: String) { currentTreeUri = treeUri }
         override suspend fun clearVault() { currentTreeUri = "" }
         override suspend fun listMarkdownFiles() =
-            if (currentTreeUri == firstTreeUri) listOf(firstFile) else listOf(secondFile)
+            if (currentTreeUri == firstTreeUri) {
+                if (firstFileRemoved) emptyList() else listOf(firstFile)
+            } else listOf(secondFile)
         override suspend fun listFolders(): List<VaultFolder> = emptyList()
         override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
         override suspend fun readMarkdown(file: VaultFile): VaultNote =
