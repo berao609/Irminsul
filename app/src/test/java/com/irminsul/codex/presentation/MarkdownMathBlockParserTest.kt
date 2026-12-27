@@ -84,4 +84,25 @@ class MarkdownMathBlockParserTest {
         assertEquals(1, blocks.size)
         assertEquals(source, (blocks.single() as MarkdownMathBlock.Markdown).source)
     }
+
+    @Test
+    fun inlineCodeSpansKeepMathLookingTextLiteral() {
+        val tick = 96.toChar()
+        val dollar = 36.toChar()
+        val source = "Use " + tick + "\\(x^2\\)" + tick + " and " + tick + dollar + "y" + dollar + tick + " as examples."
+        val blocks = MarkdownMathBlockParser.parse(source)
+        assertEquals(1, blocks.size)
+        assertEquals(source, (blocks.single() as MarkdownMathBlock.Markdown).source)
+    }
+
+    @Test
+    fun mathAfterInlineCodeSpanStillRendersNormally() {
+        val tick = 96.toChar()
+        val source = "Use " + tick + "\\(x\\)" + tick + " then \\(y^2\\)."
+        val blocks = MarkdownMathBlockParser.parse(source)
+        assertEquals(2, blocks.size)
+        assertEquals("Use " + tick + "\\(x\\)" + tick + " then ", (blocks[0] as MarkdownMathBlock.Markdown).source)
+        assertEquals("y^2", (blocks[1] as MarkdownMathBlock.Math).latex)
+        assertFalse((blocks[1] as MarkdownMathBlock.Math).displayMode)
+    }
 }

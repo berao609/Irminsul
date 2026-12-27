@@ -57,6 +57,7 @@ internal object MarkdownMathBlockParser {
                 return@forEachIndexed
             }
 
+            val inlineCodeRanges = inlineCodeRanges(line)
             var cursor = 0
             while (cursor < line.length) {
                 if (math != null) {
@@ -73,7 +74,7 @@ internal object MarkdownMathBlockParser {
                 } else {
                     val candidates = mutableListOf<Pair<Int, String>>()
                     listOf(DISPLAY_DOLLAR, BRACKET_OPEN, PAREN_OPEN, INLINE_DOLLAR).forEach { opening ->
-                        val index = indexOfUnescaped(line, opening, cursor)
+                        val index = indexOfUnescapedOutsideInlineCode(line, opening, cursor, inlineCodeRanges)
                         if (index >= 0) candidates += index to opening
                     }
                     val next = candidates.minByOrNull { it.first }
@@ -135,6 +136,73 @@ internal object MarkdownMathBlockParser {
             }
         }
         return merged
+    }
+
+    private fun indexOfUnescapedOutsideInlineCode(
+        source: String,
+        marker: String,
+        startIndex: Int,
+        codeRanges: List<IntRange>
+    ): Int {
+        var candidate = indexOfUnescaped(source, marker, startIndex)
+        while (candidate >= 0 && codeRanges.any { candidate in it }) {
+            candidate = indexOfUnescaped(source, marker, candidate + marker.length)
+        }
+        return candidate
+    }
+
+    /** Markdown code spans protect math-looking text from delimiter parsing. */
+    private fun inlineCodeRanges(source: String): List<IntRange> {
+        val ranges = mutableListOf<IntRange>()
+        var cursor = 0
+        while (cursor < source.length) {
+            if (source[cursor] != '\u0060' || isEscaped(source, cursor)) {
+                cursor++
+                continue
+            }
+            val start = cursor
+            var runLength = 0
+            while (cursor < source.length && source[cursor] == '\u0060') {
+                runLength++
+                cursor++
+            }
+            var search = cursor
+            var closeEnd = -1
+            while (search < source.length) {
+                val next = source.indexOf('\u0060', search)
+                if (next < 0) break
+                if (isEscaped(source, next)) {
+                    search = next + 1
+                    continue
+                }
+                var closingRun = 0
+                while (next + closingRun < source.length &&
+                    source[next + closingRun] == '\u0060'
+                ) {
+                    closingRun++
+                }
+                if (closingRun == runLength) {
+                    closeEnd = next + closingRun
+                    break
+                }
+                search = next + closingRun
+            }
+            if (closeEnd >= 0) {
+                ranges.add(start until closeEnd)
+                cursor = closeEnd
+            }
+        }
+        return ranges
+    }
+
+    private fun isEscaped(source: String, index: Int): Boolean {
+        var backslashes = 0
+        var previous = index - 1
+        while (previous >= 0 && source[previous] == '\\') {
+            backslashes++
+            previous--
+        }
+        return backslashes % 2 == 1
     }
 
     /** A delimiter is escaped only when preceded by an odd number of backslashes. */
