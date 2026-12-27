@@ -1533,8 +1533,12 @@ class VaultViewModel(
                     val streamed = current.streamedNote
                     if (current.isCurrentNoteOpen(identity, openNoteGeneration) &&
                         streamed?.file?.documentId == file.documentId)
-                        current.copy(streamedNote = streamed.copy(linePages = emptyList(), isLoading = false,
-                            error = error.message ?: "Could not stream this note."))
+                        current.copy(streamedNote = streamed.copy(
+                            linePages = emptyList(),
+                            isLoading = false,
+                            error = error.message ?: "Could not stream this note.",
+                            isOfflineCopy = false
+                        ))
                     else current
                 }
             }
