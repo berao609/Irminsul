@@ -179,19 +179,19 @@ class VaultViewModelLifecycleTest {
         override suspend fun readMarkdown(file: VaultFile): VaultNote {
             if (offlineOnly) error("Simulated provider unavailability")
             return when (file.documentId) {
-            first.documentId -> VaultNote(
-                first,
-                "# First answer\n\nEvidence [source:verified:document:doc-blocked:passage:0].",
-                "revision-a"
-            )
-            second.documentId -> VaultNote(second, "# Second answer", "revision-b")
-            else -> error("Unexpected note identity.")
+                first.documentId -> VaultNote(
+                    first,
+                    "# First answer\n\nEvidence [source:verified:document:doc-blocked:passage:0].",
+                    "revision-a"
+                )
+                second.documentId -> VaultNote(second, "# Second answer", "revision-b")
+                else -> error("Unexpected note identity.")
             }
         }
 
         override suspend fun readOfflineMarkdown(treeUri: String, file: VaultFile): VaultNote? =
             if (offlineOnly && file.documentId == first.documentId) {
-                VaultNote(first, "# First answer offline\\n\\nEvidence [source:verified:document:doc-blocked:passage:0].", "offline-revision")
+                VaultNote(first, "# First answer offline\n\nEvidence [source:verified:document:doc-blocked:passage:0].", "offline-revision")
             } else null
 
         override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote =
