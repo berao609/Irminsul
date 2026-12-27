@@ -179,7 +179,7 @@ class VaultViewModel(
     private var openNoteJob: Job? = null
     private var openNoteGeneration: Long = 0
     private var cacheOperationGeneration: Long = 0
-    private var offlineCacheGeneration: Long = 0
+    @Volatile private var offlineCacheGeneration: Long = 0
     private var noteIndexJob: Job? = null
     private var extractionJob: Job? = null
     private var extractionGeneration: Long = 0
@@ -707,11 +707,11 @@ class VaultViewModel(
     fun clearOfflineCopies() {
         val vault = _uiState.value.vault ?: return
         if (_uiState.value.isManagingCache) return
-        offlineCacheGeneration++
         val generation = beginCacheOperation(vault.treeUri)
         viewModelScope.launch {
             try {
                 repository.clearOfflineCopies(vault.treeUri)
+                offlineCacheGeneration++
                 updateCacheOperation(generation, vault.treeUri) { it.afterOfflineCopiesCleared(vault.treeUri) }
             } catch (cancelled: CancellationException) {
                 updateCacheOperation(generation, vault.treeUri) { it.copy(isManagingCache = false) }
