@@ -204,13 +204,27 @@ class DocumentViewModel(
         viewModelScope.launch {
             try {
                 repository.delete(document.id)
-                selectionStore?.setSelected(document.id, false)
+                val selectionCleanupFailed = try {
+                    selectionStore?.setSelected(document.id, false)
+                    false
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // The document deletion is already committed. A failed preference
+                    // cleanup must not misreport the destructive operation as a failure.
+                    true
+                }
                 runCatching { fileStore.release(document.sourceUri) }
                 _uiState.update {
                     it.copy(
                         documents = it.documents.filterNot { item -> item.id == document.id },
+                        selectedDocumentIds = it.selectedDocumentIds - document.id,
                         deletingId = null,
-                        message = "Document deleted from local storage."
+                        message = if (selectionCleanupFailed) {
+                            "Document deleted. Its saved Assistant selection could not be cleared yet and will be reconciled on the next successful refresh."
+                        } else {
+                            "Document deleted from local storage."
+                        }
                     )
                 }
             } catch (cancelled: CancellationException) {

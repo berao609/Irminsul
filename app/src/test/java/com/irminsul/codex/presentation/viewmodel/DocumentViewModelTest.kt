@@ -136,6 +136,40 @@ class DocumentViewModelTest {
     }
 
     @Test
+    fun successfulDocumentDeleteIsNotReportedAsFailedWhenSelectionCleanupFails() = runTest(dispatcher) {
+        val document = DocumentRecord(
+            id = "document-delete",
+            title = "delete-me.txt",
+            mediaType = "text/plain",
+            sourceUri = "content://provider/delete-me",
+            importedAtEpochMillis = 1,
+            originalByteCount = 8,
+            passages = listOf(DocumentPassage(0, "Delete this fixture"))
+        )
+        val repository = MutableDocumentRepository(document)
+        val selection = FailingDeselectLibrarySelection(document.id)
+        val fileStore = TestDocumentFileStore()
+        val viewModel = DocumentViewModel(
+            repository,
+            DocumentImportService(fileStore, repository),
+            fileStore,
+            selectionStore = selection
+        )
+        advanceUntilIdle()
+
+        viewModel.delete(document)
+        advanceUntilIdle()
+
+        assertEquals(null, repository.get(document.id))
+        assertTrue(viewModel.uiState.value.documents.none { it.id == document.id })
+        assertEquals(null, viewModel.uiState.value.deletingId)
+        assertFalse(document.id in viewModel.uiState.value.selectedDocumentIds)
+        assertTrue(viewModel.uiState.value.message.orEmpty().contains("Document deleted."))
+        assertTrue("The test store simulates a persisted preference write failure",
+            document.id in selection.selectedIds())
+    }
+
+    @Test
     fun directPdfImportUsesLocalExtractorAndPersistsPageProvenance() = runTest(dispatcher) {
         val repository = DelayedInitialReadDocumentRepository()
         val metadata = ImportedDocumentMetadata(
@@ -296,6 +330,32 @@ class DocumentViewModelTest {
                 inputBytesRead = 4096
             )
         }
+    }
+
+    private class FailingDeselectLibrarySelection(
+        selectedId: String
+    ) : LibrarySelection {
+        private val state = MutableStateFlow(setOf(selectedId))
+        override val selections = state
+        override fun selectedIds(): Set<String> = state.value
+        override fun setSelected(documentId: String, selected: Boolean) {
+            if (!selected) error("Simulated preference commit failure")
+            state.value = state.value + documentId
+        }
+        override fun retainExisting(existingIds: Set<String>) {
+            state.value = state.value.intersect(existingIds)
+        }
+    }
+
+    private class MutableDocumentRepository(
+        document: DocumentRecord
+    ) : DocumentRepository {
+        private val records = linkedMapOf(document.id to document)
+        override suspend fun save(document: DocumentRecord) { records[document.id] = document }
+        override suspend fun get(id: String): DocumentRecord? = records[id]
+        override suspend fun recent(limit: Int): List<DocumentRecord> = records.values.take(limit)
+        override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> = emptyList()
+        override suspend fun delete(id: String) { records.remove(id) }
     }
 
     private class ConcurrentSelectionDocumentRepository : DocumentRepository {
