@@ -2,6 +2,11 @@ package com.irminsul.codex.domain.assistant
 
 import com.irminsul.codex.domain.document.DocumentRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 enum class SavedAnswerCitationStatus {
     AVAILABLE_BUT_UNVERIFIED,
@@ -92,9 +97,16 @@ object AssistantSavedAnswerCitations {
                 )
             }
         }
-        return targets.map { target ->
-            val snapshot = snapshots[target.documentId to target.passageOrdinal]
-            try {
+        // Library lookups are local repository reads. Resolve a small bounded batch in
+        // parallel so a saved note with many citations does not block the reader on 50
+        // sequential database round trips. Keep result order identical to marker order.
+        val lookupLimit = Semaphore(MAX_CONCURRENT_DOCUMENT_LOOKUPS)
+        return coroutineScope {
+            targets.map { target ->
+                async {
+                    lookupLimit.withPermit {
+                        val snapshot = snapshots[target.documentId to target.passageOrdinal]
+                        try {
                 val document = documents.get(target.documentId)
                 val passage = document?.passages?.firstOrNull { it.ordinal == target.passageOrdinal }
                 val status = when {
@@ -121,7 +133,10 @@ object AssistantSavedAnswerCitations {
                     SavedAnswerCitationStatus.LOOKUP_UNAVAILABLE,
                     snapshot?.revision, null, snapshot?.page, snapshot?.selector
                 )
-            }
+                        }
+                    }
+                }
+            }.awaitAll()
         }
     }
 
@@ -221,6 +236,7 @@ object AssistantSavedAnswerCitations {
             .replace("\\\"", "\"")
             .replace("\\\\", "\\")
     }
+    private const val MAX_CONCURRENT_DOCUMENT_LOOKUPS = 4
     private const val MAX_SNAPSHOT_FRONT_MATTER_CHARACTERS = 64 * 1024
     private const val MAX_SAVED_CITATION_SNAPSHOTS = 50
     private const val MAX_DOCUMENT_ID_CHARACTERS = 256
