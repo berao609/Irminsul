@@ -256,16 +256,16 @@ class VaultViewModelLifecycleTest {
                 first.documentId -> VaultNote(
                     first,
                     "# First answer\n\nEvidence [source:verified:document:doc-blocked:passage:0].",
-                    "revision-a"
+                    "a".repeat(64)
                 )
-                second.documentId -> VaultNote(second, "# Second answer", "revision-b")
+                second.documentId -> VaultNote(second, "# Second answer", "b".repeat(64))
                 else -> error("Unexpected note identity.")
             }
         }
 
         override suspend fun readOfflineMarkdown(treeUri: String, file: VaultFile): VaultNote? =
             if (offlineOnly && file.documentId == first.documentId) {
-                VaultNote(first, "# First answer offline\n\nEvidence [source:verified:document:doc-blocked:passage:0].", "offline-revision")
+                VaultNote(first, "# First answer offline\n\nEvidence [source:verified:document:doc-blocked:passage:0].", "d".repeat(64))
             } else null
 
         override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote =
@@ -295,7 +295,7 @@ class VaultViewModelLifecycleTest {
         override suspend fun listFolders(): List<VaultFolder> = emptyList()
         override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
         override suspend fun readMarkdown(file: VaultFile): VaultNote =
-            VaultNote(file, "# Saved answer\n\n[source:verified:document:doc-unavailable:passage:0]", "revision-${file.documentId}")
+            VaultNote(file, "# Saved answer\n\n[source:verified:document:doc-unavailable:passage:0]", if (file.documentId == "note-a") "a".repeat(64) else "b".repeat(64))
         override suspend fun readOfflineMarkdown(treeUri: String, file: VaultFile): VaultNote? = null
         override suspend fun cacheUsage(treeUri: String) = com.irminsul.codex.domain.vault.VaultCacheUsage(
             offlineContentBytes = if (treeUri == firstTreeUri) 100L else 200L,
