@@ -45,6 +45,7 @@ import com.irminsul.codex.domain.vault.DEFAULT_VAULT_VISUAL_ANALYSIS_TASK
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
 import com.irminsul.codex.presentation.viewmodel.VaultProviderStatus
 import com.irminsul.codex.presentation.viewmodel.VaultIndexFreshness
+import com.irminsul.codex.presentation.viewmodel.statusLabel
 
 @Composable
 fun VaultScreen(
