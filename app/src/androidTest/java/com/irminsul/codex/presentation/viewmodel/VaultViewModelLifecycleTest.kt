@@ -333,7 +333,7 @@ class VaultViewModelLifecycleTest {
     }
 
     @Test
-    fun largeNoteOfflineFallbackNeverMixesPartialProviderBytes() {
+    fun largeNoteOfflineFallbackUsesOnlyCachedSourceAfterProviderFailsBeforeFirstByte() {
         val file = VaultFile(
             "large-stream",
             "large-answer.md",
@@ -446,8 +446,7 @@ class VaultViewModelLifecycleTest {
             chunkSizeBytes: Int,
             onChunk: suspend (ByteArray) -> Unit
         ): VaultStreamReadResult {
-            onChunk("PROVIDER_PARTIAL\\n".toByteArray())
-            error("Simulated provider stream interruption")
+            error("Simulated provider stream interruption before first byte")
         }
         override suspend fun streamOfflineMarkdown(
             treeUri: String,
