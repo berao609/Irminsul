@@ -28,6 +28,10 @@ internal fun SavedAnswerCitationList(
 
     citations.forEach { citation ->
         val title = citation.documentTitle ?: citation.documentId
+        val savedLocation = buildList {
+            citation.pageAtSave?.let { add("page $it") }
+            citation.selectorAtSave?.let { add(it) }
+        }.joinToString(" · ")
         val statusText = when (citation.status) {
             SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED ->
                 "Passage exists now, but no save-time revision snapshot is available. Verify the original before relying on it."
@@ -51,6 +55,13 @@ internal fun SavedAnswerCitationList(
                 "$title · passage ${citation.passageOrdinal + 1}",
                 style = MaterialTheme.typography.labelLarge
             )
+            if (savedLocation.isNotEmpty()) {
+                Text(
+                    "Saved source location: $savedLocation",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Text(
                 statusText,
                 style = MaterialTheme.typography.bodySmall,
