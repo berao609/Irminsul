@@ -762,4 +762,48 @@ class OpenXmlOfficeFormatHandlerTest {
         assertTrue(result.warnings.any { it.contains("root element or namespace is invalid") })
     }
 
+
+    @Test
+    fun docxTableParagraphsRetainExactTableRowCellAndParagraphProvenance() = runBlocking {
+        val source = VaultExtractionSource(
+            "docx-table-provenance",
+            "table.docx",
+            OpenXmlOfficeFormatHandler.DOCX_MIME,
+            "rev-table",
+            null
+        )
+        val xml = """
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+              <w:body>
+                <w:tbl>
+                  <w:tr>
+                    <w:tc><w:p><w:r><w:t>Cell one</w:t></w:r></w:p></w:tc>
+                    <w:tc><w:p><w:r><w:t>Cell two</w:t></w:r></w:p></w:tc>
+                  </w:tr>
+                  <w:tr>
+                    <w:tc><w:p><w:r><w:t>Second row</w:t></w:r></w:p></w:tc>
+                  </w:tr>
+                </w:tbl>
+                <w:p><w:r><w:t>After table</w:t></w:r></w:p>
+              </w:body>
+            </w:document>
+        """.trimIndent()
+        val result = OpenXmlOfficeFormatHandler(VaultExtractionFormat.DOCX).extract(
+            source,
+            ByteArrayInputStream(zip("word/document.xml" to xml)),
+            budget
+        )
+
+        assertEquals(VaultExtractionState.COMPLETE, result.state)
+        assertEquals(listOf("Cell one", "Cell two", "Second row", "After table"), result.blocks.map { it.text })
+        assertEquals(
+            listOf(
+                "word/document.xml:tbl[1]/tr[1]/tc[1]/p[1]",
+                "word/document.xml:tbl[1]/tr[1]/tc[2]/p[2]",
+                "word/document.xml:tbl[1]/tr[2]/tc[1]/p[3]",
+                "word/document.xml:p[4]"
+            ),
+            result.blocks.map { it.location?.selector }
+        )
+    }
 }

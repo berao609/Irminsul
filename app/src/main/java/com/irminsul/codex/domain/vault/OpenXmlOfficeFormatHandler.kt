@@ -244,12 +244,21 @@ class OpenXmlOfficeFormatHandler(
         val textNamespace = if (format == VaultExtractionFormat.DOCX) WORDPROCESSING_NAMESPACE else DRAWINGML_NAMESPACE
         var paragraphIndex = 0
         var equationIndex = 0
+        var tableIndex = 0
+        val tableStack = mutableListOf<MutableList<Int>>()
         var depth = 0
         var paragraph: StringBuilder? = null
         var equationRoot: OmmlNode? = null
         val equationStack = mutableListOf<OmmlNode>()
         var collectingText = false
         var outputCharacters = initialCharacters
+
+        fun currentTablePath(): String? {
+            if (tableStack.isEmpty() || tableStack.any { it[1] <= 0 || it[2] <= 0 }) return null
+            return tableStack.joinToString("/") { context ->
+                "tbl[" + context[0] + "]/tr[" + context[1] + "]/tc[" + context[2] + "]"
+            }
+        }
 
         if (containsDoctypeDeclaration(bytes)) {
             throw SAXException("DOCTYPE declarations are not permitted.")
@@ -278,6 +287,19 @@ class OpenXmlOfficeFormatHandler(
                         }
                         if (parser.name != expectedRoot.first || parser.namespace != expectedRoot.second) {
                             throw SAXException("The OOXML part root element or namespace is invalid.")
+                        }
+                    }
+                    if (format == VaultExtractionFormat.DOCX && parser.namespace == textNamespace) {
+                        when (parser.name) {
+                            "tbl" -> {
+                                tableIndex++
+                                tableStack += mutableListOf(tableIndex, 0, 0)
+                            }
+                            "tr" -> tableStack.lastOrNull()?.let { context ->
+                                context[1]++
+                                context[2] = 0
+                            }
+                            "tc" -> tableStack.lastOrNull()?.let { context -> context[2]++ }
                         }
                     }
                     when {
@@ -328,7 +350,10 @@ class OpenXmlOfficeFormatHandler(
                                     output += VaultExtractedBlock(
                                         type = "docx-equation",
                                         text = expression,
-                                        location = VaultSourceLocation(selector = "$part:oMath[$equationIndex]"),
+                                        location = VaultSourceLocation(
+                                            selector = currentTablePath()?.let { "$part:$it/oMath[$equationIndex]" }
+                                                ?: "$part:oMath[$equationIndex]"
+                                        ),
                                         readingOrder = initialBlockCount + output.size,
                                         semanticRole = "equation",
                                         recognitionMethod = if (conversion.supported) "openxml-omml-to-latex" else "openxml-omml-token-fallback",
@@ -356,7 +381,10 @@ class OpenXmlOfficeFormatHandler(
                                 output += VaultExtractedBlock(
                                     type = if (format == VaultExtractionFormat.DOCX) "docx-paragraph" else "pptx-paragraph",
                                     text = text,
-                                    location = VaultSourceLocation(selector = "$part:p[$paragraphIndex]"),
+                                    location = VaultSourceLocation(
+                                        selector = currentTablePath()?.let { "$part:$it/p[$paragraphIndex]" }
+                                            ?: "$part:p[$paragraphIndex]"
+                                    ),
                                     readingOrder = initialBlockCount + output.size,
                                     semanticRole = if (format == VaultExtractionFormat.DOCX) "document-paragraph" else "slide-text",
                                     recognitionMethod = "openxml-pull"
@@ -364,6 +392,11 @@ class OpenXmlOfficeFormatHandler(
                             }
                             paragraph = null
                         }
+                    }
+                    if (format == VaultExtractionFormat.DOCX &&
+                        parser.namespace == textNamespace && parser.name == "tbl" && tableStack.isNotEmpty()
+                    ) {
+                        tableStack.removeAt(tableStack.lastIndex)
                     }
                     depth--
                 }
