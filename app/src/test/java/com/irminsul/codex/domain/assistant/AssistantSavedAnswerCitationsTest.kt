@@ -256,6 +256,39 @@ class AssistantSavedAnswerCitationsTest {
         assertEquals(null, resolved.single().selectorAtSave)
     }
 
+    @Test
+    fun savedCitationLookupsAreBoundedAndPreserveMarkerOrder() = runBlocking {
+        val active = java.util.concurrent.atomic.AtomicInteger()
+        val maximum = java.util.concurrent.atomic.AtomicInteger()
+        val ids = (1..12).map { "doc-$it" }
+        val repository = object : DocumentRepository {
+            override suspend fun save(document: DocumentRecord) = Unit
+            override suspend fun get(id: String): DocumentRecord? {
+                val now = active.incrementAndGet()
+                maximum.updateAndGet { previous -> maxOf(previous, now) }
+                try {
+                    kotlinx.coroutines.delay(10)
+                    return document(id)
+                } finally {
+                    active.decrementAndGet()
+                }
+            }
+            override suspend fun recent(limit: Int): List<DocumentRecord> = emptyList()
+            override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> = emptyList()
+            override suspend fun delete(id: String) = Unit
+        }
+        val answer = ids.joinToString(" ") { id ->
+            "[source:verified:document:$id:passage:0]"
+        }
+
+        val resolved = AssistantSavedAnswerCitations.resolve(answer, repository)
+
+        assertEquals(ids, resolved.map { it.documentId })
+        assertTrue("Lookups should overlap", maximum.get() > 1)
+        assertTrue("Lookup concurrency must stay bounded", maximum.get() <= 4)
+        assertTrue(resolved.all { it.status == SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED })
+    }
+
     private fun savedNote(revision: String) = """---
 type: assistant-generated-answer
 source_revision_status: captured-at-save-only-not-answer-generation
