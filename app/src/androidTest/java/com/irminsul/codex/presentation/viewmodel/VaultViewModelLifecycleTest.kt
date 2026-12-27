@@ -333,6 +333,53 @@ class VaultViewModelLifecycleTest {
     }
 
     @Test
+    fun largeNoteProviderFailureAfterBytesFailsClosedWithoutOfflineSourceSwitch() {
+        val file = VaultFile(
+            "large-stream-partial",
+            "large-partial.md",
+            "large-partial.md",
+            40L * 1024 * 1024,
+            1L,
+            false
+        )
+        val repository = StreamingFallbackVaultRepository(file, emitPartialBeforeFailure = true)
+        val store = ViewModelStore()
+        lateinit var viewModel: VaultViewModel
+
+        try {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel = VaultViewModel(repository)
+                store.put("vault-stream-partial-failure", viewModel)
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first {
+                        !it.isLoading && !it.isRefreshing &&
+                            it.files.any { listed -> listed.documentId == file.documentId }
+                    }
+                }
+            }
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.openNote(file)
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first {
+                        it.streamedNote?.isLoading == false && it.streamedNote?.error != null
+                    }
+                }
+            }
+
+            assertEquals(0, repository.offlineReadCount.get())
+            assertFalse(viewModel.uiState.value.streamedNote?.isOfflineCopy == true)
+        } finally {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                store.clear()
+            }
+        }
+    }
+
+    @Test
     fun largeNoteOfflineFallbackUsesOnlyCachedSourceAfterProviderFailsBeforeFirstByte() {
         val file = VaultFile(
             "large-stream",
@@ -429,8 +476,10 @@ class VaultViewModelLifecycleTest {
     }
 
     private class StreamingFallbackVaultRepository(
-        private val file: VaultFile
+        private val file: VaultFile,
+        private val emitPartialBeforeFailure: Boolean = false
     ) : VaultRepository {
+        val offlineReadCount = java.util.concurrent.atomic.AtomicInteger()
         private val treeUri = "content://vault/stream-fallback"
         override suspend fun currentVault() = VaultLocation(treeUri, "Stream fallback", true, false)
         override suspend fun selectVault(treeUri: String) = Unit
@@ -454,6 +503,7 @@ class VaultViewModelLifecycleTest {
             maxBytes: Long,
             onChunk: (ByteArray) -> Unit
         ): VaultStreamReadResult {
+            offlineReadCount.incrementAndGet()
             val bytes = "# Offline copy\\nOFFLINE_CONTENT\\n".toByteArray()
             onChunk(bytes)
             return VaultStreamReadResult(bytes.size.toLong(), "b".repeat(64))
