@@ -63,4 +63,72 @@ class VaultUiStateTest {
         assertFalse(cleared.isShowing(originalNote, "content://vault-a", offlineCopy = true))
         assertEquals("Keep unrelated screen feedback.", cleared.message)
     }
+
+    @Test
+    fun clearingOfflineCopiesClosesOfflineNoteAndRemovesItsCitationState() {
+        val state = selectedNoteState(offlineCopy = true)
+
+        val cleared = state.afterOfflineCopiesCleared()
+
+        assertNull(cleared.selectedNote)
+        assertNull(cleared.selectedDocument)
+        assertNull(cleared.streamedNote)
+        assertTrue(cleared.savedAnswerCitations.isEmpty())
+        assertNull(cleared.linkIndex)
+        assertFalse(cleared.selectedNoteIsOfflineCopy)
+        assertFalse(cleared.selectedNoteHasOfflineCopy)
+        assertFalse(cleared.isManagingCache)
+        assertEquals(0L, cleared.cacheUsage.offlineContentBytes)
+        assertEquals(0, cleared.cacheUsage.offlineContentItems)
+        assertEquals("Encrypted offline copies removed. Original vault files were not changed.", cleared.message)
+    }
+
+    @Test
+    fun clearingOfflineCopiesKeepsOnlineNoteButRemovesOfflineAvailability() {
+        val state = selectedNoteState(offlineCopy = false)
+
+        val cleared = state.afterOfflineCopiesCleared()
+
+        assertEquals(state.selectedNote, cleared.selectedNote)
+        assertEquals(state.selectedDocument, cleared.selectedDocument)
+        assertEquals(state.savedAnswerCitations, cleared.savedAnswerCitations)
+        assertFalse(cleared.selectedNoteIsOfflineCopy)
+        assertFalse(cleared.selectedNoteHasOfflineCopy)
+        assertFalse(cleared.isManagingCache)
+        assertEquals(0L, cleared.cacheUsage.offlineContentBytes)
+        assertEquals(0, cleared.cacheUsage.offlineContentItems)
+    }
+
+    private fun selectedNoteState(offlineCopy: Boolean): VaultUiState {
+        val file = VaultFile(
+            documentId = "note-offline",
+            displayName = "saved-answer.md",
+            relativePath = "saved-answer.md",
+            sizeBytes = 128L,
+            lastModifiedMillis = 20L,
+            isWritable = true
+        )
+        val note = VaultNote(file, "# Saved answer", "revision-offline")
+        return VaultUiState(
+            vault = VaultLocation("content://vault-a", "Vault A", true, true),
+            selectedNote = note,
+            selectedDocument = VaultMarkdownParser.parse(note.content, file.displayName),
+            savedAnswerCitations = listOf(
+                SavedAnswerCitationReference(
+                    documentId = "source-1",
+                    passageOrdinal = 2,
+                    documentTitle = "Source",
+                    status = SavedAnswerCitationStatus.SOURCE_REVISION_CHANGED_SINCE_SAVE
+                )
+            ),
+            selectedNoteIsOfflineCopy = offlineCopy,
+            selectedNoteHasOfflineCopy = true,
+            cacheUsage = com.irminsul.codex.domain.vault.VaultCacheUsage(
+                offlineContentBytes = 128L,
+                offlineContentItems = 1
+            ),
+            isManagingCache = true
+        )
+    }
+
 }

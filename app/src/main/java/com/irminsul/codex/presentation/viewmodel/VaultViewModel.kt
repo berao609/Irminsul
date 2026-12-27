@@ -138,6 +138,17 @@ internal fun VaultUiState.withoutSelectedNote(): VaultUiState = copy(
     isMutating = false
 )
 
+/** Applies the completed cache-clear result without leaving citations for a removed offline note. */
+internal fun VaultUiState.afterOfflineCopiesCleared(): VaultUiState {
+    val updated = copy(
+        cacheUsage = cacheUsage.copy(offlineContentBytes = 0, offlineContentItems = 0),
+        selectedNoteHasOfflineCopy = false,
+        isManagingCache = false,
+        message = "Encrypted offline copies removed. Original vault files were not changed."
+    )
+    return if (selectedNoteIsOfflineCopy) updated.withoutSelectedNote() else updated
+}
+
 class VaultViewModel(
     private val repository: VaultRepository,
     private val attachmentExtractor: VaultAttachmentExtractor? = null,
@@ -641,14 +652,7 @@ class VaultViewModel(
         viewModelScope.launch {
             try {
                 repository.clearOfflineCopies(vault.treeUri)
-                _uiState.update {
-                    it.copy(cacheUsage = it.cacheUsage.copy(offlineContentBytes = 0, offlineContentItems = 0),
-                        selectedNoteHasOfflineCopy = false,
-                        selectedNote = if (it.selectedNoteIsOfflineCopy) null else it.selectedNote,
-                        selectedDocument = if (it.selectedNoteIsOfflineCopy) null else it.selectedDocument,
-                        isManagingCache = false,
-                        message = "Encrypted offline copies removed. Original vault files were not changed.")
-                }
+                _uiState.update { it.afterOfflineCopiesCleared() }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
