@@ -92,8 +92,87 @@ class VaultNoteEditingJourneyTest {
         }
     }
 
+
+    @Test
+    fun createFolderCreateNoteRenameMoveAndDeleteKeepsVaultListingConsistent() = runBlocking {
+        val repository = InMemoryVaultRepository()
+        val store = ViewModelStore()
+        lateinit var viewModel: VaultViewModel
+
+        try {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel = VaultViewModel(repository)
+                store.put("vault-folder-organization-journey", viewModel)
+            }
+            withTimeout(10_000) {
+                viewModel.uiState.first {
+                    !it.isLoading && !it.isRefreshing &&
+                        it.providerStatus == VaultProviderStatus.AVAILABLE
+                }
+            }
+
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.createFolder("Lectures")
+            }
+            withTimeout(10_000) {
+                viewModel.uiState.first {
+                    !it.isCreatingFolder && it.folders.any { folder -> folder.relativePath == "Lectures" }
+                }
+            }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.openFolder("Lectures")
+            }
+            withTimeout(10_000) {
+                viewModel.uiState.first { it.currentFolderPath == "Lectures" }
+            }
+
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.createNote("Lecture 1.md", "# Lecture 1")
+            }
+            withTimeout(10_000) {
+                viewModel.uiState.first {
+                    !it.isCreating && it.selectedNote?.file?.relativePath == "Lectures/Lecture 1.md"
+                }
+            }
+
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.renameSelectedNote("Lecture 1 - edited.md")
+            }
+            withTimeout(10_000) {
+                viewModel.uiState.first {
+                    !it.isMutating && it.selectedNote?.file?.displayName == "Lecture 1 - edited.md"
+                }
+            }
+
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.moveSelectedNote("")
+            }
+            withTimeout(10_000) {
+                viewModel.uiState.first {
+                    !it.isMutating && it.selectedNote?.file?.relativePath == "Lecture 1 - edited.md"
+                }
+            }
+            assertTrue(viewModel.uiState.value.files.any { it.relativePath == "Lecture 1 - edited.md" })
+
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.deleteSelectedNote()
+            }
+            withTimeout(10_000) {
+                viewModel.uiState.first {
+                    it.selectedNote == null && it.files.none { file -> file.documentId == "note-1" }
+                }
+            }
+            assertTrue(repository.allFiles().isEmpty())
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                store.clear()
+            }
+        }
+    }
+
     private class InMemoryVaultRepository : VaultRepository {
         private val notes = linkedMapOf<String, VaultNote>()
+        private val folders = linkedMapOf<String, VaultFolder>()
         private var nextId = 0
         private var modifiedAt = 1L
 
@@ -103,7 +182,7 @@ class VaultNoteEditingJourneyTest {
         override suspend fun selectVault(treeUri: String) = Unit
         override suspend fun clearVault() = Unit
         override suspend fun listMarkdownFiles(): List<VaultFile> = notes.values.map { it.file }
-        override suspend fun listFolders(): List<VaultFolder> = emptyList()
+        override suspend fun listFolders(): List<VaultFolder> = folders.values.toList()
         override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
 
         override suspend fun readMarkdown(file: VaultFile): VaultNote =
@@ -125,17 +204,23 @@ class VaultNoteEditingJourneyTest {
             return updated
         }
 
+        override suspend fun createFolder(name: String, parentRelativePath: String): VaultFolder {
+            require(name.isNotBlank() && !name.contains('/'))
+            val path = if (parentRelativePath.isEmpty()) name else parentRelativePath + "/" + name
+            return VaultFolder(path, name).also { folders[path] = it }
+        }
+
         override suspend fun createMarkdown(
             name: String,
             content: String,
             parentRelativePath: String
         ): VaultFile {
-            require(parentRelativePath.isEmpty())
             require(name.endsWith(".md", ignoreCase = true))
+            val path = if (parentRelativePath.isEmpty()) name else parentRelativePath + "/" + name
             val file = VaultFile(
                 documentId = "note-" + ++nextId,
                 displayName = name,
-                relativePath = name,
+                relativePath = path,
                 sizeBytes = content.toByteArray(Charsets.UTF_8).size.toLong(),
                 lastModifiedMillis = ++modifiedAt,
                 isWritable = true
@@ -148,11 +233,39 @@ class VaultNoteEditingJourneyTest {
             file: VaultFile,
             expectedRevision: String,
             newName: String
-        ): VaultFile = error("Not used")
+        ): VaultFile {
+            val current = notes[file.documentId] ?: error("The exact note no longer exists.")
+            check(current.revision == expectedRevision)
+            require(newName.endsWith(".md", ignoreCase = true))
+            val parent = file.relativePath.substringBeforeLast('/', "")
+            val path = if (parent.isEmpty()) newName else parent + "/" + newName
+            val renamedFile = file.copy(displayName = newName, relativePath = path, lastModifiedMillis = ++modifiedAt)
+            notes[file.documentId] = VaultNote(renamedFile, current.content, current.revision)
+            return renamedFile
+        }
+
+        override suspend fun moveMarkdown(
+            file: VaultFile,
+            expectedRevision: String,
+            targetRelativeFolder: String
+        ): VaultFile {
+            val current = notes[file.documentId] ?: error("The exact note no longer exists.")
+            check(current.revision == expectedRevision)
+            require(targetRelativeFolder.isEmpty() || targetRelativeFolder in folders)
+            val path = if (targetRelativeFolder.isEmpty()) file.displayName
+                else targetRelativeFolder + "/" + file.displayName
+            val movedFile = file.copy(relativePath = path, lastModifiedMillis = ++modifiedAt)
+            notes[file.documentId] = VaultNote(movedFile, current.content, current.revision)
+            return movedFile
+        }
 
         override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) {
-            error("Not used")
+            val current = notes[file.documentId] ?: error("The exact note no longer exists.")
+            check(current.revision == expectedRevision)
+            notes.remove(file.documentId)
         }
+
+        fun allFiles(): List<VaultFile> = notes.values.map { it.file }
 
         private fun revision(content: String): String =
             MessageDigest.getInstance("SHA-256")
