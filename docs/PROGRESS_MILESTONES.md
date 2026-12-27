@@ -1,3 +1,13 @@
+## Saved Assistant citation-location presentation — 2026-12-27
+
+- The saved-answer resolver already retained bounded save-time page and selector metadata, but the citation list did not display those coordinates.
+- The citation list now renders available save-time page and extractor selector coordinates beside the source status. Missing coordinates remain omitted rather than guessed.
+- The label explicitly says **Saved source location**: these coordinates describe the snapshot captured when the answer was saved, not a claim about the provider's exact generation-time view or the current document layout.
+- Extended the Compose instrumentation test to assert the page/selector display for a source that changed after save. Existing status and navigation behavior remain unchanged.
+- No schema, repository, encryption, retrieval, or provider changes. Physical-device acceptance remains outstanding.
+
+---
+
 ## SQL-enforced reconciliation evidence binding — 2026-12-23
 
 - Added Room migration 15→16 with SQL-visible adapter-version and request-fingerprint metadata on each append-only observation. Existing rows migrate with null metadata and remain readable, but cannot authorize a new confirmed checkpoint transition.
