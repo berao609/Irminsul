@@ -718,8 +718,10 @@ class VaultViewModel(
         viewModelScope.launch {
             try {
                 repository.clearOfflineCopies(vault.treeUri)
-                offlineCacheGeneration++
-                updateCacheOperation(generation, vault.treeUri) { it.afterOfflineCopiesCleared(vault.treeUri) }
+                updateCacheOperation(generation, vault.treeUri) {
+                    offlineCacheGeneration++
+                    it.afterOfflineCopiesCleared(vault.treeUri)
+                }
             } catch (cancelled: CancellationException) {
                 updateCacheOperation(generation, vault.treeUri) { it.copy(isManagingCache = false) }
                 throw cancelled
