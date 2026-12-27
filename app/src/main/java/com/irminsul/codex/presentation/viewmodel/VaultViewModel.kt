@@ -133,6 +133,14 @@ internal fun VaultUiState.reconcileSelectedNoteForVault(
     return if (vaultChanged || activeFileMissing) withoutSelectedNote() else this
 }
 
+internal fun VaultUiState.interruptIncompleteStreamForRefresh(): VaultUiState =
+    if (streamedNote?.isLoading == true) {
+        copy(
+            streamedNote = null,
+            message = "Large-note loading was interrupted by vault refresh. Reopen the note to continue."
+        )
+    } else this
+
 data class VaultStreamedNote(
     val file: VaultFile,
     val linePages: List<List<String>> = emptyList(),
@@ -759,9 +767,9 @@ class VaultViewModel(
         noteIndexJob?.cancel()
         extractionGeneration++
         extractionJob?.cancel()
-        _uiState.update {
-            it.copy(
-                isLoading = it.graph == null && it.files.isEmpty(),
+        _uiState.update { current ->
+            current.interruptIncompleteStreamForRefresh().copy(
+                isLoading = current.graph == null && current.files.isEmpty(),
                 isRefreshing = true,
                 isExtracting = false,
                 extractionAttachmentId = null,

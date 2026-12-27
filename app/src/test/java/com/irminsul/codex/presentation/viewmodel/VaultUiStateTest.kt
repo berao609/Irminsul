@@ -138,6 +138,22 @@ class VaultUiStateTest {
     }
 
     @Test
+    fun refreshInterruptsIncompleteLargeNoteButKeepsCompletedStream() {
+        val file = VaultFile("large-note", "large.md", "large.md", 40L * 1024 * 1024, 1L, false)
+        val loading = VaultUiState(
+            streamedNote = VaultStreamedNote(file, linePages = listOf(listOf("partial")), isLoading = true)
+        )
+        val completed = loading.copy(streamedNote = loading.streamedNote?.copy(isLoading = false))
+
+        val interrupted = loading.interruptIncompleteStreamForRefresh()
+        val retained = completed.interruptIncompleteStreamForRefresh()
+
+        assertNull(interrupted.streamedNote)
+        assertTrue(interrupted.message.orEmpty().contains("interrupted by vault refresh"))
+        assertEquals(completed.streamedNote, retained.streamedNote)
+    }
+
+    @Test
     fun streamedReaderLabelsOfflineCopiesAsReadOnlyAndPotentiallyStale() {
         val file = VaultFile("streamed", "large.md", "large.md", 40L * 1024 * 1024, 1L, false)
 
