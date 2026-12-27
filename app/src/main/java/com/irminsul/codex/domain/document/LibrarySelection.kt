@@ -14,6 +14,7 @@ interface LibrarySelection {
      * should preserve IDs added after that snapshot and must not resurrect deselected IDs.
      */
     fun retainExisting(existingIds: Set<String>, observedSelectedIds: Set<String>) {
-        retainExisting(existingIds)
+        val selectedAfterSnapshot = selectedIds() - observedSelectedIds
+        retainExisting(existingIds + selectedAfterSnapshot)
     }
 }
