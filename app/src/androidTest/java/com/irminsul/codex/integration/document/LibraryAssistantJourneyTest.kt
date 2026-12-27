@@ -73,7 +73,8 @@ class LibraryAssistantJourneyTest {
                 handler = "android.pdf-text",
                 page = 7,
                 text = "Shared concept: the derivative of x squared is two x.",
-                latex = "\\frac{d}{dx}x^2=2x"
+                latex = "\\frac{d}{dx}x^2=2x",
+                selector = "page[7]/block[1]"
             )
         )
         val docx = importer.save(
@@ -132,6 +133,42 @@ class LibraryAssistantJourneyTest {
         assertEquals(0, reopenedCitation.passageOrdinal)
         assertEquals("calculus.pdf", reopenedCitation.documentTitle)
         assertEquals(SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED, reopenedCitation.status)
+
+        val savedAnswerNote = """
+            ---
+            type: assistant-generated-answer
+            source_revision_status: captured-at-save-only-not-answer-generation
+            source_citations:
+              - document_id: "\${pdf.id}"
+                passage_ordinal: 0
+                source_revision_at_save: "\${"a".repeat(64)}"
+                source_page_at_save: 7
+                source_selector_at_save: "page[7]/block[1]"
+            ---
+
+            # Saved answer
+
+            The derivative result [source:verified:document:\${pdf.id}:passage:0].
+        """.trimIndent()
+        val matchingSnapshot = AssistantSavedAnswerCitations.resolveSavedNote(savedAnswerNote, repository).single()
+        assertEquals(SavedAnswerCitationStatus.SOURCE_REVISION_MATCHES_SAVE_SNAPSHOT, matchingSnapshot.status)
+        assertEquals(7, matchingSnapshot.pageAtSave)
+        assertEquals("page[7]/block[1]", matchingSnapshot.selectorAtSave)
+
+        repository.replace(
+            requireNotNull(restoredPdf).copy(
+                sourceRevision = "c".repeat(64),
+                passages = listOf(
+                    restoredPdf.passages.single().copy(
+                        text = "Updated source: the derivative of x squared is still two x."
+                    )
+                )
+            )
+        )
+        val changedSnapshot = AssistantSavedAnswerCitations.resolveSavedNote(savedAnswerNote, repository).single()
+        assertEquals(SavedAnswerCitationStatus.SOURCE_REVISION_CHANGED_SINCE_SAVE, changedSnapshot.status)
+        assertEquals("a".repeat(64), changedSnapshot.sourceRevisionAtSave)
+        assertEquals("c".repeat(64), changedSnapshot.currentSourceRevision)
 
         // A stale citation must be visible rather than silently rebound to another source.
         val stale = AssistantSavedAnswerCitations.resolve(
