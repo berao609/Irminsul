@@ -157,6 +157,9 @@ internal fun VaultStreamedNote.statusLabel(): String =
         "Large note · streamed read-only preview"
     }
 
+internal fun VaultStreamedNote.beginOfflineFallback(): VaultStreamedNote =
+    copy(linePages = emptyList(), isLoading = true, error = null, isOfflineCopy = true)
+
 internal fun VaultUiState.isShowing(
     note: VaultNote,
     vaultTreeUri: String,
@@ -1515,13 +1518,15 @@ class VaultViewModel(
                         if (current.isCurrentNoteOpen(identity, openNoteGeneration) &&
                             streamed?.file?.documentId == file.documentId) {
                             current.copy(
-                                streamedNote = streamed.copy(isOfflineCopy = true),
+                                streamedNote = streamed.beginOfflineFallback(),
                                 message = "Opened an encrypted offline copy. It is read-only and may be out of date."
                             )
                         } else current
                     }
                     decoder.reset()
                     carry = ByteArray(0)
+                    pendingLine.clear()
+                    total = 0L
                     val offline = repository.streamOfflineMarkdown(tree, file, MAX_STREAMED_NOTE_BYTES) { chunk ->
                         total += chunk.size
                         decode(chunk)

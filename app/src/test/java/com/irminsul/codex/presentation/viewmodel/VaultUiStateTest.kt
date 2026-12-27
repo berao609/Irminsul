@@ -154,6 +154,23 @@ class VaultUiStateTest {
     }
 
     @Test
+    fun offlineStreamFallbackDiscardsPartialProviderPagesBeforeReadingCachedCopy() {
+        val file = VaultFile("large-note", "large.md", "large.md", 40L * 1024 * 1024, 1L, false)
+        val partialProviderStream = VaultStreamedNote(
+            file,
+            linePages = listOf(listOf("partial provider text")),
+            isLoading = true
+        )
+
+        val fallback = partialProviderStream.beginOfflineFallback()
+
+        assertTrue(fallback.linePages.isEmpty())
+        assertTrue(fallback.isLoading)
+        assertTrue(fallback.isOfflineCopy)
+        assertNull(fallback.error)
+    }
+
+    @Test
     fun streamedReaderLabelsOfflineCopiesAsReadOnlyAndPotentiallyStale() {
         val file = VaultFile("streamed", "large.md", "large.md", 40L * 1024 * 1024, 1L, false)
 
