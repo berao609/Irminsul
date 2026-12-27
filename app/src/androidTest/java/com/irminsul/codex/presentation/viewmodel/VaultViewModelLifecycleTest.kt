@@ -1,0 +1,128 @@
+package com.irminsul.codex.presentation.viewmodel
+
+import androidx.lifecycle.ViewModelStore
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.irminsul.codex.domain.document.DocumentPassage
+import com.irminsul.codex.domain.document.DocumentRecord
+import com.irminsul.codex.domain.document.DocumentRepository
+import com.irminsul.codex.domain.document.DocumentSearchResult
+import com.irminsul.codex.domain.vault.VaultAttachment
+import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultFolder
+import com.irminsul.codex.domain.vault.VaultLocation
+import com.irminsul.codex.domain.vault.VaultNote
+import com.irminsul.codex.domain.vault.VaultRepository
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+@RunWith(AndroidJUnit4::class)
+class VaultViewModelLifecycleTest {
+    @Test
+    fun openingAnotherNoteCancelsPreviousCitationResolutionAndPreventsStalePublish() {
+        val first = VaultFile("note-a", "answer-a.md", "answer-a.md", 96L, 1L, false)
+        val second = VaultFile("note-b", "answer-b.md", "answer-b.md", 64L, 2L, false)
+        val vault = LifecycleVaultRepository(first, second)
+        val documents = BlockingCitationDocumentRepository()
+        val store = ViewModelStore()
+        lateinit var viewModel: VaultViewModel
+
+        try {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel = VaultViewModel(vault, documentRepository = documents)
+                store.put("vault-lifecycle", viewModel)
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first {
+                        !it.isLoading && !it.isRefreshing &&
+                            it.providerStatus == VaultProviderStatus.AVAILABLE
+                    }
+                }
+            }
+
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.openNote(first)
+            }
+            assertTrue("First note should enter citation lookup",
+                documents.lookupStarted.await(5, TimeUnit.SECONDS))
+
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.openNote(second)
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first { it.selectedNote?.file?.documentId == second.documentId }
+                }
+            }
+
+            assertTrue("Superseded citation lookup must be cancelled",
+                documents.lookupCancelled.await(5, TimeUnit.SECONDS))
+            assertEquals("note-b", viewModel.uiState.value.selectedNote?.file?.documentId)
+            assertTrue("Previous note citations must not leak into the new reader",
+                viewModel.uiState.value.savedAnswerCitations.isEmpty())
+            assertEquals("answer-b.md", viewModel.uiState.value.selectedDocument?.title)
+        } finally {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                store.clear()
+            }
+        }
+    }
+
+    private class LifecycleVaultRepository(
+        private val first: VaultFile,
+        private val second: VaultFile
+    ) : VaultRepository {
+        override suspend fun currentVault() =
+            VaultLocation("content://vault/lifecycle", "Lifecycle vault", true, false)
+
+        override suspend fun selectVault(treeUri: String) = Unit
+        override suspend fun clearVault() = Unit
+        override suspend fun listMarkdownFiles() = listOf(first, second)
+        override suspend fun listFolders(): List<VaultFolder> = emptyList()
+        override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
+
+        override suspend fun readMarkdown(file: VaultFile): VaultNote = when (file.documentId) {
+            first.documentId -> VaultNote(
+                first,
+                "# First answer\n\nEvidence [source:verified:document:doc-blocked:passage:0].",
+                "revision-a"
+            )
+            second.documentId -> VaultNote(second, "# Second answer", "revision-b")
+            else -> error("Unexpected note identity.")
+        }
+
+        override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote =
+            error("Not used")
+        override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile =
+            error("Not used")
+        override suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String): VaultFile =
+            error("Not used")
+        override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = error("Not used")
+    }
+
+    private class BlockingCitationDocumentRepository : DocumentRepository {
+        val lookupStarted = CountDownLatch(1)
+        val lookupCancelled = CountDownLatch(1)
+
+        override suspend fun save(document: DocumentRecord) = Unit
+        override suspend fun get(id: String): DocumentRecord? {
+            lookupStarted.countDown()
+            try {
+                awaitCancellation()
+            } finally {
+                lookupCancelled.countDown()
+            }
+        }
+        override suspend fun recent(limit: Int): List<DocumentRecord> = emptyList()
+        override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> = emptyList()
+        override suspend fun delete(id: String) = Unit
+    }
+}
