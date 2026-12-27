@@ -135,7 +135,11 @@ class VaultViewModelLifecycleTest {
             }
             runBlocking {
                 withTimeout(10_000) {
-                    viewModel.uiState.first { !it.isLoading && !it.isRefreshing }
+                    viewModel.uiState.first {
+                        !it.isLoading && !it.isRefreshing &&
+                            it.providerStatus == VaultProviderStatus.AVAILABLE &&
+                            it.files.any { file -> file.documentId == first.documentId }
+                    }
                 }
             }
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
