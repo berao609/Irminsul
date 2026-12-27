@@ -152,7 +152,8 @@ internal fun VaultUiState.withoutSelectedNote(): VaultUiState = copy(
 )
 
 /** Applies the completed cache-clear result without leaving citations for a removed offline note. */
-internal fun VaultUiState.afterOfflineCopiesCleared(): VaultUiState {
+internal fun VaultUiState.afterOfflineCopiesCleared(vaultTreeUri: String): VaultUiState {
+    if (vault?.treeUri != vaultTreeUri) return this
     val updated = copy(
         cacheUsage = cacheUsage.copy(offlineContentBytes = 0, offlineContentItems = 0),
         selectedNoteHasOfflineCopy = false,
@@ -175,6 +176,7 @@ class VaultViewModel(
     private var graphJob: Job? = null
     private var openNoteJob: Job? = null
     private var openNoteGeneration: Long = 0
+    private var cacheOperationGeneration: Long = 0
     private var noteIndexJob: Job? = null
     private var extractionJob: Job? = null
     private var extractionGeneration: Long = 0
@@ -584,16 +586,45 @@ class VaultViewModel(
         _uiState.update { it.copy(extractionResult = null) }
     }
 
+    private fun beginCacheOperation(treeUri: String): Long {
+        val generation = ++cacheOperationGeneration
+        _uiState.update { current ->
+            if (current.vault?.treeUri == treeUri) {
+                current.copy(isManagingCache = true, error = null, message = null)
+            } else current
+        }
+        return generation
+    }
+
+    private fun updateCacheOperation(
+        generation: Long,
+        treeUri: String,
+        transform: (VaultUiState) -> VaultUiState
+    ): Boolean {
+        var applied = false
+        _uiState.update { current ->
+            val isCurrent = generation == cacheOperationGeneration && current.vault?.treeUri == treeUri
+            applied = isCurrent
+            if (isCurrent) transform(current) else current
+        }
+        return applied
+    }
+
     fun loadCacheUsage() {
         val vault = _uiState.value.vault ?: return
         viewModelScope.launch {
             try {
                 val usage = repository.cacheUsage(vault.treeUri)
-                _uiState.update { it.copy(cacheUsage = usage) }
+                _uiState.update { current ->
+                    if (current.vault?.treeUri == vault.treeUri) current.copy(cacheUsage = usage) else current
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                _uiState.update { it.copy(message = "Cache usage is temporarily unavailable.") }
+                _uiState.update { current ->
+                    if (current.vault?.treeUri == vault.treeUri)
+                        current.copy(message = "Cache usage is temporarily unavailable.") else current
+                }
             }
         }
     }
@@ -602,18 +633,22 @@ class VaultViewModel(
         val vault = _uiState.value.vault ?: return
         if (_uiState.value.isManagingCache) return
         val bytes = megabytes.coerceIn(1, 64).toLong() * 1024 * 1024
-        _uiState.update { it.copy(isManagingCache = true, error = null, message = null) }
+        val generation = beginCacheOperation(vault.treeUri)
         viewModelScope.launch {
             try {
                 repository.setDerivedCacheBudgetBytes(vault.treeUri, bytes)
                 val usage = repository.cacheUsage(vault.treeUri)
-                _uiState.update { it.copy(cacheUsage = usage, isManagingCache = false,
-                    message = "Derived metadata budget updated. An oversized snapshot was discarded and can be rebuilt.") }
+                updateCacheOperation(generation, vault.treeUri) {
+                    it.copy(cacheUsage = usage, isManagingCache = false,
+                        message = "Derived metadata budget updated. An oversized snapshot was discarded and can be rebuilt.")
+                }
             } catch (cancelled: CancellationException) {
+                updateCacheOperation(generation, vault.treeUri) { it.copy(isManagingCache = false) }
                 throw cancelled
             } catch (error: Exception) {
-                _uiState.update { it.copy(isManagingCache = false,
-                    error = error.message ?: "Derived metadata budget could not be changed.") }
+                updateCacheOperation(generation, vault.treeUri) {
+                    it.copy(isManagingCache = false, error = error.message ?: "Derived metadata budget could not be changed.")
+                }
             }
         }
     }
@@ -622,18 +657,22 @@ class VaultViewModel(
         val vault = _uiState.value.vault ?: return
         if (_uiState.value.isManagingCache) return
         val bytes = megabytes.coerceIn(1, 64).toLong() * 1024 * 1024
-        _uiState.update { it.copy(isManagingCache = true, error = null, message = null) }
+        val generation = beginCacheOperation(vault.treeUri)
         viewModelScope.launch {
             try {
                 repository.setOfflineCacheBudgetBytes(vault.treeUri, bytes)
                 val usage = repository.cacheUsage(vault.treeUri)
-                _uiState.update { it.copy(cacheUsage = usage, isManagingCache = false,
-                    message = "Offline cache budget updated. Oldest saved copies were evicted only if required.") }
+                updateCacheOperation(generation, vault.treeUri) {
+                    it.copy(cacheUsage = usage, isManagingCache = false,
+                        message = "Offline cache budget updated. Oldest saved copies were evicted only if required.")
+                }
             } catch (cancelled: CancellationException) {
+                updateCacheOperation(generation, vault.treeUri) { it.copy(isManagingCache = false) }
                 throw cancelled
             } catch (error: Exception) {
-                _uiState.update { it.copy(isManagingCache = false,
-                    error = error.message ?: "Offline cache budget could not be changed.") }
+                updateCacheOperation(generation, vault.treeUri) {
+                    it.copy(isManagingCache = false, error = error.message ?: "Offline cache budget could not be changed.")
+                }
             }
         }
     }
@@ -641,20 +680,23 @@ class VaultViewModel(
     fun clearDerivedCache() {
         val vault = _uiState.value.vault ?: return
         if (_uiState.value.isManagingCache) return
-        _uiState.update { it.copy(isManagingCache = true, error = null, message = null) }
+        val generation = beginCacheOperation(vault.treeUri)
         viewModelScope.launch {
             try {
                 repository.clearDerivedCaches(vault.treeUri)
-                _uiState.update {
+                val applied = updateCacheOperation(generation, vault.treeUri) {
                     it.copy(cacheUsage = it.cacheUsage.copy(derivedMetadataBytes = 0),
                         graph = null, linkIndex = null, indexFreshness = VaultIndexFreshness.NONE,
                         isManagingCache = false, message = "Derived vault metadata cleared. Original files and offline copies were not changed.")
                 }
-                rebuildIndex()
+                if (applied) rebuildIndex()
             } catch (cancelled: CancellationException) {
+                updateCacheOperation(generation, vault.treeUri) { it.copy(isManagingCache = false) }
                 throw cancelled
             } catch (error: Exception) {
-                _uiState.update { it.copy(isManagingCache = false, error = error.message ?: "Derived cache could not be cleared.") }
+                updateCacheOperation(generation, vault.treeUri) {
+                    it.copy(isManagingCache = false, error = error.message ?: "Derived cache could not be cleared.")
+                }
             }
         }
     }
@@ -662,15 +704,21 @@ class VaultViewModel(
     fun clearOfflineCopies() {
         val vault = _uiState.value.vault ?: return
         if (_uiState.value.isManagingCache) return
-        _uiState.update { it.copy(isManagingCache = true, error = null, message = null) }
+        openNoteGeneration++
+        openNoteJob?.cancel()
+        noteIndexJob?.cancel()
+        val generation = beginCacheOperation(vault.treeUri)
         viewModelScope.launch {
             try {
                 repository.clearOfflineCopies(vault.treeUri)
-                _uiState.update { it.afterOfflineCopiesCleared() }
+                updateCacheOperation(generation, vault.treeUri) { it.afterOfflineCopiesCleared(vault.treeUri) }
             } catch (cancelled: CancellationException) {
+                updateCacheOperation(generation, vault.treeUri) { it.copy(isManagingCache = false) }
                 throw cancelled
             } catch (error: Exception) {
-                _uiState.update { it.copy(isManagingCache = false, error = error.message ?: "Offline copies could not be cleared.") }
+                updateCacheOperation(generation, vault.treeUri) {
+                    it.copy(isManagingCache = false, error = error.message ?: "Offline copies could not be cleared.")
+                }
             }
         }
     }
@@ -1003,6 +1051,7 @@ class VaultViewModel(
 
     fun selectVault(treeUri: String) {
         openNoteGeneration++
+        cacheOperationGeneration++
         searchJob?.cancel()
         graphJob?.cancel()
         openNoteJob?.cancel()
@@ -1011,6 +1060,7 @@ class VaultViewModel(
             it.copy(
                 isLoading = true,
                 isRefreshing = false,
+                isManagingCache = false,
                 error = null,
                 message = null,
                 providerStatus = VaultProviderStatus.CHECKING,

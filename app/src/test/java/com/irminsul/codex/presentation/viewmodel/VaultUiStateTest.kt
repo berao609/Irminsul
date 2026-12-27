@@ -91,6 +91,44 @@ class VaultUiStateTest {
     }
 
     @Test
+    fun offlineCacheCompletionForPreviousVaultCannotClearCurrentVaultNoteState() {
+        val currentFile = VaultFile(
+            documentId = "current-note",
+            displayName = "current.md",
+            relativePath = "current.md",
+            sizeBytes = 80L,
+            lastModifiedMillis = 2L,
+            isWritable = true
+        )
+        val currentNote = VaultNote(currentFile, "# Current vault note", "current-revision")
+        val current = VaultUiState(
+            vault = VaultLocation("content://vault-current", "Current", true, true),
+            selectedNote = currentNote,
+            selectedDocument = VaultMarkdownParser.parse(currentNote.content, currentFile.displayName),
+            savedAnswerCitations = listOf(
+                SavedAnswerCitationReference(
+                    documentId = "current-source",
+                    passageOrdinal = 0,
+                    documentTitle = "Current source",
+                    status = SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED
+                )
+            ),
+            selectedNoteHasOfflineCopy = true,
+            cacheUsage = com.irminsul.codex.domain.vault.VaultCacheUsage(
+                offlineContentBytes = 512,
+                offlineContentItems = 1
+            )
+        )
+
+        val unchanged = current.afterOfflineCopiesCleared("content://vault-previous")
+
+        assertEquals(current.selectedNote, unchanged.selectedNote)
+        assertEquals(current.savedAnswerCitations, unchanged.savedAnswerCitations)
+        assertEquals(current.cacheUsage, unchanged.cacheUsage)
+        assertTrue(unchanged.selectedNoteHasOfflineCopy)
+    }
+
+    @Test
     fun clearingOfflineCopiesClosesOfflineNoteAndRemovesItsCitationState() {
         val state = selectedNoteState(offlineCopy = true)
 
