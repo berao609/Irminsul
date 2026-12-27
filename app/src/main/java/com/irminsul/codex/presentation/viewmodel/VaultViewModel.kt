@@ -1,5 +1,4 @@
 package com.irminsul.codex.presentation.viewmodel
-import java.util.concurrent.atomic.AtomicBoolean
 
 import android.os.SystemClock
 import android.util.Log
@@ -52,6 +51,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Job
+import java.util.concurrent.atomic.AtomicBoolean
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
