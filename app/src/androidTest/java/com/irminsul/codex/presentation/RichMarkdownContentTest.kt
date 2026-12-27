@@ -46,4 +46,18 @@ class RichMarkdownContentTest {
         composeRule.onNodeWithText("x^2").assertDoesNotExist()
         composeRule.onNodeWithText(source, substring = true).assertDoesNotExist()
     }
+
+    @Test
+    fun inlineParenthesisLatexIsRenderedAndAccessibleAlongsideDisplayMath() {
+        val dollar = 36.toChar()
+        val source = "Inline \\(x^2\\) and display " + dollar + dollar + "y^2" + dollar + dollar
+        composeRule.setContent {
+            MaterialTheme {
+                RichMarkdownContent(source)
+            }
+        }
+
+        composeRule.onNodeWithText("x^2").fetchSemanticsNode()
+        composeRule.onNodeWithText("y^2").fetchSemanticsNode()
+    }
 }
