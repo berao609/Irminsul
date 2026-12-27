@@ -220,6 +220,9 @@ class VaultViewModelLifecycleTest {
             repository.releaseFirstClear.complete(Unit)
             assertTrue("Previous cache operation should finish",
                 repository.clearFinished.await(5, TimeUnit.SECONDS))
+            // Drain the Main dispatcher after the fake provider returns so the ViewModel's
+            // completion reducer has run before asserting the new vault remains selected.
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync { }
             assertEquals("note-b", viewModel.uiState.value.selectedNote?.file?.documentId)
             assertEquals(
                 SavedAnswerCitationStatus.LOOKUP_UNAVAILABLE,
