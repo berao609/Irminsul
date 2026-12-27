@@ -184,7 +184,7 @@ class VaultViewModel(
     private var searchJob: Job? = null
     private var graphJob: Job? = null
     private var openNoteJob: Job? = null
-    private var openNoteGeneration: Long = 0
+    @Volatile private var openNoteGeneration: Long = 0
     private var cacheOperationGeneration: Long = 0
     @Volatile private var offlineCacheGeneration: Long = 0
     private var noteIndexJob: Job? = null
