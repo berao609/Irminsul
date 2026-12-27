@@ -64,10 +64,10 @@ internal object MarkdownMathBlockParser {
                     val close = requireNotNull(closeMarker)
                     val end = indexOfUnescaped(line, close, cursor)
                     if (end < 0) {
-                        math.append(line.substring(cursor))
+                        math?.append(line.substring(cursor))
                         cursor = line.length
                     } else {
-                        math.append(line.substring(cursor, end))
+                        math?.append(line.substring(cursor, end))
                         flushMath()
                         cursor = end + close.length
                     }
@@ -115,7 +115,7 @@ internal object MarkdownMathBlockParser {
                 }
             }
             if (math == null && lineIndex < lines.lastIndex) markdown.append('\n')
-            else if (math != null && lineIndex < lines.lastIndex) math.append('\n')
+            else if (math != null && lineIndex < lines.lastIndex) math?.append('\n')
         }
 
         if (math != null) {
