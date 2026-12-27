@@ -33,18 +33,25 @@ class LibraryAssistantJourneyTest {
     private lateinit var database: IrminsulDatabase
     private lateinit var repository: RoomDocumentRepository
     private lateinit var context: Context
+    private lateinit var selectionStore: LibrarySelectionStore
     private val databaseName = "library-assistant-journey.db"
 
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         context.deleteDatabase(databaseName)
+        context.getSharedPreferences("irminsul_library_selection", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        selectionStore = LibrarySelectionStore(context)
         openDatabase()
     }
 
     @After
     fun tearDown() {
         runCatching { database.close() }
+        selectionStore.selectedIds().forEach { selectionStore.setSelected(it, false) }
+        context.getSharedPreferences("irminsul_library_selection", Context.MODE_PRIVATE)
+            .edit().clear().commit()
         context.deleteDatabase(databaseName)
     }
 
@@ -96,12 +103,19 @@ class LibraryAssistantJourneyTest {
         assertEquals(pdf, restoredPdf)
         assertEquals(docx, restoredDocx)
 
+        // Selection is user-owned durable state: recreate its store just as the app
+        // would after process restart, then feed that exact allowlist into retrieval.
+        selectionStore.setSelected(pdf.id, true)
+        val reopenedSelectionStore = LibrarySelectionStore(context)
+        assertEquals(setOf(pdf.id), reopenedSelectionStore.selectedIds())
+        assertFalse(docx.id in reopenedSelectionStore.selectedIds())
+
         val evidence = DocumentRetrievalProvider(repository).retrieve(
             RetrievalQuery(
                 text = "shared concept",
                 allowedSources = setOf(RetrievalSource.DOCUMENTS),
                 selectedRecordIdsBySource = mapOf(
-                    RetrievalSource.DOCUMENTS to setOf(pdf.id)
+                    RetrievalSource.DOCUMENTS to reopenedSelectionStore.selectedIds()
                 )
             )
         )
