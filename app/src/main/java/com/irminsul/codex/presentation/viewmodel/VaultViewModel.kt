@@ -1,4 +1,5 @@
 package com.irminsul.codex.presentation.viewmodel
+import java.util.concurrent.atomic.AtomicBoolean
 
 import android.os.SystemClock
 import android.util.Log
@@ -1447,7 +1448,7 @@ class VaultViewModel(
             val pendingLines = mutableListOf<String>()
             var carry = ByteArray(0)
             var total = 0L
-            var readingOfflineCopy = false
+            val readingOfflineCopy = AtomicBoolean(false)
             val decoder = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
@@ -1460,7 +1461,7 @@ class VaultViewModel(
                 _uiState.update { current ->
                     val streamed = current.streamedNote
                     if (current.isCurrentNoteOpen(identity, openNoteGeneration) &&
-                        (!readingOfflineCopy || offlineGeneration == offlineCacheGeneration) &&
+                        (!readingOfflineCopy.get() || offlineGeneration == offlineCacheGeneration) &&
                         streamed?.file?.documentId == file.documentId)
                         current.copy(streamedNote = streamed.copy(linePages = streamed.linePages + listOf(batch)))
                     else current
@@ -1512,7 +1513,7 @@ class VaultViewModel(
                     if (!_uiState.value.isCurrentNoteOpen(identity, openNoteGeneration) ||
                         offlineGeneration != offlineCacheGeneration) throw providerError
                     val tree = identity.vaultTreeUri ?: throw providerError
-                    readingOfflineCopy = true
+                    readingOfflineCopy.set(true)
                     _uiState.update { current ->
                         val streamed = current.streamedNote
                         if (current.isCurrentNoteOpen(identity, openNoteGeneration) &&
